@@ -18,6 +18,7 @@ use crate::file_browser::{
 };
 use crate::harness::{HarnessKind, TurnRequest};
 use crate::orca::{OrcaOrchestrator, WorkerStatus};
+use crate::policy::{SandboxPolicyEngine, ToolPolicyRule};
 use crate::project_context::ProjectContextStore;
 use crate::registry::SessionRegistry;
 use crate::rope::{compute_diff_hunks, RopeBuffer};
@@ -33,6 +34,7 @@ pub struct RuntimeAppState {
     pub orca: Arc<OrcaOrchestrator>,
     pub project_context: Arc<ProjectContextStore>,
     pub change_sets: Arc<ChangeSetTracker>,
+    pub policy: Arc<mateone_collections::RwLock<SandboxPolicyEngine>>,
 }
 
 impl RuntimeAppState {
@@ -42,6 +44,7 @@ impl RuntimeAppState {
             orca: Arc::new(OrcaOrchestrator::new()),
             project_context: Arc::new(ProjectContextStore::new()),
             change_sets: Arc::new(ChangeSetTracker::new()),
+            policy: Arc::new(mateone_collections::RwLock::new(SandboxPolicyEngine::default())),
         }
     }
 }
@@ -264,6 +267,8 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))
         .route("/v1/project-context/sync-commit", post(sync_context_commit))
         .route("/v1/project-context/search", get(search_context_notes))
+        .route("/v1/policy", get(get_policy).post(update_policy))
+        .route("/v1/policy/evaluate", post(evaluate_policy))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -634,4 +639,40 @@ async fn get_change_set(
             Json(serde_json::json!({ "error": "change_set_not_found" })),
         ),
     }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EvaluatePolicyRequest {
+    pub tool_name: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub egress_url: Option<String>,
+}
+
+async fn get_policy(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.policy.read().rule.clone())
+}
+
+async fn update_policy(
+    State(state): State<RuntimeAppState>,
+    Json(rule): Json<ToolPolicyRule>,
+) -> impl IntoResponse {
+    state.policy.write().rule = rule.clone();
+    Json(rule)
+}
+
+async fn evaluate_policy(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<EvaluatePolicyRequest>,
+) -> impl IntoResponse {
+    let decision = state.policy.read().evaluate_tool_call(
+        &req.tool_name,
+        req.path.as_deref(),
+        req.command.as_deref(),
+        req.egress_url.as_deref(),
+    );
+    Json(decision)
 }

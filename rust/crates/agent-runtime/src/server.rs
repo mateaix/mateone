@@ -11,6 +11,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
+use crate::audit_trace::AuditTraceStore;
 use crate::change_set::{ChangeSetTracker, TurnChangeSet};
 use crate::file_browser::{
     fuzzy_find_files, list_workspace_tree, read_workspace_file, search_workspace_content,
@@ -35,6 +36,7 @@ pub struct RuntimeAppState {
     pub project_context: Arc<ProjectContextStore>,
     pub change_sets: Arc<ChangeSetTracker>,
     pub policy: Arc<mateone_collections::RwLock<SandboxPolicyEngine>>,
+    pub audit_traces: Arc<AuditTraceStore>,
 }
 
 impl RuntimeAppState {
@@ -45,6 +47,7 @@ impl RuntimeAppState {
             project_context: Arc::new(ProjectContextStore::new()),
             change_sets: Arc::new(ChangeSetTracker::new()),
             policy: Arc::new(mateone_collections::RwLock::new(SandboxPolicyEngine::default())),
+            audit_traces: Arc::new(AuditTraceStore::new()),
         }
     }
 }
@@ -249,6 +252,8 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/sessions/{id}/stop", post(stop_session))
         .route("/v1/sessions/{id}/change-sets", get(list_change_sets).post(record_change_set))
         .route("/v1/sessions/{id}/change-sets/{turn_id}", get(get_change_set))
+        .route("/v1/sessions/{id}/audit-events", post(record_audit_event))
+        .route("/v1/sessions/{id}/trace", get(export_session_trace))
         .route("/v1/diff/compute", post(diff_compute))
         .route("/v1/files/tree", post(files_tree))
         .route("/v1/files/read", post(files_read))
@@ -675,4 +680,39 @@ async fn evaluate_policy(
         req.egress_url.as_deref(),
     );
     Json(decision)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RecordAuditEventRequest {
+    pub tool_name: String,
+    #[serde(default)]
+    pub args_json: String,
+    pub decision: String,
+    #[serde(default)]
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub output_preview: String,
+}
+
+async fn record_audit_event(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<RecordAuditEventRequest>,
+) -> impl IntoResponse {
+    let ev = state.audit_traces.record_event(
+        &id,
+        &req.tool_name,
+        &req.args_json,
+        &req.decision,
+        req.duration_ms,
+        &req.output_preview,
+    );
+    (StatusCode::CREATED, Json(ev))
+}
+
+async fn export_session_trace(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    Json(state.audit_traces.export_session_trace(&id))
 }

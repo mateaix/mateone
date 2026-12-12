@@ -1,3 +1,4 @@
+pub mod audit_trace;
 pub mod change_set;
 pub mod file_browser;
 pub mod handoff;

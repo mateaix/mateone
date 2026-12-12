@@ -3,6 +3,7 @@ import {
   Bot,
   CalendarClock,
   Cpu,
+  GitPullRequest,
   Inbox,
   Laptop,
   LogOut,
@@ -24,6 +25,7 @@ export type NavSection =
   | 'models'
   | 'devices'
   | 'orca'
+  | 'prs'
   | 'scheduler'
   | 'im'
   | 'skills'
@@ -79,6 +81,7 @@ export function AppShell({
     { id: 'models', label: t('nav.models'), icon: Cpu },
     { id: 'devices', label: t('nav.devices'), icon: Laptop },
     { id: 'orca', label: t('nav.orca'), icon: Users },
+    { id: 'prs', label: t('nav.prs'), icon: GitPullRequest },
     { id: 'scheduler', label: t('nav.scheduler'), icon: CalendarClock },
     { id: 'im', label: t('nav.im'), icon: Bot },
     { id: 'skills', label: t('nav.skills'), icon: Puzzle },

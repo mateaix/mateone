@@ -9,6 +9,7 @@ import { DevicesView } from './features/devices/DevicesView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
 import { ModelsView } from './features/models/ModelsView';
 import { OrcaTeamsView } from './features/orca/OrcaTeamsView';
+import { PrTrackerView } from './features/pr/PrTrackerView';
 import { SettingsView } from './features/settings/SettingsView';
 
 function WorkspaceRoot() {
@@ -61,6 +62,8 @@ function WorkspaceRoot() {
         <DevicesView />
       ) : section === 'orca' ? (
         <OrcaTeamsView />
+      ) : section === 'prs' ? (
+        <PrTrackerView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

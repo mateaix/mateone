@@ -1,0 +1,5 @@
+language = "C"
+include_guard = "MATEONE_FFI_H"
+autogen_warning = "/* Generated / synchronized C ABI header for MateOne FFI. */"
+tab_width = 2
+line_length = 100

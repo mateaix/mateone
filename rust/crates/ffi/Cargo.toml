@@ -1,0 +1,31 @@
+[package]
+name = "mateone-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Panic-safe C ABI (cdylib / staticlib / rlib) exposing MateOne multi-platform core"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+mateone-collections.workspace = true
+mateone-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mateone-macos = { path = "../macos" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+mateone-windows = { path = "../windows" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+mateone-linux = { path = "../linux" }
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+mateone-mobile = { path = "../mobile" }
+
+[lints]
+workspace = true

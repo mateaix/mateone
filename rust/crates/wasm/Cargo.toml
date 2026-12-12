@@ -1,0 +1,18 @@
+[package]
+name = "mateone-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Browser and Edge WebAssembly JSON facade for MateOne core protocols, i18n, and dark/light themes"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mateone-collections.workspace = true
+mateone-core.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

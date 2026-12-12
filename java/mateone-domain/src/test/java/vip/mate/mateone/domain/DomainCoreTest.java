@@ -1,0 +1,54 @@
+package vip.mate.mateone.domain;
+
+import org.junit.jupiter.api.Test;
+import vip.mate.mateone.domain.modelaccess.SubscriptionAccount;
+import vip.mate.mateone.domain.modelaccess.SubscriptionPoolSelector;
+import vip.mate.mateone.domain.session.LiveTaskPriority;
+import vip.mate.mateone.domain.session.TaskInboxSection;
+import vip.mate.mateone.domain.shared.I18nCatalog;
+import vip.mate.mateone.domain.shared.LocaleCode;
+import vip.mate.mateone.domain.shared.ThemeCatalog;
+import vip.mate.mateone.domain.shared.ThemeMode;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DomainCoreTest {
+
+    @Test
+    void i18nEnglishPrimaryAndThemeResolution() {
+        assertEquals(LocaleCode.EN, LocaleCode.fromAcceptLanguage("fr-FR;q=0.9"));
+        assertEquals(LocaleCode.ZH_CN, LocaleCode.fromAcceptLanguage("zh-CN,en;q=0.8"));
+        assertEquals("Welcome back, Mate",
+                I18nCatalog.translate(LocaleCode.EN, "auth.welcome", Map.of("name", "Mate")));
+
+        var oled = ThemeCatalog.resolve("mateone-midnight-oled", ThemeMode.DARK, "light");
+        assertEquals("dark", oled.appearance());
+        assertEquals("#000000", oled.tokens().bgCanvas());
+        assertTrue(ThemeCatalog.toCssVariables(oled).contains("--mo-bg-canvas: #000000;"));
+    }
+
+    @Test
+    void inboxPriorityAndSnoozeContract() {
+        var cleared = new LiveTaskPriority.TaskInboxState(
+                null, "active", "2026-12-13T00:00:00Z", "2026-12-12T10:00:00Z",
+                "2026-12-12T11:00:00Z", null, null, false);
+        assertNull(LiveTaskPriority.taskSnoozeUntil(cleared));
+        assertEquals(TaskInboxSection.INBOX,
+                LiveTaskPriority.taskInboxSection(cleared, LiveTaskPriority.TaskInboxSignals.none(), 1_797_000_000_000L));
+    }
+
+    @Test
+    void subscriptionPoolSkipsCooldownAndZeroQuota() {
+        long now = 10_000L;
+        var cooled = new SubscriptionAccount("s1", "a1", "anthropic", "Main", "enc", "max", 90, now + 5000, 1, true, 1, 1);
+        var exhausted = new SubscriptionAccount("s2", "a1", "anthropic", "Empty", "enc", "pro", 0, 0, 2, true, 2, 2);
+        var healthy = new SubscriptionAccount("s3", "a1", "anthropic", "Backup", "enc", "pro", 75, 0, 5, true, 3, 3);
+
+        var picked = SubscriptionPoolSelector.selectBest(List.of(cooled, exhausted, healthy), "anthropic", now);
+        assertTrue(picked.isPresent());
+        assertEquals("s3", picked.get().id());
+    }
+}

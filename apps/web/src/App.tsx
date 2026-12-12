@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'react';
+import { I18nProvider } from './i18n';
+import { ThemeProvider } from './theme';
+import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
+import { AuthView } from './components/AuthView';
+import { AppShell, type NavSection } from './components/AppShell';
+
+function WorkspaceRoot() {
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [section, setSection] = useState<NavSection>('inbox');
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) {
+      setChecking(false);
+      return;
+    }
+    apiRequest<AccountProfile>('/api/v1/auth/me')
+      .then(setProfile)
+      .catch(() => setStoredToken(null))
+      .finally(() => setChecking(false));
+  }, []);
+
+  if (checking) {
+    return (
+      <div
+        className="flex h-screen items-center justify-center text-sm"
+        style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-muted)' }}
+      >
+        Loading MateOne...
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return <AuthView onAuthenticated={setProfile} />;
+  }
+
+  return (
+    <AppShell
+      profile={profile}
+      activeSection={section}
+      onSelectSection={setSection}
+      onSignOut={() => {
+        setStoredToken(null);
+        setProfile(null);
+      }}
+    />
+  );
+}
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <I18nProvider>
+        <WorkspaceRoot />
+      </I18nProvider>
+    </ThemeProvider>
+  );
+}

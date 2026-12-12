@@ -1,0 +1,33 @@
+# Cindy → MateOne Feature Parity Matrix
+
+| Cindy Subsystem / Package | MateOne Rust Crate | MateOne Java DDD / React 19 Module | Target Round | Status |
+| --- | --- | --- | --- | --- |
+| Multi-platform OS/Mobile abstraction (`agent-desktop` style) | `mateone-core::platform`, `macos`, `windows`, `linux`, `mobile`, `ffi`, `wasm` | `apps/web` (React 19) | R1 | [x] |
+| High-performance collections (`zed` style) | `mateone-collections` (`FxHash`, `RingBuf`, `StringInterner`, `Bytes`) | — | R1 | [x] |
+| `design-tokens` / `appearance` / Dark Mode + `en`-primary i18n | `mateone-core::theme`, `mateone-core::i18n`, `ffi`, `wasm` | `mateone-domain::shared`, `AppearanceController`, `I18nController`, `apps/web` | R1 | [x] |
+| `device-link-protocol` & `agent-net-protocol` | `mateone-core::protocol::{device_link, agent_net}` | `V1__init_cindy_parity_schema.sql` (`devices`) | R1 | [x] |
+| `maker-shared/liveTaskPriority` | `mateone-core::protocol::inbox` | `mateone-domain::session::LiveTaskPriority` | R1 | [x] |
+| `maker-scheduler` types | `mateone-core::protocol::scheduler` | `mateone-domain` + `schedules` | R1 | [x] |
+| `plugin-protocol` Ghost v3 manifest | `mateone-core::protocol::plugin` | `plugins`, `ghost_cards` | R1 | [x] |
+| `slack-hook-protocol` / `lizi-im` types | `mateone-core::protocol::im` | `mateone-domain::shared::ImChannelType` | R1 | [x] |
+| `localDb/schema.ts` | — | `mateone-infrastructure` Flyway V1 + MyBatis-Plus 4 | R1 | [x] |
+| `auth-client` & local skip-login | — | `mateone-domain::identity`, `AuthApplicationService`, `AuthController`, `apps/web::AuthView` | R1 | [x] |
+| `anthropic-compat-proxy` | `mateone-llm-bridge::compat` | `mateone-infrastructure::ai` | R2 | [ ] |
+| `anthropic-responses-bridge` & `responses-anthropic-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` (Spring AI 2.1 + Rust Bridge) | R2 | [ ] |
+| `responses-chat-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` | R2 | [ ] |
+| `model-providers` / `model-compat` / `embedding-client` | `mateone-llm-bridge::catalog` | `ModelAccessApplicationService`, `ModelAccessController`, `apps/web::ModelsView` | R2 | [ ] |
+| Subscription pool & Daily usage / billing + AgentScope Harness | `mateone-llm-bridge::pool` | `SubscriptionPoolSelector`, `AgentScopeHarnessAdapter`, `apps/web::ModelsView` | R2 | [ ] |
+| `maker-core` / `maker-cc-manager` / `maker-pi-manager` | `mateone-agent-runtime` | `mateone-domain::session` + `AgentScope` harness + `apps/web` | R3 | [ ] |
+| `file-browser-core` / `remote-file-service` / `worktree` | `mateone-agent-runtime` | `workspace` + `apps/web` | R3 | [ ] |
+| Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R3 | [ ] |
+| `device-link` / `device-link-relay` / `agent-net*` | `mateone-relay` | `devices` bounded context + `apps/web` | R4 | [ ] |
+| `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R4 | [ ] |
+| `orca-workflow` (parallel teams & attention) | `mateone-agent-runtime::orca` | `orca` bounded context + `apps/web` | R5 | [ ] |
+| `github-client` / `gitlab-client` PR follow-up | — | `pr` bounded context + `apps/web` | R5 | [ ] |
+| `maker-scheduler` engine & Webhooks | — | `scheduler` bounded context + `apps/web` | R5 | [ ] |
+| `sessionGoals` & `makerMemory` | — | `goals`, `memory` + `apps/web` | R5 | [ ] |
+| `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [ ] |
+| `lizi-mcps` / `cindy-tools` / `browser-control-runtime` / `voice-input-core` | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [ ] |
+| `cindy-headless` / CLI daemon | `mateone-cli` | — | R6 | [ ] |
+| Smart LLM Router, Sandbox Policy, RBAC/Audit, SSE Bus | `mateone-llm-bridge`, `mateone-agent-runtime` | `mateone-control-plane` + `apps/web` | R7 | [ ] |
+| Visual Workflow DAG, Graph+Vector Memory, E2E & Docker | Full workspace | Full DDD modules + `apps/web` | R8 | [ ] |

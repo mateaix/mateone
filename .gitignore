@@ -1,0 +1,38 @@
+# Rust
+rust/target/
+Cargo.lock
+**/*.rs.bk
+
+# Java / Maven
+java/**/target/
+java/.mvn/
+*.jar
+*.war
+*.ear
+hs_err_pid*
+
+# Local runtime & DB files
+data/
+*.db
+*.mv.db
+*.trace.db
+*.sqlite
+*.sqlite3
+*.log
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Secrets & env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node
+node_modules/

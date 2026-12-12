@@ -1,0 +1,227 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { ThemeMode } from '../lib/api';
+
+export interface ThemeTokens {
+  bgCanvas: string;
+  bgSurface: string;
+  bgElevated: string;
+  bgSidebar: string;
+  fgPrimary: string;
+  fgSecondary: string;
+  fgMuted: string;
+  borderDefault: string;
+  borderFocus: string;
+  accentPrimary: string;
+  accentHover: string;
+  codeBg: string;
+}
+
+export interface ThemePreset {
+  id: string;
+  name: string;
+  appearance: 'dark' | 'light';
+  tokens: ThemeTokens;
+}
+
+export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: 'mateone-dark',
+    name: 'MateOne Dark',
+    appearance: 'dark',
+    tokens: {
+      bgCanvas: '#0d1117',
+      bgSurface: '#161b22',
+      bgElevated: '#1f2630',
+      bgSidebar: '#090d13',
+      fgPrimary: '#f0f6fc',
+      fgSecondary: '#b1bac4',
+      fgMuted: '#7d8590',
+      borderDefault: '#30363d',
+      borderFocus: '#58a6ff',
+      accentPrimary: '#3b82f6',
+      accentHover: '#60a5fa',
+      codeBg: '#0b0f16',
+    },
+  },
+  {
+    id: 'mateone-midnight-oled',
+    name: 'MateOne Midnight OLED',
+    appearance: 'dark',
+    tokens: {
+      bgCanvas: '#000000',
+      bgSurface: '#0a0d12',
+      bgElevated: '#131820',
+      bgSidebar: '#030508',
+      fgPrimary: '#f0f6fc',
+      fgSecondary: '#b1bac4',
+      fgMuted: '#7d8590',
+      borderDefault: '#232933',
+      borderFocus: '#58a6ff',
+      accentPrimary: '#3b82f6',
+      accentHover: '#60a5fa',
+      codeBg: '#05070a',
+    },
+  },
+  {
+    id: 'mateone-high-contrast-dark',
+    name: 'MateOne High Contrast Dark',
+    appearance: 'dark',
+    tokens: {
+      bgCanvas: '#05070a',
+      bgSurface: '#0f141c',
+      bgElevated: '#1b222e',
+      bgSidebar: '#000000',
+      fgPrimary: '#ffffff',
+      fgSecondary: '#e2e8f0',
+      fgMuted: '#a0aec0',
+      borderDefault: '#4a5568',
+      borderFocus: '#63b3ed',
+      accentPrimary: '#38bdf8',
+      accentHover: '#7dd3fc',
+      codeBg: '#090d14',
+    },
+  },
+  {
+    id: 'mateone-light',
+    name: 'MateOne Light',
+    appearance: 'light',
+    tokens: {
+      bgCanvas: '#ffffff',
+      bgSurface: '#f6f8fa',
+      bgElevated: '#ffffff',
+      bgSidebar: '#f0f3f6',
+      fgPrimary: '#1f2328',
+      fgSecondary: '#424a53',
+      fgMuted: '#6e7781',
+      borderDefault: '#d0d7de',
+      borderFocus: '#0969da',
+      accentPrimary: '#2563eb',
+      accentHover: '#1d4ed8',
+      codeBg: '#f6f8fa',
+    },
+  },
+];
+
+interface ThemeContextValue {
+  mode: ThemeMode;
+  themeId: string;
+  resolvedAppearance: 'dark' | 'light';
+  setMode: (mode: ThemeMode) => void;
+  setThemeId: (themeId: string) => void;
+  presets: ThemePreset[];
+}
+
+const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+function detectSystemDark(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+}
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [mode, setModeState] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem('mateone.themeMode') as ThemeMode | null;
+      if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
+    } catch {
+      // ignore
+    }
+    return 'dark';
+  });
+
+  const [themeId, setThemeIdState] = useState<string>(() => {
+    try {
+      return localStorage.getItem('mateone.themeId') || 'mateone-dark';
+    } catch {
+      return 'mateone-dark';
+    }
+  });
+
+  const [systemDark, setSystemDark] = useState<boolean>(detectSystemDark);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const listener = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', listener);
+    return () => mq.removeEventListener('change', listener);
+  }, []);
+
+  const resolvedAppearance: 'dark' | 'light' =
+    mode === 'light' ? 'light' : mode === 'dark' ? 'dark' : systemDark ? 'dark' : 'light';
+
+  const activePreset = useMemo(() => {
+    return (
+      THEME_PRESETS.find((t) => t.id === themeId && t.appearance === resolvedAppearance) ??
+      THEME_PRESETS.find((t) => t.appearance === resolvedAppearance) ??
+      THEME_PRESETS[0]
+    );
+  }, [themeId, resolvedAppearance]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', resolvedAppearance);
+    root.style.colorScheme = resolvedAppearance;
+    const t = activePreset.tokens;
+    root.style.setProperty('--mo-bg-canvas', t.bgCanvas);
+    root.style.setProperty('--mo-bg-surface', t.bgSurface);
+    root.style.setProperty('--mo-bg-elevated', t.bgElevated);
+    root.style.setProperty('--mo-bg-sidebar', t.bgSidebar);
+    root.style.setProperty('--mo-fg-primary', t.fgPrimary);
+    root.style.setProperty('--mo-fg-secondary', t.fgSecondary);
+    root.style.setProperty('--mo-fg-muted', t.fgMuted);
+    root.style.setProperty('--mo-border-default', t.borderDefault);
+    root.style.setProperty('--mo-border-focus', t.borderFocus);
+    root.style.setProperty('--mo-accent-primary', t.accentPrimary);
+    root.style.setProperty('--mo-accent-hover', t.accentHover);
+    root.style.setProperty('--mo-code-bg', t.codeBg);
+  }, [activePreset, resolvedAppearance]);
+
+  const setMode = useCallback((next: ThemeMode) => {
+    setModeState(next);
+    try {
+      localStorage.setItem('mateone.themeMode', next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setThemeId = useCallback((next: string) => {
+    setThemeIdState(next);
+    const preset = THEME_PRESETS.find((t) => t.id === next);
+    if (preset) {
+      setModeState(preset.appearance);
+      try {
+        localStorage.setItem('mateone.themeMode', preset.appearance);
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      localStorage.setItem('mateone.themeId', next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      mode,
+      themeId: activePreset.id,
+      resolvedAppearance,
+      setMode,
+      setThemeId,
+      presets: THEME_PRESETS,
+    }),
+    [mode, activePreset.id, resolvedAppearance, setMode, setThemeId],
+  );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+export function useTheme(): ThemeContextValue {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) {
+    throw new Error('useTheme must be used inside ThemeProvider');
+  }
+  return ctx;
+}

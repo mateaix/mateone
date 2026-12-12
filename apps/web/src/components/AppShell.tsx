@@ -1,0 +1,296 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  Bot,
+  CalendarClock,
+  Cpu,
+  Inbox,
+  Laptop,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Puzzle,
+  Settings,
+  Users,
+  X,
+} from 'lucide-react';
+import { useI18n } from '../i18n';
+import { apiRequest, type AccountProfile } from '../lib/api';
+import { ThemeLanguageControls } from './ThemeLanguageControls';
+
+export type NavSection =
+  | 'inbox'
+  | 'chat'
+  | 'models'
+  | 'devices'
+  | 'orca'
+  | 'scheduler'
+  | 'im'
+  | 'skills'
+  | 'settings';
+
+interface HarnessDescriptor {
+  id: string;
+  name: string;
+  engine: string;
+  supportsWorktrees: boolean;
+  supportsCrossHarnessHandoff: boolean;
+  status: string;
+}
+
+interface HealthSummary {
+  stack: string;
+  database: string;
+  rustBridgeHealthy: boolean;
+  harnesses: HarnessDescriptor[];
+}
+
+interface AppShellProps {
+  profile: AccountProfile;
+  activeSection: NavSection;
+  onSelectSection: (section: NavSection) => void;
+  onSignOut: () => void;
+  children?: ReactNode;
+}
+
+export function AppShell({
+  profile,
+  activeSection,
+  onSelectSection,
+  onSignOut,
+  children,
+}: AppShellProps) {
+  const { t } = useI18n();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [health, setHealth] = useState<HealthSummary | null>(null);
+
+  useEffect(() => {
+    apiRequest<HealthSummary>('/api/v1/health')
+      .then(setHealth)
+      .catch(() => {
+        // tolerate backend offline during standalone frontend preview
+      });
+  }, []);
+
+  const navItems: { id: NavSection; label: string; icon: typeof Inbox }[] = [
+    { id: 'inbox', label: t('nav.inbox'), icon: Inbox },
+    { id: 'chat', label: t('nav.chat'), icon: MessageSquare },
+    { id: 'models', label: t('nav.models'), icon: Cpu },
+    { id: 'devices', label: t('nav.devices'), icon: Laptop },
+    { id: 'orca', label: t('nav.orca'), icon: Users },
+    { id: 'scheduler', label: t('nav.scheduler'), icon: CalendarClock },
+    { id: 'im', label: t('nav.im'), icon: Bot },
+    { id: 'skills', label: t('nav.skills'), icon: Puzzle },
+    { id: 'settings', label: t('nav.settings'), icon: Settings },
+  ];
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between p-3">
+      <div>
+        <div className="mb-4 flex items-center justify-between px-2 py-1.5">
+          <div className="flex items-center gap-2.5">
+            <div
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-white"
+              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+            >
+              <Bot className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold">{t('app.title')}</div>
+              <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {profile.skipLoginLocal ? t('auth.localBadge') : profile.username}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="rounded p-1 lg:hidden"
+            aria-label="Close navigation"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = item.id === activeSection;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  onSelectSection(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors"
+                style={{
+                  backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
+                  color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                }}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div
+        className="space-y-2 border-t pt-3"
+        style={{ borderColor: 'var(--mo-border-default)' }}
+      >
+        <div className="px-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+          {profile.displayName} · {profile.devices.length} device(s)
+        </div>
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors"
+          style={{ color: 'var(--mo-fg-secondary)' }}
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>{t('auth.signOut')}</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className="flex h-screen overflow-hidden"
+      style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-primary)' }}
+    >
+      {/* Desktop Left Sidebar */}
+      <aside
+        className="hidden w-60 shrink-0 border-r lg:block"
+        style={{
+          backgroundColor: 'var(--mo-bg-sidebar)',
+          borderColor: 'var(--mo-border-default)',
+        }}
+      >
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <aside
+            className="h-full w-64 border-r"
+            style={{
+              backgroundColor: 'var(--mo-bg-sidebar)',
+              borderColor: 'var(--mo-border-default)',
+            }}
+          >
+            {sidebarContent}
+          </aside>
+          <div
+            className="flex-1 bg-black/60"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header
+          className="flex items-center justify-between border-b px-4 py-2.5"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-lg border p-1.5 lg:hidden"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <span className="text-sm font-medium capitalize">
+              {navItems.find((i) => i.id === activeSection)?.label ?? activeSection}
+            </span>
+          </div>
+          <ThemeLanguageControls />
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-6">
+          {children ?? (
+            <div className="mx-auto max-w-4xl space-y-6">
+              <div
+                className="rounded-xl border p-6"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+              >
+                <h2 className="text-lg font-semibold">{t('dashboard.welcome')}</h2>
+                <p className="mt-1 text-sm" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {t('dashboard.subtitle')}
+                </p>
+                {health && (
+                  <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-emerald-400">
+                      DB: {health.database}
+                    </span>
+                    <span
+                      className="rounded-full border px-2.5 py-1"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      {health.stack}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div
+                className="rounded-xl border p-6"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+              >
+                <h3 className="mb-3 text-sm font-semibold">{t('dashboard.harnessesTitle')}</h3>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {(health?.harnesses ?? [
+                    { id: 'claude-code', name: 'Claude Code', engine: 'rust-agent-runtime', supportsWorktrees: true, supportsCrossHarnessHandoff: true, status: 'ready' },
+                    { id: 'codex', name: 'Codex', engine: 'rust-agent-runtime', supportsWorktrees: true, supportsCrossHarnessHandoff: true, status: 'ready' },
+                    { id: 'pi', name: 'Pi', engine: 'rust-agent-runtime', supportsWorktrees: true, supportsCrossHarnessHandoff: true, status: 'ready' },
+                    { id: 'acp', name: 'ACP Protocol', engine: 'rust-agent-runtime', supportsWorktrees: true, supportsCrossHarnessHandoff: true, status: 'ready' },
+                    { id: 'agentscope', name: 'AgentScope Java', engine: 'spring-ai-2.1', supportsWorktrees: true, supportsCrossHarnessHandoff: true, status: 'ready' },
+                  ]).map((h) => (
+                    <div
+                      key={h.id}
+                      className="rounded-lg border p-3.5"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                        borderColor: 'var(--mo-border-default)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold">{h.name}</span>
+                        <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] text-blue-400">
+                          {h.status}
+                        </span>
+                      </div>
+                      <div className="mt-1 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {h.id}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

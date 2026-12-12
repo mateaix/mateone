@@ -38,7 +38,7 @@
 | R016 | Rust `mateone-relay` Core: Sharded Device Registry, Presence Broadcast, Pairing Tokens & Rate Limiter | `device-link-relay`, `device-link-protocol` | `rust/crates/relay` (`registry.rs`) | [x] |
 | R017 | Rust `mateone-relay` WebSocket Engine (`GET /ws/device-link`) handling all 14 `EnvelopeKind`s + `relay-error` codes | `device-link-relay` WS router | `rust/crates/relay` (`ws_relay.rs`, `tests/relay_integration.rs`) | [x] |
 | R018 | Cross-Device `SharedTaskScope` & `ProviderShareScope` Routing + IPC Tunnel Allowlist | `device-link-sharing`, `sharedTask.ts`, `providerShare.ts` | `rust/crates/relay` (`scopes.rs`) | [x] |
-| R019 | Remote Desktop WebRTC/WS Signaling Relay with Independent `remoteDesktopEnabled` Gate | `remote-desktop`, `remote-daemon` | `rust/crates/relay` (`remote_desktop.rs`) | [ ] |
+| R019 | Remote Desktop WebRTC/WS Signaling Relay with Independent `remoteDesktopEnabled` Gate | `remote-desktop`, `remote-daemon` | `rust/crates/relay` (`remote_desktop.rs`) | [x] |
 | R020 | Rust SSH Config Parser (`~/.ssh/config`), Host Pool & Remote NDJSON RPC Framing | `maker-remote-ssh`, `remote-file-service` | `rust/crates/relay` (`ssh.rs`) | [ ] |
 | R021 | AgentNet Mesh Peer Discovery, Encrypted Tunnel Metadata & Online Heartbeat Server | `agent-net`, `agent-net-relay`, `heartbeat-client` | `rust/crates/relay` (`agent_net.rs`, `/v1/heartbeat`) | [ ] |
 | R022 | Java DDD Devices Bounded Context (Registration, Heartbeat, Pairing, Revocation, Remote Control/Desktop Toggles) | `deviceLinkOwnership`, `device-link` IPC | `mateone-domain::device`, `DeviceApplicationService`, `DeviceController` | [ ] |

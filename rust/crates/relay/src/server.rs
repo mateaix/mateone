@@ -16,6 +16,7 @@ use tokio::sync::mpsc;
 use tower_http::cors::CorsLayer;
 
 use crate::registry::{ConnectedDevice, DeviceRegistry};
+use crate::remote_desktop::{RemoteDesktopRelay, SignalingMessage};
 use crate::scopes::{ProviderShareBinding, ScopeRoutingTable, SharedTaskBinding};
 use crate::ws_relay::RelayRouter;
 
@@ -23,6 +24,7 @@ use crate::ws_relay::RelayRouter;
 pub struct RelayAppState {
     pub registry: Arc<DeviceRegistry>,
     pub scopes: Arc<ScopeRoutingTable>,
+    pub remote_desktop: Arc<RemoteDesktopRelay>,
     pub router: Arc<RelayRouter>,
 }
 
@@ -30,6 +32,7 @@ impl RelayAppState {
     pub fn new() -> Self {
         let registry = Arc::new(DeviceRegistry::new());
         let scopes = Arc::new(ScopeRoutingTable::new());
+        let remote_desktop = Arc::new(RemoteDesktopRelay::new());
         let router = Arc::new(RelayRouter::with_scopes(
             Arc::clone(&registry),
             Arc::clone(&scopes),
@@ -37,6 +40,7 @@ impl RelayAppState {
         Self {
             registry,
             scopes,
+            remote_desktop,
             router,
         }
     }
@@ -71,6 +75,18 @@ fn default_ttl() -> i64 {
     300_000
 }
 
+#[derive(Debug, Deserialize)]
+pub struct OpenRdSessionRequest {
+    pub host_device_id: String,
+    pub viewer_device_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SignalRdRequest {
+    pub sender_device_id: String,
+    pub message: SignalingMessage,
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -86,6 +102,8 @@ pub fn build_router(state: RelayAppState) -> Router {
         .route("/v1/relay/pairing", post(issue_pairing))
         .route("/v1/relay/shared-tasks", get(list_shared_tasks).post(upsert_shared_task))
         .route("/v1/relay/provider-shares", get(list_provider_shares).post(upsert_provider_share))
+        .route("/v1/remote-desktop/sessions", get(list_rd_sessions).post(open_rd_session))
+        .route("/v1/remote-desktop/sessions/{id}/signal", post(signal_rd_session))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -144,6 +162,46 @@ async fn upsert_provider_share(
 ) -> impl IntoResponse {
     state.scopes.upsert_provider_share(binding.clone());
     Json(binding)
+}
+
+async fn list_rd_sessions(State(state): State<RelayAppState>) -> impl IntoResponse {
+    Json(state.remote_desktop.list_sessions())
+}
+
+async fn open_rd_session(
+    State(state): State<RelayAppState>,
+    Json(req): Json<OpenRdSessionRequest>,
+) -> impl IntoResponse {
+    match state
+        .remote_desktop
+        .open_session(&state.registry, &req.host_device_id, &req.viewer_device_id)
+    {
+        Ok(sess) => (axum::http::StatusCode::CREATED, Json(serde_json::to_value(sess).unwrap())),
+        Err(code) => (
+            axum::http::StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": code })),
+        ),
+    }
+}
+
+async fn signal_rd_session(
+    State(state): State<RelayAppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<SignalRdRequest>,
+) -> impl IntoResponse {
+    match state
+        .remote_desktop
+        .relay_signal(&state.registry, &id, &req.sender_device_id, &req.message)
+    {
+        Ok(dst) => (
+            axum::http::StatusCode::OK,
+            Json(serde_json::json!({ "routed_to": dst })),
+        ),
+        Err(code) => (
+            axum::http::StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": code })),
+        ),
+    }
 }
 
 async fn ws_device_link(

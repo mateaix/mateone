@@ -2,6 +2,7 @@ pub mod file_browser;
 pub mod handoff;
 pub mod harness;
 pub mod orca;
+pub mod project_context;
 pub mod registry;
 pub mod rope;
 pub mod server;

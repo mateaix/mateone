@@ -17,6 +17,7 @@ use crate::file_browser::{
 };
 use crate::harness::{HarnessKind, TurnRequest};
 use crate::orca::{OrcaOrchestrator, WorkerStatus};
+use crate::project_context::ProjectContextStore;
 use crate::registry::SessionRegistry;
 use crate::rope::{compute_diff_hunks, RopeBuffer};
 use crate::turn_queue::QueuedTurnItem;
@@ -29,6 +30,7 @@ use crate::worktree::{
 pub struct RuntimeAppState {
     pub registry: Arc<SessionRegistry>,
     pub orca: Arc<OrcaOrchestrator>,
+    pub project_context: Arc<ProjectContextStore>,
 }
 
 impl RuntimeAppState {
@@ -36,6 +38,7 @@ impl RuntimeAppState {
         Self {
             registry: Arc::new(SessionRegistry::new()),
             orca: Arc::new(OrcaOrchestrator::new()),
+            project_context: Arc::new(ProjectContextStore::new()),
         }
     }
 }
@@ -180,6 +183,36 @@ pub struct OrcaReportRequest {
     pub status: WorkerStatus,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct UpsertContextNoteRequest {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub title: String,
+    #[serde(default)]
+    pub commit_sha: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub paths: Vec<String>,
+    pub body: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SyncCommitContextRequest {
+    pub commit_sha: String,
+    #[serde(default)]
+    pub changed_paths: Vec<String>,
+    pub summary: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SearchContextQuery {
+    #[serde(default)]
+    pub q: String,
+    #[serde(default)]
+    pub path_prefix: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -214,6 +247,9 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/orca/teams/{id}/workers", post(spawn_orca_worker))
         .route("/v1/orca/teams/{id}/workers/{wid}/report", post(submit_orca_report))
         .route("/v1/orca/teams/{id}/workers/{wid}/ack", post(ack_orca_attention))
+        .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))
+        .route("/v1/project-context/sync-commit", post(sync_context_commit))
+        .route("/v1/project-context/search", get(search_context_notes))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -506,4 +542,46 @@ async fn ack_orca_attention(
             Json(serde_json::json!({ "error": "worker_not_found" })),
         ),
     }
+}
+
+async fn list_context_notes(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.project_context.list_notes())
+}
+
+async fn upsert_context_note(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpsertContextNoteRequest>,
+) -> impl IntoResponse {
+    let note = state.project_context.upsert_note(
+        req.id,
+        req.title,
+        req.commit_sha,
+        req.tags,
+        req.paths,
+        req.body,
+    );
+    (StatusCode::CREATED, Json(note))
+}
+
+async fn sync_context_commit(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<SyncCommitContextRequest>,
+) -> impl IntoResponse {
+    let note = state.project_context.sync_from_commit(
+        req.commit_sha,
+        req.changed_paths,
+        req.summary,
+    );
+    (StatusCode::CREATED, Json(note))
+}
+
+async fn search_context_notes(
+    State(state): State<RuntimeAppState>,
+    Query(query): Query<SearchContextQuery>,
+) -> impl IntoResponse {
+    Json(
+        state
+            .project_context
+            .search_notes(&query.q, query.path_prefix.as_deref()),
+    )
 }

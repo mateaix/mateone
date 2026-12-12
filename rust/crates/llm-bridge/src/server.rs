@@ -14,6 +14,10 @@ use serde_json::{json, Value};
 
 use crate::catalog::{all_builtin_models, builtin_providers, WireProtocol};
 use crate::compat::strip_anthropic_only_fields;
+use crate::discovery::{
+    build_local_fallback_embeddings, default_local_endpoints, discover_local_models,
+    normalize_embedding_inputs, LocalEndpoint,
+};
 use crate::translate::anthropic_to_responses::{
     anthropic_request_to_responses, responses_response_to_anthropic, ResponsesToAnthropicSseState,
 };
@@ -44,6 +48,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/health", get(health))
         .route("/v1/catalog/providers", get(get_providers))
         .route("/v1/catalog/models", get(get_models))
+        .route("/v1/discovery/local", get(discover_local_get).post(discover_local_post))
         .route("/v1/providers/probe", post(probe_provider))
         .route("/v1/messages", post(handle_messages))
         .route("/v1/responses", post(handle_responses))
@@ -66,6 +71,30 @@ async fn get_providers() -> Json<Value> {
 
 async fn get_models() -> Json<Value> {
     Json(json!({ "models": all_builtin_models() }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DiscoverLocalRequest {
+    endpoints: Vec<LocalEndpoint>,
+}
+
+async fn discover_local_get(State(state): State<Arc<BridgeState>>) -> Response {
+    let report = discover_local_models(&state.http, &default_local_endpoints()).await;
+    Json(report).into_response()
+}
+
+async fn discover_local_post(
+    State(state): State<Arc<BridgeState>>,
+    Json(req): Json<DiscoverLocalRequest>,
+) -> Response {
+    let endpoints = if req.endpoints.is_empty() {
+        default_local_endpoints()
+    } else {
+        req.endpoints
+    };
+    let report = discover_local_models(&state.http, &endpoints).await;
+    Json(report).into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -374,6 +403,14 @@ async fn handle_embeddings(
     headers: HeaderMap,
     Json(payload): Json<Value>,
 ) -> Response {
+    if header_str(&headers, "x-mateone-upstream-url").is_none() && state.default_upstream_url.is_none() {
+        let model = payload
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or("text-embedding-local");
+        let inputs = normalize_embedding_inputs(&payload);
+        return Json(build_local_fallback_embeddings(model, &inputs)).into_response();
+    }
     proxy_json_or_stream(&state, &headers, "/v1/embeddings", payload).await
 }
 

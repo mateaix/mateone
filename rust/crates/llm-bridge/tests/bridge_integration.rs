@@ -145,3 +145,75 @@ async fn end_to_end_responses_to_chat_and_probe() {
     assert_eq!(probe_body["reachable"], true);
     assert_eq!(probe_body["modelsCount"], 2);
 }
+
+#[tokio::test]
+async fn end_to_end_local_discovery_and_embedding_proxy() {
+    let mock_ollama = Router::new().route(
+        "/api/tags",
+        get(|| async {
+            Json(json!({
+                "models": [
+                    { "name": "qwen3-coder:32b", "size": 19000000000u64, "details": { "parameter_size": "32B" } }
+                ]
+            }))
+        }),
+    );
+    let mock_lmstudio = Router::new()
+        .route(
+            "/v1/models",
+            get(|| async { Json(json!({ "data": [{ "id": "llama-3.3-70b" }] })) }),
+        )
+        .route(
+            "/v1/embeddings",
+            post(|Json(req): Json<Value>| async move {
+                Json(json!({
+                    "object": "list",
+                    "model": req["model"],
+                    "data": [{ "object": "embedding", "index": 0, "embedding": [0.1, 0.2, 0.3] }]
+                }))
+            }),
+        );
+
+    let ollama_url = spawn_server(mock_ollama).await;
+    let lmstudio_url = spawn_server(mock_lmstudio).await;
+    let bridge_url = spawn_server(build_router(BridgeState::default())).await;
+    let client = reqwest::Client::new();
+
+    let disc = client
+        .post(format!("{bridge_url}/v1/discovery/local"))
+        .json(&json!({
+            "endpoints": [
+                { "runtime": "ollama", "baseUrl": ollama_url },
+                { "runtime": "lm-studio", "baseUrl": lmstudio_url }
+            ]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(disc.status(), 200);
+    let disc_body: Value = disc.json().await.unwrap();
+    assert_eq!(disc_body["models"].as_array().unwrap().len(), 2);
+
+    // Local deterministic fallback embeddings (no upstream header)
+    let emb_local = client
+        .post(format!("{bridge_url}/v1/embeddings"))
+        .json(&json!({ "model": "text-embedding-local", "input": ["hello mateone"] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(emb_local.status(), 200);
+    let emb_local_body: Value = emb_local.json().await.unwrap();
+    assert_eq!(emb_local_body["data"][0]["embedding"].as_array().unwrap().len(), 8);
+
+    // Upstream forwarded embeddings
+    let emb_up = client
+        .post(format!("{bridge_url}/v1/embeddings"))
+        .header("x-mateone-upstream-url", &lmstudio_url)
+        .json(&json!({ "model": "bge-m3", "input": "proxy test" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(emb_up.status(), 200);
+    let emb_up_body: Value = emb_up.json().await.unwrap();
+    assert_eq!(emb_up_body["data"][0]["embedding"].as_array().unwrap().len(), 3);
+}

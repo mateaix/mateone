@@ -48,7 +48,7 @@
 | R026 | Cross-Device Provider Sharing Enforcement & Remote Model Invocation Proxy | `features/provider-share`, `provider-sync` | `ModelAccessApplicationService` + `rust/crates/llm-bridge` | [x] |
 | R027 | Remote File Service Daemon Endpoint (Browse/Search/Diff over Relay/SSH) | `remote-file-service` | `rust/crates/agent-runtime` + `WorkspaceController` | [x] |
 | R028 | Device Sync Keys & E2E Key Exchange Metadata | `device-sync-keys` | `mateone-domain::device`, `DeviceController` | [x] |
-| R029 | Push Notification Dispatch & Actionable Mobile Notifications (`permission`/`reply`/`question`) | `device-link-protocol` `NotifyPayload` | `rust/crates/relay` + `mateone-mobile` | [ ] |
+| R029 | Push Notification Dispatch & Actionable Mobile Notifications (`permission`/`reply`/`question`) | `device-link-protocol` `NotifyPayload` | `rust/crates/relay` + `mateone-mobile` | [x] |
 | R030 | Phase II Cross-Device End-to-End Integration & Parity Audit | Phase II cross-check | Full WS Relay + Java + React verification | [ ] |
 
 ---

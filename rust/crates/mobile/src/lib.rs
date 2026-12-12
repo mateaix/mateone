@@ -4,10 +4,51 @@ use mateone_core::platform::{
     PlatformKind, PlatformPaths, SystemAppearance,
 };
 
+use mateone_core::protocol::device_link::NotifyPayload;
+use serde_json::{json, Value};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MobileOs {
     Ios,
     Android,
+}
+
+pub fn format_mobile_push_payload(os: MobileOs, payload: &NotifyPayload) -> Value {
+    match os {
+        MobileOs::Ios => json!({
+            "aps": {
+                "alert": {
+                    "title": payload.title,
+                    "body": payload.body.as_deref().unwrap_or(""),
+                },
+                "thread-id": payload.collapse_id,
+                "category": payload.category,
+                "mutable-content": 1,
+            },
+            "mateone": {
+                "deepLink": payload.deep_link,
+                "collapseId": payload.collapse_id,
+                "action": payload.action,
+            }
+        }),
+        MobileOs::Android => json!({
+            "message": {
+                "notification": {
+                    "title": payload.title,
+                    "body": payload.body.as_deref().unwrap_or(""),
+                },
+                "android": {
+                    "collapse_key": payload.collapse_id,
+                    "priority": "high",
+                },
+                "data": {
+                    "deepLink": payload.deep_link,
+                    "category": payload.category,
+                    "actionJson": payload.action.as_ref().map(|a| serde_json::to_string(a).unwrap_or_default()).unwrap_or_default(),
+                }
+            }
+        }),
+    }
 }
 
 pub struct MobilePlatformAdapter {
@@ -145,5 +186,21 @@ mod tests {
         assert_eq!(android.kind(), PlatformKind::Android);
         assert!(android.capabilities().accessibility_tree);
         assert!(android.capture_accessibility_tree().is_ok());
+
+        let notify = NotifyPayload {
+            notification_id: Some("n1".into()),
+            recipient_id: None,
+            category: mateone_core::protocol::device_link::NotifyCategory::SessionNeedsReply,
+            title: "Question".into(),
+            body: Some("Choose target".into()),
+            deep_link: "mateone://sessions/s1".into(),
+            collapse_id: "s1".into(),
+            target_device_id: None,
+            action: None,
+        };
+        let apns = format_mobile_push_payload(MobileOs::Ios, &notify);
+        assert_eq!(apns["aps"]["alert"]["title"], "Question");
+        let fcm = format_mobile_push_payload(MobileOs::Android, &notify);
+        assert_eq!(fcm["message"]["android"]["collapse_key"], "s1");
     }
 }

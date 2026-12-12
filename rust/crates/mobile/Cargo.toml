@@ -9,6 +9,7 @@ description = "Mobile (iOS / Android) PlatformAdapter implementation and push no
 [dependencies]
 mateone-collections.workspace = true
 mateone-core.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

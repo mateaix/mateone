@@ -11,12 +11,13 @@ use axum::{
 };
 use futures::{SinkExt, StreamExt};
 use mateone_core::protocol::agent_net::AgentNetPeer;
-use mateone_core::protocol::device_link::{Envelope, RelayErrorCode};
+use mateone_core::protocol::device_link::{Envelope, NotifyPayload, RelayErrorCode};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tower_http::cors::CorsLayer;
 
 use crate::agent_net::AgentNetMesh;
+use crate::notify::NotificationDispatcher;
 use crate::registry::{ConnectedDevice, DeviceRegistry};
 use crate::remote_desktop::{RemoteDesktopRelay, SignalingMessage};
 use crate::scopes::{ProviderShareBinding, ScopeRoutingTable, SharedTaskBinding};
@@ -30,6 +31,7 @@ pub struct RelayAppState {
     pub remote_desktop: Arc<RemoteDesktopRelay>,
     pub ssh_pool: Arc<SshHostPool>,
     pub agent_net: Arc<AgentNetMesh>,
+    pub notifications: Arc<NotificationDispatcher>,
     pub router: Arc<RelayRouter>,
 }
 
@@ -40,6 +42,7 @@ impl RelayAppState {
         let remote_desktop = Arc::new(RemoteDesktopRelay::new());
         let ssh_pool = Arc::new(SshHostPool::new());
         let agent_net = Arc::new(AgentNetMesh::new());
+        let notifications = Arc::new(NotificationDispatcher::new());
         let router = Arc::new(RelayRouter::with_scopes(
             Arc::clone(&registry),
             Arc::clone(&scopes),
@@ -50,6 +53,7 @@ impl RelayAppState {
             remote_desktop,
             ssh_pool,
             agent_net,
+            notifications,
             router,
         }
     }
@@ -118,6 +122,15 @@ pub struct HeartbeatRequest {
     pub node_id: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotifyRespondRequest {
+    #[serde(default)]
+    pub selected_option: Option<String>,
+    #[serde(default)]
+    pub reply_text: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -140,6 +153,9 @@ pub fn build_router(state: RelayAppState) -> Router {
         .route("/v1/agent-net/peers", get(list_agent_net_peers).post(upsert_agent_net_peer))
         .route("/v1/agent-net/tunnels", get(list_agent_net_tunnels).post(open_agent_net_tunnel))
         .route("/v1/heartbeat", post(record_heartbeat))
+        .route("/v1/notify/dispatch", post(dispatch_notification))
+        .route("/v1/notify/pending", get(list_pending_notifications))
+        .route("/v1/notify/{request_id}/respond", post(respond_notification))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -284,6 +300,40 @@ async fn record_heartbeat(
 ) -> impl IntoResponse {
     let _ = state.agent_net.record_heartbeat(&req.node_id, None);
     Json(state.agent_net.online_summary(120_000))
+}
+
+async fn dispatch_notification(
+    State(state): State<RelayAppState>,
+    Json(payload): Json<NotifyPayload>,
+) -> impl IntoResponse {
+    match state.notifications.dispatch(payload) {
+        Ok(rec) => (axum::http::StatusCode::CREATED, Json(serde_json::to_value(rec).unwrap())),
+        Err(code) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": code })),
+        ),
+    }
+}
+
+async fn list_pending_notifications(State(state): State<RelayAppState>) -> impl IntoResponse {
+    Json(state.notifications.list_pending())
+}
+
+async fn respond_notification(
+    State(state): State<RelayAppState>,
+    axum::extract::Path(request_id): axum::extract::Path<String>,
+    Json(req): Json<NotifyRespondRequest>,
+) -> impl IntoResponse {
+    match state
+        .notifications
+        .respond_action(&request_id, req.selected_option, req.reply_text)
+    {
+        Ok(rec) => (axum::http::StatusCode::OK, Json(serde_json::to_value(rec).unwrap())),
+        Err(code) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": code })),
+        ),
+    }
 }
 
 async fn ws_device_link(

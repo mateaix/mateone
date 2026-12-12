@@ -111,6 +111,17 @@ public class ModelAccessApplicationService {
     ) {
     }
 
+    public record SharedInvokeResult(
+            String providerId,
+            String ownerAccountId,
+            String callerAccountId,
+            String modelId,
+            String protocolType,
+            String replyText,
+            boolean sharedInvocation
+    ) {
+    }
+
     private final CustomProviderRepository providerRepo;
     private final SubscriptionAccountRepository subscriptionRepo;
     private final ModelFavoriteRepository favoriteRepo;
@@ -205,6 +216,52 @@ public class ModelAccessApplicationService {
 
     public void deleteProvider(String accountId, String providerId) {
         providerRepo.deleteByIdAndAccountId(providerId, accountId);
+    }
+
+    public CustomProviderView toggleProviderShare(String accountId, String providerId, boolean shareEnabled) {
+        CustomProvider existing = providerRepo.findByIdAndAccountId(providerId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Provider not found"));
+        long now = Instant.now().toEpochMilli();
+        CustomProvider updated = new CustomProvider(
+                existing.id(), existing.accountId(), existing.name(), existing.protocolType(),
+                existing.baseUrl(), existing.apiKeyEncrypted(), existing.modelsJson(),
+                shareEnabled, existing.enabled(), existing.createdAt(), now
+        );
+        return toProviderView(providerRepo.save(updated), true);
+    }
+
+    public SharedInvokeResult invokeSharedProvider(
+            String callerAccountId,
+            String providerId,
+            String modelId,
+            String prompt
+    ) {
+        if (prompt == null || prompt.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "prompt is required");
+        }
+        CustomProvider provider = providerRepo.findById(providerId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Provider not found"));
+        boolean isOwner = provider.accountId().equals(callerAccountId);
+        if (!provider.enabled() || (!isOwner && !provider.shareEnabled())) {
+            throw new DomainException(ErrorCode.FORBIDDEN, "error.forbidden", "Provider is not shared with caller");
+        }
+        String effectiveModel = (modelId == null || modelId.isBlank()) ? "default" : modelId.trim();
+        AgentHarnessPort.TurnExecutionResult exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
+                "shared_" + provider.id(),
+                "native",
+                effectiveModel,
+                prompt.trim(),
+                "."
+        ));
+        return new SharedInvokeResult(
+                provider.id(),
+                provider.accountId(),
+                callerAccountId,
+                effectiveModel,
+                provider.protocolType(),
+                exec.replyText(),
+                !isOwner
+        );
     }
 
     public List<ModelFavorite> listFavorites(String accountId) {

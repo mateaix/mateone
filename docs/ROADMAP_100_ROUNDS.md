@@ -45,7 +45,7 @@
 | R023 | Java DDD SSH Hosts Registry (AES-GCM Encrypted Credentials, Connection Test) | `remoteSsh`, `closedRemoteSshManagement` | `DeviceApplicationService`, `/api/v1/ssh-hosts/**` | [x] |
 | R024 | Java DDD Cloud Computers Directory & Instance Lifecycle (Start/Stop/Status) | `cloudComputer`, `cloudInstanceDirectory` | `DeviceApplicationService`, `/api/v1/cloud-computers/**` | [x] |
 | R025 | React 19 Devices, Pairing, Remote Desktop Permissions, SSH Hosts & Cloud Computers View | `features/device-link`, `features/remote-desktop`, `features/cloud-computers` | `apps/web/src/features/devices/DevicesView.tsx` | [x] |
-| R026 | Cross-Device Provider Sharing Enforcement & Remote Model Invocation Proxy | `features/provider-share`, `provider-sync` | `ModelAccessApplicationService` + `rust/crates/llm-bridge` | [ ] |
+| R026 | Cross-Device Provider Sharing Enforcement & Remote Model Invocation Proxy | `features/provider-share`, `provider-sync` | `ModelAccessApplicationService` + `rust/crates/llm-bridge` | [x] |
 | R027 | Remote File Service Daemon Endpoint (Browse/Search/Diff over Relay/SSH) | `remote-file-service` | `rust/crates/agent-runtime` + `DeviceController` | [ ] |
 | R028 | Device Sync Keys & E2E Key Exchange Metadata | `device-sync-keys` | `mateone-domain::device`, `DeviceController` | [ ] |
 | R029 | Push Notification Dispatch & Actionable Mobile Notifications (`permission`/`reply`/`question`) | `device-link-protocol` `NotifyPayload` | `rust/crates/relay` + `mateone-mobile` | [ ] |

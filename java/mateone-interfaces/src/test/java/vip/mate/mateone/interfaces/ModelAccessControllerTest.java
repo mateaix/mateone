@@ -190,4 +190,54 @@ class ModelAccessControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void crossAccountProviderSharingEnforcementFlow() throws Exception {
+        // Account A creates a private provider (shareEnabled=false)
+        var regA = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"owner_share\",\"email\":\"owner@mate.vip\",\"password\":\"password123\",\"displayName\":\"Owner\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String tokenA = objectMapper.readTree(regA.getResponse().getContentAsString()).at("/data/accessToken").asText();
+
+        var regB = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"guest_share\",\"email\":\"guest@mate.vip\",\"password\":\"password123\",\"displayName\":\"Guest\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String tokenB = objectMapper.readTree(regB.getResponse().getContentAsString()).at("/data/accessToken").asText();
+
+        var provRes = mockMvc.perform(post("/api/v1/models/providers")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Shared Studio\",\"protocolType\":\"openai-responses\",\"baseUrl\":\"http://127.0.0.1:11434/v1\",\"apiKey\":\"demo-key\",\"shareEnabled\":false,\"enabled\":true}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String provId = objectMapper.readTree(provRes.getResponse().getContentAsString()).at("/data/id").asText();
+
+        // Guest B is FORBIDDEN before sharing is enabled
+        mockMvc.perform(post("/api/v1/models/providers/" + provId + "/invoke")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"modelId\":\"gpt-5\",\"prompt\":\"hello\"}"))
+                .andExpect(status().isForbidden());
+
+        // Owner A enables sharing
+        mockMvc.perform(put("/api/v1/models/providers/" + provId + "/share")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shareEnabled\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shareEnabled").value(true));
+
+        // Guest B can now invoke the shared provider
+        mockMvc.perform(post("/api/v1/models/providers/" + provId + "/invoke")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"modelId\":\"gpt-5\",\"prompt\":\"hello shared\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sharedInvocation").value(true))
+                .andExpect(jsonPath("$.data.replyText").isNotEmpty());
+    }
 }

@@ -51,6 +51,11 @@ public class CustomProviderRepositoryAdapter implements CustomProviderRepository
     }
 
     @Override
+    public Optional<CustomProvider> findById(String id) {
+        return Optional.ofNullable(mapper.selectById(id)).map(CustomProviderRepositoryAdapter::toDomain);
+    }
+
+    @Override
     public Optional<CustomProvider> findByIdAndAccountId(String id, String accountId) {
         CustomProviderPO po = mapper.selectOne(new LambdaQueryWrapper<CustomProviderPO>()
                 .eq(CustomProviderPO::getId, id)

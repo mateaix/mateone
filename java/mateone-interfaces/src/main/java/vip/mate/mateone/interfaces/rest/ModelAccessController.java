@@ -27,6 +27,12 @@ public class ModelAccessController {
     public record SelectSubscriptionRequest(String providerType) {
     }
 
+    public record ShareToggleRequest(Boolean shareEnabled) {
+    }
+
+    public record InvokeSharedRequest(String modelId, String prompt) {
+    }
+
     private final ModelAccessApplicationService modelAccessService;
 
     public ModelAccessController(ModelAccessApplicationService modelAccessService) {
@@ -62,6 +68,31 @@ public class ModelAccessController {
     public ApiResponse<Void> deleteProvider(@PathVariable("id") String id) {
         modelAccessService.deleteProvider(AuthContext.requireAccountId(), id);
         return ApiResponse.ok(null);
+    }
+
+    @PutMapping("/providers/{id}/share")
+    public ApiResponse<ModelAccessApplicationService.CustomProviderView> toggleShare(
+            @PathVariable("id") String id,
+            @RequestBody ShareToggleRequest req
+    ) {
+        return ApiResponse.ok(modelAccessService.toggleProviderShare(
+                AuthContext.requireAccountId(),
+                id,
+                req != null && Boolean.TRUE.equals(req.shareEnabled())
+        ));
+    }
+
+    @PostMapping("/providers/{id}/invoke")
+    public ApiResponse<ModelAccessApplicationService.SharedInvokeResult> invokeProvider(
+            @PathVariable("id") String id,
+            @RequestBody InvokeSharedRequest req
+    ) {
+        return ApiResponse.ok(modelAccessService.invokeSharedProvider(
+                AuthContext.requireAccountId(),
+                id,
+                req != null ? req.modelId() : null,
+                req != null ? req.prompt() : null
+        ));
     }
 
     @GetMapping("/favorites")

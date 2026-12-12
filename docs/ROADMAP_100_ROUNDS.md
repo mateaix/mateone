@@ -133,7 +133,7 @@
 | R083 | Multi-Tenant Workspaces / Organizations (`tenants`, `workspace_members`, tenant isolation) | Team/Enterprise SaaS readiness | `Flyway V3`, `mateone-domain::tenant`, `TenantController` | [x] |
 | R084 | Fine-Grained RBAC (`OWNER`/`ADMIN`/`MEMBER`/`VIEWER`/`BOT`) & Scoped API Keys | Enterprise access control | `mateone-domain::identity`, `RbacGuard` | [x] |
 | R085 | Immutable Security Audit Log & Token-Bucket Rate Limiter per Tenant/User | Production security | `AuditLogController`, `RateLimitFilter` | [x] |
-| R086 | Unified Real-Time Event Bus (Java SSE + WebSocket Hub bridging Rust runtime & relay events) | Live multi-client sync | `EventStreamController` (`/api/v1/events/stream`) | [ ] |
+| R086 | Unified Real-Time Event Bus (Java SSE + WebSocket Hub bridging Rust runtime & relay events) | Live multi-client sync | `EventStreamController` (`/api/v1/events/stream`) | [x] |
 | R087 | Prometheus Metrics (`/metrics` in Rust + Micrometer/Actuator in Java) & OpenTelemetry Trace Context | Production observability | Rust `metrics` + Java Actuator/Micrometer | [ ] |
 | R088 | Visualizable Workflow DAG Engine — Domain Model & Topological Validator (Fan-out, Branch, Approval, Retry) | Beyond linear cron/goals | `mateone-domain::workflow`, `DagValidator` | [ ] |
 | R089 | Workflow DAG Execution Engine (Parallel Node Dispatch, Checkpoint Resume, Human-in-the-Loop Approval) | Durable multi-agent pipelines | `WorkflowApplicationService`, `WorkflowController` | [ ] |

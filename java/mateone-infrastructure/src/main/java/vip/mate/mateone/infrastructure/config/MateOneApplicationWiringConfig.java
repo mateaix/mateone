@@ -12,6 +12,7 @@ import vip.mate.mateone.application.bot.BotGroupApplicationService;
 import vip.mate.mateone.application.device.DeviceApplicationService;
 import vip.mate.mateone.application.im.ImGatewayApplicationService;
 import vip.mate.mateone.application.marketplace.MarketplaceApplicationService;
+import vip.mate.mateone.application.media.MediaApplicationService;
 import vip.mate.mateone.application.memory.MemoryApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
@@ -41,6 +42,7 @@ import vip.mate.mateone.domain.marketplace.GhostCardRepository;
 import vip.mate.mateone.domain.marketplace.McpAppViewStateRepository;
 import vip.mate.mateone.domain.marketplace.PluginRepository;
 import vip.mate.mateone.domain.marketplace.SkillRepository;
+import vip.mate.mateone.domain.media.MediaBlobRepository;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
@@ -211,5 +213,10 @@ public class MateOneApplicationWiringConfig {
                 viewStateRepository,
                 secretVault
         );
+    }
+
+    @Bean
+    public MediaApplicationService mediaApplicationService(MediaBlobRepository blobRepository) {
+        return new MediaApplicationService(blobRepository);
     }
 }

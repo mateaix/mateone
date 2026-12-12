@@ -19,6 +19,10 @@ use crate::harness::{HarnessKind, TurnRequest};
 use crate::registry::SessionRegistry;
 use crate::rope::{compute_diff_hunks, RopeBuffer};
 use crate::turn_queue::QueuedTurnItem;
+use crate::worktree::{
+    capture_snapshot, create_worktree, git_diff_text, inspect_git_context, list_worktrees,
+    remove_worktree, GitError,
+};
 
 #[derive(Clone)]
 pub struct RuntimeAppState {
@@ -111,6 +115,28 @@ fn default_limit() -> usize {
     50
 }
 
+#[derive(Debug, Deserialize)]
+pub struct GitRepoRequest {
+    pub repo_dir: String,
+    #[serde(default)]
+    pub staged: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WorktreeCreateRequest {
+    pub repo_dir: String,
+    pub worktree_path: String,
+    pub branch_name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WorktreeRemoveRequest {
+    pub repo_dir: String,
+    pub worktree_path: String,
+    #[serde(default)]
+    pub force: bool,
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -135,6 +161,12 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/files/read", post(files_read))
         .route("/v1/files/fuzzy", post(files_fuzzy))
         .route("/v1/files/search", post(files_search))
+        .route("/v1/git/context", post(git_context))
+        .route("/v1/git/diff", post(git_diff))
+        .route("/v1/git/snapshot", post(git_snapshot))
+        .route("/v1/git/worktrees", post(git_worktrees))
+        .route("/v1/git/worktrees/create", post(git_worktree_create))
+        .route("/v1/git/worktrees/remove", post(git_worktree_remove))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -300,5 +332,64 @@ async fn files_search(Json(req): Json<FileSearchRequest>) -> impl IntoResponse {
     match search_workspace_content(&PathBuf::from(&req.root), &req.query, req.limit) {
         Ok(hits) => (StatusCode::OK, Json(serde_json::to_value(hits).unwrap())),
         Err(err) => map_fb_error(err),
+    }
+}
+
+fn map_git_error(err: GitError) -> (StatusCode, Json<serde_json::Value>) {
+    let status = match err {
+        GitError::InvalidInput(_) => StatusCode::BAD_REQUEST,
+        GitError::CommandFailed(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        GitError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    (status, Json(serde_json::json!({ "error": err.to_string() })))
+}
+
+async fn git_context(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
+    match inspect_git_context(&PathBuf::from(&req.repo_dir)) {
+        Ok(ctx) => (StatusCode::OK, Json(serde_json::to_value(ctx).unwrap())),
+        Err(err) => map_git_error(err),
+    }
+}
+
+async fn git_diff(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
+    match git_diff_text(&PathBuf::from(&req.repo_dir), req.staged) {
+        Ok(diff) => (StatusCode::OK, Json(serde_json::json!({ "diff": diff }))),
+        Err(err) => map_git_error(err),
+    }
+}
+
+async fn git_snapshot(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
+    match capture_snapshot(&PathBuf::from(&req.repo_dir)) {
+        Ok(snap) => (StatusCode::OK, Json(serde_json::to_value(snap).unwrap())),
+        Err(err) => map_git_error(err),
+    }
+}
+
+async fn git_worktrees(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
+    match list_worktrees(&PathBuf::from(&req.repo_dir)) {
+        Ok(list) => (StatusCode::OK, Json(serde_json::to_value(list).unwrap())),
+        Err(err) => map_git_error(err),
+    }
+}
+
+async fn git_worktree_create(Json(req): Json<WorktreeCreateRequest>) -> impl IntoResponse {
+    match create_worktree(
+        &PathBuf::from(&req.repo_dir),
+        &PathBuf::from(&req.worktree_path),
+        &req.branch_name,
+    ) {
+        Ok(wt) => (StatusCode::CREATED, Json(serde_json::to_value(wt).unwrap())),
+        Err(err) => map_git_error(err),
+    }
+}
+
+async fn git_worktree_remove(Json(req): Json<WorktreeRemoveRequest>) -> impl IntoResponse {
+    match remove_worktree(
+        &PathBuf::from(&req.repo_dir),
+        &PathBuf::from(&req.worktree_path),
+        req.force,
+    ) {
+        Ok(()) => (StatusCode::OK, Json(serde_json::json!({ "removed": true }))),
+        Err(err) => map_git_error(err),
     }
 }

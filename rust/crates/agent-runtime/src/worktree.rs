@@ -1,0 +1,217 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum GitError {
+    #[error("git command failed: {0}")]
+    CommandFailed(String),
+    #[error("invalid worktree branch or path: {0}")]
+    InvalidInput(String),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitContext {
+    pub repo_root: String,
+    pub branch: String,
+    pub head_commit: String,
+    pub dirty: bool,
+    pub changed_files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorktreeInfo {
+    pub path: String,
+    pub head: String,
+    pub branch: Option<String>,
+    pub bare: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitSnapshot {
+    pub head_commit: String,
+    pub stash_ref: Option<String>,
+    pub dirty: bool,
+    pub changed_count: usize,
+}
+
+fn run_git(repo_dir: &Path, args: &[&str]) -> Result<String, GitError> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repo_dir)
+        .args(args)
+        .output()?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(GitError::CommandFailed(stderr));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+pub fn inspect_git_context(repo_dir: &Path) -> Result<GitContext, GitError> {
+    let repo_root = run_git(repo_dir, &["rev-parse", "--show-toplevel"])?;
+    let branch = run_git(repo_dir, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .unwrap_or_else(|_| "HEAD".into());
+    let head_commit = run_git(repo_dir, &["rev-parse", "--short", "HEAD"])
+        .unwrap_or_else(|_| "unborn".into());
+    let status = run_git(repo_dir, &["status", "--porcelain"])?;
+    let changed_files: Vec<String> = status
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.get(3..).unwrap_or(l).trim().to_string())
+        .collect();
+    let dirty = !changed_files.is_empty();
+    Ok(GitContext {
+        repo_root,
+        branch,
+        head_commit,
+        dirty,
+        changed_files,
+    })
+}
+
+pub fn git_diff_text(repo_dir: &Path, staged: bool) -> Result<String, GitError> {
+    if staged {
+        run_git(repo_dir, &["diff", "--cached"])
+    } else {
+        run_git(repo_dir, &["diff"])
+    }
+}
+
+pub fn list_worktrees(repo_dir: &Path) -> Result<Vec<WorktreeInfo>, GitError> {
+    let raw = run_git(repo_dir, &["worktree", "list", "--porcelain"])?;
+    let mut results = Vec::new();
+    let mut path = String::new();
+    let mut head = String::new();
+    let mut branch: Option<String> = None;
+    let mut bare = false;
+
+    for line in raw.lines().chain(std::iter::once("")) {
+        if line.trim().is_empty() {
+            if !path.is_empty() {
+                results.push(WorktreeInfo {
+                    path: std::mem::take(&mut path),
+                    head: std::mem::take(&mut head),
+                    branch: branch.take(),
+                    bare,
+                });
+                bare = false;
+            }
+            continue;
+        }
+        if let Some(v) = line.strip_prefix("worktree ") {
+            path = v.to_string();
+        } else if let Some(v) = line.strip_prefix("HEAD ") {
+            head = v.to_string();
+        } else if let Some(v) = line.strip_prefix("branch ") {
+            branch = Some(v.trim_start_matches("refs/heads/").to_string());
+        } else if line == "bare" {
+            bare = true;
+        }
+    }
+    Ok(results)
+}
+
+pub fn create_worktree(
+    repo_dir: &Path,
+    worktree_path: &Path,
+    branch_name: &str,
+) -> Result<WorktreeInfo, GitError> {
+    if branch_name.trim().is_empty()
+        || branch_name.contains("..")
+        || branch_name.starts_with('-')
+    {
+        return Err(GitError::InvalidInput(branch_name.to_string()));
+    }
+    let path_str = worktree_path
+        .to_str()
+        .ok_or_else(|| GitError::InvalidInput("non-utf8 path".into()))?;
+    run_git(
+        repo_dir,
+        &["worktree", "add", "-b", branch_name, path_str],
+    )?;
+    let head = run_git(worktree_path, &["rev-parse", "HEAD"])?;
+    Ok(WorktreeInfo {
+        path: path_str.to_string(),
+        head,
+        branch: Some(branch_name.to_string()),
+        bare: false,
+    })
+}
+
+pub fn remove_worktree(repo_dir: &Path, worktree_path: &Path, force: bool) -> Result<(), GitError> {
+    let path_str = worktree_path
+        .to_str()
+        .ok_or_else(|| GitError::InvalidInput("non-utf8 path".into()))?;
+    if force {
+        run_git(repo_dir, &["worktree", "remove", "--force", path_str])?;
+    } else {
+        run_git(repo_dir, &["worktree", "remove", path_str])?;
+    }
+    Ok(())
+}
+
+/// Captures a non-destructive snapshot of the current working tree using `git stash create`.
+pub fn capture_snapshot(repo_dir: &Path) -> Result<GitSnapshot, GitError> {
+    let ctx = inspect_git_context(repo_dir)?;
+    let stash = run_git(repo_dir, &["stash", "create"]).ok().filter(|s| !s.is_empty());
+    Ok(GitSnapshot {
+        head_commit: ctx.head_commit,
+        stash_ref: stash,
+        dirty: ctx.dirty,
+        changed_count: ctx.changed_files.len(),
+    })
+}
+
+pub fn canonical_repo_path(path: &str) -> PathBuf {
+    PathBuf::from(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn git_context_worktree_lifecycle_and_snapshot() {
+        let base = std::env::temp_dir().join(format!(
+            "mateone_git_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let repo = base.join("repo");
+        let wt = base.join("wt-feature");
+        fs::create_dir_all(&repo).unwrap();
+
+        run_git(&repo, &["init"]).unwrap();
+        run_git(&repo, &["config", "user.email", "ci@mate.vip"]).unwrap();
+        run_git(&repo, &["config", "user.name", "MateOne CI"]).unwrap();
+        fs::write(repo.join("README.md"), "# Demo\n").unwrap();
+        run_git(&repo, &["add", "."]).unwrap();
+        run_git(&repo, &["commit", "-m", "init"]).unwrap();
+
+        let ctx = inspect_git_context(&repo).unwrap();
+        assert!(!ctx.dirty);
+
+        // Create & list & remove isolated worktree
+        let created = create_worktree(&repo, &wt, "feat/wt-test").unwrap();
+        assert_eq!(created.branch.as_deref(), Some("feat/wt-test"));
+        let wts = list_worktrees(&repo).unwrap();
+        assert_eq!(wts.len(), 2);
+
+        // Dirty file produces diff + snapshot
+        fs::write(repo.join("README.md"), "# Demo v2\n").unwrap();
+        let diff = git_diff_text(&repo, false).unwrap();
+        assert!(diff.contains("+") && diff.contains("Demo v2"));
+        let snap = capture_snapshot(&repo).unwrap();
+        assert!(snap.dirty);
+        assert_eq!(snap.changed_count, 1);
+
+        remove_worktree(&repo, &wt, true).unwrap();
+        assert_eq!(list_worktrees(&repo).unwrap().len(), 1);
+        let _ = fs::remove_dir_all(&base);
+    }
+}

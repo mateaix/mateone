@@ -1,0 +1,176 @@
+use std::sync::Arc;
+
+use axum::{
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        Query, State,
+    },
+    response::IntoResponse,
+    routing::{get, post},
+    Json, Router,
+};
+use futures::{SinkExt, StreamExt};
+use mateone_core::protocol::device_link::{Envelope, RelayErrorCode};
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+use tower_http::cors::CorsLayer;
+
+use crate::registry::{ConnectedDevice, DeviceRegistry};
+use crate::ws_relay::RelayRouter;
+
+#[derive(Clone)]
+pub struct RelayAppState {
+    pub registry: Arc<DeviceRegistry>,
+    pub router: Arc<RelayRouter>,
+}
+
+impl RelayAppState {
+    pub fn new() -> Self {
+        let registry = Arc::new(DeviceRegistry::new());
+        let router = Arc::new(RelayRouter::new(Arc::clone(&registry)));
+        Self { registry, router }
+    }
+}
+
+impl Default for RelayAppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WsConnectQuery {
+    pub device_id: String,
+    #[serde(default = "default_user")]
+    pub user_id: String,
+}
+
+fn default_user() -> String {
+    "local".into()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct IssuePairingRequest {
+    pub user_id: String,
+    pub host_device_id: String,
+    #[serde(default = "default_ttl")]
+    pub ttl_ms: i64,
+}
+
+fn default_ttl() -> i64 {
+    300_000
+}
+
+#[derive(Debug, Serialize)]
+struct HealthResponse {
+    status: &'static str,
+    service: &'static str,
+}
+
+pub fn build_router(state: RelayAppState) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/ws/device-link", get(ws_device_link))
+        .route("/v1/relay/devices", post(upsert_device))
+        .route("/v1/relay/presence/{user_id}", get(get_presence))
+        .route("/v1/relay/pairing", post(issue_pairing))
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}
+
+async fn health() -> impl IntoResponse {
+    Json(HealthResponse {
+        status: "ok",
+        service: "mateone-relay",
+    })
+}
+
+async fn upsert_device(
+    State(state): State<RelayAppState>,
+    Json(device): Json<ConnectedDevice>,
+) -> impl IntoResponse {
+    Json(state.registry.upsert_device(device))
+}
+
+async fn get_presence(
+    State(state): State<RelayAppState>,
+    axum::extract::Path(user_id): axum::extract::Path<String>,
+) -> impl IntoResponse {
+    Json(state.registry.presence_for_user(&user_id))
+}
+
+async fn issue_pairing(
+    State(state): State<RelayAppState>,
+    Json(req): Json<IssuePairingRequest>,
+) -> impl IntoResponse {
+    Json(
+        state
+            .registry
+            .issue_pairing_token(&req.user_id, &req.host_device_id, req.ttl_ms),
+    )
+}
+
+async fn ws_device_link(
+    ws: WebSocketUpgrade,
+    Query(query): Query<WsConnectQuery>,
+    State(state): State<RelayAppState>,
+) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| handle_socket(socket, query, state))
+}
+
+async fn handle_socket(socket: WebSocket, query: WsConnectQuery, state: RelayAppState) {
+    let (mut ws_tx, mut ws_rx) = socket.split();
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Envelope>();
+    state.router.register_outbox(&query.device_id, out_tx.clone());
+
+    let writer = tokio::spawn(async move {
+        while let Some(env) = out_rx.recv().await {
+            if let Ok(json) = serde_json::to_string(&env) {
+                if ws_tx.send(Message::Text(json.into())).await.is_err() {
+                    break;
+                }
+            }
+        }
+    });
+
+    while let Some(Ok(msg)) = ws_rx.next().await {
+        match msg {
+            Message::Text(text) => {
+                let raw_len = text.len();
+                match serde_json::from_str::<Envelope>(&text) {
+                    Ok(env) => {
+                        let res = state.router.handle_envelope(
+                            raw_len,
+                            &query.device_id,
+                            &query.user_id,
+                            env,
+                        );
+                        if let Some(reply) = res.direct_reply {
+                            let _ = out_tx.send(reply);
+                        }
+                        if let Some((user_id, bc)) = res.broadcast_user_id {
+                            for peer in state.registry.presence_for_user(&user_id) {
+                                if peer.device_id != query.device_id && peer.online {
+                                    let _ = state.router.push_to_device(&peer.device_id, &bc);
+                                }
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        let _ = out_tx.send(RelayRouter::build_error_envelope(
+                            None,
+                            Some(query.device_id.clone()),
+                            RelayErrorCode::BadRequest,
+                            "malformed envelope JSON",
+                        ));
+                    }
+                }
+            }
+            Message::Close(_) => break,
+            _ => {}
+        }
+    }
+
+    state.router.unregister_outbox(&query.device_id);
+    writer.abort();
+}

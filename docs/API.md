@@ -1,0 +1,46 @@
+# MateOne API & CLI Reference / MateOne 接口与命令行参考
+
+English is the primary documentation language; concise Chinese (`zh-CN`) summaries follow where helpful.
+
+## 1. Unified Rust CLI & Daemon (`mateone`)
+
+Binary crate: `rust/crates/cli` (`mateone-cli`)
+
+| Command | Default Port(s) | Purpose |
+| --- | --- | --- |
+| `mateone probe` | — | Print host OS `PlatformAdapter` capabilities, paths, appearance, and default ports as JSON |
+| `mateone headless "<prompt>"` | — | Execute a single non-interactive agent turn via `SessionRegistry` |
+| `mateone bridge [--port 4900]` | `4900` | Start `mateone-llm-bridge` (Anthropic/OpenAI/Gemini translation, smart router, semantic cache, `/metrics`) |
+| `mateone runtime [--port 4901]` | `4901` | Start `mateone-agent-runtime` (Harnesses, Rope diff, File browser, Worktree, Orca, Sandbox Policy, Audit trace) |
+| `mateone relay [--port 4902]` | `4902` | Start `mateone-relay` (Device Link WebSocket/HTTP, AgentNet tunnels, SSH relay, remote desktop gate) |
+| `mateone mcp [--port 4903]` | `4903` | Start `mateone-mcp-gateway` (JSON-RPC 2.0 `/mcp`, Ghost Switchboard, Browser/Docs runtime, CSP validator, Voice pricing, `/metrics`) |
+| `mateone daemon` | `4900-4903` | Run all four Rust services concurrently in one supervisor process |
+
+## 2. Java 21 4-Layer DDD Control Plane (`:8080`)
+
+All authenticated APIs require `Authorization: Bearer <jwt>` (or `/api/v1/auth/local-skip` in local desktop mode). Response envelope: `{ "code": "OK", "message": "...", "data": ..., "timestamp": ... }`. Responses propagate W3C `traceparent` headers (`TraceContextFilter`) and `X-RateLimit-Remaining` (`RateLimitFilter`).
+
+### Core & Identity (`/api/v1/auth`, `/api/v1/i18n`, `/api/v1/appearance`, `/api/v1/preferences`)
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/local-skip`, `GET /api/v1/auth/me`
+- `GET /api/v1/i18n/messages?locale=en|zh-CN|ja|es`
+- `GET /api/v1/appearance/themes`, `PUT /api/v1/preferences`
+
+### Models, Sessions, Orca, PR Follow-up
+- `/api/v1/models/**`: custom providers (`AES-256-GCM` secret vault), subscription pools, quota tracking, local Ollama/LM Studio discovery
+- `/api/v1/sessions/**`: inbox sections (`inbox`/`working`/`snoozed`/`archived`), priority ranking, cross-harness handoff, tags, public shares, subagent transcripts
+- `/api/v1/orca/**`: Orca teams, saved topology presets, attention reports
+- `/api/v1/prs/**`: GitHub/GitLab PR tracking, action evaluator, auto-review orchestration
+
+### Scheduler, Goals, Graph Memory, IM & Marketplace
+- `/api/v1/schedules/**`, `POST /api/v1/webhooks/{token}` (public webhook receiver)
+- `/api/v1/goals/**`: long-horizon session goals & due evaluation
+- `/api/v1/memory/**`: CRUD, `/search` (64-dim vector + FTS), `/import`, `/export`, `/consolidate`, `/learn`, `/edges`, `/graph`, `/graph-search` (temporal decay), `/distill`
+- `/api/v1/im/**`: 7-platform IM hub (`feishu`, `dingtalk`, `wecom`, `wechat_ilink`, `slack`, `telegram`, `discord`)
+- `/api/v1/skills/**`, `/api/v1/plugins/**`, `/api/v1/mcp/servers/**`, `/api/v1/ghost-cards/**`, `/api/v1/mcp/view-states`, `/api/v1/media/**`, `/api/v1/voice/**`
+
+### Enterprise Extensions (Phase VI)
+- `/api/v1/tenants/**`: multi-tenant workspaces, member roles (`OWNER`/`ADMIN`/`MEMBER`/`VIEWER`/`BOT`), scoped API keys (`mo_live_*`), `/rbac/check`
+- `/api/v1/audit/logs`, `/api/v1/audit/verify`: immutable SHA-256 hash-chained security audit trail
+- `/api/v1/events/stream`, `/api/v1/events/publish`, `/api/v1/events/recent`: real-time SSE hub
+- `/api/v1/workflows/**`: Workflow DAG creation (Kahn cycle rejection), parallel wave execution, `APPROVAL` checkpoint pause/resume
+- `/actuator/health`, `/actuator/info`, `/actuator/metrics`: Spring Boot Actuator health & Micrometer metrics

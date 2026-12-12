@@ -146,5 +146,5 @@
 | R096 | Multi-Stage Production Dockerfiles (Rust slim + Java 21 JRE + Nginx/React 19) & `docker-compose.yml` | One-command deployment | `docker/`, `docker-compose.yml` | [x] |
 | R097 | CI/CD Pipelines (GitHub/Gitea Actions: Arch Guard, Rust fmt/clippy/test, Java Maven test, React build) | Automated quality gates | `.github/workflows/ci.yml` | [x] |
 | R098 | Live End-to-End Rust ↔ Java ↔ React Integration Test Suite (Live daemon + control plane smoke script) | Full-stack proof | `scripts/e2e_verify.py` | [x] |
-| R099 | Bilingual Developer & Operator Documentation (`docs/API.md`, `docs/UPGRADES.md`, `CONTRIBUTING.md`, `SECURITY.md`) | Open-source readiness | `docs/*`, root community files | [ ] |
+| R099 | Bilingual Developer & Operator Documentation (`docs/API.md`, `docs/UPGRADES.md`, `CONTRIBUTING.md`, `SECURITY.md`) | Open-source readiness | `docs/*`, root community files | [x] |
 | R100 | Final Release Verification, Full 100-Round Parity Sign-off, Tag `v1.0.0` & Push `origin main` | 100% Complete | Full suite green + git push | [ ] |

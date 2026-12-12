@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.memory.MemoryApplicationService;
+import vip.mate.mateone.domain.memory.HybridMemoryRanker;
 import vip.mate.mateone.domain.memory.MemoryEntry;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
@@ -32,6 +33,18 @@ public class MemoryController {
             @RequestParam(value = "scopeId", required = false) String scopeId
     ) {
         return ApiResponse.ok(memoryService.listMemories(AuthContext.requireAccountId(), scope, scopeId));
+    }
+
+    @GetMapping("/search")
+    public ApiResponse<List<HybridMemoryRanker.ScoredMemory>> searchMemories(
+            @RequestParam("q") String query,
+            @RequestParam(value = "scope", required = false) String scope,
+            @RequestParam(value = "scopeId", required = false) String scopeId,
+            @RequestParam(value = "limit", defaultValue = "10") int limit
+    ) {
+        return ApiResponse.ok(memoryService.searchMemories(
+                AuthContext.requireAccountId(), query, scope, scopeId, limit
+        ));
     }
 
     @PostMapping

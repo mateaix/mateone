@@ -1,5 +1,6 @@
 package vip.mate.mateone.application.memory;
 
+import vip.mate.mateone.domain.memory.HybridMemoryRanker;
 import vip.mate.mateone.domain.memory.MemoryEntry;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.shared.DomainException;
@@ -39,6 +40,10 @@ public class MemoryApplicationService {
         String scope = normalizeScope(cmd.scope());
         int importance = cmd.importance() != null ? Math.max(1, Math.min(10, cmd.importance())) : 5;
         String tags = (cmd.tagsJson() == null || cmd.tagsJson().isBlank()) ? "[]" : cmd.tagsJson().trim();
+        String combined = cmd.title().trim() + " " + cmd.content().trim() + " " + tags;
+        String embedding = (cmd.embeddingJson() == null || cmd.embeddingJson().isBlank())
+                ? HybridMemoryRanker.encodeEmbeddingJson(HybridMemoryRanker.embedLocal(combined))
+                : cmd.embeddingJson().trim();
         long now = Instant.now().toEpochMilli();
         MemoryEntry entry = new MemoryEntry(
                 "mem_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16),
@@ -49,7 +54,7 @@ public class MemoryApplicationService {
                 cmd.content().trim(),
                 tags,
                 importance,
-                cmd.embeddingJson(),
+                embedding,
                 now,
                 now
         );
@@ -58,6 +63,20 @@ public class MemoryApplicationService {
 
     public List<MemoryEntry> listMemories(String accountId, String scope, String scopeId) {
         return memoryRepo.findByAccountId(accountId, scope, scopeId);
+    }
+
+    public List<HybridMemoryRanker.ScoredMemory> searchMemories(
+            String accountId,
+            String query,
+            String scope,
+            String scopeId,
+            int limit
+    ) {
+        if (query == null || query.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "Search query is required");
+        }
+        List<MemoryEntry> candidates = memoryRepo.findByAccountId(accountId, scope, scopeId);
+        return HybridMemoryRanker.rank(query.trim(), candidates, limit);
     }
 
     public MemoryEntry updateMemory(String accountId, String id, UpsertMemoryCommand cmd) {

@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import vip.mate.mateone.domain.automation.ConcurrencySlotManager;
 import vip.mate.mateone.domain.automation.CronEvaluator;
 import vip.mate.mateone.domain.automation.ScriptCapabilityPolicy;
+import vip.mate.mateone.domain.memory.HybridMemoryRanker;
+import vip.mate.mateone.domain.memory.MemoryEntry;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccount;
 import vip.mate.mateone.domain.modelaccess.SubscriptionPoolSelector;
 import vip.mate.mateone.domain.orca.OrcaWorkerAttention;
@@ -118,5 +120,15 @@ class DomainCoreTest {
         assertFalse(blocked.allowed());
         assertEquals(List.of("github.read"), blocked.granted());
         assertEquals(List.of("shell.root"), blocked.denied());
+    }
+
+    @Test
+    void hybridMemoryRankerPrefersSemanticAndKeywordMatches() {
+        var relevant = new MemoryEntry("m1", "a1", "project", "p1", "Flyway Migration Rule", "Never mutate V1 init migration SQL", "[\"sql\",\"flyway\"]", 8, null, 1L, 1L);
+        var unrelated = new MemoryEntry("m2", "a1", "project", "p1", "Dark Theme Palette", "OLED background hex colors", "[\"ui\"]", 9, null, 1L, 1L);
+        var ranked = HybridMemoryRanker.rank("flyway migration sql", List.of(unrelated, relevant), 5);
+        assertEquals(2, ranked.size());
+        assertEquals("m1", ranked.get(0).entry().id());
+        assertTrue(ranked.get(0).score() > ranked.get(1).score());
     }
 }

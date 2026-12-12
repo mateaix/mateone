@@ -83,4 +83,27 @@ class MemoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id=='" + memId + "')]").isEmpty());
     }
+
+    @Test
+    void hybridSearchRanksRelevantMemoryFirst() throws Exception {
+        String token = issueLocalToken();
+
+        mockMvc.perform(post("/api/v1/memory")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scope\":\"project\",\"title\":\"UI Theme Tokens\",\"content\":\"Use Tailwind CSS dark variables\",\"importance\":5}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/memory")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scope\":\"project\",\"title\":\"SSH Relay Tunnel\",\"content\":\"Parse ssh config and frame NDJSON RPC packets\",\"importance\":7}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/memory/search?q=NDJSON+ssh+tunnel&scope=project")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].entry.title").value("SSH Relay Tunnel"))
+                .andExpect(jsonPath("$.data[0].score").isNumber());
+    }
 }

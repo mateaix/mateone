@@ -86,7 +86,7 @@
 | R050 | Java DDD Long-Running Goals Service (`session_goals`, Milestones, Acceptance Criteria, `goalVerdict`) | `goal-host`, `makerGoal`, `goalVerdict.ts` | `GoalApplicationService`, `GoalController` (`/api/v1/goals/**`) | [x] |
 | R051 | Autonomous Goal Progress Loop & Periodic Checkpoint Evaluation | `goal-host` loop | `GoalSchedulerWorker` | [x] |
 | R052 | Java DDD Persistent Memory Service (`memory_entries`, Scopes: User / Companion / Project / Session) | `makerMemory`, `makerMemoryEntries`, `makerMemorySettings` | `MemoryApplicationService`, `MemoryController` (`/api/v1/memory/**`) | [x] |
-| R053 | Hybrid Vector Cosine Similarity + Keyword/FTS Memory Search & Embedding Job Queue | `embeddingJobs`, `embedding-client`, `sqliteVecLoader` | `MemoryApplicationService` + Rust embedding client | [ ] |
+| R053 | Hybrid Vector Cosine Similarity + Keyword/FTS Memory Search & Embedding Job Queue | `embeddingJobs`, `embedding-client`, `sqliteVecLoader` | `MemoryApplicationService` + Rust embedding client | [x] |
 | R054 | Memory Markdown Export/Import & AgentScope Memory Consolidation Hook | `MemoryConsolidator`, `cindy-native-memory` | `MemoryApplicationService` | [ ] |
 | R055 | Project Automation Consents & Workspace Routine Event Admission | `projectAutomationConsents`, `routine-event-admission.ts` | `SchedulerApplicationService` | [ ] |
 | R056 | React 19 Automations & Cron/Webhook Scheduler Dashboard | `features/scheduler` | `apps/web/src/features/scheduler/SchedulerView.tsx` | [ ] |

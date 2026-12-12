@@ -5,6 +5,7 @@ import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from 
 import { AuthView } from './components/AuthView';
 import { AppShell, type NavSection } from './components/AppShell';
 import { BotsView } from './features/bots/BotsView';
+import { DevicesView } from './features/devices/DevicesView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
 import { ModelsView } from './features/models/ModelsView';
 import { SettingsView } from './features/settings/SettingsView';
@@ -55,6 +56,8 @@ function WorkspaceRoot() {
         <ModelsView />
       ) : section === 'bots' ? (
         <BotsView />
+      ) : section === 'devices' ? (
+        <DevicesView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

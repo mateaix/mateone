@@ -18,6 +18,9 @@ class ImAdaptersTest {
     private final DingTalkAdapter dingtalk = new DingTalkAdapter(mapper);
     private final WeComAdapter wecom = new WeComAdapter(mapper);
     private final WeChatILinkAdapter wechat = new WeChatILinkAdapter(mapper);
+    private final SlackAdapter slack = new SlackAdapter(mapper);
+    private final TelegramAdapter telegram = new TelegramAdapter(mapper);
+    private final DiscordAdapter discord = new DiscordAdapter(mapper);
 
     @Test
     void feishuNormalizesEventV2AndChallengeAndBuildsCard() {
@@ -93,5 +96,34 @@ class ImAdaptersTest {
         var sent = wechat.sendMessage(binding, "Done", null);
         assertTrue(sent.delivered());
         assertTrue(sent.detailJson().contains("wechat-ilink-v1"));
+    }
+
+    @Test
+    void slackTelegramAndDiscordNormalizeInboundAndRespectLimits() {
+        var slackChallenge = slack.normalizeWebhook("{\"type\":\"url_verification\",\"challenge\":\"sl_chal\"}");
+        assertEquals("sl_chal", slackChallenge.challengeResponse());
+
+        var slackEvt = slack.normalizeWebhook("""
+                {"event":{"ts":"1700.123","user":"U99","text":"Hello Slack"}}
+                """);
+        assertEquals("1700.123", slackEvt.externalMessageId());
+        assertEquals("U99", slackEvt.senderId());
+        assertEquals("Hello Slack", slackEvt.contentText());
+
+        var tgEvt = telegram.normalizeWebhook("""
+                {"update_id":10,"message":{"message_id":42,"from":{"id":7001},"text":"/status"}}
+                """);
+        assertEquals("42", tgEvt.externalMessageId());
+        assertEquals("7001", tgEvt.senderId());
+        assertEquals("/status", tgEvt.contentText());
+        assertEquals(4096, telegram.maxMessageChars());
+
+        var dcEvt = discord.normalizeWebhook("""
+                {"id":"dc_1","author":{"id":"usr_dc"},"content":"ping","attachments":[{"url":"https://cdn/a.png"}]}
+                """);
+        assertEquals("dc_1", dcEvt.externalMessageId());
+        assertEquals("usr_dc", dcEvt.senderId());
+        assertEquals("ping", dcEvt.contentText());
+        assertEquals(2000, discord.maxMessageChars());
     }
 }

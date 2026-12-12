@@ -29,6 +29,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "/api/v1/i18n/",
             "/api/v1/appearance/themes",
             "/api/v1/shares/",
+            "/api/v1/webhooks/",
             "/swagger-ui",
             "/v3/api-docs",
             "/actuator/health"

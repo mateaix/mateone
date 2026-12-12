@@ -106,6 +106,22 @@ public class SchedulerApplicationService {
         return executeRunInternal(schedule, cmd);
     }
 
+    public ScheduleRun triggerByWebhookToken(String webhookToken, String sourceHint, String payloadSummary) {
+        if (webhookToken == null || webhookToken.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "Webhook token is required");
+        }
+        Schedule schedule = scheduleRepo.findScheduleByWebhookToken(webhookToken.trim())
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Unknown webhook token"));
+        if (!"active".equalsIgnoreCase(schedule.status())) {
+            throw new DomainException(ErrorCode.CONFLICT, "Schedule is paused: " + schedule.id());
+        }
+        String src = defaultStr(sourceHint, "webhook");
+        String summary = (payloadSummary == null || payloadSummary.isBlank())
+                ? "Triggered by inbound webhook (" + src + ")"
+                : "[" + src + "] " + payloadSummary.trim();
+        return executeRunInternal(schedule, new TriggerRunCommand("webhook", Boolean.TRUE, Boolean.FALSE, summary));
+    }
+
     protected ScheduleRun executeRunInternal(Schedule schedule, TriggerRunCommand cmd) {
         long startedAt = Instant.now().toEpochMilli();
         String runId = "srun_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);

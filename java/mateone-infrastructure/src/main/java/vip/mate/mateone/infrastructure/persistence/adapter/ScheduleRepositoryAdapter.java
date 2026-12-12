@@ -44,6 +44,13 @@ public class ScheduleRepositoryAdapter implements ScheduleRepository {
     }
 
     @Override
+    public Optional<Schedule> findScheduleByWebhookToken(String webhookToken) {
+        SchedulePO po = scheduleMapper.selectOne(new LambdaQueryWrapper<SchedulePO>()
+                .eq(SchedulePO::getWebhookToken, webhookToken));
+        return Optional.ofNullable(po).map(ScheduleRepositoryAdapter::toDomain);
+    }
+
+    @Override
     public List<Schedule> findSchedulesByAccountId(String accountId) {
         return scheduleMapper.selectList(new LambdaQueryWrapper<SchedulePO>()
                         .eq(SchedulePO::getAccountId, accountId)

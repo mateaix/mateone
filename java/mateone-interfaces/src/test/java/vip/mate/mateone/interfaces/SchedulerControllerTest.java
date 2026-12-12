@@ -108,4 +108,37 @@ class SchedulerControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void inboundWebhookTriggersScheduleWithoutJwtAndRejectsUnknownToken() throws Exception {
+        String token = issueLocalToken();
+
+        var createRes = mockMvc.perform(post("/api/v1/schedules")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Webhook Triggered Job",
+                                  "cronExpr": "*/10 * * * *",
+                                  "promptOrCommand": "Sync GitHub events"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        String webhookToken = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .at("/data/webhookToken").asText();
+
+        mockMvc.perform(post("/api/v1/webhooks/" + webhookToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"source\":\"github\",\"summary\":\"pull_request synchronize\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fireSource").value("webhook"))
+                .andExpect(jsonPath("$.data.status").value("completed"))
+                .andExpect(jsonPath("$.data.outputSummary").value("[github] pull_request synchronize"));
+
+        mockMvc.perform(post("/api/v1/webhooks/whk_does_not_exist")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isNotFound());
+    }
 }

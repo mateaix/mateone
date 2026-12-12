@@ -9,6 +9,8 @@ public interface ScheduleRepository {
 
     Optional<Schedule> findScheduleByIdAndAccountId(String id, String accountId);
 
+    Optional<Schedule> findScheduleByWebhookToken(String webhookToken);
+
     List<Schedule> findSchedulesByAccountId(String accountId);
 
     void deleteScheduleByIdAndAccountId(String id, String accountId);

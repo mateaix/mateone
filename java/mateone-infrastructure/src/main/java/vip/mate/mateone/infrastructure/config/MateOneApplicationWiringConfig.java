@@ -11,6 +11,7 @@ import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.bot.BotGroupApplicationService;
 import vip.mate.mateone.application.device.DeviceApplicationService;
 import vip.mate.mateone.application.im.ImGatewayApplicationService;
+import vip.mate.mateone.application.marketplace.MarketplaceApplicationService;
 import vip.mate.mateone.application.memory.MemoryApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
@@ -35,6 +36,7 @@ import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
 import vip.mate.mateone.domain.im.ImGatewayRepository;
+import vip.mate.mateone.domain.marketplace.SkillRepository;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
@@ -186,5 +188,10 @@ public class MateOneApplicationWiringConfig {
             java.util.List<ImTransportPort> transports
     ) {
         return new ImGatewayApplicationService(imRepo, secretVault, transports);
+    }
+
+    @Bean
+    public MarketplaceApplicationService marketplaceApplicationService(SkillRepository skillRepository) {
+        return new MarketplaceApplicationService(skillRepository);
     }
 }

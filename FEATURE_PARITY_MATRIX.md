@@ -19,7 +19,7 @@
 | Subscription pool & Daily usage / billing + AgentScope Harness | `mateone-llm-bridge::pool` | `SubscriptionPoolSelector`, `AgentScopeHarnessAdapter`, `apps/web::ModelsView` | R2 | [x] |
 | `maker-core` / `maker-cc-manager` / `maker-pi-manager` | `mateone-agent-runtime` | `mateone-domain::session` + `AgentScope` harness + `apps/web` | R3-R9 | [x] |
 | `file-browser-core` / `remote-file-service` / `worktree` | `mateone-agent-runtime` | `workspace` + `apps/web` | R5-R6 | [x] |
-| Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R3 | [ ] |
+| Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R10-R11 | [x] |
 | `device-link` / `device-link-relay` / `agent-net*` | `mateone-relay` | `devices` bounded context + `apps/web` | R4 | [ ] |
 | `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R4 | [ ] |
 | `orca-workflow` (parallel teams & attention) | `mateone-agent-runtime::orca` | `orca` bounded context + `apps/web` | R5 | [ ] |

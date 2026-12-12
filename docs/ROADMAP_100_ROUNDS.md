@@ -127,7 +127,7 @@
 | Round | Focus | Upgrade Beyond Cindy | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
 | R079 | Smart Cost- & Latency-Aware LLM Router with Circuit Breaker (EWMA latency, error-rate trip, automatic fallback) | Enterprise LLM resilience | `rust/crates/llm-bridge` (`router.rs`) | [x] |
-| R080 | Semantic Request Deduplication & LRU Response Cache + Prompt Caching Hints | Cut token cost & tail latency | `rust/crates/llm-bridge` (`cache.rs`) | [ ] |
+| R080 | Semantic Request Deduplication & LRU Response Cache + Prompt Caching Hints | Cut token cost & tail latency | `rust/crates/llm-bridge` (`cache.rs`) | [x] |
 | R081 | Declarative Sandboxed Tool Policy Engine (YAML/JSON path allowlists, command denylists, network egress rules) | Zero-trust enterprise agent execution | `rust/crates/agent-runtime` (`policy.rs`) | [ ] |
 | R082 | Deterministic Tool Execution Audit Trail & Replayable Session Trace Export | Compliance & debugging | `rust/crates/agent-runtime` + Java `AuditService` | [ ] |
 | R083 | Multi-Tenant Workspaces / Organizations (`tenants`, `workspace_members`, tenant isolation) | Team/Enterprise SaaS readiness | `Flyway V2`, `mateone-domain::tenant`, `TenantController` | [ ] |

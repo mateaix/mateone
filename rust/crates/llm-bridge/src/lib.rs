@@ -1,3 +1,4 @@
+pub mod cache;
 pub mod catalog;
 pub mod compat;
 pub mod discovery;

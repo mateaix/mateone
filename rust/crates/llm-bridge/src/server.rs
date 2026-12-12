@@ -12,6 +12,9 @@ use futures::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::cache::{
+    advise_prompt_caching, PromptCacheAdviseRequest, SemanticResponseCache,
+};
 use crate::catalog::{all_builtin_models, builtin_providers, WireProtocol};
 use crate::compat::strip_anthropic_only_fields;
 use crate::discovery::{
@@ -34,6 +37,7 @@ pub struct BridgeState {
     pub http: reqwest::Client,
     pub default_upstream_url: Option<String>,
     pub router: Arc<SmartLlmRouter>,
+    pub cache: Arc<SemanticResponseCache>,
 }
 
 impl Default for BridgeState {
@@ -42,6 +46,7 @@ impl Default for BridgeState {
             http: reqwest::Client::new(),
             default_upstream_url: None,
             router: Arc::new(SmartLlmRouter::default()),
+            cache: Arc::new(SemanticResponseCache::default()),
         }
     }
 }
@@ -54,6 +59,8 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/v1/router/targets", get(get_router_targets))
         .route("/v1/router/select", post(select_router_target))
         .route("/v1/router/outcome", post(record_router_outcome))
+        .route("/v1/cache/stats", get(get_cache_stats))
+        .route("/v1/cache/advise", post(post_cache_advise))
         .route("/v1/discovery/local", get(discover_local_get).post(discover_local_post))
         .route("/v1/providers/probe", post(probe_provider))
         .route("/v1/messages", post(handle_messages))
@@ -125,6 +132,14 @@ async fn record_router_outcome(
         Ok(health) => (StatusCode::OK, Json(json!(health))).into_response(),
         Err(err) => (StatusCode::NOT_FOUND, Json(json!({ "error": err }))).into_response(),
     }
+}
+
+async fn get_cache_stats(State(state): State<Arc<BridgeState>>) -> Json<Value> {
+    Json(json!(state.cache.stats()))
+}
+
+async fn post_cache_advise(Json(req): Json<PromptCacheAdviseRequest>) -> Json<Value> {
+    Json(json!(advise_prompt_caching(&req)))
 }
 
 async fn get_models() -> Json<Value> {

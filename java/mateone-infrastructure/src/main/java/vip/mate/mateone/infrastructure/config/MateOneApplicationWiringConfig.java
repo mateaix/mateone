@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import vip.mate.mateone.application.appearance.AppearanceApplicationService;
 import vip.mate.mateone.application.appearance.PreferencesApplicationService;
 import vip.mate.mateone.application.auth.AuthApplicationService;
+import vip.mate.mateone.application.automation.GoalApplicationService;
 import vip.mate.mateone.application.automation.SchedulerApplicationService;
 import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.bot.BotGroupApplicationService;
@@ -23,6 +24,7 @@ import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.application.port.TokenIssuerPort;
 import vip.mate.mateone.domain.appearance.AppearancePreferenceRepository;
 import vip.mate.mateone.domain.automation.ScheduleRepository;
+import vip.mate.mateone.domain.automation.SessionGoalRepository;
 import vip.mate.mateone.domain.bot.BotGroupRepository;
 import vip.mate.mateone.domain.bot.BotProfileRepository;
 import vip.mate.mateone.domain.device.CloudComputerRepository;
@@ -160,5 +162,10 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public SchedulerApplicationService schedulerApplicationService(ScheduleRepository scheduleRepo) {
         return new SchedulerApplicationService(scheduleRepo);
+    }
+
+    @Bean
+    public GoalApplicationService goalApplicationService(SessionGoalRepository goalRepo) {
+        return new GoalApplicationService(goalRepo);
     }
 }

@@ -91,7 +91,7 @@
 | R055 | Project Automation Consents & Workspace Routine Event Admission | `projectAutomationConsents`, `routine-event-admission.ts` | `SchedulerApplicationService` | [x] |
 | R056 | React 19 Automations & Cron/Webhook Scheduler Dashboard | `features/scheduler` | `apps/web/src/features/scheduler/SchedulerView.tsx` | [x] |
 | R057 | React 19 Long-Running Goals Tracker & Verdict Timeline | `goalCommand.ts` | `apps/web/src/features/goals/GoalsView.tsx` | [x] |
-| R058 | React 19 Persistent Memory Explorer & Hybrid Search View | `components/memory` | `apps/web/src/features/memory/MemoryView.tsx` | [ ] |
+| R058 | React 19 Persistent Memory Explorer & Hybrid Search View | `components/memory` | `apps/web/src/features/memory/MemoryView.tsx` | [x] |
 | R059 | Learn / Self-Improvement Knowledge Capture (`learn-host`) | `learn-host`, `features/learn` | `MemoryApplicationService` | [ ] |
 | R060 | Phase IV Automation/Goals/Memory Parity Audit & Tests | Phase IV cross-check | Full Rust/Java/React verification | [ ] |
 

@@ -8,6 +8,7 @@ import { BotsView } from './features/bots/BotsView';
 import { DevicesView } from './features/devices/DevicesView';
 import { GoalsView } from './features/goals/GoalsView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
+import { MemoryView } from './features/memory/MemoryView';
 import { ModelsView } from './features/models/ModelsView';
 import { OrcaTeamsView } from './features/orca/OrcaTeamsView';
 import { PrTrackerView } from './features/pr/PrTrackerView';
@@ -70,6 +71,8 @@ function WorkspaceRoot() {
         <SchedulerView />
       ) : section === 'goals' ? (
         <GoalsView />
+      ) : section === 'memory' ? (
+        <MemoryView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Bot,
+  Brain,
   CalendarClock,
   Cpu,
   GitPullRequest,
@@ -29,6 +30,7 @@ export type NavSection =
   | 'prs'
   | 'scheduler'
   | 'goals'
+  | 'memory'
   | 'im'
   | 'skills'
   | 'settings';
@@ -86,6 +88,7 @@ export function AppShell({
     { id: 'prs', label: t('nav.prs'), icon: GitPullRequest },
     { id: 'scheduler', label: t('nav.scheduler'), icon: CalendarClock },
     { id: 'goals', label: t('nav.goals'), icon: Target },
+    { id: 'memory', label: t('nav.memory'), icon: Brain },
     { id: 'im', label: t('nav.im'), icon: Bot },
     { id: 'skills', label: t('nav.skills'), icon: Puzzle },
     { id: 'settings', label: t('nav.settings'), icon: Settings },

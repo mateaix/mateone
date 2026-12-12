@@ -6,6 +6,8 @@ import vip.mate.mateone.domain.memory.MemoryEdgeRepository;
 import vip.mate.mateone.domain.memory.MemoryEntry;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.memory.TemporalDecayScorer;
+import vip.mate.mateone.domain.session.SessionMessage;
+import vip.mate.mateone.domain.session.SessionMessageRepository;
 import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
@@ -73,15 +75,31 @@ public class MemoryApplicationService {
     ) {
     }
 
+    public record DistillSessionCommand(
+            String sessionId,
+            Integer maxInsights
+    ) {
+    }
+
+    public record DistillationReceipt(
+            int createdCount,
+            int skippedDuplicates,
+            List<MemoryEntry> memories
+    ) {
+    }
+
     private final MemoryEntryRepository memoryRepo;
     private final MemoryEdgeRepository edgeRepo;
+    private final SessionMessageRepository messageRepo;
 
     public MemoryApplicationService(
             MemoryEntryRepository memoryRepo,
-            MemoryEdgeRepository edgeRepo
+            MemoryEdgeRepository edgeRepo,
+            SessionMessageRepository messageRepo
     ) {
         this.memoryRepo = memoryRepo;
         this.edgeRepo = edgeRepo;
+        this.messageRepo = messageRepo;
     }
 
     public MemoryEntry createMemory(String accountId, UpsertMemoryCommand cmd) {
@@ -376,6 +394,76 @@ public class MemoryApplicationService {
                 .sorted(Comparator.comparingDouble(HybridMemoryRanker.ScoredMemory::score).reversed())
                 .limit(cap)
                 .toList();
+    }
+
+    public DistillationReceipt distillFromSession(String accountId, DistillSessionCommand cmd) {
+        if (cmd == null || cmd.sessionId() == null || cmd.sessionId().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId is required");
+        }
+        String sessionId = cmd.sessionId().trim();
+        int maxInsights = cmd.maxInsights() == null ? 5 : Math.max(1, Math.min(20, cmd.maxInsights()));
+        List<SessionMessage> messages = messageRepo.findBySessionId(sessionId);
+
+        Set<String> existingKeys = new HashSet<>();
+        for (MemoryEntry e : memoryRepo.findByAccountId(accountId, "distilled", sessionId)) {
+            existingKeys.add(normalizeKey(e));
+        }
+
+        List<String> signalKeywords = List.of(
+                "always", "never", "rule", "decision", "fix", "avoid", "must", "prefer", "use ", "pattern"
+        );
+        List<SessionMessage> candidates = messages.stream()
+                .filter(m -> m.contentText() != null && m.contentText().trim().length() >= 18)
+                .filter(m -> {
+                    String lower = m.contentText().toLowerCase(Locale.ROOT);
+                    return signalKeywords.stream().anyMatch(lower::contains)
+                            || "assistant".equalsIgnoreCase(m.role());
+                })
+                .toList();
+
+        List<MemoryEntry> created = new ArrayList<>();
+        int skipped = 0;
+        MemoryEntry previous = null;
+
+        for (SessionMessage msg : candidates) {
+            if (created.size() >= maxInsights) {
+                break;
+            }
+            String text = msg.contentText().trim();
+            String title = text.length() <= 64 ? text : text.substring(0, 61) + "...";
+            String candidateKey = (title + "|" + text)
+                    .toLowerCase(Locale.ROOT)
+                    .replaceAll("\\s+", " ")
+                    .trim();
+            if (!existingKeys.add(candidateKey)) {
+                skipped++;
+                continue;
+            }
+            MemoryEntry saved = createMemory(accountId, new UpsertMemoryCommand(
+                    "distilled",
+                    sessionId,
+                    title,
+                    text,
+                    "[\"distilled\",\"" + sessionId + "\"]",
+                    7,
+                    null
+            ));
+            if (previous != null) {
+                edgeRepo.save(new MemoryEdge(
+                        "edge_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14),
+                        accountId,
+                        previous.id(),
+                        saved.id(),
+                        "FOLLOWS",
+                        1.0,
+                        Instant.now().toEpochMilli()
+                ));
+            }
+            previous = saved;
+            created.add(saved);
+        }
+
+        return new DistillationReceipt(created.size(), skipped, created);
     }
 
     private static double[] vectorFor(MemoryEntry e) {

@@ -118,4 +118,11 @@ public class MemoryController {
                 AuthContext.requireAccountId(), query, halfLifeDays, limit
         ));
     }
+
+    @PostMapping("/distill")
+    public ApiResponse<MemoryApplicationService.DistillationReceipt> distillFromSession(
+            @RequestBody MemoryApplicationService.DistillSessionCommand cmd
+    ) {
+        return ApiResponse.ok(memoryService.distillFromSession(AuthContext.requireAccountId(), cmd));
+    }
 }

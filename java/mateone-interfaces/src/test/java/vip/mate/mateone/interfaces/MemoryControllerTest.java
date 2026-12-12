@@ -198,4 +198,37 @@ class MemoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].entry.id").value(id1));
     }
+
+    @Test
+    void distillsCrossSessionKnowledgeWithSequentialEdges() throws Exception {
+        String token = issueLocalToken();
+
+        var sessRes = mockMvc.perform(post("/api/v1/sessions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Distill Session\",\"harnessKind\":\"codex\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String sessionId = objectMapper.readTree(sessRes.getResponse().getContentAsString())
+                .at("/data/session/id").asText();
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"user\",\"contentText\":\"Decision: Always run python3 scripts/check_architecture.py before git commit.\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"assistant\",\"contentText\":\"Rule: Keep Flyway SQL migrations compatible with H2 PostgreSQL mode.\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/memory/distill")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + sessionId + "\",\"maxInsights\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.createdCount").value(2));
+    }
 }

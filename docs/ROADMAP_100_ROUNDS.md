@@ -139,7 +139,7 @@
 | R089 | Workflow DAG Execution Engine (Parallel Node Dispatch, Checkpoint Resume, Human-in-the-Loop Approval) | Durable multi-agent pipelines | `WorkflowApplicationService`, `WorkflowController` | [x] |
 | R090 | React 19 Interactive Workflow DAG Builder & Execution Visualizer | Visual orchestration UI | `apps/web/src/features/workflow/WorkflowDagView.tsx` | [x] |
 | R091 | Hybrid Graph + Vector + FTS Memory Engine (`memory_edges`, Entity/Relation Links, Temporal Decay Scoring) | Next-gen agent memory | `Flyway V4`, `MemoryGraphService` | [x] |
-| R092 | Automated Cross-Session Knowledge Distillation & Memory Compaction Worker | Long-horizon intelligence | `MemoryDistillationService` | [ ] |
+| R092 | Automated Cross-Session Knowledge Distillation & Memory Compaction Worker | Long-horizon intelligence | `MemoryDistillationService` | [x] |
 | R093 | React 19 Knowledge Graph Memory Visualizer & Enterprise RBAC/Audit Console | Enterprise console UI | `apps/web/src/features/admin/AdminConsoleView.tsx` | [ ] |
 | R094 | Multi-Platform Packaging: C-ABI FFI Header + Swift/Kotlin/Java FFM Usage Examples & WASM Bundle Script | True multi-platform SDK | `rust/crates/ffi/examples/`, `scripts/build-wasm.sh` | [ ] |
 | R095 | High-Performance Rust Benchmarks (`criterion`/micro-bench for Rope, Fuzzy Search, SSE Bridge, RingBuffer) | Zed-grade verified perf | `rust/crates/agent-runtime/benches/` | [ ] |

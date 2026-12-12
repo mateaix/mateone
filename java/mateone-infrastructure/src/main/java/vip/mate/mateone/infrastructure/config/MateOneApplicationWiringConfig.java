@@ -194,9 +194,10 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public MemoryApplicationService memoryApplicationService(
             MemoryEntryRepository memoryRepo,
-            MemoryEdgeRepository edgeRepo
+            MemoryEdgeRepository edgeRepo,
+            SessionMessageRepository messageRepo
     ) {
-        return new MemoryApplicationService(memoryRepo, edgeRepo);
+        return new MemoryApplicationService(memoryRepo, edgeRepo, messageRepo);
     }
 
     @Bean

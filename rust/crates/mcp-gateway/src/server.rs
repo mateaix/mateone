@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::State,
+    extract::{Path, State},
     http::StatusCode,
     response::IntoResponse,
     routing::{get, post},
@@ -12,18 +12,19 @@ use serde::Deserialize;
 use serde_json::Value;
 use tower_http::cors::CorsLayer;
 
+use crate::browser::BrowserSessionManager;
+use crate::docs::{extract_markdown_outline, install_doc_tools};
 use crate::ghost_tools::GhostPluginRegistry;
 use crate::host::{McpGatewayHost, RegisteredMcpServer};
 use crate::jsonrpc::JsonRpcRequest;
-use crate::mcp_apps::{
-    sanitize_rich_answer, validate_html_csp, McpAppViewStateStore,
-};
+use crate::mcp_apps::{sanitize_rich_answer, validate_html_csp, McpAppViewStateStore};
 
 #[derive(Clone)]
 pub struct McpGatewayState {
     pub host: Arc<McpGatewayHost>,
     pub ghost: Arc<GhostPluginRegistry>,
     pub apps: Arc<McpAppViewStateStore>,
+    pub browser: Arc<BrowserSessionManager>,
 }
 
 impl Default for McpGatewayState {
@@ -38,7 +39,15 @@ impl McpGatewayState {
         let ghost = Arc::new(GhostPluginRegistry::new());
         ghost.install_switchboard_tools(&host);
         let apps = Arc::new(McpAppViewStateStore::new());
-        Self { host, ghost, apps }
+        let browser = Arc::new(BrowserSessionManager::new());
+        browser.install_browser_tools(&host);
+        install_doc_tools(&host);
+        Self {
+            host,
+            ghost,
+            apps,
+            browser,
+        }
     }
 }
 
@@ -74,6 +83,24 @@ pub struct UpsertViewStateRequest {
     pub state: Value,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CreateBrowserSessionRequest {
+    #[serde(default)]
+    pub cdp_endpoint: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OpenBrowserTabRequest {
+    pub url: String,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DocOutlineRequest {
+    pub markdown: String,
+}
+
 pub fn build_router(state: McpGatewayState) -> Router {
     Router::new()
         .route("/health", get(health))
@@ -88,6 +115,12 @@ pub fn build_router(state: McpGatewayState) -> Router {
         .route("/v1/security/validate-html", post(handle_validate_html))
         .route("/v1/security/sanitize-answer", post(handle_sanitize_answer))
         .route("/v1/apps/view-states", post(handle_upsert_view_state))
+        .route(
+            "/v1/browser/sessions",
+            get(list_browser_sessions).post(create_browser_session),
+        )
+        .route("/v1/browser/sessions/{id}/tabs", post(open_browser_tab))
+        .route("/v1/docs/outline", post(handle_doc_outline))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -177,4 +210,34 @@ async fn handle_upsert_view_state(
         .apps
         .upsert(req.session_id, req.plugin_id, req.view_key, req.state);
     (StatusCode::CREATED, Json(saved))
+}
+
+async fn list_browser_sessions(State(state): State<McpGatewayState>) -> impl IntoResponse {
+    Json(state.browser.list_sessions())
+}
+
+async fn create_browser_session(
+    State(state): State<McpGatewayState>,
+    Json(req): Json<CreateBrowserSessionRequest>,
+) -> impl IntoResponse {
+    let created = state.browser.create_session(req.cdp_endpoint);
+    (StatusCode::CREATED, Json(created))
+}
+
+async fn open_browser_tab(
+    State(state): State<McpGatewayState>,
+    Path(session_id): Path<String>,
+    Json(req): Json<OpenBrowserTabRequest>,
+) -> impl IntoResponse {
+    match state.browser.open_tab(&session_id, &req.url, req.title) {
+        Ok(tab) => (StatusCode::CREATED, Json(serde_json::to_value(tab).unwrap())),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": err })),
+        ),
+    }
+}
+
+async fn handle_doc_outline(Json(req): Json<DocOutlineRequest>) -> impl IntoResponse {
+    Json(extract_markdown_outline(&req.markdown))
 }

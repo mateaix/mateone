@@ -149,5 +149,20 @@ class SchedulerControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isNotFound());
+
+        // Routine event admission gate
+        mockMvc.perform(post("/api/v1/schedules/admit-event")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workspaceId\":\"ws_mate\",\"eventKey\":\"pr.opened\",\"workspaceTrusted\":true,\"consentGranted\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.admitted").value(false));
+
+        mockMvc.perform(post("/api/v1/schedules/admit-event")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workspaceId\":\"ws_mate\",\"eventKey\":\"pr.opened\",\"workspaceTrusted\":true,\"consentGranted\":true,\"nowEpochMillis\":20000,\"lastFiredAtMillis\":10000,\"cooldownMs\":5000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.admitted").value(true));
     }
 }

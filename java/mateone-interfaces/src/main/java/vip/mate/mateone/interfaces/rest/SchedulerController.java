@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.automation.SchedulerApplicationService;
+import vip.mate.mateone.domain.automation.RoutineEventAdmission;
 import vip.mate.mateone.domain.automation.Schedule;
 import vip.mate.mateone.domain.automation.ScheduleRun;
 import vip.mate.mateone.domain.automation.ScriptCapabilityPolicy;
@@ -86,5 +87,13 @@ public class SchedulerController {
     ) {
         List<String> caps = req != null ? req.capabilities() : List.of();
         return ApiResponse.ok(schedulerService.validateScriptCapabilities(AuthContext.requireAccountId(), id, caps));
+    }
+
+    @PostMapping("/admit-event")
+    public ApiResponse<RoutineEventAdmission.AdmissionDecision> admitRoutineEvent(
+            @RequestBody RoutineEventAdmission.AdmissionRequest req
+    ) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(schedulerService.admitRoutineEvent(req));
     }
 }

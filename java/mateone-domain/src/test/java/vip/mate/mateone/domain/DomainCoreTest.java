@@ -3,6 +3,7 @@ package vip.mate.mateone.domain;
 import org.junit.jupiter.api.Test;
 import vip.mate.mateone.domain.automation.ConcurrencySlotManager;
 import vip.mate.mateone.domain.automation.CronEvaluator;
+import vip.mate.mateone.domain.automation.RoutineEventAdmission;
 import vip.mate.mateone.domain.automation.ScriptCapabilityPolicy;
 import vip.mate.mateone.domain.memory.HybridMemoryRanker;
 import vip.mate.mateone.domain.memory.MemoryEntry;
@@ -130,5 +131,28 @@ class DomainCoreTest {
         assertEquals(2, ranked.size());
         assertEquals("m1", ranked.get(0).entry().id());
         assertTrue(ranked.get(0).score() > ranked.get(1).score());
+    }
+
+    @Test
+    void routineEventAdmissionEnforcesTrustConsentAndCooldown() {
+        var untrusted = RoutineEventAdmission.evaluate(new RoutineEventAdmission.AdmissionRequest(
+                "ws1", "git.push", false, true, 10_000L, null, 5_000L
+        ));
+        assertFalse(untrusted.admitted());
+
+        var noConsent = RoutineEventAdmission.evaluate(new RoutineEventAdmission.AdmissionRequest(
+                "ws1", "git.push", true, false, 10_000L, null, 5_000L
+        ));
+        assertFalse(noConsent.admitted());
+
+        var cooldown = RoutineEventAdmission.evaluate(new RoutineEventAdmission.AdmissionRequest(
+                "ws1", "git.push", true, true, 10_000L, 8_000L, 5_000L
+        ));
+        assertFalse(cooldown.admitted());
+
+        var admitted = RoutineEventAdmission.evaluate(new RoutineEventAdmission.AdmissionRequest(
+                "ws1", "git.push", true, true, 15_000L, 8_000L, 5_000L
+        ));
+        assertTrue(admitted.admitted());
     }
 }

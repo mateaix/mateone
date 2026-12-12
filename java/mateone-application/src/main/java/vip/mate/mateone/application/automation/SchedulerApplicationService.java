@@ -2,6 +2,7 @@ package vip.mate.mateone.application.automation;
 
 import vip.mate.mateone.domain.automation.ConcurrencySlotManager;
 import vip.mate.mateone.domain.automation.CronEvaluator;
+import vip.mate.mateone.domain.automation.RoutineEventAdmission;
 import vip.mate.mateone.domain.automation.Schedule;
 import vip.mate.mateone.domain.automation.ScheduleRepository;
 import vip.mate.mateone.domain.automation.ScheduleRun;
@@ -182,6 +183,12 @@ public class SchedulerApplicationService {
     ) {
         requireOwnedSchedule(accountId, scheduleId);
         return ScriptCapabilityPolicy.evaluate(capabilities);
+    }
+
+    public RoutineEventAdmission.AdmissionDecision admitRoutineEvent(
+            RoutineEventAdmission.AdmissionRequest request
+    ) {
+        return RoutineEventAdmission.evaluate(request);
     }
 
     protected Schedule requireOwnedSchedule(String accountId, String scheduleId) {

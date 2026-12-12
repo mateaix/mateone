@@ -166,6 +166,35 @@ impl OrcaOrchestrator {
         Some((worker.clone(), report))
     }
 
+    /// Cindy-parity single source of truth for worker attention:
+    /// Never OR `status == Done` after `attention_ack_at_ms` has acknowledged the report.
+    pub fn needs_attention(worker: &OrcaWorker) -> bool {
+        if matches!(worker.status, WorkerStatus::Blocked | WorkerStatus::Error) {
+            return worker
+                .last_report_at_ms
+                .map_or(true, |rep| rep > worker.attention_ack_at_ms.unwrap_or(0));
+        }
+        match worker.last_report_at_ms {
+            Some(rep) => rep > worker.attention_ack_at_ms.unwrap_or(0),
+            None => false,
+        }
+    }
+
+    pub fn acknowledge_attention(
+        &self,
+        team_id: &str,
+        worker_id: &str,
+        ack_at_ms: Option<i64>,
+    ) -> Option<OrcaWorker> {
+        let mut guard = self.teams.write();
+        let team = guard.get_mut(team_id)?;
+        let now = ack_at_ms.unwrap_or_else(|| Utc::now().timestamp_millis());
+        let worker = team.workers.iter_mut().find(|w| w.id == worker_id)?;
+        worker.attention_ack_at_ms = Some(now);
+        worker.updated_at_ms = now;
+        Some(worker.clone())
+    }
+
     pub fn list_teams(&self) -> Vec<OrcaTeam> {
         self.teams.read().values().cloned().collect()
     }
@@ -199,6 +228,13 @@ mod tests {
             .unwrap();
         assert_eq!(done_w.status, WorkerStatus::Done);
         assert_eq!(report.summary, "All tests passed");
+        assert!(OrcaOrchestrator::needs_attention(&done_w));
+
+        let acked = orch
+            .acknowledge_attention(&team.id, &w1.id, Some(done_w.last_report_at_ms.unwrap() + 10))
+            .unwrap();
+        // Done after ack MUST NOT stay needing attention
+        assert!(!OrcaOrchestrator::needs_attention(&acked));
         assert_eq!(orch.get_team(&team.id).unwrap().workers.len(), 2);
     }
 }

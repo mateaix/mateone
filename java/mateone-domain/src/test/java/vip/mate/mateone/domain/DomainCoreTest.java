@@ -3,6 +3,7 @@ package vip.mate.mateone.domain;
 import org.junit.jupiter.api.Test;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccount;
 import vip.mate.mateone.domain.modelaccess.SubscriptionPoolSelector;
+import vip.mate.mateone.domain.orca.OrcaWorkerAttention;
 import vip.mate.mateone.domain.session.LiveTaskPriority;
 import vip.mate.mateone.domain.session.TaskInboxSection;
 import vip.mate.mateone.domain.shared.I18nCatalog;
@@ -50,5 +51,16 @@ class DomainCoreTest {
         var picked = SubscriptionPoolSelector.selectBest(List.of(cooled, exhausted, healthy), "anthropic", now);
         assertTrue(picked.isPresent());
         assertEquals("s3", picked.get().id());
+    }
+
+    @Test
+    void orcaWorkerAttentionFollowsSingleSourceOfTruth() {
+        assertTrue(OrcaWorkerAttention.needsAttention("done", 1000L, null, "Completed refactor"));
+        assertFalse(OrcaWorkerAttention.needsAttention("done", 1000L, 1000L, "Completed refactor"));
+        assertTrue(OrcaWorkerAttention.needsAttention("done", 2000L, 1000L, "Follow-up finding"));
+        assertTrue(OrcaWorkerAttention.needsAttention("error", 3000L, 2000L, null));
+        assertTrue(OrcaWorkerAttention.needsAttention("blocked", 3000L, 2000L, ""));
+        assertFalse(OrcaWorkerAttention.needsAttention("error", 3000L, 3000L, null));
+        assertFalse(OrcaWorkerAttention.needsAttention("running", 1000L, null, "  "));
     }
 }

@@ -213,6 +213,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/orca/teams", get(list_orca_teams).post(create_orca_team))
         .route("/v1/orca/teams/{id}/workers", post(spawn_orca_worker))
         .route("/v1/orca/teams/{id}/workers/{wid}/report", post(submit_orca_report))
+        .route("/v1/orca/teams/{id}/workers/{wid}/ack", post(ack_orca_attention))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -482,7 +483,23 @@ async fn submit_orca_report(
     match state.orca.submit_report(&id, &wid, &req.summary, req.status) {
         Some((w, r)) => (
             StatusCode::OK,
-            Json(serde_json::json!({ "worker": w, "report": r })),
+            Json(serde_json::json!({ "worker": w, "report": r, "needs_attention": OrcaOrchestrator::needs_attention(&w) })),
+        ),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "worker_not_found" })),
+        ),
+    }
+}
+
+async fn ack_orca_attention(
+    State(state): State<RuntimeAppState>,
+    Path((id, wid)): Path<(String, String)>,
+) -> impl IntoResponse {
+    match state.orca.acknowledge_attention(&id, &wid, None) {
+        Some(w) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "worker": w, "needs_attention": OrcaOrchestrator::needs_attention(&w) })),
         ),
         None => (
             StatusCode::NOT_FOUND,

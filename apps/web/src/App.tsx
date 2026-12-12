@@ -9,6 +9,7 @@ import { DevicesView } from './features/devices/DevicesView';
 import { GoalsView } from './features/goals/GoalsView';
 import { ImHubView } from './features/im/ImHubView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
+import { SkillHubView } from './features/marketplace/SkillHubView';
 import { MemoryView } from './features/memory/MemoryView';
 import { ModelsView } from './features/models/ModelsView';
 import { OrcaTeamsView } from './features/orca/OrcaTeamsView';
@@ -76,6 +77,8 @@ function WorkspaceRoot() {
         <MemoryView />
       ) : section === 'im' ? (
         <ImHubView />
+      ) : section === 'skills' ? (
+        <SkillHubView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

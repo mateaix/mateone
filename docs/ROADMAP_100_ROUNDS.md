@@ -115,7 +115,7 @@
 | R072 | Java DDD Ghost Plugin Marketplace (Manifest v3 Validation, Reviews, Install/Enable, Custom MCP Registry) | `plugin-protocol`, `plugin-market`, `customMcpServers` | `MarketplaceApplicationService`, `/api/v1/plugins/**`, `/api/v1/mcp/**` | [x] |
 | R073 | Ghost Interactive Cards & MCP App View State Persistence | `ghostCards`, `mcpAppViewStates`, `ghostCardAction.ts` | `MarketplaceController` (`/api/v1/ghost-cards/**`) | [x] |
 | R074 | Media Blobs, Media Refs & Image/Video/Doc Generation Invocation Tracking | `cindy-media`, `mediaBlobs`, `mediaRefs`, `mediaInvocations` | `MediaController` (`/api/v1/media/**`) | [x] |
-| R075 | React 19 SkillHub, Ghost Plugin Marketplace & Custom MCP Servers View | `features/skillhub`, `features/plugin` | `apps/web/src/features/marketplace/SkillHubView.tsx` | [ ] |
+| R075 | React 19 SkillHub, Ghost Plugin Marketplace & Custom MCP Servers View | `features/skillhub`, `features/plugin` | `apps/web/src/features/marketplace/SkillHubView.tsx` | [x] |
 | R076 | React 19 Rich Answer Renderer (Charts, Tables, Interactive HTML/Mermaid/Code/Diff Cards) | `richAnswer.ts`, `markdownCarousel.ts` | `apps/web/src/components/RichAnswerCard.tsx` | [ ] |
 | R077 | Rust Unified Multi-Mode Daemon & CLI Binary (`mateone daemon/bridge/runtime/relay/mcp/headless/probe`) | `apps/cindy-headless`, `apps/host`, `apps/remote-daemon`, `agent-desktop` CLI | `rust/crates/cli` (`mateone` binary wiring host OS `PlatformAdapter`) | [ ] |
 | R078 | **100% 1:1 Cindy Parity Milestone Audit** (Complete verification across all 41 Cindy packages & server endpoints) | Complete Cindy Parity | Full matrix sign-off (`FEATURE_PARITY_MATRIX.md`) | [ ] |

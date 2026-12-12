@@ -89,7 +89,7 @@
 | R053 | Hybrid Vector Cosine Similarity + Keyword/FTS Memory Search & Embedding Job Queue | `embeddingJobs`, `embedding-client`, `sqliteVecLoader` | `MemoryApplicationService` + Rust embedding client | [x] |
 | R054 | Memory Markdown Export/Import & AgentScope Memory Consolidation Hook | `MemoryConsolidator`, `cindy-native-memory` | `MemoryApplicationService` | [x] |
 | R055 | Project Automation Consents & Workspace Routine Event Admission | `projectAutomationConsents`, `routine-event-admission.ts` | `SchedulerApplicationService` | [x] |
-| R056 | React 19 Automations & Cron/Webhook Scheduler Dashboard | `features/scheduler` | `apps/web/src/features/scheduler/SchedulerView.tsx` | [ ] |
+| R056 | React 19 Automations & Cron/Webhook Scheduler Dashboard | `features/scheduler` | `apps/web/src/features/scheduler/SchedulerView.tsx` | [x] |
 | R057 | React 19 Long-Running Goals Tracker & Verdict Timeline | `goalCommand.ts` | `apps/web/src/features/goals/GoalsView.tsx` | [ ] |
 | R058 | React 19 Persistent Memory Explorer & Hybrid Search View | `components/memory` | `apps/web/src/features/memory/MemoryView.tsx` | [ ] |
 | R059 | Learn / Self-Improvement Knowledge Capture (`learn-host`) | `learn-host`, `features/learn` | `MemoryApplicationService` | [ ] |

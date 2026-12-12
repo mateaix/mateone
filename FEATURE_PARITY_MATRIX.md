@@ -22,8 +22,8 @@
 | Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R10-R11 | [x] |
 | `device-link` / `device-link-relay` / `agent-net*` | `mateone-relay` | `devices` bounded context + `apps/web` | R16-R30 | [x] |
 | `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R20-R25 | [x] |
-| `orca-workflow` (parallel teams & attention) | `mateone-agent-runtime::orca` | `orca` bounded context + `apps/web` | R5 | [ ] |
-| `github-client` / `gitlab-client` PR follow-up | — | `pr` bounded context + `apps/web` | R5 | [ ] |
+| `orca-workflow` (parallel teams, attention, presets, `project-context`, `turn-change-set`) | `mateone-agent-runtime::{orca, project_context, change_set}` | `orca` bounded context + `subagent_runs` + `apps/web::OrcaTeamsView` | R31-R35, R41-R43 | [x] |
+| `github-client` / `gitlab-client` PR follow-up & Auto-Review | — | `GitHubRestClient`, `GitLabRestClient`, `pr` bounded context, `PrActionEvaluator`, `apps/web::PrTrackerView` | R36-R40, R44-R45 | [x] |
 | `maker-scheduler` engine & Webhooks | — | `scheduler` bounded context + `apps/web` | R5 | [ ] |
 | `sessionGoals` & `makerMemory` | — | `goals`, `memory` + `apps/web` | R5 | [ ] |
 | `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [ ] |

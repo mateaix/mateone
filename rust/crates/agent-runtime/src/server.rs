@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::{
@@ -10,6 +11,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
+use crate::file_browser::{
+    fuzzy_find_files, list_workspace_tree, read_workspace_file, search_workspace_content,
+    FileBrowserError,
+};
 use crate::harness::{HarnessKind, TurnRequest};
 use crate::registry::SessionRegistry;
 use crate::rope::{compute_diff_hunks, RopeBuffer};
@@ -69,6 +74,43 @@ fn default_handoff_max_chars() -> usize {
     24_000
 }
 
+#[derive(Debug, Deserialize)]
+pub struct FileTreeRequest {
+    pub root: String,
+    #[serde(default = "default_depth")]
+    pub max_depth: usize,
+    #[serde(default = "default_entries")]
+    pub max_entries: usize,
+}
+
+fn default_depth() -> usize {
+    6
+}
+
+fn default_entries() -> usize {
+    500
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FileReadRequest {
+    pub root: String,
+    pub path: String,
+    #[serde(default)]
+    pub max_bytes: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FileSearchRequest {
+    pub root: String,
+    pub query: String,
+    #[serde(default = "default_limit")]
+    pub limit: usize,
+}
+
+fn default_limit() -> usize {
+    50
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -89,6 +131,10 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/sessions/{id}/queue/drain", post(drain_queue))
         .route("/v1/sessions/{id}/stop", post(stop_session))
         .route("/v1/diff/compute", post(diff_compute))
+        .route("/v1/files/tree", post(files_tree))
+        .route("/v1/files/read", post(files_read))
+        .route("/v1/files/fuzzy", post(files_fuzzy))
+        .route("/v1/files/search", post(files_search))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -217,4 +263,42 @@ async fn diff_compute(Json(req): Json<ComputeDiffRequest>) -> impl IntoResponse 
         "after_lines": after.line_count(),
         "hunks": hunks,
     }))
+}
+
+fn map_fb_error(err: FileBrowserError) -> (StatusCode, Json<serde_json::Value>) {
+    let status = match err {
+        FileBrowserError::PathTraversal => StatusCode::FORBIDDEN,
+        FileBrowserError::NotFound(_) => StatusCode::NOT_FOUND,
+        FileBrowserError::BinaryFile => StatusCode::UNPROCESSABLE_ENTITY,
+        FileBrowserError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    (status, Json(serde_json::json!({ "error": err.to_string() })))
+}
+
+async fn files_tree(Json(req): Json<FileTreeRequest>) -> impl IntoResponse {
+    match list_workspace_tree(&PathBuf::from(&req.root), req.max_depth, req.max_entries) {
+        Ok(entries) => (StatusCode::OK, Json(serde_json::to_value(entries).unwrap())),
+        Err(err) => map_fb_error(err),
+    }
+}
+
+async fn files_read(Json(req): Json<FileReadRequest>) -> impl IntoResponse {
+    match read_workspace_file(&PathBuf::from(&req.root), &req.path, req.max_bytes) {
+        Ok(file) => (StatusCode::OK, Json(serde_json::to_value(file).unwrap())),
+        Err(err) => map_fb_error(err),
+    }
+}
+
+async fn files_fuzzy(Json(req): Json<FileSearchRequest>) -> impl IntoResponse {
+    match fuzzy_find_files(&PathBuf::from(&req.root), &req.query, req.limit) {
+        Ok(matches) => (StatusCode::OK, Json(serde_json::to_value(matches).unwrap())),
+        Err(err) => map_fb_error(err),
+    }
+}
+
+async fn files_search(Json(req): Json<FileSearchRequest>) -> impl IntoResponse {
+    match search_workspace_content(&PathBuf::from(&req.root), &req.query, req.limit) {
+        Ok(hits) => (StatusCode::OK, Json(serde_json::to_value(hits).unwrap())),
+        Err(err) => map_fb_error(err),
+    }
 }

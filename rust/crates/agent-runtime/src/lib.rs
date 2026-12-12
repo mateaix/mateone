@@ -1,3 +1,4 @@
+pub mod file_browser;
 pub mod handoff;
 pub mod harness;
 pub mod registry;

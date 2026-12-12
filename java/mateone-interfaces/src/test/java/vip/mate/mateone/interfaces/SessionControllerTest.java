@@ -240,4 +240,63 @@ class SessionControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void subagentRunsAndOrderedTranscriptPersistence() throws Exception {
+        String token = issueLocalToken();
+        var sessRes = mockMvc.perform(post("/api/v1/sessions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Parent Session\",\"harnessKind\":\"claude-code\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String sessionId = objectMapper.readTree(sessRes.getResponse().getContentAsString())
+                .at("/data/session/id").asText();
+
+        var runRes = mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/subagents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "role": "reviewer",
+                                  "harnessKind": "codex",
+                                  "modelId": "gpt-5.3-codex",
+                                  "prompt": "Audit security boundaries"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("running"))
+                .andReturn();
+        String runId = objectMapper.readTree(runRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/subagents/" + runId + "/transcript")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"tool\",\"content\":\"Scanned JwtAuthFilter.java\",\"toolName\":\"read_file\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seq").value(1));
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/subagents/" + runId + "/transcript")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"assistant\",\"content\":\"No bypass vectors found.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seq").value(2));
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/subagents/" + runId + "/complete")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"completed\",\"summary\":\"Clean security review\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("completed"))
+                .andExpect(jsonPath("$.data.summary").value("Clean security review"));
+
+        mockMvc.perform(get("/api/v1/sessions/" + sessionId + "/subagents/" + runId + "/transcript")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].seq").value(1))
+                .andExpect(jsonPath("$.data[1].seq").value(2));
+    }
 }

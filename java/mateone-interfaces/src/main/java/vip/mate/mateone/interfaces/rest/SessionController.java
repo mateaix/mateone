@@ -11,9 +11,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vip.mate.mateone.application.session.SessionApplicationService;
+import vip.mate.mateone.application.session.SubagentApplicationService;
 import vip.mate.mateone.domain.session.AgentHandoff;
 import vip.mate.mateone.domain.session.SessionMessage;
 import vip.mate.mateone.domain.session.SessionShare;
+import vip.mate.mateone.domain.session.SubagentRun;
+import vip.mate.mateone.domain.session.SubagentTranscriptEntry;
 import vip.mate.mateone.domain.session.TaskTag;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
@@ -49,9 +52,14 @@ public class SessionController {
     }
 
     private final SessionApplicationService sessionService;
+    private final SubagentApplicationService subagentService;
 
-    public SessionController(SessionApplicationService sessionService) {
+    public SessionController(
+            SessionApplicationService sessionService,
+            SubagentApplicationService subagentService
+    ) {
         this.sessionService = sessionService;
+        this.subagentService = subagentService;
     }
 
     @PostMapping
@@ -192,5 +200,44 @@ public class SessionController {
         String vis = req != null ? req.visibility() : "link";
         Long exp = req != null ? req.expiresAt() : null;
         return ApiResponse.ok(sessionService.createShareLink(AuthContext.requireAccountId(), id, vis, exp));
+    }
+
+    @PostMapping("/{id}/subagents")
+    public ApiResponse<SubagentRun> startSubagentRun(
+            @PathVariable("id") String id,
+            @RequestBody SubagentApplicationService.StartSubagentRunCommand cmd
+    ) {
+        return ApiResponse.ok(subagentService.startRun(AuthContext.requireAccountId(), id, cmd));
+    }
+
+    @GetMapping("/{id}/subagents")
+    public ApiResponse<List<SubagentRun>> listSubagentRuns(@PathVariable("id") String id) {
+        return ApiResponse.ok(subagentService.listRuns(AuthContext.requireAccountId(), id));
+    }
+
+    @PostMapping("/{id}/subagents/{runId}/transcript")
+    public ApiResponse<SubagentTranscriptEntry> appendSubagentTranscript(
+            @PathVariable("id") String id,
+            @PathVariable("runId") String runId,
+            @RequestBody SubagentApplicationService.AppendTranscriptCommand cmd
+    ) {
+        return ApiResponse.ok(subagentService.appendTranscript(AuthContext.requireAccountId(), id, runId, cmd));
+    }
+
+    @GetMapping("/{id}/subagents/{runId}/transcript")
+    public ApiResponse<List<SubagentTranscriptEntry>> getSubagentTranscript(
+            @PathVariable("id") String id,
+            @PathVariable("runId") String runId
+    ) {
+        return ApiResponse.ok(subagentService.getTranscript(AuthContext.requireAccountId(), id, runId));
+    }
+
+    @PostMapping("/{id}/subagents/{runId}/complete")
+    public ApiResponse<SubagentRun> completeSubagentRun(
+            @PathVariable("id") String id,
+            @PathVariable("runId") String runId,
+            @RequestBody(required = false) SubagentApplicationService.CompleteSubagentRunCommand cmd
+    ) {
+        return ApiResponse.ok(subagentService.completeRun(AuthContext.requireAccountId(), id, runId, cmd));
     }
 }

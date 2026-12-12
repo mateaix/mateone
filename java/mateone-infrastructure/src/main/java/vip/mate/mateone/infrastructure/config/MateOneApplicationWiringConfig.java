@@ -12,6 +12,7 @@ import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.pr.PrFollowupApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
+import vip.mate.mateone.application.session.SubagentApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.GitHostingPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
@@ -36,6 +37,7 @@ import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSessionRepository;
 import vip.mate.mateone.domain.session.SessionMessageRepository;
 import vip.mate.mateone.domain.session.SessionShareRepository;
+import vip.mate.mateone.domain.session.SubagentRunRepository;
 import vip.mate.mateone.domain.session.TaskTagRepository;
 
 @Configuration
@@ -142,5 +144,13 @@ public class MateOneApplicationWiringConfig {
             GitHostingPort gitHosting
     ) {
         return new PrFollowupApplicationService(prRepo, sessionRepo, gitHosting);
+    }
+
+    @Bean
+    public SubagentApplicationService subagentApplicationService(
+            SubagentRunRepository subagentRepo,
+            AgentSessionRepository sessionRepo
+    ) {
+        return new SubagentApplicationService(subagentRepo, sessionRepo);
     }
 }

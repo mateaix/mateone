@@ -135,7 +135,7 @@
 | R085 | Immutable Security Audit Log & Token-Bucket Rate Limiter per Tenant/User | Production security | `AuditLogController`, `RateLimitFilter` | [x] |
 | R086 | Unified Real-Time Event Bus (Java SSE + WebSocket Hub bridging Rust runtime & relay events) | Live multi-client sync | `EventStreamController` (`/api/v1/events/stream`) | [x] |
 | R087 | Prometheus Metrics (`/metrics` in Rust + Micrometer/Actuator in Java) & OpenTelemetry Trace Context | Production observability | Rust `metrics` + Java Actuator/Micrometer | [x] |
-| R088 | Visualizable Workflow DAG Engine — Domain Model & Topological Validator (Fan-out, Branch, Approval, Retry) | Beyond linear cron/goals | `mateone-domain::workflow`, `DagValidator` | [ ] |
+| R088 | Visualizable Workflow DAG Engine — Domain Model & Topological Validator (Fan-out, Branch, Approval, Retry) | Beyond linear cron/goals | `mateone-domain::workflow`, `DagValidator` | [x] |
 | R089 | Workflow DAG Execution Engine (Parallel Node Dispatch, Checkpoint Resume, Human-in-the-Loop Approval) | Durable multi-agent pipelines | `WorkflowApplicationService`, `WorkflowController` | [ ] |
 | R090 | React 19 Interactive Workflow DAG Builder & Execution Visualizer | Visual orchestration UI | `apps/web/src/features/workflow/WorkflowDagView.tsx` | [ ] |
 | R091 | Hybrid Graph + Vector + FTS Memory Engine (`memory_edges`, Entity/Relation Links, Temporal Decay Scoring) | Next-gen agent memory | `Flyway V3`, `MemoryGraphService` | [ ] |

@@ -214,4 +214,34 @@ class DomainCoreTest {
         // After 1 second -> 1 token refilled
         assertEquals(0L, limiter.tryConsume("t1:u1", 1_000_000_000L));
     }
+
+    @Test
+    void dagValidatorBuildsParallelWavesAndRejectsCycles() {
+        var nodes = java.util.List.of(
+                new vip.mate.mateone.domain.workflow.WorkflowNode("start", "Plan", "FAN_OUT", "{}", 1),
+                new vip.mate.mateone.domain.workflow.WorkflowNode("a", "Audit Rust", "AGENT", "{}", 1),
+                new vip.mate.mateone.domain.workflow.WorkflowNode("b", "Audit Java", "AGENT", "{}", 1),
+                new vip.mate.mateone.domain.workflow.WorkflowNode("join", "Merge Report", "MERGE", "{}", 1)
+        );
+        var edges = java.util.List.of(
+                new vip.mate.mateone.domain.workflow.WorkflowEdge("start", "a", null),
+                new vip.mate.mateone.domain.workflow.WorkflowEdge("start", "b", null),
+                new vip.mate.mateone.domain.workflow.WorkflowEdge("a", "join", null),
+                new vip.mate.mateone.domain.workflow.WorkflowEdge("b", "join", null)
+        );
+        var waves = vip.mate.mateone.domain.workflow.DagValidator.validateAndComputeWaves(nodes, edges);
+        assertEquals(3, waves.size());
+        assertEquals(java.util.List.of("start"), waves.get(0));
+        assertEquals(java.util.List.of("a", "b"), waves.get(1));
+        assertEquals(java.util.List.of("join"), waves.get(2));
+
+        var cyclicEdges = java.util.List.of(
+                new vip.mate.mateone.domain.workflow.WorkflowEdge("start", "a", null),
+                new vip.mate.mateone.domain.workflow.WorkflowEdge("a", "start", null)
+        );
+        assertThrows(
+                vip.mate.mateone.domain.shared.DomainException.class,
+                () -> vip.mate.mateone.domain.workflow.DagValidator.validateAndComputeWaves(nodes, cyclicEdges)
+        );
+    }
 }

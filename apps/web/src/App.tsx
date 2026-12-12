@@ -8,6 +8,7 @@ import { BotsView } from './features/bots/BotsView';
 import { DevicesView } from './features/devices/DevicesView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
 import { ModelsView } from './features/models/ModelsView';
+import { OrcaTeamsView } from './features/orca/OrcaTeamsView';
 import { SettingsView } from './features/settings/SettingsView';
 
 function WorkspaceRoot() {
@@ -58,6 +59,8 @@ function WorkspaceRoot() {
         <BotsView />
       ) : section === 'devices' ? (
         <DevicesView />
+      ) : section === 'orca' ? (
+        <OrcaTeamsView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

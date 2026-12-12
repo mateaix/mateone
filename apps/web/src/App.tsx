@@ -7,6 +7,7 @@ import { AppShell, type NavSection } from './components/AppShell';
 import { BotsView } from './features/bots/BotsView';
 import { DevicesView } from './features/devices/DevicesView';
 import { GoalsView } from './features/goals/GoalsView';
+import { ImHubView } from './features/im/ImHubView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
 import { MemoryView } from './features/memory/MemoryView';
 import { ModelsView } from './features/models/ModelsView';
@@ -73,6 +74,8 @@ function WorkspaceRoot() {
         <GoalsView />
       ) : section === 'memory' ? (
         <MemoryView />
+      ) : section === 'im' ? (
+        <ImHubView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

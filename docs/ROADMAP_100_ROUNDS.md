@@ -110,7 +110,7 @@
 | R067 | Rust Ghost Switchboard Internal MCP Tools (`ghost_list`, `ghost_info`, `ghost_manual`, `ghost_call`) | `packages/cindy-tools` | `rust/crates/mcp-gateway` (`ghost_tools.rs`) | [x] |
 | R068 | MCP Apps View State, Sandboxed HTML CSP Validator & Rich Answer Sanitizer | `mcp-apps`, `htmlPreviewCsp.ts`, `richAnswer.ts` | `rust/crates/mcp-gateway` (`mcp_apps.rs`) + Java API | [x] |
 | R069 | Browser Control Runtime Adapter (CDP Session/Tab/DOM Bridge) & Doc/Office Hooks | `browser-control-runtime`, `doc-tools` | `rust/crates/mcp-gateway` (`browser.rs`, `docs.rs`) | [x] |
-| R070 | Voice Input Dictation State Machine, Refinement Guards & Voice Call Pricing | `voice-input-core`, `voice-conversation`, `realtimeVoicePricing.ts` | `rust/crates/mcp-gateway` (`voice.rs`) + Java `/api/v1/voice/**` | [ ] |
+| R070 | Voice Input Dictation State Machine, Refinement Guards & Voice Call Pricing | `voice-input-core`, `voice-conversation`, `realtimeVoicePricing.ts` | `rust/crates/mcp-gateway` (`voice.rs`) + Java `/api/v1/voice/**` | [x] |
 | R071 | Java DDD SkillHub Registry (Publish, Search, Install, Markdown Skills, Usage Telemetry) | `skillhub`, `skillUsageSources` | `MarketplaceApplicationService`, `/api/v1/skills/**` | [ ] |
 | R072 | Java DDD Ghost Plugin Marketplace (Manifest v3 Validation, Reviews, Install/Enable, Custom MCP Registry) | `plugin-protocol`, `plugin-market`, `customMcpServers` | `MarketplaceApplicationService`, `/api/v1/plugins/**`, `/api/v1/mcp/**` | [ ] |
 | R073 | Ghost Interactive Cards & MCP App View State Persistence | `ghostCards`, `mcpAppViewStates`, `ghostCardAction.ts` | `MarketplaceController` (`/api/v1/ghost-cards/**`) | [ ] |

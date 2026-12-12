@@ -5,3 +5,4 @@ pub mod host;
 pub mod jsonrpc;
 pub mod mcp_apps;
 pub mod server;
+pub mod voice;

@@ -165,4 +165,27 @@ class DomainCoreTest {
         assertTrue(chunks.size() >= 2);
         assertTrue(chunks.stream().allMatch(c -> c.length() <= 20));
     }
+
+    @Test
+    void voicePricingAndRefinementGuardWork() {
+        var breakdown = vip.mate.mateone.domain.shared.VoicePricingCalculator.estimate(
+                new vip.mate.mateone.domain.shared.VoicePricingCalculator.VoiceUsage(
+                        "gpt-4o-realtime", 60.0, 30.0, 1000L, 500L
+                )
+        );
+        assertEquals(0.06, breakdown.audioInputUsd(), 1e-6);
+        assertEquals(0.12, breakdown.audioOutputUsd(), 1e-6);
+        assertTrue(breakdown.totalUsd() > 0.19);
+
+        var rejected = vip.mate.mateone.domain.shared.VoicePricingCalculator.refineGuard(
+                "open the dashboard and show weekly usage chart", "ok"
+        );
+        assertFalse(rejected.accepted());
+        assertEquals("open the dashboard and show weekly usage chart", rejected.finalText());
+
+        var accepted = vip.mate.mateone.domain.shared.VoicePricingCalculator.refineGuard(
+                "open weekly usage chart", "Open weekly usage chart."
+        );
+        assertTrue(accepted.accepted());
+    }
 }

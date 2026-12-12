@@ -18,6 +18,9 @@ use crate::ghost_tools::GhostPluginRegistry;
 use crate::host::{McpGatewayHost, RegisteredMcpServer};
 use crate::jsonrpc::JsonRpcRequest;
 use crate::mcp_apps::{sanitize_rich_answer, validate_html_csp, McpAppViewStateStore};
+use crate::voice::{
+    estimate_voice_call_cost, evaluate_refinement_guard, VoiceCallPricingRequest,
+};
 
 #[derive(Clone)]
 pub struct McpGatewayState {
@@ -101,6 +104,12 @@ pub struct DocOutlineRequest {
     pub markdown: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct VoiceRefineRequest {
+    pub raw_transcript: String,
+    pub refined_transcript: String,
+}
+
 pub fn build_router(state: McpGatewayState) -> Router {
     Router::new()
         .route("/health", get(health))
@@ -121,6 +130,8 @@ pub fn build_router(state: McpGatewayState) -> Router {
         )
         .route("/v1/browser/sessions/{id}/tabs", post(open_browser_tab))
         .route("/v1/docs/outline", post(handle_doc_outline))
+        .route("/v1/voice/pricing", post(handle_voice_pricing))
+        .route("/v1/voice/refine", post(handle_voice_refine))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -240,4 +251,15 @@ async fn open_browser_tab(
 
 async fn handle_doc_outline(Json(req): Json<DocOutlineRequest>) -> impl IntoResponse {
     Json(extract_markdown_outline(&req.markdown))
+}
+
+async fn handle_voice_pricing(Json(req): Json<VoiceCallPricingRequest>) -> impl IntoResponse {
+    Json(estimate_voice_call_cost(&req))
+}
+
+async fn handle_voice_refine(Json(req): Json<VoiceRefineRequest>) -> impl IntoResponse {
+    Json(evaluate_refinement_guard(
+        &req.raw_transcript,
+        &req.refined_transcript,
+    ))
 }

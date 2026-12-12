@@ -4,6 +4,7 @@ import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
 import { AuthView } from './components/AuthView';
 import { AppShell, type NavSection } from './components/AppShell';
+import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
 import { ModelsView } from './features/models/ModelsView';
 
 function WorkspaceRoot() {
@@ -48,7 +49,11 @@ function WorkspaceRoot() {
         setProfile(null);
       }}
     >
-      {section === 'models' ? <ModelsView /> : undefined}
+      {section === 'models' ? (
+        <ModelsView />
+      ) : section === 'inbox' || section === 'chat' ? (
+        <InboxWorkspaceView />
+      ) : undefined}
     </AppShell>
   );
 }

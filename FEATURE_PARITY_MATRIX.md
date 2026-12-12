@@ -17,8 +17,8 @@
 | `responses-chat-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` | R2 | [x] |
 | `model-providers` / `model-compat` / `embedding-client` | `mateone-llm-bridge::catalog` | `ModelAccessApplicationService`, `ModelAccessController`, `apps/web::ModelsView` | R2 | [x] |
 | Subscription pool & Daily usage / billing + AgentScope Harness | `mateone-llm-bridge::pool` | `SubscriptionPoolSelector`, `AgentScopeHarnessAdapter`, `apps/web::ModelsView` | R2 | [x] |
-| `maker-core` / `maker-cc-manager` / `maker-pi-manager` | `mateone-agent-runtime` | `mateone-domain::session` + `AgentScope` harness + `apps/web` | R3 | [ ] |
-| `file-browser-core` / `remote-file-service` / `worktree` | `mateone-agent-runtime` | `workspace` + `apps/web` | R3 | [ ] |
+| `maker-core` / `maker-cc-manager` / `maker-pi-manager` | `mateone-agent-runtime` | `mateone-domain::session` + `AgentScope` harness + `apps/web` | R3-R9 | [x] |
+| `file-browser-core` / `remote-file-service` / `worktree` | `mateone-agent-runtime` | `workspace` + `apps/web` | R5-R6 | [x] |
 | Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R3 | [ ] |
 | `device-link` / `device-link-relay` / `agent-net*` | `mateone-relay` | `devices` bounded context + `apps/web` | R4 | [ ] |
 | `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R4 | [ ] |

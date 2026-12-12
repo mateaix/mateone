@@ -53,4 +53,44 @@ async fn agent_runtime_session_turn_and_diff_endpoints() {
     let body = axum::body::to_bytes(res.into_body(), 1024 * 64).await.unwrap();
     let diff: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(diff["hunks"].as_array().unwrap().len(), 1);
+
+    // Cross-harness handoff from claude-code -> codex
+    let handoff_req = Request::builder()
+        .method("POST")
+        .uri("/v1/sessions/rt_demo/handoff")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"target_harness":"codex","reason":"round4_parity_test"}"#,
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(handoff_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), 1024 * 64).await.unwrap();
+    let pkg: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(pkg["from_harness"], "claude-code");
+    assert_eq!(pkg["to_harness"], "codex");
+
+    // Enqueue 2 matching turns & drain coalesced batch
+    for (cid, txt) in [("c1", "Check build"), ("c2", "Check tests")] {
+        let q_req = Request::builder()
+            .method("POST")
+            .uri("/v1/sessions/rt_demo/queue")
+            .header("content-type", "application/json")
+            .body(Body::from(format!(
+                r#"{{"client_id":"{cid}","origin_kind":"session","sender_session_id":"rt_demo","text":"{txt}"}}"#
+            )))
+            .unwrap();
+        let res = app.clone().oneshot(q_req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+    }
+    let drain_req = Request::builder()
+        .method("POST")
+        .uri("/v1/sessions/rt_demo/queue/drain")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(drain_req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), 1024 * 64).await.unwrap();
+    let batch: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(batch["item_count"], 2);
 }

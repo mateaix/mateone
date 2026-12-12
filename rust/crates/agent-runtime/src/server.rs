@@ -13,6 +13,7 @@ use tower_http::cors::CorsLayer;
 use crate::harness::{HarnessKind, TurnRequest};
 use crate::registry::SessionRegistry;
 use crate::rope::{compute_diff_hunks, RopeBuffer};
+use crate::turn_queue::QueuedTurnItem;
 
 #[derive(Clone)]
 pub struct RuntimeAppState {
@@ -51,6 +52,23 @@ fn default_context() -> usize {
     3
 }
 
+#[derive(Debug, Deserialize)]
+pub struct HandoffRequest {
+    pub target_harness: HarnessKind,
+    #[serde(default = "default_handoff_reason")]
+    pub reason: String,
+    #[serde(default = "default_handoff_max_chars")]
+    pub max_chars: usize,
+}
+
+fn default_handoff_reason() -> String {
+    "manual_switch".into()
+}
+
+fn default_handoff_max_chars() -> usize {
+    24_000
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -66,6 +84,9 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/sessions", get(list_sessions).post(create_session))
         .route("/v1/sessions/{id}", get(get_session))
         .route("/v1/sessions/{id}/turns", post(execute_turn))
+        .route("/v1/sessions/{id}/handoff", post(handoff_session))
+        .route("/v1/sessions/{id}/queue", post(enqueue_turn))
+        .route("/v1/sessions/{id}/queue/drain", post(drain_queue))
         .route("/v1/sessions/{id}/stop", post(stop_session))
         .route("/v1/diff/compute", post(diff_compute))
         .layer(CorsLayer::permissive())
@@ -136,6 +157,50 @@ async fn stop_session(
 ) -> impl IntoResponse {
     match state.registry.stop_session(&id) {
         Some(snap) => (StatusCode::OK, Json(serde_json::to_value(snap).unwrap())),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "session_not_found" })),
+        ),
+    }
+}
+
+async fn handoff_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<HandoffRequest>,
+) -> impl IntoResponse {
+    match state
+        .registry
+        .handoff_session(&id, req.target_harness, &req.reason, req.max_chars)
+    {
+        Some(pkg) => (StatusCode::OK, Json(serde_json::to_value(pkg).unwrap())),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "session_not_found" })),
+        ),
+    }
+}
+
+async fn enqueue_turn(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(item): Json<QueuedTurnItem>,
+) -> impl IntoResponse {
+    match state.registry.enqueue_turn(&id, item) {
+        Some(depth) => (StatusCode::OK, Json(serde_json::json!({ "queue_depth": depth }))),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "session_not_found" })),
+        ),
+    }
+}
+
+async fn drain_queue(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.registry.drain_queued_batch(&id) {
+        Some(batch) => (StatusCode::OK, Json(serde_json::to_value(batch).unwrap())),
         None => (
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({ "error": "session_not_found" })),

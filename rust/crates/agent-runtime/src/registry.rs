@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+use crate::handoff::{build_cross_harness_handoff, HandoffPackage};
 use crate::harness::{HarnessKind, HarnessRouter, TurnEvent, TurnRequest};
 use crate::rope::RopeBuffer;
+use crate::turn_queue::{DrainedTurnBatch, QueuedTurnItem, TurnQueue};
 
 const DEFAULT_TRANSCRIPT_CAPACITY: usize = 512;
 
@@ -53,6 +55,7 @@ pub struct RuntimeSession {
     pub cwd: String,
     pub status: SessionStatus,
     pub transcript: BoundedRingBuffer<TranscriptEntry>,
+    pub turn_queue: TurnQueue,
     pub scratchpad: RopeBuffer,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
@@ -117,6 +120,7 @@ impl SessionRegistry {
             transcript: BoundedRingBuffer::with_capacity(
                 transcript_capacity.unwrap_or(DEFAULT_TRANSCRIPT_CAPACITY),
             ),
+            turn_queue: TurnQueue::new(),
             scratchpad: RopeBuffer::new(),
             created_at_ms: now,
             updated_at_ms: now,
@@ -199,6 +203,35 @@ impl SessionRegistry {
         guard.status = SessionStatus::Stopped;
         guard.updated_at_ms = Utc::now().timestamp_millis();
         Some(guard.snapshot())
+    }
+
+    pub fn handoff_session(
+        &self,
+        session_id: &str,
+        target: HarnessKind,
+        reason: &str,
+        max_chars: usize,
+    ) -> Option<HandoffPackage> {
+        let session = self.sessions.read().get(session_id).cloned()?;
+        let mut guard = session.lock();
+        let from = guard.harness;
+        let entries: Vec<TranscriptEntry> = guard.transcript.iter().cloned().collect();
+        let pkg = build_cross_harness_handoff(session_id, from, target, reason, &entries, max_chars);
+        guard.harness = target;
+        guard.updated_at_ms = Utc::now().timestamp_millis();
+        Some(pkg)
+    }
+
+    pub fn enqueue_turn(&self, session_id: &str, item: QueuedTurnItem) -> Option<usize> {
+        let session = self.sessions.read().get(session_id).cloned()?;
+        let mut guard = session.lock();
+        Some(guard.turn_queue.enqueue(item))
+    }
+
+    pub fn drain_queued_batch(&self, session_id: &str) -> Option<Option<DrainedTurnBatch>> {
+        let session = self.sessions.read().get(session_id).cloned()?;
+        let mut guard = session.lock();
+        Some(guard.turn_queue.drain_next_batch())
     }
 }
 

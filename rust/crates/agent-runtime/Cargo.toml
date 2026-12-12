@@ -22,5 +22,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
+[[bench]]
+name = "perf_microbench"
+harness = false
+
 [lints]
 workspace = true

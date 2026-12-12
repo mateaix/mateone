@@ -3,6 +3,7 @@ package vip.mate.mateone.domain;
 import org.junit.jupiter.api.Test;
 import vip.mate.mateone.domain.automation.ConcurrencySlotManager;
 import vip.mate.mateone.domain.automation.CronEvaluator;
+import vip.mate.mateone.domain.automation.ScriptCapabilityPolicy;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccount;
 import vip.mate.mateone.domain.modelaccess.SubscriptionPoolSelector;
 import vip.mate.mateone.domain.orca.OrcaWorkerAttention;
@@ -105,5 +106,17 @@ class DomainCoreTest {
         slots.release("run_1");
         assertTrue(slots.tryAcquire("sch_2", "run_3"));
         assertEquals(2, slots.activeCount());
+    }
+
+    @Test
+    void scriptCapabilityPolicyEnforcesAllowlist() {
+        var ok = ScriptCapabilityPolicy.evaluate(List.of("github.read", "sessions.dispatch"));
+        assertTrue(ok.allowed());
+        assertEquals(2, ok.granted().size());
+
+        var blocked = ScriptCapabilityPolicy.evaluate(List.of("github.read", "shell.root"));
+        assertFalse(blocked.allowed());
+        assertEquals(List.of("github.read"), blocked.granted());
+        assertEquals(List.of("shell.root"), blocked.denied());
     }
 }

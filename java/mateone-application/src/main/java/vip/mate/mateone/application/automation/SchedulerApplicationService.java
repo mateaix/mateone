@@ -5,6 +5,7 @@ import vip.mate.mateone.domain.automation.CronEvaluator;
 import vip.mate.mateone.domain.automation.Schedule;
 import vip.mate.mateone.domain.automation.ScheduleRepository;
 import vip.mate.mateone.domain.automation.ScheduleRun;
+import vip.mate.mateone.domain.automation.ScriptCapabilityPolicy;
 import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
@@ -172,6 +173,15 @@ public class SchedulerApplicationService {
     public List<ScheduleRun> listRuns(String accountId, String scheduleId) {
         requireOwnedSchedule(accountId, scheduleId);
         return scheduleRepo.findRunsByScheduleId(scheduleId);
+    }
+
+    public ScriptCapabilityPolicy.CapabilityDecision validateScriptCapabilities(
+            String accountId,
+            String scheduleId,
+            List<String> capabilities
+    ) {
+        requireOwnedSchedule(accountId, scheduleId);
+        return ScriptCapabilityPolicy.evaluate(capabilities);
     }
 
     protected Schedule requireOwnedSchedule(String accountId, String scheduleId) {

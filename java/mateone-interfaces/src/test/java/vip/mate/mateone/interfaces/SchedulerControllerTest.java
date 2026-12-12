@@ -96,6 +96,15 @@ class SchedulerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(3));
 
+        // Script capability sandbox validation
+        mockMvc.perform(post("/api/v1/schedules/" + schId + "/validate-capabilities")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"capabilities\":[\"github.read\",\"shell.root\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.denied[0]").value("shell.root"));
+
         // Pause & Delete
         mockMvc.perform(patch("/api/v1/schedules/" + schId + "/status")
                         .header("Authorization", "Bearer " + token)

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.automation.SchedulerApplicationService;
 import vip.mate.mateone.domain.automation.Schedule;
 import vip.mate.mateone.domain.automation.ScheduleRun;
+import vip.mate.mateone.domain.automation.ScriptCapabilityPolicy;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
 
@@ -21,6 +22,9 @@ import java.util.List;
 public class SchedulerController {
 
     public record UpdateScheduleStatusRequest(String status) {
+    }
+
+    public record ValidateCapabilitiesRequest(List<String> capabilities) {
     }
 
     private final SchedulerApplicationService schedulerService;
@@ -73,5 +77,14 @@ public class SchedulerController {
     @GetMapping("/{id}/runs")
     public ApiResponse<List<ScheduleRun>> listRuns(@PathVariable("id") String id) {
         return ApiResponse.ok(schedulerService.listRuns(AuthContext.requireAccountId(), id));
+    }
+
+    @PostMapping("/{id}/validate-capabilities")
+    public ApiResponse<ScriptCapabilityPolicy.CapabilityDecision> validateCapabilities(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) ValidateCapabilitiesRequest req
+    ) {
+        List<String> caps = req != null ? req.capabilities() : List.of();
+        return ApiResponse.ok(schedulerService.validateScriptCapabilities(AuthContext.requireAccountId(), id, caps));
     }
 }

@@ -21,6 +21,7 @@ import vip.mate.mateone.application.security.AuditApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.session.SubagentApplicationService;
 import vip.mate.mateone.application.tenant.TenantApplicationService;
+import vip.mate.mateone.application.workflow.WorkflowApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.GitHostingPort;
 import vip.mate.mateone.application.port.ImTransportPort;
@@ -29,6 +30,7 @@ import vip.mate.mateone.application.port.OrcaTopologyCodecPort;
 import vip.mate.mateone.application.port.PasswordHasherPort;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.application.port.TokenIssuerPort;
+import vip.mate.mateone.application.port.WorkflowDefinitionCodecPort;
 import vip.mate.mateone.domain.appearance.AppearancePreferenceRepository;
 import vip.mate.mateone.domain.automation.ScheduleRepository;
 import vip.mate.mateone.domain.automation.SessionGoalRepository;
@@ -61,6 +63,7 @@ import vip.mate.mateone.domain.session.SessionShareRepository;
 import vip.mate.mateone.domain.session.SubagentRunRepository;
 import vip.mate.mateone.domain.session.TaskTagRepository;
 import vip.mate.mateone.domain.tenant.TenantRepository;
+import vip.mate.mateone.domain.workflow.WorkflowRepository;
 
 @Configuration
 public class MateOneApplicationWiringConfig {
@@ -236,5 +239,13 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public AuditApplicationService auditApplicationService(SecurityAuditLogRepository auditRepository) {
         return new AuditApplicationService(auditRepository);
+    }
+
+    @Bean
+    public WorkflowApplicationService workflowApplicationService(
+            WorkflowRepository workflowRepository,
+            WorkflowDefinitionCodecPort codec
+    ) {
+        return new WorkflowApplicationService(workflowRepository, codec);
     }
 }

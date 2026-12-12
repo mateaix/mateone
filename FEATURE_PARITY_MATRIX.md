@@ -29,5 +29,5 @@
 | `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [x] |
 | `lizi-mcps` / `cindy-tools` / `browser-control-runtime` / `voice-input-core` | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [x] |
 | `cindy-headless` / CLI daemon | `mateone-cli` | — | R6 | [x] |
-| Smart LLM Router, Sandbox Policy, RBAC/Audit, SSE Bus | `mateone-llm-bridge`, `mateone-agent-runtime` | `mateone-control-plane` + `apps/web` | R7 | [ ] |
-| Visual Workflow DAG, Graph+Vector Memory, E2E & Docker | Full workspace | Full DDD modules + `apps/web` | R8 | [ ] |
+| Smart LLM Router, Sandbox Policy, RBAC/Audit, SSE Bus | `mateone-llm-bridge`, `mateone-agent-runtime` | `mateone-control-plane` + `apps/web` | R7 | [x] |
+| Visual Workflow DAG, Graph+Vector Memory, E2E & Docker | Full workspace | Full DDD modules + `apps/web` | R8 | [x] |

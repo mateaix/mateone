@@ -106,4 +106,37 @@ class MemoryControllerTest {
                 .andExpect(jsonPath("$.data[0].entry.title").value("SSH Relay Tunnel"))
                 .andExpect(jsonPath("$.data[0].score").isNumber());
     }
+
+    @Test
+    void markdownImportExportAndDuplicateConsolidation() throws Exception {
+        String token = issueLocalToken();
+
+        String md = "## [session] Retry Rule\\nimportance: 6\\ntags: [\\\"retry\\\"]\\n\\nBackoff exponentially on 429 rate limits.\\n";
+        mockMvc.perform(post("/api/v1/memory/import")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scope\":\"session\",\"scopeId\":\"sess_cons_54\",\"markdown\":\"" + md + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].title").value("Retry Rule"));
+
+        // Import identical duplicate into same scopeId and consolidate
+        mockMvc.perform(post("/api/v1/memory/import")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scope\":\"session\",\"scopeId\":\"sess_cons_54\",\"markdown\":\"" + md + "\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/memory/consolidate?scope=session&scopeId=sess_cons_54")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scanned").value(2))
+                .andExpect(jsonPath("$.data.mergedRemoved").value(1))
+                .andExpect(jsonPath("$.data.remaining").value(1));
+
+        mockMvc.perform(get("/api/v1/memory/export?scope=session")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("Retry Rule")));
+    }
 }

@@ -65,4 +65,26 @@ public class MemoryController {
         memoryService.deleteMemory(AuthContext.requireAccountId(), id);
         return ApiResponse.ok(null);
     }
+
+    @GetMapping("/export")
+    public ApiResponse<String> exportMarkdown(
+            @RequestParam(value = "scope", required = false) String scope
+    ) {
+        return ApiResponse.ok(memoryService.exportMarkdown(AuthContext.requireAccountId(), scope));
+    }
+
+    @PostMapping("/import")
+    public ApiResponse<List<MemoryEntry>> importMarkdown(
+            @RequestBody MemoryApplicationService.ImportMarkdownCommand cmd
+    ) {
+        return ApiResponse.ok(memoryService.importMarkdown(AuthContext.requireAccountId(), cmd));
+    }
+
+    @PostMapping("/consolidate")
+    public ApiResponse<MemoryApplicationService.ConsolidationResult> consolidateMemories(
+            @RequestParam(value = "scope", required = false) String scope,
+            @RequestParam(value = "scopeId", required = false) String scopeId
+    ) {
+        return ApiResponse.ok(memoryService.consolidateMemories(AuthContext.requireAccountId(), scope, scopeId));
+    }
 }

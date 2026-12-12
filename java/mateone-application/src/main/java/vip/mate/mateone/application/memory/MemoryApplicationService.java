@@ -7,7 +7,10 @@ import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -23,6 +26,20 @@ public class MemoryApplicationService {
             String tagsJson,
             Integer importance,
             String embeddingJson
+    ) {
+    }
+
+    public record ImportMarkdownCommand(
+            String scope,
+            String scopeId,
+            String markdown
+    ) {
+    }
+
+    public record ConsolidationResult(
+            int scanned,
+            int mergedRemoved,
+            int remaining
     ) {
     }
 
@@ -110,6 +127,135 @@ public class MemoryApplicationService {
         memoryRepo.findByIdAndAccountId(id, accountId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Memory entry not found"));
         memoryRepo.deleteByIdAndAccountId(id, accountId);
+    }
+
+    public String exportMarkdown(String accountId, String scope) {
+        List<MemoryEntry> entries = memoryRepo.findByAccountId(accountId, scope, null);
+        StringBuilder sb = new StringBuilder("# MateOne Memory Export\n\n");
+        for (MemoryEntry e : entries) {
+            sb.append("## [").append(e.scope()).append("] ").append(e.title()).append('\n');
+            sb.append("importance: ").append(e.importance()).append('\n');
+            sb.append("tags: ").append(e.tagsJson() == null ? "[]" : e.tagsJson()).append("\n\n");
+            sb.append(e.content()).append("\n\n");
+        }
+        return sb.toString();
+    }
+
+    public List<MemoryEntry> importMarkdown(String accountId, ImportMarkdownCommand cmd) {
+        if (cmd == null || cmd.markdown() == null || cmd.markdown().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "markdown content is required");
+        }
+        String defaultScope = normalizeScope(cmd.scope());
+        String[] blocks = cmd.markdown().split("(?m)^##\\s+");
+        List<MemoryEntry> imported = new ArrayList<>();
+        for (String block : blocks) {
+            String trimmed = block.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("# ")) {
+                continue;
+            }
+            int nl = trimmed.indexOf('\n');
+            String headerLine = (nl >= 0 ? trimmed.substring(0, nl) : trimmed).trim();
+            String rest = nl >= 0 ? trimmed.substring(nl + 1) : "";
+
+            String scope = defaultScope;
+            String title = headerLine;
+            if (headerLine.startsWith("[") && headerLine.contains("]")) {
+                int close = headerLine.indexOf(']');
+                String parsedScope = headerLine.substring(1, close).trim().toLowerCase(Locale.ROOT);
+                if (VALID_SCOPES.contains(parsedScope)) {
+                    scope = parsedScope;
+                }
+                title = headerLine.substring(close + 1).trim();
+            }
+
+            int importance = 5;
+            String tagsJson = "[]";
+            StringBuilder body = new StringBuilder();
+            boolean readingBody = false;
+            for (String line : rest.split("\r?\n")) {
+                if (!readingBody && line.startsWith("importance:")) {
+                    try {
+                        importance = Integer.parseInt(line.substring("importance:".length()).trim());
+                    } catch (NumberFormatException ignored) {
+                    }
+                } else if (!readingBody && line.startsWith("tags:")) {
+                    String rawTags = line.substring("tags:".length()).trim();
+                    if (!rawTags.isEmpty()) {
+                        tagsJson = rawTags;
+                    }
+                } else if (!readingBody && line.isBlank()) {
+                    readingBody = true;
+                } else {
+                    readingBody = true;
+                    if (body.length() > 0) {
+                        body.append('\n');
+                    }
+                    body.append(line);
+                }
+            }
+            String content = body.toString().trim();
+            if (!title.isBlank() && !content.isBlank()) {
+                imported.add(createMemory(accountId, new UpsertMemoryCommand(
+                        scope, cmd.scopeId(), title, content, tagsJson, importance, null
+                )));
+            }
+        }
+        return imported;
+    }
+
+    public ConsolidationResult consolidateMemories(String accountId, String scope, String scopeId) {
+        List<MemoryEntry> entries = memoryRepo.findByAccountId(accountId, scope, scopeId);
+        int scanned = entries.size();
+        if (scanned <= 1) {
+            return new ConsolidationResult(scanned, 0, scanned);
+        }
+        Set<String> removedIds = new HashSet<>();
+        long now = Instant.now().toEpochMilli();
+        for (int i = 0; i < entries.size(); i++) {
+            MemoryEntry primary = entries.get(i);
+            if (removedIds.contains(primary.id())) {
+                continue;
+            }
+            int maxImportance = primary.importance();
+            double[] vecA = vectorFor(primary);
+            for (int j = i + 1; j < entries.size(); j++) {
+                MemoryEntry candidate = entries.get(j);
+                if (removedIds.contains(candidate.id())) {
+                    continue;
+                }
+                boolean sameText = normalizeKey(primary).equals(normalizeKey(candidate));
+                double sim = HybridMemoryRanker.cosineSimilarity(vecA, vectorFor(candidate));
+                if (sameText || sim >= 0.92) {
+                    removedIds.add(candidate.id());
+                    memoryRepo.deleteByIdAndAccountId(candidate.id(), accountId);
+                    maxImportance = Math.min(10, Math.max(maxImportance, candidate.importance()) + 1);
+                }
+            }
+            if (maxImportance != primary.importance()) {
+                memoryRepo.save(new MemoryEntry(
+                        primary.id(), primary.accountId(), primary.scope(), primary.scopeId(),
+                        primary.title(), primary.content(), primary.tagsJson(),
+                        maxImportance, primary.embeddingJson(), primary.createdAt(), now
+                ));
+            }
+        }
+        int removed = removedIds.size();
+        return new ConsolidationResult(scanned, removed, scanned - removed);
+    }
+
+    private static double[] vectorFor(MemoryEntry e) {
+        double[] parsed = HybridMemoryRanker.parseEmbeddingJson(e.embeddingJson());
+        if (parsed != null && parsed.length == HybridMemoryRanker.DIMS) {
+            return parsed;
+        }
+        return HybridMemoryRanker.embedLocal(e.title() + " " + e.content() + " " + e.tagsJson());
+    }
+
+    private static String normalizeKey(MemoryEntry e) {
+        return ((e.title() == null ? "" : e.title()) + "|" + (e.content() == null ? "" : e.content()))
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     protected static String normalizeScope(String raw) {

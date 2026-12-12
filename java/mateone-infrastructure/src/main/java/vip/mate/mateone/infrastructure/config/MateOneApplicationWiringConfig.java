@@ -3,6 +3,7 @@ package vip.mate.mateone.infrastructure.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vip.mate.mateone.application.appearance.AppearanceApplicationService;
+import vip.mate.mateone.application.appearance.PreferencesApplicationService;
 import vip.mate.mateone.application.auth.AuthApplicationService;
 import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.bot.BotGroupApplicationService;
@@ -96,5 +97,14 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public BotGroupApplicationService botGroupApplicationService(BotGroupRepository groupRepo) {
         return new BotGroupApplicationService(groupRepo);
+    }
+
+    @Bean
+    public PreferencesApplicationService preferencesApplicationService(
+            AccountRepository accountRepo,
+            AppearancePreferenceRepository appearanceRepo,
+            AgentSessionRepository sessionRepo
+    ) {
+        return new PreferencesApplicationService(accountRepo, appearanceRepo, sessionRepo);
     }
 }

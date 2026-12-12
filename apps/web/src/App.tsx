@@ -7,6 +7,7 @@ import { AppShell, type NavSection } from './components/AppShell';
 import { BotsView } from './features/bots/BotsView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
 import { ModelsView } from './features/models/ModelsView';
+import { SettingsView } from './features/settings/SettingsView';
 
 function WorkspaceRoot() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
@@ -54,6 +55,8 @@ function WorkspaceRoot() {
         <ModelsView />
       ) : section === 'bots' ? (
         <BotsView />
+      ) : section === 'settings' ? (
+        <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (
         <InboxWorkspaceView />
       ) : undefined}

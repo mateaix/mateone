@@ -144,7 +144,7 @@
 | R094 | Multi-Platform Packaging: C-ABI FFI Header + Swift/Kotlin/Java FFM Usage Examples & WASM Bundle Script | True multi-platform SDK | `rust/crates/ffi/examples/`, `scripts/build-wasm.sh` | [x] |
 | R095 | High-Performance Rust Benchmarks (`criterion`/micro-bench for Rope, Fuzzy Search, SSE Bridge, RingBuffer) | Zed-grade verified perf | `rust/crates/agent-runtime/benches/` | [x] |
 | R096 | Multi-Stage Production Dockerfiles (Rust slim + Java 21 JRE + Nginx/React 19) & `docker-compose.yml` | One-command deployment | `docker/`, `docker-compose.yml` | [x] |
-| R097 | CI/CD Pipelines (GitHub/Gitea Actions: Arch Guard, Rust fmt/clippy/test, Java Maven test, React build) | Automated quality gates | `.github/workflows/ci.yml` | [ ] |
+| R097 | CI/CD Pipelines (GitHub/Gitea Actions: Arch Guard, Rust fmt/clippy/test, Java Maven test, React build) | Automated quality gates | `.github/workflows/ci.yml` | [x] |
 | R098 | Live End-to-End Rust ↔ Java ↔ React Integration Test Suite (Live daemon + control plane smoke script) | Full-stack proof | `scripts/e2e_verify.py` | [ ] |
 | R099 | Bilingual Developer & Operator Documentation (`docs/API.md`, `docs/UPGRADES.md`, `CONTRIBUTING.md`, `SECURITY.md`) | Open-source readiness | `docs/*`, root community files | [ ] |
 | R100 | Final Release Verification, Full 100-Round Parity Sign-off, Tag `v1.0.0` & Push `origin main` | 100% Complete | Full suite green + git push | [ ] |

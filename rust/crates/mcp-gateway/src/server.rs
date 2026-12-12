@@ -15,11 +15,15 @@ use tower_http::cors::CorsLayer;
 use crate::ghost_tools::GhostPluginRegistry;
 use crate::host::{McpGatewayHost, RegisteredMcpServer};
 use crate::jsonrpc::JsonRpcRequest;
+use crate::mcp_apps::{
+    sanitize_rich_answer, validate_html_csp, McpAppViewStateStore,
+};
 
 #[derive(Clone)]
 pub struct McpGatewayState {
     pub host: Arc<McpGatewayHost>,
     pub ghost: Arc<GhostPluginRegistry>,
+    pub apps: Arc<McpAppViewStateStore>,
 }
 
 impl Default for McpGatewayState {
@@ -33,7 +37,8 @@ impl McpGatewayState {
         let host = Arc::new(McpGatewayHost::new());
         let ghost = Arc::new(GhostPluginRegistry::new());
         ghost.install_switchboard_tools(&host);
-        Self { host, ghost }
+        let apps = Arc::new(McpAppViewStateStore::new());
+        Self { host, ghost, apps }
     }
 }
 
@@ -51,6 +56,24 @@ pub struct RegisterGhostPluginRequest {
     pub manual_markdown: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct HtmlPayloadRequest {
+    pub html: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RichAnswerRequest {
+    pub content: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpsertViewStateRequest {
+    pub session_id: String,
+    pub plugin_id: String,
+    pub view_key: String,
+    pub state: Value,
+}
+
 pub fn build_router(state: McpGatewayState) -> Router {
     Router::new()
         .route("/health", get(health))
@@ -62,6 +85,9 @@ pub fn build_router(state: McpGatewayState) -> Router {
             "/v1/ghost/plugins",
             get(list_ghost_plugins).post(register_ghost_plugin),
         )
+        .route("/v1/security/validate-html", post(handle_validate_html))
+        .route("/v1/security/sanitize-answer", post(handle_sanitize_answer))
+        .route("/v1/apps/view-states", post(handle_upsert_view_state))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -133,4 +159,22 @@ async fn register_ghost_plugin(
             Json(serde_json::json!({ "errors": errors })),
         ),
     }
+}
+
+async fn handle_validate_html(Json(req): Json<HtmlPayloadRequest>) -> impl IntoResponse {
+    Json(validate_html_csp(&req.html))
+}
+
+async fn handle_sanitize_answer(Json(req): Json<RichAnswerRequest>) -> impl IntoResponse {
+    Json(sanitize_rich_answer(&req.content))
+}
+
+async fn handle_upsert_view_state(
+    State(state): State<McpGatewayState>,
+    Json(req): Json<UpsertViewStateRequest>,
+) -> impl IntoResponse {
+    let saved = state
+        .apps
+        .upsert(req.session_id, req.plugin_id, req.view_key, req.state);
+    (StatusCode::CREATED, Json(saved))
 }

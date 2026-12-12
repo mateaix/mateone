@@ -108,7 +108,7 @@
 | R065 | React 19 7-Platform IM Hub & Channel Binding Manager | `botImSettings`, `imBindings` | `apps/web/src/features/im/ImHubView.tsx` | [x] |
 | R066 | Rust `mateone-mcp-gateway`: JSON-RPC 2.0 MCP Server & Client Host (stdio + Streamable HTTP/SSE) | `packages/lizi-mcps`, `mcp-integrations` | `rust/crates/mcp-gateway` (`jsonrpc.rs`, `host.rs`) | [x] |
 | R067 | Rust Ghost Switchboard Internal MCP Tools (`ghost_list`, `ghost_info`, `ghost_manual`, `ghost_call`) | `packages/cindy-tools` | `rust/crates/mcp-gateway` (`ghost_tools.rs`) | [x] |
-| R068 | MCP Apps View State, Sandboxed HTML CSP Validator & Rich Answer Sanitizer | `mcp-apps`, `htmlPreviewCsp.ts`, `richAnswer.ts` | `rust/crates/mcp-gateway` (`mcp_apps.rs`) + Java API | [ ] |
+| R068 | MCP Apps View State, Sandboxed HTML CSP Validator & Rich Answer Sanitizer | `mcp-apps`, `htmlPreviewCsp.ts`, `richAnswer.ts` | `rust/crates/mcp-gateway` (`mcp_apps.rs`) + Java API | [x] |
 | R069 | Browser Control Runtime Adapter (CDP Session/Tab/DOM Bridge) & Doc/Office Hooks | `browser-control-runtime`, `doc-tools` | `rust/crates/mcp-gateway` (`browser.rs`, `docs.rs`) | [ ] |
 | R070 | Voice Input Dictation State Machine, Refinement Guards & Voice Call Pricing | `voice-input-core`, `voice-conversation`, `realtimeVoicePricing.ts` | `rust/crates/mcp-gateway` (`voice.rs`) + Java `/api/v1/voice/**` | [ ] |
 | R071 | Java DDD SkillHub Registry (Publish, Search, Install, Markdown Skills, Usage Telemetry) | `skillhub`, `skillUsageSources` | `MarketplaceApplicationService`, `/api/v1/skills/**` | [ ] |

@@ -10,6 +10,7 @@ description = "Panic-safe C ABI (cdylib / staticlib / rlib) exposing MateOne mul
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
+mateone-agent-runtime = { path = "../agent-runtime" }
 mateone-collections.workspace = true
 mateone-core.workspace = true
 serde.workspace = true

@@ -2,6 +2,8 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::panic::catch_unwind;
 
+use mateone_agent_runtime::file_browser::fuzzy_score_path;
+use mateone_agent_runtime::handoff::compact_tool_result;
 use mateone_collections::FxHashMap;
 use mateone_core::i18n::{I18nCatalog, Locale};
 use mateone_core::platform::{PlatformAdapter, SystemAppearance};
@@ -208,6 +210,40 @@ pub unsafe extern "C" fn mateone_validate_ghost_manifest_json(
 }
 
 /// # Safety
+/// `query` and `candidate` must be valid NUL-terminated UTF-8 strings.
+#[no_mangle]
+pub unsafe extern "C" fn mateone_fuzzy_score_path(
+    query: *const c_char,
+    candidate: *const c_char,
+) -> i32 {
+    let q = unsafe { opt_cstr(query) }.unwrap_or_default();
+    let c = unsafe { opt_cstr(candidate) }.unwrap_or_default();
+    catch_unwind(move || fuzzy_score_path(&q, &c).unwrap_or(-1)).unwrap_or(-1)
+}
+
+/// # Safety
+/// `raw` must be a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn mateone_compact_tool_result_json(
+    raw: *const c_char,
+    max_bytes: usize,
+) -> *mut c_char {
+    let text = unsafe { opt_cstr(raw) }.unwrap_or_default();
+    let out = catch_unwind(move || {
+        let cap = if max_bytes == 0 { 8192 } else { max_bytes };
+        let res = compact_tool_result(&text, cap);
+        serde_json::json!({
+            "ok": true,
+            "content": res.content,
+            "marker": res.marker,
+        })
+        .to_string()
+    })
+    .unwrap_or_else(|_| err_json("panic in mateone_compact_tool_result_json"));
+    into_c_string(out)
+}
+
+/// # Safety
 /// `ptr` must have been allocated by a `mateone_*` FFI function or be null.
 #[no_mangle]
 pub unsafe extern "C" fn mateone_free_string(ptr: *mut c_char) {
@@ -263,6 +299,15 @@ mod tests {
             ))
         };
         assert!(sec.contains("\"section\":\"archived\""));
+
+        let q = CString::new("mnrs").unwrap();
+        let cand = CString::new("src/main.rs").unwrap();
+        let score = unsafe { mateone_fuzzy_score_path(q.as_ptr(), cand.as_ptr()) };
+        assert!(score > 0);
+
+        let big_payload = CString::new(format!("{{\"ok\":false,\"errorCode\":\"TIMEOUT\",\"data\":\"{}\"}}", "x".repeat(400))).unwrap();
+        let compacted = unsafe { take_and_free(mateone_compact_tool_result_json(big_payload.as_ptr(), 128)) };
+        assert!(compacted.contains("tool_result_compacted"));
 
         unsafe { mateone_free_string(std::ptr::null_mut()) };
     }

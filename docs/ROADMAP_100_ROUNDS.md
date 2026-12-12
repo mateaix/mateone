@@ -27,7 +27,7 @@
 | R012 | Spring AI 2.1 Dynamic ChatClient & Streaming Turn Execution Adapter + AgentScope 2.0.3 Harness Bridge | `maker-core` turn execution, `spring-ai-client-chat`, `agentscope-harness` | `mateone-infrastructure::ai::SpringAiTurnExecutor`, `AgentScopeHarnessAdapter` | [x] |
 | R013 | Rust Embedding Proxy & Local Model Discovery (Ollama `/api/tags`, llama.cpp, LM Studio auto-probe) | `embedding-client`, `localModelCatalog.ts`, `modelDiscovery.ts` | `rust/crates/llm-bridge` (`discovery.rs`, `/v1/discovery/local`) | [x] |
 | R014 | Account Preferences, Region/Endpoint Directory, Context Window Budget Tracking & Auxiliary/Utility Model Settings | `account-preferences`, `makerContextWindow`, `makerAuxiliaryModels`, `utility-model` | `mateone-domain`, `PreferencesController`, React Settings view | [x] |
-| R015 | Phase I Parity Audit, FFI Header Sync (`mateone.h`), Benchmark Smoke & Integration Verification | Phase I cross-check | `scripts/check_architecture.py`, Rust/Java/Web full verification | [ ] |
+| R015 | Phase I Parity Audit, FFI Header Sync (`mateone.h`), Benchmark Smoke & Integration Verification | Phase I cross-check | `scripts/check_architecture.py`, Rust/Java/Web full verification | [x] |
 
 ---
 

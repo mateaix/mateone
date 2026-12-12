@@ -3,6 +3,7 @@ package vip.mate.mateone.application.device;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.domain.device.CloudComputer;
 import vip.mate.mateone.domain.device.CloudComputerRepository;
+import vip.mate.mateone.domain.device.DeviceSyncKeyBundle;
 import vip.mate.mateone.domain.device.SshHost;
 import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.Device;
@@ -313,6 +314,39 @@ public class DeviceApplicationService {
 
     public void deleteCloudComputer(String accountId, String computerId) {
         cloudRepo.deleteByIdAndAccountId(computerId, accountId);
+    }
+
+    public DeviceSyncKeyBundle rotateSyncKey(String accountId, String deviceId, String publicKeyBase64, String algorithm) {
+        if (publicKeyBase64 == null || publicKeyBase64.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "publicKeyBase64 is required");
+        }
+        Device d = requireOwnedDevice(accountId, deviceId);
+        int nextVersion = DeviceSyncKeyBundle.fromDeviceInfoJson(d.id(), d.deviceInfoJson())
+                .map(prev -> prev.keyVersion() + 1)
+                .orElse(1);
+        long now = Instant.now().toEpochMilli();
+        String alg = (algorithm == null || algorithm.isBlank()) ? "X25519" : algorithm.trim();
+        DeviceSyncKeyBundle bundle = new DeviceSyncKeyBundle(
+                d.id(),
+                alg,
+                publicKeyBase64.trim(),
+                DeviceSyncKeyBundle.sha256Fingerprint(publicKeyBase64.trim()),
+                nextVersion,
+                now
+        );
+        deviceRepo.save(new Device(
+                d.id(), d.accountId(), d.deviceName(), d.platform(), d.appVersion(),
+                bundle.toDeviceInfoJson(), d.remoteControlEnabled(), d.remoteDesktopEnabled(),
+                d.online(), d.busy(), now, d.pairingToken(), d.createdAt()
+        ));
+        return bundle;
+    }
+
+    public List<DeviceSyncKeyBundle> listAccountSyncKeys(String accountId) {
+        return deviceRepo.findByAccountId(accountId).stream()
+                .map(d -> DeviceSyncKeyBundle.fromDeviceInfoJson(d.id(), d.deviceInfoJson()))
+                .flatMap(java.util.Optional::stream)
+                .toList();
     }
 
     protected Device requireOwnedDevice(String accountId, String deviceId) {

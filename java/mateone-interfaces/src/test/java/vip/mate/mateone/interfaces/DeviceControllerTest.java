@@ -174,4 +174,37 @@ class DeviceControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void deviceSyncKeyRotationAndListingFlow() throws Exception {
+        String token = issueLocalToken();
+
+        var regRes = mockMvc.perform(post("/api/v1/devices")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceName\":\"KeySyncMac\",\"platform\":\"macos\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String devId = objectMapper.readTree(regRes.getResponse().getContentAsString()).at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/devices/" + devId + "/sync-key")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publicKeyBase64\":\"x25519-pub-v1-abc\",\"algorithm\":\"X25519\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.keyVersion").value(1))
+                .andExpect(jsonPath("$.data.fingerprint").value(org.hamcrest.Matchers.startsWith("sha256:")));
+
+        mockMvc.perform(post("/api/v1/devices/" + devId + "/sync-key")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publicKeyBase64\":\"x25519-pub-v2-xyz\",\"algorithm\":\"X25519\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.keyVersion").value(2));
+
+        mockMvc.perform(get("/api/v1/devices/sync-keys")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.deviceId=='" + devId + "' && @.keyVersion==2)]").exists());
+    }
 }

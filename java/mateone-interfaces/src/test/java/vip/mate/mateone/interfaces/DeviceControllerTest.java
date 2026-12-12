@@ -145,4 +145,33 @@ class DeviceControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void cloudComputerProvisionStartStopLifecycleFlow() throws Exception {
+        String token = issueLocalToken();
+
+        var ccRes = mockMvc.perform(post("/api/v1/cloud-computers")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Dev Sandbox EU\",\"region\":\"eu\",\"spec\":\"16c-64g\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("stopped"))
+                .andReturn();
+        String ccId = objectMapper.readTree(ccRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/cloud-computers/" + ccId + "/start")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("running"));
+
+        mockMvc.perform(post("/api/v1/cloud-computers/" + ccId + "/stop")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("stopped"));
+
+        mockMvc.perform(delete("/api/v1/cloud-computers/" + ccId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
 }

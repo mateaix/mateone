@@ -1,6 +1,8 @@
 package vip.mate.mateone.application.device;
 
 import vip.mate.mateone.application.port.SecretVaultPort;
+import vip.mate.mateone.domain.device.CloudComputer;
+import vip.mate.mateone.domain.device.CloudComputerRepository;
 import vip.mate.mateone.domain.device.SshHost;
 import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.Device;
@@ -68,17 +70,28 @@ public class DeviceApplicationService {
     ) {
     }
 
+    public record ProvisionCloudComputerCommand(
+            String name,
+            String region,
+            String spec,
+            String endpointUrl
+    ) {
+    }
+
     private final DeviceRepository deviceRepo;
     private final SshHostRepository sshHostRepo;
+    private final CloudComputerRepository cloudRepo;
     private final SecretVaultPort secretVault;
 
     public DeviceApplicationService(
             DeviceRepository deviceRepo,
             SshHostRepository sshHostRepo,
+            CloudComputerRepository cloudRepo,
             SecretVaultPort secretVault
     ) {
         this.deviceRepo = deviceRepo;
         this.sshHostRepo = sshHostRepo;
+        this.cloudRepo = cloudRepo;
         this.secretVault = secretVault;
     }
 
@@ -265,6 +278,41 @@ public class DeviceApplicationService {
                 h.id(), h.alias(), h.hostname(), h.port(), h.username(), h.authMethod(),
                 secretVault.mask(plain), h.status(), h.lastConnectedAt(), h.createdAt()
         );
+    }
+
+    public List<CloudComputer> listCloudComputers(String accountId) {
+        return cloudRepo.findByAccountId(accountId);
+    }
+
+    public CloudComputer provisionCloudComputer(String accountId, ProvisionCloudComputerCommand cmd) {
+        if (cmd == null || cmd.name() == null || cmd.name().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Cloud computer name is required");
+        }
+        String id = "cc_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String region = (cmd.region() == null || cmd.region().isBlank()) ? "global" : cmd.region().trim();
+        String spec = (cmd.spec() == null || cmd.spec().isBlank()) ? "8c-32g-nvme" : cmd.spec().trim();
+        String endpoint = (cmd.endpointUrl() == null || cmd.endpointUrl().isBlank())
+                ? "https://cloud.mateone.dev/instances/" + id
+                : cmd.endpointUrl().trim();
+        CloudComputer cc = new CloudComputer(
+                id, accountId, cmd.name().trim(), region, spec, "stopped", endpoint,
+                Instant.now().toEpochMilli()
+        );
+        return cloudRepo.save(cc);
+    }
+
+    public CloudComputer setCloudComputerStatus(String accountId, String computerId, String nextStatus) {
+        CloudComputer existing = cloudRepo.findByIdAndAccountId(computerId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Cloud computer not found"));
+        CloudComputer updated = new CloudComputer(
+                existing.id(), existing.accountId(), existing.name(), existing.region(),
+                existing.spec(), nextStatus, existing.endpointUrl(), existing.createdAt()
+        );
+        return cloudRepo.save(updated);
+    }
+
+    public void deleteCloudComputer(String accountId, String computerId) {
+        cloudRepo.deleteByIdAndAccountId(computerId, accountId);
     }
 
     protected Device requireOwnedDevice(String accountId, String deviceId) {

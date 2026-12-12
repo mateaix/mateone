@@ -66,4 +66,11 @@ public class PrController {
     ) {
         return ApiResponse.ok(prService.resolveObservation(AuthContext.requireAccountId(), id, obsId));
     }
+
+    @PostMapping("/{id}/evaluate")
+    public ApiResponse<PrFollowupApplicationService.PrActionEvaluationView> evaluatePrActions(
+            @PathVariable("id") String id
+    ) {
+        return ApiResponse.ok(prService.evaluatePrActions(AuthContext.requireAccountId(), id));
+    }
 }

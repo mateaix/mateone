@@ -3,6 +3,7 @@ package vip.mate.mateone.application.pr;
 import vip.mate.mateone.application.port.GitHostingPort;
 import vip.mate.mateone.domain.pr.AutoReviewProjection;
 import vip.mate.mateone.domain.pr.GithubObservation;
+import vip.mate.mateone.domain.pr.PrActionEvaluator;
 import vip.mate.mateone.domain.pr.PrFollowupRepository;
 import vip.mate.mateone.domain.pr.SessionPrRef;
 import vip.mate.mateone.domain.session.AgentSession;
@@ -45,6 +46,13 @@ public class PrFollowupApplicationService {
             SessionPrRef pr,
             List<GithubObservation> observations,
             AutoReviewProjection autoReview
+    ) {
+    }
+
+    public record PrActionEvaluationView(
+            SessionPrRef pr,
+            PrActionEvaluator.PrActionPlan plan,
+            int unresolvedObservations
     ) {
     }
 
@@ -174,6 +182,14 @@ public class PrFollowupApplicationService {
         return prRepo.saveObservation(new GithubObservation(
                 obs.id(), obs.prRefId(), obs.observationType(), obs.payloadJson(), true, obs.createdAt()
         ));
+    }
+
+    public PrActionEvaluationView evaluatePrActions(String accountId, String prRefId) {
+        SessionPrRef ref = requireOwnedPrRef(accountId, prRefId);
+        List<GithubObservation> observations = prRepo.findObservationsByPrRefId(ref.id());
+        PrActionEvaluator.PrActionPlan plan = PrActionEvaluator.evaluate(ref, observations);
+        int unresolved = (int) observations.stream().filter(o -> !o.resolved()).count();
+        return new PrActionEvaluationView(ref, plan, unresolved);
     }
 
     public AutoReviewProjection upsertAutoReviewProjection(

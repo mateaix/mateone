@@ -127,5 +127,26 @@ class PrControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pr.id").value(ghPrId))
                 .andExpect(jsonPath("$.data.observations[0].resolved").value(true));
+
+        // 7. Evaluate detects conflict + CI failure, then flips READY_TO_MERGE after resolution
+        mockMvc.perform(post("/api/v1/prs/" + ghPrId + "/evaluate")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plan.requiresAgentWakeup").value(true))
+                .andExpect(jsonPath("$.data.plan.priority").value("high"))
+                .andExpect(jsonPath("$.data.plan.actions[0]").value("RESOLVE_MERGE_CONFLICT"))
+                .andExpect(jsonPath("$.data.plan.actions[1]").value("FIX_CI_FAILURE"));
+
+        mockMvc.perform(patch("/api/v1/prs/" + ghPrId + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"state\":\"open\",\"ciStatus\":\"success\",\"mergeable\":true}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/prs/" + ghPrId + "/evaluate")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plan.requiresAgentWakeup").value(false))
+                .andExpect(jsonPath("$.data.plan.actions[0]").value("READY_TO_MERGE"));
     }
 }

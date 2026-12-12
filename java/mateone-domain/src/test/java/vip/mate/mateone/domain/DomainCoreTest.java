@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccount;
 import vip.mate.mateone.domain.modelaccess.SubscriptionPoolSelector;
 import vip.mate.mateone.domain.orca.OrcaWorkerAttention;
+import vip.mate.mateone.domain.pr.GithubObservation;
+import vip.mate.mateone.domain.pr.PrActionEvaluator;
+import vip.mate.mateone.domain.pr.SessionPrRef;
 import vip.mate.mateone.domain.session.LiveTaskPriority;
 import vip.mate.mateone.domain.session.TaskInboxSection;
 import vip.mate.mateone.domain.shared.I18nCatalog;
@@ -62,5 +65,22 @@ class DomainCoreTest {
         assertTrue(OrcaWorkerAttention.needsAttention("blocked", 3000L, 2000L, ""));
         assertFalse(OrcaWorkerAttention.needsAttention("error", 3000L, 3000L, null));
         assertFalse(OrcaWorkerAttention.needsAttention("running", 1000L, null, "  "));
+    }
+
+    @Test
+    void prActionEvaluatorDetectsConflictCiFailureReviewAndReadyStates() {
+        var blockedPr = new SessionPrRef("pr1", "s1", "github", "mate/one", 1L, "https://github.com/mate/one/pull/1", "open", "failure", Boolean.FALSE, 100L);
+        var reviewObs = new GithubObservation("o1", "pr1", "review_comment", "{}", false, 100L);
+        var planBlocked = PrActionEvaluator.evaluate(blockedPr, List.of(reviewObs));
+        assertTrue(planBlocked.requiresAgentWakeup());
+        assertEquals("high", planBlocked.priority());
+        assertEquals(List.of("RESOLVE_MERGE_CONFLICT", "FIX_CI_FAILURE", "ADDRESS_REVIEW_COMMENTS"), planBlocked.actions());
+
+        var greenPr = new SessionPrRef("pr1", "s1", "github", "mate/one", 1L, "https://github.com/mate/one/pull/1", "open", "success", Boolean.TRUE, 200L);
+        var resolvedObs = new GithubObservation("o1", "pr1", "review_comment", "{}", true, 100L);
+        var planReady = PrActionEvaluator.evaluate(greenPr, List.of(resolvedObs));
+        assertFalse(planReady.requiresAgentWakeup());
+        assertEquals("low", planReady.priority());
+        assertEquals(List.of("READY_TO_MERGE"), planReady.actions());
     }
 }

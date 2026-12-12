@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import vip.mate.mateone.application.appearance.AppearanceApplicationService;
 import vip.mate.mateone.application.auth.AuthApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
+import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
 import vip.mate.mateone.application.port.PasswordHasherPort;
@@ -17,6 +18,8 @@ import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
 import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccountRepository;
+import vip.mate.mateone.domain.session.AgentSessionRepository;
+import vip.mate.mateone.domain.session.SessionMessageRepository;
 
 @Configuration
 public class MateOneApplicationWiringConfig {
@@ -64,5 +67,13 @@ public class MateOneApplicationWiringConfig {
                 llmBridge,
                 harnessPort
         );
+    }
+
+    @Bean
+    public SessionApplicationService sessionApplicationService(
+            AgentSessionRepository sessionRepo,
+            SessionMessageRepository messageRepo
+    ) {
+        return new SessionApplicationService(sessionRepo, messageRepo);
     }
 }

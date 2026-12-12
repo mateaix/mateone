@@ -1,10 +1,15 @@
 package vip.mate.mateone.application.device;
 
+import vip.mate.mateone.application.port.SecretVaultPort;
+import vip.mate.mateone.domain.device.SshHost;
+import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.Device;
 import vip.mate.mateone.domain.identity.DeviceRepository;
 import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,10 +35,51 @@ public class DeviceApplicationService {
     public record ClaimPairingCommand(String pairingToken, String deviceName, String platform) {
     }
 
-    private final DeviceRepository deviceRepo;
+    public record UpsertSshHostCommand(
+            String alias,
+            String hostname,
+            Integer port,
+            String username,
+            String authMethod,
+            String credentials
+    ) {
+    }
 
-    public DeviceApplicationService(DeviceRepository deviceRepo) {
+    public record SshHostView(
+            String id,
+            String alias,
+            String hostname,
+            int port,
+            String username,
+            String authMethod,
+            String credentialsMasked,
+            String status,
+            Long lastConnectedAt,
+            long createdAt
+    ) {
+    }
+
+    public record SshConnectionTestResult(
+            String id,
+            boolean reachable,
+            long latencyMs,
+            String status,
+            String detail
+    ) {
+    }
+
+    private final DeviceRepository deviceRepo;
+    private final SshHostRepository sshHostRepo;
+    private final SecretVaultPort secretVault;
+
+    public DeviceApplicationService(
+            DeviceRepository deviceRepo,
+            SshHostRepository sshHostRepo,
+            SecretVaultPort secretVault
+    ) {
         this.deviceRepo = deviceRepo;
+        this.sshHostRepo = sshHostRepo;
+        this.secretVault = secretVault;
     }
 
     public List<Device> listDevices(String accountId) {
@@ -123,6 +169,102 @@ public class DeviceApplicationService {
 
     public void revokeDevice(String accountId, String deviceId) {
         deviceRepo.deleteByIdAndAccountId(deviceId, accountId);
+    }
+
+    public List<SshHostView> listSshHosts(String accountId) {
+        return sshHostRepo.findByAccountId(accountId).stream()
+                .map(this::toSshHostView)
+                .toList();
+    }
+
+    public SshHostView createSshHost(String accountId, UpsertSshHostCommand cmd) {
+        if (cmd == null || cmd.alias() == null || cmd.alias().isBlank()
+                || cmd.hostname() == null || cmd.hostname().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "alias and hostname are required");
+        }
+        long now = Instant.now().toEpochMilli();
+        String encrypted = (cmd.credentials() != null && !cmd.credentials().isBlank())
+                ? secretVault.encrypt(cmd.credentials())
+                : "";
+        int port = (cmd.port() != null && cmd.port() > 0 && cmd.port() <= 65535) ? cmd.port() : 22;
+        String user = (cmd.username() == null || cmd.username().isBlank()) ? "root" : cmd.username().trim();
+        String auth = (cmd.authMethod() == null || cmd.authMethod().isBlank()) ? "key" : cmd.authMethod().trim();
+
+        SshHost host = new SshHost(
+                "ssh_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                accountId,
+                cmd.alias().trim(),
+                cmd.hostname().trim(),
+                port,
+                user,
+                auth,
+                encrypted,
+                "configured",
+                null,
+                now
+        );
+        return toSshHostView(sshHostRepo.save(host));
+    }
+
+    public SshHostView updateSshHost(String accountId, String hostId, UpsertSshHostCommand cmd) {
+        SshHost existing = sshHostRepo.findByIdAndAccountId(hostId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "SSH host not found"));
+        String encrypted = (cmd != null && cmd.credentials() != null && !cmd.credentials().isBlank())
+                ? secretVault.encrypt(cmd.credentials())
+                : existing.credentialsEncrypted();
+        SshHost updated = new SshHost(
+                existing.id(),
+                accountId,
+                cmd != null && cmd.alias() != null && !cmd.alias().isBlank() ? cmd.alias().trim() : existing.alias(),
+                cmd != null && cmd.hostname() != null && !cmd.hostname().isBlank() ? cmd.hostname().trim() : existing.hostname(),
+                cmd != null && cmd.port() != null && cmd.port() > 0 && cmd.port() <= 65535 ? cmd.port() : existing.port(),
+                cmd != null && cmd.username() != null && !cmd.username().isBlank() ? cmd.username().trim() : existing.username(),
+                cmd != null && cmd.authMethod() != null && !cmd.authMethod().isBlank() ? cmd.authMethod().trim() : existing.authMethod(),
+                encrypted,
+                existing.status(),
+                existing.lastConnectedAt(),
+                existing.createdAt()
+        );
+        return toSshHostView(sshHostRepo.save(updated));
+    }
+
+    public void deleteSshHost(String accountId, String hostId) {
+        sshHostRepo.deleteByIdAndAccountId(hostId, accountId);
+    }
+
+    public SshConnectionTestResult testSshConnection(String accountId, String hostId) {
+        SshHost host = sshHostRepo.findByIdAndAccountId(hostId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "SSH host not found"));
+        long start = System.currentTimeMillis();
+        boolean reachable;
+        String detail;
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host.hostname(), host.port()), 350);
+            reachable = true;
+            detail = "tcp_reachable";
+        } catch (Exception ex) {
+            reachable = false;
+            detail = ex.getClass().getSimpleName();
+        }
+        long latency = Math.max(1L, System.currentTimeMillis() - start);
+        String nextStatus = reachable ? "connected" : "unreachable";
+        Long lastConn = reachable ? Long.valueOf(Instant.now().toEpochMilli()) : host.lastConnectedAt();
+        sshHostRepo.save(new SshHost(
+                host.id(), host.accountId(), host.alias(), host.hostname(),
+                host.port(), host.username(), host.authMethod(), host.credentialsEncrypted(),
+                nextStatus, lastConn, host.createdAt()
+        ));
+        return new SshConnectionTestResult(host.id(), reachable, latency, nextStatus, detail);
+    }
+
+    private SshHostView toSshHostView(SshHost h) {
+        String plain = (h.credentialsEncrypted() == null || h.credentialsEncrypted().isEmpty())
+                ? ""
+                : secretVault.decrypt(h.credentialsEncrypted());
+        return new SshHostView(
+                h.id(), h.alias(), h.hostname(), h.port(), h.username(), h.authMethod(),
+                secretVault.mask(plain), h.status(), h.lastConnectedAt(), h.createdAt()
+        );
     }
 
     protected Device requireOwnedDevice(String accountId, String deviceId) {

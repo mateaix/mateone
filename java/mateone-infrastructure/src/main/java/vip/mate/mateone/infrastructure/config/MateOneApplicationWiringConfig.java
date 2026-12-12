@@ -18,6 +18,7 @@ import vip.mate.mateone.application.port.TokenIssuerPort;
 import vip.mate.mateone.domain.appearance.AppearancePreferenceRepository;
 import vip.mate.mateone.domain.bot.BotGroupRepository;
 import vip.mate.mateone.domain.bot.BotProfileRepository;
+import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
@@ -110,7 +111,11 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
-    public DeviceApplicationService deviceApplicationService(DeviceRepository deviceRepo) {
-        return new DeviceApplicationService(deviceRepo);
+    public DeviceApplicationService deviceApplicationService(
+            DeviceRepository deviceRepo,
+            SshHostRepository sshHostRepo,
+            SecretVaultPort secretVault
+    ) {
+        return new DeviceApplicationService(deviceRepo, sshHostRepo, secretVault);
     }
 }

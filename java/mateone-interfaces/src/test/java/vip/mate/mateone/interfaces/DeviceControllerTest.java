@@ -110,4 +110,39 @@ class DeviceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id=='" + devId + "')]").doesNotExist());
     }
+
+    @Test
+    void sshHostVaultEncryptionMaskingAndTestFlow() throws Exception {
+        String token = issueLocalToken();
+
+        var sshRes = mockMvc.perform(post("/api/v1/ssh-hosts")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "alias": "prod-gpu",
+                                  "hostname": "127.0.0.1",
+                                  "port": 65432,
+                                  "username": "ubuntu",
+                                  "authMethod": "key",
+                                  "credentials": "demo-ssh-passphrase-secret-999"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.alias").value("prod-gpu"))
+                .andExpect(jsonPath("$.data.credentialsMasked").value(org.hamcrest.Matchers.not("demo-ssh-passphrase-secret-999")))
+                .andReturn();
+        String hostId = objectMapper.readTree(sshRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/ssh-hosts/" + hostId + "/test")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(hostId))
+                .andExpect(jsonPath("$.data.reachable").value(false));
+
+        mockMvc.perform(delete("/api/v1/ssh-hosts/" + hostId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
 }

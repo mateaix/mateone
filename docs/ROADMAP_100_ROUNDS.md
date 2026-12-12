@@ -42,7 +42,7 @@
 | R020 | Rust SSH Config Parser (`~/.ssh/config`), Host Pool & Remote NDJSON RPC Framing | `maker-remote-ssh`, `remote-file-service` | `rust/crates/relay` (`ssh.rs`) | [x] |
 | R021 | AgentNet Mesh Peer Discovery, Encrypted Tunnel Metadata & Online Heartbeat Server | `agent-net`, `agent-net-relay`, `heartbeat-client` | `rust/crates/relay` (`agent_net.rs`, `/v1/heartbeat`) | [x] |
 | R022 | Java DDD Devices Bounded Context (Registration, Heartbeat, Pairing, Revocation, Remote Control/Desktop Toggles) | `deviceLinkOwnership`, `device-link` IPC | `mateone-domain::device`, `DeviceApplicationService`, `DeviceController` | [x] |
-| R023 | Java DDD SSH Hosts Registry (AES-GCM Encrypted Credentials, Connection Test) | `remoteSsh`, `closedRemoteSshManagement` | `DeviceApplicationService`, `/api/v1/ssh-hosts/**` | [ ] |
+| R023 | Java DDD SSH Hosts Registry (AES-GCM Encrypted Credentials, Connection Test) | `remoteSsh`, `closedRemoteSshManagement` | `DeviceApplicationService`, `/api/v1/ssh-hosts/**` | [x] |
 | R024 | Java DDD Cloud Computers Directory & Instance Lifecycle (Start/Stop/Status) | `cloudComputer`, `cloudInstanceDirectory` | `DeviceApplicationService`, `/api/v1/cloud-computers/**` | [ ] |
 | R025 | React 19 Devices, Pairing, Remote Desktop Permissions, SSH Hosts & Cloud Computers View | `features/device-link`, `features/remote-desktop`, `features/cloud-computers` | `apps/web/src/features/devices/DevicesView.tsx` | [ ] |
 | R026 | Cross-Device Provider Sharing Enforcement & Remote Model Invocation Proxy | `features/provider-share`, `provider-sync` | `ModelAccessApplicationService` + `rust/crates/llm-bridge` | [ ] |

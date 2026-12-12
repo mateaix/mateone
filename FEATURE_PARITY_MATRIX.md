@@ -26,8 +26,8 @@
 | `github-client` / `gitlab-client` PR follow-up & Auto-Review | — | `GitHubRestClient`, `GitLabRestClient`, `pr` bounded context, `PrActionEvaluator`, `apps/web::PrTrackerView` | R36-R40, R44-R45 | [x] |
 | `maker-scheduler` engine & Webhooks | — | `CronEvaluator`, `SchedulerApplicationService`, `WebhookController`, `RoutineEventAdmission`, `SchedulerView` | R46-R49, R55-R56 | [x] |
 | `sessionGoals` & `makerMemory` | — | `GoalApplicationService`, `GoalSchedulerWorker`, `MemoryApplicationService`, `HybridMemoryRanker`, `GoalsView`, `MemoryView` | R50-R54, R57-R60 | [x] |
-| `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [ ] |
-| `lizi-mcps` / `cindy-tools` / `browser-control-runtime` / `voice-input-core` | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [ ] |
-| `cindy-headless` / CLI daemon | `mateone-cli` | — | R6 | [ ] |
+| `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [x] |
+| `lizi-mcps` / `cindy-tools` / `browser-control-runtime` / `voice-input-core` | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [x] |
+| `cindy-headless` / CLI daemon | `mateone-cli` | — | R6 | [x] |
 | Smart LLM Router, Sandbox Policy, RBAC/Audit, SSE Bus | `mateone-llm-bridge`, `mateone-agent-runtime` | `mateone-control-plane` + `apps/web` | R7 | [ ] |
 | Visual Workflow DAG, Graph+Vector Memory, E2E & Docker | Full workspace | Full DDD modules + `apps/web` | R8 | [ ] |

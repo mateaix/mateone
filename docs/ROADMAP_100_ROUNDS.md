@@ -118,7 +118,7 @@
 | R075 | React 19 SkillHub, Ghost Plugin Marketplace & Custom MCP Servers View | `features/skillhub`, `features/plugin` | `apps/web/src/features/marketplace/SkillHubView.tsx` | [x] |
 | R076 | React 19 Rich Answer Renderer (Charts, Tables, Interactive HTML/Mermaid/Code/Diff Cards) | `richAnswer.ts`, `markdownCarousel.ts` | `apps/web/src/components/RichAnswerCard.tsx` | [x] |
 | R077 | Rust Unified Multi-Mode Daemon & CLI Binary (`mateone daemon/bridge/runtime/relay/mcp/headless/probe`) | `apps/cindy-headless`, `apps/host`, `apps/remote-daemon`, `agent-desktop` CLI | `rust/crates/cli` (`mateone` binary wiring host OS `PlatformAdapter`) | [x] |
-| R078 | **100% 1:1 Cindy Parity Milestone Audit** (Complete verification across all 41 Cindy packages & server endpoints) | Complete Cindy Parity | Full matrix sign-off (`FEATURE_PARITY_MATRIX.md`) | [ ] |
+| R078 | **100% 1:1 Cindy Parity Milestone Audit** (Complete verification across all 41 Cindy packages & server endpoints) | Complete Cindy Parity | Full matrix sign-off (`FEATURE_PARITY_MATRIX.md`) | [x] |
 
 ---
 

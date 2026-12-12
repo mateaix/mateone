@@ -1,16 +1,12 @@
-use std::sync::Arc;
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use mateone_agent_runtime::registry::SessionRegistry;
-use mateone_agent_runtime::server::{build_router, RuntimeAppState};
+use mateone_agent_runtime::server::build_router;
+use mateone_agent_runtime::server::RuntimeAppState;
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn agent_runtime_session_turn_and_diff_endpoints() {
-    let app = build_router(RuntimeAppState {
-        registry: Arc::new(SessionRegistry::new()),
-    });
+    let app = build_router(RuntimeAppState::new());
 
     // Create session
     let create_req = Request::builder()

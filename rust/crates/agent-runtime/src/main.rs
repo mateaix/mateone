@@ -1,7 +1,5 @@
 use std::net::SocketAddr;
-use std::sync::Arc;
 
-use mateone_agent_runtime::registry::SessionRegistry;
 use mateone_agent_runtime::server::{build_router, RuntimeAppState};
 
 #[tokio::main]
@@ -12,9 +10,7 @@ async fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(8082);
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let state = RuntimeAppState {
-        registry: Arc::new(SessionRegistry::new()),
-    };
+    let state = RuntimeAppState::new();
     let app = build_router(state);
     tracing::info!("mateone-agent-runtime listening on http://{addr}");
     let listener = tokio::net::TcpListener::bind(addr)

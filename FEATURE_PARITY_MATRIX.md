@@ -20,8 +20,8 @@
 | `maker-core` / `maker-cc-manager` / `maker-pi-manager` | `mateone-agent-runtime` | `mateone-domain::session` + `AgentScope` harness + `apps/web` | R3-R9 | [x] |
 | `file-browser-core` / `remote-file-service` / `worktree` | `mateone-agent-runtime` | `workspace` + `apps/web` | R5-R6 | [x] |
 | Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R10-R11 | [x] |
-| `device-link` / `device-link-relay` / `agent-net*` | `mateone-relay` | `devices` bounded context + `apps/web` | R4 | [ ] |
-| `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R4 | [ ] |
+| `device-link` / `device-link-relay` / `agent-net*` | `mateone-relay` | `devices` bounded context + `apps/web` | R16-R30 | [x] |
+| `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R20-R25 | [x] |
 | `orca-workflow` (parallel teams & attention) | `mateone-agent-runtime::orca` | `orca` bounded context + `apps/web` | R5 | [ ] |
 | `github-client` / `gitlab-client` PR follow-up | — | `pr` bounded context + `apps/web` | R5 | [ ] |
 | `maker-scheduler` engine & Webhooks | — | `scheduler` bounded context + `apps/web` | R5 | [ ] |

@@ -32,7 +32,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "/api/v1/webhooks/",
             "/swagger-ui",
             "/v3/api-docs",
-            "/actuator/health"
+            "/actuator/health",
+            "/actuator/info",
+            "/actuator/metrics"
     );
 
     private final TokenIssuerPort tokenIssuer;

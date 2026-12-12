@@ -54,6 +54,7 @@ impl Default for BridgeState {
 pub fn build_router(state: BridgeState) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(prometheus_metrics))
         .route("/v1/catalog/providers", get(get_providers))
         .route("/v1/catalog/models", get(get_models))
         .route("/v1/router/targets", get(get_router_targets))
@@ -76,6 +77,47 @@ async fn health() -> Json<Value> {
         "service": "mateone-llm-bridge",
         "version": env!("CARGO_PKG_VERSION")
     }))
+}
+
+pub fn render_prometheus_metrics(state: &BridgeState) -> String {
+    let stats = state.cache.stats();
+    let targets = state.router.list_targets();
+    let open_circuits = targets
+        .iter()
+        .filter(|t| matches!(t.health.circuit, crate::router::CircuitState::Open { .. }))
+        .count();
+    format!(
+        "# HELP mateone_llm_bridge_cache_entries Active cached entries\n\
+         # TYPE mateone_llm_bridge_cache_entries gauge\n\
+         mateone_llm_bridge_cache_entries {}\n\
+         # TYPE mateone_llm_bridge_cache_hits_total counter\n\
+         mateone_llm_bridge_cache_hits_total {}\n\
+         # TYPE mateone_llm_bridge_cache_semantic_hits_total counter\n\
+         mateone_llm_bridge_cache_semantic_hits_total {}\n\
+         # TYPE mateone_llm_bridge_cache_misses_total counter\n\
+         mateone_llm_bridge_cache_misses_total {}\n\
+         # TYPE mateone_llm_bridge_router_targets_total gauge\n\
+         mateone_llm_bridge_router_targets_total {}\n\
+         # TYPE mateone_llm_bridge_router_open_circuits gauge\n\
+         mateone_llm_bridge_router_open_circuits {}\n",
+        stats.entries,
+        stats.hits,
+        stats.semantic_hits,
+        stats.misses,
+        targets.len(),
+        open_circuits
+    )
+}
+
+async fn prometheus_metrics(State(state): State<Arc<BridgeState>>) -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        render_prometheus_metrics(&state),
+    )
 }
 
 async fn get_providers() -> Json<Value> {
@@ -585,4 +627,17 @@ where
         },
     )
     .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prometheus_metrics_exposition_renders_counters() {
+        let state = BridgeState::default();
+        let out = render_prometheus_metrics(&state);
+        assert!(out.contains("mateone_llm_bridge_cache_entries"));
+        assert!(out.contains("mateone_llm_bridge_router_targets_total 3"));
+    }
 }

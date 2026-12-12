@@ -113,6 +113,7 @@ pub struct VoiceRefineRequest {
 pub fn build_router(state: McpGatewayState) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(prometheus_metrics))
         .route("/mcp", post(handle_mcp_rpc))
         .route("/v1/tools", get(list_tools))
         .route("/v1/tools/call", post(call_tool_direct))
@@ -143,6 +144,31 @@ async fn health(State(state): State<McpGatewayState>) -> impl IntoResponse {
         "tools": state.host.list_tools().len(),
         "servers": state.host.list_servers().len(),
     }))
+}
+
+async fn prometheus_metrics(State(state): State<McpGatewayState>) -> impl IntoResponse {
+    let body = format!(
+        "# TYPE mateone_mcp_tools_total gauge\n\
+         mateone_mcp_tools_total {}\n\
+         # TYPE mateone_mcp_servers_total gauge\n\
+         mateone_mcp_servers_total {}\n\
+         # TYPE mateone_ghost_plugins_total gauge\n\
+         mateone_ghost_plugins_total {}\n\
+         # TYPE mateone_browser_sessions_total gauge\n\
+         mateone_browser_sessions_total {}\n",
+        state.host.list_tools().len(),
+        state.host.list_servers().len(),
+        state.ghost.list_plugins(false).len(),
+        state.browser.list_sessions().len(),
+    );
+    (
+        StatusCode::OK,
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        body,
+    )
 }
 
 async fn handle_mcp_rpc(

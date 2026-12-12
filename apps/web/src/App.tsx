@@ -4,6 +4,7 @@ import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
 import { AuthView } from './components/AuthView';
 import { AppShell, type NavSection } from './components/AppShell';
+import { AdminConsoleView } from './features/admin/AdminConsoleView';
 import { BotsView } from './features/bots/BotsView';
 import { DevicesView } from './features/devices/DevicesView';
 import { GoalsView } from './features/goals/GoalsView';
@@ -82,6 +83,8 @@ function WorkspaceRoot() {
         <SkillHubView />
       ) : section === 'workflows' ? (
         <WorkflowDagView />
+      ) : section === 'admin' ? (
+        <AdminConsoleView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

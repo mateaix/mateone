@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Puzzle,
   Settings,
+  Shield,
   Target,
   Users,
   X,
@@ -35,6 +36,7 @@ export type NavSection =
   | 'im'
   | 'skills'
   | 'workflows'
+  | 'admin'
   | 'settings';
 
 interface HarnessDescriptor {
@@ -94,6 +96,7 @@ export function AppShell({
     { id: 'im', label: t('nav.im'), icon: Bot },
     { id: 'skills', label: t('nav.skills'), icon: Puzzle },
     { id: 'workflows', label: t('nav.workflows'), icon: GitFork },
+    { id: 'admin', label: t('nav.admin'), icon: Shield },
     { id: 'settings', label: t('nav.settings'), icon: Settings },
   ];
 

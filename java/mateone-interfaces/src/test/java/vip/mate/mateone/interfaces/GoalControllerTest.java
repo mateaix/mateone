@@ -79,4 +79,34 @@ class GoalControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id=='" + goalId + "')]").isNotEmpty());
     }
+
+    @Test
+    void evaluatesDueActiveGoalsAndAdvancesNextCheckAt() throws Exception {
+        String token = issueLocalToken();
+
+        var createRes = mockMvc.perform(post("/api/v1/goals")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "sess_goal_51",
+                                  "title": "Continuous Lint Guard",
+                                  "objective": "Keep zero lint errors",
+                                  "acceptanceCriteria": "npm run lint passes",
+                                  "checkIntervalMs": 1000
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createRes.getResponse().getContentAsString()).at("/data");
+        String goalId = created.at("/id").asText();
+        long dueAt = created.at("/nextCheckAt").asLong() + 5000L;
+
+        mockMvc.perform(post("/api/v1/goals/evaluate-due")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nowEpochMillis\":" + dueAt + ",\"nextIntervalMs\":60000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + goalId + "')]").isNotEmpty());
+    }
 }

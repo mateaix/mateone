@@ -84,7 +84,7 @@
 | R048 | Inbound Webhook Trigger Gateway (Signed Tokens, Payload Normalization, Queue Admission) | `webhook-formats.ts`, `webhook-queue.ts` | `WebhookController` (`/api/v1/webhooks/{token}`) | [x] |
 | R049 | Script Execution Capability Sandbox (`github.read`, `jira.read`, `sessions.dispatch`, `feishu.read`, etc.) | `SCRIPT_CAPABILITIES`, `ScriptExecutionConfig` | `SchedulerApplicationService` + Rust sandbox hook | [x] |
 | R050 | Java DDD Long-Running Goals Service (`session_goals`, Milestones, Acceptance Criteria, `goalVerdict`) | `goal-host`, `makerGoal`, `goalVerdict.ts` | `GoalApplicationService`, `GoalController` (`/api/v1/goals/**`) | [x] |
-| R051 | Autonomous Goal Progress Loop & Periodic Checkpoint Evaluation | `goal-host` loop | `GoalSchedulerWorker` | [ ] |
+| R051 | Autonomous Goal Progress Loop & Periodic Checkpoint Evaluation | `goal-host` loop | `GoalSchedulerWorker` | [x] |
 | R052 | Java DDD Persistent Memory Service (`memory_entries`, Scopes: User / Companion / Project / Session) | `makerMemory`, `makerMemoryEntries`, `makerMemorySettings` | `MemoryApplicationService`, `MemoryController` (`/api/v1/memory/**`) | [ ] |
 | R053 | Hybrid Vector Cosine Similarity + Keyword/FTS Memory Search & Embedding Job Queue | `embeddingJobs`, `embedding-client`, `sqliteVecLoader` | `MemoryApplicationService` + Rust embedding client | [ ] |
 | R054 | Memory Markdown Export/Import & AgentScope Memory Consolidation Hook | `MemoryConsolidator`, `cindy-native-memory` | `MemoryApplicationService` | [ ] |

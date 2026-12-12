@@ -12,11 +12,15 @@ import vip.mate.mateone.domain.automation.SessionGoal;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
 
+import java.time.Instant;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/goals")
 public class GoalController {
+
+    public record EvaluateDueRequest(Long nowEpochMillis, Long nextIntervalMs) {
+    }
 
     private final GoalApplicationService goalService;
 
@@ -60,5 +64,18 @@ public class GoalController {
     @PostMapping("/{id}/cancel")
     public ApiResponse<SessionGoal> cancelGoal(@PathVariable("id") String id) {
         return ApiResponse.ok(goalService.cancelGoal(AuthContext.requireAccountId(), id));
+    }
+
+    @PostMapping("/evaluate-due")
+    public ApiResponse<List<SessionGoal>> evaluateDue(
+            @RequestBody(required = false) EvaluateDueRequest req
+    ) {
+        long now = (req != null && req.nowEpochMillis() != null)
+                ? req.nowEpochMillis()
+                : Instant.now().toEpochMilli();
+        long interval = (req != null && req.nextIntervalMs() != null)
+                ? req.nextIntervalMs()
+                : 300_000L;
+        return ApiResponse.ok(goalService.evaluateDueGoals(now, interval));
     }
 }

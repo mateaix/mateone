@@ -133,6 +133,22 @@ public class GoalApplicationService {
         ));
     }
 
+    public List<SessionGoal> evaluateDueGoals(long nowEpochMillis, long nextIntervalMs) {
+        long interval = nextIntervalMs > 0 ? nextIntervalMs : 300_000L;
+        List<SessionGoal> due = goalRepo.findDueActiveGoals(nowEpochMillis);
+        return due.stream().map(existing -> {
+            String entryJson = "{\"note\":\"Periodic autonomous checkpoint\",\"progressPct\":"
+                    + existing.progressPct() + ",\"at\":" + nowEpochMillis + "}";
+            String updatedCheckpoints = appendJsonArrayItem(existing.checkpointsJson(), entryJson);
+            return goalRepo.save(new SessionGoal(
+                    existing.id(), existing.sessionId(), existing.accountId(), existing.title(),
+                    existing.objective(), existing.acceptanceCriteria(), existing.status(),
+                    existing.progressPct(), existing.verdictJson(), updatedCheckpoints,
+                    nowEpochMillis + interval, existing.createdAt(), nowEpochMillis
+            ));
+        }).toList();
+    }
+
     private SessionGoal requireOwnedGoal(String accountId, String goalId) {
         return goalRepo.findByIdAndAccountId(goalId, accountId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Goal not found"));

@@ -1,0 +1,113 @@
+package vip.mate.mateone.interfaces;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class DeviceControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private String issueLocalToken() throws Exception {
+        var res = mockMvc.perform(post("/api/v1/auth/local-skip")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceName\":\"DevSeedMac\",\"platform\":\"macos\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode json = objectMapper.readTree(res.getResponse().getContentAsString());
+        return json.at("/data/accessToken").asText();
+    }
+
+    @Test
+    void deviceRegistrationHeartbeatPairingAndIndependentPermissionsFlow() throws Exception {
+        String token = issueLocalToken();
+
+        // 1. Register host device with remoteControl=true, remoteDesktop=false
+        var regRes = mockMvc.perform(post("/api/v1/devices")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceName": "Studio Mac",
+                                  "platform": "macos",
+                                  "remoteControlEnabled": true,
+                                  "remoteDesktopEnabled": false
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.remoteControlEnabled").value(true))
+                .andExpect(jsonPath("$.data.remoteDesktopEnabled").value(false))
+                .andReturn();
+        String devId = objectMapper.readTree(regRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        // 2. Heartbeat updates busy status
+        mockMvc.perform(post("/api/v1/devices/" + devId + "/heartbeat")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"busy\":true,\"online\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.busy").value(true));
+
+        // 3. Toggle remoteDesktopEnabled independently without mutating remoteControlEnabled
+        mockMvc.perform(put("/api/v1/devices/" + devId + "/permissions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"remoteDesktopEnabled\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.remoteControlEnabled").value(true))
+                .andExpect(jsonPath("$.data.remoteDesktopEnabled").value(true));
+
+        // 4. Issue and claim pairing token
+        var pairRes = mockMvc.perform(post("/api/v1/devices/" + devId + "/pairing-token")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pairingToken").isNotEmpty())
+                .andReturn();
+        String pairingToken = objectMapper.readTree(pairRes.getResponse().getContentAsString())
+                .at("/data/pairingToken").asText();
+
+        mockMvc.perform(post("/api/v1/devices/pair")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pairingToken\":\"" + pairingToken + "\",\"deviceName\":\"MatePhone\",\"platform\":\"ios\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deviceName").value("MatePhone"));
+
+        // 5. List & revoke
+        mockMvc.perform(get("/api/v1/devices")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + devId + "')]").exists())
+                .andExpect(jsonPath("$.data[?(@.deviceName=='MatePhone')]").exists());
+
+        mockMvc.perform(delete("/api/v1/devices/" + devId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/devices")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + devId + "')]").doesNotExist());
+    }
+}

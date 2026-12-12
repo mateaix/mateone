@@ -7,6 +7,7 @@ import vip.mate.mateone.application.appearance.PreferencesApplicationService;
 import vip.mate.mateone.application.auth.AuthApplicationService;
 import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.bot.BotGroupApplicationService;
+import vip.mate.mateone.application.device.DeviceApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
@@ -106,5 +107,10 @@ public class MateOneApplicationWiringConfig {
             AgentSessionRepository sessionRepo
     ) {
         return new PreferencesApplicationService(accountRepo, appearanceRepo, sessionRepo);
+    }
+
+    @Bean
+    public DeviceApplicationService deviceApplicationService(DeviceRepository deviceRepo) {
+        return new DeviceApplicationService(deviceRepo);
     }
 }

@@ -1,0 +1,36 @@
+[package]
+name = "mateone-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Unified MateOne Rust CLI & multi-mode daemon (bridge, runtime, relay, mcp, headless, probe)"
+
+[[bin]]
+name = "mateone"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+mateone-agent-runtime = { path = "../agent-runtime" }
+mateone-core.workspace = true
+mateone-llm-bridge = { path = "../llm-bridge" }
+mateone-mcp-gateway = { path = "../mcp-gateway" }
+mateone-relay = { path = "../relay" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mateone-macos = { path = "../macos" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+mateone-linux = { path = "../linux" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+mateone-windows = { path = "../windows" }
+
+[lints]
+workspace = true

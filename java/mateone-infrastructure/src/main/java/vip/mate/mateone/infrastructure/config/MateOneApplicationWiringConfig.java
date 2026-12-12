@@ -82,9 +82,10 @@ public class MateOneApplicationWiringConfig {
             SessionMessageRepository messageRepo,
             AgentHandoffRepository handoffRepo,
             TaskTagRepository tagRepo,
-            SessionShareRepository shareRepo
+            SessionShareRepository shareRepo,
+            AgentHarnessPort harnessPort
     ) {
-        return new SessionApplicationService(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo);
+        return new SessionApplicationService(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort);
     }
 
     @Bean

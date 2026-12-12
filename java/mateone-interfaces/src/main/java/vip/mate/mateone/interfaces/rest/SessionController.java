@@ -1,5 +1,6 @@
 package vip.mate.mateone.interfaces.rest;
 
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -8,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.domain.session.AgentHandoff;
 import vip.mate.mateone.domain.session.SessionMessage;
@@ -43,6 +45,9 @@ public class SessionController {
     public record CreateShareRequest(String visibility, Long expiresAt) {
     }
 
+    public record ExecuteTurnRequest(String prompt, String modelId) {
+    }
+
     private final SessionApplicationService sessionService;
 
     public SessionController(SessionApplicationService sessionService) {
@@ -72,6 +77,33 @@ public class SessionController {
             @RequestBody SessionApplicationService.AppendMessageCommand cmd
     ) {
         return ApiResponse.ok(sessionService.appendMessage(AuthContext.requireAccountId(), id, cmd));
+    }
+
+    @PostMapping("/{id}/turns")
+    public ApiResponse<SessionApplicationService.ExecuteTurnResult> executeTurn(
+            @PathVariable("id") String id,
+            @RequestBody ExecuteTurnRequest req
+    ) {
+        return ApiResponse.ok(sessionService.executeTurn(
+                AuthContext.requireAccountId(),
+                id,
+                req != null ? req.prompt() : null,
+                req != null ? req.modelId() : null
+        ));
+    }
+
+    @GetMapping(value = "/{id}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamSession(@PathVariable("id") String id) {
+        SessionApplicationService.SessionDetailView detail =
+                sessionService.getSessionDetail(AuthContext.requireAccountId(), id);
+        SseEmitter emitter = new SseEmitter(5_000L);
+        try {
+            emitter.send(SseEmitter.event().name("snapshot").data(detail));
+            emitter.complete();
+        } catch (Exception ex) {
+            emitter.completeWithError(ex);
+        }
+        return emitter;
     }
 
     @PostMapping("/{id}/inbox-handled")

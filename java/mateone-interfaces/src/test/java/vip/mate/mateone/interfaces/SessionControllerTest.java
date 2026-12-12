@@ -196,4 +196,48 @@ class SessionControllerTest {
                 .andExpect(jsonPath("$.data.harnessKind").value("codex"))
                 .andExpect(jsonPath("$.data.messages.length()").value(1));
     }
+
+    @Test
+    void executeTurnRoutesToRustHarnessAndAgentScopeSpringAiBridge() throws Exception {
+        String token = issueLocalToken();
+
+        var ccRes = mockMvc.perform(post("/api/v1/sessions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Claude Turn\",\"harnessKind\":\"claude-code\",\"modelId\":\"claude-sonnet-4-6\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String ccId = objectMapper.readTree(ccRes.getResponse().getContentAsString())
+                .at("/data/session/id").asText();
+
+        mockMvc.perform(post("/api/v1/sessions/" + ccId + "/turns")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"Audit Rust bridge latency\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userMessage.seq").value(1))
+                .andExpect(jsonPath("$.data.assistantMessage.seq").value(2))
+                .andExpect(jsonPath("$.data.execution.harnessKind").value("claude-code"));
+
+        var asRes = mockMvc.perform(post("/api/v1/sessions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"AgentScope Turn\",\"harnessKind\":\"agentscope\",\"modelId\":\"gpt-5\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String asId = objectMapper.readTree(asRes.getResponse().getContentAsString())
+                .at("/data/session/id").asText();
+
+        mockMvc.perform(post("/api/v1/sessions/" + asId + "/turns")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"Synthesize DDD review\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.execution.harnessKind").value("agentscope"))
+                .andExpect(jsonPath("$.data.assistantMessage.contentText").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/sessions/" + asId + "/stream")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
 }

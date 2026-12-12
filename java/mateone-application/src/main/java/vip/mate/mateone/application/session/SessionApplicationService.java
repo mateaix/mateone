@@ -1,5 +1,6 @@
 package vip.mate.mateone.application.session;
 
+import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.domain.session.AgentHandoff;
 import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSession;
@@ -85,24 +86,34 @@ public class SessionApplicationService {
     ) {
     }
 
+    public record ExecuteTurnResult(
+            SessionMessage userMessage,
+            SessionMessage assistantMessage,
+            AgentHarnessPort.TurnExecutionResult execution
+    ) {
+    }
+
     private final AgentSessionRepository sessionRepo;
     private final SessionMessageRepository messageRepo;
     private final AgentHandoffRepository handoffRepo;
     private final TaskTagRepository tagRepo;
     private final SessionShareRepository shareRepo;
+    private final AgentHarnessPort harnessPort;
 
     public SessionApplicationService(
             AgentSessionRepository sessionRepo,
             SessionMessageRepository messageRepo,
             AgentHandoffRepository handoffRepo,
             TaskTagRepository tagRepo,
-            SessionShareRepository shareRepo
+            SessionShareRepository shareRepo,
+            AgentHarnessPort harnessPort
     ) {
         this.sessionRepo = sessionRepo;
         this.messageRepo = messageRepo;
         this.handoffRepo = handoffRepo;
         this.tagRepo = tagRepo;
         this.shareRepo = shareRepo;
+        this.harnessPort = harnessPort;
     }
 
     public SessionView createSession(String accountId, CreateSessionCommand cmd) {
@@ -310,6 +321,37 @@ public class SessionApplicationService {
 
     public void deleteSession(String accountId, String sessionId) {
         sessionRepo.deleteByIdAndAccountId(sessionId, accountId);
+    }
+
+    public ExecuteTurnResult executeTurn(String accountId, String sessionId, String prompt, String modelOverride) {
+        AgentSession session = requireOwned(accountId, sessionId);
+        if (prompt == null || prompt.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Turn prompt is required");
+        }
+        String effectiveModel = (modelOverride != null && !modelOverride.isBlank())
+                ? modelOverride.trim()
+                : session.modelId();
+
+        SessionMessage userMsg = appendMessage(accountId, sessionId, new AppendMessageCommand(
+                "user", session.harnessKind(), accountId, "User", prompt.trim(), null, null, null
+        ));
+
+        AgentHarnessPort.TurnExecutionResult exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
+                sessionId,
+                session.harnessKind(),
+                effectiveModel,
+                prompt.trim(),
+                session.workingDir()
+        ));
+
+        String usageJson = "{\"inputTokens\":" + exec.inputTokens()
+                + ",\"outputTokens\":" + exec.outputTokens()
+                + ",\"engine\":\"" + exec.engine() + "\"}";
+        SessionMessage assistantMsg = appendMessage(accountId, sessionId, new AppendMessageCommand(
+                "assistant", session.harnessKind(), exec.harnessKind(), exec.engine(), exec.replyText(), null, null, usageJson
+        ));
+
+        return new ExecuteTurnResult(userMsg, assistantMsg, exec);
     }
 
     public AgentHandoff handoffHarness(String accountId, String sessionId, String targetHarness, String summaryText) {

@@ -17,6 +17,17 @@ public class AgentScopeHarnessAdapter implements AgentHarnessPort {
     private static final String AGENTSCOPE_CLASS = HarnessAgent.class.getName();
     private static final String SPRING_AI_CLASS = ChatClient.class.getName();
 
+    private final RustAgentRuntimeClient rustRuntimeClient;
+    private final SpringAiTurnExecutor springAiTurnExecutor;
+
+    public AgentScopeHarnessAdapter(
+            RustAgentRuntimeClient rustRuntimeClient,
+            SpringAiTurnExecutor springAiTurnExecutor
+    ) {
+        this.rustRuntimeClient = rustRuntimeClient;
+        this.springAiTurnExecutor = springAiTurnExecutor;
+    }
+
     @Override
     public List<HarnessDescriptor> listAvailableHarnesses() {
         return List.of(
@@ -26,5 +37,13 @@ public class AgentScopeHarnessAdapter implements AgentHarnessPort {
                 new HarnessDescriptor("acp", "ACP Protocol", "rust-agent-runtime", true, true, "ready"),
                 new HarnessDescriptor("agentscope", "AgentScope Java (" + AGENTSCOPE_CLASS + ")", "spring-ai-2.1 / " + SPRING_AI_CLASS, true, true, "ready")
         );
+    }
+
+    @Override
+    public TurnExecutionResult executeTurn(TurnExecutionRequest request) {
+        if ("agentscope".equalsIgnoreCase(request.harnessKind())) {
+            return springAiTurnExecutor.executeAgentScopeTurn(request);
+        }
+        return rustRuntimeClient.executeTurn(request);
     }
 }

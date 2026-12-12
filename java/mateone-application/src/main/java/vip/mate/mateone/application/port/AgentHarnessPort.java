@@ -13,5 +13,26 @@ public interface AgentHarnessPort {
     ) {
     }
 
+    record TurnExecutionRequest(
+            String sessionId,
+            String harnessKind,
+            String modelId,
+            String prompt,
+            String cwd
+    ) {
+    }
+
+    record TurnExecutionResult(
+            String turnId,
+            String harnessKind,
+            String replyText,
+            long inputTokens,
+            long outputTokens,
+            String engine
+    ) {
+    }
+
     List<HarnessDescriptor> listAvailableHarnesses();
+
+    TurnExecutionResult executeTurn(TurnExecutionRequest request);
 }

@@ -9,6 +9,7 @@ import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.bot.BotGroupApplicationService;
 import vip.mate.mateone.application.device.DeviceApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
+import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
@@ -26,6 +27,7 @@ import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
 import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccountRepository;
+import vip.mate.mateone.domain.orca.OrcaRepository;
 import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSessionRepository;
 import vip.mate.mateone.domain.session.SessionMessageRepository;
@@ -119,5 +121,10 @@ public class MateOneApplicationWiringConfig {
             SecretVaultPort secretVault
     ) {
         return new DeviceApplicationService(deviceRepo, sshHostRepo, cloudRepo, secretVault);
+    }
+
+    @Bean
+    public OrcaApplicationService orcaApplicationService(OrcaRepository orcaRepo) {
+        return new OrcaApplicationService(orcaRepo);
     }
 }

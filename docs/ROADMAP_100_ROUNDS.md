@@ -64,7 +64,7 @@
 | R035 | React 19 Orca Multi-Agent Team Monitor, Worker Attention Inbox & Worktree Diff Inspector | `right-sidebar/plugins/orca-workers` | `apps/web/src/features/orca/OrcaTeamsView.tsx` | [x] |
 | R036 | GitHub REST v3 Client (PR Metadata, Checks/CI Runs, Review Comments, Mergeability) | `packages/github-client` | `mateone-infrastructure::git::GitHubRestClient` | [x] |
 | R037 | GitLab REST v4 Client (Merge Requests, Pipelines, Discussions, Merge Status) | `packages/gitlab-client` | `mateone-infrastructure::git::GitLabRestClient` | [x] |
-| R038 | Java DDD Pull Request Follow-up Service (`session_pr_refs`, `github_observations`, `auto_review_projections`) | `sessionPrRefs`, `githubObservations`, `autoReviewProjections` | `PrFollowupApplicationService`, `PrController` (`/api/v1/prs/**`) | [ ] |
+| R038 | Java DDD Pull Request Follow-up Service (`session_pr_refs`, `github_observations`, `auto_review_projections`) | `sessionPrRefs`, `githubObservations`, `autoReviewProjections` | `PrFollowupApplicationService`, `PrController` (`/api/v1/prs/**`) | [x] |
 | R039 | Automated PR CI-Failure / Review-Comment / Merge-Conflict Detection & Action Dispatch | `pr-trigger.ts`, `autoReviewIntent.ts` | `PrFollowupApplicationService` | [ ] |
 | R040 | React 19 Pull Request Follow-up Tracker & Inline Diff Review Panel | `gitReview`, `prDetails.ts` | `apps/web/src/features/pr/PrTrackerView.tsx` | [ ] |
 | R041 | Commit-Driven Project Context Knowledge Layer (`project-context` Markdown + Frontmatter) | `packages/project-context` | `rust/crates/agent-runtime/src/project_context.rs` | [ ] |

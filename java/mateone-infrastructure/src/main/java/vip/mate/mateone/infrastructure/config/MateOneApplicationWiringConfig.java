@@ -10,8 +10,10 @@ import vip.mate.mateone.application.bot.BotGroupApplicationService;
 import vip.mate.mateone.application.device.DeviceApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
+import vip.mate.mateone.application.pr.PrFollowupApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
+import vip.mate.mateone.application.port.GitHostingPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
 import vip.mate.mateone.application.port.OrcaTopologyCodecPort;
 import vip.mate.mateone.application.port.PasswordHasherPort;
@@ -29,6 +31,7 @@ import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
 import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccountRepository;
 import vip.mate.mateone.domain.orca.OrcaRepository;
+import vip.mate.mateone.domain.pr.PrFollowupRepository;
 import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSessionRepository;
 import vip.mate.mateone.domain.session.SessionMessageRepository;
@@ -130,5 +133,14 @@ public class MateOneApplicationWiringConfig {
             OrcaTopologyCodecPort topologyCodec
     ) {
         return new OrcaApplicationService(orcaRepo, topologyCodec);
+    }
+
+    @Bean
+    public PrFollowupApplicationService prFollowupApplicationService(
+            PrFollowupRepository prRepo,
+            AgentSessionRepository sessionRepo,
+            GitHostingPort gitHosting
+    ) {
+        return new PrFollowupApplicationService(prRepo, sessionRepo, gitHosting);
     }
 }

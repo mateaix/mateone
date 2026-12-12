@@ -1,0 +1,131 @@
+package vip.mate.mateone.interfaces;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PrControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private String issueLocalToken() throws Exception {
+        var res = mockMvc.perform(post("/api/v1/auth/local-skip")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceName\":\"PrDevMac\",\"platform\":\"macos\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode json = objectMapper.readTree(res.getResponse().getContentAsString());
+        return json.at("/data/accessToken").asText();
+    }
+
+    private String createSession(String token, String title) throws Exception {
+        var res = mockMvc.perform(post("/api/v1/sessions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"" + title + "\",\"harnessKind\":\"codex\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(res.getResponse().getContentAsString())
+                .at("/data/session/id").asText();
+    }
+
+    @Test
+    void attachGitHubAndGitLabPrsTrackStatusAndResolveObservations() throws Exception {
+        String token = issueLocalToken();
+        String sessionId = createSession(token, "PR Followup Session");
+
+        // 1. Attach GitHub PR URL
+        var ghRes = mockMvc.perform(post("/api/v1/prs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "%s",
+                                  "prUrl": "https://github.com/mate-vip/mateone/pull/101/files"
+                                }
+                                """.formatted(sessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.provider").value("github"))
+                .andExpect(jsonPath("$.data.repoSlug").value("mate-vip/mateone"))
+                .andExpect(jsonPath("$.data.prNumber").value(101))
+                .andReturn();
+        String ghPrId = objectMapper.readTree(ghRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        // 2. Attach GitLab nested-group MR URL
+        var glRes = mockMvc.perform(post("/api/v1/prs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "%s",
+                                  "prUrl": "https://gitlab.com/mate/core/mateone/-/merge_requests/55"
+                                }
+                                """.formatted(sessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.provider").value("gitlab"))
+                .andExpect(jsonPath("$.data.repoSlug").value("mate/core/mateone"))
+                .andExpect(jsonPath("$.data.prNumber").value(55))
+                .andReturn();
+        String glPrId = objectMapper.readTree(glRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        // 3. List PRs filtered by session
+        mockMvc.perform(get("/api/v1/prs?sessionId=" + sessionId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + ghPrId + "')]").isNotEmpty())
+                .andExpect(jsonPath("$.data[?(@.id=='" + glPrId + "')]").isNotEmpty());
+
+        // 4. Update PR status
+        mockMvc.perform(patch("/api/v1/prs/" + ghPrId + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"state\":\"open\",\"ciStatus\":\"failure\",\"mergeable\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ciStatus").value("failure"))
+                .andExpect(jsonPath("$.data.mergeable").value(false));
+
+        // 5. Record and resolve observation
+        var obsRes = mockMvc.perform(post("/api/v1/prs/" + ghPrId + "/observations")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"observationType\":\"ci_failure\",\"payloadJson\":\"{\\\"job\\\":\\\"mvn-test\\\"}\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.resolved").value(false))
+                .andReturn();
+        String obsId = objectMapper.readTree(obsRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/prs/" + ghPrId + "/observations/" + obsId + "/resolve")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.resolved").value(true));
+
+        // 6. Get PR details includes resolved observation
+        mockMvc.perform(get("/api/v1/prs/" + ghPrId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pr.id").value(ghPrId))
+                .andExpect(jsonPath("$.data.observations[0].resolved").value(true));
+    }
+}

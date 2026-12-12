@@ -24,8 +24,8 @@
 | `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R20-R25 | [x] |
 | `orca-workflow` (parallel teams, attention, presets, `project-context`, `turn-change-set`) | `mateone-agent-runtime::{orca, project_context, change_set}` | `orca` bounded context + `subagent_runs` + `apps/web::OrcaTeamsView` | R31-R35, R41-R43 | [x] |
 | `github-client` / `gitlab-client` PR follow-up & Auto-Review | — | `GitHubRestClient`, `GitLabRestClient`, `pr` bounded context, `PrActionEvaluator`, `apps/web::PrTrackerView` | R36-R40, R44-R45 | [x] |
-| `maker-scheduler` engine & Webhooks | — | `scheduler` bounded context + `apps/web` | R5 | [ ] |
-| `sessionGoals` & `makerMemory` | — | `goals`, `memory` + `apps/web` | R5 | [ ] |
+| `maker-scheduler` engine & Webhooks | — | `CronEvaluator`, `SchedulerApplicationService`, `WebhookController`, `RoutineEventAdmission`, `SchedulerView` | R46-R49, R55-R56 | [x] |
+| `sessionGoals` & `makerMemory` | — | `GoalApplicationService`, `GoalSchedulerWorker`, `MemoryApplicationService`, `HybridMemoryRanker`, `GoalsView`, `MemoryView` | R50-R54, R57-R60 | [x] |
 | `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [ ] |
 | `lizi-mcps` / `cindy-tools` / `browser-control-runtime` / `voice-input-core` | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [ ] |
 | `cindy-headless` / CLI daemon | `mateone-cli` | — | R6 | [ ] |

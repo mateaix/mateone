@@ -17,6 +17,7 @@ import vip.mate.mateone.application.memory.MemoryApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.pr.PrFollowupApplicationService;
+import vip.mate.mateone.application.security.AuditApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.session.SubagentApplicationService;
 import vip.mate.mateone.application.tenant.TenantApplicationService;
@@ -52,6 +53,7 @@ import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccountRepository;
 import vip.mate.mateone.domain.orca.OrcaRepository;
 import vip.mate.mateone.domain.pr.PrFollowupRepository;
+import vip.mate.mateone.domain.security.SecurityAuditLogRepository;
 import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSessionRepository;
 import vip.mate.mateone.domain.session.SessionMessageRepository;
@@ -229,5 +231,10 @@ public class MateOneApplicationWiringConfig {
             ScopedApiKeyRepository apiKeyRepository
     ) {
         return new TenantApplicationService(tenantRepository, apiKeyRepository);
+    }
+
+    @Bean
+    public AuditApplicationService auditApplicationService(SecurityAuditLogRepository auditRepository) {
+        return new AuditApplicationService(auditRepository);
     }
 }

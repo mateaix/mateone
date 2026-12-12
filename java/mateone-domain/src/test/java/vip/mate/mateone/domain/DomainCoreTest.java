@@ -204,4 +204,14 @@ class DomainCoreTest {
                 "[\"memory:read\"]", "workflows:write"
         ));
     }
+
+    @Test
+    void tokenBucketRateLimiterEnforcesCapAndRefills() {
+        var limiter = new vip.mate.mateone.domain.security.TokenBucketRateLimiter(2.0, 1.0);
+        assertEquals(1L, limiter.tryConsume("t1:u1", 0L));
+        assertEquals(0L, limiter.tryConsume("t1:u1", 0L));
+        assertEquals(-1L, limiter.tryConsume("t1:u1", 0L));
+        // After 1 second -> 1 token refilled
+        assertEquals(0L, limiter.tryConsume("t1:u1", 1_000_000_000L));
+    }
 }

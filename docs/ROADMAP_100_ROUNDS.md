@@ -137,7 +137,7 @@
 | R087 | Prometheus Metrics (`/metrics` in Rust + Micrometer/Actuator in Java) & OpenTelemetry Trace Context | Production observability | Rust `metrics` + Java Actuator/Micrometer | [x] |
 | R088 | Visualizable Workflow DAG Engine — Domain Model & Topological Validator (Fan-out, Branch, Approval, Retry) | Beyond linear cron/goals | `mateone-domain::workflow`, `DagValidator` | [x] |
 | R089 | Workflow DAG Execution Engine (Parallel Node Dispatch, Checkpoint Resume, Human-in-the-Loop Approval) | Durable multi-agent pipelines | `WorkflowApplicationService`, `WorkflowController` | [x] |
-| R090 | React 19 Interactive Workflow DAG Builder & Execution Visualizer | Visual orchestration UI | `apps/web/src/features/workflow/WorkflowDagView.tsx` | [ ] |
+| R090 | React 19 Interactive Workflow DAG Builder & Execution Visualizer | Visual orchestration UI | `apps/web/src/features/workflow/WorkflowDagView.tsx` | [x] |
 | R091 | Hybrid Graph + Vector + FTS Memory Engine (`memory_edges`, Entity/Relation Links, Temporal Decay Scoring) | Next-gen agent memory | `Flyway V3`, `MemoryGraphService` | [ ] |
 | R092 | Automated Cross-Session Knowledge Distillation & Memory Compaction Worker | Long-horizon intelligence | `MemoryDistillationService` | [ ] |
 | R093 | React 19 Knowledge Graph Memory Visualizer & Enterprise RBAC/Audit Console | Enterprise console UI | `apps/web/src/features/admin/AdminConsoleView.tsx` | [ ] |

@@ -16,6 +16,7 @@ import { OrcaTeamsView } from './features/orca/OrcaTeamsView';
 import { PrTrackerView } from './features/pr/PrTrackerView';
 import { SchedulerView } from './features/scheduler/SchedulerView';
 import { SettingsView } from './features/settings/SettingsView';
+import { WorkflowDagView } from './features/workflow/WorkflowDagView';
 
 function WorkspaceRoot() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
@@ -79,6 +80,8 @@ function WorkspaceRoot() {
         <ImHubView />
       ) : section === 'skills' ? (
         <SkillHubView />
+      ) : section === 'workflows' ? (
+        <WorkflowDagView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

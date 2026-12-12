@@ -4,6 +4,7 @@ import {
   Brain,
   CalendarClock,
   Cpu,
+  GitFork,
   GitPullRequest,
   Inbox,
   Laptop,
@@ -33,6 +34,7 @@ export type NavSection =
   | 'memory'
   | 'im'
   | 'skills'
+  | 'workflows'
   | 'settings';
 
 interface HarnessDescriptor {
@@ -91,6 +93,7 @@ export function AppShell({
     { id: 'memory', label: t('nav.memory'), icon: Brain },
     { id: 'im', label: t('nav.im'), icon: Bot },
     { id: 'skills', label: t('nav.skills'), icon: Puzzle },
+    { id: 'workflows', label: t('nav.workflows'), icon: GitFork },
     { id: 'settings', label: t('nav.settings'), icon: Settings },
   ];
 

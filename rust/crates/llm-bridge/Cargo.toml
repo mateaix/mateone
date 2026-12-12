@@ -1,0 +1,28 @@
+[package]
+name = "mateone-llm-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "High-performance Axum HTTP+SSE LLM protocol bridge (Anthropic <-> OpenAI Responses <-> Chat Completions), catalog, compat proxy, and subscription pool"
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+futures.workspace = true
+mateone-collections.workspace = true
+mateone-core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

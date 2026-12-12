@@ -4,11 +4,19 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vip.mate.mateone.application.appearance.AppearanceApplicationService;
 import vip.mate.mateone.application.auth.AuthApplicationService;
+import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
+import vip.mate.mateone.application.port.AgentHarnessPort;
+import vip.mate.mateone.application.port.LlmBridgePort;
 import vip.mate.mateone.application.port.PasswordHasherPort;
+import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.application.port.TokenIssuerPort;
 import vip.mate.mateone.domain.appearance.AppearancePreferenceRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
+import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
+import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
+import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
+import vip.mate.mateone.domain.modelaccess.SubscriptionAccountRepository;
 
 @Configuration
 public class MateOneApplicationWiringConfig {
@@ -35,5 +43,26 @@ public class MateOneApplicationWiringConfig {
             AppearancePreferenceRepository appearanceRepository
     ) {
         return new AppearanceApplicationService(appearanceRepository);
+    }
+
+    @Bean
+    public ModelAccessApplicationService modelAccessApplicationService(
+            CustomProviderRepository providerRepo,
+            SubscriptionAccountRepository subscriptionRepo,
+            ModelFavoriteRepository favoriteRepo,
+            DailyModelUsageRepository usageRepo,
+            SecretVaultPort secretVault,
+            LlmBridgePort llmBridge,
+            AgentHarnessPort harnessPort
+    ) {
+        return new ModelAccessApplicationService(
+                providerRepo,
+                subscriptionRepo,
+                favoriteRepo,
+                usageRepo,
+                secretVault,
+                llmBridge,
+                harnessPort
+        );
     }
 }

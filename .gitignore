@@ -34,5 +34,6 @@ Thumbs.db
 *.pem
 *.key
 
-# Node
+# Node / Web
 node_modules/
+apps/web/dist/

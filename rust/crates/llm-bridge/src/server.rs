@@ -1,0 +1,478 @@
+use std::convert::Infallible;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::sse::{Event, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use futures::stream::{self, StreamExt};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::catalog::{all_builtin_models, builtin_providers, WireProtocol};
+use crate::compat::strip_anthropic_only_fields;
+use crate::translate::anthropic_to_responses::{
+    anthropic_request_to_responses, responses_response_to_anthropic, ResponsesToAnthropicSseState,
+};
+use crate::translate::responses_to_anthropic::{
+    anthropic_response_to_responses, responses_request_to_anthropic, AnthropicToResponsesSseState,
+};
+use crate::translate::responses_to_chat::{
+    chat_response_to_responses, responses_request_to_chat, ChatToResponsesSseState,
+};
+
+#[derive(Clone)]
+pub struct BridgeState {
+    pub http: reqwest::Client,
+    pub default_upstream_url: Option<String>,
+}
+
+impl Default for BridgeState {
+    fn default() -> Self {
+        Self {
+            http: reqwest::Client::new(),
+            default_upstream_url: None,
+        }
+    }
+}
+
+pub fn build_router(state: BridgeState) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/v1/catalog/providers", get(get_providers))
+        .route("/v1/catalog/models", get(get_models))
+        .route("/v1/providers/probe", post(probe_provider))
+        .route("/v1/messages", post(handle_messages))
+        .route("/v1/responses", post(handle_responses))
+        .route("/v1/chat/completions", post(handle_chat_completions))
+        .route("/v1/embeddings", post(handle_embeddings))
+        .with_state(Arc::new(state))
+}
+
+async fn health() -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "service": "mateone-llm-bridge",
+        "version": env!("CARGO_PKG_VERSION")
+    }))
+}
+
+async fn get_providers() -> Json<Value> {
+    Json(json!({ "providers": builtin_providers() }))
+}
+
+async fn get_models() -> Json<Value> {
+    Json(json!({ "models": all_builtin_models() }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProbeRequest {
+    base_url: String,
+    api_key: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProbeResponse {
+    reachable: bool,
+    detected_protocol: WireProtocol,
+    status_code: Option<u16>,
+    models_count: usize,
+}
+
+async fn probe_provider(
+    State(state): State<Arc<BridgeState>>,
+    Json(req): Json<ProbeRequest>,
+) -> Json<ProbeResponse> {
+    let base = req.base_url.trim_end_matches('/');
+    let url = format!("{base}/models");
+    let mut builder = state.http.get(&url);
+    if let Some(key) = &req.api_key {
+        if !key.trim().is_empty() {
+            builder = builder.bearer_auth(key.trim());
+        }
+    }
+    let detected = if base.contains("anthropic") {
+        WireProtocol::Anthropic
+    } else if base.contains("generativelanguage") {
+        WireProtocol::GoogleGenai
+    } else {
+        WireProtocol::OpenaiResponses
+    };
+
+    match builder.send().await {
+        Ok(resp) => {
+            let code = resp.status().as_u16();
+            let reachable = resp.status().is_success();
+            let count = resp
+                .json::<Value>()
+                .await
+                .ok()
+                .and_then(|v| v.get("data").and_then(Value::as_array).map(|a| a.len()))
+                .unwrap_or(0);
+            Json(ProbeResponse {
+                reachable,
+                detected_protocol: detected,
+                status_code: Some(code),
+                models_count: count,
+            })
+        }
+        Err(_) => Json(ProbeResponse {
+            reachable: false,
+            detected_protocol: detected,
+            status_code: None,
+            models_count: 0,
+        }),
+    }
+}
+
+fn header_str(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn parse_target_protocol(headers: &HeaderMap, default: WireProtocol) -> WireProtocol {
+    match header_str(headers, "x-mateone-target-protocol").as_deref() {
+        Some("anthropic") => WireProtocol::Anthropic,
+        Some("openai-responses") | Some("responses") => WireProtocol::OpenaiResponses,
+        Some("openai-chat") | Some("chat") => WireProtocol::OpenaiChat,
+        _ => default,
+    }
+}
+
+fn resolve_upstream_url(headers: &HeaderMap, state: &BridgeState, suffix: &str) -> Result<String, Response> {
+    let base = header_str(headers, "x-mateone-upstream-url")
+        .or_else(|| state.default_upstream_url.clone())
+        .ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "Missing x-mateone-upstream-url header" })),
+            )
+                .into_response()
+        })?;
+    Ok(format!("{}{}", base.trim_end_matches('/'), suffix))
+}
+
+fn copy_auth_headers(src: &HeaderMap, mut req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    if let Some(auth) = header_str(src, "authorization") {
+        req = req.header("authorization", auth);
+    }
+    if let Some(xkey) = header_str(src, "x-api-key") {
+        req = req.header("x-api-key", xkey);
+    }
+    req
+}
+
+async fn handle_messages(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Json(mut payload): Json<Value>,
+) -> Response {
+    let target = parse_target_protocol(&headers, WireProtocol::Anthropic);
+    let supports_thinking = header_str(&headers, "x-mateone-supports-thinking")
+        .is_some_and(|v| v == "true");
+    let model = payload
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("claude-sonnet-4-20250514")
+        .to_string();
+    let is_stream = payload
+        .get("stream")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    strip_anthropic_only_fields(&mut payload, target == WireProtocol::Anthropic, supports_thinking);
+
+    let (upstream_suffix, outgoing_body) = match target {
+        WireProtocol::Anthropic => ("/v1/messages", payload),
+        WireProtocol::OpenaiResponses => ("/v1/responses", anthropic_request_to_responses(&payload)),
+        WireProtocol::OpenaiChat => {
+            let as_resp = anthropic_request_to_responses(&payload);
+            ("/v1/chat/completions", responses_request_to_chat(&as_resp))
+        }
+        WireProtocol::GoogleGenai => ("/v1/messages", payload),
+    };
+
+    let url = match resolve_upstream_url(&headers, &state, upstream_suffix) {
+        Ok(u) => u,
+        Err(err) => return err,
+    };
+
+    let req_builder = copy_auth_headers(&headers, state.http.post(url).json(&outgoing_body));
+    let upstream_resp = match req_builder.send().await {
+        Ok(r) => r,
+        Err(e) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": format!("Upstream error: {e}") })),
+            )
+                .into_response();
+        }
+    };
+
+    if !upstream_resp.status().is_success() {
+        let status = StatusCode::from_u16(upstream_resp.status().as_u16())
+            .unwrap_or(StatusCode::BAD_GATEWAY);
+        let text = upstream_resp.text().await.unwrap_or_default();
+        return (status, Body::from(text)).into_response();
+    }
+
+    if !is_stream {
+        let json_body: Value = match upstream_resp.json().await {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({ "error": format!("Invalid upstream JSON: {e}") })),
+                )
+                    .into_response();
+            }
+        };
+        let mapped = match target {
+            WireProtocol::Anthropic | WireProtocol::GoogleGenai => json_body,
+            WireProtocol::OpenaiResponses => responses_response_to_anthropic(&json_body, &model),
+            WireProtocol::OpenaiChat => {
+                let as_resp = chat_response_to_responses(&json_body);
+                responses_response_to_anthropic(&as_resp, &model)
+            }
+        };
+        return Json(mapped).into_response();
+    }
+
+    if target == WireProtocol::OpenaiResponses {
+        let byte_stream = upstream_resp.bytes_stream();
+        let sse_stream = translate_sse_stream(byte_stream, move |ev_name, data, state_opt| {
+            let translator = state_opt.get_or_insert_with(|| ResponsesToAnthropicSseState::new(model.clone()));
+            translator.push_event(&ev_name, &data)
+        });
+        return Sse::new(sse_stream).into_response();
+    }
+
+    // Passthrough SSE
+    let stream = upstream_resp.bytes_stream().map(|res| {
+        res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+    });
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("content-type", "text/event-stream")
+        .body(Body::from_stream(stream))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn handle_responses(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Json(payload): Json<Value>,
+) -> Response {
+    let target = parse_target_protocol(&headers, WireProtocol::OpenaiResponses);
+    let model = payload
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("gpt-5")
+        .to_string();
+    let is_stream = payload
+        .get("stream")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    let (upstream_suffix, outgoing_body) = match target {
+        WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai => ("/v1/responses", payload),
+        WireProtocol::Anthropic => ("/v1/messages", responses_request_to_anthropic(&payload)),
+        WireProtocol::OpenaiChat => ("/v1/chat/completions", responses_request_to_chat(&payload)),
+    };
+
+    let url = match resolve_upstream_url(&headers, &state, upstream_suffix) {
+        Ok(u) => u,
+        Err(err) => return err,
+    };
+
+    let req_builder = copy_auth_headers(&headers, state.http.post(url).json(&outgoing_body));
+    let upstream_resp = match req_builder.send().await {
+        Ok(r) => r,
+        Err(e) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": format!("Upstream error: {e}") })),
+            )
+                .into_response();
+        }
+    };
+
+    if !upstream_resp.status().is_success() {
+        let status = StatusCode::from_u16(upstream_resp.status().as_u16())
+            .unwrap_or(StatusCode::BAD_GATEWAY);
+        let text = upstream_resp.text().await.unwrap_or_default();
+        return (status, Body::from(text)).into_response();
+    }
+
+    if !is_stream {
+        let json_body: Value = match upstream_resp.json().await {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({ "error": format!("Invalid upstream JSON: {e}") })),
+                )
+                    .into_response();
+            }
+        };
+        let mapped = match target {
+            WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai => json_body,
+            WireProtocol::Anthropic => anthropic_response_to_responses(&json_body),
+            WireProtocol::OpenaiChat => chat_response_to_responses(&json_body),
+        };
+        return Json(mapped).into_response();
+    }
+
+    match target {
+        WireProtocol::Anthropic => {
+            let byte_stream = upstream_resp.bytes_stream();
+            let sse_stream = translate_sse_stream(byte_stream, move |ev_name, data, state_opt| {
+                let translator = state_opt.get_or_insert_with(|| AnthropicToResponsesSseState::new(model.clone()));
+                translator.push_event(&ev_name, &data)
+            });
+            Sse::new(sse_stream).into_response()
+        }
+        WireProtocol::OpenaiChat => {
+            let byte_stream = upstream_resp.bytes_stream();
+            let sse_stream = translate_sse_stream(byte_stream, move |_ev_name, data, state_opt| {
+                let translator = state_opt.get_or_insert_with(|| ChatToResponsesSseState::new(model.clone()));
+                translator.push_chunk(&data)
+            });
+            Sse::new(sse_stream).into_response()
+        }
+        _ => {
+            let stream = upstream_resp.bytes_stream().map(|res| {
+                res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+            });
+            Response::builder()
+                .status(StatusCode::OK)
+                .header("content-type", "text/event-stream")
+                .body(Body::from_stream(stream))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+    }
+}
+
+async fn handle_chat_completions(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Json(payload): Json<Value>,
+) -> Response {
+    proxy_json_or_stream(&state, &headers, "/v1/chat/completions", payload).await
+}
+
+async fn handle_embeddings(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Json(payload): Json<Value>,
+) -> Response {
+    proxy_json_or_stream(&state, &headers, "/v1/embeddings", payload).await
+}
+
+async fn proxy_json_or_stream(
+    state: &BridgeState,
+    headers: &HeaderMap,
+    suffix: &str,
+    payload: Value,
+) -> Response {
+    let url = match resolve_upstream_url(headers, state, suffix) {
+        Ok(u) => u,
+        Err(err) => return err,
+    };
+    let req_builder = copy_auth_headers(headers, state.http.post(url).json(&payload));
+    match req_builder.send().await {
+        Ok(resp) => {
+            let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::OK);
+            let ct = resp
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("application/json")
+                .to_string();
+            let bytes = resp.bytes().await.unwrap_or_default();
+            Response::builder()
+                .status(status)
+                .header("content-type", ct)
+                .body(Body::from(bytes))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": format!("Upstream error: {e}") })),
+        )
+            .into_response(),
+    }
+}
+
+fn translate_sse_stream<S, T, F>(
+    byte_stream: S,
+    translate_fn: F,
+) -> impl futures::Stream<Item = Result<Event, Infallible>> + Send
+where
+    S: futures::Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Unpin + Send + 'static,
+    T: Send + 'static,
+    F: FnMut(String, Value, &mut Option<T>) -> Vec<(String, Value)> + Send + 'static,
+{
+    let initial = (byte_stream, String::new(), None::<T>, translate_fn);
+    stream::unfold(
+        initial,
+        |(mut upstream, mut buf, mut t_state, mut translate_fn)| async move {
+            loop {
+                if let Some(frame_end) = buf.find("\n\n") {
+                    let frame = buf[..frame_end].to_string();
+                    buf.drain(..frame_end + 2);
+                    let mut event_name = String::from("message");
+                    let mut data_lines = Vec::new();
+                    for line in frame.lines() {
+                        let line = line.trim_end_matches('\r');
+                        if let Some(rest) = line.strip_prefix("event:") {
+                            event_name = rest.trim().to_string();
+                        } else if let Some(rest) = line.strip_prefix("data:") {
+                            data_lines.push(rest.trim());
+                        }
+                    }
+                    if data_lines.is_empty() {
+                        continue;
+                    }
+                    let raw_data = data_lines.join("\n");
+                    if raw_data == "[DONE]" {
+                        continue;
+                    }
+                    if let Ok(parsed) = serde_json::from_str::<Value>(&raw_data) {
+                        let out_events = translate_fn(event_name, parsed, &mut t_state);
+                        if !out_events.is_empty() {
+                            let sse_items: Vec<Result<Event, Infallible>> = out_events
+                                .into_iter()
+                                .map(|(ev, val)| {
+                                    Ok(Event::default().event(ev).data(val.to_string()))
+                                })
+                                .collect();
+                            return Some((
+                                stream::iter(sse_items),
+                                (upstream, buf, t_state, translate_fn),
+                            ));
+                        }
+                    }
+                    continue;
+                }
+
+                match upstream.next().await {
+                    Some(Ok(chunk)) => {
+                        let s = String::from_utf8_lossy(&chunk).replace("\r\n", "\n");
+                        buf.push_str(&s);
+                    }
+                    Some(Err(_)) | None => return None,
+                }
+            }
+        },
+    )
+    .flatten()
+}

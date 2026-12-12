@@ -12,11 +12,11 @@
 | `slack-hook-protocol` / `lizi-im` types | `mateone-core::protocol::im` | `mateone-domain::shared::ImChannelType` | R1 | [x] |
 | `localDb/schema.ts` | — | `mateone-infrastructure` Flyway V1 + MyBatis-Plus 4 | R1 | [x] |
 | `auth-client` & local skip-login | — | `mateone-domain::identity`, `AuthApplicationService`, `AuthController`, `apps/web::AuthView` | R1 | [x] |
-| `anthropic-compat-proxy` | `mateone-llm-bridge::compat` | `mateone-infrastructure::ai` | R2 | [ ] |
-| `anthropic-responses-bridge` & `responses-anthropic-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` (Spring AI 2.1 + Rust Bridge) | R2 | [ ] |
-| `responses-chat-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` | R2 | [ ] |
-| `model-providers` / `model-compat` / `embedding-client` | `mateone-llm-bridge::catalog` | `ModelAccessApplicationService`, `ModelAccessController`, `apps/web::ModelsView` | R2 | [ ] |
-| Subscription pool & Daily usage / billing + AgentScope Harness | `mateone-llm-bridge::pool` | `SubscriptionPoolSelector`, `AgentScopeHarnessAdapter`, `apps/web::ModelsView` | R2 | [ ] |
+| `anthropic-compat-proxy` | `mateone-llm-bridge::compat` | `mateone-infrastructure::ai` | R2 | [x] |
+| `anthropic-responses-bridge` & `responses-anthropic-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` (Spring AI 2.1 + Rust Bridge) | R2 | [x] |
+| `responses-chat-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` | R2 | [x] |
+| `model-providers` / `model-compat` / `embedding-client` | `mateone-llm-bridge::catalog` | `ModelAccessApplicationService`, `ModelAccessController`, `apps/web::ModelsView` | R2 | [x] |
+| Subscription pool & Daily usage / billing + AgentScope Harness | `mateone-llm-bridge::pool` | `SubscriptionPoolSelector`, `AgentScopeHarnessAdapter`, `apps/web::ModelsView` | R2 | [x] |
 | `maker-core` / `maker-cc-manager` / `maker-pi-manager` | `mateone-agent-runtime` | `mateone-domain::session` + `AgentScope` harness + `apps/web` | R3 | [ ] |
 | `file-browser-core` / `remote-file-service` / `worktree` | `mateone-agent-runtime` | `workspace` + `apps/web` | R3 | [ ] |
 | Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R3 | [ ] |

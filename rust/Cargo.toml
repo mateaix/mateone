@@ -9,6 +9,7 @@ members = [
     "crates/mobile",
     "crates/ffi",
     "crates/wasm",
+    "crates/llm-bridge",
 ]
 
 [workspace.package]

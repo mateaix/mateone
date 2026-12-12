@@ -4,6 +4,7 @@ import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
 import { AuthView } from './components/AuthView';
 import { AppShell, type NavSection } from './components/AppShell';
+import { ModelsView } from './features/models/ModelsView';
 
 function WorkspaceRoot() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
@@ -46,7 +47,9 @@ function WorkspaceRoot() {
         setStoredToken(null);
         setProfile(null);
       }}
-    />
+    >
+      {section === 'models' ? <ModelsView /> : undefined}
+    </AppShell>
   );
 }
 

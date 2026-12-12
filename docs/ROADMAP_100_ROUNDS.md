@@ -106,7 +106,7 @@
 | R063 | WeCom & Personal WeChat (iLink Protocol, Sync Cursor, Inbox/Outbox, Attachments) | `lizi-im/wecom`, `packages/wechat-ilink` | `mateone-infrastructure::im::{WeComAdapter, WeChatILinkAdapter}` | [x] |
 | R064 | Slack (Duplex Hook Protocol), Telegram & Discord Adapters | `slack-hook-protocol`, `lizi-im/telegram`, `lizi-im/discord` | `mateone-infrastructure::im::{SlackAdapter, TelegramAdapter, DiscordAdapter}` | [x] |
 | R065 | React 19 7-Platform IM Hub & Channel Binding Manager | `botImSettings`, `imBindings` | `apps/web/src/features/im/ImHubView.tsx` | [x] |
-| R066 | Rust `mateone-mcp-gateway`: JSON-RPC 2.0 MCP Server & Client Host (stdio + Streamable HTTP/SSE) | `packages/lizi-mcps`, `mcp-integrations` | `rust/crates/mcp-gateway` (`jsonrpc.rs`, `host.rs`) | [ ] |
+| R066 | Rust `mateone-mcp-gateway`: JSON-RPC 2.0 MCP Server & Client Host (stdio + Streamable HTTP/SSE) | `packages/lizi-mcps`, `mcp-integrations` | `rust/crates/mcp-gateway` (`jsonrpc.rs`, `host.rs`) | [x] |
 | R067 | Rust Ghost Switchboard Internal MCP Tools (`ghost_list`, `ghost_info`, `ghost_manual`, `ghost_call`) | `packages/cindy-tools` | `rust/crates/mcp-gateway` (`ghost_tools.rs`) | [ ] |
 | R068 | MCP Apps View State, Sandboxed HTML CSP Validator & Rich Answer Sanitizer | `mcp-apps`, `htmlPreviewCsp.ts`, `richAnswer.ts` | `rust/crates/mcp-gateway` (`mcp_apps.rs`) + Java API | [ ] |
 | R069 | Browser Control Runtime Adapter (CDP Session/Tab/DOM Bridge) & Doc/Office Hooks | `browser-control-runtime`, `doc-tools` | `rust/crates/mcp-gateway` (`browser.rs`, `docs.rs`) | [ ] |

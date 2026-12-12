@@ -12,6 +12,7 @@ members = [
     "crates/llm-bridge",
     "crates/agent-runtime",
     "crates/relay",
+    "crates/mcp-gateway",
 ]
 
 [workspace.package]

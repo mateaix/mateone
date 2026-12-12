@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vip.mate.mateone.application.appearance.AppearanceApplicationService;
 import vip.mate.mateone.application.auth.AuthApplicationService;
+import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
@@ -12,6 +13,7 @@ import vip.mate.mateone.application.port.PasswordHasherPort;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.application.port.TokenIssuerPort;
 import vip.mate.mateone.domain.appearance.AppearancePreferenceRepository;
+import vip.mate.mateone.domain.bot.BotProfileRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
@@ -81,5 +83,10 @@ public class MateOneApplicationWiringConfig {
             SessionShareRepository shareRepo
     ) {
         return new SessionApplicationService(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo);
+    }
+
+    @Bean
+    public BotApplicationService botApplicationService(BotProfileRepository botRepo) {
+        return new BotApplicationService(botRepo);
     }
 }

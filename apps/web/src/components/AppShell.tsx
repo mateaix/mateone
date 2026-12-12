@@ -20,6 +20,7 @@ import { ThemeLanguageControls } from './ThemeLanguageControls';
 export type NavSection =
   | 'inbox'
   | 'chat'
+  | 'bots'
   | 'models'
   | 'devices'
   | 'orca'
@@ -74,6 +75,7 @@ export function AppShell({
   const navItems: { id: NavSection; label: string; icon: typeof Inbox }[] = [
     { id: 'inbox', label: t('nav.inbox'), icon: Inbox },
     { id: 'chat', label: t('nav.chat'), icon: MessageSquare },
+    { id: 'bots', label: t('nav.bots'), icon: Bot },
     { id: 'models', label: t('nav.models'), icon: Cpu },
     { id: 'devices', label: t('nav.devices'), icon: Laptop },
     { id: 'orca', label: t('nav.orca'), icon: Users },

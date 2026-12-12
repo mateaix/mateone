@@ -141,7 +141,7 @@
 | R091 | Hybrid Graph + Vector + FTS Memory Engine (`memory_edges`, Entity/Relation Links, Temporal Decay Scoring) | Next-gen agent memory | `Flyway V4`, `MemoryGraphService` | [x] |
 | R092 | Automated Cross-Session Knowledge Distillation & Memory Compaction Worker | Long-horizon intelligence | `MemoryDistillationService` | [x] |
 | R093 | React 19 Knowledge Graph Memory Visualizer & Enterprise RBAC/Audit Console | Enterprise console UI | `apps/web/src/features/admin/AdminConsoleView.tsx` | [x] |
-| R094 | Multi-Platform Packaging: C-ABI FFI Header + Swift/Kotlin/Java FFM Usage Examples & WASM Bundle Script | True multi-platform SDK | `rust/crates/ffi/examples/`, `scripts/build-wasm.sh` | [ ] |
+| R094 | Multi-Platform Packaging: C-ABI FFI Header + Swift/Kotlin/Java FFM Usage Examples & WASM Bundle Script | True multi-platform SDK | `rust/crates/ffi/examples/`, `scripts/build-wasm.sh` | [x] |
 | R095 | High-Performance Rust Benchmarks (`criterion`/micro-bench for Rope, Fuzzy Search, SSE Bridge, RingBuffer) | Zed-grade verified perf | `rust/crates/agent-runtime/benches/` | [ ] |
 | R096 | Multi-Stage Production Dockerfiles (Rust slim + Java 21 JRE + Nginx/React 19) & `docker-compose.yml` | One-command deployment | `docker/`, `docker-compose.yml` | [ ] |
 | R097 | CI/CD Pipelines (GitHub/Gitea Actions: Arch Guard, Rust fmt/clippy/test, Java Maven test, React build) | Automated quality gates | `.github/workflows/ci.yml` | [ ] |

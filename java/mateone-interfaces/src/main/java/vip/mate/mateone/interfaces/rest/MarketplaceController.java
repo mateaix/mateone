@@ -5,10 +5,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.marketplace.MarketplaceApplicationService;
+import vip.mate.mateone.domain.marketplace.GhostCard;
+import vip.mate.mateone.domain.marketplace.McpAppViewState;
 import vip.mate.mateone.domain.marketplace.PluginRecord;
 import vip.mate.mateone.domain.marketplace.SkillRecord;
 import vip.mate.mateone.interfaces.web.ApiResponse;
@@ -118,5 +121,46 @@ public class MarketplaceController {
     public ApiResponse<Void> deleteMcpServer(@PathVariable("id") String id) {
         marketplaceService.deleteMcpServer(AuthContext.requireAccountId(), id);
         return ApiResponse.ok(null);
+    }
+
+    @GetMapping("/api/v1/ghost-cards")
+    public ApiResponse<List<GhostCard>> listGhostCards(
+            @RequestParam("sessionId") String sessionId
+    ) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(marketplaceService.listGhostCards(sessionId));
+    }
+
+    @PostMapping("/api/v1/ghost-cards")
+    public ApiResponse<GhostCard> createGhostCard(
+            @RequestBody MarketplaceApplicationService.CreateGhostCardCommand cmd
+    ) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(marketplaceService.createGhostCard(cmd));
+    }
+
+    @PostMapping("/api/v1/ghost-cards/{id}/action")
+    public ApiResponse<GhostCard> dispatchGhostCardAction(
+            @PathVariable("id") String id,
+            @RequestBody MarketplaceApplicationService.GhostCardActionCommand cmd
+    ) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(marketplaceService.dispatchGhostCardAction(id, cmd));
+    }
+
+    @GetMapping("/api/v1/mcp/view-states")
+    public ApiResponse<List<McpAppViewState>> listMcpViewStates(
+            @RequestParam("sessionId") String sessionId
+    ) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(marketplaceService.listMcpViewStates(sessionId));
+    }
+
+    @PutMapping("/api/v1/mcp/view-states")
+    public ApiResponse<McpAppViewState> upsertMcpViewState(
+            @RequestBody MarketplaceApplicationService.UpsertMcpViewStateCommand cmd
+    ) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(marketplaceService.upsertMcpViewState(cmd));
     }
 }

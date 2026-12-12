@@ -37,6 +37,8 @@ import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
 import vip.mate.mateone.domain.im.ImGatewayRepository;
 import vip.mate.mateone.domain.marketplace.CustomMcpServerRepository;
+import vip.mate.mateone.domain.marketplace.GhostCardRepository;
+import vip.mate.mateone.domain.marketplace.McpAppViewStateRepository;
 import vip.mate.mateone.domain.marketplace.PluginRepository;
 import vip.mate.mateone.domain.marketplace.SkillRepository;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
@@ -197,8 +199,17 @@ public class MateOneApplicationWiringConfig {
             SkillRepository skillRepository,
             PluginRepository pluginRepository,
             CustomMcpServerRepository mcpServerRepository,
+            GhostCardRepository ghostCardRepository,
+            McpAppViewStateRepository viewStateRepository,
             SecretVaultPort secretVault
     ) {
-        return new MarketplaceApplicationService(skillRepository, pluginRepository, mcpServerRepository, secretVault);
+        return new MarketplaceApplicationService(
+                skillRepository,
+                pluginRepository,
+                mcpServerRepository,
+                ghostCardRepository,
+                viewStateRepository,
+                secretVault
+        );
     }
 }

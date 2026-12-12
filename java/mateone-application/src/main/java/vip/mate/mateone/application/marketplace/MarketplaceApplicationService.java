@@ -3,7 +3,11 @@ package vip.mate.mateone.application.marketplace;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.domain.marketplace.CustomMcpServer;
 import vip.mate.mateone.domain.marketplace.CustomMcpServerRepository;
+import vip.mate.mateone.domain.marketplace.GhostCard;
+import vip.mate.mateone.domain.marketplace.GhostCardRepository;
 import vip.mate.mateone.domain.marketplace.GhostManifestValidator;
+import vip.mate.mateone.domain.marketplace.McpAppViewState;
+import vip.mate.mateone.domain.marketplace.McpAppViewStateRepository;
 import vip.mate.mateone.domain.marketplace.PluginRecord;
 import vip.mate.mateone.domain.marketplace.PluginRepository;
 import vip.mate.mateone.domain.marketplace.SkillRecord;
@@ -57,20 +61,47 @@ public class MarketplaceApplicationService {
     ) {
     }
 
+    public record CreateGhostCardCommand(
+            String sessionId,
+            String pluginId,
+            String cardJson
+    ) {
+    }
+
+    public record GhostCardActionCommand(
+            String action,
+            String status
+    ) {
+    }
+
+    public record UpsertMcpViewStateCommand(
+            String sessionId,
+            String pluginId,
+            String viewKey,
+            String stateJson
+    ) {
+    }
+
     private final SkillRepository skillRepository;
     private final PluginRepository pluginRepository;
     private final CustomMcpServerRepository mcpServerRepository;
+    private final GhostCardRepository ghostCardRepository;
+    private final McpAppViewStateRepository viewStateRepository;
     private final SecretVaultPort secretVault;
 
     public MarketplaceApplicationService(
             SkillRepository skillRepository,
             PluginRepository pluginRepository,
             CustomMcpServerRepository mcpServerRepository,
+            GhostCardRepository ghostCardRepository,
+            McpAppViewStateRepository viewStateRepository,
             SecretVaultPort secretVault
     ) {
         this.skillRepository = skillRepository;
         this.pluginRepository = pluginRepository;
         this.mcpServerRepository = mcpServerRepository;
+        this.ghostCardRepository = ghostCardRepository;
+        this.viewStateRepository = viewStateRepository;
         this.secretVault = secretVault;
     }
 
@@ -217,6 +248,64 @@ public class MarketplaceApplicationService {
         CustomMcpServer existing = mcpServerRepository.findByIdAndAccountId(id, accountId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "MCP server not found: " + id));
         mcpServerRepository.deleteByIdAndAccountId(existing.id(), accountId);
+    }
+
+    public GhostCard createGhostCard(CreateGhostCardCommand cmd) {
+        if (cmd == null || cmd.sessionId() == null || cmd.sessionId().isBlank()
+                || cmd.pluginId() == null || cmd.pluginId().isBlank()
+                || cmd.cardJson() == null || cmd.cardJson().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId, pluginId, and cardJson are required");
+        }
+        return ghostCardRepository.save(new GhostCard(
+                UUID.randomUUID().toString(),
+                cmd.sessionId().trim(),
+                cmd.pluginId().trim(),
+                cmd.cardJson(),
+                "active",
+                Instant.now().toEpochMilli()
+        ));
+    }
+
+    public List<GhostCard> listGhostCards(String sessionId) {
+        return ghostCardRepository.findBySessionId(sessionId);
+    }
+
+    public GhostCard dispatchGhostCardAction(String id, GhostCardActionCommand cmd) {
+        GhostCard existing = ghostCardRepository.findById(id)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Ghost card not found: " + id));
+        String nextStatus = (cmd != null && cmd.status() != null && !cmd.status().isBlank())
+                ? cmd.status().trim()
+                : ((cmd != null && cmd.action() != null && !cmd.action().isBlank())
+                        ? cmd.action().trim()
+                        : "resolved");
+        return ghostCardRepository.save(existing.withStatus(nextStatus));
+    }
+
+    public McpAppViewState upsertMcpViewState(UpsertMcpViewStateCommand cmd) {
+        if (cmd == null || cmd.sessionId() == null || cmd.sessionId().isBlank()
+                || cmd.pluginId() == null || cmd.pluginId().isBlank()
+                || cmd.viewKey() == null || cmd.viewKey().isBlank()
+                || cmd.stateJson() == null || cmd.stateJson().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId, pluginId, viewKey, and stateJson are required");
+        }
+        String sessionId = cmd.sessionId().trim();
+        String pluginId = cmd.pluginId().trim();
+        String viewKey = cmd.viewKey().trim();
+        String rowId = viewStateRepository.findBySessionPluginView(sessionId, pluginId, viewKey)
+                .map(McpAppViewState::id)
+                .orElseGet(() -> UUID.randomUUID().toString());
+        return viewStateRepository.save(new McpAppViewState(
+                rowId,
+                sessionId,
+                pluginId,
+                viewKey,
+                cmd.stateJson(),
+                Instant.now().toEpochMilli()
+        ));
+    }
+
+    public List<McpAppViewState> listMcpViewStates(String sessionId) {
+        return viewStateRepository.findBySessionId(sessionId);
     }
 
     private static McpServerView toView(CustomMcpServer s) {

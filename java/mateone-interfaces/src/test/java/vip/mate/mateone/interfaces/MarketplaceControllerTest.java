@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -155,5 +156,70 @@ class MarketplaceControllerTest {
         mockMvc.perform(delete("/api/v1/plugins/" + pluginRowId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void ghostCardsAndMcpAppViewStateLifecycle() throws Exception {
+        String token = issueLocalToken();
+
+        var cardRes = mockMvc.perform(post("/api/v1/ghost-cards")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "sess_gc_73",
+                                  "pluginId": "kanban-ghost",
+                                  "cardJson": "{\\\"title\\\":\\\"Sprint Board\\\"}"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("active"))
+                .andReturn();
+        String cardId = objectMapper.readTree(cardRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/ghost-cards/" + cardId + "/action")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"approve\",\"status\":\"approved\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("approved"));
+
+        mockMvc.perform(get("/api/v1/ghost-cards?sessionId=sess_gc_73")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        mockMvc.perform(put("/api/v1/mcp/view-states")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "sess_gc_73",
+                                  "pluginId": "kanban-ghost",
+                                  "viewKey": "board",
+                                  "stateJson": "{\\\"filter\\\":\\\"open\\\"}"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.viewKey").value("board"));
+
+        mockMvc.perform(put("/api/v1/mcp/view-states")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "sess_gc_73",
+                                  "pluginId": "kanban-ghost",
+                                  "viewKey": "board",
+                                  "stateJson": "{\\\"filter\\\":\\\"done\\\"}"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/mcp/view-states?sessionId=sess_gc_73")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
     }
 }

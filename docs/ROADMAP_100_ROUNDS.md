@@ -35,7 +35,7 @@
 
 | Round | Focus | Cindy Reference Target | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
-| R016 | Rust `mateone-relay` Core: Sharded Device Registry, Presence Broadcast, Pairing Tokens & Rate Limiter | `device-link-relay`, `device-link-protocol` | `rust/crates/relay` (`registry.rs`) | [ ] |
+| R016 | Rust `mateone-relay` Core: Sharded Device Registry, Presence Broadcast, Pairing Tokens & Rate Limiter | `device-link-relay`, `device-link-protocol` | `rust/crates/relay` (`registry.rs`) | [x] |
 | R017 | Rust `mateone-relay` WebSocket Engine (`GET /ws/device-link`) handling all 14 `EnvelopeKind`s + `relay-error` codes | `device-link-relay` WS router | `rust/crates/relay` (`ws_relay.rs`, `tests/relay_integration.rs`) | [ ] |
 | R018 | Cross-Device `SharedTaskScope` & `ProviderShareScope` Routing + IPC Tunnel Allowlist | `device-link-sharing`, `sharedTask.ts`, `providerShare.ts` | `rust/crates/relay` (`scopes.rs`) | [ ] |
 | R019 | Remote Desktop WebRTC/WS Signaling Relay with Independent `remoteDesktopEnabled` Gate | `remote-desktop`, `remote-daemon` | `rust/crates/relay` (`remote_desktop.rs`) | [ ] |

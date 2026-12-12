@@ -1,6 +1,8 @@
 package vip.mate.mateone.domain;
 
 import org.junit.jupiter.api.Test;
+import vip.mate.mateone.domain.automation.ConcurrencySlotManager;
+import vip.mate.mateone.domain.automation.CronEvaluator;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccount;
 import vip.mate.mateone.domain.modelaccess.SubscriptionPoolSelector;
 import vip.mate.mateone.domain.orca.OrcaWorkerAttention;
@@ -82,5 +84,26 @@ class DomainCoreTest {
         assertFalse(planReady.requiresAgentWakeup());
         assertEquals("low", planReady.priority());
         assertEquals(List.of("READY_TO_MERGE"), planReady.actions());
+    }
+
+    @Test
+    void cronEvaluatorCalculatesNextRunAndSlotManagerCapsConcurrency() {
+        assertTrue(CronEvaluator.isValid("*/15 9-17 * * 1-5"));
+        assertFalse(CronEvaluator.isValid("not-a-cron"));
+
+        // 2026-12-14T10:02:30Z (Monday) -> next 15-min slot is 10:15:00Z
+        long base = java.time.Instant.parse("2026-12-14T10:02:30Z").toEpochMilli();
+        long next = CronEvaluator.nextRunEpochMillis("*/15 * * * *", base);
+        assertEquals(java.time.Instant.parse("2026-12-14T10:15:00Z").toEpochMilli(), next);
+
+        var slots = new ConcurrencySlotManager(2);
+        assertTrue(slots.tryAcquire("sch_1", "run_1"));
+        assertTrue(slots.tryAcquire("sch_1", "run_2"));
+        assertFalse(slots.tryAcquire("sch_2", "run_3"));
+        assertEquals(2, slots.activeCount());
+        assertEquals(2, slots.activeCountForSchedule("sch_1"));
+        slots.release("run_1");
+        assertTrue(slots.tryAcquire("sch_2", "run_3"));
+        assertEquals(2, slots.activeCount());
     }
 }

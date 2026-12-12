@@ -79,7 +79,7 @@
 
 | Round | Focus | Cindy Reference Target | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
-| R046 | Cron Expression Parser & Next-Run Evaluator + Concurrency Slot Manager | `packages/maker-scheduler/src/engine` | `mateone-domain::automation::CronEvaluator` | [ ] |
+| R046 | Cron Expression Parser & Next-Run Evaluator + Concurrency Slot Manager | `packages/maker-scheduler/src/engine` | `mateone-domain::automation::CronEvaluator` | [x] |
 | R047 | Java DDD Schedules & Schedule Runs Service (Precheck Phase, Worktree Hibernation Defer Fence, Group Delivery) | `schedules`, `scheduleRuns`, `scheduler-host` | `SchedulerApplicationService`, `SchedulerController` (`/api/v1/schedules/**`) | [ ] |
 | R048 | Inbound Webhook Trigger Gateway (Signed Tokens, Payload Normalization, Queue Admission) | `webhook-formats.ts`, `webhook-queue.ts` | `WebhookController` (`/api/v1/webhooks/{token}`) | [ ] |
 | R049 | Script Execution Capability Sandbox (`github.read`, `jira.read`, `sessions.dispatch`, `feishu.read`, etc.) | `SCRIPT_CAPABILITIES`, `ScriptExecutionConfig` | `SchedulerApplicationService` + Rust sandbox hook | [ ] |

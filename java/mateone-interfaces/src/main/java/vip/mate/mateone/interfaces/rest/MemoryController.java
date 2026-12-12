@@ -87,4 +87,11 @@ public class MemoryController {
     ) {
         return ApiResponse.ok(memoryService.consolidateMemories(AuthContext.requireAccountId(), scope, scopeId));
     }
+
+    @PostMapping("/learn")
+    public ApiResponse<MemoryEntry> captureLearning(
+            @RequestBody MemoryApplicationService.CaptureLearningCommand cmd
+    ) {
+        return ApiResponse.ok(memoryService.captureLearning(AuthContext.requireAccountId(), cmd));
+    }
 }

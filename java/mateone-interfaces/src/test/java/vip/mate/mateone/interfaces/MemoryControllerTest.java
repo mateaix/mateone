@@ -139,4 +139,25 @@ class MemoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.containsString("Retry Rule")));
     }
+
+    @Test
+    void learnEndpointCapturesSelfImprovementRule() throws Exception {
+        String token = issueLocalToken();
+
+        mockMvc.perform(post("/api/v1/memory/learn")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sourceSessionId": "sess_learn_59",
+                                  "scope": "project",
+                                  "scopeId": "repo_mateone",
+                                  "ruleSummary": "Avoid mixing primitive long with boxed Long in Java ternaries",
+                                  "correction": "Always wrap with Long.valueOf or use if/else when nullable."
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.importance").value(8))
+                .andExpect(jsonPath("$.data.tagsJson").value("[\"learn\",\"self-improvement\"]"));
+    }
 }

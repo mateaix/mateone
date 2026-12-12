@@ -43,6 +43,16 @@ public class MemoryApplicationService {
     ) {
     }
 
+    public record CaptureLearningCommand(
+            String sourceSessionId,
+            String scope,
+            String scopeId,
+            String correction,
+            String ruleSummary,
+            Integer importance
+    ) {
+    }
+
     private final MemoryEntryRepository memoryRepo;
 
     public MemoryApplicationService(MemoryEntryRepository memoryRepo) {
@@ -241,6 +251,33 @@ public class MemoryApplicationService {
         }
         int removed = removedIds.size();
         return new ConsolidationResult(scanned, removed, scanned - removed);
+    }
+
+    public MemoryEntry captureLearning(String accountId, CaptureLearningCommand cmd) {
+        if (cmd == null || cmd.ruleSummary() == null || cmd.ruleSummary().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "ruleSummary is required");
+        }
+        String scope = normalizeScope(cmd.scope());
+        String scopeId = (cmd.scopeId() != null && !cmd.scopeId().isBlank())
+                ? cmd.scopeId().trim()
+                : cmd.sourceSessionId();
+        int importance = cmd.importance() != null ? Math.max(1, Math.min(10, cmd.importance())) : 8;
+        String content = cmd.ruleSummary().trim();
+        if (cmd.correction() != null && !cmd.correction().isBlank()) {
+            content += "\n\nCorrection: " + cmd.correction().trim();
+        }
+        MemoryEntry saved = createMemory(accountId, new UpsertMemoryCommand(
+                scope,
+                scopeId,
+                cmd.ruleSummary().trim(),
+                content,
+                "[\"learn\",\"self-improvement\"]",
+                importance,
+                null
+        ));
+        consolidateMemories(accountId, scope, scopeId);
+        return memoryRepo.findByIdAndAccountId(saved.id(), accountId)
+                .orElse(saved);
     }
 
     private static double[] vectorFor(MemoryEntry e) {

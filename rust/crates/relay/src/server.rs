@@ -10,11 +10,13 @@ use axum::{
     Json, Router,
 };
 use futures::{SinkExt, StreamExt};
+use mateone_core::protocol::agent_net::AgentNetPeer;
 use mateone_core::protocol::device_link::{Envelope, RelayErrorCode};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tower_http::cors::CorsLayer;
 
+use crate::agent_net::AgentNetMesh;
 use crate::registry::{ConnectedDevice, DeviceRegistry};
 use crate::remote_desktop::{RemoteDesktopRelay, SignalingMessage};
 use crate::scopes::{ProviderShareBinding, ScopeRoutingTable, SharedTaskBinding};
@@ -27,6 +29,7 @@ pub struct RelayAppState {
     pub scopes: Arc<ScopeRoutingTable>,
     pub remote_desktop: Arc<RemoteDesktopRelay>,
     pub ssh_pool: Arc<SshHostPool>,
+    pub agent_net: Arc<AgentNetMesh>,
     pub router: Arc<RelayRouter>,
 }
 
@@ -36,6 +39,7 @@ impl RelayAppState {
         let scopes = Arc::new(ScopeRoutingTable::new());
         let remote_desktop = Arc::new(RemoteDesktopRelay::new());
         let ssh_pool = Arc::new(SshHostPool::new());
+        let agent_net = Arc::new(AgentNetMesh::new());
         let router = Arc::new(RelayRouter::with_scopes(
             Arc::clone(&registry),
             Arc::clone(&scopes),
@@ -45,6 +49,7 @@ impl RelayAppState {
             scopes,
             remote_desktop,
             ssh_pool,
+            agent_net,
             router,
         }
     }
@@ -96,6 +101,23 @@ pub struct ParseSshConfigRequest {
     pub config: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct OpenTunnelRequest {
+    pub host_device_id: String,
+    pub guest_device_id: String,
+    #[serde(default = "default_encrypted")]
+    pub encrypted: bool,
+}
+
+fn default_encrypted() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HeartbeatRequest {
+    pub node_id: String,
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -115,6 +137,9 @@ pub fn build_router(state: RelayAppState) -> Router {
         .route("/v1/remote-desktop/sessions/{id}/signal", post(signal_rd_session))
         .route("/v1/ssh/parse-config", post(parse_ssh_config_endpoint))
         .route("/v1/ssh/hosts", get(list_ssh_hosts))
+        .route("/v1/agent-net/peers", get(list_agent_net_peers).post(upsert_agent_net_peer))
+        .route("/v1/agent-net/tunnels", get(list_agent_net_tunnels).post(open_agent_net_tunnel))
+        .route("/v1/heartbeat", post(record_heartbeat))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -224,6 +249,41 @@ async fn parse_ssh_config_endpoint(
 
 async fn list_ssh_hosts(State(state): State<RelayAppState>) -> impl IntoResponse {
     Json(state.ssh_pool.list_hosts())
+}
+
+async fn list_agent_net_peers(State(state): State<RelayAppState>) -> impl IntoResponse {
+    let now = chrono::Utc::now().timestamp_millis();
+    Json(state.agent_net.list_peers(120_000, now))
+}
+
+async fn upsert_agent_net_peer(
+    State(state): State<RelayAppState>,
+    Json(peer): Json<AgentNetPeer>,
+) -> impl IntoResponse {
+    Json(state.agent_net.upsert_peer(peer, None))
+}
+
+async fn list_agent_net_tunnels(State(state): State<RelayAppState>) -> impl IntoResponse {
+    Json(state.agent_net.list_tunnels())
+}
+
+async fn open_agent_net_tunnel(
+    State(state): State<RelayAppState>,
+    Json(req): Json<OpenTunnelRequest>,
+) -> impl IntoResponse {
+    Json(
+        state
+            .agent_net
+            .open_tunnel(&req.host_device_id, &req.guest_device_id, req.encrypted),
+    )
+}
+
+async fn record_heartbeat(
+    State(state): State<RelayAppState>,
+    Json(req): Json<HeartbeatRequest>,
+) -> impl IntoResponse {
+    let _ = state.agent_net.record_heartbeat(&req.node_id, None);
+    Json(state.agent_net.online_summary(120_000))
 }
 
 async fn ws_device_link(

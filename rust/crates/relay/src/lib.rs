@@ -1,3 +1,4 @@
+pub mod agent_net;
 pub mod registry;
 pub mod remote_desktop;
 pub mod scopes;

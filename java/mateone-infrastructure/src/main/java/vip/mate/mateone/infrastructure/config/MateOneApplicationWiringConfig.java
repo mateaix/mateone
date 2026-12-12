@@ -18,8 +18,11 @@ import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
 import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccountRepository;
+import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSessionRepository;
 import vip.mate.mateone.domain.session.SessionMessageRepository;
+import vip.mate.mateone.domain.session.SessionShareRepository;
+import vip.mate.mateone.domain.session.TaskTagRepository;
 
 @Configuration
 public class MateOneApplicationWiringConfig {
@@ -72,8 +75,11 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public SessionApplicationService sessionApplicationService(
             AgentSessionRepository sessionRepo,
-            SessionMessageRepository messageRepo
+            SessionMessageRepository messageRepo,
+            AgentHandoffRepository handoffRepo,
+            TaskTagRepository tagRepo,
+            SessionShareRepository shareRepo
     ) {
-        return new SessionApplicationService(sessionRepo, messageRepo);
+        return new SessionApplicationService(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo);
     }
 }

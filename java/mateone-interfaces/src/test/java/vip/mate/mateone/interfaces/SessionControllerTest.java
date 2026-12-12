@@ -122,4 +122,78 @@ class SessionControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void handoffSearchTagsAndPublicShareLinkFlow() throws Exception {
+        String token = issueLocalToken();
+
+        var createRes = mockMvc.perform(post("/api/v1/sessions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Refactor Rope Engine\",\"harnessKind\":\"claude-code\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String sessionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .at("/data/session/id").asText();
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"user\",\"contentText\":\"Optimize Zed-inspired RopeBuffer chunking\"}"))
+                .andExpect(status().isOk());
+
+        // Cross-harness handoff claude-code -> codex
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/handoff")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetHarness\":\"codex\",\"summaryText\":\"Handing off to Codex for benchmarks\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fromHarness").value("claude-code"))
+                .andExpect(jsonPath("$.data.toHarness").value("codex"));
+
+        mockMvc.perform(get("/api/v1/sessions/" + sessionId + "/handoffs")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        // Full-text message search
+        mockMvc.perform(get("/api/v1/sessions/search")
+                        .param("q", "RopeBuffer")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        // Task tags create + attach
+        var tagRes = mockMvc.perform(post("/api/v1/sessions/tags")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"perf\",\"color\":\"#10b981\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String tagId = objectMapper.readTree(tagRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/tags")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tagId\":\"" + tagId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].name").value("perf"));
+
+        // Public share link accessible WITHOUT Authorization header
+        var shareRes = mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/shares")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"visibility\":\"link\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String shareToken = objectMapper.readTree(shareRes.getResponse().getContentAsString())
+                .at("/data/shareToken").asText();
+
+        mockMvc.perform(get("/api/v1/shares/" + shareToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Refactor Rope Engine"))
+                .andExpect(jsonPath("$.data.harnessKind").value("codex"))
+                .andExpect(jsonPath("$.data.messages.length()").value(1));
+    }
 }

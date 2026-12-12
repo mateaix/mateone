@@ -1,11 +1,17 @@
 package vip.mate.mateone.application.session;
 
+import vip.mate.mateone.domain.session.AgentHandoff;
+import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSession;
 import vip.mate.mateone.domain.session.AgentSessionRepository;
 import vip.mate.mateone.domain.session.LiveTaskPriority;
 import vip.mate.mateone.domain.session.SessionMessage;
 import vip.mate.mateone.domain.session.SessionMessageRepository;
+import vip.mate.mateone.domain.session.SessionShare;
+import vip.mate.mateone.domain.session.SessionShareRepository;
 import vip.mate.mateone.domain.session.TaskInboxSection;
+import vip.mate.mateone.domain.session.TaskTag;
+import vip.mate.mateone.domain.session.TaskTagRepository;
 import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
@@ -27,7 +33,7 @@ public class SessionApplicationService {
             String worktreePath,
             String source,
             String companionBotId,
-            boolean imInboxBound
+            Boolean imInboxBound
     ) {
     }
 
@@ -71,15 +77,32 @@ public class SessionApplicationService {
     ) {
     }
 
+    public record PublicShareView(
+            SessionShare share,
+            String title,
+            String harnessKind,
+            List<SessionMessage> messages
+    ) {
+    }
+
     private final AgentSessionRepository sessionRepo;
     private final SessionMessageRepository messageRepo;
+    private final AgentHandoffRepository handoffRepo;
+    private final TaskTagRepository tagRepo;
+    private final SessionShareRepository shareRepo;
 
     public SessionApplicationService(
             AgentSessionRepository sessionRepo,
-            SessionMessageRepository messageRepo
+            SessionMessageRepository messageRepo,
+            AgentHandoffRepository handoffRepo,
+            TaskTagRepository tagRepo,
+            SessionShareRepository shareRepo
     ) {
         this.sessionRepo = sessionRepo;
         this.messageRepo = messageRepo;
+        this.handoffRepo = handoffRepo;
+        this.tagRepo = tagRepo;
+        this.shareRepo = shareRepo;
     }
 
     public SessionView createSession(String accountId, CreateSessionCommand cmd) {
@@ -110,7 +133,7 @@ public class SessionApplicationService {
                 nowIso,
                 nowIso,
                 null,
-                cmd.imInboxBound(),
+                Boolean.TRUE.equals(cmd.imInboxBound()),
                 false,
                 false,
                 false,
@@ -287,6 +310,110 @@ public class SessionApplicationService {
 
     public void deleteSession(String accountId, String sessionId) {
         sessionRepo.deleteByIdAndAccountId(sessionId, accountId);
+    }
+
+    public AgentHandoff handoffHarness(String accountId, String sessionId, String targetHarness, String summaryText) {
+        AgentSession s = requireOwned(accountId, sessionId);
+        if (targetHarness == null || targetHarness.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "targetHarness is required");
+        }
+        long now = Instant.now().toEpochMilli();
+        String to = targetHarness.trim();
+        String summary = (summaryText == null || summaryText.isBlank())
+                ? "Cross-harness handoff from " + s.harnessKind() + " to " + to
+                : summaryText.trim();
+
+        AgentHandoff handoff = new AgentHandoff(
+                "hof_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14),
+                sessionId,
+                s.harnessKind(),
+                to,
+                summary,
+                "{}",
+                "completed",
+                now
+        );
+        handoffRepo.save(handoff);
+
+        AgentSession updated = new AgentSession(
+                s.id(), s.accountId(), s.deviceId(), s.title(), to,
+                s.modelId(), s.providerId(), s.workingDir(), s.projectDir(), s.worktreePath(),
+                s.status(), s.source(), s.companionBotId(), s.pinnedAt(),
+                s.snoozedUntil(), s.snoozedAt(), s.userSendAt(), s.lastActivityAt(), s.inboxHandledAt(),
+                s.imInboxBound(), s.waitingForInput(), s.unread(), s.running(),
+                s.quietRun(), s.following(), s.projectMuted(), s.turnInboxPolicy(),
+                s.contextWindowUsed(), s.contextWindowLimit(), s.metadataJson(),
+                s.createdAt(), now
+        );
+        sessionRepo.save(updated);
+        return handoff;
+    }
+
+    public List<AgentHandoff> listHandoffs(String accountId, String sessionId) {
+        requireOwned(accountId, sessionId);
+        return handoffRepo.findBySessionId(sessionId);
+    }
+
+    public List<SessionMessage> searchMessages(String accountId, String query, int limit) {
+        return messageRepo.searchByAccountAndText(accountId, query, limit);
+    }
+
+    public TaskTag createTag(String accountId, String name, String color) {
+        if (name == null || name.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Tag name is required");
+        }
+        String c = (color == null || color.isBlank()) ? "#3b82f6" : color.trim();
+        TaskTag tag = new TaskTag(
+                "tag_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14),
+                accountId,
+                name.trim(),
+                c,
+                Instant.now().toEpochMilli()
+        );
+        return tagRepo.save(tag);
+    }
+
+    public List<TaskTag> listTags(String accountId) {
+        return tagRepo.findByAccountId(accountId);
+    }
+
+    public List<TaskTag> attachTag(String accountId, String sessionId, String tagId) {
+        requireOwned(accountId, sessionId);
+        tagRepo.attachTagToSession(sessionId, tagId);
+        return tagRepo.findBySessionId(sessionId);
+    }
+
+    public List<TaskTag> listSessionTags(String accountId, String sessionId) {
+        requireOwned(accountId, sessionId);
+        return tagRepo.findBySessionId(sessionId);
+    }
+
+    public SessionShare createShareLink(String accountId, String sessionId, String visibility, Long expiresAt) {
+        requireOwned(accountId, sessionId);
+        String vis = (visibility == null || visibility.isBlank()) ? "link" : visibility.trim();
+        String token = "shr_" + UUID.randomUUID().toString().replace("-", "");
+        SessionShare share = new SessionShare(
+                "sh_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14),
+                sessionId,
+                accountId,
+                token,
+                vis,
+                expiresAt,
+                Instant.now().toEpochMilli()
+        );
+        return shareRepo.save(share);
+    }
+
+    public PublicShareView resolvePublicShare(String shareToken) {
+        SessionShare share = shareRepo.findByShareToken(shareToken)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Share link not found"));
+        if (share.isExpired(Instant.now().toEpochMilli())) {
+            throw new DomainException(ErrorCode.FORBIDDEN, "error.forbidden", "Share link has expired");
+        }
+        AgentSession session = sessionRepo.findByIdAndAccountId(share.sessionId(), share.ownerAccountId())
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Shared session not found"));
+        List<SessionMessage> msgs = messageRepo.findBySessionId(share.sessionId());
+        return new PublicShareView(share, session.title(), session.harnessKind(), msgs);
     }
 
     private AgentSession requireOwned(String accountId, String sessionId) {

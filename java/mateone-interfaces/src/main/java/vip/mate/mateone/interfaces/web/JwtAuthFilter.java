@@ -28,6 +28,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "/api/v1/auth/local-skip",
             "/api/v1/i18n/",
             "/api/v1/appearance/themes",
+            "/api/v1/shares/",
             "/swagger-ui",
             "/v3/api-docs",
             "/actuator/health"

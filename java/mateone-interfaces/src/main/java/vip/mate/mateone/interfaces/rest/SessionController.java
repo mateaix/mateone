@@ -6,11 +6,17 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.session.SessionApplicationService;
+import vip.mate.mateone.domain.session.AgentHandoff;
 import vip.mate.mateone.domain.session.SessionMessage;
+import vip.mate.mateone.domain.session.SessionShare;
+import vip.mate.mateone.domain.session.TaskTag;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/sessions")
@@ -23,6 +29,18 @@ public class SessionController {
     }
 
     public record ArchiveRequest(boolean archived) {
+    }
+
+    public record HandoffRequest(String targetHarness, String summaryText) {
+    }
+
+    public record CreateTagRequest(String name, String color) {
+    }
+
+    public record AttachTagRequest(String tagId) {
+    }
+
+    public record CreateShareRequest(String visibility, Long expiresAt) {
     }
 
     private final SessionApplicationService sessionService;
@@ -86,5 +104,61 @@ public class SessionController {
     public ApiResponse<Void> deleteSession(@PathVariable("id") String id) {
         sessionService.deleteSession(AuthContext.requireAccountId(), id);
         return ApiResponse.ok(null);
+    }
+
+    @PostMapping("/{id}/handoff")
+    public ApiResponse<AgentHandoff> handoff(
+            @PathVariable("id") String id,
+            @RequestBody HandoffRequest req
+    ) {
+        return ApiResponse.ok(sessionService.handoffHarness(
+                AuthContext.requireAccountId(), id, req.targetHarness(), req.summaryText()
+        ));
+    }
+
+    @GetMapping("/{id}/handoffs")
+    public ApiResponse<List<AgentHandoff>> listHandoffs(@PathVariable("id") String id) {
+        return ApiResponse.ok(sessionService.listHandoffs(AuthContext.requireAccountId(), id));
+    }
+
+    @GetMapping("/search")
+    public ApiResponse<List<SessionMessage>> searchMessages(
+            @RequestParam("q") String query,
+            @RequestParam(value = "limit", defaultValue = "25") int limit
+    ) {
+        return ApiResponse.ok(sessionService.searchMessages(AuthContext.requireAccountId(), query, limit));
+    }
+
+    @PostMapping("/tags")
+    public ApiResponse<TaskTag> createTag(@RequestBody CreateTagRequest req) {
+        return ApiResponse.ok(sessionService.createTag(AuthContext.requireAccountId(), req.name(), req.color()));
+    }
+
+    @GetMapping("/tags")
+    public ApiResponse<List<TaskTag>> listTags() {
+        return ApiResponse.ok(sessionService.listTags(AuthContext.requireAccountId()));
+    }
+
+    @PostMapping("/{id}/tags")
+    public ApiResponse<List<TaskTag>> attachTag(
+            @PathVariable("id") String id,
+            @RequestBody AttachTagRequest req
+    ) {
+        return ApiResponse.ok(sessionService.attachTag(AuthContext.requireAccountId(), id, req.tagId()));
+    }
+
+    @GetMapping("/{id}/tags")
+    public ApiResponse<List<TaskTag>> listSessionTags(@PathVariable("id") String id) {
+        return ApiResponse.ok(sessionService.listSessionTags(AuthContext.requireAccountId(), id));
+    }
+
+    @PostMapping("/{id}/shares")
+    public ApiResponse<SessionShare> createShare(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) CreateShareRequest req
+    ) {
+        String vis = req != null ? req.visibility() : "link";
+        Long exp = req != null ? req.expiresAt() : null;
+        return ApiResponse.ok(sessionService.createShareLink(AuthContext.requireAccountId(), id, vis, exp));
     }
 }

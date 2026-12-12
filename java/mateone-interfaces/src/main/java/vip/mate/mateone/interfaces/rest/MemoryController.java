@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.memory.MemoryApplicationService;
 import vip.mate.mateone.domain.memory.HybridMemoryRanker;
+import vip.mate.mateone.domain.memory.MemoryEdge;
 import vip.mate.mateone.domain.memory.MemoryEntry;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
@@ -93,5 +94,28 @@ public class MemoryController {
             @RequestBody MemoryApplicationService.CaptureLearningCommand cmd
     ) {
         return ApiResponse.ok(memoryService.captureLearning(AuthContext.requireAccountId(), cmd));
+    }
+
+    @PostMapping("/edges")
+    public ApiResponse<MemoryEdge> linkMemories(
+            @RequestBody MemoryApplicationService.LinkMemoriesCommand cmd
+    ) {
+        return ApiResponse.ok(memoryService.linkMemories(AuthContext.requireAccountId(), cmd));
+    }
+
+    @GetMapping("/graph")
+    public ApiResponse<MemoryApplicationService.MemoryGraphView> listGraph() {
+        return ApiResponse.ok(memoryService.listGraph(AuthContext.requireAccountId()));
+    }
+
+    @GetMapping("/graph-search")
+    public ApiResponse<List<HybridMemoryRanker.ScoredMemory>> graphSearch(
+            @RequestParam("q") String query,
+            @RequestParam(value = "halfLifeDays", defaultValue = "30.0") double halfLifeDays,
+            @RequestParam(value = "limit", defaultValue = "10") int limit
+    ) {
+        return ApiResponse.ok(memoryService.graphSearch(
+                AuthContext.requireAccountId(), query, halfLifeDays, limit
+        ));
     }
 }

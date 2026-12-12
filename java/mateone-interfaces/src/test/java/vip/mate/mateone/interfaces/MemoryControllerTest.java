@@ -160,4 +160,42 @@ class MemoryControllerTest {
                 .andExpect(jsonPath("$.data.importance").value(8))
                 .andExpect(jsonPath("$.data.tagsJson").value("[\"learn\",\"self-improvement\"]"));
     }
+
+    @Test
+    void graphEdgesTemporalDecayAndGraphSearchWork() throws Exception {
+        String token = issueLocalToken();
+
+        var m1 = mockMvc.perform(post("/api/v1/memory")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scope\":\"project\",\"title\":\"Rust Bridge Circuit\",\"content\":\"Circuit breaker EWMA trips after 3 errors\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String id1 = objectMapper.readTree(m1.getResponse().getContentAsString()).at("/data/id").asText();
+
+        var m2 = mockMvc.perform(post("/api/v1/memory")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scope\":\"project\",\"title\":\"Fallback Recovery\",\"content\":\"Cooldown recovers via half open state\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String id2 = objectMapper.readTree(m2.getResponse().getContentAsString()).at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/memory/edges")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sourceMemoryId\":\"" + id1 + "\",\"targetMemoryId\":\"" + id2 + "\",\"relation\":\"DEPENDS_ON\",\"weight\":1.5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.relation").value("DEPENDS_ON"));
+
+        mockMvc.perform(get("/api/v1/memory/graph")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.edges.length()").value(1));
+
+        mockMvc.perform(get("/api/v1/memory/graph-search?q=Circuit+breaker+EWMA&halfLifeDays=30")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].entry.id").value(id1));
+    }
 }

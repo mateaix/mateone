@@ -1,22 +1,28 @@
 package vip.mate.mateone.application.memory;
 
 import vip.mate.mateone.domain.memory.HybridMemoryRanker;
+import vip.mate.mateone.domain.memory.MemoryEdge;
+import vip.mate.mateone.domain.memory.MemoryEdgeRepository;
 import vip.mate.mateone.domain.memory.MemoryEntry;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
+import vip.mate.mateone.domain.memory.TemporalDecayScorer;
 import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 public class MemoryApplicationService {
 
-    private static final Set<String> VALID_SCOPES = Set.of("user", "companion", "project", "session");
+    private static final Set<String> VALID_SCOPES = Set.of("user", "companion", "project", "session", "distilled");
 
     public record UpsertMemoryCommand(
             String scope,
@@ -53,10 +59,29 @@ public class MemoryApplicationService {
     ) {
     }
 
-    private final MemoryEntryRepository memoryRepo;
+    public record LinkMemoriesCommand(
+            String sourceMemoryId,
+            String targetMemoryId,
+            String relation,
+            Double weight
+    ) {
+    }
 
-    public MemoryApplicationService(MemoryEntryRepository memoryRepo) {
+    public record MemoryGraphView(
+            List<MemoryEntry> nodes,
+            List<MemoryEdge> edges
+    ) {
+    }
+
+    private final MemoryEntryRepository memoryRepo;
+    private final MemoryEdgeRepository edgeRepo;
+
+    public MemoryApplicationService(
+            MemoryEntryRepository memoryRepo,
+            MemoryEdgeRepository edgeRepo
+    ) {
         this.memoryRepo = memoryRepo;
+        this.edgeRepo = edgeRepo;
     }
 
     public MemoryEntry createMemory(String accountId, UpsertMemoryCommand cmd) {
@@ -278,6 +303,79 @@ public class MemoryApplicationService {
         consolidateMemories(accountId, scope, scopeId);
         return memoryRepo.findByIdAndAccountId(saved.id(), accountId)
                 .orElse(saved);
+    }
+
+    public MemoryEdge linkMemories(String accountId, LinkMemoriesCommand cmd) {
+        if (cmd == null || cmd.sourceMemoryId() == null || cmd.sourceMemoryId().isBlank()
+                || cmd.targetMemoryId() == null || cmd.targetMemoryId().isBlank()
+                || cmd.relation() == null || cmd.relation().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "sourceMemoryId, targetMemoryId, and relation are required");
+        }
+        String srcId = cmd.sourceMemoryId().trim();
+        String tgtId = cmd.targetMemoryId().trim();
+        memoryRepo.findByIdAndAccountId(srcId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Source memory not found: " + srcId));
+        memoryRepo.findByIdAndAccountId(tgtId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Target memory not found: " + tgtId));
+        double weight = cmd.weight() == null ? 1.0 : Math.max(0.05, Math.min(5.0, cmd.weight()));
+        return edgeRepo.save(new MemoryEdge(
+                "edge_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14),
+                accountId,
+                srcId,
+                tgtId,
+                cmd.relation().trim().toUpperCase(Locale.ROOT),
+                weight,
+                Instant.now().toEpochMilli()
+        ));
+    }
+
+    public MemoryGraphView listGraph(String accountId) {
+        return new MemoryGraphView(
+                memoryRepo.findByAccountId(accountId, "all", null),
+                edgeRepo.findByAccountId(accountId)
+        );
+    }
+
+    public List<HybridMemoryRanker.ScoredMemory> graphSearch(
+            String accountId,
+            String query,
+            double halfLifeDays,
+            int limit
+    ) {
+        List<HybridMemoryRanker.ScoredMemory> base = searchMemories(accountId, query, "all", null, 50);
+        if (base.isEmpty()) {
+            return List.of();
+        }
+        List<MemoryEdge> edges = edgeRepo.findByAccountId(accountId);
+        Map<String, Double> baseScoreById = new HashMap<>();
+        for (HybridMemoryRanker.ScoredMemory sm : base) {
+            baseScoreById.put(sm.entry().id(), sm.score());
+        }
+        Map<String, Double> neighborBoost = new HashMap<>();
+        String topId = base.get(0).entry().id();
+        for (MemoryEdge edge : edges) {
+            if (edge.sourceMemoryId().equals(topId)) {
+                neighborBoost.merge(edge.targetMemoryId(), 0.25 * edge.weight(), Double::sum);
+            } else if (edge.targetMemoryId().equals(topId)) {
+                neighborBoost.merge(edge.sourceMemoryId(), 0.25 * edge.weight(), Double::sum);
+            }
+        }
+        long nowMs = Instant.now().toEpochMilli();
+        int cap = Math.max(1, limit);
+        return base.stream()
+                .map(sm -> new HybridMemoryRanker.ScoredMemory(
+                        sm.entry(),
+                        TemporalDecayScorer.combinedScore(
+                                sm.score(),
+                                sm.entry().updatedAt(),
+                                nowMs,
+                                halfLifeDays,
+                                neighborBoost.getOrDefault(sm.entry().id(), 0.0)
+                        )
+                ))
+                .sorted(Comparator.comparingDouble(HybridMemoryRanker.ScoredMemory::score).reversed())
+                .limit(cap)
+                .toList();
     }
 
     private static double[] vectorFor(MemoryEntry e) {

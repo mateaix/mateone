@@ -48,6 +48,7 @@ import vip.mate.mateone.domain.marketplace.McpAppViewStateRepository;
 import vip.mate.mateone.domain.marketplace.PluginRepository;
 import vip.mate.mateone.domain.marketplace.SkillRepository;
 import vip.mate.mateone.domain.media.MediaBlobRepository;
+import vip.mate.mateone.domain.memory.MemoryEdgeRepository;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
@@ -191,8 +192,11 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
-    public MemoryApplicationService memoryApplicationService(MemoryEntryRepository memoryRepo) {
-        return new MemoryApplicationService(memoryRepo);
+    public MemoryApplicationService memoryApplicationService(
+            MemoryEntryRepository memoryRepo,
+            MemoryEdgeRepository edgeRepo
+    ) {
+        return new MemoryApplicationService(memoryRepo, edgeRepo);
     }
 
     @Bean

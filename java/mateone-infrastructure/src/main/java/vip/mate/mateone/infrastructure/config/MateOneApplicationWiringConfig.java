@@ -36,6 +36,8 @@ import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
 import vip.mate.mateone.domain.im.ImGatewayRepository;
+import vip.mate.mateone.domain.marketplace.CustomMcpServerRepository;
+import vip.mate.mateone.domain.marketplace.PluginRepository;
 import vip.mate.mateone.domain.marketplace.SkillRepository;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
@@ -191,7 +193,12 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
-    public MarketplaceApplicationService marketplaceApplicationService(SkillRepository skillRepository) {
-        return new MarketplaceApplicationService(skillRepository);
+    public MarketplaceApplicationService marketplaceApplicationService(
+            SkillRepository skillRepository,
+            PluginRepository pluginRepository,
+            CustomMcpServerRepository mcpServerRepository,
+            SecretVaultPort secretVault
+    ) {
+        return new MarketplaceApplicationService(skillRepository, pluginRepository, mcpServerRepository, secretVault);
     }
 }

@@ -112,7 +112,7 @@
 | R069 | Browser Control Runtime Adapter (CDP Session/Tab/DOM Bridge) & Doc/Office Hooks | `browser-control-runtime`, `doc-tools` | `rust/crates/mcp-gateway` (`browser.rs`, `docs.rs`) | [x] |
 | R070 | Voice Input Dictation State Machine, Refinement Guards & Voice Call Pricing | `voice-input-core`, `voice-conversation`, `realtimeVoicePricing.ts` | `rust/crates/mcp-gateway` (`voice.rs`) + Java `/api/v1/voice/**` | [x] |
 | R071 | Java DDD SkillHub Registry (Publish, Search, Install, Markdown Skills, Usage Telemetry) | `skillhub`, `skillUsageSources` | `MarketplaceApplicationService`, `/api/v1/skills/**` | [x] |
-| R072 | Java DDD Ghost Plugin Marketplace (Manifest v3 Validation, Reviews, Install/Enable, Custom MCP Registry) | `plugin-protocol`, `plugin-market`, `customMcpServers` | `MarketplaceApplicationService`, `/api/v1/plugins/**`, `/api/v1/mcp/**` | [ ] |
+| R072 | Java DDD Ghost Plugin Marketplace (Manifest v3 Validation, Reviews, Install/Enable, Custom MCP Registry) | `plugin-protocol`, `plugin-market`, `customMcpServers` | `MarketplaceApplicationService`, `/api/v1/plugins/**`, `/api/v1/mcp/**` | [x] |
 | R073 | Ghost Interactive Cards & MCP App View State Persistence | `ghostCards`, `mcpAppViewStates`, `ghostCardAction.ts` | `MarketplaceController` (`/api/v1/ghost-cards/**`) | [ ] |
 | R074 | Media Blobs, Media Refs & Image/Video/Doc Generation Invocation Tracking | `cindy-media`, `mediaBlobs`, `mediaRefs`, `mediaInvocations` | `MediaController` (`/api/v1/media/**`) | [ ] |
 | R075 | React 19 SkillHub, Ghost Plugin Marketplace & Custom MCP Servers View | `features/skillhub`, `features/plugin` | `apps/web/src/features/marketplace/SkillHubView.tsx` | [ ] |

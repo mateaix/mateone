@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -78,5 +79,81 @@ class MarketplaceControllerTest {
         mockMvc.perform(get("/api/v1/skills/code-review-checklist")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void ghostPluginManifestV3ValidationAndCustomMcpServerLifecycle() throws Exception {
+        String token = issueLocalToken();
+
+        // Reject schemaVersion != 3 and Windows reserved id
+        mockMvc.perform(post("/api/v1/plugins")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "pluginId": "con",
+                                  "name": "Bad",
+                                  "version": "1.0.0",
+                                  "schemaVersion": 2,
+                                  "manifestJson": "{}"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        var pluginRes = mockMvc.perform(post("/api/v1/plugins")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "pluginId": "kanban-ghost",
+                                  "name": "Kanban Ghost",
+                                  "version": "3.1.0",
+                                  "schemaVersion": 3,
+                                  "manifestJson": "{\\\"id\\\":\\\"kanban-ghost\\\",\\\"schemaVersion\\\":3}"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pluginId").value("kanban-ghost"))
+                .andExpect(jsonPath("$.data.enabled").value(true))
+                .andReturn();
+        String pluginRowId = objectMapper.readTree(pluginRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(patch("/api/v1/plugins/" + pluginRowId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(false));
+
+        var mcpRes = mockMvc.perform(post("/api/v1/mcp/servers")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Local Postgres MCP",
+                                  "transport": "stdio",
+                                  "endpointOrCommand": "npx -y @modelcontextprotocol/server-postgres",
+                                  "envJson": "{\\\"PGPASSWORD\\\":\\\"secret\\\"}"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hasEnvSecret").value(true))
+                .andReturn();
+        String mcpId = objectMapper.readTree(mcpRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(get("/api/v1/mcp/servers")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        mockMvc.perform(delete("/api/v1/mcp/servers/" + mcpId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/v1/plugins/" + pluginRowId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
     }
 }

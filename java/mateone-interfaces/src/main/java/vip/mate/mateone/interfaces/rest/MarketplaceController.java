@@ -2,12 +2,14 @@ package vip.mate.mateone.interfaces.rest;
 
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.marketplace.MarketplaceApplicationService;
+import vip.mate.mateone.domain.marketplace.PluginRecord;
 import vip.mate.mateone.domain.marketplace.SkillRecord;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
@@ -16,6 +18,9 @@ import java.util.List;
 
 @RestController
 public class MarketplaceController {
+
+    public record ToggleEnabledRequest(Boolean enabled) {
+    }
 
     private final MarketplaceApplicationService marketplaceService;
 
@@ -55,6 +60,63 @@ public class MarketplaceController {
     public ApiResponse<Void> deleteSkill(@PathVariable("id") String id) {
         AuthContext.requireAccountId();
         marketplaceService.deleteSkill(id);
+        return ApiResponse.ok(null);
+    }
+
+    @GetMapping("/api/v1/plugins")
+    public ApiResponse<List<PluginRecord>> listPlugins() {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(marketplaceService.listPlugins());
+    }
+
+    @PostMapping("/api/v1/plugins")
+    public ApiResponse<PluginRecord> installPlugin(
+            @RequestBody MarketplaceApplicationService.InstallPluginCommand cmd
+    ) {
+        return ApiResponse.ok(marketplaceService.installPlugin(AuthContext.requireAccountId(), cmd));
+    }
+
+    @PatchMapping("/api/v1/plugins/{id}")
+    public ApiResponse<PluginRecord> togglePlugin(
+            @PathVariable("id") String id,
+            @RequestBody ToggleEnabledRequest req
+    ) {
+        AuthContext.requireAccountId();
+        boolean enabled = req != null && Boolean.TRUE.equals(req.enabled());
+        return ApiResponse.ok(marketplaceService.togglePlugin(id, enabled));
+    }
+
+    @DeleteMapping("/api/v1/plugins/{id}")
+    public ApiResponse<Void> uninstallPlugin(@PathVariable("id") String id) {
+        AuthContext.requireAccountId();
+        marketplaceService.uninstallPlugin(id);
+        return ApiResponse.ok(null);
+    }
+
+    @GetMapping("/api/v1/mcp/servers")
+    public ApiResponse<List<MarketplaceApplicationService.McpServerView>> listMcpServers() {
+        return ApiResponse.ok(marketplaceService.listMcpServers(AuthContext.requireAccountId()));
+    }
+
+    @PostMapping("/api/v1/mcp/servers")
+    public ApiResponse<MarketplaceApplicationService.McpServerView> registerMcpServer(
+            @RequestBody MarketplaceApplicationService.CreateMcpServerCommand cmd
+    ) {
+        return ApiResponse.ok(marketplaceService.registerMcpServer(AuthContext.requireAccountId(), cmd));
+    }
+
+    @PatchMapping("/api/v1/mcp/servers/{id}")
+    public ApiResponse<MarketplaceApplicationService.McpServerView> toggleMcpServer(
+            @PathVariable("id") String id,
+            @RequestBody ToggleEnabledRequest req
+    ) {
+        boolean enabled = req != null && Boolean.TRUE.equals(req.enabled());
+        return ApiResponse.ok(marketplaceService.toggleMcpServer(AuthContext.requireAccountId(), id, enabled));
+    }
+
+    @DeleteMapping("/api/v1/mcp/servers/{id}")
+    public ApiResponse<Void> deleteMcpServer(@PathVariable("id") String id) {
+        marketplaceService.deleteMcpServer(AuthContext.requireAccountId(), id);
         return ApiResponse.ok(null);
     }
 }

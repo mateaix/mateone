@@ -19,6 +19,7 @@ import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.pr.PrFollowupApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.session.SubagentApplicationService;
+import vip.mate.mateone.application.tenant.TenantApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.GitHostingPort;
 import vip.mate.mateone.application.port.ImTransportPort;
@@ -56,6 +57,7 @@ import vip.mate.mateone.domain.session.SessionMessageRepository;
 import vip.mate.mateone.domain.session.SessionShareRepository;
 import vip.mate.mateone.domain.session.SubagentRunRepository;
 import vip.mate.mateone.domain.session.TaskTagRepository;
+import vip.mate.mateone.domain.tenant.TenantRepository;
 
 @Configuration
 public class MateOneApplicationWiringConfig {
@@ -218,5 +220,10 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public MediaApplicationService mediaApplicationService(MediaBlobRepository blobRepository) {
         return new MediaApplicationService(blobRepository);
+    }
+
+    @Bean
+    public TenantApplicationService tenantApplicationService(TenantRepository tenantRepository) {
+        return new TenantApplicationService(tenantRepository);
     }
 }

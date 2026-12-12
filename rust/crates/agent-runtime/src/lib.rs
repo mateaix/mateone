@@ -1,3 +1,4 @@
+pub mod change_set;
 pub mod file_browser;
 pub mod handoff;
 pub mod harness;

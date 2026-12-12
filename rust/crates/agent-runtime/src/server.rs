@@ -11,6 +11,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
+use crate::change_set::{ChangeSetTracker, TurnChangeSet};
 use crate::file_browser::{
     fuzzy_find_files, list_workspace_tree, read_workspace_file, search_workspace_content,
     FileBrowserError,
@@ -31,6 +32,7 @@ pub struct RuntimeAppState {
     pub registry: Arc<SessionRegistry>,
     pub orca: Arc<OrcaOrchestrator>,
     pub project_context: Arc<ProjectContextStore>,
+    pub change_sets: Arc<ChangeSetTracker>,
 }
 
 impl RuntimeAppState {
@@ -39,6 +41,7 @@ impl RuntimeAppState {
             registry: Arc::new(SessionRegistry::new()),
             orca: Arc::new(OrcaOrchestrator::new()),
             project_context: Arc::new(ProjectContextStore::new()),
+            change_sets: Arc::new(ChangeSetTracker::new()),
         }
     }
 }
@@ -213,6 +216,15 @@ pub struct SearchContextQuery {
     pub path_prefix: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct RecordChangeSetRequest {
+    pub turn_id: String,
+    #[serde(default)]
+    pub before_files: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub after_files: std::collections::BTreeMap<String, String>,
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -232,6 +244,8 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/sessions/{id}/queue", post(enqueue_turn))
         .route("/v1/sessions/{id}/queue/drain", post(drain_queue))
         .route("/v1/sessions/{id}/stop", post(stop_session))
+        .route("/v1/sessions/{id}/change-sets", get(list_change_sets).post(record_change_set))
+        .route("/v1/sessions/{id}/change-sets/{turn_id}", get(get_change_set))
         .route("/v1/diff/compute", post(diff_compute))
         .route("/v1/files/tree", post(files_tree))
         .route("/v1/files/read", post(files_read))
@@ -584,4 +598,40 @@ async fn search_context_notes(
             .project_context
             .search_notes(&query.q, query.path_prefix.as_deref()),
     )
+}
+
+async fn record_change_set(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<RecordChangeSetRequest>,
+) -> impl IntoResponse {
+    let cs: TurnChangeSet =
+        ChangeSetTracker::capture_snapshot(&id, &req.turn_id, &req.before_files, &req.after_files);
+    let stored = state.change_sets.record_turn_change_set(cs);
+    (StatusCode::CREATED, Json(stored))
+}
+
+async fn list_change_sets(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let sets = state.change_sets.list_session_change_sets(&id);
+    let aggregate = state.change_sets.aggregate_session_diff(&id);
+    Json(serde_json::json!({
+        "change_sets": sets,
+        "aggregate": aggregate,
+    }))
+}
+
+async fn get_change_set(
+    State(state): State<RuntimeAppState>,
+    Path((id, turn_id)): Path<(String, String)>,
+) -> impl IntoResponse {
+    match state.change_sets.get_turn_change_set(&id, &turn_id) {
+        Some(cs) => (StatusCode::OK, Json(serde_json::to_value(cs).unwrap())),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "change_set_not_found" })),
+        ),
+    }
 }

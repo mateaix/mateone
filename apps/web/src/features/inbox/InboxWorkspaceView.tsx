@@ -13,6 +13,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { RichAnswerCard } from '../../components/RichAnswerCard';
 
 interface AgentSession {
   id: string;
@@ -496,7 +497,11 @@ export function InboxWorkspaceView() {
                       <span className="font-semibold uppercase">{m.role}</span>
                       <span>{m.harnessKind ?? 'default'} · #{m.seq}</span>
                     </div>
-                    <div className="whitespace-pre-wrap">{m.contentText}</div>
+                    {m.role === 'assistant' ? (
+                      <RichAnswerCard content={m.contentText ?? ''} />
+                    ) : (
+                      <div className="whitespace-pre-wrap">{m.contentText}</div>
+                    )}
                   </div>
                 ))
               )}

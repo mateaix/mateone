@@ -6,6 +6,7 @@ import { AuthView } from './components/AuthView';
 import { AppShell, type NavSection } from './components/AppShell';
 import { BotsView } from './features/bots/BotsView';
 import { DevicesView } from './features/devices/DevicesView';
+import { GoalsView } from './features/goals/GoalsView';
 import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
 import { ModelsView } from './features/models/ModelsView';
 import { OrcaTeamsView } from './features/orca/OrcaTeamsView';
@@ -67,6 +68,8 @@ function WorkspaceRoot() {
         <PrTrackerView />
       ) : section === 'scheduler' ? (
         <SchedulerView />
+      ) : section === 'goals' ? (
+        <GoalsView />
       ) : section === 'settings' ? (
         <SettingsView />
       ) : section === 'inbox' || section === 'chat' ? (

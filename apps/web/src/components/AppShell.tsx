@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Puzzle,
   Settings,
+  Target,
   Users,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ export type NavSection =
   | 'orca'
   | 'prs'
   | 'scheduler'
+  | 'goals'
   | 'im'
   | 'skills'
   | 'settings';
@@ -83,6 +85,7 @@ export function AppShell({
     { id: 'orca', label: t('nav.orca'), icon: Users },
     { id: 'prs', label: t('nav.prs'), icon: GitPullRequest },
     { id: 'scheduler', label: t('nav.scheduler'), icon: CalendarClock },
+    { id: 'goals', label: t('nav.goals'), icon: Target },
     { id: 'im', label: t('nav.im'), icon: Bot },
     { id: 'skills', label: t('nav.skills'), icon: Puzzle },
     { id: 'settings', label: t('nav.settings'), icon: Settings },

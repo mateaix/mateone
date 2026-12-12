@@ -10,6 +10,7 @@ import vip.mate.mateone.application.automation.SchedulerApplicationService;
 import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.bot.BotGroupApplicationService;
 import vip.mate.mateone.application.device.DeviceApplicationService;
+import vip.mate.mateone.application.im.ImGatewayApplicationService;
 import vip.mate.mateone.application.memory.MemoryApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
@@ -18,6 +19,7 @@ import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.session.SubagentApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.GitHostingPort;
+import vip.mate.mateone.application.port.ImTransportPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
 import vip.mate.mateone.application.port.OrcaTopologyCodecPort;
 import vip.mate.mateone.application.port.PasswordHasherPort;
@@ -32,6 +34,7 @@ import vip.mate.mateone.domain.device.CloudComputerRepository;
 import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
+import vip.mate.mateone.domain.im.ImGatewayRepository;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
@@ -174,5 +177,14 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public MemoryApplicationService memoryApplicationService(MemoryEntryRepository memoryRepo) {
         return new MemoryApplicationService(memoryRepo);
+    }
+
+    @Bean
+    public ImGatewayApplicationService imGatewayApplicationService(
+            ImGatewayRepository imRepo,
+            SecretVaultPort secretVault,
+            java.util.List<ImTransportPort> transports
+    ) {
+        return new ImGatewayApplicationService(imRepo, secretVault, transports);
     }
 }

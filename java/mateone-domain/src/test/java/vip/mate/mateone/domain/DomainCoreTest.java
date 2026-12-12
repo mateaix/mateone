@@ -5,6 +5,7 @@ import vip.mate.mateone.domain.automation.ConcurrencySlotManager;
 import vip.mate.mateone.domain.automation.CronEvaluator;
 import vip.mate.mateone.domain.automation.RoutineEventAdmission;
 import vip.mate.mateone.domain.automation.ScriptCapabilityPolicy;
+import vip.mate.mateone.domain.im.ImMessageChunker;
 import vip.mate.mateone.domain.memory.HybridMemoryRanker;
 import vip.mate.mateone.domain.memory.MemoryEntry;
 import vip.mate.mateone.domain.modelaccess.SubscriptionAccount;
@@ -154,5 +155,14 @@ class DomainCoreTest {
                 "ws1", "git.push", true, true, 15_000L, 8_000L, 5_000L
         ));
         assertTrue(admitted.admitted());
+    }
+
+    @Test
+    void imMessageChunkerSplitsAtNewlinesWithinPlatformCap() {
+        assertEquals(2000, ImMessageChunker.defaultMaxCharsForPlatform("discord"));
+        assertEquals(4096, ImMessageChunker.defaultMaxCharsForPlatform("telegram"));
+        var chunks = ImMessageChunker.chunk("Alpha beta gamma\nDelta epsilon zeta eta theta", 20);
+        assertTrue(chunks.size() >= 2);
+        assertTrue(chunks.stream().allMatch(c -> c.length() <= 20));
     }
 }

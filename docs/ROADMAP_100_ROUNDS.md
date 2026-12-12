@@ -101,7 +101,7 @@
 
 | Round | Focus | Cindy Reference Target | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
-| R061 | Unified IM Gateway Framework (`ImTransportPort`, Bindings, Inbound/Outbound Routing, Chunking, Conflict Detection) | `packages/lizi-im/src/BaseIM.ts`, `imBindings` | `mateone-domain::im`, `ImGatewayApplicationService`, `ImController` | [ ] |
+| R061 | Unified IM Gateway Framework (`ImTransportPort`, Bindings, Inbound/Outbound Routing, Chunking, Conflict Detection) | `packages/lizi-im/src/BaseIM.ts`, `imBindings` | `mateone-domain::im`, `ImGatewayApplicationService`, `ImController` | [x] |
 | R062 | Feishu / Lark & DingTalk Bidirectional Adapters (WebSocket/Webhook Events & Interactive Cards) | `lizi-im/feishu`, `lizi-im/dingtalk`, `feishuCards.ts` | `mateone-infrastructure::im::{FeishuAdapter, DingTalkAdapter}` | [ ] |
 | R063 | WeCom & Personal WeChat (iLink Protocol, Sync Cursor, Inbox/Outbox, Attachments) | `lizi-im/wecom`, `packages/wechat-ilink` | `mateone-infrastructure::im::{WeComAdapter, WeChatILinkAdapter}` | [ ] |
 | R064 | Slack (Duplex Hook Protocol), Telegram & Discord Adapters | `slack-hook-protocol`, `lizi-im/telegram`, `lizi-im/discord` | `mateone-infrastructure::im::{SlackAdapter, TelegramAdapter, DiscordAdapter}` | [ ] |

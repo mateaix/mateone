@@ -16,19 +16,29 @@ use tokio::sync::mpsc;
 use tower_http::cors::CorsLayer;
 
 use crate::registry::{ConnectedDevice, DeviceRegistry};
+use crate::scopes::{ProviderShareBinding, ScopeRoutingTable, SharedTaskBinding};
 use crate::ws_relay::RelayRouter;
 
 #[derive(Clone)]
 pub struct RelayAppState {
     pub registry: Arc<DeviceRegistry>,
+    pub scopes: Arc<ScopeRoutingTable>,
     pub router: Arc<RelayRouter>,
 }
 
 impl RelayAppState {
     pub fn new() -> Self {
         let registry = Arc::new(DeviceRegistry::new());
-        let router = Arc::new(RelayRouter::new(Arc::clone(&registry)));
-        Self { registry, router }
+        let scopes = Arc::new(ScopeRoutingTable::new());
+        let router = Arc::new(RelayRouter::with_scopes(
+            Arc::clone(&registry),
+            Arc::clone(&scopes),
+        ));
+        Self {
+            registry,
+            scopes,
+            router,
+        }
     }
 }
 
@@ -74,6 +84,8 @@ pub fn build_router(state: RelayAppState) -> Router {
         .route("/v1/relay/devices", post(upsert_device))
         .route("/v1/relay/presence/{user_id}", get(get_presence))
         .route("/v1/relay/pairing", post(issue_pairing))
+        .route("/v1/relay/shared-tasks", get(list_shared_tasks).post(upsert_shared_task))
+        .route("/v1/relay/provider-shares", get(list_provider_shares).post(upsert_provider_share))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -108,6 +120,30 @@ async fn issue_pairing(
             .registry
             .issue_pairing_token(&req.user_id, &req.host_device_id, req.ttl_ms),
     )
+}
+
+async fn list_shared_tasks(State(state): State<RelayAppState>) -> impl IntoResponse {
+    Json(state.scopes.list_shared_tasks())
+}
+
+async fn upsert_shared_task(
+    State(state): State<RelayAppState>,
+    Json(binding): Json<SharedTaskBinding>,
+) -> impl IntoResponse {
+    state.scopes.upsert_shared_task(binding.clone());
+    Json(binding)
+}
+
+async fn list_provider_shares(State(state): State<RelayAppState>) -> impl IntoResponse {
+    Json(state.scopes.list_provider_shares())
+}
+
+async fn upsert_provider_share(
+    State(state): State<RelayAppState>,
+    Json(binding): Json<ProviderShareBinding>,
+) -> impl IntoResponse {
+    state.scopes.upsert_provider_share(binding.clone());
+    Json(binding)
 }
 
 async fn ws_device_link(

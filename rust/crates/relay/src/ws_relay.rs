@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::registry::{ConnectedDevice, DeviceRegistry};
+use crate::scopes::ScopeRoutingTable;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +35,7 @@ pub struct RelayDispatchResult {
 
 pub struct RelayRouter {
     pub registry: Arc<DeviceRegistry>,
+    pub scopes: Arc<ScopeRoutingTable>,
     outboxes: RwLock<FxHashMap<String, mpsc::UnboundedSender<Envelope>>>,
 }
 
@@ -41,6 +43,15 @@ impl RelayRouter {
     pub fn new(registry: Arc<DeviceRegistry>) -> Self {
         Self {
             registry,
+            scopes: Arc::new(ScopeRoutingTable::new()),
+            outboxes: RwLock::new(FxHashMap::default()),
+        }
+    }
+
+    pub fn with_scopes(registry: Arc<DeviceRegistry>, scopes: Arc<ScopeRoutingTable>) -> Self {
+        Self {
+            registry,
+            scopes,
             outboxes: RwLock::new(FxHashMap::default()),
         }
     }
@@ -293,7 +304,73 @@ impl RelayRouter {
                 }
             }
             kind if kind.is_routed() => {
-                let Some(dst) = env.dst.clone() else {
+                if kind == EnvelopeKind::Invoke {
+                    if let Some(method) = env
+                        .payload
+                        .as_ref()
+                        .and_then(|p| p.get("method"))
+                        .and_then(Value::as_str)
+                    {
+                        if let Err(code) = ScopeRoutingTable::validate_ipc_method(method) {
+                            return RelayDispatchResult {
+                                direct_reply: Some(Self::build_error_envelope(
+                                    env.id,
+                                    Some(session_device_id.into()),
+                                    code,
+                                    "method not in IPC tunnel allowlist",
+                                )),
+                                forward_to_device: None,
+                                broadcast_user_id: None,
+                            };
+                        }
+                    }
+                }
+
+                let resolved_dst = if let Some(ref st) = env.shared_task {
+                    match self.scopes.resolve_shared_task_target(st, session_device_id) {
+                        Ok(d) => Some(d),
+                        Err(code) => {
+                            return RelayDispatchResult {
+                                direct_reply: Some(Self::build_error_envelope(
+                                    env.id,
+                                    Some(session_device_id.into()),
+                                    code,
+                                    "sharedTask scope routing rejected",
+                                )),
+                                forward_to_device: None,
+                                broadcast_user_id: None,
+                            };
+                        }
+                    }
+                } else if let Some(ref ps) = env.provider_share {
+                    let req_model = env
+                        .payload
+                        .as_ref()
+                        .and_then(|p| p.get("model"))
+                        .and_then(Value::as_str);
+                    match self
+                        .scopes
+                        .resolve_provider_share_target(ps, session_device_id, req_model)
+                    {
+                        Ok(d) => Some(d),
+                        Err(code) => {
+                            return RelayDispatchResult {
+                                direct_reply: Some(Self::build_error_envelope(
+                                    env.id,
+                                    Some(session_device_id.into()),
+                                    code,
+                                    "providerShare scope routing rejected",
+                                )),
+                                forward_to_device: None,
+                                broadcast_user_id: None,
+                            };
+                        }
+                    }
+                } else {
+                    env.dst.clone()
+                };
+
+                let Some(dst) = resolved_dst else {
                     return RelayDispatchResult {
                         direct_reply: Some(Self::build_error_envelope(
                             env.id,

@@ -103,7 +103,7 @@
 | --- | --- | --- | --- | --- |
 | R061 | Unified IM Gateway Framework (`ImTransportPort`, Bindings, Inbound/Outbound Routing, Chunking, Conflict Detection) | `packages/lizi-im/src/BaseIM.ts`, `imBindings` | `mateone-domain::im`, `ImGatewayApplicationService`, `ImController` | [x] |
 | R062 | Feishu / Lark & DingTalk Bidirectional Adapters (WebSocket/Webhook Events & Interactive Cards) | `lizi-im/feishu`, `lizi-im/dingtalk`, `feishuCards.ts` | `mateone-infrastructure::im::{FeishuAdapter, DingTalkAdapter}` | [x] |
-| R063 | WeCom & Personal WeChat (iLink Protocol, Sync Cursor, Inbox/Outbox, Attachments) | `lizi-im/wecom`, `packages/wechat-ilink` | `mateone-infrastructure::im::{WeComAdapter, WeChatILinkAdapter}` | [ ] |
+| R063 | WeCom & Personal WeChat (iLink Protocol, Sync Cursor, Inbox/Outbox, Attachments) | `lizi-im/wecom`, `packages/wechat-ilink` | `mateone-infrastructure::im::{WeComAdapter, WeChatILinkAdapter}` | [x] |
 | R064 | Slack (Duplex Hook Protocol), Telegram & Discord Adapters | `slack-hook-protocol`, `lizi-im/telegram`, `lizi-im/discord` | `mateone-infrastructure::im::{SlackAdapter, TelegramAdapter, DiscordAdapter}` | [ ] |
 | R065 | React 19 7-Platform IM Hub & Channel Binding Manager | `botImSettings`, `imBindings` | `apps/web/src/features/im/ImHubView.tsx` | [ ] |
 | R066 | Rust `mateone-mcp-gateway`: JSON-RPC 2.0 MCP Server & Client Host (stdio + Streamable HTTP/SSE) | `packages/lizi-mcps`, `mcp-integrations` | `rust/crates/mcp-gateway` (`jsonrpc.rs`, `host.rs`) | [ ] |

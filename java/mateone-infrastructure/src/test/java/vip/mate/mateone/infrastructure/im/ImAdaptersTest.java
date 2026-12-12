@@ -3,6 +3,7 @@ package vip.mate.mateone.infrastructure.im;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import vip.mate.mateone.application.port.ImTransportPort;
+import vip.mate.mateone.domain.im.ImBinding;
 
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,8 @@ class ImAdaptersTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final FeishuAdapter feishu = new FeishuAdapter(mapper);
     private final DingTalkAdapter dingtalk = new DingTalkAdapter(mapper);
+    private final WeComAdapter wecom = new WeComAdapter(mapper);
+    private final WeChatILinkAdapter wechat = new WeChatILinkAdapter(mapper);
 
     @Test
     void feishuNormalizesEventV2AndChallengeAndBuildsCard() {
@@ -56,5 +59,39 @@ class ImAdaptersTest {
 
         String md = dingtalk.buildMarkdownPayload("Build", "## Passed");
         assertTrue(md.contains("\"msgtype\":\"markdown\""));
+    }
+
+    @Test
+    void weComAndWeChatILinkNormalizePayloadsAndAdvanceSyncCursor() {
+        String wecomPayload = """
+                {
+                  "MsgId": "wc_901",
+                  "FromUserName": "wx_emp_1",
+                  "Content": "Trigger nightly review"
+                }
+                """;
+        var wcNorm = wecom.normalizeWebhook(wecomPayload);
+        assertEquals("wc_901", wcNorm.externalMessageId());
+        assertEquals("wx_emp_1", wcNorm.senderId());
+        assertEquals("Trigger nightly review", wcNorm.contentText());
+
+        String ilinkPayload = """
+                {
+                  "msgSeq": "seq_777",
+                  "syncCursor": "cur_888",
+                  "fromUser": "wxid_mate",
+                  "content": "Summarize PR diff",
+                  "attachments": [{"type":"image","url":"blob://1"}]
+                }
+                """;
+        var ilinkNorm = wechat.normalizeWebhook(ilinkPayload);
+        assertEquals("seq_777", ilinkNorm.externalMessageId());
+        assertEquals("cur_888", ilinkNorm.nextSyncCursor());
+        assertTrue(ilinkNorm.attachmentsJson().contains("blob://1"));
+
+        var binding = new ImBinding("b1", "a1", "wechat", "ch1", "s1", null, null, "cur_888", true, 1L, 1L);
+        var sent = wechat.sendMessage(binding, "Done", null);
+        assertTrue(sent.delivered());
+        assertTrue(sent.detailJson().contains("wechat-ilink-v1"));
     }
 }

@@ -18,6 +18,7 @@ use tower_http::cors::CorsLayer;
 use crate::registry::{ConnectedDevice, DeviceRegistry};
 use crate::remote_desktop::{RemoteDesktopRelay, SignalingMessage};
 use crate::scopes::{ProviderShareBinding, ScopeRoutingTable, SharedTaskBinding};
+use crate::ssh::SshHostPool;
 use crate::ws_relay::RelayRouter;
 
 #[derive(Clone)]
@@ -25,6 +26,7 @@ pub struct RelayAppState {
     pub registry: Arc<DeviceRegistry>,
     pub scopes: Arc<ScopeRoutingTable>,
     pub remote_desktop: Arc<RemoteDesktopRelay>,
+    pub ssh_pool: Arc<SshHostPool>,
     pub router: Arc<RelayRouter>,
 }
 
@@ -33,6 +35,7 @@ impl RelayAppState {
         let registry = Arc::new(DeviceRegistry::new());
         let scopes = Arc::new(ScopeRoutingTable::new());
         let remote_desktop = Arc::new(RemoteDesktopRelay::new());
+        let ssh_pool = Arc::new(SshHostPool::new());
         let router = Arc::new(RelayRouter::with_scopes(
             Arc::clone(&registry),
             Arc::clone(&scopes),
@@ -41,6 +44,7 @@ impl RelayAppState {
             registry,
             scopes,
             remote_desktop,
+            ssh_pool,
             router,
         }
     }
@@ -87,6 +91,11 @@ pub struct SignalRdRequest {
     pub message: SignalingMessage,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ParseSshConfigRequest {
+    pub config: String,
+}
+
 #[derive(Debug, Serialize)]
 struct HealthResponse {
     status: &'static str,
@@ -104,6 +113,8 @@ pub fn build_router(state: RelayAppState) -> Router {
         .route("/v1/relay/provider-shares", get(list_provider_shares).post(upsert_provider_share))
         .route("/v1/remote-desktop/sessions", get(list_rd_sessions).post(open_rd_session))
         .route("/v1/remote-desktop/sessions/{id}/signal", post(signal_rd_session))
+        .route("/v1/ssh/parse-config", post(parse_ssh_config_endpoint))
+        .route("/v1/ssh/hosts", get(list_ssh_hosts))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -202,6 +213,17 @@ async fn signal_rd_session(
             Json(serde_json::json!({ "error": code })),
         ),
     }
+}
+
+async fn parse_ssh_config_endpoint(
+    State(state): State<RelayAppState>,
+    Json(req): Json<ParseSshConfigRequest>,
+) -> impl IntoResponse {
+    Json(state.ssh_pool.import_config(&req.config))
+}
+
+async fn list_ssh_hosts(State(state): State<RelayAppState>) -> impl IntoResponse {
+    Json(state.ssh_pool.list_hosts())
 }
 
 async fn ws_device_link(

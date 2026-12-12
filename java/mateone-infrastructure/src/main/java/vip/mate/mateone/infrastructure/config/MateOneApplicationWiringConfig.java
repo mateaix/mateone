@@ -141,9 +141,10 @@ public class MateOneApplicationWiringConfig {
     public PrFollowupApplicationService prFollowupApplicationService(
             PrFollowupRepository prRepo,
             AgentSessionRepository sessionRepo,
+            OrcaRepository orcaRepo,
             GitHostingPort gitHosting
     ) {
-        return new PrFollowupApplicationService(prRepo, sessionRepo, gitHosting);
+        return new PrFollowupApplicationService(prRepo, sessionRepo, orcaRepo, gitHosting);
     }
 
     @Bean

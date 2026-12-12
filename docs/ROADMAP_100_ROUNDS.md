@@ -70,7 +70,7 @@
 | R041 | Commit-Driven Project Context Knowledge Layer (`project-context` Markdown + Frontmatter) | `packages/project-context` | `rust/crates/agent-runtime/src/project_context.rs` | [x] |
 | R042 | Turn Change Set Tracking & File Diff Snapshot History | `turn-change-set`, `sessionFsSnapshot.ts` | `rust/crates/agent-runtime` + `SessionController` | [x] |
 | R043 | Subagent Runs & Transcript Persistence (`subagent_runs`, `subagent_transcript_entries`) | `subagentRuns.ts`, `subagentTranscriptStore.ts` | `mateone-domain::session`, `SessionController` | [x] |
-| R044 | Auto-Review Intent & Reviewer Role Verification Pipeline | `reviewer`, `reviewArtifactTransfer.ts` | `OrcaApplicationService` + `PrFollowupApplicationService` | [ ] |
+| R044 | Auto-Review Intent & Reviewer Role Verification Pipeline | `reviewer`, `reviewArtifactTransfer.ts` | `OrcaApplicationService` + `PrFollowupApplicationService` | [x] |
 | R045 | Phase III Orca + PR Parity Audit & Integration Tests | Phase III cross-check | Full Rust/Java/React verification | [ ] |
 
 ---

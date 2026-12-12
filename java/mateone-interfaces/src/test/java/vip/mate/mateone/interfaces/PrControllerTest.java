@@ -149,4 +149,50 @@ class PrControllerTest {
                 .andExpect(jsonPath("$.data.plan.requiresAgentWakeup").value(false))
                 .andExpect(jsonPath("$.data.plan.actions[0]").value("READY_TO_MERGE"));
     }
+
+    @Test
+    void autoReviewPipelineRecordsReceiptAndTriggersFollowupActions() throws Exception {
+        String token = issueLocalToken();
+        String sessionId = createSession(token, "AutoReview Session");
+
+        var prRes = mockMvc.perform(post("/api/v1/prs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "%s",
+                                  "prUrl": "https://github.com/mate-vip/mateone/pull/222",
+                                  "state": "open",
+                                  "ciStatus": "success",
+                                  "mergeable": true
+                                }
+                                """.formatted(sessionId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String prId = objectMapper.readTree(prRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/prs/" + prId + "/auto-review/start")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reviewerWorkerId\":\"wrk_reviewer_1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.receipt.reviewerWorkerId").value("wrk_reviewer_1"))
+                .andExpect(jsonPath("$.data.receipt.status").value("started"))
+                .andExpect(jsonPath("$.data.projection.status").value("in_progress"));
+
+        mockMvc.perform(post("/api/v1/prs/" + prId + "/auto-review/complete")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"verdict\":\"changes_requested\",\"summary\":\"Add unit test for null branch\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.projection.status").value("changes_requested"))
+                .andExpect(jsonPath("$.data.recordedObservation.observationType").value("review_comment"));
+
+        mockMvc.perform(post("/api/v1/prs/" + prId + "/evaluate")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plan.requiresAgentWakeup").value(true))
+                .andExpect(jsonPath("$.data.plan.actions[0]").value("ADDRESS_REVIEW_COMMENTS"));
+    }
 }

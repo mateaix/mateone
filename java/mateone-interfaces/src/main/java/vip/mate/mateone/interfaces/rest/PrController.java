@@ -73,4 +73,20 @@ public class PrController {
     ) {
         return ApiResponse.ok(prService.evaluatePrActions(AuthContext.requireAccountId(), id));
     }
+
+    @PostMapping("/{id}/auto-review/start")
+    public ApiResponse<PrFollowupApplicationService.AutoReviewStartView> startAutoReview(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) PrFollowupApplicationService.StartAutoReviewCommand cmd
+    ) {
+        return ApiResponse.ok(prService.startAutoReview(AuthContext.requireAccountId(), id, cmd));
+    }
+
+    @PostMapping("/{id}/auto-review/complete")
+    public ApiResponse<PrFollowupApplicationService.AutoReviewCompleteView> completeAutoReview(
+            @PathVariable("id") String id,
+            @RequestBody PrFollowupApplicationService.CompleteAutoReviewCommand cmd
+    ) {
+        return ApiResponse.ok(prService.completeAutoReview(AuthContext.requireAccountId(), id, cmd));
+    }
 }

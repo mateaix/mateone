@@ -1,6 +1,8 @@
 package vip.mate.mateone.application.pr;
 
 import vip.mate.mateone.application.port.GitHostingPort;
+import vip.mate.mateone.domain.orca.OrcaRepository;
+import vip.mate.mateone.domain.orca.ReviewStartReceipt;
 import vip.mate.mateone.domain.pr.AutoReviewProjection;
 import vip.mate.mateone.domain.pr.GithubObservation;
 import vip.mate.mateone.domain.pr.PrActionEvaluator;
@@ -56,17 +58,43 @@ public class PrFollowupApplicationService {
     ) {
     }
 
+    public record StartAutoReviewCommand(
+            String reviewerWorkerId
+    ) {
+    }
+
+    public record CompleteAutoReviewCommand(
+            String verdict,
+            String summary
+    ) {
+    }
+
+    public record AutoReviewStartView(
+            ReviewStartReceipt receipt,
+            AutoReviewProjection projection
+    ) {
+    }
+
+    public record AutoReviewCompleteView(
+            AutoReviewProjection projection,
+            GithubObservation recordedObservation
+    ) {
+    }
+
     private final PrFollowupRepository prRepo;
     private final AgentSessionRepository sessionRepo;
+    private final OrcaRepository orcaRepo;
     private final GitHostingPort gitHosting;
 
     public PrFollowupApplicationService(
             PrFollowupRepository prRepo,
             AgentSessionRepository sessionRepo,
+            OrcaRepository orcaRepo,
             GitHostingPort gitHosting
     ) {
         this.prRepo = prRepo;
         this.sessionRepo = sessionRepo;
+        this.orcaRepo = orcaRepo;
         this.gitHosting = gitHosting;
     }
 
@@ -212,6 +240,53 @@ public class PrFollowupApplicationService {
                 Instant.now().toEpochMilli()
         );
         return prRepo.saveAutoReviewProjection(projection);
+    }
+
+    public AutoReviewStartView startAutoReview(
+            String accountId,
+            String prRefId,
+            StartAutoReviewCommand cmd
+    ) {
+        SessionPrRef ref = requireOwnedPrRef(accountId, prRefId);
+        String workerId = (cmd != null && cmd.reviewerWorkerId() != null && !cmd.reviewerWorkerId().isBlank())
+                ? cmd.reviewerWorkerId().trim()
+                : "reviewer_default";
+        long now = Instant.now().toEpochMilli();
+        ReviewStartReceipt receipt = orcaRepo.saveReviewStartReceipt(new ReviewStartReceipt(
+                "rcpt_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16),
+                ref.sessionId(),
+                workerId,
+                "started",
+                now
+        ));
+        AutoReviewProjection projection = upsertAutoReviewProjection(
+                accountId, ref.id(), "in_progress", null
+        );
+        return new AutoReviewStartView(receipt, projection);
+    }
+
+    public AutoReviewCompleteView completeAutoReview(
+            String accountId,
+            String prRefId,
+            CompleteAutoReviewCommand cmd
+    ) {
+        if (cmd == null || cmd.verdict() == null || cmd.verdict().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "verdict is required");
+        }
+        String verdict = cmd.verdict().trim().toLowerCase();
+        AutoReviewProjection projection = upsertAutoReviewProjection(
+                accountId, prRefId, verdict, cmd.summary()
+        );
+        GithubObservation recorded = null;
+        if ("changes_requested".equals(verdict)) {
+            String safeSummary = cmd.summary() == null ? "" : cmd.summary().replace("\"", "'");
+            recorded = recordObservation(
+                    accountId,
+                    prRefId,
+                    new RecordObservationCommand("review_comment", "{\"summary\":\"" + safeSummary + "\"}")
+            );
+        }
+        return new AutoReviewCompleteView(projection, recorded);
     }
 
     protected SessionPrRef requireOwnedPrRef(String accountId, String prRefId) {

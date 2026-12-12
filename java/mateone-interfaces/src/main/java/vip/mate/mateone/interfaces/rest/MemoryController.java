@@ -1,0 +1,55 @@
+package vip.mate.mateone.interfaces.rest;
+
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import vip.mate.mateone.application.memory.MemoryApplicationService;
+import vip.mate.mateone.domain.memory.MemoryEntry;
+import vip.mate.mateone.interfaces.web.ApiResponse;
+import vip.mate.mateone.interfaces.web.AuthContext;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/v1/memory")
+public class MemoryController {
+
+    private final MemoryApplicationService memoryService;
+
+    public MemoryController(MemoryApplicationService memoryService) {
+        this.memoryService = memoryService;
+    }
+
+    @GetMapping
+    public ApiResponse<List<MemoryEntry>> listMemories(
+            @RequestParam(value = "scope", required = false) String scope,
+            @RequestParam(value = "scopeId", required = false) String scopeId
+    ) {
+        return ApiResponse.ok(memoryService.listMemories(AuthContext.requireAccountId(), scope, scopeId));
+    }
+
+    @PostMapping
+    public ApiResponse<MemoryEntry> createMemory(@RequestBody MemoryApplicationService.UpsertMemoryCommand cmd) {
+        return ApiResponse.ok(memoryService.createMemory(AuthContext.requireAccountId(), cmd));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<MemoryEntry> updateMemory(
+            @PathVariable("id") String id,
+            @RequestBody MemoryApplicationService.UpsertMemoryCommand cmd
+    ) {
+        return ApiResponse.ok(memoryService.updateMemory(AuthContext.requireAccountId(), id, cmd));
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> deleteMemory(@PathVariable("id") String id) {
+        memoryService.deleteMemory(AuthContext.requireAccountId(), id);
+        return ApiResponse.ok(null);
+    }
+}

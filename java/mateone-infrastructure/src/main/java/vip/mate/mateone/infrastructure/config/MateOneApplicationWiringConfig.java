@@ -10,6 +10,7 @@ import vip.mate.mateone.application.automation.SchedulerApplicationService;
 import vip.mate.mateone.application.bot.BotApplicationService;
 import vip.mate.mateone.application.bot.BotGroupApplicationService;
 import vip.mate.mateone.application.device.DeviceApplicationService;
+import vip.mate.mateone.application.memory.MemoryApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.pr.PrFollowupApplicationService;
@@ -31,6 +32,7 @@ import vip.mate.mateone.domain.device.CloudComputerRepository;
 import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
+import vip.mate.mateone.domain.memory.MemoryEntryRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
 import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
@@ -167,5 +169,10 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public GoalApplicationService goalApplicationService(SessionGoalRepository goalRepo) {
         return new GoalApplicationService(goalRepo);
+    }
+
+    @Bean
+    public MemoryApplicationService memoryApplicationService(MemoryEntryRepository memoryRepo) {
+        return new MemoryApplicationService(memoryRepo);
     }
 }

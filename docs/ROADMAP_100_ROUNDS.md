@@ -131,7 +131,7 @@
 | R081 | Declarative Sandboxed Tool Policy Engine (YAML/JSON path allowlists, command denylists, network egress rules) | Zero-trust enterprise agent execution | `rust/crates/agent-runtime` (`policy.rs`) | [x] |
 | R082 | Deterministic Tool Execution Audit Trail & Replayable Session Trace Export | Compliance & debugging | `rust/crates/agent-runtime` + Java `AuditService` | [x] |
 | R083 | Multi-Tenant Workspaces / Organizations (`tenants`, `workspace_members`, tenant isolation) | Team/Enterprise SaaS readiness | `Flyway V3`, `mateone-domain::tenant`, `TenantController` | [x] |
-| R084 | Fine-Grained RBAC (`OWNER`/`ADMIN`/`MEMBER`/`VIEWER`/`BOT`) & Scoped API Keys | Enterprise access control | `mateone-domain::identity`, `RbacGuard` | [ ] |
+| R084 | Fine-Grained RBAC (`OWNER`/`ADMIN`/`MEMBER`/`VIEWER`/`BOT`) & Scoped API Keys | Enterprise access control | `mateone-domain::identity`, `RbacGuard` | [x] |
 | R085 | Immutable Security Audit Log & Token-Bucket Rate Limiter per Tenant/User | Production security | `AuditLogController`, `RateLimitFilter` | [ ] |
 | R086 | Unified Real-Time Event Bus (Java SSE + WebSocket Hub bridging Rust runtime & relay events) | Live multi-client sync | `EventStreamController` (`/api/v1/events/stream`) | [ ] |
 | R087 | Prometheus Metrics (`/metrics` in Rust + Micrometer/Actuator in Java) & OpenTelemetry Trace Context | Production observability | Rust `metrics` + Java Actuator/Micrometer | [ ] |

@@ -80,5 +80,33 @@ class TenantControllerTest {
         mockMvc.perform(delete("/api/v1/tenants/" + tenantId + "/members/acc_bob_83")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+
+        var keyRes = mockMvc.perform(post("/api/v1/tenants/" + tenantId + "/api-keys")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"CI Runner Key\",\"scopesJson\":\"[\\\"sessions:*\\\",\\\"workflows:read\\\"]\",\"expiresInDays\":30}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plaintextToken").value(org.hamcrest.Matchers.startsWith("mo_live_")))
+                .andReturn();
+        String keyId = objectMapper.readTree(keyRes.getResponse().getContentAsString())
+                .at("/data/key/id").asText();
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenantId + "/rbac/check")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"permission\":\"SESSION_RUN\",\"requiredScope\":\"sessions:write\",\"keyId\":\"" + keyId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true));
+
+        mockMvc.perform(delete("/api/v1/tenants/" + tenantId + "/api-keys/" + keyId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenantId + "/rbac/check")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"permission\":\"SESSION_RUN\",\"requiredScope\":\"sessions:write\",\"keyId\":\"" + keyId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false));
     }
 }

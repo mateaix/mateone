@@ -188,4 +188,20 @@ class DomainCoreTest {
         );
         assertTrue(accepted.accepted());
     }
+
+    @Test
+    void rbacGuardEnforcesRolesAndScopes() {
+        assertTrue(vip.mate.mateone.domain.identity.RbacGuard.checkPermission(
+                "OWNER", vip.mate.mateone.domain.identity.WorkspaceRole.Permission.TENANT_ADMIN
+        ));
+        assertFalse(vip.mate.mateone.domain.identity.RbacGuard.checkPermission(
+                "VIEWER", vip.mate.mateone.domain.identity.WorkspaceRole.Permission.WORKFLOW_WRITE
+        ));
+        assertTrue(vip.mate.mateone.domain.identity.RbacGuard.checkScope(
+                "[\"sessions:*\",\"memory:read\"]", "sessions:write"
+        ));
+        assertFalse(vip.mate.mateone.domain.identity.RbacGuard.checkScope(
+                "[\"memory:read\"]", "workflows:write"
+        ));
+    }
 }

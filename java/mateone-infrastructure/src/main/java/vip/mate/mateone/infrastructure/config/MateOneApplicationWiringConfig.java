@@ -37,6 +37,7 @@ import vip.mate.mateone.domain.device.CloudComputerRepository;
 import vip.mate.mateone.domain.device.SshHostRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
+import vip.mate.mateone.domain.identity.ScopedApiKeyRepository;
 import vip.mate.mateone.domain.im.ImGatewayRepository;
 import vip.mate.mateone.domain.marketplace.CustomMcpServerRepository;
 import vip.mate.mateone.domain.marketplace.GhostCardRepository;
@@ -223,7 +224,10 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
-    public TenantApplicationService tenantApplicationService(TenantRepository tenantRepository) {
-        return new TenantApplicationService(tenantRepository);
+    public TenantApplicationService tenantApplicationService(
+            TenantRepository tenantRepository,
+            ScopedApiKeyRepository apiKeyRepository
+    ) {
+        return new TenantApplicationService(tenantRepository, apiKeyRepository);
     }
 }

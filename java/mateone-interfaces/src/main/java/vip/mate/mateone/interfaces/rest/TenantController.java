@@ -71,4 +71,36 @@ public class TenantController {
         tenantService.removeMember(AuthContext.requireAccountId(), tenantId, accountId);
         return ApiResponse.ok(null);
     }
+
+    @GetMapping("/{tenantId}/api-keys")
+    public ApiResponse<List<TenantApplicationService.ApiKeyView>> listApiKeys(
+            @PathVariable("tenantId") String tenantId
+    ) {
+        return ApiResponse.ok(tenantService.listScopedApiKeys(AuthContext.requireAccountId(), tenantId));
+    }
+
+    @PostMapping("/{tenantId}/api-keys")
+    public ApiResponse<TenantApplicationService.IssuedApiKeyReceipt> issueApiKey(
+            @PathVariable("tenantId") String tenantId,
+            @RequestBody TenantApplicationService.IssueApiKeyCommand cmd
+    ) {
+        return ApiResponse.ok(tenantService.issueScopedApiKey(AuthContext.requireAccountId(), tenantId, cmd));
+    }
+
+    @DeleteMapping("/{tenantId}/api-keys/{keyId}")
+    public ApiResponse<Void> revokeApiKey(
+            @PathVariable("tenantId") String tenantId,
+            @PathVariable("keyId") String keyId
+    ) {
+        tenantService.revokeScopedApiKey(AuthContext.requireAccountId(), tenantId, keyId);
+        return ApiResponse.ok(null);
+    }
+
+    @PostMapping("/{tenantId}/rbac/check")
+    public ApiResponse<TenantApplicationService.RbacCheckResult> checkRbac(
+            @PathVariable("tenantId") String tenantId,
+            @RequestBody TenantApplicationService.RbacCheckCommand cmd
+    ) {
+        return ApiResponse.ok(tenantService.checkRbac(AuthContext.requireAccountId(), tenantId, cmd));
+    }
 }

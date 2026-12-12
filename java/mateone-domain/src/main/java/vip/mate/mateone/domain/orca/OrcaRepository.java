@@ -19,4 +19,12 @@ public interface OrcaRepository {
     ReviewStartReceipt saveReviewStartReceipt(ReviewStartReceipt receipt);
 
     List<ReviewStartReceipt> findReviewStartReceiptsBySessionId(String sessionId);
+
+    OrcaSavedTeam saveSavedTeam(OrcaSavedTeam savedTeam);
+
+    Optional<OrcaSavedTeam> findSavedTeamByIdAndAccountId(String id, String accountId);
+
+    List<OrcaSavedTeam> findSavedTeamsByAccountId(String accountId);
+
+    void deleteSavedTeamByIdAndAccountId(String id, String accountId);
 }

@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -125,5 +126,51 @@ class OrcaControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.reviewerWorkerId=='" + workerId + "')]").isNotEmpty());
+    }
+
+    @Test
+    void savedTeamPresetLaunchesMixedHarnessWorkersAndDeletesCleanly() throws Exception {
+        String token = issueLocalToken();
+
+        var savedRes = mockMvc.perform(post("/api/v1/orca/saved-teams")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Fullstack Quad Squad",
+                                  "topologyJson": "{\\"leadHarness\\":\\"claude-code\\",\\"workers\\":[{\\"name\\":\\"planner\\",\\"role\\":\\"architect\\",\\"harnessKind\\":\\"claude-code\\",\\"modelId\\":\\"claude-opus-4-6\\"},{\\"name\\":\\"rust-core\\",\\"role\\":\\"implementer\\",\\"harnessKind\\":\\"codex\\",\\"modelId\\":\\"gpt-5.3-codex\\"},{\\"name\\":\\"ui-polish\\",\\"role\\":\\"implementer\\",\\"harnessKind\\":\\"pi\\",\\"modelId\\":\\"gemini-2.5-pro\\"},{\\"name\\":\\"reviewer\\",\\"role\\":\\"reviewer\\",\\"harnessKind\\":\\"agentscope\\",\\"modelId\\":\\"qwen3-coder\\"}]}"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Fullstack Quad Squad"))
+                .andReturn();
+        String presetId = objectMapper.readTree(savedRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(get("/api/v1/orca/saved-teams")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + presetId + "')]").isNotEmpty());
+
+        mockMvc.perform(post("/api/v1/orca/saved-teams/" + presetId + "/launch")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"sess_preset_34\",\"titleOverride\":\"Launched Quad\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.team.title").value("Launched Quad"))
+                .andExpect(jsonPath("$.data.team.leadHarness").value("claude-code"))
+                .andExpect(jsonPath("$.data.workers.length()").value(4))
+                .andExpect(jsonPath("$.data.workers[1].harnessKind").value("codex"))
+                .andExpect(jsonPath("$.data.workers[2].harnessKind").value("pi"))
+                .andExpect(jsonPath("$.data.workers[3].harnessKind").value("agentscope"));
+
+        mockMvc.perform(delete("/api/v1/orca/saved-teams/" + presetId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/orca/saved-teams")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + presetId + "')]").isEmpty());
     }
 }

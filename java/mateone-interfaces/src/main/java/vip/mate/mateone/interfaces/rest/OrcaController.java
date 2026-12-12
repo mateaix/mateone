@@ -1,5 +1,6 @@
 package vip.mate.mateone.interfaces.rest;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
+import vip.mate.mateone.domain.orca.OrcaSavedTeam;
 import vip.mate.mateone.domain.orca.OrcaTeam;
 import vip.mate.mateone.domain.orca.ReviewStartReceipt;
 import vip.mate.mateone.interfaces.web.ApiResponse;
@@ -93,5 +95,29 @@ public class OrcaController {
             @RequestParam("sessionId") String sessionId
     ) {
         return ApiResponse.ok(orcaService.listReviewStartReceipts(sessionId));
+    }
+
+    @GetMapping("/saved-teams")
+    public ApiResponse<List<OrcaSavedTeam>> listSavedTeams() {
+        return ApiResponse.ok(orcaService.listSavedTeams(AuthContext.requireAccountId()));
+    }
+
+    @PostMapping("/saved-teams")
+    public ApiResponse<OrcaSavedTeam> createSavedTeam(@RequestBody OrcaApplicationService.CreateSavedTeamCommand cmd) {
+        return ApiResponse.ok(orcaService.createSavedTeam(AuthContext.requireAccountId(), cmd));
+    }
+
+    @PostMapping("/saved-teams/{id}/launch")
+    public ApiResponse<OrcaApplicationService.OrcaTeamDetailView> launchSavedTeam(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) OrcaApplicationService.LaunchSavedTeamCommand cmd
+    ) {
+        return ApiResponse.ok(orcaService.launchSavedTeam(AuthContext.requireAccountId(), id, cmd));
+    }
+
+    @DeleteMapping("/saved-teams/{id}")
+    public ApiResponse<Void> deleteSavedTeam(@PathVariable("id") String id) {
+        orcaService.deleteSavedTeam(AuthContext.requireAccountId(), id);
+        return ApiResponse.ok(null);
     }
 }

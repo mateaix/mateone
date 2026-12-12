@@ -3,12 +3,15 @@ package vip.mate.mateone.infrastructure.persistence.adapter;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Repository;
 import vip.mate.mateone.domain.orca.OrcaRepository;
+import vip.mate.mateone.domain.orca.OrcaSavedTeam;
 import vip.mate.mateone.domain.orca.OrcaTeam;
 import vip.mate.mateone.domain.orca.OrcaWorker;
 import vip.mate.mateone.domain.orca.ReviewStartReceipt;
+import vip.mate.mateone.infrastructure.persistence.mapper.OrcaSavedTeamMapper;
 import vip.mate.mateone.infrastructure.persistence.mapper.OrcaTeamMapper;
 import vip.mate.mateone.infrastructure.persistence.mapper.OrcaWorkerMapper;
 import vip.mate.mateone.infrastructure.persistence.mapper.ReviewStartReceiptMapper;
+import vip.mate.mateone.infrastructure.persistence.po.OrcaSavedTeamPO;
 import vip.mate.mateone.infrastructure.persistence.po.OrcaTeamPO;
 import vip.mate.mateone.infrastructure.persistence.po.OrcaWorkerPO;
 import vip.mate.mateone.infrastructure.persistence.po.ReviewStartReceiptPO;
@@ -22,15 +25,18 @@ public class OrcaRepositoryAdapter implements OrcaRepository {
     private final OrcaTeamMapper teamMapper;
     private final OrcaWorkerMapper workerMapper;
     private final ReviewStartReceiptMapper receiptMapper;
+    private final OrcaSavedTeamMapper savedTeamMapper;
 
     public OrcaRepositoryAdapter(
             OrcaTeamMapper teamMapper,
             OrcaWorkerMapper workerMapper,
-            ReviewStartReceiptMapper receiptMapper
+            ReviewStartReceiptMapper receiptMapper,
+            OrcaSavedTeamMapper savedTeamMapper
     ) {
         this.teamMapper = teamMapper;
         this.workerMapper = workerMapper;
         this.receiptMapper = receiptMapper;
+        this.savedTeamMapper = savedTeamMapper;
     }
 
     @Override
@@ -120,6 +126,53 @@ public class OrcaRepositoryAdapter implements OrcaRepository {
                         po.getId(), po.getSessionId(), po.getReviewerWorkerId(), po.getStatus(), po.getCreatedAt()
                 ))
                 .toList();
+    }
+
+    @Override
+    public OrcaSavedTeam saveSavedTeam(OrcaSavedTeam savedTeam) {
+        OrcaSavedTeamPO po = new OrcaSavedTeamPO();
+        po.setId(savedTeam.id());
+        po.setAccountId(savedTeam.accountId());
+        po.setName(savedTeam.name());
+        po.setTopologyJson(savedTeam.topologyJson());
+        po.setCreatedAt(savedTeam.createdAt());
+        if (savedTeamMapper.selectById(savedTeam.id()) == null) {
+            savedTeamMapper.insert(po);
+        } else {
+            savedTeamMapper.updateById(po);
+        }
+        return savedTeam;
+    }
+
+    @Override
+    public Optional<OrcaSavedTeam> findSavedTeamByIdAndAccountId(String id, String accountId) {
+        OrcaSavedTeamPO po = savedTeamMapper.selectOne(new LambdaQueryWrapper<OrcaSavedTeamPO>()
+                .eq(OrcaSavedTeamPO::getId, id)
+                .eq(OrcaSavedTeamPO::getAccountId, accountId));
+        return Optional.ofNullable(po).map(OrcaRepositoryAdapter::toSavedTeamDomain);
+    }
+
+    @Override
+    public List<OrcaSavedTeam> findSavedTeamsByAccountId(String accountId) {
+        return savedTeamMapper.selectList(new LambdaQueryWrapper<OrcaSavedTeamPO>()
+                        .eq(OrcaSavedTeamPO::getAccountId, accountId)
+                        .orderByDesc(OrcaSavedTeamPO::getCreatedAt))
+                .stream()
+                .map(OrcaRepositoryAdapter::toSavedTeamDomain)
+                .toList();
+    }
+
+    @Override
+    public void deleteSavedTeamByIdAndAccountId(String id, String accountId) {
+        savedTeamMapper.delete(new LambdaQueryWrapper<OrcaSavedTeamPO>()
+                .eq(OrcaSavedTeamPO::getId, id)
+                .eq(OrcaSavedTeamPO::getAccountId, accountId));
+    }
+
+    private static OrcaSavedTeam toSavedTeamDomain(OrcaSavedTeamPO po) {
+        return new OrcaSavedTeam(
+                po.getId(), po.getAccountId(), po.getName(), po.getTopologyJson(), po.getCreatedAt()
+        );
     }
 
     private static OrcaTeamPO toTeamPO(OrcaTeam t) {

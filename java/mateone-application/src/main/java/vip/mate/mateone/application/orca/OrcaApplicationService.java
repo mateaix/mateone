@@ -1,6 +1,8 @@
 package vip.mate.mateone.application.orca;
 
+import vip.mate.mateone.application.port.OrcaTopologyCodecPort;
 import vip.mate.mateone.domain.orca.OrcaRepository;
+import vip.mate.mateone.domain.orca.OrcaSavedTeam;
 import vip.mate.mateone.domain.orca.OrcaTeam;
 import vip.mate.mateone.domain.orca.OrcaWorker;
 import vip.mate.mateone.domain.orca.ReviewStartReceipt;
@@ -43,6 +45,18 @@ public class OrcaApplicationService {
     ) {
     }
 
+    public record CreateSavedTeamCommand(
+            String name,
+            String topologyJson
+    ) {
+    }
+
+    public record LaunchSavedTeamCommand(
+            String sessionId,
+            String titleOverride
+    ) {
+    }
+
     public record OrcaWorkerView(
             String id,
             String teamId,
@@ -75,9 +89,11 @@ public class OrcaApplicationService {
     }
 
     private final OrcaRepository orcaRepo;
+    private final OrcaTopologyCodecPort topologyCodec;
 
-    public OrcaApplicationService(OrcaRepository orcaRepo) {
+    public OrcaApplicationService(OrcaRepository orcaRepo, OrcaTopologyCodecPort topologyCodec) {
         this.orcaRepo = orcaRepo;
+        this.topologyCodec = topologyCodec;
     }
 
     public OrcaTeam createTeam(String accountId, CreateTeamCommand cmd) {
@@ -205,6 +221,51 @@ public class OrcaApplicationService {
             throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId query param is required");
         }
         return orcaRepo.findReviewStartReceiptsBySessionId(sessionId.trim());
+    }
+
+    public List<OrcaSavedTeam> listSavedTeams(String accountId) {
+        return orcaRepo.findSavedTeamsByAccountId(accountId);
+    }
+
+    public OrcaSavedTeam createSavedTeam(String accountId, CreateSavedTeamCommand cmd) {
+        if (cmd == null || cmd.name() == null || cmd.name().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "Saved team name is required");
+        }
+        OrcaTopologyCodecPort.TopologySpec parsed = topologyCodec.parseTopology(cmd.topologyJson());
+        if (parsed.workers() == null || parsed.workers().isEmpty()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "Saved team topology must define at least one worker");
+        }
+        OrcaSavedTeam savedTeam = new OrcaSavedTeam(
+                "preset_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16),
+                accountId,
+                cmd.name().trim(),
+                cmd.topologyJson().trim(),
+                Instant.now().toEpochMilli()
+        );
+        return orcaRepo.saveSavedTeam(savedTeam);
+    }
+
+    public OrcaTeamDetailView launchSavedTeam(String accountId, String savedTeamId, LaunchSavedTeamCommand cmd) {
+        OrcaSavedTeam savedTeam = orcaRepo.findSavedTeamByIdAndAccountId(savedTeamId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Saved team preset not found"));
+        OrcaTopologyCodecPort.TopologySpec spec = topologyCodec.parseTopology(savedTeam.topologyJson());
+        String sessionId = cmd != null ? cmd.sessionId() : null;
+        String title = (cmd != null && cmd.titleOverride() != null && !cmd.titleOverride().isBlank())
+                ? cmd.titleOverride().trim()
+                : savedTeam.name();
+        OrcaTeam team = createTeam(accountId, new CreateTeamCommand(sessionId, title, spec.leadHarness()));
+        List<OrcaWorkerView> workers = spec.workers().stream()
+                .map(w -> addWorker(accountId, team.id(), new AddWorkerCommand(
+                        w.name(), w.role(), w.harnessKind(), w.modelId(), w.worktreePath(), w.hostDeviceId()
+                )))
+                .toList();
+        return new OrcaTeamDetailView(team, workers);
+    }
+
+    public void deleteSavedTeam(String accountId, String savedTeamId) {
+        orcaRepo.findSavedTeamByIdAndAccountId(savedTeamId, accountId)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Saved team preset not found"));
+        orcaRepo.deleteSavedTeamByIdAndAccountId(savedTeamId, accountId);
     }
 
     private OrcaTeam requireTeamOwned(String accountId, String teamId) {

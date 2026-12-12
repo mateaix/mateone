@@ -60,7 +60,7 @@
 | R031 | Rust Orca Orchestrator Core: Lead Decomposition, Worker Spawning, Worktree Assignment & Report Dispatch | `orca-workflow`, `orca-bridge-mcp.ts` | `rust/crates/agent-runtime/src/orca.rs` | [x] |
 | R032 | Orca Worker Attention State Machine (Single Source of Truth `attentionAckAt`, never OR-ed with `done`) | `workerAttentionStore.ts`, `orcaWorkerIndexCore.ts` | `mateone-domain::orca` + `rust/crates/agent-runtime` | [x] |
 | R033 | Java DDD Orca Teams, Workers, Creation Reservations & Review Start Receipts | `orcaTeams`, `orcaWorkers`, `reviewStartReceipts` | `OrcaApplicationService`, `OrcaController` (`/api/v1/orca/**`) | [x] |
-| R034 | Orca Saved Team Templates & Mixed-Harness Team Presets (Claude Code + Codex + Pi + AgentScope) | `orcaSavedTeams` | `OrcaApplicationService`, `/api/v1/orca/saved-teams/**` | [ ] |
+| R034 | Orca Saved Team Templates & Mixed-Harness Team Presets (Claude Code + Codex + Pi + AgentScope) | `orcaSavedTeams` | `OrcaApplicationService`, `/api/v1/orca/saved-teams/**` | [x] |
 | R035 | React 19 Orca Multi-Agent Team Monitor, Worker Attention Inbox & Worktree Diff Inspector | `right-sidebar/plugins/orca-workers` | `apps/web/src/features/orca/OrcaTeamsView.tsx` | [ ] |
 | R036 | GitHub REST v3 Client (PR Metadata, Checks/CI Runs, Review Comments, Mergeability) | `packages/github-client` | `mateone-infrastructure::git::GitHubRestClient` | [ ] |
 | R037 | GitLab REST v4 Client (Merge Requests, Pipelines, Discussions, Merge Status) | `packages/gitlab-client` | `mateone-infrastructure::git::GitLabRestClient` | [ ] |

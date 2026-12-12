@@ -13,6 +13,7 @@ import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
+import vip.mate.mateone.application.port.OrcaTopologyCodecPort;
 import vip.mate.mateone.application.port.PasswordHasherPort;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.application.port.TokenIssuerPort;
@@ -124,7 +125,10 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
-    public OrcaApplicationService orcaApplicationService(OrcaRepository orcaRepo) {
-        return new OrcaApplicationService(orcaRepo);
+    public OrcaApplicationService orcaApplicationService(
+            OrcaRepository orcaRepo,
+            OrcaTopologyCodecPort topologyCodec
+    ) {
+        return new OrcaApplicationService(orcaRepo, topologyCodec);
     }
 }

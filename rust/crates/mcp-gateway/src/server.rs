@@ -7,16 +7,19 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use mateone_core::protocol::plugin::GhostManifest;
 use serde::Deserialize;
 use serde_json::Value;
 use tower_http::cors::CorsLayer;
 
+use crate::ghost_tools::GhostPluginRegistry;
 use crate::host::{McpGatewayHost, RegisteredMcpServer};
 use crate::jsonrpc::JsonRpcRequest;
 
 #[derive(Clone)]
 pub struct McpGatewayState {
     pub host: Arc<McpGatewayHost>,
+    pub ghost: Arc<GhostPluginRegistry>,
 }
 
 impl Default for McpGatewayState {
@@ -27,9 +30,10 @@ impl Default for McpGatewayState {
 
 impl McpGatewayState {
     pub fn new() -> Self {
-        Self {
-            host: Arc::new(McpGatewayHost::new()),
-        }
+        let host = Arc::new(McpGatewayHost::new());
+        let ghost = Arc::new(GhostPluginRegistry::new());
+        ghost.install_switchboard_tools(&host);
+        Self { host, ghost }
     }
 }
 
@@ -40,6 +44,13 @@ pub struct DirectToolCallRequest {
     pub arguments: Value,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct RegisterGhostPluginRequest {
+    pub manifest: GhostManifest,
+    #[serde(default)]
+    pub manual_markdown: Option<String>,
+}
+
 pub fn build_router(state: McpGatewayState) -> Router {
     Router::new()
         .route("/health", get(health))
@@ -47,6 +58,10 @@ pub fn build_router(state: McpGatewayState) -> Router {
         .route("/v1/tools", get(list_tools))
         .route("/v1/tools/call", post(call_tool_direct))
         .route("/v1/servers", get(list_servers).post(register_server))
+        .route(
+            "/v1/ghost/plugins",
+            get(list_ghost_plugins).post(register_ghost_plugin),
+        )
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -94,4 +109,28 @@ async fn register_server(
 ) -> impl IntoResponse {
     state.host.register_server(server.clone());
     (StatusCode::CREATED, Json(server))
+}
+
+async fn list_ghost_plugins(State(state): State<McpGatewayState>) -> impl IntoResponse {
+    Json(state.ghost.list_plugins(false))
+}
+
+async fn register_ghost_plugin(
+    State(state): State<McpGatewayState>,
+    Json(req): Json<RegisterGhostPluginRequest>,
+) -> impl IntoResponse {
+    let id = req.manifest.id.clone();
+    match state
+        .ghost
+        .register_manifest(req.manifest, req.manual_markdown)
+    {
+        Ok(()) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({ "id": id, "status": "registered" })),
+        ),
+        Err(errors) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "errors": errors })),
+        ),
+    }
 }

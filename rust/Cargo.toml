@@ -10,6 +10,7 @@ members = [
     "crates/ffi",
     "crates/wasm",
     "crates/llm-bridge",
+    "crates/agent-runtime",
 ]
 
 [workspace.package]

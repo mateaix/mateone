@@ -1,0 +1,26 @@
+[package]
+name = "mateone-agent-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "High-performance multi-harness agent runtime (Zed-inspired RopeBuffer, HarnessAdapter, BoundedRingBuffer session registry, HTTP+SSE server)"
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+mateone-collections.workspace = true
+mateone-core.workspace = true
+memchr.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

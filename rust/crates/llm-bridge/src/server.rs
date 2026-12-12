@@ -18,6 +18,7 @@ use crate::discovery::{
     build_local_fallback_embeddings, default_local_endpoints, discover_local_models,
     normalize_embedding_inputs, LocalEndpoint,
 };
+use crate::router::{RoutingStrategy, SmartLlmRouter};
 use crate::translate::anthropic_to_responses::{
     anthropic_request_to_responses, responses_response_to_anthropic, ResponsesToAnthropicSseState,
 };
@@ -32,6 +33,7 @@ use crate::translate::responses_to_chat::{
 pub struct BridgeState {
     pub http: reqwest::Client,
     pub default_upstream_url: Option<String>,
+    pub router: Arc<SmartLlmRouter>,
 }
 
 impl Default for BridgeState {
@@ -39,6 +41,7 @@ impl Default for BridgeState {
         Self {
             http: reqwest::Client::new(),
             default_upstream_url: None,
+            router: Arc::new(SmartLlmRouter::default()),
         }
     }
 }
@@ -48,6 +51,9 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/health", get(health))
         .route("/v1/catalog/providers", get(get_providers))
         .route("/v1/catalog/models", get(get_models))
+        .route("/v1/router/targets", get(get_router_targets))
+        .route("/v1/router/select", post(select_router_target))
+        .route("/v1/router/outcome", post(record_router_outcome))
         .route("/v1/discovery/local", get(discover_local_get).post(discover_local_post))
         .route("/v1/providers/probe", post(probe_provider))
         .route("/v1/messages", post(handle_messages))
@@ -67,6 +73,58 @@ async fn health() -> Json<Value> {
 
 async fn get_providers() -> Json<Value> {
     Json(json!({ "providers": builtin_providers() }))
+}
+
+#[derive(Debug, Deserialize)]
+struct RouterSelectRequest {
+    #[serde(default = "default_strategy")]
+    strategy: RoutingStrategy,
+    now_ms: Option<i64>,
+}
+
+fn default_strategy() -> RoutingStrategy {
+    RoutingStrategy::Balanced
+}
+
+#[derive(Debug, Deserialize)]
+struct RouterOutcomeRequest {
+    target_id: String,
+    latency_ms: f64,
+    ok: bool,
+    now_ms: Option<i64>,
+}
+
+async fn get_router_targets(State(state): State<Arc<BridgeState>>) -> Json<Value> {
+    Json(json!({ "targets": state.router.list_targets() }))
+}
+
+async fn select_router_target(
+    State(state): State<Arc<BridgeState>>,
+    Json(req): Json<RouterSelectRequest>,
+) -> impl IntoResponse {
+    let now_ms = req.now_ms.unwrap_or(0);
+    match state.router.select_target(req.strategy, now_ms) {
+        Some(decision) => (StatusCode::OK, Json(json!(decision))).into_response(),
+        None => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "no healthy route target" })),
+        )
+            .into_response(),
+    }
+}
+
+async fn record_router_outcome(
+    State(state): State<Arc<BridgeState>>,
+    Json(req): Json<RouterOutcomeRequest>,
+) -> impl IntoResponse {
+    let now_ms = req.now_ms.unwrap_or(0);
+    match state
+        .router
+        .record_outcome(&req.target_id, req.latency_ms, req.ok, now_ms)
+    {
+        Ok(health) => (StatusCode::OK, Json(json!(health))).into_response(),
+        Err(err) => (StatusCode::NOT_FOUND, Json(json!({ "error": err }))).into_response(),
+    }
 }
 
 async fn get_models() -> Json<Value> {

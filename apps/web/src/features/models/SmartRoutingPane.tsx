@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Activity, ArrowDownUp, Coins, Cpu, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { CostAutopilotPanel } from './CostAutopilotPanel';
 import { ProviderLogo } from './ProviderLogo';
 import type { LocalEndpointStatus, UsageSummaryView } from './types';
 
@@ -85,6 +86,9 @@ export function SmartRoutingPane({
           {rustBridgeHealthy ? t('models.bridgeOnline') : t('models.bridgeFallback')}
         </span>
       </div>
+
+      {/* Cost Autopilot & Live Savings Dashboard */}
+      <CostAutopilotPanel rustBridgeHealthy={rustBridgeHealthy} localEndpoints={localEndpoints} />
 
       {/* Strategy selector */}
       <div

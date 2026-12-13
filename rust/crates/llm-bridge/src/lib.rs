@@ -1,3 +1,4 @@
+pub mod autopilot;
 pub mod cache;
 pub mod catalog;
 pub mod compat;
@@ -6,4 +7,5 @@ pub mod pool;
 pub mod resilience;
 pub mod router;
 pub mod server;
+pub mod server_autopilot;
 pub mod translate;

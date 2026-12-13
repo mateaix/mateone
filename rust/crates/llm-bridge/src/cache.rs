@@ -157,6 +157,25 @@ impl SemanticResponseCache {
         key
     }
 
+    pub fn peek(&self, model: &str, prompt: &str, temperature: f64, now_ms: i64) -> bool {
+        let norm = normalize_prompt(prompt);
+        let temp_bucket = (temperature * 100.0).round() as i32;
+        let key = canonical_key(model, &norm, temp_bucket);
+        let inner = self.inner.read();
+        if let Some(entry) = inner.map.get(&key) {
+            if entry.expires_at_ms > now_ms {
+                return true;
+            }
+        }
+        let query_trigrams = char_trigrams(&norm);
+        inner.map.values().any(|entry| {
+            entry.expires_at_ms > now_ms
+                && entry.model == model
+                && !entry.normalized_prompt.is_empty()
+                && jaccard(&query_trigrams, &entry.trigrams) >= self.semantic_threshold
+        })
+    }
+
     pub fn get(&self, model: &str, prompt: &str, temperature: f64, now_ms: i64) -> Option<CacheLookupHit> {
         let norm = normalize_prompt(prompt);
         let temp_bucket = (temperature * 100.0).round() as i32;

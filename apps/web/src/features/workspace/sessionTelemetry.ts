@@ -6,6 +6,8 @@ export interface SessionTelemetrySummary {
   totalTokens: number;
   turnCount: number;
   costUsd: number;
+  baselineCostUsd: number;
+  savedUsd: number;
   contextLimit: number;
   contextPct: number;
   tokensPerSec: number | null;
@@ -90,6 +92,11 @@ export function computeSessionTelemetry(
   }
 
   const totalTokens = inputTokens + outputTokens;
+  const baselineCostUsd = Math.max(
+    costUsd,
+    (inputTokens / 1000) * 0.003 + (outputTokens / 1000) * 0.015,
+  );
+  const savedUsd = Math.max(0, baselineCostUsd - costUsd);
   const contextLimit = resolveContextLimit(live?.activeModelId ?? lastModelHint);
   const contextPct =
     totalTokens > 0 ? Math.min(100, Math.round((totalTokens / contextLimit) * 1000) / 10) : 0;
@@ -104,6 +111,8 @@ export function computeSessionTelemetry(
     totalTokens,
     turnCount,
     costUsd,
+    baselineCostUsd,
+    savedUsd,
     contextLimit,
     contextPct,
     tokensPerSec,

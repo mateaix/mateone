@@ -100,7 +100,7 @@ export function WorkspaceHeaderBar({
             <Activity className="h-3 w-3 shrink-0" />
             <span>
               {telemetrySummary && telemetrySummary.totalTokens > 0
-                ? `${formatCompactTokens(telemetrySummary.totalTokens)} tok · ${formatUsdCost(telemetrySummary.costUsd)} · ${telemetrySummary.contextPct}%`
+                ? `${formatCompactTokens(telemetrySummary.totalTokens)} tok · ${formatUsdCost(telemetrySummary.costUsd)}${telemetrySummary.savedUsd >= 0.0005 ? ` (saved ${formatUsdCost(telemetrySummary.savedUsd)})` : ''} · ${telemetrySummary.contextPct}%`
                 : t('workspace.tab.monitor')}
             </span>
           </button>

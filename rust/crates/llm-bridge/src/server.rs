@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tower_http::cors::CorsLayer;
 
+use crate::autopilot::CostAutopilotStore;
 use crate::cache::{
     advise_prompt_caching, PromptCacheAdviseRequest, SemanticResponseCache,
 };
@@ -47,6 +48,7 @@ pub struct BridgeState {
     pub discovery_cache:
         Arc<tokio::sync::Mutex<Option<(std::time::Instant, LocalDiscoveryReport)>>>,
     pub resilience: Arc<BridgeResilienceMetrics>,
+    pub autopilot: Arc<CostAutopilotStore>,
 }
 
 impl Default for BridgeState {
@@ -58,6 +60,7 @@ impl Default for BridgeState {
             cache: Arc::new(SemanticResponseCache::default()),
             discovery_cache: Arc::new(tokio::sync::Mutex::new(None)),
             resilience: Arc::new(BridgeResilienceMetrics::default()),
+            autopilot: Arc::new(CostAutopilotStore::default()),
         }
     }
 }
@@ -80,6 +83,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/v1/chat/completions", post(handle_chat_completions))
         .route("/v1beta/models/{*rest}", post(handle_gemini_models))
         .route("/v1/embeddings", post(handle_embeddings))
+        .merge(crate::server_autopilot::autopilot_routes())
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
         .layer(CorsLayer::permissive())
         .with_state(Arc::new(state))
@@ -224,7 +228,7 @@ struct DiscoverLocalRequest {
 const LOCAL_DISCOVERY_TTL: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Singleflight cached local runtime discovery to avoid stampeding Ollama/Magpie/LM Studio ports.
-async fn discover_local_cached(state: &BridgeState) -> LocalDiscoveryReport {
+pub(crate) async fn discover_local_cached(state: &BridgeState) -> LocalDiscoveryReport {
     let mut guard = state.discovery_cache.lock().await;
     if let Some((captured_at, ref report)) = *guard {
         if captured_at.elapsed() < LOCAL_DISCOVERY_TTL {
@@ -1281,6 +1285,9 @@ async fn proxy_json_or_stream_with_base(
                     .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
             }
             let bytes = resp.bytes().await.unwrap_or_default();
+            if status.is_success() {
+                crate::server_autopilot::record_proxy_usage_if_json(state, &payload, &bytes);
+            }
             Response::builder()
                 .status(status)
                 .header("content-type", ct)

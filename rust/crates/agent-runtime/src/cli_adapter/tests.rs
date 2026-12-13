@@ -4,8 +4,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::probe::{
-    probe_cursor_login_in_dir, probe_gemini_login_in_dir, probe_kimi_login_in_dir,
-    probe_opencode_login_in_dir, read_kimi_configured_models_in_dir,
+    parse_codex_config_model, probe_cursor_login_in_dir, probe_gemini_login_in_dir,
+    probe_kimi_login_in_dir, probe_opencode_login_in_dir, read_kimi_configured_models_in_dir,
 };
 use super::*;
 
@@ -531,4 +531,60 @@ fn deepseek_harness_env_command_spec_and_auth_classification() {
     );
     assert!(err.starts_with("[CLI_LOGIN_REQUIRED]"));
     assert!(err.contains("DEEPSEEK_API_KEY"));
+}
+
+#[test]
+fn detects_configured_and_runtime_cli_models() {
+    let basic_toml = r#"
+model_reasoning_effort = "low"
+model = "gpt-6.3-astra"
+[model_providers.magpie]
+model = "should-ignore"
+"#;
+    assert_eq!(
+        parse_codex_config_model(basic_toml).as_deref(),
+        Some("gpt-6.3-astra")
+    );
+
+    let profile_toml = r#"
+model = "gpt-5.4"
+profile = "fast"
+[profiles.fast]
+model = "gpt-5.4-mini"
+"#;
+    assert_eq!(
+        parse_codex_config_model(profile_toml).as_deref(),
+        Some("gpt-5.4-mini")
+    );
+
+    let (_, claude_assistant_meta) = parse_cli_output_line(
+        "claude-code",
+        r#"{"type":"assistant","message":{"model":"claude-sonnet-4-6-20260101","content":[{"type":"text","text":"hi"}]}}"#,
+    );
+    assert_eq!(
+        claude_assistant_meta.model.as_deref(),
+        Some("claude-sonnet-4-6-20260101")
+    );
+
+    let (_, claude_result_meta) = parse_cli_output_line(
+        "claude-code",
+        r#"{"type":"result","result":"ok","modelUsage":{"claude-opus-4-6":{"inputTokens":10}}}"#,
+    );
+    assert_eq!(claude_result_meta.model.as_deref(), Some("claude-opus-4-6"));
+
+    let (_, gemini_result_meta) = parse_cli_output_line(
+        "gemini-cli",
+        r#"{"type":"result","stats":{"models":{"gemini-2.5-pro":{"tokens":42}}}}"#,
+    );
+    assert_eq!(gemini_result_meta.model.as_deref(), Some("gemini-2.5-pro"));
+
+    let acp_session = serde_json::json!({
+        "models": {
+            "currentModelId": "deepseek-reasoner"
+        }
+    });
+    assert_eq!(
+        crate::acp_client::extract_acp_current_model(&acp_session).as_deref(),
+        Some("deepseek-reasoner")
+    );
 }

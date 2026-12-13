@@ -59,6 +59,8 @@ pub struct CliPeerDescriptor {
     pub protocol: String,
     pub install_hint: Option<String>,
     pub default_models: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detected_model: Option<String>,
     pub capabilities: CliCapabilities,
 }
 
@@ -165,6 +167,8 @@ pub enum CliStreamEvent {
         external_session_id: Option<String>,
         input_tokens: u64,
         output_tokens: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        resolved_model: Option<String>,
         duration_ms: u64,
         exit_code: i32,
     },

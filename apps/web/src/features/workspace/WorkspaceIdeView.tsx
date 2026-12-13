@@ -49,6 +49,7 @@ import { WorkspaceInspectorDrawer } from './WorkspaceInspectorDrawer';
 import { LiveToolTimeline } from './WorkspaceMessageComponents';
 import { WorkspaceMessageStream } from './WorkspaceMessageStream';
 import { computeSessionTelemetry } from './sessionTelemetry';
+import { buildDetectedCliModelMap } from './usageDisplay';
 import { useSessionBranching } from './sessionBranching';
 import { PendingQueuePanel } from './PendingQueuePanel';
 import { TurnPermissionCard } from './TurnPermissionCard';
@@ -598,6 +599,11 @@ export function WorkspaceIdeView({
         cachedSelectionLabel: readCachedModelLabel(modelSelection),
       }),
     [cliHarnesses, cliPrefsMap, cloudModels, hiddenModelMap, isZh, localModels, modelSelection, providers, t, wallet],
+  );
+
+  const detectedCliModels = useMemo(
+    () => buildDetectedCliModelMap(cliHarnesses, cliPrefsMap),
+    [cliHarnesses, cliPrefsMap],
   );
 
   const handleModelSelectionChange = useCallback(
@@ -1369,6 +1375,7 @@ export function WorkspaceIdeView({
             t={t}
             selectedId={selectedId}
             modelSourceOptions={modelSourceOptions}
+            detectedCliModels={detectedCliModels}
             onSetModelSelection={handleModelSelectionChange}
             onClearError={() => setChatError(null)}
             onInspectAttachment={(kind, label) => {

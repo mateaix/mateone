@@ -10,9 +10,38 @@ use super::types::CliStreamEvent;
 pub struct ParsedLineMeta {
     pub external_session_id: Option<String>,
     pub result_text: Option<String>,
+    pub model: Option<String>,
     pub input_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
     pub is_partial_stream_delta: bool,
+}
+
+fn extract_line_model(val: &Value) -> Option<String> {
+    for ptr in [
+        "/model",
+        "/message/model",
+        "/event/message/model",
+        "/turn/model",
+        "/thread/model",
+    ] {
+        if let Some(s) = val.pointer(ptr).and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    if let Some(map) = val.get("modelUsage").and_then(Value::as_object) {
+        if let Some(k) = map.keys().find(|k| !k.trim().is_empty()) {
+            return Some(k.trim().to_string());
+        }
+    }
+    if let Some(map) = val.pointer("/stats/models").and_then(Value::as_object) {
+        if let Some(k) = map.keys().find(|k| !k.trim().is_empty()) {
+            return Some(k.trim().to_string());
+        }
+    }
+    None
 }
 
 pub(crate) fn preview_json(val: &Value, max_len: usize) -> String {
@@ -73,6 +102,7 @@ pub fn parse_cli_output_line(
             meta.external_session_id = Some(sid.to_string());
         }
     }
+    meta.model = extract_line_model(&val);
 
     match ev_type {
         // Claude Code --include-partial-messages streaming token events

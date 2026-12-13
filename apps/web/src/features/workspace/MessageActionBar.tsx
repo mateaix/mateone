@@ -43,6 +43,7 @@ export function MessageActionBar({
   copyText,
   createdAt,
   badge,
+  detectedCliModels,
   revealOnHover = false,
   onQuote,
   onEdit,
@@ -55,6 +56,7 @@ export function MessageActionBar({
   copyText: string;
   createdAt?: number;
   badge?: UsageBadgeDetails | null;
+  detectedCliModels?: Record<string, string>;
   revealOnHover?: boolean;
   onQuote: (text: string) => void;
   onEdit?: (text: string) => void;
@@ -94,7 +96,7 @@ export function MessageActionBar({
     if (role !== 'assistant' || !badge) return null;
     const totalTokens = (badge.inputTokens ?? 0) + (badge.outputTokens ?? 0);
     const costUsd = (badge.costUsdMicros ?? 0) / 1_000_000;
-    const shortModel = formatModelShort(badge.engine, locale);
+    const shortModel = formatModelShort(badge.model || badge.engine, locale);
     const metaLabel = !badge.live
       ? locale === 'zh-CN'
         ? '回退'
@@ -107,7 +109,7 @@ export function MessageActionBar({
           ? formatTurnTokensText(totalTokens)
           : shortModel;
     if (!metaLabel) return null;
-    const tooltipLines = buildUsageTooltipLines(badge, locale);
+    const tooltipLines = buildUsageTooltipLines(badge, locale, detectedCliModels);
     return { metaLabel, tooltipLines };
   })();
 

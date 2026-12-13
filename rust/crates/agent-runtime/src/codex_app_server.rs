@@ -471,8 +471,21 @@ pub struct CodexTurnTrackState {
     pub turn_completed: bool,
     pub turn_error: Option<String>,
     pub external_session_id: Option<String>,
+    pub resolved_model: Option<String>,
     pub input_tokens: u64,
     pub output_tokens: u64,
+}
+
+fn extract_codex_model(val: &Value) -> Option<String> {
+    for ptr in ["/model", "/thread/model", "/turn/model", "/config/model"] {
+        if let Some(s) = val.pointer(ptr).and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
 }
 
 fn map_tool_item_name(item: &Value, item_type: &str) -> String {
@@ -526,6 +539,9 @@ pub fn translate_codex_app_server_notification(
     let mut out = Vec::new();
     match method {
         "thread/started" => {
+            if let Some(m) = extract_codex_model(params) {
+                state.resolved_model = Some(m);
+            }
             if let Some(tid) = params
                 .get("thread")
                 .and_then(|t| t.get("id"))
@@ -642,6 +658,9 @@ pub fn translate_codex_app_server_notification(
         }
         "turn/completed" => {
             state.turn_completed = true;
+            if let Some(m) = extract_codex_model(params) {
+                state.resolved_model = Some(m);
+            }
             if let Some(turn) = params.get("turn") {
                 let status = turn.get("status").and_then(Value::as_str).unwrap_or("completed");
                 if status == "failed" {
@@ -742,6 +761,7 @@ pub async fn run_codex_app_server_turn(
 
     let mut early_notifications = Vec::new();
     let mut track = CodexTurnTrackState::default();
+    let mut resolved_model: Option<String> = None;
 
     let thread_res = if let Some(tid) = resume {
         let mut params = json!({
@@ -823,6 +843,9 @@ pub async fn run_codex_app_server_turn(
             "codex app-server thread/start did not return thread.id".to_string(),
         );
     };
+    if let Some(m) = extract_codex_model(&thread_val) {
+        resolved_model = Some(m);
+    }
     track.external_session_id = Some(thread_id.clone());
 
     let interactive_perms = req.interactive_permissions.unwrap_or(true);
@@ -866,6 +889,9 @@ pub async fn run_codex_app_server_turn(
             ));
         }
     };
+    if let Some(m) = extract_codex_model(&turn_res) {
+        resolved_model = Some(m);
+    }
 
     let codex_turn_id = turn_res
         .get("turn")
@@ -1203,6 +1229,12 @@ pub async fn run_codex_app_server_turn(
         output_tokens = (accumulated_text.len() / 4).max(1) as u64;
     }
 
+    let resolved_model = track
+        .resolved_model
+        .or(resolved_model)
+        .or_else(|| model.map(ToString::to_string))
+        .or_else(|| crate::cli_adapter::probe_cli_configured_model("codex"));
+
     if cancelled {
         let _ = tx
             .send(to_sse_event(&CliStreamEvent::Done {
@@ -1216,6 +1248,7 @@ pub async fn run_codex_app_server_turn(
                 external_session_id: track.external_session_id,
                 input_tokens,
                 output_tokens,
+                resolved_model: resolved_model.clone(),
                 duration_ms,
                 exit_code: 0,
             }))
@@ -1254,6 +1287,7 @@ pub async fn run_codex_app_server_turn(
             external_session_id: track.external_session_id,
             input_tokens,
             output_tokens,
+            resolved_model,
             duration_ms,
             exit_code: 0,
         }))

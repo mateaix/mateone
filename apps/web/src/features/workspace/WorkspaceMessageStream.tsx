@@ -57,6 +57,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   t: (key: string) => string;
   selectedId: string | null;
   modelSourceOptions: UiSelectOption[];
+  detectedCliModels?: Record<string, string>;
   onSetModelSelection: (val: string) => void;
   onClearError: () => void;
   onInspectAttachment: (kind: string, label: string) => void;
@@ -116,6 +117,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     t,
     selectedId,
     modelSourceOptions,
+    detectedCliModels,
     onSetModelSelection,
     onClearError,
     onInspectAttachment,
@@ -335,6 +337,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       copyText={stripThinkingTags(m.contentText ?? '')}
                       createdAt={m.createdAt}
                       badge={badge}
+                      detectedCliModels={detectedCliModels}
                       onQuote={onQuote}
                       onRegenerate={
                         prevUser?.contentText ? () => onRegenerateMessage(m, prevUser) : undefined

@@ -55,6 +55,7 @@ export interface LocalCliHarnessInfo {
   protocol?: string;
   installHint?: string | null;
   defaultModels?: string[];
+  detectedModel?: string | null;
   capabilities?: LocalCliCapabilities;
 }
 
@@ -597,6 +598,7 @@ export interface LocalCliTurnSummary {
   externalSessionId?: string | null;
   inputTokens: number;
   outputTokens: number;
+  resolvedModel?: string | null;
   durationMs: number;
   exitCode: number;
 }
@@ -746,6 +748,12 @@ export async function streamLocalCliTurn(
               typeof payload.external_session_id === 'string' ? payload.external_session_id : null,
             inputTokens: Number(payload.input_tokens ?? 0),
             outputTokens: Number(payload.output_tokens ?? 0),
+            resolvedModel:
+              typeof payload.resolved_model === 'string' && payload.resolved_model.trim()
+                ? payload.resolved_model.trim()
+                : typeof payload.resolvedModel === 'string' && payload.resolvedModel.trim()
+                  ? payload.resolvedModel.trim()
+                  : null,
             durationMs: Number(payload.duration_ms ?? 0),
             exitCode: Number(payload.exit_code ?? 0),
           };

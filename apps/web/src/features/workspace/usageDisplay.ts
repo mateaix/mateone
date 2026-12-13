@@ -3,6 +3,7 @@ import { formatCompactTokens } from './sessionTelemetry';
 export interface UsageBadgeDetails {
   live: boolean;
   engine: string;
+  model?: string;
   fallbackReason?: string;
   cloudUnconfigured?: boolean;
   inputTokens?: number;
@@ -75,7 +76,7 @@ export function formatModelShort(raw: string, locale = 'zh-CN'): string {
     .replace(/^(?:local|ollama|magpie)::[0-9]+::/i, '')
     .replace(/^custom::[^:]+::/i, '')
     .replace(/^(?:cloud|cli)::/i, '')
-    .replace(/^(?:local|ollama|magpie|openai|anthropic|google|deepseek)\//i, '')
+    .replace(/^(?:local|ollama|magpie|openai|anthropic|google|deepseek|kimi-code|moonshot|volcengine|zhipu)\//i, '')
     .replace(/^(?:Ollama|Magpie):\s*/i, '')
     .replace(/\+bridge$/i, '')
     .replace(/#billing=(?:api|subscription)$/i, '')
@@ -173,15 +174,57 @@ export function formatAbsoluteTimestamp(createdAt: number, locale: string): stri
   });
 }
 
-export function buildUsageTooltipLines(badge: UsageBadgeDetails, locale: string): string[] {
+export function extractCliHarnessKind(engine: string): string | null {
+  const cleaned = engine
+    .trim()
+    .replace(/\s*\(Arena\)$/i, '')
+    .replace(/^local-cli\//i, '')
+    .replace(/\+bridge$/i, '')
+    .trim()
+    .toLowerCase();
+  if (!cleaned || cleaned === 'consensus-debate' || cleaned === 'cloud-unconfigured') {
+    return null;
+  }
+  return CLI_LABEL_MAP[cleaned] ? cleaned : null;
+}
+
+export function buildDetectedCliModelMap(
+  harnesses: Array<{ kind: string; detectedModel?: string | null; defaultModels?: string[] }>,
+  prefs: Record<string, { defaultModel?: string | null } | undefined>,
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const h of harnesses) {
+    const manual = prefs[h.kind]?.defaultModel?.trim();
+    const detected = h.detectedModel?.trim();
+    const chosen = manual || detected;
+    if (chosen) {
+      map[h.kind] = chosen;
+    }
+  }
+  return map;
+}
+
+export function buildUsageTooltipLines(
+  badge: UsageBadgeDetails,
+  locale: string,
+  detectedCliModels?: Record<string, string>,
+): string[] {
   const isZh = locale === 'zh-CN';
   const isKo = locale === 'ko';
   const lines: string[] = [];
 
-  const shortModel = formatModelShort(badge.engine, locale);
-  if (shortModel) {
+  const cliKind = extractCliHarnessKind(badge.engine);
+  const exactRaw = badge.model?.trim() || (cliKind ? detectedCliModels?.[cliKind] : undefined);
+  const shortExact = exactRaw ? formatModelShort(exactRaw, locale) : '';
+  const shortEngine = formatModelShort(badge.engine, locale);
+  const modelLabel =
+    shortExact && shortEngine && shortExact.toLowerCase() !== shortEngine.toLowerCase()
+      ? `${shortExact} · ${shortEngine}`
+      : shortExact || shortEngine;
+
+  if (modelLabel) {
     lines.push(
-      isZh ? `模型：${shortModel}` : isKo ? `모델: ${shortModel}` : `Model: ${shortModel}`,
+      isZh ? `模型：${modelLabel}` : isKo ? `모델: ${modelLabel}` : `Model: ${modelLabel}`,
     );
   }
 

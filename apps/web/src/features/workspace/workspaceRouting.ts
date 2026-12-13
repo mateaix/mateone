@@ -175,7 +175,8 @@ export function buildModelSourceOptions(params: {
             : isZh
               ? '自动 Bridge 代理'
               : 'Auto Bridge';
-        const modelPart = pref?.defaultModel ? `${formatModelShort(pref.defaultModel, locale)} · ` : '';
+        const activeModel = pref?.defaultModel || h.detectedModel || '';
+        const modelPart = activeModel ? `${formatModelShort(activeModel, locale)} · ` : '';
         return {
           value: `cli::${h.kind}`,
           label: h.displayName || formatModelShort(h.kind, locale),

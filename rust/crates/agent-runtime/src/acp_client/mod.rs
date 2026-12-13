@@ -27,12 +27,12 @@ use crate::turn_guard::{
 pub use pool::{
     acp_profile_for_harness, AcpPeerProfile, AcpPoolKey, AcpProcess, AcpProcessPool, RpcError,
 };
-pub use protocol::{translate_acp_session_update, AcpTurnTrackState};
+pub use protocol::{extract_acp_current_model, translate_acp_session_update, AcpTurnTrackState};
 
 use protocol::{
-    extract_acp_content_preview, extract_acp_permission_options, find_model_config_action,
-    resolve_acp_mode_action, select_acp_option_for_decision, ModelConfigAction,
-    ResolvedModeAction,
+    extract_acp_content_preview, extract_acp_permission_options,
+    find_model_config_action, resolve_acp_mode_action, select_acp_option_for_decision,
+    ModelConfigAction, ResolvedModeAction,
 };
 
 pub enum AcpRunOutcome {
@@ -222,13 +222,15 @@ pub async fn run_acp_turn(
         None => {}
     }
 
+    let mut resolved_model = extract_acp_current_model(&session_val);
+
     if req.credential_mode == CliCredentialMode::Native
         || profile.canonical_kind == "deepseek-harness"
     {
         if let Some(m) = model {
             match find_model_config_action(&session_val, m) {
                 Some(ModelConfigAction::SetConfigOption(val)) => {
-                    let _ = proc
+                    if proc
                         .send_rpc_and_wait(
                             "session/set_config_option",
                             json!({
@@ -238,10 +240,14 @@ pub async fn run_acp_turn(
                             }),
                             perm,
                         )
-                        .await;
+                        .await
+                        .is_ok()
+                    {
+                        resolved_model = Some(val);
+                    }
                 }
                 Some(ModelConfigAction::SetModel(model_id)) => {
-                    let _ = proc
+                    if proc
                         .send_rpc_and_wait(
                             "session/set_model",
                             json!({
@@ -250,7 +256,11 @@ pub async fn run_acp_turn(
                             }),
                             perm,
                         )
-                        .await;
+                        .await
+                        .is_ok()
+                    {
+                        resolved_model = Some(model_id);
+                    }
                 }
                 None => {}
             }
@@ -378,6 +388,12 @@ pub async fn run_acp_turn(
                                     .unwrap_or("ACP prompt error");
                                 turn_error = Some(classify_cli_error(profile.canonical_kind, msg, 1));
                             } else {
+                                if let Some(m) = val.pointer("/result/model").and_then(Value::as_str) {
+                                    let trimmed = m.trim();
+                                    if !trimmed.is_empty() {
+                                        track.resolved_model = Some(trimmed.to_string());
+                                    }
+                                }
                                 if let Some(u) = val.pointer("/result/usage") {
                                     if let Some(it) = u.get("inputTokens").and_then(Value::as_u64) {
                                         if it > 0 {
@@ -631,6 +647,12 @@ pub async fn run_acp_turn(
         output_tokens = (accumulated_text.len() / 4).max(1) as u64;
     }
 
+    let resolved_model = track
+        .resolved_model
+        .or(resolved_model)
+        .or_else(|| model.map(ToString::to_string))
+        .or_else(|| crate::cli_adapter::probe_cli_configured_model(profile.canonical_kind));
+
     if cancelled {
         let _ = tx
             .send(to_sse_event(&CliStreamEvent::Done {
@@ -644,6 +666,7 @@ pub async fn run_acp_turn(
                 external_session_id: track.external_session_id,
                 input_tokens,
                 output_tokens,
+                resolved_model: resolved_model.clone(),
                 duration_ms,
                 exit_code: 0,
             }))
@@ -687,6 +710,7 @@ pub async fn run_acp_turn(
             external_session_id: track.external_session_id,
             input_tokens,
             output_tokens,
+            resolved_model,
             duration_ms,
             exit_code: 0,
         }))

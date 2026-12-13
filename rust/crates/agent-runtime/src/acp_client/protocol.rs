@@ -205,6 +205,36 @@ pub(super) fn find_model_config_action(
     None
 }
 
+pub fn extract_acp_current_model(val: &Value) -> Option<String> {
+    if let Some(s) = val.pointer("/models/currentModelId").and_then(Value::as_str) {
+        let trimmed = s.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    if let Some(configs) = val.get("configOptions").and_then(Value::as_array) {
+        for cfg in configs {
+            if cfg.get("id").and_then(Value::as_str) == Some("model") {
+                if let Some(v) = cfg.get("currentValue").and_then(Value::as_str) {
+                    let trimmed = v.trim();
+                    if !trimmed.is_empty() {
+                        return Some(trimmed.to_string());
+                    }
+                }
+            }
+        }
+    }
+    for ptr in ["/model", "/modelId"] {
+        if let Some(s) = val.pointer(ptr).and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
 fn format_raw_value_preview(val: &Value) -> String {
     if let Some(obj) = val.as_object() {
         for key in ["command", "path", "file_path", "pattern", "query", "url"] {
@@ -303,6 +333,7 @@ pub struct AcpTurnTrackState {
     pub tool_names: FxHashMap<String, String>,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    pub resolved_model: Option<String>,
 }
 
 pub fn translate_acp_session_update(
@@ -449,7 +480,12 @@ pub fn translate_acp_session_update(
         "available_commands_update"
         | "session_info_update"
         | "current_mode_update"
-        | "config_option_update" => {}
+        | "config_option_update"
+        | "current_model_update" => {
+            if let Some(m) = extract_acp_current_model(update) {
+                state.resolved_model = Some(m);
+            }
+        }
         _ => {}
     }
 

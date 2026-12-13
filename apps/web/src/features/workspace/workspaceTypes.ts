@@ -308,6 +308,7 @@ export interface ArenaSlotState<TTool = LiveToolItem> {
   selection: string;
   buffer: string;
   thinking: string;
+  model?: string;
   tools: TTool[];
   streaming: boolean;
   latencyMs: number | null;
@@ -381,6 +382,7 @@ export const DEFAULT_CWD = '/Users/mate/Codes/mate/mateone';
 export function parseUsageBadge(usageJson: string | null): {
   live: boolean;
   engine: string;
+  model?: string;
   fallbackReason?: string;
   cloudUnconfigured?: boolean;
   inputTokens?: number;
@@ -395,6 +397,7 @@ export function parseUsageBadge(usageJson: string | null): {
     const parsed = JSON.parse(usageJson) as {
       live?: boolean;
       engine?: string;
+      model?: string;
       costUsdMicros?: number;
       billingSource?: string;
       fallbackReason?: string;
@@ -405,6 +408,8 @@ export function parseUsageBadge(usageJson: string | null): {
       companionName?: string;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
+    const model =
+      typeof parsed.model === 'string' && parsed.model.trim() ? parsed.model.trim() : undefined;
     const companionName =
       typeof parsed.companionName === 'string' && parsed.companionName.trim()
         ? parsed.companionName.trim()
@@ -420,6 +425,7 @@ export function parseUsageBadge(usageJson: string | null): {
     return {
       live: Boolean(parsed.live),
       engine: baseEngine,
+      model,
       fallbackReason,
       cloudUnconfigured: baseEngine === 'cloud-unconfigured',
       inputTokens: typeof parsed.inputTokens === 'number' ? parsed.inputTokens : undefined,

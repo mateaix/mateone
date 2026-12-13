@@ -323,6 +323,153 @@ fn parse_kimi_config_toml(content: &str) -> (Option<String>, Vec<String>, bool) 
     (default_model, ordered, has_provider_api_key)
 }
 
+/// Parses `~/.codex/config.toml` to extract the configured model, honoring top-level `profile` override.
+pub(super) fn parse_codex_config_model(content: &str) -> Option<String> {
+    let mut top_level_model: Option<String> = None;
+    let mut active_profile: Option<String> = None;
+    let mut profile_models: Vec<(String, String)> = Vec::new();
+    let mut current_section: Option<String> = None;
+
+    for raw_line in content.lines() {
+        let stripped = raw_line.split('#').next().unwrap_or("").trim();
+        if stripped.is_empty() {
+            continue;
+        }
+        if stripped.starts_with('[') && stripped.ends_with(']') {
+            let section = stripped[1..stripped.len() - 1].trim();
+            current_section = Some(section.to_string());
+            continue;
+        }
+        let Some((lhs, rhs)) = stripped.split_once('=') else {
+            continue;
+        };
+        let key = lhs.trim();
+        let val = unquote_toml_value(rhs);
+        if val.is_empty() {
+            continue;
+        }
+        match current_section.as_deref() {
+            None => {
+                if key == "model" {
+                    top_level_model = Some(val);
+                } else if key == "profile" {
+                    active_profile = Some(val);
+                }
+            }
+            Some(sec) => {
+                if key == "model" {
+                    if let Some(pname) = sec.strip_prefix("profiles.") {
+                        let clean_name = unquote_toml_value(pname);
+                        if !clean_name.is_empty() {
+                            profile_models.push((clean_name, val));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(ref prof) = active_profile {
+        if let Some((_, m)) = profile_models.iter().find(|(p, _)| p == prof) {
+            return Some(m.clone());
+        }
+    }
+    top_level_model
+}
+
+fn read_json_model_field(path: &Path) -> Option<String> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    let val = serde_json::from_str::<Value>(&raw).ok()?;
+    for pointer in [
+        "/model/name",
+        "/model",
+        "/default_model",
+        "/defaultModel",
+    ] {
+        if let Some(s) = val.pointer(pointer).and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn env_nonempty(keys: &[&str]) -> Option<String> {
+    for key in keys {
+        if let Ok(v) = std::env::var(key) {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Fast local configuration inspection to detect the active model configured for a CLI peer.
+pub(crate) fn probe_cli_configured_model(kind: &str) -> Option<String> {
+    let canonical = super::command::normalize_harness_kind(kind);
+    let home = home_dir();
+    match canonical {
+        "codex" => {
+            let codex_dir = std::env::var("CODEX_HOME")
+                .ok()
+                .map(|s| PathBuf::from(s.trim()))
+                .filter(|p| !p.as_os_str().is_empty())
+                .or_else(|| home.as_ref().map(|h| h.join(".codex")));
+            let cfg_path = codex_dir?.join("config.toml");
+            let raw = std::fs::read_to_string(cfg_path).ok()?;
+            parse_codex_config_model(&raw)
+        }
+        "kimi-code" => read_kimi_configured_models().into_iter().next(),
+        "claude-code" => {
+            if let Some(m) = env_nonempty(&["ANTHROPIC_MODEL"]) {
+                return Some(m);
+            }
+            let dir = home?.join(".claude");
+            read_json_model_field(&dir.join("settings.local.json"))
+                .or_else(|| read_json_model_field(&dir.join("settings.json")))
+        }
+        "gemini-cli" => {
+            if let Some(m) = env_nonempty(&["GEMINI_MODEL"]) {
+                return Some(m);
+            }
+            let dir = home?.join(".gemini");
+            read_json_model_field(&dir.join("settings.json"))
+        }
+        "deepseek-harness" => {
+            if let Some(m) = env_nonempty(&["DEEPSEEK_MODEL"]) {
+                return Some(m);
+            }
+            let dir = home?.join(".deepseek");
+            read_json_model_field(&dir.join("config.json"))
+                .or_else(|| read_json_model_field(&dir.join("settings.json")))
+        }
+        "opencode" => {
+            let h = home?;
+            read_json_model_field(&h.join(".config").join("opencode").join("opencode.json"))
+                .or_else(|| read_json_model_field(&h.join(".opencode").join("config.json")))
+        }
+        "qwen-code" | "qoder" | "codebuddy" | "iflow" | "trae" | "cursor-agent" => {
+            let sub = match canonical {
+                "qwen-code" => ".qwen",
+                "qoder" => ".qoder",
+                "codebuddy" => ".codebuddy",
+                "iflow" => ".iflow",
+                "trae" => ".trae",
+                "cursor-agent" => ".cursor",
+                _ => return None,
+            };
+            let dir = home?.join(sub);
+            read_json_model_field(&dir.join("settings.json"))
+                .or_else(|| read_json_model_field(&dir.join("config.json")))
+        }
+        _ => None,
+    }
+}
+
 fn kimi_credential_json_has_token(content: &str) -> bool {
     let Ok(val) = serde_json::from_str::<Value>(content.trim()) else {
         return false;
@@ -734,11 +881,22 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
         (false, None)
     };
 
-    let default_models = if spec.kind == "kimi-code" {
+    let detected_model = if available {
+        probe_cli_configured_model(spec.kind)
+    } else {
+        None
+    };
+
+    let mut default_models = if spec.kind == "kimi-code" {
         read_kimi_configured_models()
     } else {
         spec.default_models.iter().map(|s| (*s).to_string()).collect()
     };
+    if let Some(ref dm) = detected_model {
+        if !default_models.iter().any(|m| m.eq_ignore_ascii_case(dm)) {
+            default_models.insert(0, dm.clone());
+        }
+    }
 
     CliPeerDescriptor {
         kind: spec.kind.to_string(),
@@ -756,6 +914,7 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
         protocol: spec.protocol.to_string(),
         install_hint: spec.install_hint.map(ToString::to_string),
         default_models,
+        detected_model,
         capabilities: spec.capabilities,
     }
 }

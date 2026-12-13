@@ -31,7 +31,7 @@ pub use command::{
 };
 pub use parser::{parse_cli_output_line, ParsedLineMeta};
 pub(crate) use parser::{preview_json, to_sse_event};
-pub(crate) use probe::find_binary_candidates;
+pub(crate) use probe::{find_binary_candidates, probe_cli_configured_model};
 pub use probe::inspect_local_cli_harnesses;
 pub use types::{
     ActiveCliTurns, ActiveTurnMeta, CliCapabilities, CliCommandSpec, CliCredentialMode,
@@ -254,6 +254,7 @@ async fn run_cli_turn_inner(
     let mut result_text: Option<String> = None;
     let mut input_tokens = 0u64;
     let mut output_tokens = 0u64;
+    let mut resolved_model: Option<String> = None;
     let mut cancelled = false;
     let mut guard_error: Option<String> = None;
 
@@ -293,6 +294,9 @@ async fn run_cli_turn_inner(
                             }
                             if let Some(rt) = meta.result_text {
                                 result_text = Some(rt);
+                            }
+                            if let Some(m) = meta.model {
+                                resolved_model = Some(m);
                             }
                             let prev_in = input_tokens;
                             let prev_out = output_tokens;
@@ -371,6 +375,16 @@ async fn run_cli_turn_inner(
         output_tokens = (final_text.len() / 4).max(1) as u64;
     }
 
+    let resolved_model = resolved_model
+        .or_else(|| {
+            req.model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+        })
+        .or_else(|| probe::probe_cli_configured_model(canonical));
+
     if cancelled {
         let _ = tx
             .send(to_sse_event(&CliStreamEvent::Done {
@@ -384,6 +398,7 @@ async fn run_cli_turn_inner(
                 external_session_id,
                 input_tokens,
                 output_tokens,
+                resolved_model: resolved_model.clone(),
                 duration_ms,
                 exit_code,
             }))
@@ -411,6 +426,7 @@ async fn run_cli_turn_inner(
             external_session_id,
             input_tokens,
             output_tokens,
+            resolved_model,
             duration_ms,
             exit_code,
         }))

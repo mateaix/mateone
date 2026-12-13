@@ -398,6 +398,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         )
         .merge(crate::server_engineering::engineering_router())
         .merge(crate::server_companions::companion_routes())
+        .merge(crate::server_marketplace::marketplace_routes())
         .merge(crate::server_memory::memory_routes())
         .layer(CorsLayer::permissive())
         .with_state(state)

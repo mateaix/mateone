@@ -19,6 +19,7 @@ import {
 } from './localWorkspaceTypes';
 import { handleLocalBotGroupApiRequest } from './localBotGroupStore';
 import { handleLocalImApiRequest } from './localImStore';
+import { handleLocalMarketplaceApiRequest } from './localMarketplaceStore';
 import { handleLocalMemoryApiRequest } from './localMemoryStore';
 import { handleLocalOrcaApiRequest } from './localOrcaStore';
 import { handleLocalWorkflowApiRequest } from './localWorkflowEngine';
@@ -805,7 +806,19 @@ async function dispatchLocalOfflineApiRequest(
   if (path === '/api/v1/billing/ledger' || path === '/api/v1/billing/managed-models') {
     return [];
   }
-  if (path === '/api/v1/skills' || path.startsWith('/api/v1/skills/')) return [];
+  // ---- Plugins, Skills & MCP (Local-First Marketplace Store) ----
+  if (
+    path.startsWith('/api/v1/marketplace/') ||
+    path === '/api/v1/plugins' ||
+    path.startsWith('/api/v1/plugins/') ||
+    path === '/api/v1/skills' ||
+    path.startsWith('/api/v1/skills/') ||
+    path.startsWith('/api/v1/mcp/') ||
+    path.startsWith('/api/v1/ghost-cards')
+  ) {
+    const mp = await handleLocalMarketplaceApiRequest(path, method, body, url.search);
+    if (mp.handled) return mp.data;
+  }
 
   // ---- Memory (SQLite-backed local-first store) ----
   if (path === '/api/v1/memory' || path.startsWith('/api/v1/memory/')) {

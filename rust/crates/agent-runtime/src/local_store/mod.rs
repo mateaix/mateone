@@ -1,5 +1,6 @@
 mod companions;
 mod im;
+pub mod marketplace;
 pub mod types;
 
 use std::fs;

@@ -324,6 +324,98 @@ fn default_true() -> bool {
     true
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalPluginRecord {
+    pub id: String,
+    pub plugin_id: String,
+    pub name: String,
+    pub version: String,
+    pub schema_version: i32,
+    pub manifest_json: String,
+    pub enabled: bool,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSkillRecord {
+    pub id: String,
+    pub slug: String,
+    pub name: String,
+    pub summary: String,
+    pub content_markdown: String,
+    #[serde(default)]
+    pub tags_json: Option<String>,
+    pub author: String,
+    pub downloads: i64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalMcpServerRecord {
+    pub id: String,
+    pub name: String,
+    pub transport: String,
+    pub endpoint_or_command: String,
+    pub has_env_secret: bool,
+    #[serde(default, skip_serializing)]
+    pub env_json_secret: Option<String>,
+    pub enabled: bool,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertLocalPluginReq {
+    pub plugin_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub schema_version: Option<i32>,
+    #[serde(default)]
+    pub manifest_json: Option<String>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToggleEnabledReq {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertLocalSkillReq {
+    pub slug: String,
+    pub name: String,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub content_markdown: Option<String>,
+    #[serde(default)]
+    pub tags_json: Option<String>,
+    #[serde(default)]
+    pub author: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertLocalMcpServerReq {
+    pub name: String,
+    #[serde(default)]
+    pub transport: Option<String>,
+    pub endpoint_or_command: String,
+    #[serde(default)]
+    pub env_json: Option<String>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct PersistedWorkspaceData {
@@ -359,6 +451,14 @@ pub(super) struct PersistedWorkspaceData {
     pub(super) bot_group_plans: Vec<LocalBotGroupPlan>,
     #[serde(default)]
     pub(super) bot_group_plan_steps: Vec<LocalBotGroupPlanStep>,
+    #[serde(default)]
+    pub(super) marketplace_seeded: bool,
+    #[serde(default)]
+    pub(super) plugins: Vec<LocalPluginRecord>,
+    #[serde(default)]
+    pub(super) skills: Vec<LocalSkillRecord>,
+    #[serde(default)]
+    pub(super) mcp_servers: Vec<LocalMcpServerRecord>,
 }
 
 fn default_schema_version() -> u32 {

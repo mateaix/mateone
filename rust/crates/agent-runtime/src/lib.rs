@@ -21,6 +21,7 @@ pub mod rope;
 pub mod server;
 pub mod server_companions;
 pub mod server_engineering;
+pub mod server_marketplace;
 pub mod server_memory;
 pub mod turn_guard;
 pub mod turn_queue;

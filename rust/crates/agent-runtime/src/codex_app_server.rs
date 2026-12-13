@@ -13,8 +13,8 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::cli_adapter::{
-    build_cli_env, preview_json, to_sse_event, ActiveCliTurns, CliCredentialMode, CliStreamEvent,
-    CliTurnStreamRequest,
+    build_cli_env, classify_cli_error, find_binary_candidates, preview_json, to_sse_event,
+    ActiveCliTurns, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -22,13 +22,14 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodexPoolKey {
     pub cwd: String,
+    pub binary: String,
     pub mode_tag: &'static str,
     pub base_url: Option<String>,
     pub api_key: Option<String>,
 }
 
 impl CodexPoolKey {
-    fn from_req(cwd: &Path, req: &CliTurnStreamRequest) -> Self {
+    fn from_req(cwd: &Path, binary: &str, req: &CliTurnStreamRequest) -> Self {
         let mode_tag = match req.credential_mode {
             CliCredentialMode::Native => "native",
             CliCredentialMode::Bridge => "bridge",
@@ -36,6 +37,7 @@ impl CodexPoolKey {
         };
         Self {
             cwd: cwd.to_string_lossy().into_owned(),
+            binary: binary.to_string(),
             mode_tag,
             base_url: req
                 .base_url
@@ -63,8 +65,12 @@ pub struct CodexAppServerProcess {
 }
 
 impl CodexAppServerProcess {
-    async fn spawn(cwd: &Path, child_env: &BTreeMap<String, String>) -> Result<Self, String> {
-        let mut cmd = Command::new("codex");
+    async fn spawn(
+        binary: &str,
+        cwd: &Path,
+        child_env: &BTreeMap<String, String>,
+    ) -> Result<Self, String> {
+        let mut cmd = Command::new(binary);
         cmd.arg("app-server")
             .current_dir(cwd)
             .env_clear()
@@ -551,6 +557,13 @@ pub async fn run_codex_app_server_turn(
     tx: &mpsc::Sender<Result<Event, Infallible>>,
     started: Instant,
 ) -> CodexRunOutcome {
+    let resolved_bin = req
+        .binary_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| find_binary_candidates(&["codex"]).unwrap_or_else(|| "codex".to_string()));
     let base_env: BTreeMap<String, String> = std::env::vars().collect();
     let child_env = build_cli_env(
         "codex",
@@ -559,11 +572,11 @@ pub async fn run_codex_app_server_turn(
         req.api_key.as_deref(),
         &base_env,
     );
-    let pool_key = CodexPoolKey::from_req(canonical_cwd, req);
+    let pool_key = CodexPoolKey::from_req(canonical_cwd, &resolved_bin, req);
 
     let mut proc = match active_turns.codex_pool.take_warm(&pool_key) {
         Some(p) => p,
-        None => match CodexAppServerProcess::spawn(canonical_cwd, &child_env).await {
+        None => match CodexAppServerProcess::spawn(&resolved_bin, canonical_cwd, &child_env).await {
             Ok(p) => p,
             Err(reason) => return CodexRunOutcome::FallbackToExec(reason),
         },
@@ -859,7 +872,7 @@ pub async fn run_codex_app_server_turn(
         if accumulated_text.trim().is_empty() {
             let _ = tx
                 .send(to_sse_event(&CliStreamEvent::Error {
-                    message: err_msg,
+                    message: classify_cli_error("codex", &err_msg, 1),
                     exit_code: 1,
                     stderr: stderr_text,
                 }))

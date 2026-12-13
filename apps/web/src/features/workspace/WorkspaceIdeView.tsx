@@ -2806,6 +2806,8 @@ export function WorkspaceIdeView({
       lower.includes('not logged in') ||
       lower.includes('login required') ||
       lower.includes('please set an auth method') ||
+      lower.includes('gemini api key is missing') ||
+      lower.includes('opencode auth login') ||
       lower.includes('authentication required') ||
       lower.includes('agent login') ||
       lower.includes('cursor_api_key');
@@ -2816,15 +2818,19 @@ export function WorkspaceIdeView({
         ? 'kimi-code'
         : lower.includes('gemini')
           ? 'gemini-cli'
-          : lower.includes('cursor') || lower.includes('agent login')
-            ? 'cursor-agent'
-            : lower.includes('codex')
-              ? 'codex'
-              : lower.includes('claude')
-                ? 'claude-code'
-                : lower.includes('qoder')
-                  ? 'qoder'
-                  : activeHarness);
+          : lower.includes('opencode')
+            ? 'opencode'
+            : lower.includes('cursor') || lower.includes('agent login')
+              ? 'cursor-agent'
+              : lower.includes('codex')
+                ? 'codex'
+                : lower.includes('claude')
+                  ? 'claude-code'
+                  : lower.includes('qoder')
+                    ? 'qoder'
+                    : lower.includes('qwen')
+                      ? 'qwen-code'
+                      : activeHarness);
     const matchedHarness = cliHarnesses.find((h) => h.kind === selectedCliKind);
     const loginCommand =
       matchedHarness?.loginCommand ||
@@ -2832,13 +2838,17 @@ export function WorkspaceIdeView({
         ? 'kimi login'
         : selectedCliKind === 'gemini-cli'
           ? 'gemini'
-          : selectedCliKind === 'cursor-agent'
-            ? 'cursor-agent login'
-            : selectedCliKind === 'codex'
-              ? 'codex login'
-              : selectedCliKind === 'qoder'
-                ? 'qodercli login'
-                : 'claude login');
+          : selectedCliKind === 'opencode'
+            ? 'opencode auth login'
+            : selectedCliKind === 'cursor-agent'
+              ? 'cursor-agent login'
+              : selectedCliKind === 'codex'
+                ? 'codex login'
+                : selectedCliKind === 'qoder'
+                  ? 'qodercli login'
+                  : selectedCliKind === 'qwen-code'
+                    ? 'qwen'
+                    : 'claude login');
 
     return (
       <div

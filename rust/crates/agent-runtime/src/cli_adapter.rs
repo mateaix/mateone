@@ -158,7 +158,7 @@ pub struct CliCommandSpec {
 pub struct ActiveCliTurns {
     handles: Mutex<FxHashMap<String, oneshot::Sender<()>>>,
     pub codex_pool: Arc<crate::codex_app_server::CodexAppServerPool>,
-    pub kimi_pool: Arc<crate::kimi_acp::KimiAcpPool>,
+    pub acp_pool: Arc<crate::acp_client::AcpProcessPool>,
 }
 
 impl ActiveCliTurns {
@@ -299,13 +299,6 @@ fn has_nonempty_env<'a>(keys: &[&'a str]) -> Option<&'a str> {
         }
     }
     None
-}
-
-fn dir_has_entries(path: &Path) -> bool {
-    std::fs::read_dir(path)
-        .ok()
-        .and_then(|mut it| it.next())
-        .is_some()
 }
 
 fn probe_gemini_login_in_dir<F>(gemini_dir: Option<&Path>, env_lookup: F) -> (bool, Option<String>)
@@ -618,47 +611,192 @@ fn read_kimi_configured_models() -> Vec<String> {
     read_kimi_configured_models_in_dir(resolve_kimi_code_home().as_deref())
 }
 
-fn probe_qoder_login() -> (bool, Option<String>) {
-    if let Some(home) = home_dir() {
-        for d in [".qoder", ".qoder-cn"] {
-            let p = home.join(d);
-            if p.is_dir() && dir_has_entries(&p) {
-                return (true, Some(format!("~/{d}")));
+fn json_file_has_nonempty_keys(path: &Path, keys: &[&str]) -> bool {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return false;
+    };
+    if keys.is_empty() {
+        return val
+            .as_object()
+            .is_some_and(|obj| !obj.is_empty());
+    }
+    keys.iter().any(|k| {
+        val.get(*k)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    })
+}
+
+fn probe_opencode_login_in_dir<F>(
+    opencode_data_dir: Option<&Path>,
+    opencode_config_dir: Option<&Path>,
+    env_lookup: F,
+) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for k in [
+        "OPENCODE_API_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
+        "DEEPSEEK_API_KEY",
+    ] {
+        if env_lookup(k).is_some_and(|v| !v.trim().is_empty()) {
+            return (true, Some(format!("{k} env")));
+        }
+    }
+
+    if let Some(dir) = opencode_data_dir {
+        let auth_path = dir.join("auth.json");
+        if let Ok(raw) = std::fs::read_to_string(&auth_path) {
+            if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&raw) {
+                let has_entry = map.values().any(|v| match v {
+                    Value::Object(inner) => inner.values().any(|fv| {
+                        fv.as_str().is_some_and(|s| !s.trim().is_empty())
+                    }),
+                    Value::String(s) => !s.trim().is_empty(),
+                    _ => false,
+                });
+                if has_entry {
+                    return (true, Some("~/.local/share/opencode/auth.json".to_string()));
+                }
             }
         }
     }
-    if let Some(k) = has_nonempty_env(&["QODER_PERSONAL_ACCESS_TOKEN", "QODER_API_KEY", "DASHSCOPE_API_KEY"]) {
-        return (true, Some(format!("{k} env")));
+
+    if let Some(cfg_dir) = opencode_config_dir {
+        for fname in ["opencode.json", "opencode.jsonc"] {
+            let cfg = cfg_dir.join(fname);
+            if let Ok(raw) = std::fs::read_to_string(&cfg) {
+                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                    if let Some(provs) = val.get("provider").and_then(Value::as_object) {
+                        let has_key = provs.values().any(|p| {
+                            p.pointer("/options/apiKey")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| !s.trim().is_empty())
+                        });
+                        if has_key {
+                            return (true, Some(format!("~/.config/opencode/{fname}")));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    (
+        false,
+        Some("not_logged_in: run `opencode auth login`".to_string()),
+    )
+}
+
+fn probe_opencode_login() -> (bool, Option<String>) {
+    let data_dir = home_dir().map(|h| h.join(".local").join("share").join("opencode"));
+    let cfg_dir = home_dir().map(|h| h.join(".config").join("opencode"));
+    probe_opencode_login_in_dir(data_dir.as_deref(), cfg_dir.as_deref(), |k| {
+        std::env::var(k).ok()
+    })
+}
+
+fn probe_qoder_login_in_dir<F>(dirs: &[PathBuf], env_lookup: F) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for k in ["QODER_PERSONAL_ACCESS_TOKEN", "QODER_API_KEY", "DASHSCOPE_API_KEY"] {
+        if env_lookup(k).is_some_and(|v| !v.trim().is_empty()) {
+            return (true, Some(format!("{k} env")));
+        }
+    }
+    for dir in dirs {
+        for fname in ["auth.json", "credentials.json", "config.json", "session.json"] {
+            let p = dir.join(fname);
+            if json_file_has_nonempty_keys(
+                &p,
+                &[
+                    "token",
+                    "accessToken",
+                    "access_token",
+                    "personalAccessToken",
+                    "apiKey",
+                    "api_key",
+                ],
+            ) {
+                return (true, Some(format!("{}", p.display())));
+            }
+        }
+    }
+    (false, None)
+}
+
+fn probe_qoder_login() -> (bool, Option<String>) {
+    let dirs: Vec<PathBuf> = home_dir()
+        .map(|h| vec![h.join(".qoder"), h.join(".qoder-cn")])
+        .unwrap_or_default();
+    probe_qoder_login_in_dir(&dirs, |k| std::env::var(k).ok())
+}
+
+fn probe_qwen_login_in_dir<F>(dirs: &[PathBuf], env_lookup: F) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for k in ["DASHSCOPE_API_KEY", "QWEN_API_KEY", "OPENAI_API_KEY"] {
+        if env_lookup(k).is_some_and(|v| !v.trim().is_empty()) {
+            return (true, Some(format!("{k} env")));
+        }
+    }
+    for dir in dirs {
+        if json_file_has_nonempty_keys(&dir.join("oauth_creds.json"), &["access_token", "refresh_token"]) {
+            return (true, Some("~/.qwen/oauth_creds.json".to_string()));
+        }
+        if json_file_has_nonempty_keys(&dir.join("settings.json"), &["apiKey", "api_key", "token"]) {
+            return (true, Some("~/.qwen/settings.json".to_string()));
+        }
     }
     (false, None)
 }
 
 fn probe_qwen_login() -> (bool, Option<String>) {
-    if let Some(home) = home_dir() {
-        for d in [".qwen", ".qwenworkcn"] {
-            let p = home.join(d);
-            if p.is_dir() && dir_has_entries(&p) {
-                return (true, Some(format!("~/{d}")));
-            }
-        }
-    }
-    if let Some(k) = has_nonempty_env(&["DASHSCOPE_API_KEY", "QWEN_API_KEY", "OPENAI_API_KEY"]) {
-        return (true, Some(format!("{k} env")));
-    }
-    (false, None)
+    let dirs: Vec<PathBuf> = home_dir()
+        .map(|h| vec![h.join(".qwen"), h.join(".qwenworkcn")])
+        .unwrap_or_default();
+    probe_qwen_login_in_dir(&dirs, |k| std::env::var(k).ok())
 }
 
-fn probe_dotdir_or_env_login(dotdirs: &[&str], env_keys: &[&str]) -> (bool, Option<String>) {
-    if let Some(home) = home_dir() {
-        for d in dotdirs {
-            let p = home.join(d);
-            if p.is_dir() && dir_has_entries(&p) {
-                return (true, Some(format!("~/{d}")));
-            }
-        }
-    }
+fn probe_json_token_or_env_login(
+    dotdirs: &[&str],
+    token_files: &[&str],
+    env_keys: &[&str],
+) -> (bool, Option<String>) {
     if let Some(k) = has_nonempty_env(env_keys) {
         return (true, Some(format!("{k} env")));
+    }
+    if let Some(home) = home_dir() {
+        for d in dotdirs {
+            let base = home.join(d);
+            if !base.is_dir() {
+                continue;
+            }
+            for fname in token_files {
+                let p = base.join(fname);
+                if json_file_has_nonempty_keys(
+                    &p,
+                    &[
+                        "access_token",
+                        "accessToken",
+                        "token",
+                        "apiKey",
+                        "api_key",
+                        "refresh_token",
+                    ],
+                ) {
+                    return (true, Some(format!("~/{d}/{fname}")));
+                }
+            }
+        }
     }
     (false, None)
 }
@@ -727,11 +865,28 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
             "kimi-code" => probe_kimi_login(),
             "qoder" => probe_qoder_login(),
             "qwen-code" => probe_qwen_login(),
-            "codebuddy" => probe_dotdir_or_env_login(&[".codebuddy"], &["CODEBUDDY_API_KEY"]),
-            "iflow" => probe_dotdir_or_env_login(&[".iflow"], &["IFLOW_API_KEY"]),
-            "trae" => probe_dotdir_or_env_login(&[".trae"], &["TRAE_API_KEY", "ARK_API_KEY"]),
+            "codebuddy" => probe_json_token_or_env_login(
+                &[".codebuddy"],
+                &["auth.json", "credentials.json"],
+                &["CODEBUDDY_API_KEY"],
+            ),
+            "iflow" => probe_json_token_or_env_login(
+                &[".iflow"],
+                &["auth.json", "settings.json"],
+                &["IFLOW_API_KEY", "DASHSCOPE_API_KEY"],
+            ),
+            "trae" => probe_json_token_or_env_login(
+                &[".trae"],
+                &["auth.json", "credentials.json"],
+                &["TRAE_API_KEY", "ARK_API_KEY"],
+            ),
             "cursor-agent" => probe_cursor_login(),
-            "pi" | "opencode" => (true, Some("ready via CLI config / custom bridge".to_string())),
+            "opencode" => probe_opencode_login(),
+            "pi" => probe_json_token_or_env_login(
+                &[".pi"],
+                &["agent/auth.json", "auth.json"],
+                &["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"],
+            ),
             _ => (false, None),
         }
     } else {
@@ -802,10 +957,13 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
     let claude_caps = default_stream_caps(true, true, true);
     let codex_caps = default_stream_caps(true, true, true);
     let kimi_caps = default_stream_caps(true, true, true);
-    let qoder_caps = default_stream_caps(true, false, false);
-    let qwen_caps = default_stream_caps(true, false, false);
+    let qoder_caps = default_stream_caps(true, true, false);
+    let qwen_caps = default_stream_caps(true, true, false);
     let codebuddy_caps = default_stream_caps(true, false, false);
     let cursor_caps = default_stream_caps(true, true, false);
+    let gemini_caps = default_stream_caps(true, true, false);
+    let opencode_caps = default_stream_caps(true, true, false);
+    let iflow_caps = default_stream_caps(true, false, false);
     let simple_caps = CliCapabilities {
         streaming: true,
         tools: true,
@@ -857,7 +1015,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             vendor: "Alibaba / Qoder",
             brand_key: "alibaba",
             login_command: Some("qodercli login"),
-            protocol: "stream-json / acp",
+            protocol: "acp-stdio / stream-json",
             install_hint: Some("npm i -g @qoder-ai/qodercli"),
             default_models: &["auto", "qwen3-coder-plus", "qwen3.5-plus"],
             capabilities: qoder_caps,
@@ -870,7 +1028,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             vendor: "Alibaba / Qwen",
             brand_key: "alibaba",
             login_command: Some("qwen"),
-            protocol: "stream-json",
+            protocol: "acp-stdio / stream-json",
             install_hint: Some("npm i -g @qwen-code/qwen-code"),
             default_models: &["qwen3-coder-plus", "qwen3-coder-flash", "qwen3.5-plus"],
             capabilities: qwen_caps,
@@ -896,10 +1054,10 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             vendor: "Alibaba / iFlow",
             brand_key: "alibaba",
             login_command: Some("iflow"),
-            protocol: "stdio",
+            protocol: "acp-stdio",
             install_hint: Some("npm i -g @iflow-ai/iflow-cli"),
             default_models: &["qwen3-coder-plus", "deepseek-r1"],
-            capabilities: simple_caps.clone(),
+            capabilities: iflow_caps,
         }),
         probe_single_peer(PeerProbeSpec {
             kind: "trae",
@@ -935,7 +1093,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             vendor: "OpenAI",
             brand_key: "openai",
             login_command: Some("codex login"),
-            protocol: "codex-app-server",
+            protocol: "app-server-jsonrpc",
             install_hint: Some("npm i -g @openai/codex"),
             default_models: &["gpt-5.4", "gpt-5.3-codex", "gpt-5.4-mini"],
             capabilities: codex_caps,
@@ -948,10 +1106,10 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             vendor: "Google",
             brand_key: "google",
             login_command: Some("gemini"),
-            protocol: "stream-json",
+            protocol: "acp-stdio",
             install_hint: Some("npm i -g @google/gemini-cli"),
             default_models: &["gemini-2.5-pro", "gemini-2.5-flash"],
-            capabilities: simple_caps.clone(),
+            capabilities: gemini_caps,
         }),
         probe_single_peer(PeerProbeSpec {
             kind: "cursor-agent",
@@ -973,11 +1131,11 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "global",
             vendor: "OpenCode",
             brand_key: "opencode",
-            login_command: None,
-            protocol: "acp-jsonrpc",
+            login_command: Some("opencode auth login"),
+            protocol: "acp-stdio",
             install_hint: Some("curl -fsSL https://opencode.ai/install | bash"),
             default_models: &["auto"],
-            capabilities: simple_caps,
+            capabilities: opencode_caps,
         }),
         probe_single_peer(PeerProbeSpec {
             kind: "pi",
@@ -1080,10 +1238,50 @@ pub fn build_cli_env_for_request(
             }
             "gemini-cli" => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("GOOGLE_GEMINI_BASE_URL".to_string(), url.to_string());
+                    env.insert("GOOGLE_GEMINI_BASE_URL".to_string(), url.trim_end_matches('/').to_string());
                 }
-                if let Some(key) = api_key.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("GEMINI_API_KEY".to_string(), key.to_string());
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("GEMINI_API_KEY".to_string(), effective_key.to_string());
+            }
+            "opencode" => {
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+                if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                    let trimmed = url.trim_end_matches('/');
+                    let api_v1 = if trimmed.ends_with("/v1") {
+                        trimmed.to_string()
+                    } else {
+                        format!("{trimmed}/v1")
+                    };
+                    env.insert("OPENAI_BASE_URL".to_string(), api_v1.clone());
+                    let model_id = model
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty() && *s != "auto")
+                        .unwrap_or("bridge-auto");
+                    let cfg = serde_json::json!({
+                        "$schema": "https://opencode.ai/config.json",
+                        "provider": {
+                            "mateone": {
+                                "npm": "@ai-sdk/openai-compatible",
+                                "name": "MateOne Bridge",
+                                "options": {
+                                    "baseURL": api_v1,
+                                    "apiKey": effective_key
+                                },
+                                "models": {
+                                    model_id: { "name": model_id }
+                                }
+                            }
+                        },
+                        "model": format!("mateone/{model_id}")
+                    });
+                    env.insert("OPENCODE_CONFIG_CONTENT".to_string(), cfg.to_string());
                 }
             }
             "kimi-code" => {
@@ -1131,8 +1329,14 @@ pub fn build_cli_env_for_request(
             }
             "qoder" | "qwen-code" => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("OPENAI_BASE_URL".to_string(), url.to_string());
-                    env.insert("DASHSCOPE_BASE_URL".to_string(), url.to_string());
+                    let trimmed = url.trim_end_matches('/');
+                    let api_v1 = if trimmed.ends_with("/v1") {
+                        trimmed.to_string()
+                    } else {
+                        format!("{trimmed}/v1")
+                    };
+                    env.insert("OPENAI_BASE_URL".to_string(), api_v1);
+                    env.insert("DASHSCOPE_BASE_URL".to_string(), trimmed.to_string());
                 }
                 let effective_key = api_key
                     .map(str::trim)
@@ -1140,13 +1344,37 @@ pub fn build_cli_env_for_request(
                     .unwrap_or("mateone-local-bridge");
                 env.insert("DASHSCOPE_API_KEY".to_string(), effective_key.to_string());
                 env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+                if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty() && *s != "auto") {
+                    env.insert("OPENAI_MODEL".to_string(), m.to_string());
+                }
             }
             _ => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("OPENAI_BASE_URL".to_string(), url.to_string());
+                    let trimmed = url.trim_end_matches('/');
+                    let api_v1 = if trimmed.ends_with("/v1") {
+                        trimmed.to_string()
+                    } else {
+                        format!("{trimmed}/v1")
+                    };
+                    env.insert("OPENAI_BASE_URL".to_string(), api_v1);
                 }
-                if let Some(key) = api_key.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("OPENAI_API_KEY".to_string(), key.to_string());
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+                match canonical {
+                    "codebuddy" => {
+                        env.insert("CODEBUDDY_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "iflow" => {
+                        env.insert("IFLOW_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "trae" => {
+                        env.insert("TRAE_API_KEY".to_string(), effective_key.to_string());
+                        env.insert("ARK_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    _ => {}
                 }
             }
         }
@@ -1287,6 +1515,10 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 args.push("--model".to_string());
                 args.push(m.to_string());
             }
+            if let Some(sid) = resume {
+                args.push("--session".to_string());
+                args.push(sid.to_string());
+            }
             CliCommandSpec {
                 binary: "pi".to_string(),
                 args,
@@ -1298,10 +1530,30 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 req.prompt.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
+                "--skip-trust".to_string(),
             ];
             if let Some(m) = model {
                 args.push("--model".to_string());
                 args.push(m.to_string());
+            }
+            if let Some(sid) = resume {
+                args.push("-r".to_string());
+                args.push(sid.to_string());
+            }
+            match perm {
+                "plan" => {
+                    args.push("--approval-mode".to_string());
+                    args.push("plan".to_string());
+                }
+                "acceptEdits" => {
+                    args.push("--approval-mode".to_string());
+                    args.push("auto_edit".to_string());
+                }
+                "bypassPermissions" => {
+                    args.push("--approval-mode".to_string());
+                    args.push("yolo".to_string());
+                }
+                _ => {}
             }
             CliCommandSpec {
                 binary: "gemini".to_string(),
@@ -1416,6 +1668,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 "--output-format".to_string(),
                 "stream-json".to_string(),
                 "--stream-partial-output".to_string(),
+                "--approve-mcps".to_string(),
             ];
             if let Some(m) = model {
                 args.push("--model".to_string());
@@ -1534,7 +1787,27 @@ pub fn parse_cli_output_line(
         "stream_event" => {
             if let Some(inner) = val.get("event") {
                 let inner_type = inner.get("type").and_then(Value::as_str).unwrap_or("");
-                if inner_type == "content_block_delta" {
+                if inner_type == "content_block_start" {
+                    if let Some(cb) = inner.get("content_block") {
+                        if cb.get("type").and_then(Value::as_str) == Some("tool_use") {
+                            let id = cb
+                                .get("id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("tool")
+                                .to_string();
+                            let name = cb
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or("tool")
+                                .to_string();
+                            events.push(CliStreamEvent::ToolCall {
+                                tool_call_id: id,
+                                tool_name: name,
+                                input_preview: String::new(),
+                            });
+                        }
+                    }
+                } else if inner_type == "content_block_delta" {
                     if let Some(delta_obj) = inner.get("delta") {
                         let d_type = delta_obj.get("type").and_then(Value::as_str).unwrap_or("");
                         match d_type {
@@ -1737,13 +2010,67 @@ pub fn parse_cli_output_line(
         // Pi JSON mode events
         "message_update" => {
             if let Some(ae) = val.get("assistantMessageEvent") {
-                if ae.get("type").and_then(Value::as_str) == Some("text_delta") {
-                    if let Some(delta) = ae.get("delta").and_then(Value::as_str) {
-                        events.push(CliStreamEvent::Delta {
+                let ae_type = ae.get("type").and_then(Value::as_str).unwrap_or("");
+                if let Some(delta) = ae.get("delta").and_then(Value::as_str) {
+                    if !delta.is_empty() {
+                        match ae_type {
+                            "text_delta" => events.push(CliStreamEvent::Delta {
+                                delta: delta.to_string(),
+                            }),
+                            "thinking_delta" => events.push(CliStreamEvent::Thinking {
+                                delta: delta.to_string(),
+                            }),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        // Cursor Agent stream-json events
+        "thinking" => {
+            let subtype = val.get("subtype").and_then(Value::as_str).unwrap_or("");
+            if subtype != "completed" {
+                if let Some(delta) = val.get("text").and_then(Value::as_str) {
+                    if !delta.is_empty() {
+                        events.push(CliStreamEvent::Thinking {
                             delta: delta.to_string(),
                         });
                     }
                 }
+            }
+        }
+        "tool_call" => {
+            let subtype = val.get("subtype").and_then(Value::as_str).unwrap_or("started");
+            let id = val
+                .get("call_id")
+                .or_else(|| val.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("cursor_tool")
+                .to_string();
+            let tc_obj = val.get("tool_call").and_then(Value::as_object);
+            let (name, args_val) = tc_obj
+                .and_then(|map| {
+                    map.iter().next().map(|(k, v)| {
+                        (
+                            k.trim_end_matches("ToolCall").to_string(),
+                            v.get("args").or_else(|| v.get("result")).unwrap_or(v),
+                        )
+                    })
+                })
+                .unwrap_or_else(|| ("tool".to_string(), &Value::Null));
+            if subtype == "completed" {
+                events.push(CliStreamEvent::ToolResult {
+                    tool_call_id: id,
+                    tool_name: name,
+                    output_preview: preview_json(args_val, 180),
+                    is_error: false,
+                });
+            } else {
+                events.push(CliStreamEvent::ToolCall {
+                    tool_call_id: id,
+                    tool_name: name,
+                    input_preview: preview_json(args_val, 180),
+                });
             }
         }
         "tool_execution_start" => {
@@ -1854,6 +2181,11 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
         "authentication required",
         "please set an auth method",
         "auth method",
+        "gemini api key is missing",
+        "missing or not configured",
+        "opencode auth login",
+        "qodercli login",
+        "no credentials",
         "run 'agent login'",
         "agent login",
         "cursor_api_key",
@@ -1875,6 +2207,10 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
             "gemini-cli" => "gemini",
             "qwen-code" => "qwen",
             "cursor-agent" => "cursor-agent login",
+            "opencode" => "opencode auth login",
+            "codebuddy" => "codebuddy",
+            "iflow" => "iflow",
+            "trae" => "trae",
             _ => "对应的 CLI 登录命令",
         };
         return format!(
@@ -1961,8 +2297,9 @@ pub fn spawn_cli_turn_stream(
             }
         }
 
-        if canonical == "kimi-code" {
-            let outcome = crate::kimi_acp::run_kimi_acp_turn(
+        if let Some(acp_profile) = crate::acp_client::acp_profile_for_harness(&canonical) {
+            let outcome = crate::acp_client::run_acp_turn(
+                acp_profile,
                 &req,
                 &canonical_cwd,
                 &turn_id,
@@ -1972,7 +2309,7 @@ pub fn spawn_cli_turn_stream(
                 started,
             )
             .await;
-            if matches!(outcome, crate::kimi_acp::KimiRunOutcome::Finished) {
+            if matches!(outcome, crate::acp_client::AcpRunOutcome::Finished) {
                 return;
             }
         }
@@ -2511,5 +2848,102 @@ mod tests {
 
         let empty_msg = format_empty_cli_output_error("opencode", "", 0);
         assert!(empty_msg.contains("without producing any output"));
+    }
+
+    #[test]
+    fn opencode_and_gemini_bridge_env_and_deep_probes_work() {
+        let mut base = BTreeMap::new();
+        base.insert("PATH".into(), "/usr/bin".into());
+
+        let oc_env = build_cli_env_for_request(
+            "opencode",
+            CliCredentialMode::Bridge,
+            Some("http://127.0.0.1:8081"),
+            None,
+            Some("gemma4:latest"),
+            &base,
+        );
+        let cfg_raw = oc_env.get("OPENCODE_CONFIG_CONTENT").expect("opencode config");
+        let cfg_val: Value = serde_json::from_str(cfg_raw).unwrap();
+        assert_eq!(cfg_val["model"], "mateone/gemma4:latest");
+        assert_eq!(
+            cfg_val["provider"]["mateone"]["options"]["baseURL"],
+            "http://127.0.0.1:8081/v1"
+        );
+
+        let gem_env = build_cli_env_for_request(
+            "gemini-cli",
+            CliCredentialMode::Bridge,
+            Some("http://127.0.0.1:8081"),
+            None,
+            None,
+            &base,
+        );
+        assert_eq!(
+            gem_env.get("GOOGLE_GEMINI_BASE_URL").map(String::as_str),
+            Some("http://127.0.0.1:8081")
+        );
+        assert_eq!(
+            gem_env.get("GEMINI_API_KEY").map(String::as_str),
+            Some("mateone-local-bridge")
+        );
+
+        let dir = std::env::temp_dir().join(format!("mateone_oc_probe_{}", Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("auth.json"), "{}").unwrap();
+        let (oc_ok1, _) = probe_opencode_login_in_dir(Some(&dir), None, |_| None);
+        assert!(!oc_ok1);
+
+        std::fs::write(dir.join("auth.json"), r#"{"openai":{"key":"sk-123"}}"#).unwrap();
+        let (oc_ok2, _) = probe_opencode_login_in_dir(Some(&dir), None, |_| None);
+        assert!(oc_ok2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_claude_live_tool_start_cursor_tool_and_pi_thinking_events() {
+        let (c_evs, _) = parse_cli_output_line(
+            "claude-code",
+            r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"tu_1","name":"Bash"}}}"#,
+        );
+        assert_eq!(
+            c_evs,
+            vec![CliStreamEvent::ToolCall {
+                tool_call_id: "tu_1".into(),
+                tool_name: "Bash".into(),
+                input_preview: String::new(),
+            }]
+        );
+
+        let (cur_t, _) = parse_cli_output_line(
+            "cursor-agent",
+            r#"{"type":"thinking","subtype":"delta","text":"Checking repo"}"#,
+        );
+        assert_eq!(
+            cur_t,
+            vec![CliStreamEvent::Thinking {
+                delta: "Checking repo".into()
+            }]
+        );
+
+        let (cur_tc, _) = parse_cli_output_line(
+            "cursor-agent",
+            r#"{"type":"tool_call","subtype":"started","call_id":"cur_1","tool_call":{"readToolCall":{"args":{"path":"README.md"}}}}"#,
+        );
+        assert!(matches!(
+            cur_tc.first(),
+            Some(CliStreamEvent::ToolCall { tool_call_id, tool_name, .. }) if tool_call_id == "cur_1" && tool_name == "read"
+        ));
+
+        let (pi_th, _) = parse_cli_output_line(
+            "pi",
+            r#"{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Step by step"}}"#,
+        );
+        assert_eq!(
+            pi_th,
+            vec![CliStreamEvent::Thinking {
+                delta: "Step by step".into()
+            }]
+        );
     }
 }

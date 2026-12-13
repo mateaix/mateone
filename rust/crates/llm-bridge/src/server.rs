@@ -2,7 +2,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
@@ -71,6 +71,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/v1/messages", post(handle_messages))
         .route("/v1/responses", post(handle_responses))
         .route("/v1/chat/completions", post(handle_chat_completions))
+        .route("/v1beta/models/{*rest}", post(handle_gemini_models))
         .route("/v1/embeddings", post(handle_embeddings))
         .layer(CorsLayer::permissive())
         .with_state(Arc::new(state))
@@ -410,9 +411,29 @@ async fn handle_messages(
     headers: HeaderMap,
     Json(mut payload): Json<Value>,
 ) -> Response {
-    let target = parse_target_protocol(&headers, WireProtocol::Anthropic);
+    let mut target = parse_target_protocol(&headers, WireProtocol::Anthropic);
     let supports_thinking = header_str(&headers, "x-mateone-supports-thinking")
         .is_some_and(|v| v == "true");
+    let mut local_base_override: Option<String> = None;
+
+    if header_str(&headers, "x-mateone-upstream-url").is_none() && state.default_upstream_url.is_none() {
+        let report = discover_local_cached(&state).await;
+        let requested_model = payload.get("model").and_then(Value::as_str);
+        if let Some(chosen) = select_local_chat_model(&report.models, requested_model) {
+            payload["model"] = Value::String(chosen.id.clone());
+            target = WireProtocol::OpenaiChat;
+            local_base_override = Some(chosen.base_url);
+        } else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": "Missing x-mateone-upstream-url header and no local Ollama/Magpie models available"
+                })),
+            )
+                .into_response();
+        }
+    }
+
     let model = payload
         .get("model")
         .and_then(Value::as_str)
@@ -435,9 +456,12 @@ async fn handle_messages(
         WireProtocol::GoogleGenai => ("/v1/messages", payload),
     };
 
-    let url = match resolve_upstream_url(&headers, &state, upstream_suffix) {
-        Ok(u) => u,
-        Err(err) => return err,
+    let url = match local_base_override {
+        Some(base) => format!("{}{}", base.trim_end_matches('/'), upstream_suffix),
+        None => match resolve_upstream_url(&headers, &state, upstream_suffix) {
+            Ok(u) => u,
+            Err(err) => return err,
+        },
     };
     optimize_local_ollama_payload(&url, &mut outgoing_body);
 
@@ -487,6 +511,24 @@ async fn handle_messages(
         let sse_stream = translate_sse_stream(byte_stream, move |ev_name, data, state_opt| {
             let translator = state_opt.get_or_insert_with(|| ResponsesToAnthropicSseState::new(model.clone()));
             translator.push_event(&ev_name, &data)
+        });
+        return Sse::new(sse_stream).into_response();
+    }
+
+    if target == WireProtocol::OpenaiChat {
+        let byte_stream = upstream_resp.bytes_stream();
+        let sse_stream = translate_sse_stream(byte_stream, move |_ev_name, data, state_opt| {
+            let (chat_to_resp, resp_to_anth) = state_opt.get_or_insert_with(|| {
+                (
+                    ChatToResponsesSseState::new(model.clone()),
+                    ResponsesToAnthropicSseState::new(model.clone()),
+                )
+            });
+            let mut combined = Vec::new();
+            for (ev_name, val) in chat_to_resp.push_chunk(&data) {
+                combined.extend(resp_to_anth.push_event(&ev_name, &val));
+            }
+            combined
         });
         return Sse::new(sse_stream).into_response();
     }
@@ -655,6 +697,431 @@ async fn handle_chat_completions(
     proxy_json_or_stream_with_base(&state, &headers, None, "/v1/chat/completions", payload, true).await
 }
 
+fn normalize_gemini_schema_types(val: &Value) -> Value {
+    match val {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                if k == "type" {
+                    if let Some(s) = v.as_str() {
+                        let mapped = match s.to_ascii_uppercase().as_str() {
+                            "OBJECT" => "object",
+                            "STRING" => "string",
+                            "NUMBER" => "number",
+                            "INTEGER" => "integer",
+                            "BOOLEAN" => "boolean",
+                            "ARRAY" => "array",
+                            _ => s,
+                        };
+                        out.insert(k.clone(), Value::String(mapped.to_string()));
+                        continue;
+                    }
+                }
+                out.insert(k.clone(), normalize_gemini_schema_types(v));
+            }
+            Value::Object(out)
+        }
+        Value::Array(arr) => Value::Array(arr.iter().map(normalize_gemini_schema_types).collect()),
+        other => other.clone(),
+    }
+}
+
+pub(crate) fn translate_gemini_to_openai_chat(
+    payload: &Value,
+    target_model: &str,
+    stream: bool,
+) -> Value {
+    let mut messages: Vec<Value> = Vec::new();
+    let mut call_seq: usize = 0;
+    let mut name_to_id: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+
+    if let Some(sys_parts) = payload
+        .pointer("/systemInstruction/parts")
+        .and_then(Value::as_array)
+    {
+        let sys_text: String = sys_parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !sys_text.trim().is_empty() {
+            messages.push(json!({ "role": "system", "content": sys_text }));
+        }
+    }
+
+    if let Some(contents) = payload.get("contents").and_then(Value::as_array) {
+        for item in contents {
+            let raw_role = item.get("role").and_then(Value::as_str).unwrap_or("user");
+            let parts = item
+                .get("parts")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let mut texts = Vec::new();
+            let mut tool_calls = Vec::new();
+            let mut tool_responses = Vec::new();
+
+            for part in parts {
+                if let Some(txt) = part.get("text").and_then(Value::as_str) {
+                    if !txt.is_empty() {
+                        texts.push(txt.to_string());
+                    }
+                }
+                if let Some(fc) = part.get("functionCall") {
+                    let name = fc
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("tool")
+                        .to_string();
+                    let args_val = fc.get("args").cloned().unwrap_or_else(|| json!({}));
+                    call_seq += 1;
+                    let id = format!("call_gemini_{call_seq}");
+                    name_to_id.insert(name.clone(), id.clone());
+                    tool_calls.push(json!({
+                        "id": id,
+                        "type": "function",
+                        "function": {
+                            "name": name,
+                            "arguments": args_val.to_string()
+                        }
+                    }));
+                }
+                if let Some(fr) = part.get("functionResponse") {
+                    let name = fr
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("tool")
+                        .to_string();
+                    let resp_val = fr.get("response").cloned().unwrap_or_else(|| json!({}));
+                    let call_id = name_to_id
+                        .get(&name)
+                        .cloned()
+                        .unwrap_or_else(|| format!("call_gemini_{call_seq}"));
+                    let content_str = match resp_val {
+                        Value::String(s) => s,
+                        other => other.to_string(),
+                    };
+                    tool_responses.push(json!({
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "name": name,
+                        "content": content_str
+                    }));
+                }
+            }
+
+            if !tool_responses.is_empty() {
+                for tr in tool_responses {
+                    messages.push(tr);
+                }
+                if !texts.is_empty() {
+                    messages.push(json!({ "role": "user", "content": texts.join("\n") }));
+                }
+                continue;
+            }
+
+            if raw_role == "model" || raw_role == "assistant" {
+                let mut msg = json!({
+                    "role": "assistant",
+                    "content": if texts.is_empty() { Value::Null } else { Value::String(texts.join("")) }
+                });
+                if !tool_calls.is_empty() {
+                    msg["tool_calls"] = Value::Array(tool_calls);
+                }
+                messages.push(msg);
+            } else {
+                messages.push(json!({ "role": "user", "content": texts.join("") }));
+            }
+        }
+    }
+
+    let mut out = json!({
+        "model": target_model,
+        "stream": stream,
+        "messages": messages,
+    });
+
+    if let Some(tools) = payload.get("tools").and_then(Value::as_array) {
+        let mut openai_tools = Vec::new();
+        for t in tools {
+            if let Some(decls) = t.get("functionDeclarations").and_then(Value::as_array) {
+                for decl in decls {
+                    let name = decl.get("name").and_then(Value::as_str).unwrap_or("");
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let desc = decl.get("description").and_then(Value::as_str).unwrap_or("");
+                    let params = decl
+                        .get("parameters")
+                        .map(normalize_gemini_schema_types)
+                        .unwrap_or_else(|| json!({ "type": "object", "properties": {} }));
+                    openai_tools.push(json!({
+                        "type": "function",
+                        "function": {
+                            "name": name,
+                            "description": desc,
+                            "parameters": params
+                        }
+                    }));
+                }
+            }
+        }
+        if !openai_tools.is_empty() {
+            out["tools"] = Value::Array(openai_tools);
+        }
+    }
+
+    if let Some(temp) = payload.pointer("/generationConfig/temperature").and_then(Value::as_f64) {
+        out["temperature"] = json!(temp);
+    }
+    if let Some(max_tok) = payload
+        .pointer("/generationConfig/maxOutputTokens")
+        .and_then(Value::as_u64)
+    {
+        out["max_tokens"] = json!(max_tok);
+    }
+
+    out
+}
+
+fn openai_chat_response_to_gemini(resp: &Value) -> Value {
+    let mut parts = Vec::new();
+    let msg = resp.pointer("/choices/0/message");
+    if let Some(m) = msg {
+        if let Some(reasoning) = m
+            .get("reasoning_content")
+            .or_else(|| m.get("reasoning"))
+            .and_then(Value::as_str)
+        {
+            if !reasoning.is_empty() {
+                parts.push(json!({ "text": reasoning, "thought": true }));
+            }
+        }
+        if let Some(text) = m.get("content").and_then(Value::as_str) {
+            if !text.is_empty() {
+                parts.push(json!({ "text": text }));
+            }
+        }
+        if let Some(tcs) = m.get("tool_calls").and_then(Value::as_array) {
+            for tc in tcs {
+                if let Some(name) = tc.pointer("/function/name").and_then(Value::as_str) {
+                    let args_raw = tc
+                        .pointer("/function/arguments")
+                        .and_then(Value::as_str)
+                        .unwrap_or("{}");
+                    let args_val = serde_json::from_str::<Value>(args_raw).unwrap_or_else(|_| json!({}));
+                    parts.push(json!({
+                        "functionCall": {
+                            "name": name,
+                            "args": args_val
+                        }
+                    }));
+                }
+            }
+        }
+    }
+    if parts.is_empty() {
+        parts.push(json!({ "text": "" }));
+    }
+    let finish = match resp.pointer("/choices/0/finish_reason").and_then(Value::as_str) {
+        Some("length") => "MAX_TOKENS",
+        _ => "STOP",
+    };
+    let in_tok = resp.pointer("/usage/prompt_tokens").and_then(Value::as_u64).unwrap_or(0);
+    let out_tok = resp.pointer("/usage/completion_tokens").and_then(Value::as_u64).unwrap_or(0);
+
+    json!({
+        "candidates": [{
+            "content": { "role": "model", "parts": parts },
+            "finishReason": finish
+        }],
+        "usageMetadata": {
+            "promptTokenCount": in_tok,
+            "candidatesTokenCount": out_tok,
+            "totalTokenCount": in_tok + out_tok
+        }
+    })
+}
+
+#[derive(Default)]
+struct BufferedToolCall {
+    name: String,
+    arguments: String,
+}
+
+#[derive(Default)]
+pub(crate) struct ChatToGeminiSseState {
+    tool_calls: std::collections::BTreeMap<usize, BufferedToolCall>,
+}
+
+impl ChatToGeminiSseState {
+    pub(crate) fn push_chunk(&mut self, data: &Value) -> Vec<(String, Value)> {
+        let mut parts = Vec::new();
+        if let Some(delta) = data.pointer("/choices/0/delta") {
+            if let Some(reasoning) = delta
+                .get("reasoning_content")
+                .or_else(|| delta.get("reasoning"))
+                .and_then(Value::as_str)
+            {
+                if !reasoning.is_empty() {
+                    parts.push(json!({ "text": reasoning, "thought": true }));
+                }
+            }
+            if let Some(text) = delta.get("content").and_then(Value::as_str) {
+                if !text.is_empty() {
+                    parts.push(json!({ "text": text }));
+                }
+            }
+            if let Some(tcs) = delta.get("tool_calls").and_then(Value::as_array) {
+                for tc in tcs {
+                    let idx = tc.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+                    let entry = self.tool_calls.entry(idx).or_default();
+                    if let Some(name) = tc.pointer("/function/name").and_then(Value::as_str) {
+                        if !name.is_empty() {
+                            entry.name = name.to_string();
+                        }
+                    }
+                    if let Some(args) = tc.pointer("/function/arguments").and_then(Value::as_str) {
+                        entry.arguments.push_str(args);
+                    }
+                }
+            }
+        }
+
+        let finish_raw = data.pointer("/choices/0/finish_reason").and_then(Value::as_str);
+        if finish_raw.is_some() && !self.tool_calls.is_empty() {
+            let buffered = std::mem::take(&mut self.tool_calls);
+            for (_idx, tc) in buffered {
+                if tc.name.is_empty() {
+                    continue;
+                }
+                let args_val =
+                    serde_json::from_str::<Value>(&tc.arguments).unwrap_or_else(|_| json!({}));
+                parts.push(json!({
+                    "functionCall": {
+                        "name": tc.name,
+                        "args": args_val
+                    }
+                }));
+            }
+        }
+
+        let mut out = Vec::new();
+        let finish_reason = finish_raw.map(|f| if f == "length" { "MAX_TOKENS" } else { "STOP" });
+        if !parts.is_empty() || finish_reason.is_some() {
+            let mut candidate = json!({
+                "content": { "role": "model", "parts": parts }
+            });
+            if let Some(fr) = finish_reason {
+                candidate["finishReason"] = Value::String(fr.to_string());
+            }
+            let mut frame = json!({ "candidates": [candidate] });
+            if let Some(u) = data.get("usage") {
+                let in_tok = u.get("prompt_tokens").and_then(Value::as_u64).unwrap_or(0);
+                let out_tok = u.get("completion_tokens").and_then(Value::as_u64).unwrap_or(0);
+                frame["usageMetadata"] = json!({
+                    "promptTokenCount": in_tok,
+                    "candidatesTokenCount": out_tok,
+                    "totalTokenCount": in_tok + out_tok
+                });
+            }
+            // Omit `event:` line so `@google/genai` SDK `responseLineRE` (`/^\s*data: /`) matches directly
+            out.push((String::new(), frame));
+        }
+        out
+    }
+}
+
+async fn handle_gemini_models(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Path(rest): Path<String>,
+    Json(payload): Json<Value>,
+) -> Response {
+    let is_stream = rest.ends_with(":streamGenerateContent");
+    let requested_model = rest
+        .split(':')
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("gemini-2.5-pro");
+
+    // If explicit Google/custom upstream is configured without local redirect, proxy GenAI JSON directly
+    let explicit_upstream = header_str(&headers, "x-mateone-upstream-url")
+        .or_else(|| state.default_upstream_url.clone());
+
+    let (upstream_url, mut outgoing_body) = if let Some(base) = explicit_upstream {
+        let base_trimmed = base.trim_end_matches('/');
+        if base_trimmed.contains(":11434") || base_trimmed.contains(":11435") {
+            let chat_body = translate_gemini_to_openai_chat(&payload, requested_model, is_stream);
+            (format!("{base_trimmed}/v1/chat/completions"), chat_body)
+        } else {
+            let suffix = format!("/v1beta/models/{rest}");
+            let mut target_url = format!("{base_trimmed}{suffix}");
+            if is_stream {
+                target_url.push_str("?alt=sse");
+            }
+            return proxy_json_or_stream_with_base(&state, &headers, Some(&target_url), "", payload, true).await;
+        }
+    } else {
+        let report = discover_local_cached(&state).await;
+        let Some(chosen) = select_local_chat_model(&report.models, Some(requested_model)) else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": "No local Ollama/Magpie models available for Gemini Bridge translation"
+                })),
+            )
+                .into_response();
+        };
+        let chat_body = translate_gemini_to_openai_chat(&payload, &chosen.id, is_stream);
+        (
+            format!("{}/v1/chat/completions", chosen.base_url.trim_end_matches('/')),
+            chat_body,
+        )
+    };
+
+    optimize_local_ollama_payload(&upstream_url, &mut outgoing_body);
+    let upstream_resp = match state.http.post(upstream_url).json(&outgoing_body).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": format!("Upstream error: {e}") })),
+            )
+                .into_response();
+        }
+    };
+
+    if !upstream_resp.status().is_success() {
+        let status = StatusCode::from_u16(upstream_resp.status().as_u16())
+            .unwrap_or(StatusCode::BAD_GATEWAY);
+        let text = upstream_resp.text().await.unwrap_or_default();
+        return (status, Body::from(text)).into_response();
+    }
+
+    if !is_stream {
+        let json_body: Value = match upstream_resp.json().await {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({ "error": format!("Invalid upstream JSON: {e}") })),
+                )
+                    .into_response();
+            }
+        };
+        return Json(openai_chat_response_to_gemini(&json_body)).into_response();
+    }
+
+    let byte_stream = upstream_resp.bytes_stream();
+    let sse_stream = translate_sse_stream(byte_stream, |_ev_name, data, state_opt| {
+        let translator = state_opt.get_or_insert_with(ChatToGeminiSseState::default);
+        translator.push_chunk(&data)
+    });
+    Sse::new(sse_stream).into_response()
+}
+
 async fn handle_embeddings(
     State(state): State<Arc<BridgeState>>,
     headers: HeaderMap,
@@ -810,7 +1277,12 @@ where
                             let sse_items: Vec<Result<Event, Infallible>> = out_events
                                 .into_iter()
                                 .map(|(ev, val)| {
-                                    Ok(Event::default().event(ev).data(val.to_string()))
+                                    let event = if ev.is_empty() {
+                                        Event::default().data(val.to_string())
+                                    } else {
+                                        Event::default().event(ev).data(val.to_string())
+                                    };
+                                    Ok(event)
                                 })
                                 .collect();
                             return Some((
@@ -861,5 +1333,70 @@ mod tests {
         optimize_local_ollama_payload("http://127.0.0.1:11434/v1/chat/completions", &mut r1);
         assert!(r1.get("think").is_none());
         assert!(r1.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn translates_gemini_request_and_schema_types_to_openai_chat() {
+        let req = json!({
+            "systemInstruction": { "parts": [{ "text": "Be concise" }] },
+            "contents": [
+                { "role": "user", "parts": [{ "text": "List files" }] },
+                { "role": "model", "parts": [{ "functionCall": { "name": "ls", "args": { "path": "." } } }] },
+                { "role": "user", "parts": [{ "functionResponse": { "name": "ls", "response": { "out": "Cargo.toml" } } }] }
+            ],
+            "tools": [{
+                "functionDeclarations": [{
+                    "name": "ls",
+                    "description": "List dir",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": { "path": { "type": "STRING" } }
+                    }
+                }]
+            }]
+        });
+        let translated = translate_gemini_to_openai_chat(&req, "gemma4:latest", true);
+        assert_eq!(translated["model"], "gemma4:latest");
+        assert_eq!(translated["stream"], true);
+        assert_eq!(translated["messages"][0]["role"], "system");
+        assert_eq!(translated["messages"][2]["role"], "assistant");
+        assert_eq!(translated["messages"][3]["role"], "tool");
+        assert_eq!(
+            translated["tools"][0]["function"]["parameters"]["type"],
+            "object"
+        );
+        assert_eq!(
+            translated["tools"][0]["function"]["parameters"]["properties"]["path"]["type"],
+            "string"
+        );
+    }
+
+    #[test]
+    fn translates_openai_chat_chunks_to_gemini_sse_parts() {
+        let mut st = ChatToGeminiSseState::default();
+        let ev_think = st.push_chunk(&json!({
+            "choices": [{ "index": 0, "delta": { "reasoning_content": "Step 1" } }]
+        }));
+        assert_eq!(
+            ev_think[0].1["candidates"][0]["content"]["parts"][0],
+            json!({ "text": "Step 1", "thought": true })
+        );
+
+        let ev_tc_1 = st.push_chunk(&json!({
+            "choices": [{ "index": 0, "delta": { "tool_calls": [{ "index": 0, "function": { "name": "read_file", "arguments": "{\"path\":" } }] } }]
+        }));
+        assert!(ev_tc_1.is_empty());
+
+        let ev_tc_done = st.push_chunk(&json!({
+            "choices": [{ "index": 0, "delta": { "tool_calls": [{ "index": 0, "function": { "arguments": "\"README.md\"}" } }] }, "finish_reason": "tool_calls" }]
+        }));
+        assert_eq!(
+            ev_tc_done[0].1["candidates"][0]["content"]["parts"][0],
+            json!({ "functionCall": { "name": "read_file", "args": { "path": "README.md" } } })
+        );
+        assert_eq!(
+            ev_tc_done[0].1["candidates"][0]["finishReason"],
+            "STOP"
+        );
     }
 }

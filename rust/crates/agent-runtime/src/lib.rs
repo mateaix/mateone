@@ -1,3 +1,4 @@
+pub mod acp_client;
 pub mod audit_trace;
 pub mod change_set;
 pub mod cli_adapter;

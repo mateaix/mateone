@@ -206,7 +206,9 @@ const HARNESS_OPTIONS = [
 
 const DEFAULT_CWD = '/Users/mate/Codes/mate/mateone';
 
-function parseUsageBadge(usageJson: string | null): { live: boolean; engine: string } | null {
+function parseUsageBadge(
+  usageJson: string | null,
+): { live: boolean; engine: string; fallbackReason?: string; cloudUnconfigured?: boolean } | null {
   if (!usageJson) return null;
   try {
     const parsed = JSON.parse(usageJson) as {
@@ -214,15 +216,22 @@ function parseUsageBadge(usageJson: string | null): { live: boolean; engine: str
       engine?: string;
       costUsdMicros?: number;
       billingSource?: string;
+      fallbackReason?: string;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
     const costLabel =
       typeof parsed.costUsdMicros === 'number' && parsed.costUsdMicros > 0
         ? ` · -$${(parsed.costUsdMicros / 1_000_000).toFixed(4)}`
         : '';
+    const fallbackReason =
+      typeof parsed.fallbackReason === 'string' && parsed.fallbackReason.trim()
+        ? parsed.fallbackReason.trim()
+        : undefined;
     return {
       live: Boolean(parsed.live),
       engine: `${baseEngine}${costLabel}`,
+      fallbackReason,
+      cloudUnconfigured: baseEngine === 'cloud-unconfigured',
     };
   } catch {
     return null;
@@ -451,6 +460,7 @@ function writeDraftStorage(sessionId: string | null, text: string): void {
 
 export function WorkspaceIdeView({
   initialSessionId = null,
+  newChatNonce = 0,
   sessionsRefreshKey = 0,
   onSessionsMutated,
   desktopSidebarCollapsed = false,
@@ -458,9 +468,11 @@ export function WorkspaceIdeView({
   onOpenMobileMenu,
   selectedCompanion = null,
   onClearCompanion,
+  onNavigateSection,
   onSessionChange,
 }: {
   initialSessionId?: string | null;
+  newChatNonce?: number;
   sessionsRefreshKey?: number;
   onSessionsMutated?: () => void;
   desktopSidebarCollapsed?: boolean;
@@ -468,6 +480,7 @@ export function WorkspaceIdeView({
   onOpenMobileMenu?: () => void;
   selectedCompanion?: SidebarBotSummary | null;
   onClearCompanion?: () => void;
+  onNavigateSection?: (section: 'models' | 'settings') => void;
   onSessionChange?: (sessionId: string | null) => void;
 }) {
   const { t, locale } = useI18n();
@@ -724,9 +737,34 @@ export function WorkspaceIdeView({
   const [termOutput, setTermOutput] = useState<ShellExecResult | null>(null);
   const [termError, setTermError] = useState<string | null>(null);
 
+  const resetToFreshChat = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    activeCliTurnIdRef.current = null;
+    selectedIdRef.current = null;
+    setSelectedId(null);
+    setDetail(null);
+    setChatError(null);
+    setDraft(readDraftStorage(null));
+    setQuotedText(null);
+    setAttachedChips([]);
+    setArenaState(null);
+    setInlineSetupCards([]);
+    setOptimisticUserText(null);
+    setShowCliOptions(false);
+    setShowCwdEditor(false);
+    setCompareMode(false);
+    setModelSelection('auto');
+    setActiveHarness('claude-code');
+  }, []);
+
   // Sync external initialSessionId (e.g. from URL ?session= or clicking "⊕ 新建")
   useEffect(() => {
     const nextId = initialSessionId ?? null;
+    if (!nextId) {
+      resetToFreshChat();
+      return;
+    }
     if (nextId === selectedIdRef.current) return;
     setSelectedId(nextId);
     setDraft(readDraftStorage(nextId));
@@ -734,11 +772,14 @@ export function WorkspaceIdeView({
     setAttachedChips([]);
     setArenaState(null);
     setInlineSetupCards([]);
-    if (!nextId) {
-      setDetail(null);
-      setChatError(null);
+    setShowCliOptions(false);
+  }, [initialSessionId, resetToFreshChat]);
+
+  useEffect(() => {
+    if (newChatNonce > 0) {
+      resetToFreshChat();
     }
-  }, [initialSessionId]);
+  }, [newChatNonce, resetToFreshChat]);
 
   useEffect(() => {
     if (!selectedCompanion) return;
@@ -803,6 +844,9 @@ export function WorkspaceIdeView({
   }, []);
 
   const applySessionDetail = useCallback((d: SessionDetailView) => {
+    if (!selectedIdRef.current || d.session.session.id !== selectedIdRef.current) {
+      return;
+    }
     setDetail(d);
     setActiveHarness(d.session.session.harnessKind);
     const cwd = d.session.session.workingDir;
@@ -1571,8 +1615,10 @@ export function WorkspaceIdeView({
         });
         targetSessionId = created.session.id;
         activeTargetSessionId = targetSessionId;
+        selectedIdRef.current = targetSessionId;
         skipNextDetailLoadRef.current = true;
         setSelectedId(targetSessionId);
+        setDetail({ session: created, messages: [] });
         onSessionChange?.(targetSessionId);
         onSessionsMutated?.();
       }
@@ -2842,7 +2888,9 @@ export function WorkspaceIdeView({
               </button>
             )}
             <span className="truncate text-sm font-medium">
-              {detail?.session.session.title ?? t('nav.newTask')}
+              {selectedId && detail?.session.session.id === selectedId
+                ? detail.session.session.title
+                : t('nav.newTask')}
             </span>
             <UiSelect
               variant="outline-pill"
@@ -3065,6 +3113,56 @@ export function WorkspaceIdeView({
                       </div>
                       <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                         <RichAnswerCard content={m.contentText ?? ''} />
+                        {badge?.cloudUnconfigured && (
+                          <div
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+                            style={{
+                              backgroundColor: 'var(--mo-bg-surface)',
+                              borderColor: 'var(--mo-border-default)',
+                              color: 'var(--mo-fg-secondary)',
+                            }}
+                          >
+                            <span className="min-w-0 flex-1">
+                              {isZh
+                                ? '云端模型未配置上游 Key（未扣费），可前往配置或切换本地引擎。'
+                                : 'Cloud upstream API key is not configured (not billed). Configure a key or switch to local Ollama / Auto.'}
+                            </span>
+                            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                              {onNavigateSection && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNavigateSection('models')}
+                                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
+                                  style={{
+                                    backgroundColor: 'var(--mo-composer-bg)',
+                                    borderColor: 'var(--mo-border-default)',
+                                    color: 'var(--mo-fg-primary)',
+                                  }}
+                                >
+                                  <span>{isZh ? '前往模型配置' : 'Open Models'}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const firstLocal = localModels.find((lm) => lm.id && lm.baseUrl);
+                                  setModelSelection(
+                                    firstLocal ? `local::${firstLocal.baseUrl}::${firstLocal.id}` : 'auto',
+                                  );
+                                  setChatError(null);
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-90"
+                                style={{
+                                  backgroundColor: 'var(--mo-send-bg)',
+                                  color: 'var(--mo-send-fg)',
+                                }}
+                              >
+                                <Shuffle className="h-3 w-3" />
+                                <span>{isZh ? '切到本地 Ollama / 自动' : 'Switch to Local Ollama / Auto'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
                         <MessageActionBar
                           role="assistant"
                           copyText={stripThinkingTags(m.contentText ?? '')}

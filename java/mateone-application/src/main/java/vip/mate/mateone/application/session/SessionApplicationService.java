@@ -405,6 +405,7 @@ public class SessionApplicationService {
 
         AgentHarnessPort.TurnExecutionResult exec = null;
         boolean liveExecution = false;
+        boolean cloudUnconfigured = false;
         String liveNote = null;
         SaasBillingApplicationService.DebitOutcome billingDebit = null;
 
@@ -418,6 +419,7 @@ public class SessionApplicationService {
         if (isCloudProvider && saasBilling != null) {
             saasBilling.requireSufficientBalance(accountId);
             if (upstream != null && !upstream.configured()) {
+                cloudUnconfigured = true;
                 liveNote = "Cloud model '" + upstream.modelId()
                         + "' has no upstream API key configured on Boot yet. Configure MATEONE_CLOUD_*_API_KEY or switch to a local model / CLI.";
                 upstream = null;
@@ -463,15 +465,34 @@ public class SessionApplicationService {
         }
 
         if (exec == null) {
-            exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
-                    sessionId,
-                    session.harnessKind(),
-                    effectiveModel,
-                    trimmedPrompt,
-                    session.workingDir()
-            ));
-            if (onDelta != null && exec.replyText() != null && !exec.replyText().isEmpty()) {
-                onDelta.accept(exec.replyText());
+            if (cloudUnconfigured) {
+                String modelLabel = (effectiveModel != null && !effectiveModel.isBlank())
+                        ? effectiveModel
+                        : "cloud-model";
+                String guidanceText = "当前云端模型「" + modelLabel
+                        + "」尚未在 Boot 服务端配置上游 API Key（本次未扣费）。请在「模型配置」页面填写对应供应商的 API Key / 环境变量（如 MATEONE_CLOUD_*_API_KEY），或一键切换至本地 Ollama / CLI 引擎。";
+                exec = new AgentHarnessPort.TurnExecutionResult(
+                        "turn_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                        session.harnessKind(),
+                        guidanceText,
+                        Math.max(1, trimmedPrompt.length() / 4),
+                        Math.max(1, guidanceText.length() / 4),
+                        "cloud-unconfigured"
+                );
+                if (onDelta != null) {
+                    onDelta.accept(guidanceText);
+                }
+            } else {
+                exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
+                        sessionId,
+                        session.harnessKind(),
+                        effectiveModel,
+                        trimmedPrompt,
+                        session.workingDir()
+                ));
+                if (onDelta != null && exec.replyText() != null && !exec.replyText().isEmpty()) {
+                    onDelta.accept(exec.replyText());
+                }
             }
         }
 

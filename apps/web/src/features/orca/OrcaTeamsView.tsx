@@ -63,7 +63,19 @@ interface OrcaSavedTeam {
   createdAt: number;
 }
 
-const HARNESS_OPTIONS = ['claude-code', 'codex', 'pi', 'agentscope', 'opencode', 'mateone'];
+const HARNESS_OPTIONS = [
+  'claude-code',
+  'codex',
+  'kimi-code',
+  'qoder',
+  'qwen-code',
+  'gemini-cli',
+  'cursor-agent',
+  'opencode',
+  'pi',
+  'agentscope',
+  'mateone',
+];
 
 const ORCA_STARTERS = [
   {
@@ -243,6 +255,7 @@ export function OrcaTeamsView() {
   };
 
   const attentionCount = detail?.workers.filter((w) => w.needsAttention).length ?? 0;
+  const totalPresetCount = ORCA_STARTERS.length + savedTeams.length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
@@ -267,7 +280,7 @@ export function OrcaTeamsView() {
               }}
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? `团队预设 (${savedTeams.length})` : `Presets (${savedTeams.length})`}</span>
+              <span className="leading-none">{isZh ? `团队预设 (${totalPresetCount})` : `Presets (${totalPresetCount})`}</span>
             </button>
             <button
               type="button"
@@ -432,11 +445,14 @@ export function OrcaTeamsView() {
                   </span>
                 </div>
 
-                <div className="grid gap-2 border-t pt-3 sm:grid-cols-5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                <div
+                  className="grid gap-2 border-t pt-3 sm:grid-cols-2 lg:grid-cols-[1.15fr_1fr_1.15fr_1.35fr_auto]"
+                  style={{ borderColor: 'var(--mo-border-default)' }}
+                >
                   <UiInput
                     value={workerName}
                     onChange={(e) => setWorkerName(e.target.value)}
-                    placeholder="Worker name"
+                    placeholder={isZh ? 'Worker 名称' : 'Worker name'}
                   />
                   <UiSelect
                     variant="field"
@@ -460,7 +476,7 @@ export function OrcaTeamsView() {
                   <UiInput
                     value={workerWorktree}
                     onChange={(e) => setWorkerWorktree(e.target.value)}
-                    placeholder="Worktree path (optional)"
+                    placeholder={isZh ? 'Worktree 路径（可选）' : 'Worktree (optional)'}
                   />
                   <button
                     type="button"
@@ -613,6 +629,41 @@ export function OrcaTeamsView() {
         size="lg"
       >
         <div className="space-y-4 text-xs">
+          <div className="space-y-2">
+            <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
+              {isZh ? '内置协作模板' : 'Built-in Team Templates'}
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {ORCA_STARTERS.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => {
+                    setPresetsOpen(false);
+                    setTeamTitle(isZh ? tpl.titleZh : tpl.titleEn);
+                    setTeamLeadHarness(tpl.lead);
+                    setCreateOpen(true);
+                  }}
+                  className="mo-hover flex cursor-pointer flex-col justify-between gap-1.5 rounded-xl border p-3 text-left"
+                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{isZh ? tpl.titleZh : tpl.titleEn}</span>
+                    <span
+                      className="rounded-full px-2 py-0.5 font-mono text-[10px]"
+                      style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                    >
+                      {tpl.lead}
+                    </span>
+                  </div>
+                  <div className="text-[11px] leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {isZh ? tpl.descZh : tpl.descEn}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {savedTeams.length > 0 && (
             <div className="grid gap-2.5 sm:grid-cols-2">
               {savedTeams.map((preset) => (

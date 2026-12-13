@@ -74,6 +74,7 @@ function WorkspaceRoot() {
     return isSettingsSection(initial) ? 'chat' : initial;
   });
   const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
+  const [newChatNonce, setNewChatNonce] = useState(0);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedCompanion, setSelectedCompanion] = useState<SidebarBotSummary | null>(null);
@@ -231,6 +232,7 @@ function WorkspaceRoot() {
     ) : section === 'chat' ? (
       <WorkspaceIdeView
         initialSessionId={activeSessionId}
+        newChatNonce={newChatNonce}
         sessionsRefreshKey={sessionsRefreshKey}
         onSessionsMutated={bumpSessions}
         desktopSidebarCollapsed={desktopSidebarCollapsed}
@@ -238,6 +240,7 @@ function WorkspaceRoot() {
         onOpenMobileMenu={() => setMobileMenuOpen(true)}
         selectedCompanion={selectedCompanion}
         onClearCompanion={() => setSelectedCompanion(null)}
+        onNavigateSection={(sec) => navigateSection(sec)}
         onSessionChange={(sid) => {
           setActiveSessionId(sid);
           const path = sectionToPath('chat', sid);
@@ -263,6 +266,7 @@ function WorkspaceRoot() {
       onMobileMenuOpenChange={setMobileMenuOpen}
       onSelectSection={navigateSection}
       onNewChat={() => {
+        setNewChatNonce((n) => n + 1);
         setSelectedCompanion(null);
         navigateSection('chat', null);
       }}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
+import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   detectComposerTrigger,
   filterAtResources,
@@ -99,14 +100,17 @@ export function useWorkspacePaletteActions(params: {
       relPath: f.relativePath,
       subtitle: f.relativePath,
     }));
-    const botItems: AtResourceItem[] = bots.map((b) => ({
-      key: `bot:${b.id}`,
-      type: 'bot',
-      name: b.name,
-      relPath: `bot/${b.name}`,
-      subtitle: `${b.defaultHarness} companion`,
-      content: b.rolePrompt ?? undefined,
-    }));
+    const botItems: AtResourceItem[] = bots
+      .map((b) => ({ raw: b, norm: normalizeBotProfile(b) }))
+      .filter(({ norm }) => norm.avatar.status === 'active')
+      .map(({ raw: b, norm }) => ({
+        key: `bot:${b.id}`,
+        type: 'bot',
+        name: b.name,
+        relPath: `bot/${b.name}`,
+        subtitle: `${norm.avatar.emoji ? `${norm.avatar.emoji} ` : ''}${b.defaultHarness}${b.defaultModel ? ` · ${b.defaultModel}` : ''}`,
+        content: b.rolePrompt ?? undefined,
+      }));
     const memItems: AtResourceItem[] = memories.map((m) => ({
       key: `memory:${m.id}`,
       type: 'memory',

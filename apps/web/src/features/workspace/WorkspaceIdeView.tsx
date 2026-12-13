@@ -36,6 +36,7 @@ import {
   type MemorySummary,
   type SkillSummary,
 } from './composerPalette';
+import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   buildCliCompanionPrompt,
   describeCompanionChipRoute,
@@ -43,6 +44,7 @@ import {
   resolveCompanionExecution,
   stripCompanionXmlTags,
 } from './companionExecution';
+import { CompanionChatBanner } from './CompanionChatBanner';
 import { WorkspaceComposer } from './WorkspaceComposer';
 import { WorkspaceErrorBanner } from './WorkspaceErrorBanner';
 import { WorkspaceHeaderBar, WorkspaceWelcomeHero } from './WorkspaceHeaderBar';
@@ -114,6 +116,7 @@ export function WorkspaceIdeView({
   onStartCompanionChat,
   onOpenSession,
   onNavigateSection,
+  onOpenBotSettings,
   onSessionChange,
 }: {
   initialSessionId?: string | null;
@@ -129,6 +132,7 @@ export function WorkspaceIdeView({
   onStartCompanionChat?: (bot: SidebarBotSummary) => void;
   onOpenSession?: (sessionId: string) => void;
   onNavigateSection?: (section: 'models' | 'settings') => void;
+  onOpenBotSettings?: (botId: string) => void;
   onSessionChange?: (sessionId: string | null) => void;
 }) {
   const { t, locale } = useI18n();
@@ -373,7 +377,11 @@ export function WorkspaceIdeView({
 
   useEffect(() => {
     if (!selectedCompanion) return;
+    const norm = normalizeBotProfile(selectedCompanion);
     setActiveHarness(selectedCompanion.defaultHarness || 'claude-code');
+    if (norm.avatar.linkedWorkspace) {
+      setWorkspaceRoot(norm.avatar.linkedWorkspace);
+    }
     setAttachedChips((prev) => {
       const chipKey = `bot:${selectedCompanion.id}`;
       if (prev.some((c) => c.key === chipKey)) return prev;
@@ -833,6 +841,7 @@ export function WorkspaceIdeView({
               cliHarnesses,
               cliPrefsMap,
               workspaceRoot,
+              skills,
               memories,
               resolveRoute: resolveRouteForSelection,
               describeSelectionLabel,
@@ -840,6 +849,8 @@ export function WorkspaceIdeView({
             })
           : null;
       const overrides = singleCompanionExec?.effectiveRoute ?? baseRoute;
+      const effectiveCwd =
+        singleCompanionExec?.workspaceOverride || workspaceRoot.trim() || '.';
       const cleanExecPrompt = singleCompanionExec
         ? stripCompanionXmlTags(composedPrompt) || displayPrompt
         : composedPrompt;
@@ -863,11 +874,11 @@ export function WorkspaceIdeView({
           body: JSON.stringify({
             title: deriveSessionTitle(displayPrompt),
             harnessKind: overrides.cliHarnessKind ?? activeHarness,
-            workingDir: workspaceRoot.trim() || '.',
+            workingDir: effectiveCwd,
             providerId: overrides.providerId && overrides.providerId !== 'local-auto' && overrides.providerId !== 'none'
               ? overrides.providerId
               : undefined,
-            modelId: overrides.modelId,
+            modelId: singleCompanionExec?.modelOverride ?? overrides.modelId,
             imInboxBound: false,
           }),
         });
@@ -899,6 +910,7 @@ export function WorkspaceIdeView({
                   cliHarnesses,
                   cliPrefsMap,
                   workspaceRoot,
+                  skills,
                   memories,
                   resolveRoute: resolveRouteForSelection,
                   describeSelectionLabel,
@@ -910,6 +922,8 @@ export function WorkspaceIdeView({
                   routeOverride: ex.effectiveRoute,
                   systemPrompt: ex.systemPrompt,
                   executionPromptOverride: stripCompanionXmlTags(composedPrompt) || displayPrompt,
+                  modelOverride: ex.modelOverride,
+                  permissionOverride: ex.permissionOverride,
                   companionName: bot.name,
                   companionHarness: ex.effectiveSelection,
                 };
@@ -953,10 +967,12 @@ export function WorkspaceIdeView({
           cliKind,
           composedPrompt,
           executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
+          modelOverride: singleCompanionExec?.modelOverride,
+          permissionOverride: singleCompanionExec?.permissionOverride,
           companionMeta,
           priorMessages,
           skipUserPersistence,
-          workspaceRoot,
+          workspaceRoot: effectiveCwd,
           cliPermissionMode,
           effCredentialMode: resolveEffectiveCliCredentialMode(cliKind),
           pref: cliPrefsMap[cliKind],
@@ -1202,6 +1218,13 @@ export function WorkspaceIdeView({
     describeSelectionLabel,
   ]);
 
+  const activeBannerBot = useMemo(() => {
+    const botChip = attachedChips.find((c) => c.type === 'bot');
+    if (!botChip) return null;
+    const bid = botChip.key.startsWith('bot:') ? botChip.key.slice(4) : botChip.key;
+    return bots.find((b) => b.id === bid || b.name === botChip.label) ?? null;
+  }, [attachedChips, bots]);
+
   const suggestionSets = useMemo(() => buildSuggestionSets(t), [t]);
   const visibleSuggestions = suggestionSets[suggestionBatch % suggestionSets.length];
 
@@ -1306,6 +1329,16 @@ export function WorkspaceIdeView({
           <WorkspaceWelcomeHero
             t={t}
             isZh={isZh}
+            companionBannerNode={
+              activeBannerBot ? (
+                <CompanionChatBanner
+                  bot={activeBannerBot}
+                  isZh={isZh}
+                  onPickStarter={(prompt) => void handleSendStream(prompt)}
+                  onOpenSettings={onOpenBotSettings}
+                />
+              ) : null
+            }
             composerNode={renderComposerCard('below')}
             chatError={chatError}
             errorBannerNode={chatError ? renderChatErrorBanner(chatError) : null}

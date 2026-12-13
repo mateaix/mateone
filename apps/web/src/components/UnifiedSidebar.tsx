@@ -46,13 +46,20 @@ import {
   type ExecutionMode,
 } from '../lib/connection';
 import { isSettingsSection, sectionToPath, type NavSection } from '../lib/router';
+import { normalizeBotProfile, resolveCompanionColorPreset } from '../features/bots/companionTypes';
 
 export interface SidebarBotSummary {
   id: string;
   name: string;
   rolePrompt: string | null;
+  systemInstructions?: string | null;
+  systemPrompt?: string | null;
   defaultHarness: string;
   defaultModel: string | null;
+  avatarEmoji?: string | null;
+  avatarJson?: string | null;
+  skillsJson?: string | null;
+  toolsJson?: string | null;
   updatedAt: number;
 }
 
@@ -993,40 +1000,44 @@ export function UnifiedSidebar({
           <div className="space-y-0.5">
             {bots.length > 0 ? (
               <>
-                {bots.slice(0, 5).map((bot) => (
-                  <button
-                    key={bot.id}
-                    type="button"
-                    onClick={() => {
-                      onStartCompanionChat(bot);
-                      onCloseMobile?.();
-                    }}
-                    className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 text-left transition-colors"
-                  >
-                    <div
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-                      style={{
-                        backgroundColor: 'var(--mo-bg-elevated)',
-                        color: 'var(--mo-fg-primary)',
+                {bots.slice(0, 5).map((bot) => {
+                  const norm = normalizeBotProfile(bot);
+                  const preset = resolveCompanionColorPreset(norm.avatar.color);
+                  return (
+                    <button
+                      key={bot.id}
+                      type="button"
+                      onClick={() => {
+                        onStartCompanionChat(bot);
+                        onCloseMobile?.();
                       }}
+                      className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 text-left transition-colors"
                     >
-                      {bot.name.slice(0, 1).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span
-                          className="truncate text-[13px] font-medium"
-                          style={{ color: 'var(--mo-fg-primary)' }}
-                        >
-                          {bot.name}
-                        </span>
-                        <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {formatRelativeTime(bot.updatedAt, locale)}
-                        </span>
+                      <div
+                        className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+                        style={{ backgroundColor: preset.bg, color: preset.fg }}
+                      >
+                        {norm.avatar.emoji || bot.name.slice(0, 1).toUpperCase()}
+                        {norm.avatar.status === 'paused' && (
+                          <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400" />
+                        )}
                       </div>
-                    </div>
-                  </button>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className="truncate text-[13px] font-medium"
+                            style={{ color: 'var(--mo-fg-primary)' }}
+                          >
+                            {bot.name}
+                          </span>
+                          <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {formatRelativeTime(bot.updatedAt, locale)}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
                 <button
                   type="button"
                   onClick={() => navigateAndCloseMobile('bots')}

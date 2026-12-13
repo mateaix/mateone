@@ -396,6 +396,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
             get(local_store_im_messages),
         )
         .merge(crate::server_engineering::engineering_router())
+        .merge(crate::server_companions::companion_routes())
         .layer(CorsLayer::permissive())
         .with_state(state)
 }

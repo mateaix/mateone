@@ -1,6 +1,11 @@
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
+import {
+  normalizeBotProfile,
+  type BotPermissionPolicy,
+  type NormalizedBotProfile,
+} from '../bots/companionTypes';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
-import type { AttachedContextChip, BotSummary, MemorySummary } from './composerPalette';
+import type { AttachedContextChip, BotSummary, MemorySummary, SkillSummary } from './composerPalette';
 import {
   HARNESS_OPTIONS,
   findLastCompanionName,
@@ -10,11 +15,15 @@ import {
 
 export interface ResolvedCompanionExecution {
   companion: BotSummary;
+  normalized: NormalizedBotProfile;
   effectiveRoute: ResolvedRoute;
   effectiveSelection: string;
   systemPrompt: string;
   routeSource: 'companion-harness' | 'user-cli' | 'fallback-cli' | 'base-route';
   routeBadge: string;
+  modelOverride?: string;
+  permissionOverride?: BotPermissionPolicy;
+  workspaceOverride?: string;
 }
 
 const CLI_FALLBACK_ORDER = [
@@ -90,7 +99,8 @@ export function resolveActiveCompanions(params: {
   }
 
   if (selectedCompanion) {
-    return { companions: [selectedCompanion], explicit: true };
+    const hydrated = bots.find((b) => b.id === selectedCompanion.id) ?? selectedCompanion;
+    return { companions: [hydrated], explicit: true };
   }
 
   const lastName = findLastCompanionName(priorMessages);
@@ -108,54 +118,80 @@ export function resolveActiveCompanions(params: {
 
 export function buildCompanionSystemPrompt(params: {
   bot: BotSummary;
+  normalized?: NormalizedBotProfile;
   workspaceRoot: string;
+  skills?: Array<Pick<SkillSummary, 'id' | 'slug' | 'name' | 'summary' | 'contentMarkdown'>>;
   memories?: Array<Pick<MemorySummary, 'title' | 'content'>>;
   isZh: boolean;
 }): string {
-  const { bot, workspaceRoot, memories = [], isZh } = params;
-  const roleDesc = bot.rolePrompt?.trim();
-  const rootPath = workspaceRoot.trim() || '.';
+  const { bot, workspaceRoot, skills = [], memories = [], isZh } = params;
+  const norm = params.normalized ?? normalizeBotProfile(bot);
+  const roleDesc = norm.rolePrompt?.trim();
+  const instructions = norm.systemInstructions?.trim();
+  const rootPath = norm.avatar.linkedWorkspace || workspaceRoot.trim() || '.';
 
   const lines: string[] = isZh
     ? [
-        `你现在担任 MateOne 智能体伙伴「${bot.name}」（AI Companion）。`,
+        `你现在担任 MateOne 智能体伙伴「${norm.name}」（AI Companion）。`,
         roleDesc
-          ? `你的角色定义与核心职责：\n${roleDesc}`
-          : `你的默认专长引擎为 ${bot.defaultHarness}，请以专业数字伙伴的身份直接完成任务。`,
+          ? `角色定位：\n${roleDesc}`
+          : `你的默认引擎为 ${norm.defaultHarness}，请以专业数字伙伴的身份直接完成任务。`,
+        instructions ? `核心系统指令（必须严格遵守）：\n${instructions}` : '',
         `当前工作区路径：${rootPath}`,
         `执行准则：
-1. 直接以「${bot.name}」本人第一人称视角作答与执行，切勿将「${bot.name}」误认为外部工具或第三人称对象。
+1. 直接以「${norm.name}」本人第一人称视角作答与执行，切勿将「${norm.name}」误认为外部工具或第三人称对象。
 2. 当用户要求评估、分析、审查、排查或修改当前项目时，优先结合真实仓库文件、目录结构与代码内容作答；绝不凭空编造评分表或泛化套话。`,
-      ]
+      ].filter(Boolean)
     : [
-        `You are acting directly as MateOne AI Companion "${bot.name}".`,
+        `You are acting directly as MateOne AI Companion "${norm.name}".`,
         roleDesc
-          ? `Role Definition & Core Instructions:\n${roleDesc}`
-          : `Your bound default harness is ${bot.defaultHarness}. Fulfill the request as a dedicated specialist collaborator.`,
+          ? `Role Summary:\n${roleDesc}`
+          : `Your bound default harness is ${norm.defaultHarness}. Fulfill the request as a dedicated specialist collaborator.`,
+        instructions ? `Core System Instructions (strictly follow):\n${instructions}` : '',
         `Active Workspace Root: ${rootPath}`,
         `Execution Rules:
-1. Respond and execute in first-person AS "${bot.name}". Never refer to "${bot.name}" as an external tool or third-party product.
+1. Respond and execute in first-person AS "${norm.name}". Never refer to "${norm.name}" as an external tool or third-party product.
 2. Whenever the user asks to inspect, evaluate, review, debug, or edit this project, ground every finding in actual files, symbols, and workspace structure rather than generic fabricated prose.`,
-      ];
+      ].filter(Boolean);
 
-  const cleanMemories = memories
-    .filter((m) => m.content?.trim())
-    .slice(0, 3)
-    .map((m) => `- ${m.title ? `${m.title}: ` : ''}${m.content.trim().slice(0, 300)}`);
+  if (norm.skills.length > 0 && skills.length > 0) {
+    const matchedSkills = skills
+      .filter((s) => norm.skills.includes(s.id) || norm.skills.includes(s.slug))
+      .slice(0, 4)
+      .map((s) => {
+        const detail = (s.contentMarkdown || s.summary || '').trim().slice(0, 400);
+        return `- [${s.name}]: ${detail}`;
+      });
+    if (matchedSkills.length > 0) {
+      lines.push(
+        isZh
+          ? `已绑定技能（Skills）：\n${matchedSkills.join('\n')}`
+          : `Bound Skills:\n${matchedSkills.join('\n')}`,
+      );
+    }
+  }
 
-  if (cleanMemories.length > 0) {
-    lines.push(
-      isZh
-        ? `相关长期记忆参考：\n${cleanMemories.join('\n')}`
-        : `Relevant Workspace Memories:\n${cleanMemories.join('\n')}`,
-    );
+  if (norm.capabilities.memoryEnabled) {
+    const cleanMemories = memories
+      .filter((m) => m.content?.trim())
+      .slice(0, 3)
+      .map((m) => `- ${m.title ? `${m.title}: ` : ''}${m.content.trim().slice(0, 300)}`);
+
+    if (cleanMemories.length > 0) {
+      lines.push(
+        isZh
+          ? `相关长期记忆参考：\n${cleanMemories.join('\n')}`
+          : `Relevant Workspace Memories:\n${cleanMemories.join('\n')}`,
+      );
+    }
   }
 
   return lines.join('\n\n');
 }
 
 export function buildCliCompanionPrompt(systemPrompt: string, cleanUserPrompt: string): string {
-  const body = cleanUserPrompt.trim() || 'Follow the system instructions and inspect the active workspace.';
+  const body =
+    cleanUserPrompt.trim() || 'Follow the system instructions and inspect the active workspace.';
   return [
     '[COMPANION ROLE & SYSTEM INSTRUCTIONS]',
     systemPrompt.trim(),
@@ -217,7 +253,10 @@ function pickCompanionCliSelection(params: {
       Boolean,
     ) ?? cliHarnesses.find((h) => isEnabled(h));
 
-  if (orderedAvailable && (baseSelection === 'auto' || baseSelection === 'none' || baseRoute.route !== 'local')) {
+  if (
+    orderedAvailable &&
+    (baseSelection === 'auto' || baseSelection === 'none' || baseRoute.route !== 'local')
+  ) {
     return { selection: `cli::${orderedAvailable.kind}`, source: 'fallback-cli' };
   }
 
@@ -232,6 +271,7 @@ export function resolveCompanionExecution(params: {
   cliHarnesses: LocalCliHarnessInfo[];
   cliPrefsMap: Record<string, LocalCliPeerPref>;
   workspaceRoot: string;
+  skills?: Array<Pick<SkillSummary, 'id' | 'slug' | 'name' | 'summary' | 'contentMarkdown'>>;
   memories?: Array<Pick<MemorySummary, 'title' | 'content'>>;
   resolveRoute: (sel: string) => ResolvedRoute;
   describeSelectionLabel: (sel: string) => string;
@@ -245,12 +285,14 @@ export function resolveCompanionExecution(params: {
     cliHarnesses,
     cliPrefsMap,
     workspaceRoot,
+    skills,
     memories,
     resolveRoute,
     describeSelectionLabel,
     isZh,
   } = params;
 
+  const normalized = normalizeBotProfile(bot);
   const picked = pickCompanionCliSelection({
     bot,
     explicit,
@@ -269,18 +311,27 @@ export function resolveCompanionExecution(params: {
 
   const systemPrompt = buildCompanionSystemPrompt({
     bot,
+    normalized,
     workspaceRoot,
+    skills,
     memories,
     isZh,
   });
 
   return {
     companion: bot,
+    normalized,
     effectiveRoute,
     effectiveSelection: picked.selection,
     systemPrompt,
     routeSource: picked.source,
     routeBadge,
+    modelOverride: normalized.defaultModel ?? undefined,
+    permissionOverride:
+      normalized.capabilities.permissionPolicy !== 'default'
+        ? normalized.capabilities.permissionPolicy
+        : undefined,
+    workspaceOverride: normalized.avatar.linkedWorkspace ?? undefined,
   };
 }
 

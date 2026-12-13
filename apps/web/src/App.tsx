@@ -87,7 +87,10 @@ function WorkspaceRoot() {
   useEffect(() => {
     const initialSection = parseSectionFromPath(window.location.pathname);
     const initialSession = parseSessionIdFromSearch(window.location.search);
-    const normalizedPath = sectionToPath(initialSection, initialSession);
+    const normalizedPath =
+      initialSection === 'bots' && window.location.pathname === '/bots'
+        ? `${window.location.pathname}${window.location.search}`
+        : sectionToPath(initialSection, initialSession);
     if (window.location.pathname + window.location.search !== normalizedPath) {
       window.history.replaceState({ section: initialSection, sessionId: initialSession }, '', normalizedPath);
     }
@@ -117,7 +120,7 @@ function WorkspaceRoot() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const navigateSection = useCallback((next: NavSection, sessionId?: string | null) => {
+  const navigateSection = useCallback((next: NavSection, sessionId?: string | null, queryStr?: string) => {
     setSection(next);
     if (!isSettingsSection(next)) {
       setLastMainSection(next);
@@ -129,7 +132,8 @@ function WorkspaceRoot() {
       setSelectedCompanion(null);
     }
     const targetSession = sessionId !== undefined ? sessionId : (next === 'chat' ? activeSessionId : null);
-    const nextPath = sectionToPath(next, targetSession);
+    const basePath = sectionToPath(next, targetSession);
+    const nextPath = queryStr ? `${basePath}${basePath.includes('?') ? '&' : '?'}${queryStr}` : basePath;
     if (window.location.pathname + window.location.search !== nextPath) {
       window.history.pushState({ section: next, sessionId: targetSession }, '', nextPath);
     }
@@ -245,6 +249,7 @@ function WorkspaceRoot() {
         onStartCompanionChat={handleStartCompanionChat}
         onOpenSession={(sid) => navigateSection('chat', sid)}
         onNavigateSection={(sec) => navigateSection(sec)}
+        onOpenBotSettings={(botId) => navigateSection('bots', null, `edit=${encodeURIComponent(botId)}`)}
         onSessionChange={(sid) => {
           setActiveSessionId(sid);
           const path = sectionToPath('chat', sid);

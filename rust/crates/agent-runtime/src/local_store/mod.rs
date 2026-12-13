@@ -1,3 +1,4 @@
+mod companions;
 mod im;
 pub mod types;
 
@@ -388,6 +389,23 @@ impl LocalWorkspaceStore {
     // ---- Bots / Companions ----
     pub fn list_bots(&self) -> Vec<LocalBot> {
         let mut bots = self.data.read().bots.clone();
+        for bot in &mut bots {
+            if bot.system_instructions.is_none() && bot.system_prompt.is_some() {
+                bot.system_instructions = bot.system_prompt.clone();
+            }
+            if bot.system_prompt.is_none() && bot.system_instructions.is_some() {
+                bot.system_prompt = bot.system_instructions.clone();
+            }
+            if bot.avatar_json.trim().is_empty() {
+                bot.avatar_json = "{}".to_string();
+            }
+            if bot.skills_json.trim().is_empty() {
+                bot.skills_json = "[]".to_string();
+            }
+            if bot.tools_json.trim().is_empty() {
+                bot.tools_json = "{}".to_string();
+            }
+        }
         bots.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
         bots
     }
@@ -395,18 +413,33 @@ impl LocalWorkspaceStore {
     pub fn create_bot(&self, req: UpsertLocalBotReq) -> Result<LocalBot, String> {
         let mut guard = self.data.write();
         let now = Utc::now().timestamp_millis();
+        let merged_instructions = req.system_instructions.or(req.system_prompt);
         let bot = LocalBot {
             id: format!("lbot_{}", Uuid::new_v4().simple()),
             name: req.name.trim().to_string(),
+            avatar_json: req
+                .avatar_json
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "{}".to_string()),
             role_prompt: req.role_prompt,
-            system_prompt: req.system_prompt,
+            system_prompt: merged_instructions.clone(),
+            system_instructions: merged_instructions,
             default_harness: req
                 .default_harness
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| "claude-code".to_string()),
             default_model: req.default_model.filter(|v| !v.trim().is_empty()),
+            skills_json: req
+                .skills_json
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "[]".to_string()),
+            tools_json: req
+                .tools_json
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "{}".to_string()),
             avatar_emoji: req.avatar_emoji,
             version: 1,
+            is_cloud: req.is_cloud.unwrap_or(false),
             created_at: now,
             updated_at: now,
             synced_remote_id: None,
@@ -425,13 +458,35 @@ impl LocalWorkspaceStore {
         if !req.name.trim().is_empty() {
             bot.name = req.name.trim().to_string();
         }
-        bot.role_prompt = req.role_prompt;
-        bot.system_prompt = req.system_prompt;
+        if let Some(av) = req.avatar_json.filter(|v| !v.trim().is_empty()) {
+            bot.avatar_json = av;
+        }
+        if req.role_prompt.is_some() {
+            bot.role_prompt = req.role_prompt;
+        }
+        let merged_instructions = req.system_instructions.or(req.system_prompt);
+        if merged_instructions.is_some() {
+            bot.system_prompt = merged_instructions.clone();
+            bot.system_instructions = merged_instructions;
+        }
         if let Some(h) = req.default_harness.filter(|v| !v.trim().is_empty()) {
             bot.default_harness = h;
         }
-        bot.default_model = req.default_model.filter(|v| !v.trim().is_empty());
-        bot.avatar_emoji = req.avatar_emoji;
+        if req.default_model.is_some() {
+            bot.default_model = req.default_model.filter(|v| !v.trim().is_empty());
+        }
+        if let Some(skills) = req.skills_json.filter(|v| !v.trim().is_empty()) {
+            bot.skills_json = skills;
+        }
+        if let Some(tools) = req.tools_json.filter(|v| !v.trim().is_empty()) {
+            bot.tools_json = tools;
+        }
+        if req.avatar_emoji.is_some() {
+            bot.avatar_emoji = req.avatar_emoji;
+        }
+        if let Some(cloud) = req.is_cloud {
+            bot.is_cloud = cloud;
+        }
         bot.version += 1;
         bot.updated_at = now;
         let cloned = bot.clone();
@@ -702,7 +757,7 @@ fn load_or_default(path: &Path) -> PersistedWorkspaceData {
 mod tests {
     use super::*;
 
-    fn temp_store_path(name: &str) -> PathBuf {
+    pub(super) fn temp_store_path(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
             "mateone-local-store-test-{name}-{}.json",
             Uuid::new_v4().simple()
@@ -814,13 +869,19 @@ mod tests {
             .create_bot(UpsertLocalBotReq {
                 name: "Offline Reviewer".into(),
                 role_prompt: Some("Review Rust code".into()),
-                system_prompt: None,
+                system_instructions: Some("Inspect diffs carefully".into()),
                 default_harness: Some("codex".into()),
-                default_model: None,
-                avatar_emoji: None,
+                avatar_json: Some(r#"{"emoji":"🔍","color":"slate","status":"active"}"#.into()),
+                skills_json: Some(r#"["code-review"]"#.into()),
+                tools_json: Some(r#"{"permissionPolicy":"plan","memoryEnabled":true}"#.into()),
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(bot.version, 1);
+        assert_eq!(
+            bot.system_instructions.as_deref(),
+            Some("Inspect diffs carefully")
+        );
         assert_eq!(store.list_bots().len(), 1);
         assert!(store.delete_bot(&bot.id).unwrap());
 

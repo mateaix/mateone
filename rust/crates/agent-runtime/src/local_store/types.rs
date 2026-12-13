@@ -69,16 +69,102 @@ pub struct LocalInboxGrouped {
 pub struct LocalBot {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub avatar_json: String,
     pub role_prompt: Option<String>,
+    #[serde(default)]
     pub system_prompt: Option<String>,
+    #[serde(default)]
+    pub system_instructions: Option<String>,
     pub default_harness: String,
     pub default_model: Option<String>,
+    #[serde(default = "default_bot_skills_json")]
+    pub skills_json: String,
+    #[serde(default = "default_bot_tools_json")]
+    pub tools_json: String,
     pub avatar_emoji: Option<String>,
     pub version: i32,
+    #[serde(default)]
+    pub is_cloud: bool,
     pub created_at: i64,
     pub updated_at: i64,
     #[serde(default)]
     pub synced_remote_id: Option<String>,
+}
+
+fn default_bot_skills_json() -> String {
+    "[]".to_string()
+}
+
+fn default_bot_tools_json() -> String {
+    "{}".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBotGroup {
+    pub id: String,
+    pub account_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBotGroupMember {
+    pub group_id: String,
+    pub bot_id: String,
+    pub role: String,
+    pub joined_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBotGroupMessage {
+    pub id: String,
+    pub group_id: String,
+    #[serde(default)]
+    pub thread_root_id: Option<String>,
+    pub sender_type: String,
+    pub sender_id: String,
+    pub content_text: String,
+    #[serde(default = "default_bot_tools_json")]
+    pub metadata_json: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBotGroupPlan {
+    pub id: String,
+    pub group_id: String,
+    pub title: String,
+    pub status: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBotGroupPlanStep {
+    pub id: String,
+    pub plan_id: String,
+    pub seq: i32,
+    pub description: String,
+    #[serde(default)]
+    pub assignee_bot_id: Option<String>,
+    pub status: String,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBotGroupPlanWithSteps {
+    pub plan: LocalBotGroupPlan,
+    pub steps: Vec<LocalBotGroupPlanStep>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -263,6 +349,16 @@ pub(super) struct PersistedWorkspaceData {
     pub(super) im_messages: BTreeMap<String, Vec<LocalImMessage>>,
     #[serde(default)]
     pub(super) im_defaults: LocalImDefaults,
+    #[serde(default)]
+    pub(super) bot_groups: Vec<LocalBotGroup>,
+    #[serde(default)]
+    pub(super) bot_group_members: Vec<LocalBotGroupMember>,
+    #[serde(default)]
+    pub(super) bot_group_messages: Vec<LocalBotGroupMessage>,
+    #[serde(default)]
+    pub(super) bot_group_plans: Vec<LocalBotGroupPlan>,
+    #[serde(default)]
+    pub(super) bot_group_plan_steps: Vec<LocalBotGroupPlanStep>,
 }
 
 fn default_schema_version() -> u32 {
@@ -335,20 +431,82 @@ pub struct SnoozeLocalSessionReq {
     pub minutes: Option<i64>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpsertLocalBotReq {
     pub name: String,
+    #[serde(default)]
+    pub avatar_json: Option<String>,
     #[serde(default)]
     pub role_prompt: Option<String>,
     #[serde(default)]
     pub system_prompt: Option<String>,
     #[serde(default)]
+    pub system_instructions: Option<String>,
+    #[serde(default)]
     pub default_harness: Option<String>,
     #[serde(default)]
     pub default_model: Option<String>,
     #[serde(default)]
+    pub skills_json: Option<String>,
+    #[serde(default)]
+    pub tools_json: Option<String>,
+    #[serde(default)]
     pub avatar_emoji: Option<String>,
+    #[serde(default)]
+    pub is_cloud: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateLocalBotGroupReq {
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddLocalBotGroupMemberReq {
+    pub bot_id: String,
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostLocalBotGroupMessageReq {
+    #[serde(default)]
+    pub thread_root_id: Option<String>,
+    #[serde(default)]
+    pub sender_type: Option<String>,
+    #[serde(default)]
+    pub sender_id: Option<String>,
+    pub content_text: String,
+    #[serde(default)]
+    pub metadata_json: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateLocalBotGroupPlanStepInput {
+    pub description: String,
+    #[serde(default)]
+    pub assignee_bot_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateLocalBotGroupPlanReq {
+    pub title: String,
+    #[serde(default)]
+    pub steps: Vec<CreateLocalBotGroupPlanStepInput>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateLocalBotGroupStepStatusReq {
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

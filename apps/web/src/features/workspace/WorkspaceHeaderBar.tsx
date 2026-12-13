@@ -127,6 +127,7 @@ export function WorkspaceHeaderBar({
 export interface WorkspaceWelcomeHeroProps {
   t: (key: string) => string;
   isZh: boolean;
+  companionBannerNode?: ReactNode;
   composerNode: ReactNode;
   chatError: string | null;
   errorBannerNode: ReactNode;
@@ -139,6 +140,7 @@ export interface WorkspaceWelcomeHeroProps {
 export function WorkspaceWelcomeHero({
   t,
   isZh,
+  companionBannerNode,
   composerNode,
   chatError,
   errorBannerNode,
@@ -156,6 +158,8 @@ export function WorkspaceWelcomeHero({
         >
           {t('newChat.greeting')}
         </h1>
+
+        {companionBannerNode}
 
         <div className="w-full">{composerNode}</div>
 

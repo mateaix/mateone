@@ -17,8 +17,10 @@ import {
   type StoredProviderRecord,
   type StoredSessionRecord,
 } from './localWorkspaceTypes';
+import { handleLocalBotGroupApiRequest } from './localBotGroupStore';
 import { handleLocalImApiRequest } from './localImStore';
 import { handleLocalWorkflowApiRequest } from './localWorkflowEngine';
+import { parseBotMarkdownImport } from '../features/bots/companionTypes';
 
 export type { LocalStoreStatsView };
 
@@ -531,16 +533,7 @@ async function dispatchLocalOfflineApiRequest(
   if ((path === '/api/v1/bots' || path === '/api/v1/bots/import') && method === 'POST') {
     const payload: Record<string, unknown> =
       path === '/api/v1/bots/import'
-        ? (() => {
-            const md = String(body.markdown ?? '').trim();
-            const heading = md.match(/^#\s+(.+)$/m)?.[1]?.trim();
-            return {
-              name: heading || 'Imported Companion',
-              rolePrompt: md.slice(0, 600),
-              systemPrompt: md,
-              defaultHarness: 'claude-code',
-            };
-          })()
+        ? parseBotMarkdownImport(String(body.markdown ?? ''))
         : body;
     return (await withRuntimeOrBrowserFallback<unknown>(
       () =>
@@ -551,15 +544,24 @@ async function dispatchLocalOfflineApiRequest(
       () => {
         const db = readBrowserFallback();
         const now = Date.now();
+        const instructions =
+          (payload.systemInstructions as string | undefined) ||
+          (payload.systemPrompt as string | undefined) ||
+          null;
         const bot: StoredBotRecord = {
           id: `lbot_${Math.random().toString(36).slice(2, 10)}${now.toString(36)}`,
           name: String(payload.name || 'Companion'),
+          avatarJson: String(payload.avatarJson || '{}'),
           rolePrompt: (payload.rolePrompt as string | undefined) || null,
-          systemPrompt: (payload.systemPrompt as string | undefined) || null,
+          systemPrompt: instructions,
+          systemInstructions: instructions,
           defaultHarness: String(payload.defaultHarness || 'claude-code'),
           defaultModel: (payload.defaultModel as string | undefined) || null,
+          skillsJson: String(payload.skillsJson || '[]'),
+          toolsJson: String(payload.toolsJson || '{}'),
           avatarEmoji: (payload.avatarEmoji as string | undefined) || null,
           version: 1,
+          isCloud: Boolean(payload.isCloud),
           createdAt: now,
           updatedAt: now,
         };
@@ -586,10 +588,22 @@ async function dispatchLocalOfflineApiRequest(
           const bot = db.bots.find((b) => b.id === bid);
           if (!bot) throw new Error('Companion not found');
           if (typeof body.name === 'string' && body.name.trim()) bot.name = body.name.trim();
+          if (typeof body.avatarJson === 'string') bot.avatarJson = body.avatarJson;
           bot.rolePrompt = (body.rolePrompt as string | undefined) ?? bot.rolePrompt;
-          bot.systemPrompt = (body.systemPrompt as string | undefined) ?? bot.systemPrompt;
+          const nextInst =
+            (body.systemInstructions as string | undefined) ??
+            (body.systemPrompt as string | undefined);
+          if (nextInst !== undefined) {
+            bot.systemInstructions = nextInst;
+            bot.systemPrompt = nextInst;
+          }
           bot.defaultHarness = String(body.defaultHarness || bot.defaultHarness);
           bot.defaultModel = (body.defaultModel as string | undefined) ?? bot.defaultModel;
+          if (typeof body.skillsJson === 'string') bot.skillsJson = body.skillsJson;
+          if (typeof body.toolsJson === 'string') bot.toolsJson = body.toolsJson;
+          if (body.avatarEmoji !== undefined) {
+            bot.avatarEmoji = (body.avatarEmoji as string | null) ?? null;
+          }
           bot.version += 1;
           bot.updatedAt = now;
           writeBrowserFallback(db);
@@ -611,6 +625,12 @@ async function dispatchLocalOfflineApiRequest(
         },
       )) as unknown;
     }
+  }
+
+  const rawQuery = url.search.replace(/^\?/, '');
+  const botGroupRes = await handleLocalBotGroupApiRequest(path, method, body, rawQuery);
+  if (botGroupRes.handled) {
+    return botGroupRes.data;
   }
 
   // ---- Model Catalog, Custom BYOK Providers & Favorites ----

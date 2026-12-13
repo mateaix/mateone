@@ -1,4 +1,10 @@
 import { getConnectionConfig } from './connection';
+import type {
+  BotGroup,
+  BotGroupMember,
+  BotGroupMessage,
+  BotGroupPlanWithSteps,
+} from '../features/bots/companionTypes';
 
 export interface LocalStoreStatsView {
   dbPath: string;
@@ -47,12 +53,17 @@ export interface StoredMessageRecord {
 export interface StoredBotRecord {
   id: string;
   name: string;
+  avatarJson?: string;
   rolePrompt: string | null;
   systemPrompt: string | null;
+  systemInstructions?: string | null;
   defaultHarness: string;
   defaultModel: string | null;
+  skillsJson?: string;
+  toolsJson?: string;
   avatarEmoji: string | null;
   version: number;
+  isCloud?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -168,6 +179,10 @@ export interface BrowserFallbackState {
   imDefaults?: StoredImDefaultsRecord;
   workflows?: StoredWorkflowDagRecord[];
   workflowRuns?: StoredWorkflowRunRecord[];
+  botGroups?: BotGroup[];
+  botGroupMembers?: BotGroupMember[];
+  botGroupMessages?: BotGroupMessage[];
+  botGroupPlans?: BotGroupPlanWithSteps[];
   prefs?: {
     region: string;
     titleModel: string;
@@ -219,6 +234,10 @@ export function readBrowserFallback(): BrowserFallbackState {
               },
         workflows: Array.isArray(parsed.workflows) ? parsed.workflows : undefined,
         workflowRuns: Array.isArray(parsed.workflowRuns) ? parsed.workflowRuns : [],
+        botGroups: Array.isArray(parsed.botGroups) ? parsed.botGroups : [],
+        botGroupMembers: Array.isArray(parsed.botGroupMembers) ? parsed.botGroupMembers : [],
+        botGroupMessages: Array.isArray(parsed.botGroupMessages) ? parsed.botGroupMessages : [],
+        botGroupPlans: Array.isArray(parsed.botGroupPlans) ? parsed.botGroupPlans : [],
         prefs: parsed.prefs,
       };
     }

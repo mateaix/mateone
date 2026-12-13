@@ -25,8 +25,15 @@ export interface BotSummary {
   id: string;
   name: string;
   rolePrompt: string | null;
+  systemInstructions?: string | null;
+  systemPrompt?: string | null;
   defaultHarness: string;
+  defaultModel?: string | null;
   avatarEmoji?: string | null;
+  avatarJson?: string | null;
+  skillsJson?: string | null;
+  toolsJson?: string | null;
+  updatedAt?: number;
 }
 
 export interface MemorySummary {

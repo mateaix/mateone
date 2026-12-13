@@ -18,6 +18,7 @@ pub mod project_context;
 pub mod registry;
 pub mod rope;
 pub mod server;
+pub mod server_companions;
 pub mod server_engineering;
 pub mod turn_guard;
 pub mod turn_queue;

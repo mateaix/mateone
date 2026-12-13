@@ -49,6 +49,8 @@ export interface ArenaSlotRunnerParams<TTool> {
   routeOverride?: ResolvedRoute;
   systemPrompt?: string;
   executionPromptOverride?: string;
+  modelOverride?: string;
+  permissionOverride?: 'default' | 'plan' | 'acceptEdits';
   signal: AbortSignal;
   priorMessages: SessionMessage[];
   resolveRoute: (sel: string) => ResolvedRoute;
@@ -72,6 +74,8 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
     routeOverride,
     systemPrompt,
     executionPromptOverride,
+    modelOverride,
+    permissionOverride,
     signal,
     priorMessages,
     resolveRoute,
@@ -117,9 +121,9 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
           cwd: workspaceRoot.trim() || '.',
           prompt: cliSummaryPrompt,
           interactivePermissions: false,
-          model: pref?.defaultModel || undefined,
+          model: modelOverride || pref?.defaultModel || undefined,
           binaryPath: pref?.customBinaryPath?.trim() || undefined,
-          permissionMode: cliPermissionMode,
+          permissionMode: permissionOverride ?? cliPermissionMode,
           credentialMode: effCredentialMode,
           baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
           signal,
@@ -334,6 +338,8 @@ export interface DualArenaSlotSpec {
   routeOverride?: ResolvedRoute;
   systemPrompt?: string;
   executionPromptOverride?: string;
+  modelOverride?: string;
+  permissionOverride?: 'default' | 'plan' | 'acceptEdits';
   companionName?: string;
   companionHarness?: string;
 }
@@ -402,6 +408,8 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
     routeOverride: spec.routeOverride,
     systemPrompt: spec.systemPrompt,
     executionPromptOverride: spec.executionPromptOverride,
+    modelOverride: spec.modelOverride,
+    permissionOverride: spec.permissionOverride,
     companionName: spec.companionName,
     companionHarness: spec.companionHarness,
   });
@@ -438,6 +446,8 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
       routeOverride: leftSpec.routeOverride,
       systemPrompt: leftSpec.systemPrompt,
       executionPromptOverride: leftSpec.executionPromptOverride,
+      modelOverride: leftSpec.modelOverride,
+      permissionOverride: leftSpec.permissionOverride,
       signal,
       priorMessages,
       resolveRoute,
@@ -459,6 +469,8 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
       routeOverride: rightSpec.routeOverride,
       systemPrompt: rightSpec.systemPrompt,
       executionPromptOverride: rightSpec.executionPromptOverride,
+      modelOverride: rightSpec.modelOverride,
+      permissionOverride: rightSpec.permissionOverride,
       signal,
       priorMessages,
       resolveRoute,
@@ -525,6 +537,8 @@ export async function retryArenaSlotsPure<TTool>(params: {
         routeOverride: slot.routeOverride,
         systemPrompt: slot.systemPrompt,
         executionPromptOverride: slot.executionPromptOverride,
+        modelOverride: slot.modelOverride,
+        permissionOverride: slot.permissionOverride,
         signal,
         priorMessages,
         setArenaState,
@@ -539,6 +553,8 @@ export async function executeCliTurnAndPersist(params: {
   cliKind: string;
   composedPrompt: string;
   executionPromptOverride?: string;
+  modelOverride?: string;
+  permissionOverride?: 'default' | 'plan' | 'acceptEdits';
   companionMeta?: { name: string; harness: string };
   priorMessages: SessionMessage[];
   skipUserPersistence: boolean;
@@ -569,6 +585,8 @@ export async function executeCliTurnAndPersist(params: {
     cliKind,
     composedPrompt,
     executionPromptOverride,
+    modelOverride,
+    permissionOverride,
     companionMeta,
     priorMessages,
     skipUserPersistence,
@@ -622,9 +640,9 @@ export async function executeCliTurnAndPersist(params: {
       prompt: cliPrompt,
       sessionId: targetSessionId,
       interactivePermissions: true,
-      model: pref?.defaultModel || undefined,
+      model: modelOverride || pref?.defaultModel || undefined,
       binaryPath: pref?.customBinaryPath?.trim() || undefined,
-      permissionMode: cliPermissionMode,
+      permissionMode: permissionOverride ?? cliPermissionMode,
       resumeSessionId: existingResumeId,
       credentialMode: effCredentialMode,
       baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,

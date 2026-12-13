@@ -315,6 +315,8 @@ export interface ArenaSlotState<TTool = LiveToolItem> {
   routeOverride?: ResolvedRoute;
   systemPrompt?: string;
   executionPromptOverride?: string;
+  modelOverride?: string;
+  permissionOverride?: 'default' | 'plan' | 'acceptEdits';
   companionName?: string;
   companionHarness?: string;
 }

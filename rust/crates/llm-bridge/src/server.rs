@@ -425,7 +425,7 @@ async fn handle_messages(
 
     strip_anthropic_only_fields(&mut payload, target == WireProtocol::Anthropic, supports_thinking);
 
-    let (upstream_suffix, outgoing_body) = match target {
+    let (upstream_suffix, mut outgoing_body) = match target {
         WireProtocol::Anthropic => ("/v1/messages", payload),
         WireProtocol::OpenaiResponses => ("/v1/responses", anthropic_request_to_responses(&payload)),
         WireProtocol::OpenaiChat => {
@@ -439,6 +439,7 @@ async fn handle_messages(
         Ok(u) => u,
         Err(err) => return err,
     };
+    optimize_local_ollama_payload(&url, &mut outgoing_body);
 
     let req_builder = copy_auth_headers(&headers, state.http.post(url).json(&outgoing_body));
     let upstream_resp = match req_builder.send().await {
@@ -517,7 +518,7 @@ async fn handle_responses(
         .and_then(Value::as_bool)
         .unwrap_or(false);
 
-    let (upstream_suffix, outgoing_body) = match target {
+    let (upstream_suffix, mut outgoing_body) = match target {
         WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai => ("/v1/responses", payload),
         WireProtocol::Anthropic => ("/v1/messages", responses_request_to_anthropic(&payload)),
         WireProtocol::OpenaiChat => ("/v1/chat/completions", responses_request_to_chat(&payload)),
@@ -527,6 +528,7 @@ async fn handle_responses(
         Ok(u) => u,
         Err(err) => return err,
     };
+    optimize_local_ollama_payload(&url, &mut outgoing_body);
 
     let req_builder = copy_auth_headers(&headers, state.http.post(url).json(&outgoing_body));
     let upstream_resp = match req_builder.send().await {
@@ -690,10 +692,16 @@ fn optimize_local_ollama_payload(upstream_base: &str, payload: &mut Value) {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !model_lower.contains("r1") && !model_lower.contains("thinking") {
+    let is_reasoning_model = model_lower.contains("r1")
+        || model_lower.contains("thinking")
+        || model_lower.contains("qwq")
+        || model_lower.contains("reason");
+    if !is_reasoning_model {
         obj.remove("thinking");
         obj.entry("think".to_string())
             .or_insert_with(|| Value::Bool(false));
+        obj.entry("reasoning_effort".to_string())
+            .or_insert_with(|| Value::String("none".to_string()));
     }
     obj.entry("keep_alive".to_string())
         .or_insert_with(|| Value::String("10m".to_string()));
@@ -837,5 +845,21 @@ mod tests {
         let out = render_prometheus_metrics(&state);
         assert!(out.contains("mateone_llm_bridge_cache_entries"));
         assert!(out.contains("mateone_llm_bridge_router_targets_total 3"));
+    }
+
+    #[test]
+    fn ollama_payload_optimizer_disables_reasoning_for_fast_models_only() {
+        let mut gemma = json!({ "model": "gemma4:latest", "messages": [] });
+        optimize_local_ollama_payload("http://127.0.0.1:11434/v1/chat/completions", &mut gemma);
+        assert_eq!(gemma.get("think").and_then(Value::as_bool), Some(false));
+        assert_eq!(
+            gemma.get("reasoning_effort").and_then(Value::as_str),
+            Some("none")
+        );
+
+        let mut r1 = json!({ "model": "deepseek-r1:7b", "messages": [] });
+        optimize_local_ollama_payload("http://127.0.0.1:11434/v1/chat/completions", &mut r1);
+        assert!(r1.get("think").is_none());
+        assert!(r1.get("reasoning_effort").is_none());
     }
 }

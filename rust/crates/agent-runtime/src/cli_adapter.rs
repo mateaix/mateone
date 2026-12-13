@@ -308,17 +308,122 @@ fn dir_has_entries(path: &Path) -> bool {
         .is_some()
 }
 
-fn probe_gemini_login() -> (bool, Option<String>) {
-    if let Some(home) = home_dir() {
-        let gemini_dir = home.join(".gemini");
-        if gemini_dir.join("oauth_creds.json").is_file() || gemini_dir.join("settings.json").is_file() {
-            return (true, Some("local ~/.gemini profile".to_string()));
+fn probe_gemini_login_in_dir<F>(gemini_dir: Option<&Path>, env_lookup: F) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let non_empty_env = |key: &str| env_lookup(key).filter(|v| !v.trim().is_empty());
+    for k in ["GEMINI_API_KEY", "GOOGLE_API_KEY"] {
+        if non_empty_env(k).is_some() {
+            return (true, Some(format!("{k} env")));
         }
     }
-    if std::env::var("GEMINI_API_KEY").is_ok_and(|v| !v.trim().is_empty()) {
-        return (true, Some("GEMINI_API_KEY env".to_string()));
+
+    let Some(dir) = gemini_dir else {
+        return (false, None);
+    };
+
+    let has_oauth_token = || -> bool {
+        let creds_path = dir.join("oauth_creds.json");
+        let Ok(raw) = std::fs::read_to_string(&creds_path) else {
+            return false;
+        };
+        serde_json::from_str::<Value>(&raw).ok().is_some_and(|v| {
+            ["access_token", "refresh_token"]
+                .iter()
+                .any(|k| v.get(*k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()))
+        })
+    };
+
+    if has_oauth_token() {
+        return (true, Some("~/.gemini/oauth_creds.json".to_string()));
     }
+
+    let settings_path = dir.join("settings.json");
+    if let Ok(raw) = std::fs::read_to_string(&settings_path) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            let auth_obj = val.get("security").and_then(|s| s.get("auth"));
+            let selected = val
+                .get("selectedAuthType")
+                .or_else(|| auth_obj.and_then(|a| a.get("selectedType")))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            let settings_api_key = val
+                .get("apiKey")
+                .or_else(|| auth_obj.and_then(|a| a.get("apiKey")))
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
+
+            match selected {
+                "gemini-api-key" | "api-key" => {
+                    if settings_api_key || non_empty_env("GEMINI_API_KEY").is_some() {
+                        return (true, Some("~/.gemini/settings.json".to_string()));
+                    }
+                }
+                "oauth-personal" | "login-with-google" => {
+                    if has_oauth_token() {
+                        return (true, Some("~/.gemini/oauth_creds.json".to_string()));
+                    }
+                }
+                "vertex-ai" | "cloud-shell" | "compute-default-credentials" => {
+                    if non_empty_env("GOOGLE_CLOUD_PROJECT").is_some()
+                        || non_empty_env("GOOGLE_APPLICATION_CREDENTIALS").is_some()
+                    {
+                        return (true, Some("~/.gemini/settings.json (vertex)".to_string()));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     (false, None)
+}
+
+fn probe_gemini_login() -> (bool, Option<String>) {
+    let dir = home_dir().map(|h| h.join(".gemini"));
+    probe_gemini_login_in_dir(dir.as_deref(), |k| std::env::var(k).ok())
+}
+
+fn probe_cursor_login_in_dir<F>(cursor_dir: Option<&Path>, env_lookup: F) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for k in ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"] {
+        if env_lookup(k).is_some_and(|v| !v.trim().is_empty()) {
+            return (true, Some(format!("{k} env")));
+        }
+    }
+
+    let Some(dir) = cursor_dir else {
+        return (false, None);
+    };
+
+    for fname in ["auth.json", "cli-auth.json"] {
+        let p = dir.join(fname);
+        if let Ok(raw) = std::fs::read_to_string(&p) {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                let has_token = ["accessToken", "access_token", "token", "apiKey", "api_key"]
+                    .iter()
+                    .any(|k| {
+                        val.get(*k)
+                            .and_then(Value::as_str)
+                            .is_some_and(|s| !s.trim().is_empty())
+                    });
+                if has_token {
+                    return (true, Some(format!("~/.cursor/{fname}")));
+                }
+            }
+        }
+    }
+
+    (false, None)
+}
+
+fn probe_cursor_login() -> (bool, Option<String>) {
+    let dir = home_dir().map(|h| h.join(".cursor"));
+    probe_cursor_login_in_dir(dir.as_deref(), |k| std::env::var(k).ok())
 }
 
 fn resolve_kimi_code_home() -> Option<PathBuf> {
@@ -625,7 +730,7 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
             "codebuddy" => probe_dotdir_or_env_login(&[".codebuddy"], &["CODEBUDDY_API_KEY"]),
             "iflow" => probe_dotdir_or_env_login(&[".iflow"], &["IFLOW_API_KEY"]),
             "trae" => probe_dotdir_or_env_login(&[".trae"], &["TRAE_API_KEY", "ARK_API_KEY"]),
-            "cursor-agent" => probe_dotdir_or_env_login(&[".cursor"], &["CURSOR_API_KEY"]),
+            "cursor-agent" => probe_cursor_login(),
             "pi" | "opencode" => (true, Some("ready via CLI config / custom bridge".to_string())),
             _ => (false, None),
         }
@@ -1747,6 +1852,12 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
         "not logged in",
         "login required",
         "authentication required",
+        "please set an auth method",
+        "auth method",
+        "run 'agent login'",
+        "agent login",
+        "cursor_api_key",
+        "gemini_api_key",
         "unauthorized",
         "invalid api key",
         "no api key",
@@ -1775,6 +1886,20 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
         trimmed.to_string()
     } else {
         format!("CLI exited with status code {exit_code}")
+    }
+}
+
+pub(crate) fn format_empty_cli_output_error(
+    canonical: &str,
+    stderr_text: &str,
+    exit_code: i32,
+) -> String {
+    if !stderr_text.trim().is_empty() {
+        classify_cli_error(canonical, stderr_text, exit_code)
+    } else {
+        format!(
+            "{canonical} exited with status code {exit_code} without producing any output. Check CLI login, model config, or switch to Bridge mode."
+        )
     }
 }
 
@@ -2033,8 +2158,8 @@ pub fn spawn_cli_turn_stream(
             return;
         }
 
-        if exit_code != 0 && final_text.trim().is_empty() {
-            let msg = classify_cli_error(&canonical, &stderr_text, exit_code);
+        if !cancelled && final_text.trim().is_empty() {
+            let msg = format_empty_cli_output_error(&canonical, &stderr_text, exit_code);
             let _ = tx
                 .send(to_sse_event(&CliStreamEvent::Error {
                     message: msg,
@@ -2336,5 +2461,55 @@ mod tests {
         );
         assert!(err_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
         assert!(err_msg.contains("kimi login"));
+    }
+
+    #[test]
+    fn gemini_and_cursor_login_probes_reject_empty_settings_and_accept_real_tokens() {
+        let gdir = std::env::temp_dir().join(format!("mateone_gemini_probe_{}", Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&gdir).unwrap();
+        std::fs::write(gdir.join("settings.json"), r#"{"security":{"auth":{}}}"#).unwrap();
+        let (g_logged, _) = probe_gemini_login_in_dir(Some(&gdir), |_| None);
+        assert!(!g_logged);
+
+        std::fs::write(gdir.join("oauth_creds.json"), r#"{"access_token":"ya29.real"}"#).unwrap();
+        let (g_logged2, g_src2) = probe_gemini_login_in_dir(Some(&gdir), |_| None);
+        assert!(g_logged2);
+        assert_eq!(g_src2.as_deref(), Some("~/.gemini/oauth_creds.json"));
+        let _ = std::fs::remove_dir_all(&gdir);
+
+        let cdir = std::env::temp_dir().join(format!("mateone_cursor_probe_{}", Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&cdir).unwrap();
+        std::fs::write(cdir.join("cli-config.json"), r#"{"version":1}"#).unwrap();
+        std::fs::write(cdir.join("agent-cli-state.json"), r#"{"version":1}"#).unwrap();
+        let (c_logged, _) = probe_cursor_login_in_dir(Some(&cdir), |_| None);
+        assert!(!c_logged);
+
+        std::fs::write(cdir.join("auth.json"), r#"{"accessToken":"cur_tok_123"}"#).unwrap();
+        let (c_logged2, c_src2) = probe_cursor_login_in_dir(Some(&cdir), |_| None);
+        assert!(c_logged2);
+        assert_eq!(c_src2.as_deref(), Some("~/.cursor/auth.json"));
+        let _ = std::fs::remove_dir_all(&cdir);
+    }
+
+    #[test]
+    fn classify_cli_error_detects_gemini_cursor_and_empty_output() {
+        let gem_msg = classify_cli_error(
+            "gemini-cli",
+            "Please set an Auth method in your /Users/mate/.gemini/settings.json",
+            1,
+        );
+        assert!(gem_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
+        assert!(gem_msg.contains("gemini"));
+
+        let cur_msg = classify_cli_error(
+            "cursor-agent",
+            "Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY.",
+            1,
+        );
+        assert!(cur_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
+        assert!(cur_msg.contains("cursor-agent login"));
+
+        let empty_msg = format_empty_cli_output_error("opencode", "", 0);
+        assert!(empty_msg.contains("without producing any output"));
     }
 }

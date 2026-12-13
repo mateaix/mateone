@@ -229,6 +229,18 @@ function parseUsageBadge(usageJson: string | null): { live: boolean; engine: str
   }
 }
 
+function mergeThinkingIntoContent(thinking: string, content: string): string {
+  const cleanThinking = thinking.trim();
+  if (!cleanThinking || content.includes('<think>')) {
+    return content;
+  }
+  return `<think>\n${cleanThinking}\n</think>\n\n${content}`;
+}
+
+function stripThinkingTags(raw: string): string {
+  return raw.replace(/<think>[\s\S]*?<\/think>\s*/g, '').trim();
+}
+
 function deriveSessionTitle(prompt: string): string {
   const oneLine = prompt.replace(/\s+/g, ' ').trim();
   if (oneLine.length <= 36) return oneLine || 'New Chat';
@@ -1186,7 +1198,7 @@ export function WorkspaceIdeView({
       const historyLines = recent
         .map((m) => {
           const speaker = m.role === 'assistant' ? 'Assistant' : 'User';
-          const text = (m.contentText ?? '').trim().slice(0, 1200);
+          const text = stripThinkingTags(m.contentText ?? '').slice(0, 1200);
           return `${speaker}: ${text}`;
         })
         .join('\n');
@@ -1354,7 +1366,7 @@ export function WorkspaceIdeView({
         role: 'assistant',
         harnessKind: activeHarness,
         senderName: winner.label,
-        contentText: winner.buffer,
+        contentText: mergeThinkingIntoContent(winner.thinking, winner.buffer),
         usageJson: JSON.stringify({
           inputTokens: winner.inputTokens,
           outputTokens: winner.outputTokens,
@@ -1670,13 +1682,18 @@ export function WorkspaceIdeView({
           externalCliSessionRef.current[resumeKey] = cliSummary.externalSessionId;
         }
         await userPersistPromise;
+        if (!cliSummary.finalText?.trim()) {
+          throw new Error(
+            `${cliKind} completed without returning any text output. Check CLI login or model configuration.`,
+          );
+        }
         await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
           body: JSON.stringify({
             role: 'assistant',
             harnessKind: cliKind,
             senderName: cliKind,
-            contentText: cliSummary.finalText || '(CLI completed without text output)',
+            contentText: mergeThinkingIntoContent(cliThinkingRef.current, cliSummary.finalText),
             usageJson: JSON.stringify({
               inputTokens: cliSummary.inputTokens,
               outputTokens: cliSummary.outputTokens,
@@ -1702,7 +1719,7 @@ export function WorkspaceIdeView({
             .slice(-16)
             .map((m) => ({
               role: m.role === 'assistant' ? 'assistant' : 'user',
-              content: m.contentText ?? '',
+              content: stripThinkingTags(m.contentText ?? ''),
             }));
           const localRes = await streamLocalModelChat({
             baseUrl: overrides.localBaseUrl,
@@ -1729,7 +1746,7 @@ export function WorkspaceIdeView({
                 role: 'assistant',
                 harnessKind: activeHarness,
                 senderName: overrides.modelId,
-                contentText: localRes.content,
+                contentText: mergeThinkingIntoContent(cliThinkingRef.current, localRes.content),
                 usageJson: JSON.stringify({
                   inputTokens: localRes.inputTokens,
                   outputTokens: localRes.outputTokens,
@@ -2656,29 +2673,41 @@ export function WorkspaceIdeView({
       errText.includes('[CLI_LOGIN_REQUIRED]') ||
       lower.includes('has no credential configured') ||
       lower.includes('not logged in') ||
-      lower.includes('login required');
+      lower.includes('login required') ||
+      lower.includes('please set an auth method') ||
+      lower.includes('authentication required') ||
+      lower.includes('agent login') ||
+      lower.includes('cursor_api_key');
     const cleanText = errText.replace(/^\[CLI_LOGIN_REQUIRED\]\s*/, '');
     const selectedCliKind =
       resolveRouteForSelection(modelSelection).cliHarnessKind ??
       (lower.includes('kimi')
         ? 'kimi-code'
-        : lower.includes('codex')
-          ? 'codex'
-          : lower.includes('claude')
-            ? 'claude-code'
-            : lower.includes('qoder')
-              ? 'qoder'
-              : activeHarness);
+        : lower.includes('gemini')
+          ? 'gemini-cli'
+          : lower.includes('cursor') || lower.includes('agent login')
+            ? 'cursor-agent'
+            : lower.includes('codex')
+              ? 'codex'
+              : lower.includes('claude')
+                ? 'claude-code'
+                : lower.includes('qoder')
+                  ? 'qoder'
+                  : activeHarness);
     const matchedHarness = cliHarnesses.find((h) => h.kind === selectedCliKind);
     const loginCommand =
       matchedHarness?.loginCommand ||
       (selectedCliKind === 'kimi-code'
         ? 'kimi login'
-        : selectedCliKind === 'codex'
-          ? 'codex login'
-          : selectedCliKind === 'qoder'
-            ? 'qodercli login'
-            : 'claude login');
+        : selectedCliKind === 'gemini-cli'
+          ? 'gemini'
+          : selectedCliKind === 'cursor-agent'
+            ? 'cursor-agent login'
+            : selectedCliKind === 'codex'
+              ? 'codex login'
+              : selectedCliKind === 'qoder'
+                ? 'qodercli login'
+                : 'claude login');
 
     return (
       <div
@@ -3038,7 +3067,7 @@ export function WorkspaceIdeView({
                         <RichAnswerCard content={m.contentText ?? ''} />
                         <MessageActionBar
                           role="assistant"
-                          copyText={m.contentText ?? ''}
+                          copyText={stripThinkingTags(m.contentText ?? '')}
                           createdAt={m.createdAt}
                           badge={badge}
                           onQuote={handleQuote}

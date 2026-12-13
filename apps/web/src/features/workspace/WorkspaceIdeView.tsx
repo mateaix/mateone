@@ -372,6 +372,7 @@ export function WorkspaceIdeView({
     sessionId: string;
     displayPrompt: string;
     composedPrompt: string;
+    userMessagePersisted?: boolean;
     left: {
       label: string;
       selection: string;
@@ -1010,11 +1011,36 @@ export function WorkspaceIdeView({
     }
   };
 
+  const buildPromptWithHistory = useCallback(
+    (priorMessages: SessionMessage[], currentPrompt: string): string => {
+      const cleanPrior = priorMessages.filter((m) => m.contentText?.trim());
+      const trimmedCurrent = currentPrompt.trim();
+      const withoutDupTail =
+        cleanPrior.length > 0 &&
+        cleanPrior[cleanPrior.length - 1].role === 'user' &&
+        cleanPrior[cleanPrior.length - 1].contentText?.trim() === trimmedCurrent
+          ? cleanPrior.slice(0, -1)
+          : cleanPrior;
+      const recent = withoutDupTail.slice(-6);
+      if (recent.length === 0) return currentPrompt;
+      const historyLines = recent
+        .map((m) => {
+          const speaker = m.role === 'assistant' ? 'Assistant' : 'User';
+          const text = (m.contentText ?? '').trim().slice(0, 1200);
+          return `${speaker}: ${text}`;
+        })
+        .join('\n');
+      return `<conversation_history>\n${historyLines}\n</conversation_history>\n\n<current_request>\n${currentPrompt}\n</current_request>`;
+    },
+    [],
+  );
+
   const runArenaSlot = async (
     side: 'left' | 'right',
     sel: string,
     composedPrompt: string,
     signal: AbortSignal,
+    priorMessages: SessionMessage[] = [],
   ) => {
     const startedAt = performance.now();
     const overrides = resolveRouteForSelection(sel);
@@ -1034,11 +1060,12 @@ export function WorkspaceIdeView({
         const cliKind = overrides.cliHarnessKind;
         const pref = cliPrefsMap[cliKind];
         const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
+        const cliSummaryPrompt = buildPromptWithHistory(priorMessages, composedPrompt);
         const summary = await streamLocalCliTurn(
           {
             harnessKind: cliKind,
             cwd: workspaceRoot.trim() || '.',
-            prompt: composedPrompt,
+            prompt: cliSummaryPrompt,
             model: pref?.defaultModel || undefined,
             binaryPath: pref?.customBinaryPath?.trim() || undefined,
             permissionMode: cliPermissionMode,
@@ -1076,7 +1103,7 @@ export function WorkspaceIdeView({
       }
 
       if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
-        const history = (detail?.messages ?? [])
+        const history = priorMessages
           .filter((m) => m.contentText?.trim())
           .slice(-12)
           .map((m) => ({
@@ -1121,7 +1148,8 @@ export function WorkspaceIdeView({
       });
       try {
         let collected = '';
-        await streamBootEndpoint(scratch.session.id, composedPrompt, overrides, signal, (delta) => {
+        const bootPrompt = buildPromptWithHistory(priorMessages, composedPrompt);
+        await streamBootEndpoint(scratch.session.id, bootPrompt, overrides, signal, (delta) => {
           collected += delta;
           updateSlot((s) => ({ ...s, buffer: s.buffer + delta }));
         });
@@ -1151,15 +1179,17 @@ export function WorkspaceIdeView({
     if (!arenaState) return;
     const winner = side === 'left' ? arenaState.left : arenaState.right;
     if (!winner.buffer.trim()) return;
-    await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
-      method: 'POST',
-      body: JSON.stringify({
-        role: 'user',
-        harnessKind: activeHarness,
-        senderName: 'User',
-        contentText: arenaState.composedPrompt,
-      }),
-    });
+    if (!arenaState.userMessagePersisted) {
+      await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'user',
+          harnessKind: activeHarness,
+          senderName: 'User',
+          contentText: arenaState.composedPrompt,
+        }),
+      });
+    }
     await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
       method: 'POST',
       body: JSON.stringify({
@@ -1177,9 +1207,54 @@ export function WorkspaceIdeView({
     });
     const sid = arenaState.sessionId;
     setArenaState(null);
-    await Promise.all([loadDetail(sid), loadModelsAndPalettes()]);
+    await loadDetail(sid);
     window.dispatchEvent(new Event('mateone:wallet-updated'));
+    void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
+      .then(setWallet)
+      .catch(() => {});
     onSessionsMutated?.();
+  };
+
+  const handleRetryArenaSlots = async (sides: Array<'left' | 'right'>) => {
+    if (!arenaState || sides.length === 0) return;
+    const snapshot = arenaState;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStreaming(true);
+    setArenaState((cur) => {
+      if (!cur) return cur;
+      const resetSlot = (slot: typeof cur.left) => ({
+        ...slot,
+        buffer: '',
+        thinking: '',
+        tools: [],
+        streaming: true,
+        latencyMs: null,
+        error: null,
+      });
+      return {
+        ...cur,
+        left: sides.includes('left') ? resetSlot(cur.left) : cur.left,
+        right: sides.includes('right') ? resetSlot(cur.right) : cur.right,
+      };
+    });
+    try {
+      const priorMessages = detail?.messages ?? [];
+      await Promise.all(
+        sides.map((s) =>
+          runArenaSlot(
+            s,
+            s === 'left' ? snapshot.left.selection : snapshot.right.selection,
+            snapshot.composedPrompt,
+            controller.signal,
+            priorMessages,
+          ),
+        ),
+      );
+    } finally {
+      abortRef.current = null;
+      resetStreamingState();
+    }
   };
 
   const handleExecuteInlineSetupCard = async (cardId: string) => {
@@ -1287,8 +1362,10 @@ export function WorkspaceIdeView({
 
     const controller = new AbortController();
     abortRef.current = controller;
+    let activeTargetSessionId = selectedId;
 
     try {
+      const priorMessages = detail?.messages ?? [];
       const contextBlock = await resolveAttachedContext(activeChips);
       const quoteBlock = activeQuote
         ? activeQuote
@@ -1323,6 +1400,7 @@ export function WorkspaceIdeView({
           }),
         });
         targetSessionId = created.session.id;
+        activeTargetSessionId = targetSessionId;
         skipNextDetailLoadRef.current = true;
         setSelectedId(targetSessionId);
         onSessionChange?.(targetSessionId);
@@ -1344,17 +1422,35 @@ export function WorkspaceIdeView({
           inputTokens: 0,
           outputTokens: 0,
         });
+        let userPersisted = false;
+        const savedUser = await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({
+            role: 'user',
+            harnessKind: activeHarness,
+            senderName: 'User',
+            contentText: composedPrompt,
+          }),
+        }).catch(() => null);
+        if (savedUser) {
+          userPersisted = true;
+          const seededDetail = await fetchSessionDetail(targetSessionId).catch(() => null);
+          if (seededDetail) {
+            applySessionDetail(seededDetail);
+          }
+        }
         setOptimisticUserText(null);
         setArenaState({
           sessionId: targetSessionId,
           displayPrompt,
           composedPrompt,
+          userMessagePersisted: userPersisted,
           left: makeInitialSlot(modelSelection),
           right: makeInitialSlot(compareSelection),
         });
         await Promise.all([
-          runArenaSlot('left', modelSelection, composedPrompt, controller.signal),
-          runArenaSlot('right', compareSelection, composedPrompt, controller.signal),
+          runArenaSlot('left', modelSelection, composedPrompt, controller.signal, priorMessages),
+          runArenaSlot('right', compareSelection, composedPrompt, controller.signal, priorMessages),
         ]);
         window.dispatchEvent(new Event('mateone:wallet-updated'));
         void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
@@ -1369,6 +1465,10 @@ export function WorkspaceIdeView({
         const pref = cliPrefsMap[cliKind];
         const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
         const resumeKey = `${targetSessionId}::${cliKind}`;
+        const existingResumeId = externalCliSessionRef.current[resumeKey] ?? null;
+        const cliPrompt = existingResumeId
+          ? composedPrompt
+          : buildPromptWithHistory(priorMessages, composedPrompt);
         const userPersistPromise = apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
           body: JSON.stringify({
@@ -1383,7 +1483,7 @@ export function WorkspaceIdeView({
           {
             harnessKind: cliKind,
             cwd: workspaceRoot.trim() || '.',
-            prompt: composedPrompt,
+            prompt: cliPrompt,
             model: pref?.defaultModel || undefined,
             binaryPath: pref?.customBinaryPath?.trim() || undefined,
             permissionMode: cliPermissionMode,
@@ -1496,8 +1596,34 @@ export function WorkspaceIdeView({
             return;
           }
         } catch (localErr) {
-          if ((localErr as Error).name === 'AbortError') throw localErr;
-          // Fall back to Boot /turns/stream if local Rust bridge is unavailable
+          if ((localErr as Error).name === 'AbortError') {
+            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+              method: 'POST',
+              body: JSON.stringify({
+                role: 'user',
+                harnessKind: activeHarness,
+                senderName: 'User',
+                contentText: composedPrompt,
+              }),
+            }).catch(() => null);
+            throw localErr;
+          }
+          const errMsg = localErr instanceof Error ? localErr.message : '';
+          const isBridgeUnreachable =
+            errMsg.includes('Failed to fetch') || errMsg.includes('NetworkError');
+          if (!isBridgeUnreachable) {
+            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+              method: 'POST',
+              body: JSON.stringify({
+                role: 'user',
+                harnessKind: activeHarness,
+                senderName: 'User',
+                contentText: composedPrompt,
+              }),
+            }).catch(() => null);
+            throw localErr;
+          }
+          // Fall back to Boot /turns/stream only if local Rust bridge itself is unreachable
         }
       }
 
@@ -1518,6 +1644,11 @@ export function WorkspaceIdeView({
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         setChatError(e instanceof Error ? e.message : 'Streaming failed');
+      }
+      if (activeTargetSessionId) {
+        void fetchSessionDetail(activeTargetSessionId)
+          .then(applySessionDetail)
+          .catch(() => {});
       }
     } finally {
       abortRef.current = null;
@@ -2466,6 +2597,30 @@ export function WorkspaceIdeView({
                 </button>
               </div>
             )}
+            {(() => {
+              const lastUserPrompt = [...(detail?.messages ?? [])]
+                .reverse()
+                .find((m) => m.role === 'user' && m.contentText?.trim())
+                ?.contentText?.trim();
+              if (!lastUserPrompt || streaming) return null;
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleSendStream(lastUserPrompt)}
+                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
+                    style={{
+                      borderColor: 'var(--mo-border-default)',
+                      backgroundColor: 'var(--mo-composer-bg)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>{isZh ? '重试上一问' : 'Retry last prompt'}</span>
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -2752,17 +2907,19 @@ export function WorkspaceIdeView({
 
                 {arenaState && (
                   <div className="space-y-3">
-                    <div className="flex justify-end">
-                      <div
-                        className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
-                        style={{
-                          backgroundColor: 'var(--mo-bg-elevated)',
-                          color: 'var(--mo-fg-primary)',
-                        }}
-                      >
-                        {arenaState.displayPrompt}
+                    {!arenaState.userMessagePersisted && (
+                      <div className="flex justify-end">
+                        <div
+                          className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                          style={{
+                            backgroundColor: 'var(--mo-bg-elevated)',
+                            color: 'var(--mo-fg-primary)',
+                          }}
+                        >
+                          {arenaState.displayPrompt}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div
                       className="rounded-2xl border p-4 space-y-3"
@@ -2785,14 +2942,37 @@ export function WorkspaceIdeView({
                             </span>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setArenaState(null)}
-                          className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-full border px-2.5 text-[11px]"
-                          style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
-                        >
-                          {isZh ? '关闭对比' : 'Dismiss'}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {(arenaState.left.error || arenaState.right.error) &&
+                            !arenaState.left.streaming &&
+                            !arenaState.right.streaming && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const failedSides: Array<'left' | 'right'> = [];
+                                  if (arenaState.left.error) failedSides.push('left');
+                                  if (arenaState.right.error) failedSides.push('right');
+                                  void handleRetryArenaSlots(failedSides);
+                                }}
+                                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                                style={{
+                                  borderColor: 'var(--mo-border-default)',
+                                  color: 'var(--mo-fg-primary)',
+                                }}
+                              >
+                                <RefreshCw className="h-3 w-3" />
+                                <span>{isZh ? '重跑失败项' : 'Retry Failed'}</span>
+                              </button>
+                            )}
+                          <button
+                            type="button"
+                            onClick={() => setArenaState(null)}
+                            className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-full border px-2.5 text-[11px]"
+                            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                          >
+                            {isZh ? '关闭对比' : 'Dismiss'}
+                          </button>
+                        </div>
                       </div>
 
                       <div className="grid gap-3 md:grid-cols-2">
@@ -2880,8 +3060,33 @@ export function WorkspaceIdeView({
                                 )}
 
                                 {slot.error ? (
-                                  <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-2 text-xs text-red-400">
-                                    {slot.error}
+                                  <div
+                                    className="space-y-2 rounded-lg border px-2.5 py-2 text-xs"
+                                    style={{
+                                      borderColor:
+                                        'color-mix(in srgb, var(--mo-status-error) 32%, var(--mo-border-default))',
+                                      backgroundColor: 'var(--mo-bg-canvas)',
+                                      color: 'var(--mo-status-error)',
+                                    }}
+                                  >
+                                    <div className="break-words">{slot.error}</div>
+                                    {!slot.streaming && (
+                                      <div className="flex justify-end">
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleRetryArenaSlots([side])}
+                                          className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium"
+                                          style={{
+                                            borderColor: 'var(--mo-border-default)',
+                                            backgroundColor: 'var(--mo-composer-bg)',
+                                            color: 'var(--mo-fg-primary)',
+                                          }}
+                                        >
+                                          <RefreshCw className="h-2.5 w-2.5" />
+                                          <span>{isZh ? '重试' : 'Retry'}</span>
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
                                 ) : slot.buffer ? (
                                   <RichAnswerCard content={slot.buffer} isStreaming={slot.streaming} />

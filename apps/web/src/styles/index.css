@@ -35,6 +35,12 @@
   box-sizing: border-box;
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: var(--mo-fg-muted);
+  opacity: 0.85;
+}
+
 html,
 body,
 #root {

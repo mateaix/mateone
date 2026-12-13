@@ -18,6 +18,21 @@ export const NAV_SECTIONS = [
 
 export type NavSection = (typeof NAV_SECTIONS)[number];
 
+export const SETTINGS_SECTIONS: readonly NavSection[] = [
+  'settings',
+  'models',
+  'im',
+  'devices',
+  'memory',
+  'admin',
+];
+
+const SETTINGS_SECTION_SET = new Set<string>(SETTINGS_SECTIONS);
+
+export function isSettingsSection(section: NavSection): boolean {
+  return SETTINGS_SECTION_SET.has(section);
+}
+
 const NAV_SECTION_SET = new Set<string>(NAV_SECTIONS);
 
 export function sectionToPath(section: NavSection, sessionId?: string | null): string {
@@ -33,7 +48,7 @@ export function parseSectionFromPath(pathname: string): NavSection {
   if (NAV_SECTION_SET.has(firstSegment)) {
     return firstSegment as NavSection;
   }
-  return 'inbox';
+  return 'chat';
 }
 
 export function parseSessionIdFromSearch(search: string): string | null {

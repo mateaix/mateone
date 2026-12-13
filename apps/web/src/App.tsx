@@ -2,9 +2,16 @@ import { Component, useCallback, useEffect, useState, type ErrorInfo, type React
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
-import { parseSectionFromPath, parseSessionIdFromSearch, sectionToPath, type NavSection } from './lib/router';
+import {
+  isSettingsSection,
+  parseSectionFromPath,
+  parseSessionIdFromSearch,
+  sectionToPath,
+  type NavSection,
+} from './lib/router';
 import { AuthView } from './components/AuthView';
 import { AppShell } from './components/AppShell';
+import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { AdminConsoleView } from './features/admin/AdminConsoleView';
 import { BotsView } from './features/bots/BotsView';
 import { DevicesView } from './features/devices/DevicesView';
@@ -61,6 +68,18 @@ function WorkspaceRoot() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() =>
     parseSessionIdFromSearch(window.location.search),
   );
+  const [lastMainSection, setLastMainSection] = useState<NavSection>(() => {
+    const initial = parseSectionFromPath(window.location.pathname);
+    return isSettingsSection(initial) ? 'chat' : initial;
+  });
+  const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [selectedCompanion, setSelectedCompanion] = useState<SidebarBotSummary | null>(null);
+
+  const bumpSessions = useCallback(() => {
+    setSessionsRefreshKey((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     const initialSection = parseSectionFromPath(window.location.pathname);
@@ -70,17 +89,41 @@ function WorkspaceRoot() {
       window.history.replaceState({ section: initialSection, sessionId: initialSession }, '', normalizedPath);
     }
     const handlePopState = () => {
-      setSection(parseSectionFromPath(window.location.pathname));
+      const nextSec = parseSectionFromPath(window.location.pathname);
+      setSection(nextSec);
+      if (!isSettingsSection(nextSec)) {
+        setLastMainSection(nextSec);
+      }
       setActiveSessionId(parseSessionIdFromSearch(window.location.search));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        const tag = (document.activeElement?.tagName ?? '').toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea') {
+          e.preventDefault();
+          setDesktopSidebarCollapsed((v) => !v);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const navigateSection = useCallback((next: NavSection, sessionId?: string | null) => {
     setSection(next);
+    if (!isSettingsSection(next)) {
+      setLastMainSection(next);
+    }
     if (sessionId !== undefined) {
       setActiveSessionId(sessionId);
+    }
+    if (next !== 'chat' || (sessionId !== undefined && sessionId !== null)) {
+      setSelectedCompanion(null);
     }
     const targetSession = sessionId !== undefined ? sessionId : (next === 'chat' ? activeSessionId : null);
     const nextPath = sectionToPath(next, targetSession);
@@ -88,6 +131,17 @@ function WorkspaceRoot() {
       window.history.pushState({ section: next, sessionId: targetSession }, '', nextPath);
     }
   }, [activeSessionId]);
+
+  const handleStartCompanionChat = useCallback((bot: SidebarBotSummary) => {
+    setSelectedCompanion(bot);
+    setSection('chat');
+    setLastMainSection('chat');
+    setActiveSessionId(null);
+    const nextPath = sectionToPath('chat', null);
+    if (window.location.pathname + window.location.search !== nextPath) {
+      window.history.pushState({ section: 'chat', sessionId: null }, '', nextPath);
+    }
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -146,6 +200,13 @@ function WorkspaceRoot() {
     ) : section === 'chat' ? (
       <WorkspaceIdeView
         initialSessionId={activeSessionId}
+        sessionsRefreshKey={sessionsRefreshKey}
+        onSessionsMutated={bumpSessions}
+        desktopSidebarCollapsed={desktopSidebarCollapsed}
+        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
+        onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        selectedCompanion={selectedCompanion}
+        onClearCompanion={() => setSelectedCompanion(null)}
         onSessionChange={(sid) => {
           setActiveSessionId(sid);
           const path = sectionToPath('chat', sid);
@@ -162,8 +223,23 @@ function WorkspaceRoot() {
     <AppShell
       profile={profile}
       activeSection={section}
+      activeSessionId={activeSessionId}
+      sessionsRefreshKey={sessionsRefreshKey}
+      onSessionsMutated={bumpSessions}
+      desktopSidebarCollapsed={desktopSidebarCollapsed}
+      onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
+      mobileMenuOpen={mobileMenuOpen}
+      onMobileMenuOpenChange={setMobileMenuOpen}
       onSelectSection={navigateSection}
-      onNewChat={() => navigateSection('chat', null)}
+      onNewChat={() => {
+        setSelectedCompanion(null);
+        navigateSection('chat', null);
+      }}
+      onStartCompanionChat={handleStartCompanionChat}
+      onExitSettings={() =>
+        navigateSection(lastMainSection, lastMainSection === 'chat' ? activeSessionId : null)
+      }
+      hideTopHeader={section === 'chat'}
       fullBleed={section === 'chat'}
       onSignOut={() => {
         setStoredToken(null);

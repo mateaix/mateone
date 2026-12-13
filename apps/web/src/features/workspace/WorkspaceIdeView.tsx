@@ -4,32 +4,35 @@ import {
   ArrowUp,
   AtSign,
   Bot,
+  Code2,
   FileCode2,
+  FileText,
   Folder,
   FolderOpen,
   GitBranch,
   GitCompare,
+  Menu,
   PanelLeft,
   PanelRight,
   Paperclip,
-  Pencil,
   Play,
-  Plus,
   Quote,
   RefreshCw,
   Search,
   ShieldAlert,
+  Shuffle,
   Slash,
-  Sparkles,
   Square,
   Terminal,
-  Trash2,
+  Timer,
   X,
 } from 'lucide-react';
 import { apiRequest, getStoredToken } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import {
   detectComposerTrigger,
   filterAtResources,
@@ -60,13 +63,6 @@ interface SessionView {
   session: AgentSession;
   inboxSection: string;
   priorityRank: number;
-}
-
-interface InboxGroupedView {
-  inbox: SessionView[];
-  working: SessionView[];
-  snoozed: SessionView[];
-  archived: SessionView[];
 }
 
 interface SessionMessage {
@@ -195,7 +191,8 @@ function parseUserDisplayParts(raw: string): {
 
 function readDraftStorage(sessionId: string | null): string {
   try {
-    return localStorage.getItem(`mateone.draft.${sessionId ?? 'new'}`) ?? '';
+    const raw = localStorage.getItem(`mateone.draft.${sessionId ?? 'new'}`) ?? '';
+    return raw.trim() ? raw : '';
   } catch {
     return '';
   }
@@ -204,7 +201,7 @@ function readDraftStorage(sessionId: string | null): string {
 function writeDraftStorage(sessionId: string | null, text: string): void {
   try {
     const key = `mateone.draft.${sessionId ?? 'new'}`;
-    if (text) {
+    if (text.trim()) {
       localStorage.setItem(key, text);
     } else {
       localStorage.removeItem(key);
@@ -216,24 +213,34 @@ function writeDraftStorage(sessionId: string | null, text: string): void {
 
 export function WorkspaceIdeView({
   initialSessionId = null,
+  sessionsRefreshKey = 0,
+  onSessionsMutated,
+  desktopSidebarCollapsed = false,
+  onToggleDesktopSidebar,
+  onOpenMobileMenu,
+  selectedCompanion = null,
+  onClearCompanion,
   onSessionChange,
 }: {
   initialSessionId?: string | null;
+  sessionsRefreshKey?: number;
+  onSessionsMutated?: () => void;
+  desktopSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
+  onOpenMobileMenu?: () => void;
+  selectedCompanion?: SidebarBotSummary | null;
+  onClearCompanion?: () => void;
   onSessionChange?: (sessionId: string | null) => void;
 }) {
   const { t } = useI18n();
 
   // Layout panels
-  const [historyOpen, setHistoryOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [sessionSearch, setSessionSearch] = useState('');
-  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-  const [editingTitle, setEditingTitle] = useState('');
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [suggestionBatch, setSuggestionBatch] = useState(0);
 
   // Session & model state
-  const [sessions, setSessions] = useState<SessionView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(initialSessionId);
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
   const [providers, setProviders] = useState<CustomProviderOption[]>([]);
@@ -260,6 +267,8 @@ export function WorkspaceIdeView({
 
   const abortRef = useRef<AbortController | null>(null);
   const skipNextDetailLoadRef = useRef(false);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -271,14 +280,6 @@ export function WorkspaceIdeView({
       if (e.key === '\\') {
         e.preventDefault();
         setInspectorOpen((v) => !v);
-        return;
-      }
-      if (e.key.toLowerCase() === 'b') {
-        const tag = (document.activeElement?.tagName ?? '').toLowerCase();
-        if (tag !== 'input' && tag !== 'textarea') {
-          e.preventDefault();
-          setHistoryOpen((v) => !v);
-        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -302,9 +303,10 @@ export function WorkspaceIdeView({
   const [termOutput, setTermOutput] = useState<ShellExecResult | null>(null);
   const [termError, setTermError] = useState<string | null>(null);
 
-  // Sync external initialSessionId (e.g. from URL ?session= or clicking "+ 新建对话")
+  // Sync external initialSessionId (e.g. from URL ?session= or clicking "⊕ 新建")
   useEffect(() => {
     const nextId = initialSessionId ?? null;
+    if (nextId === selectedIdRef.current) return;
     setSelectedId(nextId);
     setDraft(readDraftStorage(nextId));
     setQuotedText(null);
@@ -316,21 +318,37 @@ export function WorkspaceIdeView({
   }, [initialSessionId]);
 
   useEffect(() => {
+    if (!selectedCompanion) return;
+    setActiveHarness(selectedCompanion.defaultHarness || 'claude-code');
+    setAttachedChips((prev) => {
+      const chipKey = `bot:${selectedCompanion.id}`;
+      if (prev.some((c) => c.key === chipKey)) return prev;
+      return [
+        ...prev,
+        {
+          key: chipKey,
+          type: 'bot',
+          label: selectedCompanion.name,
+          content: selectedCompanion.rolePrompt ?? undefined,
+        },
+      ];
+    });
+    onClearCompanion?.();
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  }, [selectedCompanion, onClearCompanion]);
+
+  useEffect(() => {
     writeDraftStorage(selectedId, draft);
   }, [selectedId, draft]);
 
-  const loadSessionsAndModels = useCallback(async () => {
-    const [grouped, cat, disc, skillList, botList, memList] = await Promise.all([
-      apiRequest<InboxGroupedView>('/api/v1/sessions/inbox'),
+  const loadModelsAndPalettes = useCallback(async () => {
+    const [cat, disc, skillList, botList, memList] = await Promise.all([
       apiRequest<CatalogSummary>('/api/v1/models/catalog'),
       apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local').catch(() => ({ models: [] })),
       apiRequest<SkillSummary[]>('/api/v1/skills').catch(() => []),
       apiRequest<BotSummary[]>('/api/v1/bots').catch(() => []),
       apiRequest<MemorySummary[]>('/api/v1/memory').catch(() => []),
     ]);
-    const combined = [...grouped.inbox, ...grouped.working, ...grouped.snoozed, ...grouped.archived]
-      .sort((a, b) => b.session.updatedAt - a.session.updatedAt);
-    setSessions(combined);
     setProviders((cat.customProviders ?? []).filter((p) => p.enabled));
     setLocalModels(disc.models ?? []);
     setSkills(skillList);
@@ -358,8 +376,16 @@ export function WorkspaceIdeView({
   }, []);
 
   useEffect(() => {
-    void loadSessionsAndModels();
-  }, [loadSessionsAndModels]);
+    void loadModelsAndPalettes();
+  }, [loadModelsAndPalettes]);
+
+  useEffect(() => {
+    if (sessionsRefreshKey > 0 && selectedId && !streaming) {
+      void loadDetail(selectedId).catch(() => {
+        // tolerate deleted session race
+      });
+    }
+  }, [sessionsRefreshKey, selectedId, streaming, loadDetail]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -393,34 +419,6 @@ export function WorkspaceIdeView({
     [onSessionChange],
   );
 
-  const handleDeleteSession = async (sid: string) => {
-    await apiRequest(`/api/v1/sessions/${sid}`, { method: 'DELETE' });
-    if (selectedId === sid) {
-      selectSession(null);
-    }
-    await loadSessionsAndModels();
-  };
-
-  const handleRenameSession = async (sid: string, nextTitle: string) => {
-    const trimmed = nextTitle.trim();
-    setEditingSessionId(null);
-    if (!trimmed) return;
-    try {
-      const updated = await apiRequest<SessionView>(`/api/v1/sessions/${sid}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ title: trimmed }),
-      });
-      setSessions((prev) =>
-        prev.map((item) => (item.session.id === sid ? updated : item)),
-      );
-      setDetail((prev) =>
-        prev && prev.session.session.id === sid ? { ...prev, session: updated } : prev,
-      );
-    } catch (e) {
-      setChatError(e instanceof Error ? e.message : 'Rename failed');
-    }
-  };
-
   const handleHandoff = async (targetHarness: string) => {
     setActiveHarness(targetHarness);
     if (!selectedId || !detail || targetHarness === detail.session.session.harnessKind) return;
@@ -428,7 +426,8 @@ export function WorkspaceIdeView({
       method: 'POST',
       body: JSON.stringify({ targetHarness, summaryText: `Switched in Chat to ${targetHarness}` }),
     });
-    await Promise.all([loadDetail(selectedId), loadSessionsAndModels()]);
+    await loadDetail(selectedId);
+    onSessionsMutated?.();
   };
 
   const resolveModelOverrides = (): { providerId?: string; modelId?: string } => {
@@ -555,6 +554,7 @@ export function WorkspaceIdeView({
         skipNextDetailLoadRef.current = true;
         setSelectedId(targetSessionId);
         onSessionChange?.(targetSessionId);
+        onSessionsMutated?.();
       }
 
       const token = getStoredToken();
@@ -618,7 +618,8 @@ export function WorkspaceIdeView({
         }
       }
 
-      await Promise.all([loadDetail(targetSessionId), loadSessionsAndModels()]);
+      await Promise.all([loadDetail(targetSessionId), loadModelsAndPalettes()]);
+      onSessionsMutated?.();
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         setChatError(e instanceof Error ? e.message : 'Streaming failed');
@@ -892,34 +893,6 @@ export function WorkspaceIdeView({
     }
   };
 
-  const filteredSessions = useMemo(() => {
-    const q = sessionSearch.trim().toLowerCase();
-    if (!q) return sessions;
-    return sessions.filter((s) => s.session.title.toLowerCase().includes(q));
-  }, [sessions, sessionSearch]);
-
-  const groupedSessions = useMemo(() => {
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
-    const groups: Array<{ key: string; label: string; items: SessionView[] }> = [
-      { key: 'today', label: t('chat.groupToday'), items: [] },
-      { key: 'yesterday', label: t('chat.groupYesterday'), items: [] },
-      { key: 'earlier', label: t('chat.groupEarlier'), items: [] },
-    ];
-    for (const item of filteredSessions) {
-      const ts = item.session.updatedAt || 0;
-      if (ts >= startOfToday) {
-        groups[0].items.push(item);
-      } else if (ts >= startOfYesterday) {
-        groups[1].items.push(item);
-      } else {
-        groups[2].items.push(item);
-      }
-    }
-    return groups.filter((g) => g.items.length > 0);
-  }, [filteredSessions, t]);
-
   const filteredFiles = useMemo(() => {
     const q = fileFilter.trim().toLowerCase();
     return fileEntries
@@ -932,182 +905,389 @@ export function WorkspaceIdeView({
   const showWelcome =
     persistedMessages.length === 0 && !optimisticUserText && !streaming;
 
-  const starters = [
-    t('chat.starter1'),
-    t('chat.starter2'),
-    t('chat.starter3'),
-    t('chat.starter4'),
-  ];
+  const suggestionSets = useMemo(
+    () => [
+      [
+        {
+          id: 'code',
+          icon: Code2,
+          title: t('newChat.hint1Title'),
+          desc: t('newChat.hint1Desc'),
+          prompt: t('newChat.hint1Prompt'),
+        },
+        {
+          id: 'research',
+          icon: Search,
+          title: t('newChat.hint2Title'),
+          desc: t('newChat.hint2Desc'),
+          prompt: t('newChat.hint2Prompt'),
+        },
+        {
+          id: 'docs',
+          icon: FileText,
+          title: t('newChat.hint3Title'),
+          desc: t('newChat.hint3Desc'),
+          prompt: t('newChat.hint3Prompt'),
+        },
+        {
+          id: 'auto',
+          icon: Timer,
+          title: t('newChat.hint4Title'),
+          desc: t('newChat.hint4Desc'),
+          prompt: t('newChat.hint4Prompt'),
+        },
+      ],
+      [
+        {
+          id: 'git',
+          icon: GitCompare,
+          title: t('newChat.hint5Title'),
+          desc: t('newChat.hint5Desc'),
+          prompt: t('newChat.hint5Prompt'),
+        },
+        {
+          id: 'arch',
+          icon: Folder,
+          title: t('newChat.hint6Title'),
+          desc: t('newChat.hint6Desc'),
+          prompt: t('newChat.hint6Prompt'),
+        },
+        {
+          id: 'proto',
+          icon: Bot,
+          title: t('newChat.hint7Title'),
+          desc: t('newChat.hint7Desc'),
+          prompt: t('newChat.hint7Prompt'),
+        },
+        {
+          id: 'checklist',
+          icon: FileCode2,
+          title: t('newChat.hint8Title'),
+          desc: t('newChat.hint8Desc'),
+          prompt: t('newChat.hint8Prompt'),
+        },
+      ],
+    ],
+    [t],
+  );
 
-  return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden">
-      {/* Left Conversation History Rail */}
-      {historyOpen && (
-        <aside
-          className="hidden w-60 shrink-0 flex-col border-r md:flex"
-          style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-        >
+  const visibleSuggestions = suggestionSets[suggestionBatch % suggestionSets.length];
+
+  const renderComposerCard = (popoverPlacement: 'above' | 'below') => (
+    <div className="relative w-full">
+      {trigger.kind === 'slash' && (
+        <SlashCommandPopover
+          items={slashItems}
+          focusedIndex={paletteIndex}
+          onSelect={handleSelectSlash}
+          placement={popoverPlacement}
+        />
+      )}
+      {trigger.kind === 'at' && (
+        <AtMentionPopover
+          items={atItems}
+          focusedIndex={paletteIndex}
+          onSelect={handleSelectAt}
+          placement={popoverPlacement}
+        />
+      )}
+
+      <div
+        onDragOver={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+            setDraggingFiles(true);
+          }
+        }}
+        onDragLeave={() => setDraggingFiles(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDraggingFiles(false);
+          void handleAttachLocalFiles(e.dataTransfer?.files ?? null);
+        }}
+        className={`mo-composer-card rounded-3xl px-4 pb-3 pt-3.5 ${
+          draggingFiles ? 'ring-2 ring-blue-500/40' : ''
+        }`}
+      >
+        {quotedText && (
           <div
-            className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5"
-            style={{ borderColor: 'var(--mo-border-default)' }}
+            className="mb-2 flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-secondary)',
+            }}
           >
-            <div
-              className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg border px-2"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
-              <input
-                value={sessionSearch}
-                onChange={(e) => setSessionSearch(e.target.value)}
-                placeholder={t('chat.searchSessions')}
-                className="w-full min-w-0 bg-transparent text-xs outline-none"
-              />
+            <div className="flex min-w-0 items-start gap-1.5">
+              <Quote className="mt-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+              <span className="line-clamp-2 text-[11px]">
+                <strong className="mr-1 font-medium">{t('chat.quoting')}:</strong>
+                {quotedText}
+              </span>
             </div>
             <button
               type="button"
-              onClick={() => selectSession(null)}
-              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-              title={t('chat.newChat')}
-              aria-label={t('chat.newChat')}
+              onClick={() => setQuotedText(null)}
+              className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
+              aria-label="Clear quote"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
+
+        {attachedChips.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {attachedChips.map((chip) => (
+              <span
+                key={chip.key}
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--mo-bg-elevated)',
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <span className="font-mono">@{chip.label}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAttachedChips((prev) => prev.filter((c) => c.key !== chip.key))
+                  }
+                  className="cursor-pointer rounded-full p-0.5 hover:text-red-400"
+                  aria-label={`Remove ${chip.label}`}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <textarea
+          ref={textareaRef}
+          rows={popoverPlacement === 'below' ? 3 : 2}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setCaretPos(e.target.selectionStart ?? e.target.value.length);
+            e.target.style.height = 'auto';
+            e.target.style.height = `${Math.min(180, e.target.scrollHeight)}px`;
+          }}
+          onClick={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
+          onKeyUp={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
+          onKeyDown={(e) => {
+            if (trigger.kind !== 'none' && !e.nativeEvent.isComposing) {
+              const activeLen = trigger.kind === 'slash' ? slashItems.length : atItems.length;
+              if (e.key === 'ArrowDown' && activeLen > 0) {
+                e.preventDefault();
+                setPaletteIndex((i) => (i + 1) % activeLen);
+                return;
+              }
+              if (e.key === 'ArrowUp' && activeLen > 0) {
+                e.preventDefault();
+                setPaletteIndex((i) => (i - 1 + activeLen) % activeLen);
+                return;
+              }
+              if ((e.key === 'Enter' || e.key === 'Tab') && activeLen > 0) {
+                e.preventDefault();
+                if (trigger.kind === 'slash' && slashItems[paletteIndex]) {
+                  handleSelectSlash(slashItems[paletteIndex]);
+                } else if (trigger.kind === 'at' && atItems[paletteIndex]) {
+                  handleSelectAt(atItems[paletteIndex]);
+                }
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                const res = replaceTriggerRange(draft, trigger, '');
+                setDraft(res.nextText);
+                setCaretPos(res.nextCaret);
+                return;
+              }
+            }
+
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void handleSendStream();
+            }
+          }}
+          placeholder={t('chat.inputPlaceholder')}
+          className="max-h-44 w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
+        />
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            void handleAttachLocalFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => insertComposerChar('@')}
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+              style={{ color: 'var(--mo-fg-muted)' }}
+              title={t('chat.atHint')}
+              aria-label={t('chat.atHint')}
+            >
+              <AtSign className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => void loadSessionsAndModels()}
-              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-              title={t('common.refresh')}
-              aria-label={t('common.refresh')}
+              onClick={() => insertComposerChar('/')}
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+              style={{ color: 'var(--mo-fg-muted)' }}
+              title={t('chat.slashHint')}
+              aria-label={t('chat.slashHint')}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <Slash className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+              style={{ color: 'var(--mo-fg-muted)' }}
+              title={t('chat.attachFile')}
+              aria-label={t('chat.attachFile')}
+            >
+              <Paperclip className="h-3.5 w-3.5" />
+            </button>
+
+            <select
+              value={modelSelection}
+              onChange={(e) => setModelSelection(e.target.value)}
+              className="ml-1 h-7 min-w-0 max-w-[190px] cursor-pointer truncate rounded-full border-0 px-2.5 text-[11px] font-medium outline-none transition-opacity hover:opacity-85"
+              style={{
+                backgroundColor: 'var(--mo-pill-bg)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <option value="auto" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
+                {t('workspace.providerAuto')}
+              </option>
+              {localModels.map((m) => (
+                <option
+                  key={`local-${m.runtime}-${m.id}`}
+                  value={`local::${m.id}`}
+                  style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                >
+                  {m.runtime === 'magpie'
+                    ? 'Magpie'
+                    : m.runtime === 'ollama'
+                      ? 'Ollama'
+                      : m.runtime}: {m.displayName}
+                </option>
+              ))}
+              {providers.map((p) => (
+                <option
+                  key={`custom-${p.id}`}
+                  value={`custom::${p.id}`}
+                  style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                >
+                  {p.name} ({p.protocolType})
+                </option>
+              ))}
+              <option value="none" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
+                {t('workspace.providerFallback')}
+              </option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setShowCwdEditor((v) => !v)}
+              className="inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 font-mono text-[11px] transition-opacity hover:opacity-85"
+              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+              title={workspaceRoot}
+            >
+              <Folder className="h-3 w-3 shrink-0" />
+              <span className="truncate">{workspaceRoot.split('/').pop() || workspaceRoot}</span>
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-            {groupedSessions.length === 0 ? (
-              <div className="py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                {t('chat.noSessions')}
-              </div>
-            ) : (
-              groupedSessions.map((group) => (
-                <div key={group.key} className="space-y-0.5">
-                  <div
-                    className="px-2.5 pb-0.5 pt-1 text-[10px] font-medium uppercase tracking-wider"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                  >
-                    {group.label}
-                  </div>
-                  {group.items.map((item) => {
-                    const active = item.session.id === selectedId;
-                    const isEditing = editingSessionId === item.session.id;
-                    return (
-                      <div
-                        key={item.session.id}
-                        className={`group flex h-8 items-center justify-between gap-1 rounded-lg px-2.5 text-xs ${
-                          active ? '' : 'mo-hover'
-                        }`}
-                        style={{
-                          backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                          color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-                        }}
-                      >
-                        {isEditing ? (
-                          <input
-                            autoFocus
-                            value={editingTitle}
-                            onChange={(e) => setEditingTitle(e.target.value)}
-                            onBlur={() => void handleRenameSession(item.session.id, editingTitle)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                void handleRenameSession(item.session.id, editingTitle);
-                              } else if (e.key === 'Escape') {
-                                e.preventDefault();
-                                setEditingSessionId(null);
-                              }
-                            }}
-                            className="min-w-0 flex-1 rounded border bg-transparent px-1.5 py-0.5 text-xs outline-none"
-                            style={{ borderColor: 'var(--mo-border-focus)', color: 'var(--mo-fg-primary)' }}
-                          />
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => selectSession(item.session.id)}
-                              onDoubleClick={() => {
-                                setEditingSessionId(item.session.id);
-                                setEditingTitle(item.session.title);
-                              }}
-                              className="min-w-0 flex-1 cursor-pointer truncate text-left"
-                              title={item.session.title}
-                            >
-                              {item.session.title}
-                            </button>
-                            <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingSessionId(item.session.id);
-                                  setEditingTitle(item.session.title);
-                                }}
-                                className="mo-hover cursor-pointer rounded p-0.5"
-                                style={{ color: 'var(--mo-fg-muted)' }}
-                                aria-label={t('chat.renameSession')}
-                                title={t('chat.renameSession')}
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteSession(item.session.id)}
-                                className="cursor-pointer rounded p-0.5 text-red-500 hover:bg-red-500/10"
-                                aria-label={`Delete ${item.session.title}`}
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))
-            )}
-          </div>
-        </aside>
-      )}
+          {streaming ? (
+            <button
+              type="button"
+              onClick={() => abortRef.current?.abort()}
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
+            >
+              <Square className="h-3 w-3 fill-current" />
+              <span>{t('common.stop')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!draft.trim() && attachedChips.length === 0}
+              onClick={() => void handleSendStream()}
+              className="mo-send-btn inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full"
+              aria-label={t('common.send')}
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
+          )}
+        </div>
 
+        {showCwdEditor && (
+          <div className="mt-2 flex items-center gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+            <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              CWD:
+            </span>
+            <input
+              value={workspaceRoot}
+              onChange={(e) => setWorkspaceRoot(e.target.value)}
+              className="flex-1 rounded border px-2 py-1 font-mono text-[11px]"
+              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 w-full overflow-hidden">
       {/* Center Conversational Canvas */}
       <section className="flex min-w-0 flex-1 flex-col">
-        {/* Top Bar */}
-        <div
-          className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3.5"
-          style={{ borderColor: 'var(--mo-border-default)' }}
+        {/* Single Seamless Top Bar (48px aligned with Sidebar header) */}
+        <header
+          className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
+          style={{
+            backgroundColor: 'var(--mo-bg-canvas)',
+            borderColor: 'var(--mo-border-default)',
+          }}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setHistoryOpen((v) => !v)}
-              className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border md:inline-flex"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-              title={t('chat.toggleHistory')}
-            >
-              <PanelLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => selectSession(null)}
-              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border md:hidden"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-              title={t('chat.newChat')}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
+            {onOpenMobileMenu && (
+              <button
+                type="button"
+                onClick={onOpenMobileMenu}
+                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:hidden"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+                aria-label="Open navigation"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+            )}
+            {desktopSidebarCollapsed && onToggleDesktopSidebar && (
+              <button
+                type="button"
+                onClick={onToggleDesktopSidebar}
+                className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:inline-flex"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                title={t('sidebar.expand')}
+                aria-label={t('sidebar.expand')}
+              >
+                <PanelLeft className="h-4 w-4" />
+              </button>
+            )}
             <span className="truncate text-sm font-medium">
-              {detail?.session.session.title ?? t('chat.newChat')}
+              {detail?.session.session.title ?? t('nav.newTask')}
             </span>
             <select
               value={activeHarness}
@@ -1128,67 +1308,113 @@ export function WorkspaceIdeView({
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setInspectorOpen((v) => !v)}
-            className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap ${
-              inspectorOpen ? '' : 'mo-hover'
-            }`}
-            style={{
-              backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'transparent',
-              borderColor: inspectorOpen ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-              color: inspectorOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-            }}
-          >
-            <PanelRight className="h-3.5 w-3.5 shrink-0" />
-            <span>{t('chat.toggleInspector')}</span>
-          </button>
-        </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInspectorOpen((v) => !v)}
+              className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap ${
+                inspectorOpen ? '' : 'mo-hover'
+              }`}
+              style={{
+                backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+                borderColor: inspectorOpen ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                color: inspectorOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+              }}
+            >
+              <PanelRight className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('chat.toggleInspector')}</span>
+            </button>
+            <div className="hidden sm:block">
+              <ThemeLanguageControls />
+            </div>
+          </div>
+        </header>
 
-        {/* Scrollable Message Stream */}
-        <div
-          ref={scrollContainerRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-            setShowScrollBottom(distanceFromBottom > 180);
-          }}
-          className="relative min-h-0 flex-1 overflow-y-auto"
-        >
-          <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4 py-6">
-            {showWelcome ? (
-              <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
-                <div
-                  className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-lg"
-                  style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-                >
-                  <Sparkles className="h-6 w-6" />
+        {showWelcome ? (
+          /* Cindy × ChatGPT Centered New Task Canvas */
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10 pt-6">
+            <div className="flex w-full max-w-[740px] flex-col items-center">
+              <h1
+                className="mb-6 text-center text-[26px] font-medium tracking-tight sm:text-[28px]"
+                style={{ color: 'var(--mo-fg-primary)' }}
+              >
+                {t('newChat.greeting')}
+              </h1>
+
+              {renderComposerCard('below')}
+
+              {chatError && (
+                <div className="mt-3 w-full rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
+                  {chatError}
                 </div>
-                <h1 className="text-2xl font-semibold tracking-tight">{t('chat.welcomeTitle')}</h1>
-                <p className="mt-2 max-w-lg text-xs leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {t('chat.welcomeSubtitle')}
-                </p>
+              )}
 
-                <div className="mt-7 grid w-full max-w-2xl gap-2.5 sm:grid-cols-2">
-                  {starters.map((promptText) => (
-                    <button
-                      key={promptText}
-                      type="button"
-                      onClick={() => void handleSendStream(promptText)}
-                      className="cursor-pointer rounded-xl border p-3.5 text-left text-xs leading-relaxed transition-colors hover:border-blue-500/60"
-                      style={{
-                        backgroundColor: 'var(--mo-bg-surface)',
-                        borderColor: 'var(--mo-border-default)',
-                        color: 'var(--mo-fg-secondary)',
-                      }}
-                    >
-                      {promptText}
-                    </button>
-                  ))}
+              <div className="mt-5 w-full">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {visibleSuggestions.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => void handleSendStream(item.prompt)}
+                        className="mo-hover flex w-full cursor-pointer items-start gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-surface)',
+                          borderColor: 'var(--mo-border-default)',
+                        }}
+                      >
+                        <Icon
+                          className="mt-0.5 h-4 w-4 shrink-0"
+                          style={{ color: 'var(--mo-fg-secondary)' }}
+                        />
+                        <div className="min-w-0">
+                          <div
+                            className="text-xs font-medium"
+                            style={{ color: 'var(--mo-fg-primary)' }}
+                          >
+                            {item.title}
+                          </div>
+                          <div
+                            className="mt-0.5 line-clamp-1 text-[11px]"
+                            style={{ color: 'var(--mo-fg-muted)' }}
+                          >
+                            {item.desc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-2.5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSuggestionBatch((n) => n + 1)}
+                    className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]"
+                    style={{ color: 'var(--mo-fg-muted)' }}
+                  >
+                    <Shuffle className="h-3 w-3" />
+                    <span>{t('newChat.shuffle')}</span>
+                  </button>
                 </div>
               </div>
-            ) : (
-              <div className="space-y-6 pb-4">
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Scrollable Message Stream */}
+            <div
+              ref={scrollContainerRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                setShowScrollBottom(distanceFromBottom > 180);
+              }}
+              className="relative min-h-0 flex-1 overflow-y-auto"
+            >
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4 py-6">
+                <div className="space-y-6 pb-4">
                 {persistedMessages.map((m, msgIdx) => {
                   if (m.role === 'user') {
                     const parsedUser = parseUserDisplayParts(m.contentText ?? '');
@@ -1334,315 +1560,45 @@ export function WorkspaceIdeView({
                     </div>
                   </div>
                 )}
+                </div>
+
+                {chatError && (
+                  <div className="mt-2 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
+                    {chatError}
+                  </div>
+                )}
+                <div ref={bottomRef} />
               </div>
-            )}
+            </div>
 
-            {chatError && (
-              <div className="mt-2 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
-                {chatError}
-              </div>
-            )}
-            <div ref={bottomRef} />
-          </div>
-        </div>
-
-        {/* Bottom Floating Rounded Composer (Cindy / ChatGPT style) */}
-        <div
-          className="relative shrink-0 px-4 pb-4 pt-2"
-          style={{
-            background: 'linear-gradient(to top, var(--mo-bg-canvas) 75%, transparent)',
-          }}
-        >
-          {showScrollBottom && (
-            <button
-              type="button"
-              onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}
-              className="mo-hover absolute -top-9 left-1/2 z-20 flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border shadow-md"
-              style={{
-                backgroundColor: 'var(--mo-composer-bg)',
-                borderColor: 'var(--mo-composer-border)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-              aria-label={t('chat.scrollToBottom')}
-              title={t('chat.scrollToBottom')}
-            >
-              <ArrowDown className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          <div className="relative mx-auto max-w-3xl">
-            {trigger.kind === 'slash' && (
-              <SlashCommandPopover
-                items={slashItems}
-                focusedIndex={paletteIndex}
-                onSelect={handleSelectSlash}
-              />
-            )}
-            {trigger.kind === 'at' && (
-              <AtMentionPopover
-                items={atItems}
-                focusedIndex={paletteIndex}
-                onSelect={handleSelectAt}
-              />
-            )}
-
+            {/* Bottom Floating Rounded Composer (Cindy / ChatGPT style) */}
             <div
-              onDragOver={(e) => {
-                if (e.dataTransfer?.types?.includes('Files')) {
-                  e.preventDefault();
-                  setDraggingFiles(true);
-                }
+              className="relative shrink-0 px-4 pb-4 pt-2"
+              style={{
+                background: 'linear-gradient(to top, var(--mo-bg-canvas) 75%, transparent)',
               }}
-              onDragLeave={() => setDraggingFiles(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDraggingFiles(false);
-                void handleAttachLocalFiles(e.dataTransfer?.files ?? null);
-              }}
-              className={`mo-composer-card rounded-3xl px-4 pb-3 pt-3.5 ${
-                draggingFiles ? 'ring-2 ring-blue-500/40' : ''
-              }`}
             >
-              {quotedText && (
-                <div
-                  className="mb-2 flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+              {showScrollBottom && (
+                <button
+                  type="button"
+                  onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                  className="mo-hover absolute -top-9 left-1/2 z-20 flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border shadow-md"
                   style={{
-                    backgroundColor: 'var(--mo-bg-canvas)',
-                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-composer-bg)',
+                    borderColor: 'var(--mo-composer-border)',
                     color: 'var(--mo-fg-secondary)',
                   }}
+                  aria-label={t('chat.scrollToBottom')}
+                  title={t('chat.scrollToBottom')}
                 >
-                  <div className="flex min-w-0 items-start gap-1.5">
-                    <Quote className="mt-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
-                    <span className="line-clamp-2 text-[11px]">
-                      <strong className="mr-1 font-medium">{t('chat.quoting')}:</strong>
-                      {quotedText}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setQuotedText(null)}
-                    className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
-                    aria-label="Clear quote"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
               )}
 
-              {attachedChips.length > 0 && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {attachedChips.map((chip) => (
-                    <span
-                      key={chip.key}
-                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
-                      style={{
-                        backgroundColor: 'var(--mo-bg-elevated)',
-                        borderColor: 'var(--mo-border-default)',
-                        color: 'var(--mo-fg-primary)',
-                      }}
-                    >
-                      <span className="font-mono">@{chip.label}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAttachedChips((prev) => prev.filter((c) => c.key !== chip.key))
-                        }
-                        className="cursor-pointer rounded-full p-0.5 hover:text-red-400"
-                        aria-label={`Remove ${chip.label}`}
-                      >
-                        <X className="h-2.5 w-2.5" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <textarea
-                ref={textareaRef}
-                rows={2}
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  setCaretPos(e.target.selectionStart ?? e.target.value.length);
-                  e.target.style.height = 'auto';
-                  e.target.style.height = `${Math.min(180, e.target.scrollHeight)}px`;
-                }}
-                onClick={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
-                onKeyUp={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
-                onKeyDown={(e) => {
-                  if (trigger.kind !== 'none' && !e.nativeEvent.isComposing) {
-                    const activeLen = trigger.kind === 'slash' ? slashItems.length : atItems.length;
-                    if (e.key === 'ArrowDown' && activeLen > 0) {
-                      e.preventDefault();
-                      setPaletteIndex((i) => (i + 1) % activeLen);
-                      return;
-                    }
-                    if (e.key === 'ArrowUp' && activeLen > 0) {
-                      e.preventDefault();
-                      setPaletteIndex((i) => (i - 1 + activeLen) % activeLen);
-                      return;
-                    }
-                    if ((e.key === 'Enter' || e.key === 'Tab') && activeLen > 0) {
-                      e.preventDefault();
-                      if (trigger.kind === 'slash' && slashItems[paletteIndex]) {
-                        handleSelectSlash(slashItems[paletteIndex]);
-                      } else if (trigger.kind === 'at' && atItems[paletteIndex]) {
-                        handleSelectAt(atItems[paletteIndex]);
-                      }
-                      return;
-                    }
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      const res = replaceTriggerRange(draft, trigger, '');
-                      setDraft(res.nextText);
-                      setCaretPos(res.nextCaret);
-                      return;
-                    }
-                  }
-
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void handleSendStream();
-                  }
-                }}
-                placeholder={t('chat.inputPlaceholder')}
-                className="max-h-44 w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
-              />
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  void handleAttachLocalFiles(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => insertComposerChar('@')}
-                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                    title={t('chat.atHint')}
-                    aria-label={t('chat.atHint')}
-                  >
-                    <AtSign className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertComposerChar('/')}
-                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                    title={t('chat.slashHint')}
-                    aria-label={t('chat.slashHint')}
-                  >
-                    <Slash className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                    title={t('chat.attachFile')}
-                    aria-label={t('chat.attachFile')}
-                  >
-                    <Paperclip className="h-3.5 w-3.5" />
-                  </button>
-
-                  <select
-                    value={modelSelection}
-                    onChange={(e) => setModelSelection(e.target.value)}
-                    className="ml-1 h-7 min-w-0 max-w-[190px] cursor-pointer truncate rounded-full border-0 px-2.5 text-[11px] font-medium outline-none transition-opacity hover:opacity-85"
-                    style={{
-                      backgroundColor: 'var(--mo-pill-bg)',
-                      color: 'var(--mo-fg-secondary)',
-                    }}
-                  >
-                    <option value="auto" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
-                      {t('workspace.providerAuto')}
-                    </option>
-                    {localModels.map((m) => (
-                      <option
-                        key={`local-${m.runtime}-${m.id}`}
-                        value={`local::${m.id}`}
-                        style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                      >
-                        {m.runtime === 'magpie'
-                          ? 'Magpie'
-                          : m.runtime === 'ollama'
-                            ? 'Ollama'
-                            : m.runtime}: {m.displayName}
-                      </option>
-                    ))}
-                    {providers.map((p) => (
-                      <option
-                        key={`custom-${p.id}`}
-                        value={`custom::${p.id}`}
-                        style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                      >
-                        {p.name} ({p.protocolType})
-                      </option>
-                    ))}
-                    <option value="none" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
-                      {t('workspace.providerFallback')}
-                    </option>
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowCwdEditor((v) => !v)}
-                    className="inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 font-mono text-[11px] transition-opacity hover:opacity-85"
-                    style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
-                    title={workspaceRoot}
-                  >
-                    <Folder className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{workspaceRoot.split('/').pop() || workspaceRoot}</span>
-                  </button>
-                </div>
-
-                {streaming ? (
-                  <button
-                    type="button"
-                    onClick={() => abortRef.current?.abort()}
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
-                  >
-                    <Square className="h-3 w-3 fill-current" />
-                    <span>{t('common.stop')}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!draft.trim() && attachedChips.length === 0}
-                    onClick={() => void handleSendStream()}
-                    className="mo-send-btn inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full"
-                    aria-label={t('common.send')}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-
-            {showCwdEditor && (
-              <div className="mt-2 flex items-center gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  CWD:
-                </span>
-                <input
-                  value={workspaceRoot}
-                  onChange={(e) => setWorkspaceRoot(e.target.value)}
-                  className="flex-1 rounded border px-2 py-1 font-mono text-[11px]"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                />
-              </div>
-            )}
+              <div className="mx-auto max-w-3xl">{renderComposerCard('above')}</div>
             </div>
-          </div>
-        </div>
+          </>
+        )}
       </section>
 
       {/* Right Slide-Over Cindy Workspace Drawer (Files / Git Diff / Terminal) */}

@@ -8,23 +8,22 @@ import {
   GitPullRequest,
   Inbox,
   Laptop,
-  LogOut,
   Menu,
   MessageSquare,
-  Plus,
+  PanelLeft,
   Puzzle,
   Search,
   Settings,
   Shield,
   Target,
   Users,
-  X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
-import { sectionToPath, type NavSection } from '../lib/router';
+import type { NavSection } from '../lib/router';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
+import { UnifiedSidebar, type SidebarBotSummary } from './UnifiedSidebar';
 
 export type { NavSection } from '../lib/router';
 
@@ -47,8 +46,18 @@ interface HealthSummary {
 interface AppShellProps {
   profile: AccountProfile;
   activeSection: NavSection;
+  activeSessionId?: string | null;
+  sessionsRefreshKey?: number;
+  onSessionsMutated?: () => void;
+  desktopSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
+  mobileMenuOpen?: boolean;
+  onMobileMenuOpenChange?: (open: boolean) => void;
   onSelectSection: (section: NavSection, sessionId?: string | null) => void;
   onNewChat?: () => void;
+  onStartCompanionChat?: (bot: SidebarBotSummary) => void;
+  onExitSettings?: () => void;
+  hideTopHeader?: boolean;
   fullBleed?: boolean;
   onSignOut: () => void;
   children?: ReactNode;
@@ -57,14 +66,26 @@ interface AppShellProps {
 export function AppShell({
   profile,
   activeSection,
+  activeSessionId = null,
+  sessionsRefreshKey = 0,
+  onSessionsMutated,
+  desktopSidebarCollapsed = false,
+  onToggleDesktopSidebar,
+  mobileMenuOpen: controlledMobileOpen,
+  onMobileMenuOpenChange,
   onSelectSection,
   onNewChat,
+  onStartCompanionChat,
+  onExitSettings,
+  hideTopHeader = false,
   fullBleed = false,
   onSignOut,
   children,
 }: AppShellProps) {
   const { t } = useI18n();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+  const mobileMenuOpen = controlledMobileOpen ?? internalMobileOpen;
+  const setMobileMenuOpen = onMobileMenuOpenChange ?? setInternalMobileOpen;
   const [cmdOpen, setCmdOpen] = useState(false);
   const [health, setHealth] = useState<HealthSummary | null>(null);
 
@@ -88,19 +109,19 @@ export function AppShell({
   }, []);
 
   const navItems: { id: NavSection; label: string; icon: typeof Inbox }[] = [
+    { id: 'chat', label: t('nav.newTask'), icon: MessageSquare },
+    { id: 'scheduler', label: t('nav.automations'), icon: CalendarClock },
+    { id: 'skills', label: t('nav.plugins'), icon: Puzzle },
+    { id: 'bots', label: t('sidebar.companions'), icon: Bot },
     { id: 'inbox', label: t('nav.inbox'), icon: Inbox },
-    { id: 'chat', label: t('nav.chat'), icon: MessageSquare },
-    { id: 'bots', label: t('nav.bots'), icon: Bot },
-    { id: 'models', label: t('nav.models'), icon: Cpu },
-    { id: 'devices', label: t('nav.devices'), icon: Laptop },
+    { id: 'goals', label: t('nav.goals'), icon: Target },
     { id: 'orca', label: t('nav.orca'), icon: Users },
     { id: 'prs', label: t('nav.prs'), icon: GitPullRequest },
-    { id: 'scheduler', label: t('nav.scheduler'), icon: CalendarClock },
-    { id: 'goals', label: t('nav.goals'), icon: Target },
+    { id: 'workflows', label: t('nav.workflows'), icon: GitFork },
+    { id: 'models', label: t('nav.models'), icon: Cpu },
+    { id: 'devices', label: t('nav.devices'), icon: Laptop },
     { id: 'memory', label: t('nav.memory'), icon: Brain },
     { id: 'im', label: t('nav.im'), icon: Bot },
-    { id: 'skills', label: t('nav.skills'), icon: Puzzle },
-    { id: 'workflows', label: t('nav.workflows'), icon: GitFork },
     { id: 'admin', label: t('nav.admin'), icon: Shield },
     { id: 'settings', label: t('nav.settings'), icon: Settings },
   ];
@@ -111,110 +132,40 @@ export function AppShell({
     document.title = `${activeNavLabel} · ${t('app.title')}`;
   }, [activeNavLabel, t]);
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col">
-      <div
-        className="flex h-12 shrink-0 items-center justify-between border-b px-3"
-        style={{ borderColor: 'var(--mo-border-default)' }}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white"
-            style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-          >
-            <Bot className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 leading-tight">
-            <div className="truncate text-sm font-semibold">{t('app.title')}</div>
-            <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {profile.skipLoginLocal ? t('auth.localBadge') : profile.username}
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          className="mo-hover rounded p-1 lg:hidden"
-          aria-label="Close navigation"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
-        <button
-          type="button"
-          onClick={() => {
-            if (onNewChat) {
-              onNewChat();
-            } else {
-              onSelectSection('chat');
-            }
-            setMobileMenuOpen(false);
-          }}
-          className="mo-hover mb-3 flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium shadow-2xs"
-          style={{
-            backgroundColor: 'var(--mo-composer-bg)',
-            borderColor: 'var(--mo-composer-border)',
-            color: 'var(--mo-fg-primary)',
-          }}
-        >
-          <Plus className="h-3.5 w-3.5 shrink-0" />
-          <span>{t('chat.newChat')}</span>
-        </button>
-
-        <nav className="space-y-0.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = item.id === activeSection;
-            const href = sectionToPath(item.id);
-            return (
-              <a
-                key={item.id}
-                href={href}
-                onClick={(e) => {
-                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
-                    e.preventDefault();
-                    onSelectSection(item.id);
-                    setMobileMenuOpen(false);
-                  }
-                }}
-                aria-current={active ? 'page' : undefined}
-                className={`flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition-colors ${
-                  active ? '' : 'mo-hover'
-                }`}
-                style={{
-                  backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                  color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-                }}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </a>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div
-        className="shrink-0 space-y-1.5 border-t px-2.5 py-2.5"
-        style={{ borderColor: 'var(--mo-border-default)' }}
-      >
-        <div className="truncate px-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-          {(profile.displayName === 'Local Mode' ? t('auth.localBadge') : profile.displayName)} ·{' '}
-          {t('auth.deviceCount').replace('{count}', String(profile.devices.length))}
-        </div>
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="mo-hover flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-xs"
-          style={{ color: 'var(--mo-fg-secondary)' }}
-        >
-          <LogOut className="h-3.5 w-3.5 shrink-0" />
-          <span>{t('auth.signOut')}</span>
-        </button>
-      </div>
-    </div>
+  const renderSidebar = (isMobile: boolean) => (
+    <UnifiedSidebar
+      profile={profile}
+      activeSection={activeSection}
+      activeSessionId={activeSessionId}
+      sessionsRefreshKey={sessionsRefreshKey}
+      onSessionsMutated={() => onSessionsMutated?.()}
+      onSelectSection={onSelectSection}
+      onNewChat={() => {
+        if (onNewChat) {
+          onNewChat();
+        } else {
+          onSelectSection('chat', null);
+        }
+      }}
+      onStartCompanionChat={(bot) => {
+        if (onStartCompanionChat) {
+          onStartCompanionChat(bot);
+        } else {
+          onSelectSection('bots');
+        }
+      }}
+      onOpenCommandPalette={() => setCmdOpen(true)}
+      onExitSettings={() => {
+        if (onExitSettings) {
+          onExitSettings();
+        } else {
+          onSelectSection('chat', null);
+        }
+      }}
+      onCollapseDesktop={!isMobile ? onToggleDesktopSidebar : undefined}
+      onCloseMobile={isMobile ? () => setMobileMenuOpen(false) : undefined}
+      onSignOut={onSignOut}
+    />
   );
 
   return (
@@ -222,15 +173,17 @@ export function AppShell({
       className="flex h-screen overflow-hidden"
       style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-primary)' }}
     >
-      {/* Desktop Left Sidebar */}
+      {/* Desktop Left Unified Sidebar */}
       <aside
-        className="hidden w-60 shrink-0 border-r lg:block"
+        className={`hidden shrink-0 border-r transition-[width] duration-150 lg:block ${
+          desktopSidebarCollapsed ? 'w-0 overflow-hidden border-r-0' : 'w-64'
+        }`}
         style={{
           backgroundColor: 'var(--mo-bg-sidebar)',
           borderColor: 'var(--mo-border-default)',
         }}
       >
-        {sidebarContent}
+        {!desktopSidebarCollapsed && renderSidebar(false)}
       </aside>
 
       {/* Mobile Drawer */}
@@ -243,10 +196,10 @@ export function AppShell({
               borderColor: 'var(--mo-border-default)',
             }}
           >
-            {sidebarContent}
+            {renderSidebar(true)}
           </aside>
           <div
-            className="flex-1 bg-black/60"
+            className="flex-1 bg-black/50"
             onClick={() => setMobileMenuOpen(false)}
           />
         </div>
@@ -254,46 +207,58 @@ export function AppShell({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header
-          className="flex h-12 shrink-0 items-center justify-between border-b px-4"
-          style={{
-            backgroundColor: 'var(--mo-bg-canvas)',
-            borderColor: 'var(--mo-border-default)',
-          }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="mo-hover rounded-lg border p-1.5 lg:hidden"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-              aria-label="Open navigation"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <span className="truncate text-sm font-semibold">
-              {activeNavLabel}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="mo-hover hidden h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] sm:inline-flex"
-              style={{
-                borderColor: 'var(--mo-border-default)',
-                backgroundColor: 'var(--mo-bg-canvas)',
-                color: 'var(--mo-fg-muted)',
-              }}
-              title="⌘K"
-            >
-              <Search className="h-3 w-3" />
-              <span>{t('cmd.openPalette')}</span>
-              <kbd className="rounded px-1 text-[10px] opacity-80">⌘K</kbd>
-            </button>
-            <ThemeLanguageControls />
-          </div>
-        </header>
+        {!hideTopHeader && (
+          <header
+            className="flex h-12 shrink-0 items-center justify-between border-b px-4"
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: 'var(--mo-border-default)',
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="mo-hover rounded-lg border p-1.5 lg:hidden"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+                aria-label="Open navigation"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              {desktopSidebarCollapsed && onToggleDesktopSidebar && (
+                <button
+                  type="button"
+                  onClick={onToggleDesktopSidebar}
+                  className="mo-hover hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg border lg:inline-flex"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  title={t('sidebar.expand')}
+                  aria-label={t('sidebar.expand')}
+                >
+                  <PanelLeft className="h-4 w-4" />
+                </button>
+              )}
+              <span className="truncate text-sm font-semibold">{activeNavLabel}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                className="mo-hover hidden h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] sm:inline-flex"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-canvas)',
+                  color: 'var(--mo-fg-muted)',
+                }}
+                title="⌘K"
+              >
+                <Search className="h-3 w-3" />
+                <span>{t('cmd.openPalette')}</span>
+                <kbd className="rounded px-1 text-[10px] opacity-80">⌘K</kbd>
+              </button>
+              <ThemeLanguageControls />
+            </div>
+          </header>
+        )}
 
         <main className={fullBleed ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1 overflow-y-auto p-6'}>
           {children ?? (

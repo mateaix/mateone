@@ -6,19 +6,22 @@ export function SlashCommandPopover({
   items,
   focusedIndex,
   onSelect,
+  placement = 'above',
 }: {
   items: SlashCommandItem[];
   focusedIndex: number;
   onSelect: (item: SlashCommandItem) => void;
+  placement?: 'above' | 'below';
 }) {
   const { locale, t } = useI18n();
+  const posClass = placement === 'below' ? 'top-full mt-2' : 'bottom-full mb-2';
 
   return (
     <div
-      className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border shadow-xl"
+      className={`absolute left-0 right-0 z-30 ${posClass} overflow-hidden rounded-xl border shadow-xl`}
       style={{
-        backgroundColor: 'var(--mo-bg-surface)',
-        borderColor: 'var(--mo-border-default)',
+        backgroundColor: 'var(--mo-composer-bg)',
+        borderColor: 'var(--mo-composer-border)',
       }}
       role="listbox"
       aria-label={t('chat.slashHint')}
@@ -105,12 +108,15 @@ export function AtMentionPopover({
   items,
   focusedIndex,
   onSelect,
+  placement = 'above',
 }: {
   items: AtResourceItem[];
   focusedIndex: number;
   onSelect: (item: AtResourceItem) => void;
+  placement?: 'above' | 'below';
 }) {
   const { locale, t } = useI18n();
+  const posClass = placement === 'below' ? 'top-full mt-2' : 'bottom-full mb-2';
 
   const typeLabel = (type: AtResourceItem['type']) => {
     if (locale === 'zh-CN') {
@@ -124,10 +130,10 @@ export function AtMentionPopover({
 
   return (
     <div
-      className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border shadow-xl"
+      className={`absolute left-0 right-0 z-30 ${posClass} overflow-hidden rounded-xl border shadow-xl`}
       style={{
-        backgroundColor: 'var(--mo-bg-surface)',
-        borderColor: 'var(--mo-border-default)',
+        backgroundColor: 'var(--mo-composer-bg)',
+        borderColor: 'var(--mo-composer-border)',
       }}
       role="listbox"
       aria-label={t('chat.atHint')}

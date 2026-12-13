@@ -1,24 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignJustify,
   Archive,
   ArrowLeft,
   Bot,
   Brain,
+  Check,
   ChevronDown,
   CirclePlus,
   Clock,
   Cpu,
   Ellipsis,
+  EllipsisVertical,
   GitFork,
   GitPullRequest,
   Inbox,
   Laptop,
+  LayoutList,
+  Link2,
   LogOut,
   MessageSquare,
   PanelLeft,
   Pencil,
+  Pin,
+  PinOff,
   Plug,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   Shield,
@@ -30,7 +38,8 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { apiRequest, type AccountProfile } from '../lib/api';
+import { apiRequest, resolveApiUrl, type AccountProfile } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
 import {
   CONNECTION_CHANGED_EVENT,
   getConnectionConfig,
@@ -71,6 +80,37 @@ interface SidebarInboxGrouped {
 }
 
 type TaskFilter = 'all' | 'inbox' | 'working' | 'snoozed' | 'archived';
+type SidebarDensity = 'compact' | 'detailed';
+
+const PINNED_STORAGE_KEY = 'mateone.pinnedSessions';
+const DENSITY_STORAGE_KEY = 'mateone.sidebarDensity';
+
+function readPinnedSessionIds(): string[] {
+  try {
+    const raw = localStorage.getItem(PINNED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePinnedSessionIds(ids: string[]): void {
+  try {
+    localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore storage limits
+  }
+}
+
+function readSidebarDensity(): SidebarDensity {
+  try {
+    return localStorage.getItem(DENSITY_STORAGE_KEY) === 'detailed' ? 'detailed' : 'compact';
+  } catch {
+    return 'compact';
+  }
+}
 
 const MORE_MENU_SECTIONS: NavSection[] = ['inbox', 'goals', 'orca', 'prs', 'workflows'];
 
@@ -141,6 +181,19 @@ export function UnifiedSidebar({
   const [connMode, setConnMode] = useState<ExecutionMode>(() => getConnectionConfig().mode);
   const [walletBalanceMicros, setWalletBalanceMicros] = useState<number | null>(null);
   const [walletPlanTier, setWalletPlanTier] = useState<string>('starter');
+  const [sidebarDensity, setSidebarDensity] = useState<SidebarDensity>(() => readSidebarDensity());
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => readPinnedSessionIds());
+  const [inlineSearchOpen, setInlineSearchOpen] = useState(false);
+  const [inlineSearchQuery, setInlineSearchQuery] = useState('');
+  const [taskMenu, setTaskMenu] = useState<{
+    item: SidebarSessionView;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
+
+  const inlineSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const taskMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const syncConn = () => setConnMode(getConnectionConfig().mode);
@@ -226,6 +279,32 @@ export function UnifiedSidebar({
     };
   }, [moreOpen, filterOpen]);
 
+  useEffect(() => {
+    if (!taskMenu) return;
+    const closeOnOutside = (e: MouseEvent) => {
+      if (taskMenuRef.current && taskMenuRef.current.contains(e.target as Node)) return;
+      setTaskMenu(null);
+    };
+    const closeOnKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTaskMenu(null);
+    };
+    const closeOnScroll = () => setTaskMenu(null);
+    window.addEventListener('mousedown', closeOnOutside);
+    window.addEventListener('keydown', closeOnKey);
+    window.addEventListener('scroll', closeOnScroll, true);
+    return () => {
+      window.removeEventListener('mousedown', closeOnOutside);
+      window.removeEventListener('keydown', closeOnKey);
+      window.removeEventListener('scroll', closeOnScroll, true);
+    };
+  }, [taskMenu]);
+
+  useEffect(() => {
+    if (inlineSearchOpen) {
+      setTimeout(() => inlineSearchInputRef.current?.focus(), 20);
+    }
+  }, [inlineSearchOpen]);
+
   const taskCounts: Record<TaskFilter, number> = useMemo(
     () => ({
       all:
@@ -257,8 +336,72 @@ export function UnifiedSidebar({
             : taskFilter === 'snoozed'
               ? groupedSessions.snoozed
               : groupedSessions.archived;
-    return [...raw].sort((a, b) => (b.session.updatedAt || 0) - (a.session.updatedAt || 0));
-  }, [groupedSessions, taskFilter]);
+    const sorted = [...raw].sort((a, b) => (b.session.updatedAt || 0) - (a.session.updatedAt || 0));
+    const q = inlineSearchQuery.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter((item) => {
+      const s = item.session;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        (s.modelId ?? '').toLowerCase().includes(q) ||
+        (s.harnessKind ?? '').toLowerCase().includes(q) ||
+        (s.workingDir ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [groupedSessions, taskFilter, inlineSearchQuery]);
+
+  const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+
+  const { pinnedSessions, regularSessions } = useMemo(() => {
+    const pinned: SidebarSessionView[] = [];
+    const regular: SidebarSessionView[] = [];
+    for (const item of visibleSessions) {
+      if (pinnedSet.has(item.session.id)) {
+        pinned.push(item);
+      } else {
+        regular.push(item);
+      }
+    }
+    return { pinnedSessions: pinned, regularSessions: regular };
+  }, [visibleSessions, pinnedSet]);
+
+  const togglePinSession = (sid: string) => {
+    setPinnedIds((prev) => {
+      const next = prev.includes(sid) ? prev.filter((id) => id !== sid) : [sid, ...prev];
+      writePinnedSessionIds(next);
+      return next;
+    });
+  };
+
+  const toggleSidebarDensity = () => {
+    setSidebarDensity((prev) => {
+      const next: SidebarDensity = prev === 'compact' ? 'detailed' : 'compact';
+      try {
+        localStorage.setItem(DENSITY_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleCopyShareLink = async (sid: string) => {
+    try {
+      const share = await apiRequest<{ shareToken: string }>(`/api/v1/sessions/${sid}/shares`, {
+        method: 'POST',
+        body: JSON.stringify({ visibility: 'link' }),
+      });
+      const rel = resolveApiUrl(`/api/v1/shares/${share.shareToken}`);
+      const fullUrl = rel.startsWith('http') ? rel : `${window.location.origin}${rel}`;
+      await copyTextToClipboard(fullUrl);
+      setCopiedShareId(sid);
+      setTimeout(() => {
+        setCopiedShareId((cur) => (cur === sid ? null : cur));
+      }, 1500);
+    } catch {
+      // ignore share error cleanly
+    }
+  };
 
   const handleSnoozeSession = async (sid: string) => {
     try {
@@ -457,6 +600,163 @@ export function UnifiedSidebar({
   const avatarInitial = (profile.displayName || profile.username || 'M').slice(0, 1).toUpperCase();
   const displayName =
     profile.displayName === 'Local Mode' ? t('auth.localBadge') : profile.displayName || profile.username;
+
+  const renderSessionRow = (item: SidebarSessionView, isPinned: boolean) => {
+    const sid = item.session.id;
+    const active = activeSection === 'chat' && activeSessionId === sid;
+    const isEditing = editingSessionId === sid;
+    const isMenuOpen = taskMenu?.item.session.id === sid;
+    const subLabel =
+      item.session.modelId ||
+      (item.session.workingDir && item.session.workingDir !== '.'
+        ? item.session.workingDir.split('/').pop()
+        : null) ||
+      item.session.harnessKind;
+    const isCompact = sidebarDensity === 'compact';
+
+    return (
+      <div
+        key={sid}
+        onContextMenu={(e) => {
+          if (isEditing) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setTaskMenu({ item, x: e.clientX, y: e.clientY });
+        }}
+        className={`group relative flex items-center transition-colors ${
+          isCompact ? 'h-8 rounded-full pl-2.5 pr-1.5' : 'rounded-xl px-2.5 py-1.5'
+        } ${active || isMenuOpen ? 'shadow-2xs' : 'mo-hover'}`}
+        style={{
+          backgroundColor: active || isMenuOpen ? 'var(--mo-composer-bg)' : 'transparent',
+          boxShadow: active ? 'inset 0 0 0 1px var(--mo-border-default)' : undefined,
+        }}
+        title={`${item.session.title} · ${subLabel}`}
+      >
+        {isEditing ? (
+          <input
+            autoFocus
+            value={editingTitle}
+            onChange={(e) => setEditingTitle(e.target.value)}
+            onBlur={() => void handleRenameSession(sid, editingTitle)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleRenameSession(sid, editingTitle);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setEditingSessionId(null);
+              }
+            }}
+            className="h-6 w-full rounded border bg-transparent px-1.5 text-xs outline-none"
+            style={{ borderColor: 'var(--mo-border-focus)', color: 'var(--mo-fg-primary)' }}
+          />
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => navigateAndCloseMobile('chat', sid)}
+              onDoubleClick={() => {
+                setEditingSessionId(sid);
+                setEditingTitle(item.session.title);
+              }}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+            >
+              <span className="flex w-3.5 shrink-0 items-center justify-center">
+                {isPinned ? (
+                  <Pin className="h-3 w-3 opacity-75" style={{ color: 'var(--mo-fg-muted)' }} />
+                ) : (
+                  <MessageSquare className="h-3 w-3 opacity-60" style={{ color: 'var(--mo-fg-muted)' }} />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div
+                  className={`truncate text-[13px] ${active ? 'font-medium' : 'font-normal'}`}
+                  style={{
+                    color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  {item.session.title}
+                </div>
+                {!isCompact && (
+                  <div className="truncate text-[11px] leading-snug" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {subLabel}
+                  </div>
+                )}
+              </div>
+            </button>
+
+            <div className="relative ml-1 flex h-6 shrink-0 items-center justify-end">
+              <span
+                className={`text-[11px] tabular-nums ${
+                  isMenuOpen ? 'hidden' : 'group-hover:hidden group-focus-within:hidden'
+                }`}
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                {formatRelativeTime(item.session.updatedAt, isZh)}
+              </span>
+              <div
+                className={`items-center gap-0.5 ${
+                  isMenuOpen ? 'flex' : 'hidden group-hover:flex group-focus-within:flex'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleArchiveSession(sid, item.session.status === 'archived');
+                  }}
+                  className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                  aria-label={
+                    item.session.status === 'archived'
+                      ? isZh
+                        ? '恢复归档'
+                        : 'Restore'
+                      : isZh
+                        ? '归档'
+                        : 'Archive'
+                  }
+                  title={
+                    item.session.status === 'archived'
+                      ? isZh
+                        ? '恢复归档'
+                        : 'Restore'
+                      : isZh
+                        ? '归档'
+                        : 'Archive'
+                  }
+                >
+                  {item.session.status === 'archived' ? (
+                    <RotateCcw className="h-3 w-3" />
+                  ) : (
+                    <Archive className="h-3 w-3" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setTaskMenu((cur) =>
+                      cur?.item.session.id === sid
+                        ? null
+                        : { item, x: rect.left, y: rect.bottom + 4 },
+                    );
+                  }}
+                  className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                  aria-label={isZh ? '更多任务操作' : 'Task actions'}
+                  title={isZh ? '更多任务操作' : 'Task actions'}
+                >
+                  <EllipsisVertical className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -678,15 +978,15 @@ export function UnifiedSidebar({
         </nav>
 
         {/* Companions Section (伙伴) */}
-        <div className="mt-4">
-          <div className="mb-1 flex items-center justify-between px-3">
+        <div className="mt-3">
+          <div className="mb-0.5 flex items-center justify-between px-2.5">
             <span className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('sidebar.companions')}
             </span>
             <button
               type="button"
               onClick={() => navigateAndCloseMobile('bots')}
-              className="mo-hover cursor-pointer rounded px-1 py-0.5 text-[11px]"
+              className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md text-xs"
               style={{ color: 'var(--mo-fg-muted)' }}
               title={t('sidebar.manageCompanions')}
               aria-label={t('sidebar.manageCompanions')}
@@ -706,10 +1006,10 @@ export function UnifiedSidebar({
                       onStartCompanionChat(bot);
                       onCloseMobile?.();
                     }}
-                    className="mo-hover flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition-colors"
+                    className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 text-left transition-colors"
                   >
                     <div
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
                       style={{
                         backgroundColor: 'var(--mo-bg-elevated)',
                         color: 'var(--mo-fg-primary)',
@@ -718,19 +1018,16 @@ export function UnifiedSidebar({
                       {bot.name.slice(0, 1).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center justify-between gap-1.5">
                         <span
                           className="truncate text-[13px] font-medium"
                           style={{ color: 'var(--mo-fg-primary)' }}
                         >
                           {bot.name}
                         </span>
-                        <span className="shrink-0 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
                           {formatRelativeTime(bot.updatedAt, isZh)}
                         </span>
-                      </div>
-                      <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {bot.rolePrompt || bot.defaultHarness}
                       </div>
                     </div>
                   </button>
@@ -738,7 +1035,7 @@ export function UnifiedSidebar({
                 <button
                   type="button"
                   onClick={() => navigateAndCloseMobile('bots')}
-                  className="mo-hover flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1 text-[11px]"
+                  className="mo-hover flex w-full cursor-pointer items-center justify-between rounded-full px-2.5 py-1 text-[11px]"
                   style={{ color: 'var(--mo-fg-muted)' }}
                 >
                   <span>{isZh ? '管理伙伴 / 对话招聘' : 'Manage companions'}</span>
@@ -779,7 +1076,7 @@ export function UnifiedSidebar({
         </div>
 
         {/* All Tasks Filter + Unified Conversations List */}
-        <div className="mt-4 flex min-h-0 flex-1 flex-col">
+        <div className="mt-3 flex min-h-0 flex-1 flex-col">
           <div className="relative flex items-center justify-between px-2" ref={filterPopoverRef}>
             <button
               type="button"
@@ -792,21 +1089,67 @@ export function UnifiedSidebar({
               <ChevronDown className="h-3.5 w-3.5 opacity-70" />
             </button>
 
-            {onQuickCreateTask && (
+            <div className="flex items-center gap-0.5">
               <button
                 type="button"
                 onClick={() => {
-                  onQuickCreateTask();
-                  onCloseMobile?.();
+                  if (inlineSearchOpen) {
+                    setInlineSearchQuery('');
+                    setInlineSearchOpen(false);
+                  } else {
+                    setInlineSearchOpen(true);
+                  }
                 }}
                 className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
-                style={{ color: 'var(--mo-fg-muted)' }}
-                title={isZh ? '通过对话新建任务 (/task)' : 'New task via chat (/task)'}
-                aria-label={isZh ? '通过对话新建任务' : 'New task via chat'}
+                style={{
+                  color: inlineSearchOpen || inlineSearchQuery ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                  backgroundColor: inlineSearchOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+                }}
+                title={isZh ? '搜索会话' : 'Filter conversations'}
+                aria-label={isZh ? '搜索会话' : 'Filter conversations'}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Search className="h-3.5 w-3.5" />
               </button>
-            )}
+
+              <button
+                type="button"
+                onClick={toggleSidebarDensity}
+                className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
+                style={{ color: 'var(--mo-fg-muted)' }}
+                title={
+                  sidebarDensity === 'compact'
+                    ? isZh
+                      ? '切换为详情双行视图'
+                      : 'Switch to Detailed rows'
+                    : isZh
+                      ? '切换为紧凑单行视图'
+                      : 'Switch to Compact rows'
+                }
+                aria-label={isZh ? '切换列表密度' : 'Toggle row density'}
+              >
+                {sidebarDensity === 'compact' ? (
+                  <AlignJustify className="h-3.5 w-3.5" />
+                ) : (
+                  <LayoutList className="h-3.5 w-3.5" />
+                )}
+              </button>
+
+              {onQuickCreateTask && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onQuickCreateTask();
+                    onCloseMobile?.();
+                  }}
+                  className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                  title={isZh ? '通过对话新建任务 (/task)' : 'New task via chat (/task)'}
+                  aria-label={isZh ? '通过对话新建任务' : 'New task via chat'}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
 
             {filterOpen && (
               <div className="mo-popover-panel absolute left-2 top-8 z-30 w-44 rounded-2xl p-1">
@@ -834,171 +1177,192 @@ export function UnifiedSidebar({
             )}
           </div>
 
+          {inlineSearchOpen && (
+            <div className="mt-1 px-2">
+              <div
+                className="flex h-7 items-center gap-1.5 rounded-full border px-2.5"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+              >
+                <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+                <input
+                  ref={inlineSearchInputRef}
+                  value={inlineSearchQuery}
+                  onChange={(e) => setInlineSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setInlineSearchQuery('');
+                      setInlineSearchOpen(false);
+                    }
+                  }}
+                  placeholder={isZh ? '筛选标题、模型或引擎...' : 'Filter by title, model...'}
+                  className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+                  style={{ color: 'var(--mo-fg-primary)' }}
+                />
+                {inlineSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setInlineSearchQuery('')}
+                    className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                    style={{ color: 'var(--mo-fg-muted)' }}
+                    aria-label={isZh ? '清空筛选' : 'Clear filter'}
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {pinnedSessions.length > 0 && (
+            <div className="mt-1.5 space-y-0.5">
+              <div
+                className="flex items-center gap-1.5 px-2.5 py-0.5 text-[11px]"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <Pin className="h-3 w-3 shrink-0" />
+                <span>{isZh ? '置顶' : 'Pinned'}</span>
+              </div>
+              {pinnedSessions.map((item) => renderSessionRow(item, true))}
+            </div>
+          )}
+
           <div
-            className="mt-1.5 mb-1 flex items-center gap-1.5 px-3 text-[11px]"
+            className="mt-1.5 mb-0.5 flex items-center gap-1.5 px-2.5 text-[11px]"
             style={{ color: 'var(--mo-fg-muted)' }}
           >
             <MessageSquare className="h-3 w-3 shrink-0" />
             <span>{t('sidebar.conversations')}</span>
           </div>
 
-          <div className="space-y-1">
-            {visibleSessions.length === 0 ? (
+          <div className="space-y-0.5">
+            {regularSessions.length === 0 && pinnedSessions.length === 0 ? (
               <div className="px-3 py-4 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {t('sidebar.noConversations')}
+                {inlineSearchQuery
+                  ? isZh
+                    ? '没有匹配的会话'
+                    : 'No matching conversations'
+                  : t('sidebar.noConversations')}
               </div>
             ) : (
-              visibleSessions.map((item) => {
-                const active = activeSection === 'chat' && activeSessionId === item.session.id;
-                const isEditing = editingSessionId === item.session.id;
-                const subLabel =
-                  item.session.modelId ||
-                  (item.session.workingDir && item.session.workingDir !== '.'
-                    ? item.session.workingDir.split('/').pop()
-                    : null) ||
-                  item.session.harnessKind;
-
-                return (
-                  <div
-                    key={item.session.id}
-                    className={`group relative rounded-xl border px-2.5 py-2 transition-colors ${
-                      active ? 'shadow-2xs' : 'mo-hover border-transparent'
-                    }`}
-                    style={{
-                      backgroundColor: active ? 'var(--mo-composer-bg)' : 'transparent',
-                      borderColor: active ? 'var(--mo-border-default)' : 'transparent',
-                    }}
-                  >
-                    {isEditing ? (
-                      <input
-                        autoFocus
-                        value={editingTitle}
-                        onChange={(e) => setEditingTitle(e.target.value)}
-                        onBlur={() => void handleRenameSession(item.session.id, editingTitle)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void handleRenameSession(item.session.id, editingTitle);
-                          } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            setEditingSessionId(null);
-                          }
-                        }}
-                        className="w-full rounded border bg-transparent px-1.5 py-0.5 text-xs outline-none"
-                        style={{ borderColor: 'var(--mo-border-focus)', color: 'var(--mo-fg-primary)' }}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => navigateAndCloseMobile('chat', item.session.id)}
-                        onDoubleClick={() => {
-                          setEditingSessionId(item.session.id);
-                          setEditingTitle(item.session.title);
-                        }}
-                        className="w-full cursor-pointer text-left"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="min-w-0 flex-1 truncate text-[13px] font-medium group-hover:pr-10"
-                            style={{
-                              color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-                            }}
-                          >
-                            {item.session.title}
-                          </span>
-                          <span
-                            className="shrink-0 text-[10px] group-hover:hidden"
-                            style={{ color: 'var(--mo-fg-muted)' }}
-                          >
-                            {formatRelativeTime(item.session.updatedAt, isZh)}
-                          </span>
-                        </div>
-                        <div
-                          className="mt-0.5 truncate pr-10 text-[11px]"
-                          style={{ color: 'var(--mo-fg-muted)' }}
-                        >
-                          {subLabel}
-                        </div>
-                      </button>
-                    )}
-
-                    {!isEditing && (
-                      <div className="absolute right-2 top-2 hidden items-center gap-0.5 group-hover:flex">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleSnoozeSession(item.session.id);
-                          }}
-                          className="mo-hover cursor-pointer rounded p-0.5"
-                          style={{ color: 'var(--mo-fg-muted)' }}
-                          aria-label={isZh ? '稍后处理' : 'Snooze'}
-                          title={isZh ? '稍后处理' : 'Snooze'}
-                        >
-                          <Clock className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleArchiveSession(item.session.id, item.session.status === 'archived');
-                          }}
-                          className="mo-hover cursor-pointer rounded p-0.5"
-                          style={{ color: 'var(--mo-fg-muted)' }}
-                          aria-label={
-                            item.session.status === 'archived'
-                              ? isZh
-                                ? '恢复归档'
-                                : 'Restore'
-                              : isZh
-                                ? '归档'
-                                : 'Archive'
-                          }
-                          title={
-                            item.session.status === 'archived'
-                              ? isZh
-                                ? '恢复归档'
-                                : 'Restore'
-                              : isZh
-                                ? '归档'
-                                : 'Archive'
-                          }
-                        >
-                          <Archive className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingSessionId(item.session.id);
-                            setEditingTitle(item.session.title);
-                          }}
-                          className="mo-hover cursor-pointer rounded p-0.5"
-                          style={{ color: 'var(--mo-fg-muted)' }}
-                          aria-label={t('chat.renameSession')}
-                          title={t('chat.renameSession')}
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleDeleteSession(item.session.id);
-                          }}
-                          className="mo-hover cursor-pointer rounded p-0.5"
-                          style={{ color: 'var(--mo-fg-muted)' }}
-                          aria-label={`Delete ${item.session.title}`}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
+              regularSessions.map((item) => renderSessionRow(item, false))
             )}
           </div>
+
+          {/* Floating Viewport-Clamped Task Action Menu */}
+          {taskMenu && (() => {
+            const sid = taskMenu.item.session.id;
+            const isPinned = pinnedSet.has(sid);
+            const isArchived = taskMenu.item.session.status === 'archived';
+            const left =
+              typeof window !== 'undefined' ? Math.max(8, Math.min(taskMenu.x, window.innerWidth - 196)) : taskMenu.x;
+            const top =
+              typeof window !== 'undefined' ? Math.max(8, Math.min(taskMenu.y, window.innerHeight - 250)) : taskMenu.y;
+
+            return (
+              <div
+                ref={taskMenuRef}
+                role="menu"
+                className="mo-popover-panel fixed z-[75] w-44 rounded-2xl p-1 text-xs"
+                style={{ left: `${left}px`, top: `${top}px`, color: 'var(--mo-fg-primary)' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    togglePinSession(sid);
+                    setTaskMenu(null);
+                  }}
+                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
+                >
+                  {isPinned ? <PinOff className="h-3.5 w-3.5 opacity-75" /> : <Pin className="h-3.5 w-3.5 opacity-75" />}
+                  <span>{isPinned ? (isZh ? '取消置顶' : 'Unpin') : (isZh ? '置顶任务' : 'Pin task')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTaskMenu(null);
+                    void handleSnoozeSession(sid);
+                  }}
+                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
+                >
+                  <Clock className="h-3.5 w-3.5 opacity-75" />
+                  <span>{isZh ? '稍后处理 (+2h)' : 'Snooze (+2h)'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTaskMenu(null);
+                    setEditingSessionId(sid);
+                    setEditingTitle(taskMenu.item.session.title);
+                  }}
+                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
+                >
+                  <Pencil className="h-3.5 w-3.5 opacity-75" />
+                  <span>{isZh ? '重命名' : 'Rename'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTaskMenu(null);
+                    void handleCopyShareLink(sid);
+                  }}
+                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
+                >
+                  {copiedShareId === sid ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5 opacity-75" />
+                  )}
+                  <span>
+                    {copiedShareId === sid
+                      ? isZh
+                        ? '已复制链接'
+                        : 'Link copied'
+                      : isZh
+                        ? '复制分享链接'
+                        : 'Copy share link'}
+                  </span>
+                </button>
+                <div className="my-1 border-t" style={{ borderColor: 'var(--mo-border-default)' }} />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTaskMenu(null);
+                    void handleArchiveSession(sid, isArchived);
+                  }}
+                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
+                >
+                  {isArchived ? (
+                    <RotateCcw className="h-3.5 w-3.5 opacity-75" />
+                  ) : (
+                    <Archive className="h-3.5 w-3.5 opacity-75" />
+                  )}
+                  <span>{isArchived ? (isZh ? '恢复归档' : 'Restore') : (isZh ? '归档任务' : 'Archive')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTaskMenu(null);
+                    void handleDeleteSession(sid);
+                  }}
+                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
+                  style={{ color: 'var(--mo-status-error)' }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{isZh ? '删除任务' : 'Delete'}</span>
+                </button>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

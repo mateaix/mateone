@@ -45,6 +45,7 @@ impl McpGatewayState {
         let browser = Arc::new(BrowserSessionManager::new());
         browser.install_browser_tools(&host);
         install_doc_tools(&host);
+        crate::orca_tools::install_orca_tools(&host);
         Self {
             host,
             ghost,

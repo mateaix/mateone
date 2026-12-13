@@ -35,7 +35,7 @@ use crate::local_store::{
     ToggleLocalFavoriteReq, UpdateLocalImDefaultsReq, UpsertLocalBotReq, UpsertLocalGoalReq,
     UpsertLocalProviderReq,
 };
-use crate::orca::{OrcaOrchestrator, WorkerStatus};
+use crate::orca::OrcaOrchestrator;
 use crate::policy::{SandboxPolicyEngine, ToolPolicyRule};
 use crate::project_context::ProjectContextStore;
 use crate::registry::SessionRegistry;
@@ -67,6 +67,7 @@ impl RuntimeAppState {
 
     pub fn with_local_store(local_store: Arc<LocalWorkspaceStore>) -> Self {
         let mem_db_path = local_store.db_path().with_file_name("memory.db");
+        let orca_path = local_store.db_path().with_file_name("orca-teams.json");
         let memory_store = crate::memory_sqlite::SqliteMemoryStore::open_at(&mem_db_path)
             .expect("open sqlite memory store");
         let _ = memory_store.migrate_legacy_memories(&local_store.list_memories());
@@ -76,7 +77,7 @@ impl RuntimeAppState {
             .unwrap_or_default();
         Self {
             registry: Arc::new(SessionRegistry::new()),
-            orca: Arc::new(OrcaOrchestrator::new()),
+            orca: Arc::new(OrcaOrchestrator::open_at(orca_path)),
             project_context: Arc::new(ProjectContextStore::new()),
             change_sets: Arc::new(ChangeSetTracker::new()),
             policy: Arc::new(mateone_collections::RwLock::new(SandboxPolicyEngine::default())),
@@ -204,32 +205,6 @@ pub struct WorktreeRemoveRequest {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct CreateOrcaTeamRequest {
-    pub session_id: String,
-    pub title: String,
-    pub lead_harness: HarnessKind,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SpawnOrcaWorkerRequest {
-    pub name: String,
-    pub role: String,
-    pub harness: HarnessKind,
-    #[serde(default)]
-    pub model_id: Option<String>,
-    #[serde(default)]
-    pub worktree_path: Option<String>,
-    #[serde(default)]
-    pub host_device_id: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct OrcaReportRequest {
-    pub summary: String,
-    pub status: WorkerStatus,
-}
-
-#[derive(Debug, Deserialize)]
 pub struct UpsertContextNoteRequest {
     #[serde(default)]
     pub id: Option<String>,
@@ -310,10 +285,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/git/worktrees", post(git_worktrees))
         .route("/v1/git/worktrees/create", post(git_worktree_create))
         .route("/v1/git/worktrees/remove", post(git_worktree_remove))
-        .route("/v1/orca/teams", get(list_orca_teams).post(create_orca_team))
-        .route("/v1/orca/teams/{id}/workers", post(spawn_orca_worker))
-        .route("/v1/orca/teams/{id}/workers/{wid}/report", post(submit_orca_report))
-        .route("/v1/orca/teams/{id}/workers/{wid}/ack", post(ack_orca_attention))
+        .merge(crate::server_orca::orca_routes())
         .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))
         .route("/v1/project-context/sync-commit", post(sync_context_commit))
         .route("/v1/project-context/search", get(search_context_notes))
@@ -700,73 +672,6 @@ async fn git_worktree_remove(Json(req): Json<WorktreeRemoveRequest>) -> impl Int
     ) {
         Ok(()) => (StatusCode::OK, Json(serde_json::json!({ "removed": true }))),
         Err(err) => map_git_error(err),
-    }
-}
-
-async fn list_orca_teams(State(state): State<RuntimeAppState>) -> impl IntoResponse {
-    Json(state.orca.list_teams())
-}
-
-async fn create_orca_team(
-    State(state): State<RuntimeAppState>,
-    Json(req): Json<CreateOrcaTeamRequest>,
-) -> impl IntoResponse {
-    let team = state.orca.create_team(&req.session_id, &req.title, req.lead_harness);
-    (StatusCode::CREATED, Json(team))
-}
-
-async fn spawn_orca_worker(
-    State(state): State<RuntimeAppState>,
-    Path(id): Path<String>,
-    Json(req): Json<SpawnOrcaWorkerRequest>,
-) -> impl IntoResponse {
-    match state.orca.spawn_worker(
-        &id,
-        &req.name,
-        &req.role,
-        req.harness,
-        req.model_id,
-        req.worktree_path,
-        req.host_device_id,
-    ) {
-        Some(w) => (StatusCode::CREATED, Json(serde_json::to_value(w).unwrap())),
-        None => (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "team_not_found" })),
-        ),
-    }
-}
-
-async fn submit_orca_report(
-    State(state): State<RuntimeAppState>,
-    Path((id, wid)): Path<(String, String)>,
-    Json(req): Json<OrcaReportRequest>,
-) -> impl IntoResponse {
-    match state.orca.submit_report(&id, &wid, &req.summary, req.status) {
-        Some((w, r)) => (
-            StatusCode::OK,
-            Json(serde_json::json!({ "worker": w, "report": r, "needs_attention": OrcaOrchestrator::needs_attention(&w) })),
-        ),
-        None => (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "worker_not_found" })),
-        ),
-    }
-}
-
-async fn ack_orca_attention(
-    State(state): State<RuntimeAppState>,
-    Path((id, wid)): Path<(String, String)>,
-) -> impl IntoResponse {
-    match state.orca.acknowledge_attention(&id, &wid, None) {
-        Some(w) => (
-            StatusCode::OK,
-            Json(serde_json::json!({ "worker": w, "needs_attention": OrcaOrchestrator::needs_attention(&w) })),
-        ),
-        None => (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "worker_not_found" })),
-        ),
     }
 }
 

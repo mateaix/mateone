@@ -39,6 +39,17 @@ pub struct GitSnapshot {
     pub changed_count: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeMergeResult {
+    pub branch: String,
+    pub target_branch: String,
+    pub merged: bool,
+    pub committed_changes: bool,
+    pub cleaned_up: bool,
+    pub summary: String,
+}
+
 fn run_git(repo_dir: &Path, args: &[&str]) -> Result<String, GitError> {
     let output = Command::new("git")
         .arg("-C")
@@ -201,6 +212,76 @@ pub fn create_isolated_session_worktree(
     create_worktree(&repo_root, &wt_path, &branch_name)
 }
 
+/// Commits any pending changes in `worktree_path`, merges its branch into `repo_dir`'s active branch,
+/// and optionally cleans up the worktree directory and branch.
+pub fn merge_worktree_into_main(
+    repo_dir: &Path,
+    worktree_path: &Path,
+    commit_message: Option<&str>,
+    cleanup: bool,
+) -> Result<WorktreeMergeResult, GitError> {
+    if !worktree_path.exists() {
+        return Err(GitError::InvalidInput(format!(
+            "worktree path does not exist: {}",
+            worktree_path.display()
+        )));
+    }
+    let ctx = inspect_git_context(repo_dir)?;
+    let repo_root = PathBuf::from(&ctx.repo_root);
+    let wt_branch = run_git(worktree_path, &["rev-parse", "--abbrev-ref", "HEAD"])?;
+    if wt_branch == "HEAD" || wt_branch.trim().is_empty() {
+        return Err(GitError::InvalidInput(
+            "detached HEAD worktree cannot be auto-merged by branch".into(),
+        ));
+    }
+    if wt_branch == ctx.branch {
+        return Err(GitError::InvalidInput(format!(
+            "worktree is already on active branch {wt_branch}"
+        )));
+    }
+
+    let wt_status = run_git(worktree_path, &["status", "--porcelain"])?;
+    let mut committed_changes = false;
+    if !wt_status.trim().is_empty() {
+        run_git(worktree_path, &["add", "-A"])?;
+        let msg = commit_message
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("chore(orca): worker changes from {wt_branch}"));
+        run_git(worktree_path, &["commit", "-m", &msg])?;
+        committed_changes = true;
+    }
+
+    let merge_msg = commit_message
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("Merge Orca worker branch {wt_branch}"));
+    run_git(&repo_root, &["merge", "--no-ff", &wt_branch, "-m", &merge_msg])?;
+
+    let mut cleaned_up = false;
+    if cleanup {
+        remove_worktree(&repo_root, worktree_path, true)?;
+        let _ = run_git(&repo_root, &["branch", "-d", &wt_branch]);
+        cleaned_up = true;
+    }
+
+    Ok(WorktreeMergeResult {
+        branch: wt_branch.clone(),
+        target_branch: ctx.branch.clone(),
+        merged: true,
+        committed_changes,
+        cleaned_up,
+        summary: format!(
+            "Merged branch {} into {}{}",
+            wt_branch,
+            ctx.branch,
+            if cleaned_up { " and removed worktree" } else { "" }
+        ),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,6 +322,17 @@ mod tests {
         assert_eq!(snap.changed_count, 1);
 
         remove_worktree(&repo, &wt, true).unwrap();
+        assert_eq!(list_worktrees(&repo).unwrap().len(), 1);
+
+        // Create worktree -> write new file -> merge_worktree_into_main cleanly merges & cleans up
+        let wt2 = base.join("wt-merge");
+        create_worktree(&repo, &wt2, "feat/wt-merge").unwrap();
+        fs::write(wt2.join("WORKER.md"), "orca worker output\n").unwrap();
+        let merged = merge_worktree_into_main(&repo, &wt2, Some("feat: add worker doc"), true).unwrap();
+        assert!(merged.merged);
+        assert!(merged.committed_changes);
+        assert!(merged.cleaned_up);
+        assert!(repo.join("WORKER.md").exists());
         assert_eq!(list_worktrees(&repo).unwrap().len(), 1);
         let _ = fs::remove_dir_all(&base);
     }

@@ -810,12 +810,13 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
         tools: true,
         resume: true,
         worktrees: true,
-        plan_mode: false,
+        plan_mode: true,
         effort: true,
         custom_base_url: true,
         cancel: true,
         permission_modes: vec![
             "default".into(),
+            "plan".into(),
             "acceptEdits".into(),
             "bypassPermissions".into(),
         ],
@@ -872,7 +873,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             vendor: "DeepSeek",
             brand_key: "deepseek",
             login_command: Some("export DEEPSEEK_API_KEY=<key> && dsh web"),
-            protocol: "headless / sdk-jsonrpc",
+            protocol: "acp-stdio / headless",
             install_hint: Some("npm i -g @deepseek-ai/dsh"),
             default_models: &[
                 "deepseek-chat",

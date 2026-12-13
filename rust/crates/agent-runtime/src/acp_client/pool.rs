@@ -65,6 +65,12 @@ pub fn acp_profile_for_harness(canonical: &str) -> Option<AcpPeerProfile> {
             acp_args: &["--experimental-acp"],
             binary_label: "iflow --acp",
         }),
+        "deepseek-harness" => Some(AcpPeerProfile {
+            canonical_kind: "deepseek-harness",
+            binary_candidates: &["dsh", "deepseek-harness"],
+            acp_args: &["--profile", "acp"],
+            binary_label: "dsh --profile acp",
+        }),
         _ => None,
     }
 }
@@ -141,6 +147,7 @@ impl RpcError {
             "unauthorized",
             "invalid api key",
             "no api key",
+            "deepseek_api_key",
         ]
         .iter()
         .any(|needle| lower.contains(needle))

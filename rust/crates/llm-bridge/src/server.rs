@@ -17,7 +17,7 @@ use crate::cache::{
     advise_prompt_caching, PromptCacheAdviseRequest, SemanticResponseCache,
 };
 use crate::catalog::{all_builtin_models, builtin_providers, WireProtocol};
-use crate::compat::strip_anthropic_only_fields;
+use crate::compat::{sanitize_deepseek_v4_custom_tools, strip_anthropic_only_fields};
 use crate::discovery::{
     build_local_fallback_embeddings, default_local_endpoints, discover_local_models,
     normalize_embedding_inputs, parse_openai_models, DiscoveredModel, LocalDiscoveryReport,
@@ -456,6 +456,7 @@ async fn handle_messages(
     let forward_token = local_base_override.is_none();
 
     strip_anthropic_only_fields(&mut payload, target == WireProtocol::Anthropic, supports_thinking);
+    sanitize_deepseek_v4_custom_tools(&mut payload);
 
     let (upstream_suffix, mut outgoing_body) = match target {
         WireProtocol::Anthropic => ("/v1/messages", payload),

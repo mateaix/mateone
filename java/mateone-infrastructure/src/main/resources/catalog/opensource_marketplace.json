@@ -276,6 +276,30 @@
       ],
       "defaultSeed": false,
       "manifestJson": "{\"id\": \"mateone-im-slack\", \"schemaVersion\": 3, \"name\": \"Slack Workspace Relay\", \"version\": \"1.0.0\", \"description\": \"Post markdown updates, thread alerts, and code snippet uploads into connected Slack channels.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/slack\", \"category\": \"collaboration\", \"tools\": [\"slack_post_message\", \"slack_upload_snippet\", \"slack_react\"], \"permissions\": [\"im:send\"]}"
+    },
+    {
+      "pluginId": "dsh-acp",
+      "name": "DeepSeek Harness (ACP)",
+      "nameZh": "DeepSeek Harness (ACP 引擎)",
+      "version": "1.0.0",
+      "schemaVersion": 3,
+      "category": "runtime",
+      "description": "Execute DeepSeek Harness (dsh) via ACP v1 stdio warm pool with session resume, plan mode, and BYOK host model routing.",
+      "descriptionZh": "通过 ACP v1 标准协议长连接池接入 DeepSeek Harness (dsh)，支持实时思考与工具流、会话恢复、Plan 模式与宿主 BYOK 模型转发。",
+      "sourceModule": "acp-plugin/dsh-acp",
+      "license": "Apache-2.0",
+      "tools": [
+        "acp_session_new",
+        "acp_session_prompt",
+        "acp_session_resume"
+      ],
+      "permissions": [
+        "process:spawn",
+        "workspace:read",
+        "workspace:write"
+      ],
+      "defaultSeed": true,
+      "manifestJson": "{\"id\": \"dsh-acp\", \"schemaVersion\": 3, \"name\": \"DeepSeek Harness (ACP)\", \"version\": \"1.0.0\", \"description\": \"Execute DeepSeek Harness (dsh) via ACP v1 stdio warm pool with session resume, plan mode, and BYOK host model routing.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"acp-plugin/dsh-acp\", \"category\": \"runtime\", \"harnesses\": [{\"id\": \"dsh\", \"name\": \"DeepSeek Harness\", \"protocol\": \"acp\", \"entry\": \"dsh --profile acp\"}], \"tools\": [\"acp_session_new\", \"acp_session_prompt\", \"acp_session_resume\"], \"permissions\": [\"process:spawn\", \"workspace:read\", \"workspace:write\"]}"
     }
   ],
   "skills": [

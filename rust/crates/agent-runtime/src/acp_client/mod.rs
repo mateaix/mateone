@@ -691,6 +691,10 @@ mod tests {
             acp_profile_for_harness("iflow").unwrap().acp_args,
             &["--experimental-acp"]
         );
+        assert_eq!(
+            acp_profile_for_harness("deepseek-harness").unwrap().acp_args,
+            &["--profile", "acp"]
+        );
         assert!(acp_profile_for_harness("codex").is_none());
         assert!(acp_profile_for_harness("cursor-agent").is_none());
     }

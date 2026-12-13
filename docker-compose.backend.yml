@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mateone
+      POSTGRES_USER: mateone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mateone_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - mateone_backend_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mateone"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mateone-java:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/mateone
+      SPRING_DATASOURCE_USERNAME: mateone
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-mateone_dev_password}
+      MATEONE_DEPLOYMENT_MODE: backend
+      MATEONE_CORS_ALLOWED_ORIGINS: ${MATEONE_CORS_ALLOWED_ORIGINS:*}
+      MATEONE_JWT_SECRET: ${MATEONE_JWT_SECRET:-mateone-prod-change-jwt-secret-256bit-key!}
+      MATEONE_CRYPTO_KEY: ${MATEONE_CRYPTO_KEY:-mateone-prod-change-aes256-master-key!}
+      MATEONE_RUST_BRIDGE_URL: ${MATEONE_RUST_BRIDGE_URL:-http://mateone-rust:4900}
+      MATEONE_RUST_RUNTIME_URL: ${MATEONE_RUST_RUNTIME_URL:-http://mateone-rust:4901}
+      MATEONE_RUST_RELAY_URL: ${MATEONE_RUST_RELAY_URL:-http://mateone-rust:4902}
+      MATEONE_RUST_MCP_URL: ${MATEONE_RUST_MCP_URL:-http://mateone-rust:4903}
+    ports:
+      - "8080:8080"
+
+  mateone-rust:
+    profiles: ["cloud-rust"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.rust
+    ports:
+      - "4900:4900"
+      - "4901:4901"
+      - "4902:4902"
+      - "4903:4903"
+
+volumes:
+  mateone_backend_pgdata:

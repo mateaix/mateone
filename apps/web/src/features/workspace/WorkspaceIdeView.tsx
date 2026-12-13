@@ -27,7 +27,16 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { apiRequest, getStoredToken } from '../../lib/api';
+import { apiRequest, getStoredToken, resolveApiUrl } from '../../lib/api';
+import {
+  discoverLocalModelsDualPlane,
+  execWorkspaceCommand,
+  fetchGitContext,
+  fetchGitDiff,
+  fetchWorkspaceTree,
+  readWorkspaceFile,
+  type ExecutionPlane,
+} from '../../lib/localRuntime';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
@@ -321,6 +330,7 @@ export function WorkspaceIdeView({
   const [diffStaged, setDiffStaged] = useState(false);
   const [diffResult, setDiffResult] = useState<GitDiffResult | null>(null);
   const [diffError, setDiffError] = useState<string | null>(null);
+  const [execPlane, setExecPlane] = useState<ExecutionPlane>('local');
 
   const [termCmd, setTermCmd] = useState('git status -s');
   const [termRunning, setTermRunning] = useState(false);
@@ -368,7 +378,9 @@ export function WorkspaceIdeView({
   const loadModelsAndPalettes = useCallback(async () => {
     const [cat, disc, skillList, botList, memList] = await Promise.all([
       apiRequest<CatalogSummary>('/api/v1/models/catalog'),
-      apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local').catch(() => ({ models: [] })),
+      discoverLocalModelsDualPlane()
+        .then((r) => r.report)
+        .catch(() => ({ models: [] })),
       apiRequest<SkillSummary[]>('/api/v1/skills').catch(() => []),
       apiRequest<BotSummary[]>('/api/v1/bots').catch(() => []),
       apiRequest<MemorySummary[]>('/api/v1/memory').catch(() => []),
@@ -381,11 +393,11 @@ export function WorkspaceIdeView({
   }, []);
 
   useEffect(() => {
-    apiRequest<FileEntry[]>('/api/v1/workspace/files/tree', {
-      method: 'POST',
-      body: JSON.stringify({ root: workspaceRoot, maxDepth: 4, maxEntries: 250 }),
-    })
-      .then((entries) => setPaletteFiles(entries.filter((e) => !e.isDir)))
+    fetchWorkspaceTree(workspaceRoot, 4, 250)
+      .then(({ entries, plane }) => {
+        setExecPlane(plane);
+        setPaletteFiles(entries.filter((e) => !e.isDir));
+      })
       .catch(() => setPaletteFiles([]));
   }, [workspaceRoot]);
 
@@ -484,10 +496,7 @@ export function WorkspaceIdeView({
       chips.map(async (chip) => {
         if (chip.type === 'file' && chip.path) {
           try {
-            const res = await apiRequest<FileReadResult>('/api/v1/workspace/files/read', {
-              method: 'POST',
-              body: JSON.stringify({ root: workspaceRoot, path: chip.path, maxBytes: 16 * 1024 }),
-            });
+            const { result: res } = await readWorkspaceFile(workspaceRoot, chip.path, 16 * 1024);
             return `<file path="${res.relativePath}">\n${res.content}\n</file>`;
           } catch {
             return `<file path="${chip.path}">[unreadable]</file>`;
@@ -495,10 +504,7 @@ export function WorkspaceIdeView({
         }
         if (chip.type === 'git-diff') {
           try {
-            const diff = await apiRequest<GitDiffResult>('/api/v1/workspace/git/diff', {
-              method: 'POST',
-              body: JSON.stringify({ repoDir: workspaceRoot, staged: false }),
-            });
+            const { result: diff } = await fetchGitDiff(workspaceRoot, false);
             return `<git-diff root="${diff.repoRoot}">\n${diff.diffText || '(clean)'}\n</git-diff>`;
           } catch {
             return '<git-diff>[unavailable]</git-diff>';
@@ -598,7 +604,7 @@ export function WorkspaceIdeView({
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const res = await fetch(`/api/v1/sessions/${targetSessionId}/turns/stream`, {
+      const res = await fetch(resolveApiUrl(`/api/v1/sessions/${targetSessionId}/turns/stream`), {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -849,14 +855,12 @@ export function WorkspaceIdeView({
     focusComposerAt(nextCaret);
   };
 
-  // Inspector loaders
+  // Inspector loaders (Local Rust Engine first in Hybrid/Local mode, graceful Remote Backend fallback)
   const loadFiles = useCallback(async () => {
     setFilesError(null);
     try {
-      const entries = await apiRequest<FileEntry[]>('/api/v1/workspace/files/tree', {
-        method: 'POST',
-        body: JSON.stringify({ root: workspaceRoot, maxDepth: 4, maxEntries: 250 }),
-      });
+      const { entries, plane } = await fetchWorkspaceTree(workspaceRoot, 4, 250);
+      setExecPlane(plane);
       setFileEntries(entries);
     } catch (e) {
       setFilesError(e instanceof Error ? e.message : 'Failed to list files');
@@ -867,18 +871,13 @@ export function WorkspaceIdeView({
   const loadGitDiff = useCallback(async (staged: boolean) => {
     setDiffError(null);
     try {
-      const [ctx, diff] = await Promise.all([
-        apiRequest<GitContextInfo>('/api/v1/workspace/git/context', {
-          method: 'POST',
-          body: JSON.stringify({ repoDir: workspaceRoot }),
-        }),
-        apiRequest<GitDiffResult>('/api/v1/workspace/git/diff', {
-          method: 'POST',
-          body: JSON.stringify({ repoDir: workspaceRoot, staged }),
-        }),
+      const [ctxRes, diffRes] = await Promise.all([
+        fetchGitContext(workspaceRoot),
+        fetchGitDiff(workspaceRoot, staged),
       ]);
-      setGitContext(ctx);
-      setDiffResult(diff);
+      setExecPlane(diffRes.plane);
+      setGitContext(ctxRes.info);
+      setDiffResult(diffRes.result);
     } catch (e) {
       setDiffError(e instanceof Error ? e.message : 'Failed to load git diff');
     }
@@ -896,10 +895,8 @@ export function WorkspaceIdeView({
   const handleOpenFile = async (relativePath: string) => {
     setFilesError(null);
     try {
-      const res = await apiRequest<FileReadResult>('/api/v1/workspace/files/read', {
-        method: 'POST',
-        body: JSON.stringify({ root: workspaceRoot, path: relativePath, maxBytes: 128 * 1024 }),
-      });
+      const { result: res, plane } = await readWorkspaceFile(workspaceRoot, relativePath, 128 * 1024);
+      setExecPlane(plane);
       setSelectedFile(res);
     } catch (e) {
       setFilesError(e instanceof Error ? e.message : 'Failed to read file');
@@ -913,10 +910,8 @@ export function WorkspaceIdeView({
     setTermRunning(true);
     setTermError(null);
     try {
-      const res = await apiRequest<ShellExecResult>('/api/v1/workspace/exec', {
-        method: 'POST',
-        body: JSON.stringify({ root: workspaceRoot, command: cmd, timeoutSecs: 15 }),
-      });
+      const { result: res, plane } = await execWorkspaceCommand(workspaceRoot, cmd, 15);
+      setExecPlane(plane);
       setTermOutput(res);
     } catch (e) {
       setTermError(e instanceof Error ? e.message : 'Command execution failed');
@@ -1674,12 +1669,24 @@ export function WorkspaceIdeView({
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
-            <div className="flex gap-1.5">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2 text-[10px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-composer-bg)',
+                  color: execPlane === 'local' ? '#16a34a' : 'var(--mo-accent-primary)',
+                }}
+                title={execPlane === 'local' ? 'Local Rust Engine (:8082)' : 'Remote Java Backend'}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${execPlane === 'local' ? 'bg-emerald-500' : 'bg-blue-500'}`} />
+                <span>{execPlane === 'local' ? (isZh ? '本地 Rust' : 'Local Rust') : (isZh ? '远程后端' : 'Remote')}</span>
+              </span>
               <input
                 value={workspaceRoot}
                 onChange={(e) => setWorkspaceRoot(e.target.value)}
                 placeholder={t('workspace.filesRootPlaceholder')}
-                className="h-7 flex-1 rounded-lg border px-2.5 font-mono text-[11px] outline-none"
+                className="h-7 min-w-0 flex-1 rounded-lg border px-2.5 font-mono text-[11px] outline-none"
                 style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
               />
               <button

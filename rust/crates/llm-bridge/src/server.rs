@@ -11,6 +11,7 @@ use axum::{Json, Router};
 use futures::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tower_http::cors::CorsLayer;
 
 use crate::cache::{
     advise_prompt_caching, PromptCacheAdviseRequest, SemanticResponseCache,
@@ -69,6 +70,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/v1/responses", post(handle_responses))
         .route("/v1/chat/completions", post(handle_chat_completions))
         .route("/v1/embeddings", post(handle_embeddings))
+        .layer(CorsLayer::permissive())
         .with_state(Arc::new(state))
 }
 

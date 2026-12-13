@@ -1,11 +1,48 @@
-import { useState, type FormEvent } from 'react';
-import { Bot, Laptop, Sparkles } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Bot, ChevronDown, ChevronRight, Laptop, Server, Sparkles } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { apiRequest, setStoredToken, type AccountProfile, type AuthTokensResult } from '../lib/api';
+import {
+  apiRequest,
+  probeBackendHealth,
+  setStoredToken,
+  type AccountProfile,
+  type AuthTokensResult,
+  type BackendHealthProbe,
+} from '../lib/api';
+import {
+  getConnectionConfig,
+  normalizeEndpointUrl,
+  saveConnectionConfig,
+} from '../lib/connection';
+import { UiButton, UiInput } from './ui';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
 
 interface AuthViewProps {
   onAuthenticated: (profile: AccountProfile) => void;
+}
+
+export function buildLocalOfflineProfile(): AccountProfile {
+  return {
+    id: 'local-offline',
+    username: 'local',
+    email: null,
+    displayName: 'Local Mode (Offline)',
+    region: 'local',
+    locale: 'zh-CN',
+    themeMode: 'system',
+    themeId: 'mateone-light',
+    skipLoginLocal: true,
+    role: 'local',
+    devices: [
+      {
+        id: 'local-workstation',
+        deviceName: 'Local Desktop',
+        platform: typeof navigator !== 'undefined' ? navigator.platform : 'desktop',
+        appVersion: '0.1.0',
+        online: true,
+      },
+    ],
+  };
 }
 
 export function AuthView({ onAuthenticated }: AuthViewProps) {
@@ -18,11 +55,35 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [connOpen, setConnOpen] = useState(false);
+  const [backendUrlInput, setBackendUrlInput] = useState(() => getConnectionConfig().backendUrl);
+  const [backendProbe, setBackendProbe] = useState<BackendHealthProbe | null>(null);
+  const [probing, setProbing] = useState(false);
+
+  const checkBackend = async (urlOverride?: string) => {
+    setProbing(true);
+    const res = await probeBackendHealth(urlOverride !== undefined ? urlOverride : backendUrlInput);
+    setBackendProbe(res);
+    setProbing(false);
+    return res;
+  };
+
+  useEffect(() => {
+    void checkBackend(getConnectionConfig().backendUrl);
+  }, []);
+
+  const handleApplyServer = async () => {
+    const clean = normalizeEndpointUrl(backendUrlInput);
+    saveConnectionConfig({ backendUrl: clean });
+    await checkBackend(clean);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
+      saveConnectionConfig({ backendUrl: normalizeEndpointUrl(backendUrlInput) });
       const path = mode === 'login' ? '/api/v1/auth/login' : '/api/v1/auth/register';
       const body =
         mode === 'login'
@@ -45,17 +106,20 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
     setError(null);
     setBusy(true);
     try {
+      saveConnectionConfig({ backendUrl: normalizeEndpointUrl(backendUrlInput) });
       const res = await apiRequest<AuthTokensResult>('/api/v1/auth/local-skip', {
         method: 'POST',
         body: JSON.stringify({
-          deviceName: 'Web Workstation',
-          platform: 'web',
+          deviceName: 'Desktop Workstation',
+          platform: 'desktop',
         }),
       });
       setStoredToken(res.accessToken);
       onAuthenticated(res.profile);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Local mode unavailable');
+    } catch {
+      // Allow true offline local desktop mode when remote Java backend is unreachable
+      saveConnectionConfig({ mode: 'local' });
+      onAuthenticated(buildLocalOfflineProfile());
     } finally {
       setBusy(false);
     }
@@ -128,17 +192,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               {t('auth.username')}
             </label>
-            <input
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
+            <UiInput required value={username} onChange={(e) => setUsername(e.target.value)} />
           </div>
 
           {mode === 'register' && (
@@ -147,32 +201,13 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                 <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                   {t('auth.email')}
                 </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-canvas)',
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                />
+                <UiInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                   {t('auth.displayName')}
                 </label>
-                <input
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-canvas)',
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                />
+                <UiInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
               </div>
             </>
           )}
@@ -181,18 +216,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               {t('auth.password')}
             </label>
-            <input
-              required
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
+            <UiInput required type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
 
           {error && (
@@ -224,7 +248,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           type="button"
           disabled={busy}
           onClick={handleLocalSkip}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-medium transition-colors"
+          className="mo-hover flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-medium transition-colors"
           style={{
             backgroundColor: 'var(--mo-bg-elevated)',
             borderColor: 'var(--mo-border-default)',
@@ -234,6 +258,58 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           <Laptop className="h-4 w-4" />
           <span>{t('auth.skipLogin')}</span>
         </button>
+
+        {/* Remote Java Backend Connection Panel */}
+        <div
+          className="mt-4 rounded-xl border p-2.5 text-xs"
+          style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+        >
+          <button
+            type="button"
+            onClick={() => setConnOpen((v) => !v)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
+          >
+            <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {connOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              <Server className="h-3.5 w-3.5" />
+              <span>{t('settings.remoteBackendTitle')}</span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1 text-[10px]"
+              style={{ color: backendProbe?.ok ? '#16a34a' : 'var(--mo-fg-muted)' }}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  probing ? 'bg-amber-500' : backendProbe?.ok ? 'bg-emerald-500' : 'bg-red-500'
+                }`}
+              />
+              {backendProbe?.ok ? `${backendProbe.latencyMs} ms` : t('settings.offlineStatus')}
+            </span>
+          </button>
+
+          {connOpen && (
+            <div className="mt-2.5 space-y-2 border-t pt-2.5">
+              <div className="flex gap-2">
+                <UiInput
+                  value={backendUrlInput}
+                  onChange={(e) => setBackendUrlInput(e.target.value)}
+                  placeholder="https://api.mate.vip (empty = proxy)"
+                  className="flex-1 font-mono"
+                />
+                <UiButton variant="secondary" size="md" disabled={probing} onClick={() => void handleApplyServer()}>
+                  {t('settings.testConnectionBtn')}
+                </UiButton>
+              </div>
+              {backendProbe && (
+                <div className="text-[10px]" style={{ color: backendProbe.ok ? '#16a34a' : '#ef4444' }}>
+                  {backendProbe.ok
+                    ? `${backendProbe.service || 'Java'} (${backendProbe.deploymentMode || 'all-in-one'}) · ${backendProbe.latencyMs} ms`
+                    : `${backendProbe.error || 'Unreachable'} — ${t('auth.offlineFallbackHint')}`}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

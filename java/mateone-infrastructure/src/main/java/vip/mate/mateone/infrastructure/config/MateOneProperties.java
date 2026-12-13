@@ -8,6 +8,8 @@ public class MateOneProperties {
     private Jwt jwt = new Jwt();
     private Crypto crypto = new Crypto();
     private Rust rust = new Rust();
+    private Deployment deployment = new Deployment();
+    private Cors cors = new Cors();
 
     public Jwt getJwt() { return jwt; }
     public void setJwt(Jwt jwt) { this.jwt = jwt; }
@@ -15,6 +17,10 @@ public class MateOneProperties {
     public void setCrypto(Crypto crypto) { this.crypto = crypto; }
     public Rust getRust() { return rust; }
     public void setRust(Rust rust) { this.rust = rust; }
+    public Deployment getDeployment() { return deployment; }
+    public void setDeployment(Deployment deployment) { this.deployment = deployment; }
+    public Cors getCors() { return cors; }
+    public void setCors(Cors cors) { this.cors = cors; }
 
     public static class Jwt {
         private String secret = "mateone-dev-jwt-secret-change-in-production-256bit-key!";
@@ -50,5 +56,19 @@ public class MateOneProperties {
         public void setRelayUrl(String relayUrl) { this.relayUrl = relayUrl; }
         public String getMcpUrl() { return mcpUrl; }
         public void setMcpUrl(String mcpUrl) { this.mcpUrl = mcpUrl; }
+    }
+
+    public static class Deployment {
+        private String mode = "all-in-one";
+
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
+    }
+
+    public static class Cors {
+        private String allowedOriginPatterns = "*";
+
+        public String getAllowedOriginPatterns() { return allowedOriginPatterns; }
+        public void setAllowedOriginPatterns(String allowedOriginPatterns) { this.allowedOriginPatterns = allowedOriginPatterns; }
     }
 }

@@ -1,7 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Globe, RefreshCw, Save, Sliders } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import {
+  Check,
+  Cloud,
+  Copy,
+  Cpu,
+  Globe,
+  HardDrive,
+  Plus,
+  RefreshCw,
+  Save,
+  Server,
+  Sliders,
+  Terminal,
+  Trash2,
+  Wifi,
+} from 'lucide-react';
+import { apiRequest, probeBackendHealth, type BackendHealthProbe } from '../../lib/api';
+import {
+  DEFAULT_CONNECTION_CONFIG,
+  getConnectionConfig,
+  isTauriDesktop,
+  normalizeEndpointUrl,
+  saveConnectionConfig,
+  type BackendServerProfile,
+  type ConnectionConfig,
+  type ExecutionMode,
+} from '../../lib/connection';
+import {
+  discoverLocalModelsDualPlane,
+  probeLocalServices,
+  restartDesktopLocalDaemon,
+  type LocalEngineProbeReport,
+} from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
+import { UiButton, UiInput, UiModal, UiPageHeader, UiSegmentedControl } from '../../components/ui';
+import type { LocalDiscoveryReport } from '../models/types';
 
 interface RegionEndpoint {
   id: string;
@@ -27,8 +60,34 @@ interface WorkspacePreferencesView {
   auxiliaryModels: AuxiliaryModels;
 }
 
+const DAEMON_CLI_CMD =
+  'mateone-cli daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084';
+
 export function SettingsView() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale.startsWith('zh');
+
+  // Dual-plane connection state
+  const [connCfg, setConnCfg] = useState<ConnectionConfig>(() => getConnectionConfig());
+  const [backendDraft, setBackendDraft] = useState(connCfg.backendUrl);
+  const [bridgeDraft, setBridgeDraft] = useState(connCfg.localBridgeUrl);
+  const [runtimeDraft, setRuntimeDraft] = useState(connCfg.localRuntimeUrl);
+  const [relayDraft, setRelayDraft] = useState(connCfg.localRelayUrl);
+  const [mcpDraft, setMcpDraft] = useState(connCfg.localMcpUrl);
+
+  const [backendProbe, setBackendProbe] = useState<BackendHealthProbe | null>(null);
+  const [probingBackend, setProbingBackend] = useState(false);
+  const [localProbe, setLocalProbe] = useState<LocalEngineProbeReport | null>(null);
+  const [localModelsReport, setLocalModelsReport] = useState<LocalDiscoveryReport | null>(null);
+  const [probingLocal, setProbingLocal] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+
+  // Add Server Modal
+  const [addServerOpen, setAddServerOpen] = useState(false);
+  const [newServerName, setNewServerName] = useState('');
+  const [newServerUrl, setNewServerUrl] = useState('https://');
+
+  // Existing Preferences / Auxiliary Models state
   const [regions, setRegions] = useState<RegionEndpoint[]>([]);
   const [region, setRegion] = useState('global');
   const [titleModel, setTitleModel] = useState('');
@@ -37,10 +96,30 @@ export function SettingsView() {
   const [utilityModel, setUtilityModel] = useState('');
   const [thresholdPct, setThresholdPct] = useState(80);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [prefsError, setPrefsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  const runDiagnostics = useCallback(async (cfgOverride?: Partial<ConnectionConfig>) => {
+    const active = { ...getConnectionConfig(), ...cfgOverride };
+    setProbingBackend(true);
+    setProbingLocal(true);
+    const [bHealth, lHealth, lModels] = await Promise.all([
+      probeBackendHealth(active.backendUrl),
+      probeLocalServices(active),
+      discoverLocalModelsDualPlane(active.localBridgeUrl)
+        .then((r) => r.report)
+        .catch(() => ({ endpoints: [], models: [] })),
+    ]);
+    setBackendProbe(bHealth);
+    setLocalProbe(lHealth);
+    setLocalModelsReport(lModels);
+    setProbingBackend(false);
+    setProbingLocal(false);
+  }, []);
+
+  const loadPreferences = useCallback(async () => {
     setLoading(true);
+    setPrefsError(null);
     try {
       const [regList, prefs] = await Promise.all([
         apiRequest<RegionEndpoint[]>('/api/v1/preferences/regions'),
@@ -53,16 +132,89 @@ export function SettingsView() {
       setMemoryModel(prefs.auxiliaryModels.memoryModel);
       setUtilityModel(prefs.auxiliaryModels.utilityModel);
       setThresholdPct(prefs.auxiliaryModels.contextCompactThresholdPct);
+    } catch (e) {
+      setPrefsError(e instanceof Error ? e.message : 'Backend unreachable');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void Promise.all([runDiagnostics(), loadPreferences()]);
+  }, [runDiagnostics, loadPreferences]);
 
-  const handleSave = async () => {
+  const handleModeChange = (nextMode: ExecutionMode) => {
+    const updated = saveConnectionConfig({ mode: nextMode });
+    setConnCfg(updated);
+    setSavedNotice(
+      isZh
+        ? `已切换运行模式：${nextMode === 'hybrid' ? '混合双平面 (远程控制 + 本地引擎)' : nextMode === 'backend' ? '仅远程 Java 后端' : '纯本地离线'}`
+        : `Switched execution mode to ${nextMode}`,
+    );
+  };
+
+  const handleApplyBackendUrl = async (targetUrl?: string) => {
+    const normalized = normalizeEndpointUrl(targetUrl !== undefined ? targetUrl : backendDraft);
+    setBackendDraft(normalized);
+    const updated = saveConnectionConfig({ backendUrl: normalized });
+    setConnCfg(updated);
+    await Promise.all([runDiagnostics(updated), loadPreferences()]);
+    setSavedNotice(
+      isZh
+        ? `已应用控制面后端地址：${normalized || '默认同源代理'}`
+        : `Applied backend URL: ${normalized || 'Same-origin proxy'}`,
+    );
+  };
+
+  const handleApplyLocalEndpoints = async () => {
+    const updated = saveConnectionConfig({
+      localBridgeUrl: bridgeDraft,
+      localRuntimeUrl: runtimeDraft,
+      localRelayUrl: relayDraft,
+      localMcpUrl: mcpDraft,
+    });
+    setConnCfg(updated);
+    await runDiagnostics(updated);
+    setSavedNotice(t('settings.localEndpointsSaved'));
+  };
+
+  const handleResetDefaults = async () => {
+    const updated = saveConnectionConfig(DEFAULT_CONNECTION_CONFIG);
+    setConnCfg(updated);
+    setBackendDraft(updated.backendUrl);
+    setBridgeDraft(updated.localBridgeUrl);
+    setRuntimeDraft(updated.localRuntimeUrl);
+    setRelayDraft(updated.localRelayUrl);
+    setMcpDraft(updated.localMcpUrl);
+    await Promise.all([runDiagnostics(updated), loadPreferences()]);
+  };
+
+  const handleAddServer = () => {
+    const url = normalizeEndpointUrl(newServerUrl);
+    if (!newServerName.trim() || !url) return;
+    const item: BackendServerProfile = {
+      id: `srv_${Date.now()}`,
+      name: newServerName.trim(),
+      url,
+      builtIn: false,
+    };
+    const nextServers = [...connCfg.servers, item];
+    const updated = saveConnectionConfig({ servers: nextServers, backendUrl: url });
+    setConnCfg(updated);
+    setBackendDraft(url);
+    setAddServerOpen(false);
+    setNewServerName('');
+    setNewServerUrl('https://');
+    void runDiagnostics(updated);
+  };
+
+  const handleDeleteServer = (id: string) => {
+    const nextServers = connCfg.servers.filter((s) => s.id !== id || s.builtIn);
+    const updated = saveConnectionConfig({ servers: nextServers });
+    setConnCfg(updated);
+  };
+
+  const handleSavePrefs = async () => {
     setSavedNotice(null);
     const updated = await apiRequest<WorkspacePreferencesView>('/api/v1/preferences', {
       method: 'PUT',
@@ -76,114 +228,465 @@ export function SettingsView() {
       }),
     });
     setRegion(updated.region);
-    setSavedNotice(`Saved settings for region ${updated.activeEndpoint.name}`);
+    setSavedNotice(
+      isZh
+        ? `已保存区域 ${updated.activeEndpoint.name} 的辅助模型偏好`
+        : `Saved settings for region ${updated.activeEndpoint.name}`,
+    );
   };
 
+  const onlineServices = (localProbe?.services ?? []).filter((s) => s.ok).length;
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold">{t('view.settings.title')}</h2>
-          <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            Region endpoint routing, auxiliary/utility models, and context window compaction threshold
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
-          style={{ borderColor: 'var(--mo-border-default)' }}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </button>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-5">
+      <UiPageHeader
+        title={t('settings.connectionTitle')}
+        subtitle={t('settings.connectionSubtitle')}
+        actions={
+          <UiButton
+            variant="secondary"
+            size="sm"
+            onClick={() => void Promise.all([runDiagnostics(), loadPreferences()])}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${probingBackend || probingLocal || loading ? 'animate-spin' : ''}`} />
+            <span>{t('common.refresh')}</span>
+          </UiButton>
+        }
+      />
 
       {savedNotice && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-400">
-          {savedNotice}
+        <div
+          className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-500"
+        >
+          <span>{savedNotice}</span>
+          <button type="button" onClick={() => setSavedNotice(null)} className="cursor-pointer opacity-80 hover:opacity-100">
+            ×
+          </button>
         </div>
       )}
 
+      {/* 1. Dual-Plane Architecture & Mode Switcher */}
       <section
-        className="rounded-xl border p-5 space-y-4"
-        style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+        className="space-y-4 rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
       >
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <Globe className="h-4 w-4" />
-          Region &amp; Relay Endpoint Directory
-        </h3>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {regions.map((r) => {
-            const selected = r.id === region;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setRegion(r.id)}
-                className="cursor-pointer rounded-lg border p-3 text-left text-xs"
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              <Cpu className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+              <span>{t('settings.executionPlaneTitle')}</span>
+            </h3>
+            <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('settings.executionPlaneDesc')}
+            </p>
+          </div>
+
+          <UiSegmentedControl
+            value={connCfg.mode}
+            onChange={(next) => handleModeChange(next as ExecutionMode)}
+            options={[
+              { id: 'hybrid', label: t('settings.modeHybrid') },
+              { id: 'backend', label: t('settings.modeBackend') },
+              { id: 'local', label: t('settings.modeLocal') },
+            ]}
+          />
+        </div>
+
+        {/* Live Topology Cards */}
+        <div className="grid gap-3 md:grid-cols-2">
+          <div
+            className="rounded-xl border p-3.5 text-xs"
+            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                <Cloud className="h-3.5 w-3.5 text-blue-500" />
+                <span>{t('settings.controlPlaneLabel')}</span>
+              </span>
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
                 style={{
-                  backgroundColor: selected ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-canvas)',
-                  borderColor: selected ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                  backgroundColor: backendProbe?.ok ? 'rgba(22,163,74,0.12)' : 'rgba(239,68,68,0.12)',
+                  color: backendProbe?.ok ? '#16a34a' : '#ef4444',
                 }}
               >
-                <div className="font-semibold">{r.name}</div>
-                <div className="mt-1 truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {r.apiBaseUrl}
-                </div>
-                <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {r.relayWsUrl}
-                </div>
-              </button>
-            );
-          })}
+                <span className={`h-1.5 w-1.5 rounded-full ${backendProbe?.ok ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                {backendProbe?.ok
+                  ? `${t('settings.onlineStatus')} · ${backendProbe.latencyMs} ms`
+                  : t('settings.offlineStatus')}
+              </span>
+            </div>
+            <div className="mt-1.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {connCfg.backendUrl || (isZh ? '默认同源后端 (/api)' : 'Same-origin Proxy (/api)')}
+            </div>
+            {backendProbe?.ok && (
+              <div className="mt-1 flex flex-wrap gap-2 text-[10px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+                <span>Mode: {backendProbe.deploymentMode || 'all-in-one'}</span>
+                <span>·</span>
+                <span>DB: {backendProbe.database || 'up'}</span>
+              </div>
+            )}
+          </div>
+
+          <div
+            className="rounded-xl border p-3.5 text-xs"
+            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                <HardDrive className="h-3.5 w-3.5 text-emerald-500" />
+                <span>{t('settings.localPlaneLabel')}</span>
+              </span>
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: onlineServices > 0 ? 'rgba(22,163,74,0.12)' : 'var(--mo-pill-bg)',
+                  color: onlineServices > 0 ? '#16a34a' : 'var(--mo-fg-muted)',
+                }}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${onlineServices > 0 ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                {onlineServices}/4 {t('settings.servicesOnline')}
+              </span>
+            </div>
+            <div className="mt-1.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {isTauriDesktop()
+                ? localProbe?.desktop?.daemonManaged
+                  ? `${t('settings.tauriManaged')} (PID ${localProbe.desktop.daemonPid})`
+                  : t('settings.tauriExternalDaemon')
+                : t('settings.webLocalAttach')}
+            </div>
+          </div>
         </div>
       </section>
 
+      {/* 2. Remote Java Backend Manager */}
       <section
-        className="rounded-xl border p-5 space-y-4"
-        style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+        className="space-y-4 rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
       >
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <Sliders className="h-4 w-4" />
-          Auxiliary Models &amp; Compaction Threshold
-        </h3>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              <Server className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+              <span>{t('settings.remoteBackendTitle')}</span>
+            </h3>
+            <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('settings.remoteBackendDesc')}
+            </p>
+          </div>
+          <UiButton variant="secondary" size="sm" onClick={() => setAddServerOpen(true)}>
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t('settings.addServerBtn')}</span>
+          </UiButton>
+        </div>
+
+        {/* Saved Server Profiles */}
+        <div className="grid gap-2 sm:grid-cols-2">
+          {connCfg.servers.map((srv) => {
+            const active = normalizeEndpointUrl(connCfg.backendUrl) === normalizeEndpointUrl(srv.url);
+            return (
+              <div
+                key={srv.id}
+                onClick={() => void handleApplyBackendUrl(srv.url)}
+                className="mo-hover flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs"
+                style={{
+                  backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                  borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                    <span className="truncate">{srv.name}</span>
+                    {active && <Check className="h-3 w-3 shrink-0 text-blue-500" />}
+                  </div>
+                  <div className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {srv.url || '/api (Vite / Same-Origin Proxy)'}
+                  </div>
+                </div>
+                {!srv.builtIn && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteServer(srv.id);
+                    }}
+                    className="cursor-pointer rounded p-1 text-red-500 hover:bg-red-500/10"
+                    aria-label={`Remove ${srv.name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Active Backend URL Input + Test + Apply */}
+        <div className="flex flex-wrap items-center gap-2">
+          <UiInput
+            value={backendDraft}
+            onChange={(e) => setBackendDraft(e.target.value)}
+            placeholder="https://api.mate.vip or http://192.168.1.10:18080 (empty = proxy)"
+            className="min-w-[240px] flex-1 font-mono"
+          />
+          <UiButton
+            variant="secondary"
+            size="md"
+            disabled={probingBackend}
+            onClick={() => void runDiagnostics({ backendUrl: normalizeEndpointUrl(backendDraft) })}
+          >
+            <Wifi className="h-3.5 w-3.5" />
+            <span>{t('settings.testConnectionBtn')}</span>
+          </UiButton>
+          <UiButton variant="primary" size="md" onClick={() => void handleApplyBackendUrl()}>
+            <Save className="h-3.5 w-3.5" />
+            <span>{t('settings.applyBackendBtn')}</span>
+          </UiButton>
+        </div>
+      </section>
+
+      {/* 3. Local Rust Engine & Hardware Runtime Management */}
+      <section
+        className="space-y-4 rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              <Terminal className="h-4 w-4 text-emerald-500" />
+              <span>{t('settings.localEngineTitle')}</span>
+            </h3>
+            <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('settings.localEngineDesc')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {isTauriDesktop() && (
+              <UiButton
+                variant="secondary"
+                size="sm"
+                onClick={async () => {
+                  await restartDesktopLocalDaemon();
+                  await runDiagnostics();
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>{t('settings.restartDaemonBtn')}</span>
+              </UiButton>
+            )}
+            <UiButton variant="secondary" size="sm" onClick={() => void runDiagnostics()}>
+              <RefreshCw className={`h-3.5 w-3.5 ${probingLocal ? 'animate-spin' : ''}`} />
+              <span>{t('settings.probeLocalBtn')}</span>
+            </UiButton>
+          </div>
+        </div>
+
+        {/* 4 Local Daemon Service Health Cards */}
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {(localProbe?.services ?? []).map((svc) => (
+            <div
+              key={svc.id}
+              className="rounded-xl border p-3 text-xs"
+              style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                  {svc.label}
+                </span>
+                <span className={`h-2 w-2 rounded-full ${svc.ok ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+              </div>
+              <div className="mt-1 truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {svc.url}
+              </div>
+              <div className="mt-1.5 text-[10px]" style={{ color: svc.ok ? '#16a34a' : 'var(--mo-fg-muted)' }}>
+                {svc.ok ? `OK · ${svc.latencyMs} ms` : svc.error || t('settings.offlineStatus')}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Detected Local CLI Harnesses & Local LLM Runtimes */}
+        <div className="grid gap-3 md:grid-cols-2">
+          <div
+            className="rounded-xl border p-3.5 text-xs"
+            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+          >
+            <div className="mb-2 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              {t('settings.localHarnessesTitle')}
+            </div>
+            {localProbe && localProbe.harnesses.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {localProbe.harnesses.map((h) => (
+                  <span
+                    key={h.kind}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px]"
+                    style={{
+                      backgroundColor: 'var(--mo-composer-bg)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: h.available ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                    }}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${h.available ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                    <span className="font-mono">{h.binary}</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {t('settings.noHarnessesDetected')}
+              </div>
+            )}
+          </div>
+
+          <div
+            className="rounded-xl border p-3.5 text-xs"
+            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+          >
+            <div className="mb-2 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              {t('settings.localLlmRuntimesTitle')}
+            </div>
+            {localModelsReport && localModelsReport.endpoints.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {localModelsReport.endpoints.map((ep) => (
+                  <span
+                    key={`${ep.runtime}-${ep.baseUrl}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px]"
+                    style={{
+                      backgroundColor: 'var(--mo-composer-bg)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: ep.reachable ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                    }}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${ep.reachable ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                    <span className="uppercase">{ep.runtime}</span>
+                    {ep.reachable && <span className="tabular-nums opacity-75">({ep.modelCount})</span>}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {t('models.noLocalDetected')}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Editable Local Daemon Endpoints */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-xs">
-            <span style={{ color: 'var(--mo-fg-muted)' }}>Title Generation Model</span>
-            <input
-              value={titleModel}
-              onChange={(e) => setTitleModel(e.target.value)}
-              className="w-full rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
+            <span style={{ color: 'var(--mo-fg-muted)' }}>Bridge (:8081)</span>
+            <UiInput value={bridgeDraft} onChange={(e) => setBridgeDraft(e.target.value)} className="font-mono" />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span style={{ color: 'var(--mo-fg-muted)' }}>Runtime (:8082)</span>
+            <UiInput value={runtimeDraft} onChange={(e) => setRuntimeDraft(e.target.value)} className="font-mono" />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span style={{ color: 'var(--mo-fg-muted)' }}>Relay (:8083)</span>
+            <UiInput value={relayDraft} onChange={(e) => setRelayDraft(e.target.value)} className="font-mono" />
+          </label>
+          <label className="space-y-1 text-xs">
+            <span style={{ color: 'var(--mo-fg-muted)' }}>MCP Gateway (:8084)</span>
+            <UiInput value={mcpDraft} onChange={(e) => setMcpDraft(e.target.value)} className="font-mono" />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div
+            className="flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[11px]"
+            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+          >
+            <span className="truncate">{DAEMON_CLI_CMD}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(DAEMON_CLI_CMD);
+                setCopiedCmd(true);
+                setTimeout(() => setCopiedCmd(false), 1500);
+              }}
+              className="mo-hover shrink-0 cursor-pointer rounded p-1"
+              title={t('models.copyModelId')}
+            >
+              {copiedCmd ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <UiButton variant="secondary" size="sm" onClick={() => void handleResetDefaults()}>
+              {t('models.resetDefaults')}
+            </UiButton>
+            <UiButton variant="primary" size="sm" onClick={() => void handleApplyLocalEndpoints()}>
+              <Save className="h-3.5 w-3.5" />
+              <span>{t('settings.saveEndpointsBtn')}</span>
+            </UiButton>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Region Directory & Auxiliary Models (Control Plane Preferences) */}
+      <section
+        className="space-y-4 rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+            <Globe className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+            <span>{t('settings.regionAndAuxTitle')}</span>
+          </h3>
+          {prefsError && (
+            <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('settings.offlinePrefsNotice')}
+            </span>
+          )}
+        </div>
+
+        {regions.length > 0 && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {regions.map((r) => {
+              const selected = r.id === region;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setRegion(r.id)}
+                  className="mo-hover cursor-pointer rounded-xl border p-3 text-left text-xs"
+                  style={{
+                    backgroundColor: selected ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                    borderColor: selected ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                  }}
+                >
+                  <div className="font-semibold">{r.name}</div>
+                  <div className="mt-1 truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {r.apiBaseUrl}
+                  </div>
+                  <div className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {r.relayWsUrl}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="grid gap-3 pt-1 sm:grid-cols-2">
+          <label className="space-y-1 text-xs">
+            <span className="flex items-center gap-1" style={{ color: 'var(--mo-fg-muted)' }}>
+              <Sliders className="h-3 w-3" />
+              Title Generation Model
+            </span>
+            <UiInput value={titleModel} onChange={(e) => setTitleModel(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs">
             <span style={{ color: 'var(--mo-fg-muted)' }}>Context Compaction Model</span>
-            <input
-              value={compactionModel}
-              onChange={(e) => setCompactionModel(e.target.value)}
-              className="w-full rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
+            <UiInput value={compactionModel} onChange={(e) => setCompactionModel(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs">
             <span style={{ color: 'var(--mo-fg-muted)' }}>Memory Consolidation Model</span>
-            <input
-              value={memoryModel}
-              onChange={(e) => setMemoryModel(e.target.value)}
-              className="w-full rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
+            <UiInput value={memoryModel} onChange={(e) => setMemoryModel(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs">
             <span style={{ color: 'var(--mo-fg-muted)' }}>Utility / Summary Model</span>
-            <input
-              value={utilityModel}
-              onChange={(e) => setUtilityModel(e.target.value)}
-              className="w-full rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
+            <UiInput value={utilityModel} onChange={(e) => setUtilityModel(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs sm:col-span-2">
             <span style={{ color: 'var(--mo-fg-muted)' }}>
@@ -200,16 +703,59 @@ export function SettingsView() {
           </label>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleSave()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white"
-          style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-        >
+        <UiButton variant="primary" size="md" disabled={Boolean(prefsError)} onClick={() => void handleSavePrefs()}>
           <Save className="h-3.5 w-3.5" />
-          Save Preferences
-        </button>
+          <span>{t('settings.savePrefsBtn')}</span>
+        </UiButton>
       </section>
+
+      <UiModal
+        open={addServerOpen}
+        onClose={() => setAddServerOpen(false)}
+        size="md"
+        title={t('settings.addServerTitle')}
+        subtitle={t('settings.remoteBackendDesc')}
+        footer={
+          <>
+            <UiButton variant="secondary" size="sm" onClick={() => setAddServerOpen(false)}>
+              {t('common.cancel')}
+            </UiButton>
+            <UiButton
+              variant="primary"
+              size="sm"
+              disabled={!newServerName.trim() || !newServerUrl.trim()}
+              onClick={handleAddServer}
+            >
+              {t('common.save')}
+            </UiButton>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {t('settings.serverNameLabel')}
+            </span>
+            <UiInput
+              autoFocus
+              value={newServerName}
+              onChange={(e) => setNewServerName(e.target.value)}
+              placeholder="Production Cloud / LAN Java Server"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              Server Base URL
+            </span>
+            <UiInput
+              value={newServerUrl}
+              onChange={(e) => setNewServerUrl(e.target.value)}
+              placeholder="https://api.mate.vip"
+              className="font-mono"
+            />
+          </label>
+        </div>
+      </UiModal>
     </div>
   );
 }

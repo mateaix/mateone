@@ -1,0 +1,13 @@
+{
+  "name": "@mateone/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MateOne Tauri v2 desktop shell supervising local Rust daemon and connecting to remote Java Control Plane",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

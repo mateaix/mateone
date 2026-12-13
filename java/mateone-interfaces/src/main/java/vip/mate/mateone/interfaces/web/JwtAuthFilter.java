@@ -52,6 +52,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
         try {
+            if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+                filterChain.doFilter(request, response);
+                return;
+            }
             String path = request.getRequestURI();
             String authHeader = request.getHeader("Authorization");
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
@@ -70,7 +74,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 }
             }
 
-            if (isPublic(path) || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            if (isPublic(path)) {
                 filterChain.doFilter(request, response);
                 return;
             }

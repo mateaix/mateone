@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { discoverLocalModelsDualPlane, probeProviderDualPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { UiButton, UiInput, UiModal, UiSegmentedControl, UiSelect } from '../../components/ui';
 import { ProviderLogo } from './ProviderLogo';
@@ -237,10 +238,12 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
         apiRequest<ModelCatalogView>('/api/v1/models/catalog'),
         apiRequest<SubscriptionView[]>('/api/v1/models/subscriptions'),
         apiRequest<UsageSummaryView>('/api/v1/models/usage/summary'),
-        apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local').catch(() => ({
-          endpoints: [],
-          models: [],
-        })),
+        discoverLocalModelsDualPlane()
+          .then((r) => r.report)
+          .catch(() => ({
+            endpoints: [],
+            models: [],
+          })),
         apiRequest<InboxGroupedResponse>('/api/v1/sessions/inbox').catch(() => ({})),
       ]);
       setCatalog(cat);
@@ -563,13 +566,10 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     setStatusMessage(null);
     const t0 = performance.now();
     try {
-      const res = await apiRequest<ProbeProviderResult>('/api/v1/models/providers/probe', {
-        method: 'POST',
-        body: JSON.stringify({
-          providerId: entry.custom?.id,
-          baseUrl: entry.baseUrl,
-          protocol: entry.protocol,
-        }),
+      const { result: res } = await probeProviderDualPlane({
+        providerId: entry.custom?.id,
+        baseUrl: entry.baseUrl,
+        protocol: entry.protocol,
       });
       const latencyMs = Math.max(1, Math.round(performance.now() - t0));
       if (res.models && res.models.length > 0) {

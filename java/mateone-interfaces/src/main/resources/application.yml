@@ -18,6 +18,10 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 mateone:
+  deployment:
+    mode: ${MATEONE_DEPLOYMENT_MODE:all-in-one}
+  cors:
+    allowed-origin-patterns: ${MATEONE_CORS_ALLOWED_ORIGINS:*}
   jwt:
     secret: ${MATEONE_JWT_SECRET:mateone-dev-jwt-secret-change-in-production-256bit-key!}
     access-ttl-seconds: 86400

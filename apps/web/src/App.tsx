@@ -9,7 +9,8 @@ import {
   sectionToPath,
   type NavSection,
 } from './lib/router';
-import { AuthView } from './components/AuthView';
+import { AuthView, buildLocalOfflineProfile } from './components/AuthView';
+import { getConnectionConfig } from './lib/connection';
 import { AppShell } from './components/AppShell';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { AdminConsoleView } from './features/admin/AdminConsoleView';
@@ -145,13 +146,23 @@ function WorkspaceRoot() {
 
   useEffect(() => {
     const token = getStoredToken();
+    const cfg = getConnectionConfig();
     if (!token) {
+      if (cfg.mode === 'local') {
+        setProfile(buildLocalOfflineProfile());
+      }
       setChecking(false);
       return;
     }
     apiRequest<AccountProfile>('/api/v1/auth/me')
       .then(setProfile)
-      .catch(() => setStoredToken(null))
+      .catch(() => {
+        if (cfg.mode === 'local') {
+          setProfile(buildLocalOfflineProfile());
+        } else {
+          setStoredToken(null);
+        }
+      })
       .finally(() => setChecking(false));
   }, []);
 

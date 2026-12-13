@@ -10,6 +10,7 @@ import vip.mate.mateone.infrastructure.config.MateOneProperties;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.LocaleContext;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -36,20 +37,23 @@ public class HealthController {
     @GetMapping
     public ApiResponse<Map<String, Object>> health() {
         Integer dbCheck = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-        return ApiResponse.ok(Map.of(
-                "service", "mateone-control-plane",
-                "version", "0.1.0-SNAPSHOT",
-                "stack", "Spring Boot 4.2 + Spring AI 2.1 + AgentScope 2.0.3 + MyBatis-Plus 4",
-                "locale", LocaleContext.get().code(),
-                "database", dbCheck != null && dbCheck == 1 ? "up" : "down",
-                "rustBridgeHealthy", llmBridge.isHealthy(),
-                "harnesses", harnessPort.listAvailableHarnesses(),
-                "rustEndpoints", Map.of(
-                        "bridge", properties.getRust().getBridgeUrl(),
-                        "runtime", properties.getRust().getRuntimeUrl(),
-                        "relay", properties.getRust().getRelayUrl(),
-                        "mcp", properties.getRust().getMcpUrl()
-                )
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("service", "mateone-control-plane");
+        body.put("version", "0.1.0-SNAPSHOT");
+        body.put("stack", "Spring Boot 4.2 + Spring AI 2.1 + AgentScope 2.0.3 + MyBatis-Plus 4");
+        body.put("deploymentMode", properties.getDeployment().getMode());
+        body.put("corsEnabled", true);
+        body.put("locale", LocaleContext.get().code());
+        body.put("database", dbCheck != null && dbCheck == 1 ? "up" : "down");
+        body.put("rustBridgeHealthy", llmBridge.isHealthy());
+        body.put("harnesses", harnessPort.listAvailableHarnesses());
+        body.put("rustEndpoints", Map.of(
+                "bridge", properties.getRust().getBridgeUrl(),
+                "runtime", properties.getRust().getRuntimeUrl(),
+                "relay", properties.getRust().getRelayUrl(),
+                "mcp", properties.getRust().getMcpUrl()
         ));
+        body.put("serverTime", System.currentTimeMillis());
+        return ApiResponse.ok(body);
     }
 }

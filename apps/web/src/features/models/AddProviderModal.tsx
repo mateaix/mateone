@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, Radar, Search, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { probeProviderDualPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { UiButton, UiInput, UiSegmentedControl, UiSelect } from '../../components/ui';
 import { ProviderLogo } from './ProviderLogo';
@@ -124,14 +125,11 @@ export function AddProviderModal({
     setError(null);
     const t0 = performance.now();
     try {
-      const res = await apiRequest<ProbeProviderResult>('/api/v1/models/providers/probe', {
-        method: 'POST',
-        body: JSON.stringify({
-          providerId: editingProvider?.id,
-          baseUrl: baseUrl.trim(),
-          apiKey: apiKey.trim(),
-          protocol: protocolType,
-        }),
+      const { result: res } = await probeProviderDualPlane({
+        providerId: editingProvider?.id,
+        baseUrl: baseUrl.trim(),
+        apiKey: apiKey.trim(),
+        protocol: protocolType,
       });
       const latencyMs = Math.max(1, Math.round(performance.now() - t0));
       setProbeResult({ ...res, latencyMs });

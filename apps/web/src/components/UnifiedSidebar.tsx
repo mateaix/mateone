@@ -28,6 +28,11 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
+import {
+  CONNECTION_CHANGED_EVENT,
+  getConnectionConfig,
+  type ExecutionMode,
+} from '../lib/connection';
 import { isSettingsSection, sectionToPath, type NavSection } from '../lib/router';
 
 export interface SidebarBotSummary {
@@ -128,6 +133,17 @@ export function UnifiedSidebar({
   const [settingsQuery, setSettingsQuery] = useState('');
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+  const [connMode, setConnMode] = useState<ExecutionMode>(() => getConnectionConfig().mode);
+
+  useEffect(() => {
+    const syncConn = () => setConnMode(getConnectionConfig().mode);
+    window.addEventListener(CONNECTION_CHANGED_EVENT, syncConn);
+    window.addEventListener('storage', syncConn);
+    return () => {
+      window.removeEventListener(CONNECTION_CHANGED_EVENT, syncConn);
+      window.removeEventListener('storage', syncConn);
+    };
+  }, []);
 
   const morePopoverRef = useRef<HTMLDivElement | null>(null);
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -859,7 +875,12 @@ export function UnifiedSidebar({
                 {displayName}
               </div>
               <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {t('auth.deviceCount').replace('{count}', String(profile.devices.length))}
+                {connMode === 'local'
+                  ? (isZh ? '纯本地引擎' : 'Local Only')
+                  : connMode === 'backend'
+                    ? (isZh ? '远程后端' : 'Remote Backend')
+                    : (isZh ? '混合 · 远程+本地' : 'Hybrid · Cloud+Local')}{' '}
+                · {t('auth.deviceCount').replace('{count}', String(profile.devices.length))}
               </div>
             </div>
           </button>

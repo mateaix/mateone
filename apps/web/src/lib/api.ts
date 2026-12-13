@@ -1,3 +1,5 @@
+import { normalizeEndpointUrl, resolveBackendUrl } from './connection';
+
 export interface ApiEnvelope<T> {
   success: boolean;
   code: string;
@@ -34,6 +36,19 @@ export interface AuthTokensResult {
   profile: AccountProfile;
 }
 
+export interface BackendHealthProbe {
+  ok: boolean;
+  latencyMs: number;
+  url: string;
+  service?: string;
+  version?: string;
+  stack?: string;
+  database?: string;
+  deploymentMode?: string;
+  rustBridgeHealthy?: boolean;
+  error?: string;
+}
+
 export type LocaleCode = 'en' | 'zh-CN' | 'ja' | 'es';
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -63,6 +78,10 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+export function resolveApiUrl(path: string): string {
+  return resolveBackendUrl(path);
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -77,10 +96,65 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(resolveApiUrl(path), { ...options, headers });
   const json = (await res.json()) as ApiEnvelope<T>;
   if (!res.ok || !json.success) {
     throw new Error(json.message || `Request failed (${res.status})`);
   }
   return json.data;
+}
+
+export async function probeBackendHealth(targetBaseUrl?: string): Promise<BackendHealthProbe> {
+  const base =
+    targetBaseUrl !== undefined ? normalizeEndpointUrl(targetBaseUrl) : '';
+  const url =
+    targetBaseUrl !== undefined
+      ? resolveBackendUrl('/api/v1/health', base)
+      : resolveApiUrl('/api/v1/health');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  const t0 = performance.now();
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      signal: controller.signal,
+      headers: { 'Accept-Language': currentLocale },
+    });
+    const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+    if (!res.ok) {
+      return { ok: false, latencyMs, url, error: `HTTP ${res.status}` };
+    }
+    const env = (await res.json()) as ApiEnvelope<{
+      service?: string;
+      version?: string;
+      stack?: string;
+      database?: string;
+      deploymentMode?: string;
+      rustBridgeHealthy?: boolean;
+    }>;
+    if (!env.success || !env.data) {
+      return { ok: false, latencyMs, url, error: env.message || 'Invalid health payload' };
+    }
+    return {
+      ok: true,
+      latencyMs,
+      url,
+      service: env.data.service,
+      version: env.data.version,
+      stack: env.data.stack,
+      database: env.data.database,
+      deploymentMode: env.data.deploymentMode || 'all-in-one',
+      rustBridgeHealthy: env.data.rustBridgeHealthy,
+    };
+  } catch (err) {
+    const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+    return {
+      ok: false,
+      latencyMs,
+      url,
+      error: err instanceof Error ? err.message : 'Network error',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }

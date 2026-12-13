@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Download, Link2, Loader2, Upload, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { discoverLocalModelsDualPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { ProviderLogo } from './ProviderLogo';
 import type { CustomProviderView, LocalDiscoveryReport } from './types';
@@ -227,7 +228,7 @@ export function LocalAppImportModal({
   const scan = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local');
+      const { report: res } = await discoverLocalModelsDualPlane();
       setReport(res);
     } finally {
       setLoading(false);

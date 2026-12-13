@@ -201,7 +201,7 @@ export function DevicesView() {
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-300">
+        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
           {notice}
         </div>
       )}

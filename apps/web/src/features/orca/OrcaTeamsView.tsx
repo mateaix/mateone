@@ -234,7 +234,7 @@ export function OrcaTeamsView() {
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-300">
+        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
           {notice}
         </div>
       )}
@@ -350,7 +350,7 @@ export function OrcaTeamsView() {
                 </div>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
-                    attentionCount > 0 ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'
+                    attentionCount > 0 ? 'bg-amber-500/20 text-amber-600' : 'bg-emerald-500/15 text-emerald-600'
                   }`}
                 >
                   {attentionCount > 0 ? (
@@ -434,7 +434,7 @@ export function OrcaTeamsView() {
                         <span className="text-[10px] rounded px-1.5 py-0.5 border" style={{ borderColor: 'var(--mo-border-default)' }}>
                           {w.role}
                         </span>
-                        <span className="text-[10px] rounded px-1.5 py-0.5 bg-blue-500/15 text-blue-300">
+                        <span className="text-[10px] rounded px-1.5 py-0.5 bg-blue-500/15 text-blue-500">
                           {w.harnessKind}
                         </span>
                         {w.worktreePath && (

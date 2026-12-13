@@ -20,6 +20,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
 import 'katex/dist/katex.min.css';
+import { copyTextToClipboard } from '../lib/clipboard';
 import {
   BarChart3,
   Check,
@@ -75,7 +76,7 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
     <button
       type="button"
       onClick={() => {
-        void navigator.clipboard?.writeText(text);
+        void copyTextToClipboard(text);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
@@ -380,7 +381,7 @@ function MarkdownTableCard({ children }: { children: ReactNode }) {
     );
     const out = rows.join('\n');
     setTsv(out);
-    void navigator.clipboard?.writeText(out);
+    void copyTextToClipboard(out);
   };
 
   return (

@@ -162,7 +162,7 @@ function WorkspaceRoot() {
     <AppShell
       profile={profile}
       activeSection={section}
-      onSelectSection={(next) => navigateSection(next)}
+      onSelectSection={navigateSection}
       onNewChat={() => navigateSection('chat', null)}
       fullBleed={section === 'chat'}
       onSignOut={() => {

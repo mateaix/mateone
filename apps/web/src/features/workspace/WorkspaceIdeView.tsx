@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowUp,
   AtSign,
   Bot,
@@ -11,6 +12,7 @@ import {
   PanelLeft,
   PanelRight,
   Paperclip,
+  Pencil,
   Play,
   Plus,
   Quote,
@@ -25,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, getStoredToken } from '../../lib/api';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import {
@@ -224,6 +227,10 @@ export function WorkspaceIdeView({
   const [historyOpen, setHistoryOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   // Session & model state
   const [sessions, setSessions] = useState<SessionView[]>([]);
@@ -253,9 +260,30 @@ export function WorkspaceIdeView({
 
   const abortRef = useRef<AbortController | null>(null);
   const skipNextDetailLoadRef = useRef(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key === '\\') {
+        e.preventDefault();
+        setInspectorOpen((v) => !v);
+        return;
+      }
+      if (e.key.toLowerCase() === 'b') {
+        const tag = (document.activeElement?.tagName ?? '').toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea') {
+          e.preventDefault();
+          setHistoryOpen((v) => !v);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Right Inspector state
   const [inspectorTab, setInspectorTab] = useState<'files' | 'diff' | 'terminal'>('files');
@@ -371,6 +399,26 @@ export function WorkspaceIdeView({
       selectSession(null);
     }
     await loadSessionsAndModels();
+  };
+
+  const handleRenameSession = async (sid: string, nextTitle: string) => {
+    const trimmed = nextTitle.trim();
+    setEditingSessionId(null);
+    if (!trimmed) return;
+    try {
+      const updated = await apiRequest<SessionView>(`/api/v1/sessions/${sid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: trimmed }),
+      });
+      setSessions((prev) =>
+        prev.map((item) => (item.session.id === sid ? updated : item)),
+      );
+      setDetail((prev) =>
+        prev && prev.session.session.id === sid ? { ...prev, session: updated } : prev,
+      );
+    } catch (e) {
+      setChatError(e instanceof Error ? e.message : 'Rename failed');
+    }
   };
 
   const handleHandoff = async (targetHarness: string) => {
@@ -607,7 +655,7 @@ export function WorkspaceIdeView({
       body: JSON.stringify({ visibility: 'link' }),
     });
     const url = `${window.location.origin}/api/v1/shares/${share.shareToken}`;
-    await navigator.clipboard?.writeText(url);
+    await copyTextToClipboard(url);
   }, [selectedId]);
 
   const handleAttachLocalFiles = async (fileList: FileList | null) => {
@@ -850,6 +898,28 @@ export function WorkspaceIdeView({
     return sessions.filter((s) => s.session.title.toLowerCase().includes(q));
   }, [sessions, sessionSearch]);
 
+  const groupedSessions = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+    const groups: Array<{ key: string; label: string; items: SessionView[] }> = [
+      { key: 'today', label: t('chat.groupToday'), items: [] },
+      { key: 'yesterday', label: t('chat.groupYesterday'), items: [] },
+      { key: 'earlier', label: t('chat.groupEarlier'), items: [] },
+    ];
+    for (const item of filteredSessions) {
+      const ts = item.session.updatedAt || 0;
+      if (ts >= startOfToday) {
+        groups[0].items.push(item);
+      } else if (ts >= startOfYesterday) {
+        groups[1].items.push(item);
+      } else {
+        groups[2].items.push(item);
+      }
+    }
+    return groups.filter((g) => g.items.length > 0);
+  }, [filteredSessions, t]);
+
   const filteredFiles = useMemo(() => {
     const q = fileFilter.trim().toLowerCase();
     return fileEntries
@@ -915,43 +985,96 @@ export function WorkspaceIdeView({
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
-            {filteredSessions.length === 0 ? (
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+            {groupedSessions.length === 0 ? (
               <div className="py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
                 {t('chat.noSessions')}
               </div>
             ) : (
-              filteredSessions.map((item) => {
-                const active = item.session.id === selectedId;
-                return (
+              groupedSessions.map((group) => (
+                <div key={group.key} className="space-y-0.5">
                   <div
-                    key={item.session.id}
-                    className={`group flex h-8 items-center justify-between gap-1 rounded-lg px-2.5 text-xs ${
-                      active ? '' : 'mo-hover'
-                    }`}
-                    style={{
-                      backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                      color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-                    }}
+                    className="px-2.5 pb-0.5 pt-1 text-[10px] font-medium uppercase tracking-wider"
+                    style={{ color: 'var(--mo-fg-muted)' }}
                   >
-                    <button
-                      type="button"
-                      onClick={() => selectSession(item.session.id)}
-                      className="min-w-0 flex-1 cursor-pointer truncate text-left"
-                    >
-                      {item.session.title}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteSession(item.session.id)}
-                      className="hidden shrink-0 cursor-pointer rounded p-0.5 text-red-400 hover:bg-red-500/10 group-hover:block"
-                      aria-label={`Delete ${item.session.title}`}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                    {group.label}
                   </div>
-                );
-              })
+                  {group.items.map((item) => {
+                    const active = item.session.id === selectedId;
+                    const isEditing = editingSessionId === item.session.id;
+                    return (
+                      <div
+                        key={item.session.id}
+                        className={`group flex h-8 items-center justify-between gap-1 rounded-lg px-2.5 text-xs ${
+                          active ? '' : 'mo-hover'
+                        }`}
+                        style={{
+                          backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
+                          color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        {isEditing ? (
+                          <input
+                            autoFocus
+                            value={editingTitle}
+                            onChange={(e) => setEditingTitle(e.target.value)}
+                            onBlur={() => void handleRenameSession(item.session.id, editingTitle)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleRenameSession(item.session.id, editingTitle);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setEditingSessionId(null);
+                              }
+                            }}
+                            className="min-w-0 flex-1 rounded border bg-transparent px-1.5 py-0.5 text-xs outline-none"
+                            style={{ borderColor: 'var(--mo-border-focus)', color: 'var(--mo-fg-primary)' }}
+                          />
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => selectSession(item.session.id)}
+                              onDoubleClick={() => {
+                                setEditingSessionId(item.session.id);
+                                setEditingTitle(item.session.title);
+                              }}
+                              className="min-w-0 flex-1 cursor-pointer truncate text-left"
+                              title={item.session.title}
+                            >
+                              {item.session.title}
+                            </button>
+                            <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingSessionId(item.session.id);
+                                  setEditingTitle(item.session.title);
+                                }}
+                                className="mo-hover cursor-pointer rounded p-0.5"
+                                style={{ color: 'var(--mo-fg-muted)' }}
+                                aria-label={t('chat.renameSession')}
+                                title={t('chat.renameSession')}
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteSession(item.session.id)}
+                                className="cursor-pointer rounded p-0.5 text-red-500 hover:bg-red-500/10"
+                                aria-label={`Delete ${item.session.title}`}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
             )}
           </div>
         </aside>
@@ -1023,7 +1146,15 @@ export function WorkspaceIdeView({
         </div>
 
         {/* Scrollable Message Stream */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={scrollContainerRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+            setShowScrollBottom(distanceFromBottom > 180);
+          }}
+          className="relative min-h-0 flex-1 overflow-y-auto"
+        >
           <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4 py-6">
             {showWelcome ? (
               <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
@@ -1073,20 +1204,49 @@ export function WorkspaceIdeView({
                         >
                           {parsedUser.attachments.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
-                              {parsedUser.attachments.map((att, aIdx) => (
-                                <span
-                                  key={`${att.kind}-${att.label}-${aIdx}`}
-                                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
-                                  style={{
-                                    backgroundColor: 'var(--mo-bg-surface)',
-                                    borderColor: 'var(--mo-border-default)',
-                                    color: 'var(--mo-fg-secondary)',
-                                  }}
-                                >
-                                  <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
-                                  <span>{att.label}</span>
-                                </span>
-                              ))}
+                              {parsedUser.attachments.map((att, aIdx) => {
+                                const canInspect = att.kind === 'file' || att.kind === 'git-diff';
+                                if (!canInspect) {
+                                  return (
+                                    <span
+                                      key={`${att.kind}-${att.label}-${aIdx}`}
+                                      className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                                      style={{
+                                        backgroundColor: 'var(--mo-bg-surface)',
+                                        borderColor: 'var(--mo-border-default)',
+                                        color: 'var(--mo-fg-secondary)',
+                                      }}
+                                    >
+                                      <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                                      <span>{att.label}</span>
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <button
+                                    key={`${att.kind}-${att.label}-${aIdx}`}
+                                    type="button"
+                                    onClick={() => {
+                                      setInspectorOpen(true);
+                                      if (att.kind === 'git-diff') {
+                                        setInspectorTab('diff');
+                                      } else {
+                                        setInspectorTab('files');
+                                        void handleOpenFile(att.label);
+                                      }
+                                    }}
+                                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                                    style={{
+                                      backgroundColor: 'var(--mo-bg-surface)',
+                                      borderColor: 'var(--mo-border-default)',
+                                      color: 'var(--mo-fg-secondary)',
+                                    }}
+                                  >
+                                    <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                                    <span>{att.label}</span>
+                                  </button>
+                                );
+                              })}
                             </div>
                           )}
                           <div>{parsedUser.bodyText}</div>
@@ -1095,6 +1255,7 @@ export function WorkspaceIdeView({
                           role="user"
                           copyText={parsedUser.bodyText}
                           createdAt={m.createdAt}
+                          revealOnHover
                           onQuote={handleQuote}
                           onEdit={handleEditMessage}
                         />
@@ -1187,8 +1348,30 @@ export function WorkspaceIdeView({
           </div>
         </div>
 
-        {/* Bottom Floating Rounded Composer */}
-        <div className="shrink-0 px-4 pb-4 pt-2">
+        {/* Bottom Floating Rounded Composer (Cindy / ChatGPT style) */}
+        <div
+          className="relative shrink-0 px-4 pb-4 pt-2"
+          style={{
+            background: 'linear-gradient(to top, var(--mo-bg-canvas) 75%, transparent)',
+          }}
+        >
+          {showScrollBottom && (
+            <button
+              type="button"
+              onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}
+              className="mo-hover absolute -top-9 left-1/2 z-20 flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border shadow-md"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-composer-border)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+              aria-label={t('chat.scrollToBottom')}
+              title={t('chat.scrollToBottom')}
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          )}
+
           <div className="relative mx-auto max-w-3xl">
             {trigger.kind === 'slash' && (
               <SlashCommandPopover
@@ -1206,8 +1389,21 @@ export function WorkspaceIdeView({
             )}
 
             <div
-              className="rounded-2xl border p-3 shadow-sm transition-colors focus-within:border-blue-500/70"
-              style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+              onDragOver={(e) => {
+                if (e.dataTransfer?.types?.includes('Files')) {
+                  e.preventDefault();
+                  setDraggingFiles(true);
+                }
+              }}
+              onDragLeave={() => setDraggingFiles(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDraggingFiles(false);
+                void handleAttachLocalFiles(e.dataTransfer?.files ?? null);
+              }}
+              className={`mo-composer-card rounded-2xl px-3.5 pb-2.5 pt-3 ${
+                draggingFiles ? 'ring-2 ring-blue-500/40' : ''
+              }`}
             >
               {quotedText && (
                 <div
@@ -1327,13 +1523,13 @@ export function WorkspaceIdeView({
                 }}
               />
 
-              <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                   <button
                     type="button"
                     onClick={() => insertComposerChar('@')}
-                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
-                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                    style={{ color: 'var(--mo-fg-muted)' }}
                     title={t('chat.atHint')}
                     aria-label={t('chat.atHint')}
                   >
@@ -1342,8 +1538,8 @@ export function WorkspaceIdeView({
                   <button
                     type="button"
                     onClick={() => insertComposerChar('/')}
-                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
-                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                    style={{ color: 'var(--mo-fg-muted)' }}
                     title={t('chat.slashHint')}
                     aria-label={t('chat.slashHint')}
                   >
@@ -1352,8 +1548,8 @@ export function WorkspaceIdeView({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
-                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                    style={{ color: 'var(--mo-fg-muted)' }}
                     title={t('chat.attachFile')}
                     aria-label={t('chat.attachFile')}
                   >
@@ -1363,10 +1559,9 @@ export function WorkspaceIdeView({
                   <select
                     value={modelSelection}
                     onChange={(e) => setModelSelection(e.target.value)}
-                    className="mo-hover h-7 min-w-0 max-w-[180px] truncate rounded-lg border px-2 text-[11px] outline-none"
+                    className="ml-1 h-7 min-w-0 max-w-[190px] cursor-pointer truncate rounded-full border-0 px-2.5 text-[11px] font-medium outline-none transition-opacity hover:opacity-85"
                     style={{
-                      backgroundColor: 'var(--mo-bg-canvas)',
-                      borderColor: 'var(--mo-border-default)',
+                      backgroundColor: 'var(--mo-pill-bg)',
                       color: 'var(--mo-fg-secondary)',
                     }}
                   >
@@ -1399,8 +1594,8 @@ export function WorkspaceIdeView({
                   <button
                     type="button"
                     onClick={() => setShowCwdEditor((v) => !v)}
-                    className="mo-hover inline-flex h-7 max-w-[120px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 font-mono text-[11px]"
-                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                    className="inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 font-mono text-[11px] transition-opacity hover:opacity-85"
+                    style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                     title={workspaceRoot}
                   >
                     <Folder className="h-3 w-3 shrink-0" />
@@ -1412,7 +1607,7 @@ export function WorkspaceIdeView({
                   <button
                     type="button"
                     onClick={() => abortRef.current?.abort()}
-                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
                   >
                     <Square className="h-3 w-3 fill-current" />
                     <span>{t('common.stop')}</span>
@@ -1422,11 +1617,10 @@ export function WorkspaceIdeView({
                     type="button"
                     disabled={!draft.trim() && attachedChips.length === 0}
                     onClick={() => void handleSendStream()}
-                    className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-                    style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                    className="mo-send-btn inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full"
                     aria-label={t('common.send')}
                   >
-                    <ArrowUp className="h-3.5 w-3.5" />
+                    <ArrowUp className="h-4 w-4" />
                   </button>
                 )}
               </div>

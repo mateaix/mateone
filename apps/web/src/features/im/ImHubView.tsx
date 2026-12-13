@@ -194,7 +194,7 @@ export function ImHubView() {
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-300">
+        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
           {notice}
         </div>
       )}
@@ -406,8 +406,8 @@ export function ImHubView() {
                       <span
                         className={`mr-2 rounded px-1.5 py-0.5 text-[10px] ${
                           m.direction === 'inbound'
-                            ? 'bg-blue-500/20 text-blue-300'
-                            : 'bg-emerald-500/20 text-emerald-300'
+                            ? 'bg-blue-500/20 text-blue-500'
+                            : 'bg-emerald-500/20 text-emerald-600'
                         }`}
                       >
                         {m.direction}

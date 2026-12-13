@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Check, Copy, Link2, Pencil, Quote, RotateCcw, Zap } from 'lucide-react';
+import { Check, Copy, Link2, Pencil, Quote, RotateCcw } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { copyTextToClipboard } from '../../lib/clipboard';
 
 export function MessageActionBar({
   role,
   copyText,
   createdAt,
   badge,
+  revealOnHover = false,
   onQuote,
   onEdit,
   onRegenerate,
@@ -16,6 +18,7 @@ export function MessageActionBar({
   copyText: string;
   createdAt?: number;
   badge?: { live: boolean; engine: string } | null;
+  revealOnHover?: boolean;
   onQuote: (text: string) => void;
   onEdit?: (text: string) => void;
   onRegenerate?: () => void;
@@ -26,7 +29,7 @@ export function MessageActionBar({
   const [shared, setShared] = useState(false);
 
   const handleCopy = () => {
-    void navigator.clipboard?.writeText(copyText);
+    void copyTextToClipboard(copyText);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -44,9 +47,9 @@ export function MessageActionBar({
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-1 pt-1 text-[11px] ${
+      className={`flex flex-wrap items-center gap-1 pt-1 text-[11px] transition-opacity ${
         role === 'user' ? 'justify-end' : 'justify-start'
-      }`}
+      } ${revealOnHover ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : ''}`}
       style={{ color: 'var(--mo-fg-muted)' }}
     >
       <button
@@ -107,11 +110,12 @@ export function MessageActionBar({
 
       {badge && (
         <span
-          className={`inline-flex h-5 items-center gap-1 rounded-full px-2 text-[10px] ${
-            badge.live ? 'bg-emerald-500/15 text-emerald-500' : 'bg-blue-500/15 text-blue-500'
-          }`}
+          className="inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-[10px] font-medium"
+          style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
         >
-          <Zap className="h-2.5 w-2.5" />
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${badge.live ? 'bg-emerald-500' : 'bg-blue-500'}`}
+          />
           {badge.live ? t('workspace.liveBadge') : t('workspace.fallbackBadge')} · {badge.engine}
         </span>
       )}

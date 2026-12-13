@@ -15,6 +15,15 @@ export interface ThemeTokens {
   accentPrimary: string;
   accentHover: string;
   codeBg: string;
+  composerBg: string;
+  composerBorder: string;
+  composerBorderFocus: string;
+  composerShadow: string;
+  pillBg: string;
+  sendBg: string;
+  sendFg: string;
+  sendDisabledBg: string;
+  sendDisabledFg: string;
 }
 
 export interface ThemePreset {
@@ -43,6 +52,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentPrimary: '#3b82f6',
       accentHover: '#60a5fa',
       codeBg: '#0b0f16',
+      composerBg: '#1b2028',
+      composerBorder: '#30363d',
+      composerBorderFocus: '#6e7681',
+      composerShadow: '0 4px 20px rgba(0, 0, 0, 0.35)',
+      pillBg: '#252b35',
+      sendBg: '#f0f6fc',
+      sendFg: '#0d1117',
+      sendDisabledBg: '#262c36',
+      sendDisabledFg: '#6e7681',
     },
   },
   {
@@ -63,6 +81,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentPrimary: '#3b82f6',
       accentHover: '#60a5fa',
       codeBg: '#05070a',
+      composerBg: '#121212',
+      composerBorder: '#262626',
+      composerBorderFocus: '#525252',
+      composerShadow: '0 4px 20px rgba(0, 0, 0, 0.5)',
+      pillBg: '#1c1c1c',
+      sendBg: '#ffffff',
+      sendFg: '#000000',
+      sendDisabledBg: '#222222',
+      sendDisabledFg: '#666666',
     },
   },
   {
@@ -83,6 +110,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentPrimary: '#38bdf8',
       accentHover: '#7dd3fc',
       codeBg: '#090d14',
+      composerBg: '#141920',
+      composerBorder: '#6e7681',
+      composerBorderFocus: '#f0f6fc',
+      composerShadow: 'none',
+      pillBg: '#1f2630',
+      sendBg: '#ffffff',
+      sendFg: '#010409',
+      sendDisabledBg: '#2b323c',
+      sendDisabledFg: '#8b949e',
     },
   },
   {
@@ -103,6 +139,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentPrimary: '#2563eb',
       accentHover: '#1d4ed8',
       codeBg: '#f6f8fa',
+      composerBg: '#ffffff',
+      composerBorder: '#dcdcd9',
+      composerBorderFocus: '#94a3b8',
+      composerShadow: '0 2px 14px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03)',
+      pillBg: '#f3f4f6',
+      sendBg: '#262626',
+      sendFg: '#ffffff',
+      sendDisabledBg: '#e5e7eb',
+      sendDisabledFg: '#9ca3af',
     },
   },
 ];
@@ -180,6 +225,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--mo-accent-primary', t.accentPrimary);
     root.style.setProperty('--mo-accent-hover', t.accentHover);
     root.style.setProperty('--mo-code-bg', t.codeBg);
+    root.style.setProperty('--mo-composer-bg', t.composerBg);
+    root.style.setProperty('--mo-composer-border', t.composerBorder);
+    root.style.setProperty('--mo-composer-border-focus', t.composerBorderFocus);
+    root.style.setProperty('--mo-composer-shadow', t.composerShadow);
+    root.style.setProperty('--mo-pill-bg', t.pillBg);
+    root.style.setProperty('--mo-send-bg', t.sendBg);
+    root.style.setProperty('--mo-send-fg', t.sendFg);
+    root.style.setProperty('--mo-send-disabled-bg', t.sendDisabledBg);
+    root.style.setProperty('--mo-send-disabled-fg', t.sendDisabledFg);
   }, [activePreset, resolvedAppearance]);
 
   const setMode = useCallback((next: ThemeMode) => {

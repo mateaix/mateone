@@ -20,6 +20,15 @@
   --mo-status-error: #f85149;
   --mo-status-info: #58a6ff;
   --mo-code-bg: #0b0f16;
+  --mo-composer-bg: #1b2028;
+  --mo-composer-border: #30363d;
+  --mo-composer-border-focus: #6e7681;
+  --mo-composer-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  --mo-pill-bg: #252b35;
+  --mo-send-bg: #f0f6fc;
+  --mo-send-fg: #0d1117;
+  --mo-send-disabled-bg: #262c36;
+  --mo-send-disabled-fg: #6e7681;
 }
 
 * {
@@ -54,6 +63,33 @@ body,
 
 .mo-hover:hover {
   background-color: var(--mo-bg-hover);
+}
+
+.mo-composer-card {
+  background-color: var(--mo-composer-bg);
+  border: 1px solid var(--mo-composer-border);
+  box-shadow: var(--mo-composer-shadow);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.mo-composer-card:focus-within {
+  border-color: var(--mo-composer-border-focus);
+}
+
+.mo-send-btn {
+  background-color: var(--mo-send-bg);
+  color: var(--mo-send-fg);
+  transition: opacity 100ms ease, transform 100ms ease;
+}
+
+.mo-send-btn:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.mo-send-btn:disabled {
+  background-color: var(--mo-send-disabled-bg);
+  color: var(--mo-send-disabled-fg);
+  cursor: not-allowed;
 }
 
 /* Cindy-parity Markdown typography */

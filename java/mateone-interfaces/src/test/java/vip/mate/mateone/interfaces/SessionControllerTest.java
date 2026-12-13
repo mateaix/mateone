@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -110,7 +111,20 @@ class SessionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.archived[?(@.session.id=='" + sessionId + "')]").exists());
 
-        // 6. Snooze & delete
+        // 6. Rename, Snooze & delete
+        mockMvc.perform(patch("/api/v1/sessions/" + sessionId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Renamed PR Review\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.session.title").value("Renamed PR Review"));
+
+        mockMvc.perform(patch("/api/v1/sessions/" + sessionId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
         mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/snooze")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -350,7 +350,7 @@ export function WorkflowDagView() {
                     backgroundColor: 'rgba(245, 158, 11, 0.12)',
                   }}
                 >
-                  <div className="flex items-center gap-2 text-amber-300">
+                  <div className="flex items-center gap-2 text-amber-600">
                     <ShieldAlert className="h-4 w-4" />
                     <span>Human approval required to resume DAG run {activeRun.run.id.slice(0, 8)}</span>
                   </div>

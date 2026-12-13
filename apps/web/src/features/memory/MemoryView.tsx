@@ -180,7 +180,7 @@ export function MemoryView() {
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-300">
+        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
           {notice}
         </div>
       )}
@@ -348,14 +348,14 @@ export function MemoryView() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-sm font-semibold truncate">{entry.title}</span>
-                    <span className="text-[10px] rounded px-1.5 py-0.5 bg-blue-500/15 text-blue-300">
+                    <span className="text-[10px] rounded px-1.5 py-0.5 bg-blue-500/15 text-blue-500">
                       {entry.scope}
                     </span>
                     <span className="text-[10px] rounded px-1.5 py-0.5 border" style={{ borderColor: 'var(--mo-border-default)' }}>
                       imp: {entry.importance}
                     </span>
                     {score !== undefined && (
-                      <span className="text-[10px] rounded px-1.5 py-0.5 bg-emerald-500/15 text-emerald-300">
+                      <span className="text-[10px] rounded px-1.5 py-0.5 bg-emerald-500/15 text-emerald-600">
                         score: {score.toFixed(3)}
                       </span>
                     )}

@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Plus,
   Puzzle,
+  Search,
   Settings,
   Shield,
   Target,
@@ -22,6 +23,7 @@ import {
 import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
 import { sectionToPath, type NavSection } from '../lib/router';
+import { CommandPaletteModal } from './CommandPaletteModal';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
 
 export type { NavSection } from '../lib/router';
@@ -45,7 +47,7 @@ interface HealthSummary {
 interface AppShellProps {
   profile: AccountProfile;
   activeSection: NavSection;
-  onSelectSection: (section: NavSection) => void;
+  onSelectSection: (section: NavSection, sessionId?: string | null) => void;
   onNewChat?: () => void;
   fullBleed?: boolean;
   onSignOut: () => void;
@@ -63,7 +65,19 @@ export function AppShell({
 }: AppShellProps) {
   const { t } = useI18n();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [health, setHealth] = useState<HealthSummary | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     apiRequest<HealthSummary>('/api/v1/health')
@@ -183,7 +197,8 @@ export function AppShell({
         style={{ borderColor: 'var(--mo-border-default)' }}
       >
         <div className="truncate px-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-          {profile.displayName} · {profile.devices.length} device(s)
+          {(profile.displayName === 'Local Mode' ? t('auth.localBadge') : profile.displayName)} ·{' '}
+          {t('auth.deviceCount').replace('{count}', String(profile.devices.length))}
         </div>
         <button
           type="button"
@@ -256,7 +271,24 @@ export function AppShell({
               {activeNavLabel}
             </span>
           </div>
-          <ThemeLanguageControls />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="mo-hover hidden h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] sm:inline-flex"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                backgroundColor: 'var(--mo-bg-canvas)',
+                color: 'var(--mo-fg-muted)',
+              }}
+              title="⌘K"
+            >
+              <Search className="h-3 w-3" />
+              <span>{t('cmd.openPalette')}</span>
+              <kbd className="rounded px-1 text-[10px] opacity-80">⌘K</kbd>
+            </button>
+            <ThemeLanguageControls />
+          </div>
         </header>
 
         <main className={fullBleed ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1 overflow-y-auto p-6'}>
@@ -332,6 +364,13 @@ export function AppShell({
           )}
         </main>
       </div>
+      <CommandPaletteModal
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        navItems={navItems}
+        onSelectSection={onSelectSection}
+        onNewChat={onNewChat}
+      />
     </div>
   );
 }

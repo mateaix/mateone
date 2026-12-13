@@ -184,7 +184,7 @@ export function PrTrackerView() {
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-300">
+        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
           {notice}
         </div>
       )}
@@ -324,7 +324,7 @@ export function PrTrackerView() {
                         key={action}
                         className={`rounded px-2 py-0.5 text-[11px] font-medium ${
                           action === 'READY_TO_MERGE'
-                            ? 'bg-emerald-500/20 text-emerald-300'
+                            ? 'bg-emerald-500/20 text-emerald-600'
                             : 'bg-amber-500/20 text-amber-200'
                         }`}
                       >

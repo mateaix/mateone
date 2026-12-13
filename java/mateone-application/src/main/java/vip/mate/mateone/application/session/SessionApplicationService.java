@@ -633,6 +633,30 @@ public class SessionApplicationService {
         return new PublicShareView(share, session.title(), session.harnessKind(), msgs);
     }
 
+    public SessionView renameSession(String accountId, String sessionId, String newTitle) {
+        AgentSession s = requireOwned(accountId, sessionId);
+        if (newTitle == null || newTitle.isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Session title must not be blank");
+        }
+        String trimmed = newTitle.trim();
+        if (trimmed.length() > 160) {
+            trimmed = trimmed.substring(0, 160);
+        }
+        long now = Instant.now().toEpochMilli();
+        AgentSession updated = new AgentSession(
+                s.id(), s.accountId(), s.deviceId(), trimmed, s.harnessKind(),
+                s.modelId(), s.providerId(), s.workingDir(), s.projectDir(), s.worktreePath(),
+                s.status(), s.source(), s.companionBotId(), s.pinnedAt(),
+                s.snoozedUntil(), s.snoozedAt(), s.userSendAt(), s.lastActivityAt(), s.inboxHandledAt(),
+                s.imInboxBound(), s.waitingForInput(), s.unread(), s.running(),
+                s.quietRun(), s.following(), s.projectMuted(), s.turnInboxPolicy(),
+                s.contextWindowUsed(), s.contextWindowLimit(), s.metadataJson(),
+                s.createdAt(), now
+        );
+        AgentSession saved = sessionRepo.save(updated);
+        return toView(saved, now);
+    }
+
     private AgentSession requireOwned(String accountId, String sessionId) {
         return sessionRepo.findByIdAndAccountId(sessionId, accountId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Session not found"));

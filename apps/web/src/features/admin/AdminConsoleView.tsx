@@ -398,7 +398,7 @@ export function AdminConsoleView() {
               </button>
             </form>
             {newTokenReveal && (
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-[11px] text-emerald-300">
+              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-[11px] text-emerald-600">
                 Save once: <code className="select-all">{newTokenReveal}</code>
               </div>
             )}

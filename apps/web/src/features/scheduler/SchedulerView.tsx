@@ -183,7 +183,7 @@ export function SchedulerView() {
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-300">
+        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
           {notice}
         </div>
       )}
@@ -278,7 +278,7 @@ export function SchedulerView() {
                     <span className="text-xs font-semibold truncate">{s.name}</span>
                     <span
                       className={`text-[10px] rounded px-1.5 py-0.5 ${
-                        s.status === 'active' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-500/20 text-zinc-300'
+                        s.status === 'active' ? 'bg-emerald-500/20 text-emerald-600' : 'bg-zinc-500/20 text-zinc-500'
                       }`}
                     >
                       {s.status}
@@ -402,7 +402,7 @@ export function SchedulerView() {
                   </button>
                 </div>
                 {capResult && (
-                  <div className={`text-xs ${capResult.allowed ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  <div className={`text-xs ${capResult.allowed ? 'text-emerald-600' : 'text-amber-600'}`}>
                     {capResult.reason}
                   </div>
                 )}

@@ -1574,7 +1574,11 @@ export function WorkspaceIdeView({
                         value={`local::${m.id}`}
                         style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
                       >
-                        Ollama: {m.displayName}
+                        {m.runtime === 'magpie'
+                          ? 'Magpie'
+                          : m.runtime === 'ollama'
+                            ? 'Ollama'
+                            : m.runtime}: {m.displayName}
                       </option>
                     ))}
                     {providers.map((p) => (

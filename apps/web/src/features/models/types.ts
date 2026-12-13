@@ -1,0 +1,190 @@
+export interface ModelCapabilitiesView {
+  vision?: boolean;
+  toolUse?: boolean;
+  thinking?: boolean;
+  effortLevels?: string[];
+  defaultEffort?: string | null;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  inputCostPerMtok?: number;
+  outputCostPerMtok?: number;
+  wireProtocol?: string;
+}
+
+export interface ModelDescriptor {
+  id: string;
+  displayName?: string;
+  providerId?: string;
+  vendor?: string;
+  modality?: string;
+  vision?: boolean;
+  toolUse?: boolean;
+  thinking?: boolean;
+  effortLevels?: string[];
+  defaultEffort?: string | null;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  inputCostPerMtok?: number;
+  outputCostPerMtok?: number;
+}
+
+export interface ProviderDescriptor {
+  id: string;
+  name: string;
+  nameEn?: string;
+  category?: string;
+  protocol: string;
+  defaultBaseUrl: string;
+  docsUrl?: string | null;
+  brandKind?: string;
+  isLocal?: boolean;
+  supportsSharing?: boolean;
+  supportsFastMode?: boolean;
+  supportsSubscription?: boolean;
+  runtimes?: Record<string, string>;
+  models?: ModelDescriptor[];
+}
+
+export interface CustomProviderView {
+  id: string;
+  name: string;
+  protocolType: string;
+  baseUrl: string;
+  apiKeyMasked: string;
+  modelsJson: string;
+  shareEnabled: boolean;
+  enabled: boolean;
+  ownedByCaller: boolean;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface ModelFavorite {
+  id: string;
+  providerId: string;
+  modelId: string;
+}
+
+export interface SubscriptionView {
+  id: string;
+  providerType: string;
+  label: string;
+  credentialsMasked: string;
+  planTier: string;
+  quotaRemainingPct: number;
+  cooldownUntil: number;
+  priority: number;
+  enabled: boolean;
+}
+
+export interface UsageSummaryView {
+  totalRequests: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCacheReadTokens: number;
+  totalCacheWriteTokens: number;
+  totalCostUsdMicros: number;
+}
+
+export interface ModelCatalogView {
+  rustBridgeHealthy: boolean;
+  builtinProviders: ProviderDescriptor[];
+  customProviders: CustomProviderView[];
+  sharedProviders: CustomProviderView[];
+  favorites: ModelFavorite[];
+}
+
+export interface LocalEndpointStatus {
+  runtime: string;
+  baseUrl: string;
+  reachable: boolean;
+  modelCount: number;
+}
+
+export interface DiscoveredLocalModel {
+  id: string;
+  displayName: string;
+  runtime: string;
+  baseUrl: string;
+  sizeBytes?: number | null;
+  parameterSize?: string | null;
+  ownedBy?: string | null;
+  magpieLabel?: string | null;
+  contextWindow?: number | null;
+}
+
+export interface LocalDiscoveryReport {
+  endpoints: LocalEndpointStatus[];
+  models: DiscoveredLocalModel[];
+}
+
+export interface ProbeProviderResult {
+  reachable: boolean;
+  detectedProtocol: string;
+  statusCode: number | null;
+  modelsCount: number;
+  isMagpie: boolean;
+  models: DiscoveredLocalModel[];
+}
+
+export const CURATED_RAIL_IDS = [
+  'mateone-personal',
+  'openai',
+  'magpie',
+  'anthropic',
+  'google',
+  'deepseek',
+  'ollama',
+] as const;
+
+export function inferVendorLabel(modelId: string, fallback = 'OTHER'): string {
+  const low = modelId.toLowerCase();
+  if (low.startsWith('gpt-') || low.startsWith('o1') || low.startsWith('o3') || low.startsWith('o4') || low.includes('codex') || low.startsWith('openai/') || low === 'chat-latest') {
+    return 'OPENAI';
+  }
+  if (low.startsWith('claude') || low.includes('anthropic/')) return 'ANTHROPIC';
+  if (low.startsWith('gemini') || low.includes('nano banana') || low.startsWith('deep-research') || low.includes('google/')) return 'GOOGLE';
+  if (low.includes('deepseek')) return 'DEEPSEEK';
+  if (low.includes('qwen') || low.includes('qwq')) return 'QWEN';
+  if (low.includes('glm') || low.includes('z-ai/')) return 'GLM';
+  if (low.includes('kimi') || low.includes('moonshot')) return 'KIMI';
+  if (low.includes('minimax')) return 'MINIMAX';
+  if (low.includes('grok') || low.includes('x-ai/')) return 'XAI';
+  if (low.includes('llama') || low.includes('meta-llama/')) return 'META';
+  if (low.includes('mistral') || low.includes('codestral') || low.includes('devstral')) return 'MISTRAL';
+  return fallback.toUpperCase();
+}
+
+export function formatContextWindow(tokens?: number | null): string {
+  if (!tokens || tokens <= 0) return '—';
+  return tokens.toLocaleString('en-US');
+}
+
+export function resolvePriceTier(inputCost?: number, outputCost?: number, isLocal?: boolean): 'free' | '$' | '$$' | '$$$' | null {
+  if (isLocal) return 'free';
+  const basis = outputCost && outputCost > 0 ? outputCost : (inputCost ?? 0);
+  if (!basis || basis <= 0) return null;
+  if (basis <= 3.0) return '$';
+  if (basis <= 18.0) return '$$';
+  return '$$$';
+}
+
+export function effortDisplayLabel(effort: string, locale: string): string {
+  const isZh = locale.startsWith('zh');
+  const map: Record<string, string> = isZh
+    ? { minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '超高', max: '极高' }
+    : { minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max' };
+  return map[effort.toLowerCase()] ?? effort;
+}
+
+export function parseModelsJsonArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+    }
+  } catch {
+    // ignore malformed json
+  }
+  return [];
+}

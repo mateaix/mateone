@@ -62,6 +62,13 @@ public class ModelAccessController {
         return ApiResponse.ok(modelAccessService.createProvider(AuthContext.requireAccountId(), cmd));
     }
 
+    @PostMapping("/providers/probe")
+    public ApiResponse<vip.mate.mateone.application.port.LlmBridgePort.ProbeProviderResult> probeProvider(
+            @RequestBody ModelAccessApplicationService.ProbeProviderCommand cmd
+    ) {
+        return ApiResponse.ok(modelAccessService.probeProvider(AuthContext.requireAccountId(), cmd));
+    }
+
     @PutMapping("/providers/{id}")
     public ApiResponse<ModelAccessApplicationService.CustomProviderView> updateProvider(
             @PathVariable("id") String id,

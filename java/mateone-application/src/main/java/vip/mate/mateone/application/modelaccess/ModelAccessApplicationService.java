@@ -50,6 +50,14 @@ public class ModelAccessApplicationService {
     ) {
     }
 
+    public record ProbeProviderCommand(
+            String providerId,
+            String baseUrl,
+            String apiKey,
+            String protocol
+    ) {
+    }
+
     public record SubscriptionView(
             String id,
             String providerType,
@@ -168,6 +176,28 @@ public class ModelAccessApplicationService {
 
     public LlmBridgePort.LocalDiscoveryReport discoverLocalModels() {
         return llmBridge.discoverLocalModels();
+    }
+
+    public LlmBridgePort.ProbeProviderResult probeProvider(String accountId, ProbeProviderCommand cmd) {
+        String baseUrl = cmd != null ? cmd.baseUrl() : null;
+        String apiKey = cmd != null ? cmd.apiKey() : null;
+        String protocol = cmd != null ? cmd.protocol() : null;
+        if (cmd != null && cmd.providerId() != null && !cmd.providerId().isBlank()) {
+            CustomProvider existing = providerRepo.findByIdAndAccountId(cmd.providerId().trim(), accountId)
+                    .orElse(null);
+            if (existing != null) {
+                if (baseUrl == null || baseUrl.isBlank()) {
+                    baseUrl = existing.baseUrl();
+                }
+                if (protocol == null || protocol.isBlank()) {
+                    protocol = existing.protocolType();
+                }
+                if ((apiKey == null || apiKey.isBlank()) && existing.apiKeyEncrypted() != null && !existing.apiKeyEncrypted().isBlank()) {
+                    apiKey = secretVault.decrypt(existing.apiKeyEncrypted());
+                }
+            }
+        }
+        return llmBridge.probeProviderModels(new LlmBridgePort.ProbeProviderRequest(baseUrl, apiKey, protocol));
     }
 
     public List<CustomProviderView> listProviders(String accountId) {

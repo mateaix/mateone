@@ -10,6 +10,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -42,12 +44,21 @@ class ModelAccessControllerTest {
     void customProviderFavoritesSubscriptionsAndUsageFlow() throws Exception {
         String token = issueLocalToken();
 
-        // 1. Catalog returns 12 builtin providers and harnesses
+        // 1. Catalog returns full Cindy presets + Magpie and harnesses
         mockMvc.perform(get("/api/v1/models/catalog")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.builtinProviders.length()").value(12))
+                .andExpect(jsonPath("$.data.builtinProviders.length()", greaterThanOrEqualTo(55)))
+                .andExpect(jsonPath("$.data.builtinProviders[*].id", hasItem("magpie")))
+                .andExpect(jsonPath("$.data.builtinProviders[*].id", hasItem("openai")))
                 .andExpect(jsonPath("$.data.harnesses.length()").value(5));
+
+        mockMvc.perform(post("/api/v1/models/providers/probe")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"baseUrl\":\"http://127.0.0.1:3425/v1\",\"protocol\":\"openai-chat\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.detectedProtocol").value("openai-chat"));
 
         // 2. Create custom provider with encrypted & masked secret
         var provRes = mockMvc.perform(post("/api/v1/models/providers")

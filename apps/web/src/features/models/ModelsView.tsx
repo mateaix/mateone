@@ -1,712 +1,1393 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Activity, Cpu, Download, Plus, Radar, RefreshCw, ShieldCheck, Star, Trash2, Zap } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  GripVertical,
+  Laptop,
+  Link2,
+  MoreHorizontal,
+  Plus,
+  Radar,
+  RefreshCw,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { ProviderLogo } from './ProviderLogo';
+import { SmartRoutingPane } from './SmartRoutingPane';
+import { AddProviderModal } from './AddProviderModal';
+import { FileImportModal, LocalAppImportModal, ShareLinkModal } from './ProviderImportModals';
+import {
+  CURATED_RAIL_IDS,
+  effortDisplayLabel,
+  formatContextWindow,
+  inferVendorLabel,
+  parseModelsJsonArray,
+  resolvePriceTier,
+  type CustomProviderView,
+  type DiscoveredLocalModel,
+  type LocalDiscoveryReport,
+  type ModelCatalogView,
+  type ModelDescriptor,
+  type ModelFavorite,
+  type ProbeProviderResult,
+  type ProviderDescriptor,
+  type SubscriptionView,
+  type UsageSummaryView,
+} from './types';
 
-interface ModelDescriptor {
-  id: string;
-  displayName?: string;
-  providerId?: string;
-  vision?: boolean;
-  toolUse?: boolean;
-  thinking?: boolean;
-  contextWindow?: number;
-  maxOutputTokens?: number;
-  inputCostPerMtok?: number;
-  outputCostPerMtok?: number;
+const PREF_ORDER_KEY = 'mateone.models.railOrder.v1';
+const PREF_FAST_KEY = 'mateone.models.fastMode.v1';
+const PREF_HIDDEN_KEY = 'mateone.models.hiddenModels.v1';
+const PREF_EFFORT_KEY = 'mateone.models.modelEfforts.v1';
+const PREF_REMOTE_KEY = 'mateone.models.builtinRemote.v1';
+
+function readJsonMap<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
-interface ProviderDescriptor {
-  id: string;
-  name: string;
+function writeJsonMap(key: string, val: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function CindySwitch({
+  checked,
+  disabled = false,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+      style={{
+        backgroundColor: checked ? '#2563eb' : 'var(--mo-border-default)',
+      }}
+    >
+      <span
+        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+          checked ? 'translate-x-[18px]' : 'translate-x-[2px]'
+        }`}
+      />
+    </button>
+  );
+}
+
+interface UnifiedProviderEntry {
+  key: string;
+  kind: 'personal' | 'builtin' | 'custom' | 'shared';
+  title: string;
+  subtitle: string;
+  badgeText?: string;
+  brand: string;
   protocol: string;
-  defaultBaseUrl: string;
-  supportsSharing?: boolean;
-  models?: ModelDescriptor[];
-  defaultModels?: string[];
-}
-
-function resolveProviderModels(provider: ProviderDescriptor): ModelDescriptor[] {
-  if (Array.isArray(provider.models)) {
-    return provider.models;
-  }
-  if (Array.isArray(provider.defaultModels)) {
-    return provider.defaultModels.map((id) => ({ id, displayName: id, providerId: provider.id }));
-  }
-  return [];
-}
-
-interface CustomProviderView {
-  id: string;
-  name: string;
-  protocolType: string;
   baseUrl: string;
-  apiKeyMasked: string;
-  modelsJson: string;
+  docsUrl?: string | null;
+  isLocal: boolean;
+  connected: boolean;
+  supportsFastMode: boolean;
+  supportsSubscription: boolean;
   shareEnabled: boolean;
-  enabled: boolean;
-  ownedByCaller: boolean;
-}
-
-interface ModelFavorite {
-  id: string;
-  providerId: string;
-  modelId: string;
-}
-
-interface SubscriptionView {
-  id: string;
-  providerType: string;
-  label: string;
-  credentialsMasked: string;
-  planTier: string;
-  quotaRemainingPct: number;
-  cooldownUntil: number;
-  priority: number;
-  enabled: boolean;
-}
-
-interface UsageSummaryView {
-  totalRequests: number;
-  totalInputTokens: number;
-  totalOutputTokens: number;
-  totalCacheReadTokens: number;
-  totalCacheWriteTokens: number;
-  totalCostUsdMicros: number;
-}
-
-interface ModelCatalogView {
-  rustBridgeHealthy: boolean;
-  builtinProviders: ProviderDescriptor[];
-  customProviders: CustomProviderView[];
-  sharedProviders: CustomProviderView[];
-  favorites: ModelFavorite[];
-}
-
-interface LocalEndpointStatus {
-  runtime: string;
-  baseUrl: string;
-  reachable: boolean;
-  modelCount: number;
-}
-
-interface DiscoveredLocalModel {
-  id: string;
-  displayName: string;
-  runtime: string;
-  baseUrl: string;
-  sizeBytes?: number | null;
-  parameterSize?: string | null;
-}
-
-interface LocalDiscoveryReport {
-  endpoints: LocalEndpointStatus[];
-  models: DiscoveredLocalModel[];
+  models: ModelDescriptor[];
+  builtin?: ProviderDescriptor;
+  custom?: CustomProviderView;
+  runtimes?: Record<string, string>;
 }
 
 export function ModelsView() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+
   const [catalog, setCatalog] = useState<ModelCatalogView | null>(null);
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[]>([]);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
-  const [localDiscovery, setLocalDiscovery] = useState<LocalDiscoveryReport | null>(null);
-  const [scanningLocal, setScanningLocal] = useState(false);
+  const [localReport, setLocalReport] = useState<LocalDiscoveryReport | null>(null);
+  const [probedModelsByKey, setProbedModelsByKey] = useState<Record<string, DiscoveredLocalModel[]>>({});
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [probingKey, setProbingKey] = useState<string | null>(null);
 
-  const [provName, setProvName] = useState('');
-  const [provProtocol, setProvProtocol] = useState('openai-responses');
-  const [provUrl, setProvUrl] = useState('http://127.0.0.1:11434/v1');
-  const [provKey, setProvKey] = useState('');
+  // Rail & selection
+  const [railOrder, setRailOrder] = useState<string[]>(() =>
+    readJsonMap<string[]>(PREF_ORDER_KEY, [...CURATED_RAIL_IDS]),
+  );
+  const [selectedRailKey, setSelectedRailKey] = useState<string>('openai');
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
 
-  const [subProvider, setSubProvider] = useState('anthropic');
+  // Right-pane controls
+  const [fastModeMap, setFastModeMap] = useState<Record<string, boolean>>(() =>
+    readJsonMap<Record<string, boolean>>(PREF_FAST_KEY, { openai: true, 'mateone-personal': true }),
+  );
+  const [remoteBuiltinMap, setRemoteBuiltinMap] = useState<Record<string, boolean>>(() =>
+    readJsonMap<Record<string, boolean>>(PREF_REMOTE_KEY, {}),
+  );
+  const [hiddenMap, setHiddenMap] = useState<Record<string, boolean>>(() =>
+    readJsonMap<Record<string, boolean>>(PREF_HIDDEN_KEY, {}),
+  );
+  const [effortMap, setEffortMap] = useState<Record<string, string>>(() =>
+    readJsonMap<Record<string, string>>(PREF_EFFORT_KEY, {}),
+  );
+  const [subsExpanded, setSubsExpanded] = useState(true);
+  const [showAddSub, setShowAddSub] = useState(false);
+  const [subProviderType, setSubProviderType] = useState('openai');
   const [subLabel, setSubLabel] = useState('');
-  const [subTier, setSubTier] = useState('max');
-  const [subQuota, setSubQuota] = useState(100);
-  const [selectedSub, setSelectedSub] = useState<string | null>(null);
+  const [subToken, setSubToken] = useState('');
+  const [subTier, setSubTier] = useState('Pro');
 
-  const refresh = useCallback(async () => {
+  // Model table filters
+  const [kindFilter, setKindFilter] = useState<'all' | 'chat' | 'image' | 'thinking' | 'favorites'>('all');
+  const [groupMode, setGroupMode] = useState<'vendor' | 'modality' | 'flat'>('vendor');
+  const [modelSearch, setModelSearch] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [manageOpen, setManageOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+
+  // Modals
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addInitialPreset, setAddInitialPreset] = useState<ProviderDescriptor | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [fileImportOpen, setFileImportOpen] = useState(false);
+  const [localImportOpen, setLocalImportOpen] = useState(false);
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
-      const [cat, subs, usg] = await Promise.all([
+      const [cat, subs, usg, local] = await Promise.all([
         apiRequest<ModelCatalogView>('/api/v1/models/catalog'),
         apiRequest<SubscriptionView[]>('/api/v1/models/subscriptions'),
         apiRequest<UsageSummaryView>('/api/v1/models/usage/summary'),
+        apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local').catch(() => ({
+          endpoints: [],
+          models: [],
+        })),
       ]);
       setCatalog(cat);
       setSubscriptions(subs);
       setUsage(usg);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load model catalog');
+      setLocalReport(local);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void loadAll();
+  }, [loadAll]);
 
-  const isFav = (providerId: string, modelId: string) =>
-    (catalog?.favorites ?? []).some((f) => f.providerId === providerId && f.modelId === modelId);
+  const favoriteSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const f of catalog?.favorites ?? []) {
+      s.add(`${f.providerId}:${f.modelId}`);
+    }
+    return s;
+  }, [catalog]);
 
-  const toggleFavorite = async (providerId: string, modelId: string) => {
-    setError(null);
+  // Build unified provider list matching Cindy's rail items + user's saved custom/shared providers
+  const providerEntries = useMemo<UnifiedProviderEntry[]>(() => {
+    const builtins = catalog?.builtinProviders ?? [];
+    const byId = new Map(builtins.map((p) => [p.id, p]));
+    const localModels = localReport?.models ?? [];
+    const localEndpoints = localReport?.endpoints ?? [];
+    const list: UnifiedProviderEntry[] = [];
+
+    // 1. MateOne Personal virtual source (like "Cindy AI · 个人")
+    const personalModels: ModelDescriptor[] = [
+      ...(byId.get('anthropic')?.models?.slice(0, 6) ?? []),
+      ...(byId.get('openai')?.models?.slice(0, 6) ?? []),
+      ...(byId.get('google')?.models?.slice(0, 4) ?? []),
+      ...(byId.get('deepseek')?.models ?? []),
+    ];
+    list.push({
+      key: 'mateone-personal',
+      kind: 'personal',
+      title: t('models.personalSource'),
+      subtitle: t('models.personalSubtitle'),
+      badgeText: 'Pro',
+      brand: 'mateone',
+      protocol: 'multi',
+      baseUrl: 'https://api.mate.vip/v1',
+      isLocal: false,
+      connected: Boolean(catalog?.rustBridgeHealthy),
+      supportsFastMode: true,
+      supportsSubscription: true,
+      shareEnabled: Boolean(remoteBuiltinMap['mateone-personal']),
+      models: personalModels,
+    });
+
+    // 2. Curated builtin rail providers (OpenAI, Magpie, Anthropic, Google, DeepSeek, Ollama)
+    const curatedBuiltinIds = ['openai', 'magpie', 'anthropic', 'google', 'deepseek', 'ollama'];
+    for (const pid of curatedBuiltinIds) {
+      const bp = byId.get(pid);
+      if (!bp) continue;
+      const runtimeMatches = localModels.filter(
+        (m) => m.runtime.toLowerCase() === pid || (pid === 'magpie' && m.runtime === 'magpie'),
+      );
+      const probed = probedModelsByKey[pid] ?? [];
+      const dynamicSource = probed.length > 0 ? probed : runtimeMatches;
+      const dynamicDescriptors: ModelDescriptor[] = dynamicSource.map((dm) => ({
+        id: dm.id,
+        displayName: dm.magpieLabel || dm.displayName || dm.id,
+        providerId: pid,
+        vendor: inferVendorLabel(dm.ownedBy || dm.id, pid),
+        modality: 'chat',
+        vision: false,
+        toolUse: true,
+        thinking: true,
+        effortLevels: ['low', 'medium', 'high'],
+        defaultEffort: 'high',
+        contextWindow: dm.contextWindow ?? 128000,
+        inputCostPerMtok: 0,
+        outputCostPerMtok: 0,
+      }));
+      const mergedModels = dynamicDescriptors.length > 0 ? dynamicDescriptors : (bp.models ?? []);
+      const epReachable = localEndpoints.some(
+        (ep) => ep.runtime.toLowerCase() === pid && ep.reachable,
+      );
+      const hasSub = subscriptions.some((s) => s.providerType.toLowerCase().includes(pid.split('-')[0]) && s.enabled);
+
+      list.push({
+        key: pid,
+        kind: 'builtin',
+        title: locale.startsWith('en') && bp.nameEn ? bp.nameEn : bp.name,
+        subtitle: pid === 'magpie' ? `Magpie Local Router · ${bp.defaultBaseUrl}` : bp.defaultBaseUrl,
+        badgeText: pid === 'openai' ? 'ChatGPT Pro / API' : pid === 'magpie' ? 'Local Router' : undefined,
+        brand: bp.brandKind || pid,
+        protocol: bp.protocol,
+        baseUrl: bp.defaultBaseUrl,
+        docsUrl: bp.docsUrl,
+        isLocal: Boolean(bp.isLocal),
+        connected: epReachable || hasSub || probed.length > 0,
+        supportsFastMode: Boolean(bp.supportsFastMode || pid === 'openai' || pid === 'anthropic'),
+        supportsSubscription: Boolean(bp.supportsSubscription || pid === 'openai' || pid === 'anthropic' || pid === 'google'),
+        shareEnabled: Boolean(remoteBuiltinMap[pid]),
+        models: mergedModels,
+        builtin: bp,
+        runtimes: bp.runtimes,
+      });
+    }
+
+    // 3. Saved custom providers (owned by caller)
+    for (const cp of catalog?.customProviders ?? []) {
+      const probed = probedModelsByKey[cp.id] ?? [];
+      const savedIds = parseModelsJsonArray(cp.modelsJson);
+      const models: ModelDescriptor[] =
+        probed.length > 0
+          ? probed.map((dm) => ({
+              id: dm.id,
+              displayName: dm.magpieLabel || dm.displayName || dm.id,
+              providerId: cp.id,
+              vendor: inferVendorLabel(dm.ownedBy || dm.id, cp.name),
+              modality: 'chat',
+              thinking: true,
+              effortLevels: ['low', 'medium', 'high'],
+              defaultEffort: 'high',
+              contextWindow: dm.contextWindow ?? 128000,
+            }))
+          : savedIds.map((mid) => ({
+              id: mid,
+              displayName: mid,
+              providerId: cp.id,
+              vendor: inferVendorLabel(mid, cp.name),
+              modality: 'chat',
+              thinking: true,
+              effortLevels: ['low', 'medium', 'high'],
+              defaultEffort: 'high',
+              contextWindow: 128000,
+            }));
+
+      const isMagpieCustom =
+        cp.baseUrl.includes(':3425') || cp.name.toLowerCase().includes('magpie');
+      list.push({
+        key: cp.id,
+        kind: 'custom',
+        title: cp.name,
+        subtitle: `${cp.protocolType} · ${cp.baseUrl}`,
+        badgeText: isMagpieCustom ? 'Magpie' : cp.protocolType,
+        brand: isMagpieCustom ? 'magpie' : cp.name,
+        protocol: cp.protocolType,
+        baseUrl: cp.baseUrl,
+        isLocal: cp.baseUrl.includes('127.0.0.1') || cp.baseUrl.includes('localhost'),
+        connected: cp.enabled,
+        supportsFastMode: true,
+        supportsSubscription: false,
+        shareEnabled: cp.shareEnabled,
+        models,
+        custom: cp,
+      });
+    }
+
+    // 4. Shared providers received from teammates
+    for (const sp of catalog?.sharedProviders ?? []) {
+      const savedIds = parseModelsJsonArray(sp.modelsJson);
+      list.push({
+        key: sp.id,
+        kind: 'shared',
+        title: sp.name,
+        subtitle: `${t('models.sharedSourceBadge')} · ${sp.protocolType}`,
+        badgeText: t('models.sharedSourceBadge'),
+        brand: sp.name,
+        protocol: sp.protocolType,
+        baseUrl: sp.baseUrl,
+        isLocal: false,
+        connected: sp.enabled,
+        supportsFastMode: false,
+        supportsSubscription: false,
+        shareEnabled: true,
+        models: savedIds.map((mid) => ({
+          id: mid,
+          displayName: mid,
+          providerId: sp.id,
+          vendor: inferVendorLabel(mid, sp.name),
+          modality: 'chat',
+          contextWindow: 128000,
+        })),
+        custom: sp,
+      });
+    }
+
+    // Sort by persisted drag order
+    const rank = new Map(railOrder.map((id, i) => [id, i]));
+    return [...list].sort((a, b) => {
+      const ra = rank.get(a.key) ?? 999;
+      const rb = rank.get(b.key) ?? 999;
+      return ra - rb;
+    });
+  }, [catalog, localReport, locale, probedModelsByKey, railOrder, remoteBuiltinMap, subscriptions, t]);
+
+  const selectedEntry = useMemo(
+    () => providerEntries.find((e) => e.key === selectedRailKey) ?? providerEntries[0] ?? null,
+    [providerEntries, selectedRailKey],
+  );
+
+  // Filter & group models for selected provider
+  const activeModels = selectedEntry?.models ?? [];
+
+  const filteredModels = useMemo(() => {
+    const q = modelSearch.trim().toLowerCase();
+    return activeModels.filter((m) => {
+      const mod = (m.modality || 'chat').toLowerCase();
+      if (kindFilter === 'chat' && mod !== 'chat') return false;
+      if (kindFilter === 'image' && mod !== 'image') return false;
+      if (kindFilter === 'thinking' && !m.thinking) return false;
+      if (kindFilter === 'favorites' && !favoriteSet.has(`${selectedEntry?.key}:${m.id}`)) return false;
+      if (!q) return true;
+      return (
+        m.id.toLowerCase().includes(q) ||
+        (m.displayName ?? '').toLowerCase().includes(q) ||
+        (m.vendor ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [activeModels, favoriteSet, kindFilter, modelSearch, selectedEntry?.key]);
+
+  const groupedModels = useMemo(() => {
+    if (groupMode === 'flat') {
+      return [{ groupKey: 'ALL', title: selectedEntry?.title?.toUpperCase() ?? 'ALL', items: filteredModels }];
+    }
+    const buckets = new Map<string, ModelDescriptor[]>();
+    for (const m of filteredModels) {
+      const key =
+        groupMode === 'modality'
+          ? (m.modality || 'chat').toUpperCase()
+          : (m.vendor || inferVendorLabel(m.id, selectedEntry?.title || 'OTHER')).toUpperCase();
+      const arr = buckets.get(key) ?? [];
+      arr.push(m);
+      buckets.set(key, arr);
+    }
+    return Array.from(buckets.entries()).map(([groupKey, items]) => ({
+      groupKey,
+      title: groupKey,
+      items,
+    }));
+  }, [filteredModels, groupMode, selectedEntry?.title]);
+
+  const handleReorderRail = (sourceKey: string, targetKey: string) => {
+    if (!sourceKey || sourceKey === targetKey) return;
+    const keys = providerEntries.map((e) => e.key);
+    const fromIdx = keys.indexOf(sourceKey);
+    const toIdx = keys.indexOf(targetKey);
+    if (fromIdx < 0 || toIdx < 0) return;
+    keys.splice(fromIdx, 1);
+    keys.splice(toIdx, 0, sourceKey);
+    setRailOrder(keys);
+    writeJsonMap(PREF_ORDER_KEY, keys);
+  };
+
+  const handleProbeSelected = async (entry: UnifiedProviderEntry) => {
+    setProbingKey(entry.key);
+    setStatusMessage(null);
     try {
-      if (isFav(providerId, modelId)) {
-        await apiRequest<void>(
-          `/api/v1/models/favorites?providerId=${encodeURIComponent(providerId)}&modelId=${encodeURIComponent(modelId)}`,
-          { method: 'DELETE' },
-        );
-      } else {
-        await apiRequest<ModelFavorite>('/api/v1/models/favorites', {
-          method: 'POST',
-          body: JSON.stringify({ providerId, modelId }),
-        });
+      const res = await apiRequest<ProbeProviderResult>('/api/v1/models/providers/probe', {
+        method: 'POST',
+        body: JSON.stringify({
+          providerId: entry.custom?.id,
+          baseUrl: entry.baseUrl,
+          protocol: entry.protocol,
+        }),
+      });
+      if (res.models && res.models.length > 0) {
+        setProbedModelsByKey((prev) => ({ ...prev, [entry.key]: res.models }));
       }
-      await refresh();
+      setStatusMessage(
+        res.reachable
+          ? `${entry.title}: ${t('models.probeReachable')} (${res.modelsCount} ${t('models.modelsUnit')})`
+          : `${entry.title}: ${t('models.probeUnreachable')} (${res.detectedProtocol})`,
+      );
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to update favorite model');
-    }
-  };
-
-  const handleAddProvider = async () => {
-    if (!provName.trim() || !provUrl.trim()) return;
-    setError(null);
-    try {
-      await apiRequest('/api/v1/models/providers', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: provName.trim(),
-          protocolType: provProtocol,
-          baseUrl: provUrl.trim(),
-          apiKey: provKey,
-          modelsJson: '[]',
-          shareEnabled: false,
-          enabled: true,
-        }),
-      });
-      setProvName('');
-      setProvKey('');
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to add custom provider');
-    }
-  };
-
-  const handleDeleteProvider = async (id: string) => {
-    setError(null);
-    try {
-      await apiRequest(`/api/v1/models/providers/${id}`, { method: 'DELETE' });
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to delete custom provider');
-    }
-  };
-
-  const handleAddSubscription = async () => {
-    if (!subLabel.trim()) return;
-    setError(null);
-    try {
-      await apiRequest('/api/v1/models/subscriptions', {
-        method: 'POST',
-        body: JSON.stringify({
-          providerType: subProvider,
-          label: subLabel.trim(),
-          credentials: 'oauth-session-token',
-          planTier: subTier,
-          quotaRemainingPct: subQuota,
-          cooldownUntil: 0,
-          priority: 50,
-          enabled: true,
-        }),
-      });
-      setSubLabel('');
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to add subscription');
-    }
-  };
-
-  const handleDeleteSubscription = async (id: string) => {
-    setError(null);
-    try {
-      await apiRequest(`/api/v1/models/subscriptions/${id}`, { method: 'DELETE' });
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to delete subscription');
-    }
-  };
-
-  const handleSelectBestSub = async (providerType: string) => {
-    try {
-      const best = await apiRequest<SubscriptionView>('/api/v1/models/subscriptions/select', {
-        method: 'POST',
-        body: JSON.stringify({ providerType }),
-      });
-      setSelectedSub(`${best.label} (${best.planTier}, ${best.quotaRemainingPct}% quota)`);
-    } catch (e) {
-      setSelectedSub(e instanceof Error ? e.message : 'No healthy subscription');
-    }
-  };
-
-  const handleScanLocal = async () => {
-    setScanningLocal(true);
-    setError(null);
-    try {
-      const report = await apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local');
-      setLocalDiscovery(report);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to scan local runtimes');
+      setStatusMessage(e instanceof Error ? e.message : 'Probe failed');
     } finally {
-      setScanningLocal(false);
+      setProbingKey(null);
     }
   };
 
-  const handleImportLocalModel = async (m: DiscoveredLocalModel) => {
-    setError(null);
-    try {
-      await apiRequest('/api/v1/models/providers', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: `${m.runtime}: ${m.id}`,
-          protocolType: 'openai-chat',
-          baseUrl: `${m.baseUrl.replace(/\/+$/, '')}/v1`,
-          apiKey: '',
-          modelsJson: JSON.stringify([m.id]),
-          shareEnabled: false,
-          enabled: true,
-        }),
+  const handleToggleShare = async (entry: UnifiedProviderEntry, next: boolean) => {
+    if (entry.custom && entry.custom.ownedByCaller) {
+      await apiRequest(`/api/v1/models/providers/${entry.custom.id}/share`, {
+        method: 'PUT',
+        body: JSON.stringify({ shareEnabled: next }),
       });
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to import local model');
+      await loadAll();
+    } else {
+      const updated = { ...remoteBuiltinMap, [entry.key]: next };
+      setRemoteBuiltinMap(updated);
+      writeJsonMap(PREF_REMOTE_KEY, updated);
     }
   };
+
+  const handleToggleFavorite = async (providerId: string, modelId: string) => {
+    const isFav = favoriteSet.has(`${providerId}:${modelId}`);
+    if (isFav) {
+      await apiRequest(
+        `/api/v1/models/favorites?providerId=${encodeURIComponent(providerId)}&modelId=${encodeURIComponent(modelId)}`,
+        { method: 'DELETE' },
+      );
+    } else {
+      await apiRequest('/api/v1/models/favorites', {
+        method: 'POST',
+        body: JSON.stringify({ providerId, modelId }),
+      });
+    }
+    await loadAll();
+  };
+
+  const handleToggleModelVisible = (providerKey: string, modelId: string, nextVisible: boolean) => {
+    const composite = `${providerKey}::${modelId}`;
+    const updated = { ...hiddenMap };
+    if (nextVisible) {
+      delete updated[composite];
+    } else {
+      updated[composite] = true;
+    }
+    setHiddenMap(updated);
+    writeJsonMap(PREF_HIDDEN_KEY, updated);
+  };
+
+  const handleBulkVisibility = (mode: 'show' | 'hide' | 'reset') => {
+    if (!selectedEntry) return;
+    const updated = { ...hiddenMap };
+    for (const m of activeModels) {
+      const k = `${selectedEntry.key}::${m.id}`;
+      if (mode === 'show' || mode === 'reset') {
+        delete updated[k];
+      } else {
+        updated[k] = true;
+      }
+    }
+    setHiddenMap(updated);
+    writeJsonMap(PREF_HIDDEN_KEY, updated);
+    setManageOpen(false);
+  };
+
+  const handleCycleEffort = (providerKey: string, m: ModelDescriptor) => {
+    const levels = m.effortLevels && m.effortLevels.length > 0 ? m.effortLevels : ['low', 'medium', 'high'];
+    const composite = `${providerKey}::${m.id}`;
+    const current = effortMap[composite] ?? m.defaultEffort ?? 'high';
+    const idx = levels.indexOf(current);
+    const next = levels[(idx + 1) % levels.length];
+    const updated = { ...effortMap, [composite]: next };
+    setEffortMap(updated);
+    writeJsonMap(PREF_EFFORT_KEY, updated);
+  };
+
+  const handleAddSubscription = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subLabel.trim() || !subToken.trim()) return;
+    await apiRequest('/api/v1/models/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify({
+        providerType: subProviderType,
+        label: subLabel.trim(),
+        credentials: subToken.trim(),
+        planTier: subTier,
+        quotaRemainingPct: 100,
+        priority: 1,
+        enabled: true,
+      }),
+    });
+    setSubLabel('');
+    setSubToken('');
+    setShowAddSub(false);
+    await loadAll();
+  };
+
+  const matchingSubs = useMemo(() => {
+    if (!selectedEntry) return [];
+    if (selectedEntry.kind === 'personal') return subscriptions;
+    const keyToken = selectedEntry.key.split('-')[0].toLowerCase();
+    return subscriptions.filter((s) => s.providerType.toLowerCase().includes(keyToken));
+  }, [selectedEntry, subscriptions]);
+
+  const visibleCount = useMemo(() => {
+    if (!selectedEntry) return 0;
+    return activeModels.filter((m) => !hiddenMap[`${selectedEntry.key}::${m.id}`]).length;
+  }, [activeModels, hiddenMap, selectedEntry]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-4">
+      {/* Top Page Header matching Cindy 模型供应商 */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t('models.title')}</h2>
-          <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            {t('models.subtitle')}
+          <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--mo-fg-primary)' }}>
+            {t('models.pageTitle')}
+          </h1>
+          <p className="mt-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+            {t('models.pageSubtitle')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
-              catalog?.rustBridgeHealthy
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
-            }`}
-          >
-            <Zap className="h-3.5 w-3.5" />
-            Rust LLM Bridge: {catalog?.rustBridgeHealthy ? 'Connected (:8081)' : 'Fallback Catalog'}
-          </span>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            {t('common.refresh')}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShareModalOpen(true)}
+          className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium shadow-2xs"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-composer-border)',
+            color: 'var(--mo-fg-secondary)',
+          }}
+        >
+          <Link2 className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
+          <span>{t('models.enterShareLink')}</span>
+        </button>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs text-red-400">
-          {error}
+      {statusMessage && (
+        <div
+          className="flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs text-blue-500"
+          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+        >
+          <span>{statusMessage}</span>
+          <button type="button" onClick={() => setStatusMessage(null)} className="cursor-pointer opacity-75 hover:opacity-100">
+            ×
+          </button>
         </div>
       )}
 
-      {/* Daily Usage Summary */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: t('models.usage.requests'), value: usage?.totalRequests ?? 0 },
-          { label: t('models.usage.input'), value: (usage?.totalInputTokens ?? 0).toLocaleString() },
-          { label: t('models.usage.output'), value: (usage?.totalOutputTokens ?? 0).toLocaleString() },
-          {
-            label: t('models.usage.cost'),
-            value: `$${((usage?.totalCostUsdMicros ?? 0) / 1_000_000).toFixed(4)}`,
-          },
-        ].map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-xl border p-4"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              <span>{stat.label}</span>
-              <Activity className="h-3.5 w-3.5" />
-            </div>
-            <div className="mt-2 text-lg font-semibold">{stat.value}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Local Model Discovery (Ollama / LM Studio / llama.cpp) */}
-      <section
-        className="rounded-xl border p-5"
-        style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+      {/* Main Split Card (Cindy ProvidersSection style) */}
+      <div
+        className="flex min-h-[620px] flex-col overflow-hidden rounded-2xl border md:flex-row"
+        style={{
+          backgroundColor: 'var(--mo-composer-bg)',
+          borderColor: 'var(--mo-composer-border)',
+          boxShadow: 'var(--mo-composer-shadow)',
+        }}
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <Radar className="h-4 w-4 text-emerald-400" />
-            {t('models.local.title')}
-          </h3>
-          <button
-            type="button"
-            disabled={scanningLocal}
-            onClick={() => void handleScanLocal()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
-            style={{ borderColor: 'var(--mo-accent-primary)', color: 'var(--mo-accent-primary)' }}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${scanningLocal ? 'animate-spin' : ''}`} />
-            {t('models.local.scan')}
-          </button>
-        </div>
-        {!localDiscovery ? (
-          <div
-            className="rounded-lg border border-dashed px-3 py-3 text-xs"
-            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
-          >
-            {t('models.local.empty')}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              {localDiscovery.endpoints.map((ep) => (
-                <span
-                  key={`${ep.runtime}-${ep.baseUrl}`}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
-                    ep.reachable
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                      : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400'
-                  }`}
-                >
-                  <span className="font-semibold">{ep.runtime}</span>
-                  <span>{ep.baseUrl}</span>
-                  <span>· {ep.reachable ? `${ep.modelCount} model(s)` : 'offline'}</span>
-                </span>
-              ))}
-            </div>
-            {localDiscovery.models.length > 0 && (
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {localDiscovery.models.map((m) => {
-                  const alreadyImported = (catalog?.customProviders ?? []).some(
-                    (cp) => cp.baseUrl.startsWith(m.baseUrl) && cp.modelsJson.includes(m.id),
-                  );
-                  return (
-                    <div
-                      key={`${m.runtime}-${m.id}`}
-                      className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-                      style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">{m.displayName}</div>
-                        <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {m.runtime} {m.parameterSize ? `· ${m.parameterSize}` : ''}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={alreadyImported}
-                        onClick={() => void handleImportLocalModel(m)}
-                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border px-2 py-1 text-[10px] disabled:opacity-50"
-                        style={{ borderColor: 'var(--mo-border-default)' }}
-                      >
-                        <Download className="h-3 w-3" />
-                        {alreadyImported ? t('models.local.imported') : t('models.local.import')}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* 12 Built-in Providers */}
-      <section
-        className="rounded-xl border p-5"
-        style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-      >
-        <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-          <Cpu className="h-4 w-4" />
-          {t('models.builtin.title')} ({(catalog?.builtinProviders ?? []).length})
-        </h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {(catalog?.builtinProviders ?? []).map((p) => {
-            const models = resolveProviderModels(p);
-            return (
-              <div
-                key={p.id}
-                className="rounded-lg border p-3.5"
-                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+        {/* Left Navigation Rail (236px) */}
+        <aside
+          className="flex w-full shrink-0 flex-col border-b md:w-[236px] md:border-b-0 md:border-r"
+          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+        >
+          {/* Smart Routing Entry */}
+          <div className="border-b p-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+            <button
+              type="button"
+              onClick={() => setSelectedRailKey('__routing__')}
+              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                selectedRailKey === '__routing__' ? '' : 'mo-hover'
+              }`}
+              style={{
+                backgroundColor: selectedRailKey === '__routing__' ? 'var(--mo-bg-elevated)' : 'transparent',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              <span
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-composer-bg)',
+                }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">{p.name}</span>
-                  <span className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] text-blue-400">
-                    {p.protocol}
+                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+              </span>
+              <span className="truncate">{t('models.smartRouting')}</span>
+            </button>
+          </div>
+
+          {/* Draggable Provider List */}
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
+            <div className="px-2 pb-1 pt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('models.dragToSort')}
+            </div>
+
+            {providerEntries.map((item) => {
+              const selected = selectedRailKey === item.key;
+              return (
+                <div
+                  key={item.key}
+                  draggable
+                  onDragStart={() => setDraggingKey(item.key)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (draggingKey) handleReorderRail(draggingKey, item.key);
+                    setDraggingKey(null);
+                  }}
+                  onDragEnd={() => setDraggingKey(null)}
+                  onClick={() => {
+                    setSelectedRailKey(item.key);
+                    setMoreMenuOpen(false);
+                    setManageOpen(false);
+                  }}
+                  className={`group flex h-9 cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2 text-xs transition-colors ${
+                    selected ? '' : 'mo-hover'
+                  }`}
+                  style={{
+                    backgroundColor: selected ? 'var(--mo-bg-elevated)' : 'transparent',
+                    color: selected ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <GripVertical
+                      className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                    />
+                    <ProviderLogo brand={item.brand} label={item.title} size={16} />
+                    <span className="truncate font-medium">{item.title}</span>
+                  </span>
+
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {item.models.length > 0
+                        ? `${item.models.length} ${t('models.modelsUnit')}`
+                        : item.isLocal
+                          ? t('models.localTag')
+                          : ''}
+                    </span>
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        item.connected ? 'bg-emerald-500' : 'bg-zinc-400/70'
+                      }`}
+                    />
                   </span>
                 </div>
-                <div className="mt-1 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {p.defaultBaseUrl}
-                </div>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {models.length === 0 ? (
-                    <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      Configure models via Custom Providers below
-                    </span>
-                  ) : (
-                    models.map((m) => {
-                      const starred = isFav(p.id, m.id);
-                      const ctxLabel =
-                        typeof m.contextWindow === 'number' && m.contextWindow > 0
-                          ? `${Math.round(m.contextWindow / 1000)}K`
-                          : null;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => void toggleFavorite(p.id, m.id)}
-                          title={m.id}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[10px]"
-                          style={{
-                            borderColor: starred ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                            color: starred ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
-                          }}
+              );
+            })}
+          </div>
+
+          {/* Left Rail Bottom Stacked Action Buttons */}
+          <div className="space-y-1.5 border-t p-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setAddInitialPreset(null);
+                setAddModalOpen(true);
+              }}
+              className="mo-hover flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t('models.addProviderBtn')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFileImportOpen(true)}
+              className="mo-hover flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>{t('models.importFromFile')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLocalImportOpen(true)}
+              className="mo-hover flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <Laptop className="h-3.5 w-3.5" />
+              <span>{t('models.importFromLocalApp')}</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* Right Detail Workspace */}
+        <section className="min-w-0 flex-1 overflow-y-auto">
+          {selectedRailKey === '__routing__' ? (
+            <SmartRoutingPane
+              rustBridgeHealthy={Boolean(catalog?.rustBridgeHealthy)}
+              orderedProviders={providerEntries.map((p) => ({
+                id: p.key,
+                name: p.title,
+                brand: p.brand,
+                modelCount: p.models.length,
+                connected: p.connected,
+              }))}
+              localEndpoints={localReport?.endpoints ?? []}
+              usage={usage}
+              onSelectProvider={(id) => setSelectedRailKey(id)}
+            />
+          ) : loading && !catalog ? (
+            <div className="p-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('common.loading')}
+            </div>
+          ) : selectedEntry ? (
+            <div className="divide-y" style={{ borderColor: 'var(--mo-border-default)' }}>
+              {/* 1. Provider Detail Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                  >
+                    <ProviderLogo brand={selectedEntry.brand} label={selectedEntry.title} size={22} />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-base font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {selectedEntry.title}
+                      </h2>
+                      {selectedEntry.badgeText && (
+                        <span
+                          className="rounded-md px-2 py-0.5 text-[10px] font-medium"
+                          style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                         >
-                          <Star className={`h-2.5 w-2.5 ${starred ? 'fill-current' : ''}`} />
-                          <span>{m.displayName || m.id}</span>
-                          {ctxLabel && (
-                            <span className="opacity-65">· {ctxLabel}</span>
-                          )}
-                          {m.thinking && (
-                            <span className="rounded bg-purple-500/15 px-1 text-[9px] text-purple-400">
-                              thinking
+                          {selectedEntry.badgeText}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {selectedEntry.subtitle}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="relative flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleProbeSelected(selectedEntry)}
+                    disabled={probingKey === selectedEntry.key}
+                    className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    title={t('models.probeBtn')}
+                  >
+                    <Radar className={`h-3 w-3 ${probingKey === selectedEntry.key ? 'animate-spin' : ''}`} />
+                    <span>{t('models.probeBtn')}</span>
+                  </button>
+
+                  <span
+                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px]"
+                    style={{ color: selectedEntry.connected ? '#16a34a' : 'var(--mo-fg-muted)' }}
+                  >
+                    {selectedEntry.connected && <Check className="h-3 w-3" />}
+                    <span>{selectedEntry.connected ? t('models.connectedStatus') : t('models.unconfiguredStatus')}</span>
+                  </span>
+
+                  {selectedEntry.builtin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddInitialPreset(selectedEntry.builtin ?? null);
+                        setAddModalOpen(true);
+                      }}
+                      className="mo-hover h-7 cursor-pointer rounded-full border px-3 text-[11px] font-medium"
+                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                    >
+                      {t('models.configureBtn')}
+                    </button>
+                  )}
+
+                  {selectedEntry.custom && selectedEntry.custom.ownedByCaller && (
+                    <button
+                      type="button"
+                      onClick={() => setMoreMenuOpen((v) => !v)}
+                      className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                      aria-label="More actions"
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </button>
+                  )}
+
+                  {moreMenuOpen && selectedEntry.custom && (
+                    <div
+                      className="absolute right-0 top-9 z-20 min-w-[140px] rounded-xl border p-1 shadow-lg"
+                      style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setMoreMenuOpen(false);
+                          await apiRequest(`/api/v1/models/providers/${selectedEntry.custom!.id}`, {
+                            method: 'DELETE',
+                          });
+                          setSelectedRailKey('openai');
+                          await loadAll();
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-red-500 hover:bg-red-500/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{t('common.delete')}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Magpie Multi-Runtime Callout when Magpie is active */}
+              {(selectedEntry.key === 'magpie' || selectedEntry.brand === 'magpie') && (
+                <div className="px-5 py-3" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                  >
+                    <div>
+                      <div className="font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        Magpie Router ({selectedEntry.baseUrl})
+                      </div>
+                      <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {t('models.magpieSetupDesc')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleProbeSelected(selectedEntry)}
+                      disabled={probingKey === selectedEntry.key}
+                      className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
+                    >
+                      <Radar className="h-3 w-3" />
+                      <span>{t('models.syncMagpieBtn')}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Allow Fast Mode Card (matching Cindy screenshot) */}
+              {selectedEntry.supportsFastMode && (
+                <div className="px-5 py-3.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <div
+                    className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3"
+                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                  >
+                    <div>
+                      <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {t('models.allowFastTitle')}
+                      </div>
+                      <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {t('models.allowFastDesc')}
+                      </div>
+                    </div>
+                    <CindySwitch
+                      checked={Boolean(fastModeMap[selectedEntry.key])}
+                      ariaLabel={t('models.allowFastTitle')}
+                      onChange={(next) => {
+                        const updated = { ...fastModeMap, [selectedEntry.key]: next };
+                        setFastModeMap(updated);
+                        writeJsonMap(PREF_FAST_KEY, updated);
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Subscription Accounts Section */}
+              <div className="px-5 py-3.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSubsExpanded((v) => !v)}
+                    className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold"
+                    style={{ color: 'var(--mo-fg-primary)' }}
+                  >
+                    {subsExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                    <span>
+                      {t('models.subscriptions')} {matchingSubs.length}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubProviderType(selectedEntry.key === 'mateone-personal' ? 'openai' : selectedEntry.key);
+                      setShowAddSub((v) => !v);
+                      setSubsExpanded(true);
+                    }}
+                    className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px] font-medium"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>{t('models.addAccountBtn')}</span>
+                  </button>
+                </div>
+
+                {subsExpanded && (
+                  <div className="mt-2 space-y-1.5">
+                    {matchingSubs.length === 0 ? (
+                      <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {t('models.noSubscriptionsHint')}
+                      </div>
+                    ) : (
+                      matchingSubs.map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs"
+                          style={{ backgroundColor: 'var(--mo-bg-surface)' }}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                              {s.label}
                             </span>
-                          )}
-                          {m.vision && (
-                            <span className="rounded bg-emerald-500/15 px-1 text-[9px] text-emerald-400">
-                              vision
+                            <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                              {t('models.remainingQuota').replace('{pct}', String(s.quotaRemainingPct))}
                             </span>
-                          )}
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[10px]"
+                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                            >
+                              {s.planTier}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/api/v1/models/subscriptions/${s.id}`, { method: 'DELETE' });
+                              await loadAll();
+                            }}
+                            className="cursor-pointer rounded p-1 text-red-500 hover:bg-red-500/10"
+                            aria-label={`Remove ${s.label}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+
+                    {showAddSub && (
+                      <form
+                        onSubmit={(e) => void handleAddSubscription(e)}
+                        className="mt-2 grid gap-2 rounded-xl border p-3 sm:grid-cols-4"
+                        style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                      >
+                        <input
+                          value={subLabel}
+                          onChange={(e) => setSubLabel(e.target.value)}
+                          placeholder={t('models.accountLabelPlaceholder')}
+                          className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+                          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+                          required
+                        />
+                        <input
+                          type="password"
+                          value={subToken}
+                          onChange={(e) => setSubToken(e.target.value)}
+                          placeholder="Token / Credential"
+                          className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+                          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+                          required
+                        />
+                        <input
+                          value={subTier}
+                          onChange={(e) => setSubTier(e.target.value)}
+                          placeholder="Pro / Max"
+                          className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+                          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+                        />
+                        <button
+                          type="submit"
+                          className="mo-send-btn cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium"
+                        >
+                          {t('common.save')}
                         </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Allow Remote Call Section */}
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                    {t('models.allowRemoteCall')}
+                  </div>
+                  <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {t('models.allowRemoteCallDesc')}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShareModalOpen(true)}
+                    className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px]"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  >
+                    <span>{t('models.remoteAndShare')}</span>
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                  <CindySwitch
+                    checked={selectedEntry.shareEnabled}
+                    ariaLabel={t('models.allowRemoteCall')}
+                    onChange={(next) => void handleToggleShare(selectedEntry, next)}
+                  />
+                </div>
+              </div>
+
+              {/* 5. Models List Section (matching Cindy UnifiedModelList) */}
+              <div className="px-5 py-4" style={{ borderColor: 'var(--mo-border-default)' }}>
+                {/* Header & Manage Row */}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {t('models.modelsHeader')}
+                      </h3>
+                      <span className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {t('models.showingCount').replace('{count}', String(visibleCount))}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('models.modelsHelperDesc')}
+                    </p>
+                  </div>
+
+                  <div className="relative flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleProbeSelected(selectedEntry)}
+                      className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                      title={t('common.refresh')}
+                      aria-label={t('common.refresh')}
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${probingKey === selectedEntry.key ? 'animate-spin' : ''}`} />
+                    </button>
+
+                    <select
+                      value={groupMode}
+                      onChange={(e) => setGroupMode(e.target.value as 'vendor' | 'modality' | 'flat')}
+                      className="mo-hover h-7 cursor-pointer rounded-full border px-2.5 text-[11px] outline-none"
+                      style={{
+                        backgroundColor: 'var(--mo-composer-bg)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      <option value="vendor">{t('models.groupByVendor')}</option>
+                      <option value="modality">{t('models.groupByModality')}</option>
+                      <option value="flat">{t('models.groupFlat')}</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => setManageOpen((v) => !v)}
+                      className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    >
+                      <span>{t('models.manageBtn')}</span>
+                      <ChevronDown className="h-3 w-3" />
+                    </button>
+
+                    {manageOpen && (
+                      <div
+                        className="absolute right-0 top-8 z-20 min-w-[140px] rounded-xl border p-1 shadow-lg"
+                        style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleBulkVisibility('show')}
+                          className="mo-hover block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs"
+                        >
+                          {t('models.showAll')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBulkVisibility('hide')}
+                          className="mo-hover block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs"
+                        >
+                          {t('models.hideAll')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBulkVisibility('reset')}
+                          className="mo-hover block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs"
+                        >
+                          {t('models.resetDefault')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Segmented Filter + Model Search Row */}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="inline-flex rounded-xl p-0.5" style={{ backgroundColor: 'var(--mo-pill-bg)' }}>
+                    {([
+                      ['all', t('models.filterAll')],
+                      ['chat', t('models.tabChat')],
+                      ['image', t('models.tabImage')],
+                      ['thinking', t('models.tabReasoning')],
+                      ['favorites', t('models.tabFavorites')],
+                    ] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setKindFilter(key)}
+                        className="cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors"
+                        style={{
+                          backgroundColor: kindFilter === key ? 'var(--mo-composer-bg)' : 'transparent',
+                          color: kindFilter === key ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div
+                    className="flex h-8 w-full items-center gap-1.5 rounded-full border px-3 sm:w-56"
+                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+                  >
+                    <input
+                      value={modelSearch}
+                      onChange={(e) => setModelSearch(e.target.value)}
+                      placeholder={t('models.searchModelsPlaceholder')}
+                      className="w-full bg-transparent text-xs outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Column Header Row */}
+                <div
+                  className="mt-3 flex items-center gap-3 border-b px-2 pb-1.5 text-[11px] font-medium"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                >
+                  <span className="flex-1" />
+                  <span className="hidden w-24 text-right sm:block">{t('models.contextLimitCol')}</span>
+                  <span className="w-28 text-right">{t('models.reasoningEffortCol')}</span>
+                </div>
+
+                {/* Model Groups & Rows */}
+                <div className="mt-2 space-y-3">
+                  {groupedModels.length === 0 ? (
+                    <div className="py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('models.noMatchingModels')}
+                    </div>
+                  ) : (
+                    groupedModels.map((grp) => {
+                      const collapsed = Boolean(collapsedGroups[grp.groupKey]);
+                      return (
+                        <div key={grp.groupKey}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedGroups((prev) => ({
+                                ...prev,
+                                [grp.groupKey]: !prev[grp.groupKey],
+                              }))
+                            }
+                            className="flex cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-medium tracking-wide"
+                            style={{ color: 'var(--mo-fg-muted)' }}
+                          >
+                            {collapsed ? (
+                              <ChevronRight className="h-3 w-3" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3" />
+                            )}
+                            <span>{grp.title}</span>
+                            <span className="tabular-nums">{grp.items.length}</span>
+                          </button>
+
+                          {!collapsed && (
+                            <div className="mt-0.5 space-y-0.5">
+                              {grp.items.map((m) => {
+                                const rowVisible = !hiddenMap[`${selectedEntry.key}::${m.id}`];
+                                const fav = favoriteSet.has(`${selectedEntry.key}:${m.id}`);
+                                const tier = resolvePriceTier(
+                                  m.inputCostPerMtok,
+                                  m.outputCostPerMtok,
+                                  selectedEntry.isLocal,
+                                );
+                                const currentEffort =
+                                  effortMap[`${selectedEntry.key}::${m.id}`] ?? m.defaultEffort;
+
+                                return (
+                                  <div
+                                    key={`${selectedEntry.key}-${m.id}`}
+                                    className="mo-hover flex items-center gap-3 rounded-xl px-2 py-1.5 text-xs transition-opacity"
+                                    style={{ opacity: rowVisible ? 1 : 0.52 }}
+                                  >
+                                    <ProviderLogo
+                                      brand={m.vendor || selectedEntry.brand}
+                                      label={m.displayName || m.id}
+                                      size={17}
+                                    />
+
+                                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                      <span
+                                        className="truncate font-medium"
+                                        style={{ color: 'var(--mo-fg-primary)' }}
+                                        title={m.id}
+                                      >
+                                        {m.displayName || m.id}
+                                      </span>
+
+                                      {tier === 'free' ? (
+                                        <span
+                                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                          style={{ backgroundColor: 'var(--mo-pill-bg)', color: '#16a34a' }}
+                                        >
+                                          Free
+                                        </span>
+                                      ) : tier ? (
+                                        <span
+                                          className="text-[11px] font-semibold tracking-tighter"
+                                          style={{ color: 'var(--mo-fg-muted)' }}
+                                          title={`In $${m.inputCostPerMtok ?? 0}/M · Out $${m.outputCostPerMtok ?? 0}/M`}
+                                        >
+                                          {tier}
+                                        </span>
+                                      ) : null}
+
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleToggleFavorite(selectedEntry.key, m.id)}
+                                        className="ml-1 cursor-pointer rounded p-0.5 transition-opacity hover:opacity-100"
+                                        style={{ color: fav ? '#f59e0b' : 'var(--mo-fg-muted)', opacity: fav ? 1 : 0.4 }}
+                                        aria-label={`Favorite ${m.id}`}
+                                      >
+                                        <Star className={`h-3 w-3 ${fav ? 'fill-amber-400' : ''}`} />
+                                      </button>
+                                    </div>
+
+                                    <span
+                                      className="hidden w-24 shrink-0 text-right text-xs tabular-nums sm:block"
+                                      style={{ color: 'var(--mo-fg-muted)' }}
+                                    >
+                                      {formatContextWindow(m.contextWindow)}
+                                    </span>
+
+                                    <div className="flex w-28 shrink-0 items-center justify-end gap-1.5">
+                                      {m.thinking && currentEffort ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCycleEffort(selectedEntry.key, m)}
+                                          className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]"
+                                          style={{ color: 'var(--mo-fg-muted)' }}
+                                          title={t('models.cycleEffortHint')}
+                                        >
+                                          <span>{effortDisplayLabel(currentEffort, locale)}</span>
+                                          <SlidersHorizontal className="h-3 w-3" />
+                                        </button>
+                                      ) : (
+                                        <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                                          —
+                                        </span>
+                                      )}
+
+                                      <CindySwitch
+                                        checked={rowVisible}
+                                        ariaLabel={`Toggle ${m.displayName || m.id}`}
+                                        onChange={(next) =>
+                                          handleToggleModelVisible(selectedEntry.key, m.id, next)
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       );
                     })
                   )}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Custom Providers + Subscription Pool */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section
-          className="rounded-xl border p-5"
-          style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-        >
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <ShieldCheck className="h-4 w-4" />
-            {t('models.custom.title')}
-          </h3>
-          <div className="mb-4 grid gap-2 sm:grid-cols-2">
-            <input
-              value={provName}
-              onChange={(e) => setProvName(e.target.value)}
-              placeholder="Provider Name (e.g. Local Ollama)"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
-            <select
-              value={provProtocol}
-              onChange={(e) => setProvProtocol(e.target.value)}
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <option value="openai-responses">openai-responses</option>
-              <option value="openai-chat">openai-chat</option>
-              <option value="anthropic">anthropic</option>
-            </select>
-            <input
-              value={provUrl}
-              onChange={(e) => setProvUrl(e.target.value)}
-              placeholder="Base URL"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
-            <input
-              type="password"
-              value={provKey}
-              onChange={(e) => setProvKey(e.target.value)}
-              placeholder="API Key (AES-GCM encrypted)"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleAddProvider()}
-            className="mb-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
-            style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t('models.custom.add')}
-          </button>
-
-          <div className="space-y-2">
-            {(catalog?.customProviders ?? []).length === 0 ? (
-              <div
-                className="rounded-lg border border-dashed px-3 py-4 text-center text-xs"
-                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
-              >
-                {t('models.custom.empty')}
-              </div>
-            ) : (
-              (catalog?.customProviders ?? []).map((cp) => (
-                <div
-                  key={cp.id}
-                  className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                >
-                  <div>
-                    <div className="font-medium">{cp.name}</div>
-                    <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {cp.protocolType} · {cp.baseUrl} · key: {cp.apiKeyMasked || 'none'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteProvider(cp.id)}
-                    className="cursor-pointer rounded p-1 text-red-400 hover:bg-red-500/10"
-                    aria-label={`Delete ${cp.name}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section
-          className="rounded-xl border p-5"
-          style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-        >
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">{t('models.subs.title')}</h3>
-            <button
-              type="button"
-              onClick={() => void handleSelectBestSub(subProvider)}
-              className="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px]"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-            >
-              {t('models.subs.testBest')} ({subProvider})
-            </button>
-          </div>
-          {selectedSub && (
-            <div className="mb-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
-              Selected: {selectedSub}
             </div>
-          )}
-          <div className="mb-3 grid gap-2 sm:grid-cols-2">
-            <select
-              value={subProvider}
-              onChange={(e) => setSubProvider(e.target.value)}
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <option value="anthropic">anthropic</option>
-              <option value="openai">openai</option>
-              <option value="google">google</option>
-            </select>
-            <input
-              value={subLabel}
-              onChange={(e) => setSubLabel(e.target.value)}
-              placeholder="Account Label (e.g. Claude Max #1)"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
-            <select
-              value={subTier}
-              onChange={(e) => setSubTier(e.target.value)}
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <option value="max">max</option>
-              <option value="pro">pro</option>
-              <option value="team">team</option>
-            </select>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={subQuota}
-              onChange={(e) => setSubQuota(Number(e.target.value))}
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleAddSubscription()}
-            className="mb-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
-            style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t('models.subs.add')}
-          </button>
-
-          <div className="space-y-2">
-            {subscriptions.length === 0 ? (
-              <div
-                className="rounded-lg border border-dashed px-3 py-4 text-center text-xs"
-                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
-              >
-                {t('models.subs.empty')}
-              </div>
-            ) : (
-              subscriptions.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium">
-                      {s.label} · <span className="uppercase text-blue-400">{s.planTier}</span>
-                    </div>
-                    <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {s.providerType} · quota {s.quotaRemainingPct}% · priority {s.priority}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-400">
-                      {s.enabled ? 'active' : 'disabled'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteSubscription(s.id)}
-                      className="cursor-pointer rounded p-1 text-red-400 hover:bg-red-500/10"
-                      aria-label={`Delete ${s.label}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+          ) : null}
         </section>
       </div>
+
+      {/* Modals */}
+      <AddProviderModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        presets={catalog?.builtinProviders ?? []}
+        initialPreset={addInitialPreset}
+        onSaved={async (createdId) => {
+          await loadAll();
+          if (createdId) setSelectedRailKey(createdId);
+        }}
+      />
+
+      <ShareLinkModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        sharedProviders={catalog?.sharedProviders ?? []}
+        onSelectShared={(id) => setSelectedRailKey(id)}
+      />
+
+      <FileImportModal
+        open={fileImportOpen}
+        onClose={() => setFileImportOpen(false)}
+        onImported={async (createdId) => {
+          await loadAll();
+          if (createdId) setSelectedRailKey(createdId);
+        }}
+      />
+
+      <LocalAppImportModal
+        open={localImportOpen}
+        onClose={() => setLocalImportOpen(false)}
+        onImported={async (createdId) => {
+          await loadAll();
+          if (createdId) setSelectedRailKey(createdId);
+        }}
+      />
     </div>
   );
 }

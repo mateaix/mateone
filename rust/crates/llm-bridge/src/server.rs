@@ -19,7 +19,8 @@ use crate::catalog::{all_builtin_models, builtin_providers, WireProtocol};
 use crate::compat::strip_anthropic_only_fields;
 use crate::discovery::{
     build_local_fallback_embeddings, default_local_endpoints, discover_local_models,
-    normalize_embedding_inputs, LocalEndpoint,
+    normalize_embedding_inputs, parse_openai_models, DiscoveredModel, LocalEndpoint,
+    LocalRuntimeKind,
 };
 use crate::router::{RoutingStrategy, SmartLlmRouter};
 use crate::translate::anthropic_to_responses::{
@@ -217,6 +218,7 @@ async fn discover_local_post(
 struct ProbeRequest {
     base_url: String,
     api_key: Option<String>,
+    protocol: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -226,6 +228,8 @@ struct ProbeResponse {
     detected_protocol: WireProtocol,
     status_code: Option<u16>,
     models_count: usize,
+    is_magpie: bool,
+    models: Vec<DiscoveredModel>,
 }
 
 async fn probe_provider(
@@ -233,36 +237,100 @@ async fn probe_provider(
     Json(req): Json<ProbeRequest>,
 ) -> Json<ProbeResponse> {
     let base = req.base_url.trim_end_matches('/');
-    let url = format!("{base}/models");
-    let mut builder = state.http.get(&url);
-    if let Some(key) = &req.api_key {
-        if !key.trim().is_empty() {
-            builder = builder.bearer_auth(key.trim());
-        }
-    }
-    let detected = if base.contains("anthropic") {
+    let hint_proto = req.protocol.as_deref().unwrap_or("").to_lowercase();
+    let detected = if hint_proto.contains("anthropic") || base.contains("anthropic") {
         WireProtocol::Anthropic
-    } else if base.contains("generativelanguage") {
+    } else if hint_proto.contains("google") || base.contains("generativelanguage") {
         WireProtocol::GoogleGenai
+    } else if hint_proto.contains("chat") {
+        WireProtocol::OpenaiChat
     } else {
         WireProtocol::OpenaiResponses
+    };
+
+    let url = if base.ends_with("/v1") || base.ends_with("/v4") || base.ends_with("/v1beta") {
+        format!("{base}/models")
+    } else if detected == WireProtocol::GoogleGenai {
+        format!("{base}/v1beta/models")
+    } else {
+        format!("{base}/v1/models")
+    };
+
+    let mut builder = state.http.get(&url).timeout(std::time::Duration::from_secs(4));
+    if let Some(key) = &req.api_key {
+        let trimmed = key.trim();
+        if !trimmed.is_empty() {
+            match detected {
+                WireProtocol::Anthropic => {
+                    builder = builder
+                        .header("x-api-key", trimmed)
+                        .header("anthropic-version", "2023-06-01");
+                }
+                WireProtocol::GoogleGenai => {
+                    builder = builder.header("x-goog-api-key", trimmed);
+                }
+                _ => {
+                    builder = builder.bearer_auth(trimmed);
+                }
+            }
+        }
+    }
+
+    let is_magpie_url = base.contains(":3425") || base.contains("magpie");
+    let runtime_kind = if is_magpie_url {
+        LocalRuntimeKind::Magpie
+    } else {
+        LocalRuntimeKind::Remote
     };
 
     match builder.send().await {
         Ok(resp) => {
             let code = resp.status().as_u16();
             let reachable = resp.status().is_success();
-            let count = resp
-                .json::<Value>()
-                .await
-                .ok()
-                .and_then(|v| v.get("data").and_then(Value::as_array).map(|a| a.len()))
-                .unwrap_or(0);
+            let payload = resp.json::<Value>().await.ok();
+            let models: Vec<DiscoveredModel> = if let Some(val) = payload.as_ref() {
+                let mut found = parse_openai_models(val, runtime_kind, base);
+                if found.is_empty() {
+                    if let Some(arr) = val.get("models").and_then(Value::as_array) {
+                        for m in arr {
+                            if let Some(name) = m.get("name").and_then(Value::as_str) {
+                                let clean_id = name.strip_prefix("models/").unwrap_or(name);
+                                let display = m
+                                    .get("displayName")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or(clean_id)
+                                    .to_string();
+                                found.push(DiscoveredModel {
+                                    id: clean_id.to_string(),
+                                    display_name: display,
+                                    runtime: runtime_kind,
+                                    base_url: base.to_string(),
+                                    size_bytes: None,
+                                    parameter_size: None,
+                                    owned_by: Some("google".into()),
+                                    magpie_label: None,
+                                    context_window: m
+                                        .get("inputTokenLimit")
+                                        .and_then(Value::as_u64)
+                                        .and_then(|n| u32::try_from(n).ok()),
+                                });
+                            }
+                        }
+                    }
+                }
+                found
+            } else {
+                Vec::new()
+            };
+            let is_magpie = is_magpie_url || models.iter().any(|m| m.magpie_label.is_some());
+            let models_count = models.len();
             Json(ProbeResponse {
                 reachable,
                 detected_protocol: detected,
                 status_code: Some(code),
-                models_count: count,
+                models_count,
+                is_magpie,
+                models,
             })
         }
         Err(_) => Json(ProbeResponse {
@@ -270,6 +338,8 @@ async fn probe_provider(
             detected_protocol: detected,
             status_code: None,
             models_count: 0,
+            is_magpie: is_magpie_url,
+            models: Vec::new(),
         }),
     }
 }

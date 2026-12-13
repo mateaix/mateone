@@ -9,6 +9,8 @@ pub enum LocalRuntimeKind {
     Ollama,
     LmStudio,
     LlamaCpp,
+    Magpie,
+    Remote,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,6 +31,12 @@ pub struct DiscoveredModel {
     pub size_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parameter_size: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owned_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub magpie_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,6 +57,10 @@ pub struct LocalDiscoveryReport {
 
 pub fn default_local_endpoints() -> Vec<LocalEndpoint> {
     vec![
+        LocalEndpoint {
+            runtime: LocalRuntimeKind::Magpie,
+            base_url: "http://127.0.0.1:3425".into(),
+        },
         LocalEndpoint {
             runtime: LocalRuntimeKind::Ollama,
             base_url: "http://127.0.0.1:11434".into(),
@@ -84,6 +96,9 @@ pub fn parse_ollama_tags(raw: &Value, base_url: &str) -> Vec<DiscoveredModel> {
                 base_url: base_url.trim_end_matches('/').to_string(),
                 size_bytes,
                 parameter_size,
+                owned_by: Some("ollama".into()),
+                magpie_label: None,
+                context_window: None,
             })
         })
         .collect()
@@ -100,13 +115,27 @@ pub fn parse_openai_models(
     arr.iter()
         .filter_map(|m| {
             let id = m.get("id").and_then(Value::as_str)?;
+            let owned_by = m.get("owned_by").and_then(Value::as_str).map(ToString::to_string);
+            let magpie_label = m.get("magpie_label").and_then(Value::as_str).map(ToString::to_string);
+            let display_name = magpie_label
+                .clone()
+                .or_else(|| m.get("display_name").or_else(|| m.get("name")).and_then(Value::as_str).map(ToString::to_string))
+                .unwrap_or_else(|| id.to_string());
+            let context_window = m
+                .get("context_window")
+                .or_else(|| m.get("context_length"))
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok());
             Some(DiscoveredModel {
                 id: id.to_string(),
-                display_name: id.to_string(),
+                display_name,
                 runtime,
                 base_url: base_url.trim_end_matches('/').to_string(),
                 size_bytes: None,
                 parameter_size: None,
+                owned_by,
+                magpie_label,
+                context_window,
             })
         })
         .collect()
@@ -123,7 +152,10 @@ pub async fn discover_local_models(
         let base = ep.base_url.trim_end_matches('/');
         let probe_url = match ep.runtime {
             LocalRuntimeKind::Ollama => format!("{base}/api/tags"),
-            LocalRuntimeKind::LmStudio | LocalRuntimeKind::LlamaCpp => format!("{base}/v1/models"),
+            LocalRuntimeKind::LmStudio
+            | LocalRuntimeKind::LlamaCpp
+            | LocalRuntimeKind::Magpie
+            | LocalRuntimeKind::Remote => format!("{base}/v1/models"),
         };
 
         let resp = http
@@ -137,9 +169,10 @@ pub async fn discover_local_models(
                 let parsed = r.json::<Value>().await.unwrap_or_else(|_| json!({}));
                 let found = match ep.runtime {
                     LocalRuntimeKind::Ollama => parse_ollama_tags(&parsed, base),
-                    LocalRuntimeKind::LmStudio | LocalRuntimeKind::LlamaCpp => {
-                        parse_openai_models(&parsed, ep.runtime, base)
-                    }
+                    LocalRuntimeKind::LmStudio
+                    | LocalRuntimeKind::LlamaCpp
+                    | LocalRuntimeKind::Magpie
+                    | LocalRuntimeKind::Remote => parse_openai_models(&parsed, ep.runtime, base),
                 };
                 statuses.push(EndpointProbeStatus {
                     runtime: ep.runtime,
@@ -238,6 +271,23 @@ mod tests {
         let lm_found = parse_openai_models(&lm, LocalRuntimeKind::LmStudio, "http://127.0.0.1:1234");
         assert_eq!(lm_found.len(), 1);
         assert_eq!(lm_found[0].runtime, LocalRuntimeKind::LmStudio);
+
+        let magpie = json!({
+            "data": [
+                {
+                    "id": "magpie-gpt-6.2",
+                    "owned_by": "openai",
+                    "magpie_label": "GPT-6.2 via Magpie",
+                    "context_window": 272000
+                }
+            ]
+        });
+        let mp_found = parse_openai_models(&magpie, LocalRuntimeKind::Magpie, "http://127.0.0.1:3425");
+        assert_eq!(mp_found.len(), 1);
+        assert_eq!(mp_found[0].runtime, LocalRuntimeKind::Magpie);
+        assert_eq!(mp_found[0].display_name, "GPT-6.2 via Magpie");
+        assert_eq!(mp_found[0].owned_by.as_deref(), Some("openai"));
+        assert_eq!(mp_found[0].context_window, Some(272000));
     }
 
     #[test]

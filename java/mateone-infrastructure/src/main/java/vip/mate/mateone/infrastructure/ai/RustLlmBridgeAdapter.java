@@ -36,8 +36,8 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
         this.bridgeBaseUrl = properties.getRust().getBridgeUrl();
         this.objectMapper = objectMapper;
         SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
-        rf.setConnectTimeout(Duration.ofMillis(800));
-        rf.setReadTimeout(Duration.ofMillis(1500));
+        rf.setConnectTimeout(Duration.ofMillis(1000));
+        rf.setReadTimeout(Duration.ofMillis(3000));
         this.restClient = RestClient.builder()
                 .baseUrl(this.bridgeBaseUrl)
                 .requestFactory(rf)
@@ -57,6 +57,8 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
         }
     }
 
+    private volatile List<ProviderDescriptor> cachedFallbackCatalog;
+
     @Override
     public List<ProviderDescriptor> listBuiltinProviders() {
         try {
@@ -65,43 +67,79 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
                 JsonNode root = objectMapper.readTree(raw);
                 JsonNode providers = root.get("providers");
                 if (providers != null && providers.isArray() && !providers.isEmpty()) {
-                    List<ProviderDescriptor> out = new ArrayList<>();
-                    for (JsonNode p : providers) {
-                        List<ModelDescriptor> models = new ArrayList<>();
-                        JsonNode mArr = p.get("models");
-                        if (mArr != null && mArr.isArray()) {
-                            for (JsonNode m : mArr) {
-                                JsonNode cap = m.get("capabilities");
-                                models.add(new ModelDescriptor(
-                                        m.path("id").asText(),
-                                        m.path("displayName").asText(),
-                                        m.path("providerId").asText(),
-                                        cap != null && cap.path("vision").asBoolean(false),
-                                        cap == null || cap.path("toolUse").asBoolean(true),
-                                        cap != null && cap.path("thinking").asBoolean(false),
-                                        cap != null ? cap.path("contextWindow").asInt(128000) : 128000,
-                                        cap != null ? cap.path("maxOutputTokens").asInt(8192) : 8192,
-                                        cap != null ? cap.path("inputCostPerMtok").asDouble(0.0) : 0.0,
-                                        cap != null ? cap.path("outputCostPerMtok").asDouble(0.0) : 0.0
-                                ));
-                            }
-                        }
-                        out.add(new ProviderDescriptor(
-                                p.path("id").asText(),
-                                p.path("name").asText(),
-                                p.path("wireProtocol").asText("openai-chat"),
-                                p.path("defaultBaseUrl").asText(),
-                                p.path("supportsSharing").asBoolean(true),
-                                models
-                        ));
-                    }
-                    return out;
+                    return parseProvidersArray(providers);
                 }
             }
         } catch (Exception ignored) {
-            // Rust bridge daemon offline: use deterministic fallback catalog matching Rust catalog.rs
+            // Rust bridge daemon offline: use bundled Cindy catalog resource
         }
         return fallbackProviders();
+    }
+
+    private List<ProviderDescriptor> parseProvidersArray(JsonNode providers) {
+        List<ProviderDescriptor> out = new ArrayList<>();
+        for (JsonNode p : providers) {
+            List<ModelDescriptor> models = new ArrayList<>();
+            JsonNode mArr = p.get("models");
+            if (mArr != null && mArr.isArray()) {
+                for (JsonNode m : mArr) {
+                    JsonNode cap = m.get("capabilities");
+                    List<String> efforts = new ArrayList<>();
+                    if (cap != null && cap.has("effortLevels") && cap.get("effortLevels").isArray()) {
+                        for (JsonNode ef : cap.get("effortLevels")) {
+                            if (ef.isTextual()) {
+                                efforts.add(ef.asText());
+                            }
+                        }
+                    }
+                    String defaultEffort = (cap != null && cap.hasNonNull("defaultEffort"))
+                            ? cap.get("defaultEffort").asText()
+                            : (efforts.contains("high") ? "high" : (efforts.isEmpty() ? null : efforts.get(efforts.size() - 1)));
+                    models.add(new ModelDescriptor(
+                            m.path("id").asText(),
+                            m.path("displayName").asText(),
+                            m.path("providerId").asText(),
+                            m.path("vendor").asText(p.path("id").asText()),
+                            m.path("modality").asText("chat"),
+                            cap != null && cap.path("vision").asBoolean(false),
+                            cap == null || cap.path("toolUse").asBoolean(true),
+                            cap != null && cap.path("thinking").asBoolean(false),
+                            efforts,
+                            defaultEffort,
+                            cap != null ? cap.path("contextWindow").asInt(128000) : 128000,
+                            cap != null ? cap.path("maxOutputTokens").asInt(16384) : 16384,
+                            cap != null ? cap.path("inputCostPerMtok").asDouble(0.0) : 0.0,
+                            cap != null ? cap.path("outputCostPerMtok").asDouble(0.0) : 0.0
+                    ));
+                }
+            }
+            Map<String, String> runtimes = new LinkedHashMap<>();
+            JsonNode rtNode = p.get("runtimes");
+            if (rtNode != null && rtNode.isObject()) {
+                for (var entry : rtNode.properties()) {
+                    if (entry.getValue().isTextual()) {
+                        runtimes.put(entry.getKey(), entry.getValue().asText());
+                    }
+                }
+            }
+            out.add(new ProviderDescriptor(
+                    p.path("id").asText(),
+                    p.path("name").asText(),
+                    p.hasNonNull("nameEn") ? p.get("nameEn").asText() : p.path("name").asText(),
+                    p.path("category").asText("gateway"),
+                    p.path("wireProtocol").asText("openai-chat"),
+                    p.path("defaultBaseUrl").asText(),
+                    p.hasNonNull("docsUrl") ? p.get("docsUrl").asText() : null,
+                    p.path("brandKind").asText(p.path("id").asText()),
+                    p.path("isLocal").asBoolean(false),
+                    p.path("supportsSharing").asBoolean(true),
+                    p.path("supportsFastMode").asBoolean(false),
+                    p.path("supportsSubscription").asBoolean(false),
+                    runtimes,
+                    models
+            ));
+        }
+        return out;
     }
 
     @Override
@@ -122,28 +160,76 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
                         ));
                     }
                 }
-                List<DiscoveredLocalModel> models = new ArrayList<>();
-                JsonNode mArr = root.path("models");
-                if (mArr.isArray()) {
-                    for (JsonNode m : mArr) {
-                        Long sizeBytes = m.hasNonNull("sizeBytes") ? m.get("sizeBytes").asLong() : null;
-                        String paramSize = m.hasNonNull("parameterSize") ? m.get("parameterSize").asText() : null;
-                        models.add(new DiscoveredLocalModel(
-                                m.path("id").asText(),
-                                m.path("displayName").asText(),
-                                m.path("runtime").asText(),
-                                m.path("baseUrl").asText(),
-                                sizeBytes,
-                                paramSize
-                        ));
-                    }
-                }
+                List<DiscoveredLocalModel> models = parseDiscoveredModels(root.path("models"));
                 return new LocalDiscoveryReport(endpoints, models);
             }
         } catch (Exception ignored) {
             // Bridge offline or probe error: return empty local discovery report cleanly
         }
         return new LocalDiscoveryReport(List.of(), List.of());
+    }
+
+    @Override
+    public ProbeProviderResult probeProviderModels(ProbeProviderRequest request) {
+        if (request == null || request.baseUrl() == null || request.baseUrl().isBlank()) {
+            return new ProbeProviderResult(false, "openai-chat", null, 0, false, List.of());
+        }
+        try {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("baseUrl", request.baseUrl().trim());
+            if (request.apiKey() != null && !request.apiKey().isBlank()) {
+                body.put("apiKey", request.apiKey().trim());
+            }
+            if (request.protocol() != null && !request.protocol().isBlank()) {
+                body.put("protocol", request.protocol().trim());
+            }
+            HttpRequest httpReq = HttpRequest.newBuilder()
+                    .uri(URI.create(bridgeBaseUrl.replaceAll("/+$", "") + "/v1/providers/probe"))
+                    .timeout(Duration.ofSeconds(6))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                JsonNode root = objectMapper.readTree(resp.body());
+                return new ProbeProviderResult(
+                        root.path("reachable").asBoolean(false),
+                        root.path("detectedProtocol").asText("openai-chat"),
+                        root.hasNonNull("statusCode") ? root.get("statusCode").asInt() : null,
+                        root.path("modelsCount").asInt(0),
+                        root.path("isMagpie").asBoolean(false),
+                        parseDiscoveredModels(root.path("models"))
+                );
+            }
+        } catch (Exception ignored) {
+            // Bridge offline or probe error
+        }
+        return new ProbeProviderResult(false, normalizeProtocol(request.protocol()), null, 0, false, List.of());
+    }
+
+    private static List<DiscoveredLocalModel> parseDiscoveredModels(JsonNode mArr) {
+        List<DiscoveredLocalModel> models = new ArrayList<>();
+        if (mArr != null && mArr.isArray()) {
+            for (JsonNode m : mArr) {
+                Long sizeBytes = m.hasNonNull("sizeBytes") ? m.get("sizeBytes").asLong() : null;
+                String paramSize = m.hasNonNull("parameterSize") ? m.get("parameterSize").asText() : null;
+                String ownedBy = m.hasNonNull("ownedBy") ? m.get("ownedBy").asText() : null;
+                String magpieLabel = m.hasNonNull("magpieLabel") ? m.get("magpieLabel").asText() : null;
+                Integer ctx = m.hasNonNull("contextWindow") ? m.get("contextWindow").asInt() : null;
+                models.add(new DiscoveredLocalModel(
+                        m.path("id").asText(),
+                        m.path("displayName").asText(),
+                        m.path("runtime").asText(),
+                        m.path("baseUrl").asText(),
+                        sizeBytes,
+                        paramSize,
+                        ownedBy,
+                        magpieLabel,
+                        ctx
+                ));
+            }
+        }
+        return models;
     }
 
     @Override
@@ -411,46 +497,26 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
         return s.length() <= max ? s : s.substring(0, max) + "...";
     }
 
-    private static List<ProviderDescriptor> fallbackProviders() {
+    private List<ProviderDescriptor> fallbackProviders() {
+        if (cachedFallbackCatalog != null) {
+            return cachedFallbackCatalog;
+        }
+        try (InputStream is = RustLlmBridgeAdapter.class.getResourceAsStream("/catalog/cindy_providers.json")) {
+            if (is != null) {
+                JsonNode arr = objectMapper.readTree(is);
+                if (arr != null && arr.isArray()) {
+                    List<ProviderDescriptor> loaded = parseProvidersArray(arr);
+                    cachedFallbackCatalog = List.copyOf(loaded);
+                    return cachedFallbackCatalog;
+                }
+            }
+        } catch (Exception ignored) {
+            // Fallback below if classpath resource unreadable
+        }
         return List.of(
-                new ProviderDescriptor("anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", true, List.of(
-                        new ModelDescriptor("claude-sonnet-4-20250514", "Claude Sonnet 4", "anthropic", true, true, true, 200000, 16384, 3.0, 15.0),
-                        new ModelDescriptor("claude-opus-4-20250514", "Claude Opus 4", "anthropic", true, true, true, 200000, 32000, 15.0, 75.0),
-                        new ModelDescriptor("claude-haiku-4-5-20251001", "Claude Haiku 4.5", "anthropic", true, true, true, 200000, 8192, 0.8, 4.0)
-                )),
-                new ProviderDescriptor("openai", "OpenAI", "openai-responses", "https://api.openai.com/v1", true, List.of(
-                        new ModelDescriptor("gpt-5", "GPT-5", "openai", true, true, true, 256000, 32768, 2.5, 10.0),
-                        new ModelDescriptor("gpt-4.1", "GPT-4.1", "openai", true, true, false, 1000000, 32768, 2.0, 8.0)
-                )),
-                new ProviderDescriptor("openai-codex", "ChatGPT / Codex Subscription", "openai-responses", "https://chatgpt.com/backend-api/codex", true, List.of(
-                        new ModelDescriptor("gpt-5-codex", "GPT-5 Codex", "openai-codex", true, true, true, 256000, 32768, 0.0, 0.0)
-                )),
-                new ProviderDescriptor("google-gemini", "Google Gemini", "google-genai", "https://generativelanguage.googleapis.com/v1beta", true, List.of(
-                        new ModelDescriptor("gemini-2.5-pro", "Gemini 2.5 Pro", "google-gemini", true, true, true, 1048576, 65536, 1.25, 10.0),
-                        new ModelDescriptor("gemini-2.5-flash", "Gemini 2.5 Flash", "google-gemini", true, true, true, 1048576, 65536, 0.15, 0.6)
-                )),
-                new ProviderDescriptor("deepseek", "DeepSeek", "openai-chat", "https://api.deepseek.com/v1", true, List.of(
-                        new ModelDescriptor("deepseek-chat", "DeepSeek V3", "deepseek", false, true, false, 128000, 8192, 0.27, 1.1),
-                        new ModelDescriptor("deepseek-reasoner", "DeepSeek R1", "deepseek", false, true, true, 128000, 16384, 0.55, 2.19)
-                )),
-                new ProviderDescriptor("qwen", "Alibaba Qwen / DashScope", "openai-chat", "https://dashscope.aliyuncs.com/compatible-mode/v1", true, List.of(
-                        new ModelDescriptor("qwen3-coder-plus", "Qwen3 Coder Plus", "qwen", false, true, true, 262144, 16384, 0.5, 2.0)
-                )),
-                new ProviderDescriptor("xai", "xAI Grok", "openai-responses", "https://api.x.ai/v1", true, List.of(
-                        new ModelDescriptor("grok-4", "Grok 4", "xai", true, true, true, 256000, 32768, 3.0, 15.0)
-                )),
-                new ProviderDescriptor("ollama", "Ollama (Local)", "openai-chat", "http://127.0.0.1:11434/v1", true, List.of(
-                        new ModelDescriptor("qwen3-coder:32b", "Qwen3 Coder 32B", "ollama", false, true, true, 131072, 16384, 0.0, 0.0)
-                )),
-                new ProviderDescriptor("llama-cpp", "llama.cpp Server (Local)", "openai-chat", "http://127.0.0.1:8088/v1", true, List.of(
-                        new ModelDescriptor("local-gguf", "Local GGUF Model", "llama-cpp", false, true, false, 65536, 8192, 0.0, 0.0)
-                )),
-                new ProviderDescriptor("lm-studio", "LM Studio (Local)", "openai-chat", "http://127.0.0.1:1234/v1", true, List.of(
-                        new ModelDescriptor("lmstudio-local", "LM Studio Loaded Model", "lm-studio", false, true, false, 65536, 8192, 0.0, 0.0)
-                )),
-                new ProviderDescriptor("openrouter", "OpenRouter", "openai-chat", "https://openrouter.ai/api/v1", true, List.of(
-                        new ModelDescriptor("anthropic/claude-sonnet-4", "Claude Sonnet 4 (OpenRouter)", "openrouter", true, true, true, 200000, 16384, 3.0, 15.0)
-                )),
+                new ProviderDescriptor("anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", true, List.of()),
+                new ProviderDescriptor("openai", "OpenAI", "openai-responses", "https://api.openai.com/v1", true, List.of()),
+                new ProviderDescriptor("magpie", "Magpie", "openai-chat", "http://127.0.0.1:3425/v1", true, List.of()),
                 new ProviderDescriptor("custom", "Custom BYOK Provider", "openai-chat", "https://api.example.com/v1", true, List.of())
         );
     }

@@ -1,4 +1,4 @@
-import { normalizeEndpointUrl, resolveBackendUrl } from './connection';
+import { getConnectionConfig, normalizeEndpointUrl, resolveBackendUrl } from './connection';
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -82,9 +82,49 @@ export function resolveApiUrl(path: string): string {
   return resolveBackendUrl(path);
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function trySilentLocalSkipRefresh(): Promise<string | null> {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/v1/auth/local-skip'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept-Language': currentLocale,
+        },
+        body: JSON.stringify({
+          deviceName: 'Desktop Workstation',
+          platform: 'desktop',
+        }),
+      });
+      if (!res.ok) return null;
+      const envelope = (await res.json()) as ApiEnvelope<AuthTokensResult>;
+      const accessToken = envelope.data?.accessToken;
+      if (!envelope.success || !accessToken) return null;
+      setStoredToken(accessToken);
+      if (typeof window !== 'undefined' && envelope.data?.profile) {
+        window.dispatchEvent(
+          new CustomEvent('mateone:auth-refreshed', { detail: envelope.data.profile }),
+        );
+      }
+      return accessToken;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
+  retried = false,
 ): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(options.headers);
@@ -97,6 +137,21 @@ export async function apiRequest<T>(
   }
 
   const res = await fetch(resolveApiUrl(path), { ...options, headers });
+  if (res.status === 401 && !retried && !path.startsWith('/api/v1/auth/')) {
+    setStoredToken(null);
+    if (getConnectionConfig().mode !== 'backend') {
+      const freshToken = await trySilentLocalSkipRefresh();
+      if (freshToken) {
+        const retryHeaders = new Headers(options.headers);
+        retryHeaders.delete('Authorization');
+        return apiRequest<T>(path, { ...options, headers: retryHeaders }, true);
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('mateone:auth-expired'));
+    }
+  }
+
   const json = (await res.json()) as ApiEnvelope<T>;
   if (!res.ok || !json.success) {
     throw new Error(json.message || `Request failed (${res.status})`);

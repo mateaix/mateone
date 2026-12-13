@@ -36,7 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, getStoredToken, resolveApiUrl } from '../../lib/api';
-import { getConnectionConfig } from '../../lib/connection';
+import { CONNECTION_CHANGED_EVENT, getConnectionConfig } from '../../lib/connection';
 import {
   executeSetupPlan,
   isConversationalSetupPrompt,
@@ -340,6 +340,28 @@ export function WorkspaceIdeView({
   const [modelSelection, setModelSelection] = useState('auto');
   const [cliPermissionMode, setCliPermissionMode] = useState<'default' | 'plan' | 'acceptEdits'>('default');
   const [cliCredentialMode, setCliCredentialMode] = useState<'native' | 'bridge'>('native');
+
+  const resolveEffectiveCliCredentialMode = useCallback(
+    (cliKind: string): 'native' | 'bridge' => {
+      const explicit = cliPrefsMap[cliKind]?.credentialMode;
+      if (explicit === 'native' || explicit === 'bridge') {
+        return explicit;
+      }
+      const matched = cliHarnesses.find((h) => h.kind === cliKind);
+      if (matched && !matched.loggedIn) {
+        return 'bridge';
+      }
+      return 'native';
+    },
+    [cliHarnesses, cliPrefsMap],
+  );
+
+  useEffect(() => {
+    if (modelSelection.startsWith('cli::')) {
+      const cliKind = modelSelection.slice('cli::'.length);
+      setCliCredentialMode(resolveEffectiveCliCredentialMode(cliKind));
+    }
+  }, [modelSelection, resolveEffectiveCliCredentialMode]);
   const [compareMode, setCompareMode] = useState(false);
   const [compareSelection, setCompareSelection] = useState('auto');
   const [cliThinking, setCliThinking] = useState('');
@@ -586,7 +608,9 @@ export function WorkspaceIdeView({
     setLocalModels(disc.models ?? []);
     setCloudModels(mcm.filter((m) => m.enabled));
     setWallet(w);
-    setCliHarnesses(localProbe.harnesses ?? []);
+    setCliHarnesses((prev) =>
+      localProbe.harnesses && localProbe.harnesses.length > 0 ? localProbe.harnesses : prev,
+    );
     setSkills(skillList);
     setBots(botList);
     setMemories(memList);
@@ -625,6 +649,37 @@ export function WorkspaceIdeView({
   useEffect(() => {
     void loadModelsAndPalettes();
   }, [loadModelsAndPalettes]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const retryProbe = () => {
+      void probeLocalServices()
+        .then((report) => {
+          if (!cancelled && report.harnesses && report.harnesses.length > 0) {
+            setCliHarnesses(report.harnesses);
+          }
+        })
+        .catch(() => {
+          // ignore transient probe error
+        });
+    };
+
+    const timer =
+      cliHarnesses.length === 0 ? window.setTimeout(retryProbe, 2500) : null;
+    const onRefreshIfEmpty = () => {
+      if (cliHarnesses.length === 0) {
+        retryProbe();
+      }
+    };
+    window.addEventListener('focus', onRefreshIfEmpty);
+    window.addEventListener(CONNECTION_CHANGED_EVENT, onRefreshIfEmpty);
+    return () => {
+      cancelled = true;
+      if (timer != null) window.clearTimeout(timer);
+      window.removeEventListener('focus', onRefreshIfEmpty);
+      window.removeEventListener(CONNECTION_CHANGED_EVENT, onRefreshIfEmpty);
+    };
+  }, [cliHarnesses.length]);
 
   useEffect(() => {
     if (sessionsRefreshKey > 0 && selectedId && !streaming) {
@@ -681,13 +736,25 @@ export function WorkspaceIdeView({
 
   const handleHandoff = async (targetHarness: string) => {
     setActiveHarness(targetHarness);
+    const matchedCli = cliHarnesses.find(
+      (h) =>
+        h.kind === targetHarness &&
+        (h.available || Boolean(cliPrefsMap[h.kind]?.customBinaryPath?.trim())),
+    );
+    if (matchedCli && (modelSelection === 'auto' || modelSelection.startsWith('cli::'))) {
+      setModelSelection(`cli::${matchedCli.kind}`);
+    }
     if (!selectedId || !detail || targetHarness === detail.session.session.harnessKind) return;
-    await apiRequest(`/api/v1/sessions/${selectedId}/handoff`, {
-      method: 'POST',
-      body: JSON.stringify({ targetHarness, summaryText: `Switched in Chat to ${targetHarness}` }),
-    });
-    await loadDetail(selectedId);
-    onSessionsMutated?.();
+    try {
+      await apiRequest(`/api/v1/sessions/${selectedId}/handoff`, {
+        method: 'POST',
+        body: JSON.stringify({ targetHarness, summaryText: `Switched in Chat to ${targetHarness}` }),
+      });
+      await loadDetail(selectedId);
+      onSessionsMutated?.();
+    } catch {
+      // tolerate transient handoff error
+    }
   };
 
   const resolveRouteForSelection = (sel: string): {
@@ -767,9 +834,13 @@ export function WorkspaceIdeView({
             ? isZh
               ? '已认证'
               : 'Signed in'
-            : isZh
-              ? '未登录 · 可走 Bridge'
-              : 'Needs login / Bridge';
+            : pref?.credentialMode === 'native'
+              ? isZh
+                ? '未登录 · 需认证'
+                : 'Login required'
+              : isZh
+                ? '自动 Bridge 代理'
+                : 'Auto Bridge';
           const modelPart = pref?.defaultModel ? `${pref.defaultModel} · ` : '';
           return {
             value: `cli::${h.kind}`,
@@ -962,7 +1033,7 @@ export function WorkspaceIdeView({
       if (overrides.route === 'cli' && overrides.cliHarnessKind) {
         const cliKind = overrides.cliHarnessKind;
         const pref = cliPrefsMap[cliKind];
-        const effCredentialMode = pref?.credentialMode ?? cliCredentialMode;
+        const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
         const summary = await streamLocalCliTurn(
           {
             harnessKind: cliKind,
@@ -1293,7 +1364,7 @@ export function WorkspaceIdeView({
       if (overrides.route === 'cli' && overrides.cliHarnessKind) {
         const cliKind = overrides.cliHarnessKind;
         const pref = cliPrefsMap[cliKind];
-        const effCredentialMode = pref?.credentialMode ?? cliCredentialMode;
+        const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
         const resumeKey = `${targetSessionId}::${cliKind}`;
         await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
@@ -1356,7 +1427,7 @@ export function WorkspaceIdeView({
             usageJson: JSON.stringify({
               inputTokens: cliSummary.inputTokens,
               outputTokens: cliSummary.outputTokens,
-              engine: `local-cli/${cliKind}${cliCredentialMode === 'bridge' ? '+bridge' : ''}`,
+              engine: `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
               live: true,
               externalSessionId: cliSummary.externalSessionId,
             }),

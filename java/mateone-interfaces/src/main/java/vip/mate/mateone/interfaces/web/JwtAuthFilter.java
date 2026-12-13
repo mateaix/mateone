@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 import vip.mate.mateone.application.port.TokenIssuerPort;
+import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.shared.ErrorCode;
 import vip.mate.mateone.domain.shared.I18nCatalog;
 
@@ -39,10 +40,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final TokenIssuerPort tokenIssuer;
     private final ObjectMapper objectMapper;
+    private final AccountRepository accountRepository;
 
-    public JwtAuthFilter(TokenIssuerPort tokenIssuer, ObjectMapper objectMapper) {
+    public JwtAuthFilter(
+            TokenIssuerPort tokenIssuer,
+            ObjectMapper objectMapper,
+            AccountRepository accountRepository
+    ) {
         this.tokenIssuer = tokenIssuer;
         this.objectMapper = objectMapper;
+        this.accountRepository = accountRepository;
     }
 
     @Override
@@ -61,7 +68,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 String token = authHeader.substring(7).trim();
                 var parsed = tokenIssuer.parseAndVerify(token)
-                        .filter(c -> "access".equals(c.tokenType()));
+                        .filter(c -> "access".equals(c.tokenType()))
+                        .filter(c -> accountRepository.findById(c.accountId()).isPresent());
                 if (parsed.isPresent()) {
                     var c = parsed.get();
                     AuthContext.set(new AuthContext.Principal(c.accountId(), c.username(), c.role(), c.localSkip()));

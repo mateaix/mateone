@@ -166,6 +166,26 @@ function WorkspaceRoot() {
       .finally(() => setChecking(false));
   }, []);
 
+  useEffect(() => {
+    const onRefreshed = (ev: Event) => {
+      const nextProfile = (ev as CustomEvent<AccountProfile>).detail;
+      if (nextProfile?.id) {
+        setProfile(nextProfile);
+      }
+    };
+    const onExpired = () => {
+      if (getConnectionConfig().mode === 'backend') {
+        setProfile(null);
+      }
+    };
+    window.addEventListener('mateone:auth-refreshed', onRefreshed);
+    window.addEventListener('mateone:auth-expired', onExpired);
+    return () => {
+      window.removeEventListener('mateone:auth-refreshed', onRefreshed);
+      window.removeEventListener('mateone:auth-expired', onExpired);
+    };
+  }, []);
+
   if (checking) {
     return (
       <div

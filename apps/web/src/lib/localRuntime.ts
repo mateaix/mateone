@@ -217,7 +217,7 @@ export async function probeLocalServices(
     fetchJsonWithTimeout<LocalCliHarnessInfo[]>(
       `${cfg.localRuntimeUrl}/v1/harnesses/local-cli`,
       { method: 'GET' },
-      4500,
+      8000,
     ).catch(() => []),
     getDesktopRuntimeInfo(),
   ]);

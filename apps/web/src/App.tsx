@@ -215,7 +215,7 @@ function WorkspaceRoot() {
     ) : section === 'devices' ? (
       <DevicesView />
     ) : section === 'orca' ? (
-      <OrcaTeamsView />
+      <OrcaTeamsView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'prs' ? (
       <PrTrackerView />
     ) : section === 'scheduler' ? (

@@ -3,11 +3,6 @@ import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { CONNECTION_CHANGED_EVENT, getConnectionConfig } from '../../lib/connection';
 import {
-  executeSetupPlan,
-  isConversationalSetupPrompt,
-  parseSetupIntent,
-} from '../../lib/setupConcierge';
-import {
   discoverLocalModelsDualPlane,
   fetchWorkspaceTree,
   probeLocalServices,
@@ -39,12 +34,13 @@ import {
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   buildCliCompanionPrompt,
-  describeCompanionChipRoute,
+  buildCompanionRouteLabelsMap,
   resolveActiveCompanions,
   resolveCompanionExecution,
   stripCompanionXmlTags,
 } from './companionExecution';
 import { CompanionChatBanner } from './CompanionChatBanner';
+import { RewindConfirmModal } from './RewindConfirmModal';
 import { WorkspaceComposer } from './WorkspaceComposer';
 import { WorkspaceErrorBanner } from './WorkspaceErrorBanner';
 import { WorkspaceHeaderBar, WorkspaceWelcomeHero } from './WorkspaceHeaderBar';
@@ -52,8 +48,12 @@ import { WorkspaceInspectorDrawer } from './WorkspaceInspectorDrawer';
 import { LiveToolTimeline } from './WorkspaceMessageComponents';
 import { WorkspaceMessageStream } from './WorkspaceMessageStream';
 import { computeSessionTelemetry } from './sessionTelemetry';
+import { useSessionBranching } from './sessionBranching';
+import { PendingQueuePanel } from './PendingQueuePanel';
 import { TurnPermissionCard } from './TurnPermissionCard';
+import { useInlineSetupCards } from './useInlineSetupCards';
 import { useStreamBuffer } from './useStreamBuffer';
+import { useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
@@ -95,7 +95,6 @@ import {
   type CustomProviderOption,
   type DiscoveredLocalModel,
   type FileEntry,
-  type InlineSetupCardItem,
   type LiveToolItem,
   type SessionDetailView,
   type SessionMessage,
@@ -225,7 +224,6 @@ export function WorkspaceIdeView({
   const [compareMode, setCompareMode] = useState(false);
   const [compareSelection, setCompareSelection] = useState('auto');
   const [arenaState, setArenaState] = useState<ArenaState<LiveToolItem> | null>(null);
-  const [inlineSetupCards, setInlineSetupCards] = useState<InlineSetupCardItem[]>([]);
   const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
   const [showCwdEditor, setShowCwdEditor] = useState(false);
   const [showCliOptions, setShowCliOptions] = useState(false);
@@ -694,34 +692,15 @@ export function WorkspaceIdeView({
     }
   };
 
-  const handleExecuteInlineSetupCard = async (cardId: string) => {
-    const target = inlineSetupCards.find((c) => c.id === cardId);
-    if (!target || target.executing) return;
-    setInlineSetupCards((prev) =>
-      prev.map((c) => (c.id === cardId ? { ...c, executing: true, error: null } : c)),
-    );
-    try {
-      const execRes = await executeSetupPlan(target.plan, target.editedValues);
-      setInlineSetupCards((prev) =>
-        prev.map((c) => (c.id === cardId ? { ...c, executing: false, result: execRes } : c)),
-      );
-      onSessionsMutated?.();
-      await loadModelsAndPalettes();
-      window.dispatchEvent(new Event('mateone:wallet-updated'));
-    } catch (err) {
-      setInlineSetupCards((prev) =>
-        prev.map((c) =>
-          c.id === cardId
-            ? {
-                ...c,
-                executing: false,
-                error: err instanceof Error ? err.message : 'Execution failed',
-              }
-            : c,
-        ),
-      );
-    }
-  };
+  const {
+    inlineSetupCards,
+    setInlineSetupCards,
+    handleExecuteInlineSetupCard,
+    tryStartConversationalSetup,
+  } = useInlineSetupCards({
+    onReloadModelsAndPalettes: loadModelsAndPalettes,
+    onSessionsMutated,
+  });
 
   const handleSendStream = async (
     promptOverride?: string,
@@ -729,11 +708,12 @@ export function WorkspaceIdeView({
     options?: {
       skipUserPersistence?: boolean;
       priorMessagesOverride?: SessionMessage[];
+      quoteOverride?: string | null;
     },
   ) => {
     const rawUserText = (promptOverride ?? draft).trim();
     const activeChips = extraChips ?? attachedChips;
-    const activeQuote = promptOverride ? null : quotedText;
+    const activeQuote = options?.quoteOverride !== undefined ? options.quoteOverride : (promptOverride ? null : quotedText);
     const skipUserPersistence = Boolean(options?.skipUserPersistence);
     if ((!rawUserText && activeChips.length === 0) || streaming) return;
 
@@ -751,43 +731,7 @@ export function WorkspaceIdeView({
     }
     setChatError(null);
 
-    // Inline Conversational Setup Concierge (/connect or natural setup instruction without attached files)
-    if (activeChips.length === 0 && !activeQuote && isConversationalSetupPrompt(displayPrompt)) {
-      const parsedPlan = parseSetupIntent(displayPrompt, 'all');
-      const cardId = parsedPlan.id;
-      setInlineSetupCards((prev) => [
-        ...prev,
-        {
-          id: cardId,
-          userPrompt: displayPrompt,
-          plan: parsedPlan,
-          editedValues: {},
-          executing: Boolean(parsedPlan.autoExecutable),
-          result: null,
-          error: null,
-        },
-      ]);
-      if (parsedPlan.autoExecutable) {
-        try {
-          const execRes = await executeSetupPlan(parsedPlan, {});
-          setInlineSetupCards((prev) =>
-            prev.map((c) => (c.id === cardId ? { ...c, executing: false, result: execRes } : c)),
-          );
-          await loadModelsAndPalettes();
-        } catch (err) {
-          setInlineSetupCards((prev) =>
-            prev.map((c) =>
-              c.id === cardId
-                ? {
-                    ...c,
-                    executing: false,
-                    error: err instanceof Error ? err.message : 'Execution failed',
-                  }
-                : c,
-            ),
-          );
-        }
-      }
+    if (activeChips.length === 0 && !activeQuote && (await tryStartConversationalSetup(displayPrompt))) {
       return;
     }
 
@@ -1165,6 +1109,38 @@ export function WorkspaceIdeView({
     handleSendStream,
   });
 
+  const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind } =
+    useSessionBranching({
+      selectedId,
+      detail,
+      streaming,
+      isZh,
+      setDetail,
+      selectSession,
+      onRestoreDraft: handleEditMessage,
+      onSessionsMutated,
+    });
+
+  const turnQueue = useTurnQueue({
+    sessionId: selectedId,
+    streaming,
+    onAbortActiveStream: () => {
+      abortRef.current?.abort();
+    },
+    onDispatchTurn: (entry) =>
+      handleSendStream(entry.text, entry.chips, { quoteOverride: entry.quotedText }),
+  });
+
+  const handleQueueWhileStreaming = useCallback(() => {
+    if (!draft.trim() && attachedChips.length === 0) return;
+    turnQueue.enqueueTurn({ text: draft, chips: attachedChips, quotedText });
+    setDraft('');
+    writeDraftStorage(selectedId, '');
+    setQuotedText(null);
+    setAttachedChips([]);
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+  }, [draft, attachedChips, quotedText, selectedId, turnQueue]);
+
   const persistedMessages =
     detail && detail.session.session.id === selectedId ? detail.messages : [];
   const telemetrySummary = useMemo(
@@ -1189,34 +1165,27 @@ export function WorkspaceIdeView({
     !arenaState &&
     inlineSetupCards.length === 0;
 
-  const companionRouteLabels = useMemo(() => {
-    const botChips = attachedChips.filter((c) => c.type === 'bot');
-    if (botChips.length === 0) return undefined;
-    const baseRoute = resolveRouteForSelection(modelSelection);
-    const map: Record<string, string> = {};
-    for (const chip of botChips) {
-      const label = describeCompanionChipRoute({
-        chip,
+  const companionRouteLabels = useMemo(
+    () =>
+      buildCompanionRouteLabelsMap({
+        attachedChips,
         bots,
-        baseRoute,
-        baseSelection: modelSelection,
+        modelSelection,
         cliHarnesses,
         cliPrefsMap,
         resolveRoute: resolveRouteForSelection,
         describeSelectionLabel,
-      });
-      if (label) map[chip.key] = label;
-    }
-    return map;
-  }, [
-    attachedChips,
-    bots,
-    modelSelection,
-    cliHarnesses,
-    cliPrefsMap,
-    resolveRouteForSelection,
-    describeSelectionLabel,
-  ]);
+      }),
+    [
+      attachedChips,
+      bots,
+      modelSelection,
+      cliHarnesses,
+      cliPrefsMap,
+      resolveRouteForSelection,
+      describeSelectionLabel,
+    ],
+  );
 
   const activeBannerBot = useMemo(() => {
     const botChip = attachedChips.find((c) => c.type === 'bot');
@@ -1277,6 +1246,28 @@ export function WorkspaceIdeView({
       workspaceRoot={workspaceRoot}
       onWorkspaceRootChange={setWorkspaceRoot}
       streaming={streaming}
+      onQueueWhileStreaming={handleQueueWhileStreaming}
+      queueBannerNode={
+        <PendingQueuePanel
+          queue={turnQueue.queue}
+          queueHeld={turnQueue.queueHeld}
+          isZh={isZh}
+          onToggleHold={() => turnQueue.setQueueHeld((h) => !h)}
+          onMove={turnQueue.moveQueuedTurn}
+          onEdit={(id) => {
+            const restored = turnQueue.editQueuedTurn(id);
+            if (!restored) return;
+            setDraft(restored.text);
+            setCaretPos(restored.text.length);
+            setAttachedChips(restored.chips);
+            setQuotedText(restored.quotedText);
+            setTimeout(() => textareaRef.current?.focus(), 0);
+          }}
+          onSteer={turnQueue.steerQueuedTurn}
+          onRemove={turnQueue.removeQueuedTurn}
+          onClear={turnQueue.clearQueue}
+        />
+      }
       activeCliTurnIdRef={activeCliTurnIdRef}
       abortRef={abortRef}
     />
@@ -1435,9 +1426,23 @@ export function WorkspaceIdeView({
             onExecuteSetupCard={(cardId) => void handleExecuteInlineSetupCard(cardId)}
             onStartCompanionChat={onStartCompanionChat}
             onOpenSession={onOpenSession}
+            onForkFromMessage={(msg) => void handleForkFromMessage(msg)}
+            onRewindToMessage={(msg) => setRewindTarget(msg)}
           />
         )}
       </section>
+
+      <RewindConfirmModal
+        open={Boolean(rewindTarget)}
+        removedCount={
+          rewindTarget
+            ? persistedMessages.filter((m) => m.seq >= rewindTarget.seq).length
+            : 0
+        }
+        isZh={isZh}
+        onClose={() => setRewindTarget(null)}
+        onConfirm={() => void handleConfirmRewind()}
+      />
 
       {inspectorOpen && (
         <WorkspaceInspectorDrawer

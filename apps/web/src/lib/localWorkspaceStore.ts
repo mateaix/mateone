@@ -19,6 +19,7 @@ import {
 } from './localWorkspaceTypes';
 import { handleLocalBotGroupApiRequest } from './localBotGroupStore';
 import { handleLocalImApiRequest } from './localImStore';
+import { handleLocalOrcaApiRequest } from './localOrcaStore';
 import { handleLocalWorkflowApiRequest } from './localWorkflowEngine';
 import { parseBotMarkdownImport } from '../features/bots/companionTypes';
 
@@ -631,6 +632,11 @@ async function dispatchLocalOfflineApiRequest(
   const botGroupRes = await handleLocalBotGroupApiRequest(path, method, body, rawQuery);
   if (botGroupRes.handled) {
     return botGroupRes.data;
+  }
+
+  const orcaRes = await handleLocalOrcaApiRequest(path, method, body);
+  if (orcaRes.handled) {
+    return orcaRes.data;
   }
 
   // ---- Model Catalog, Custom BYOK Providers & Favorites ----

@@ -6,6 +6,8 @@ import type { UiSelectOption } from '../../components/ui';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { AttachedContextChip, BotSummary } from './composerPalette';
 import { MessageActionBar } from './MessageActionBar';
+import { MessageNavRail } from './MessageNavRail';
+import { SelectionQuotePopover } from './SelectionQuotePopover';
 import { formatCompactTokens } from './sessionTelemetry';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
@@ -71,6 +73,8 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onExecuteSetupCard: (cardId: string) => void;
   onStartCompanionChat?: (bot: SidebarBotSummary) => void;
   onOpenSession?: (sessionId: string) => void;
+  onForkFromMessage?: (msg: SessionMessage) => void;
+  onRewindToMessage?: (msg: SessionMessage) => void;
 }
 
 export function WorkspaceMessageStream<TTool extends { status: string; name: string }>(
@@ -125,6 +129,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onExecuteSetupCard,
     onStartCompanionChat,
     onOpenSession,
+    onForkFromMessage,
+    onRewindToMessage,
   } = props;
 
   const runningTool = [...cliTools].reverse().find((item) => item.status === 'running');
@@ -162,8 +168,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               if (m.role === 'user') {
                 const parsedUser = parseUserDisplayParts(m.contentText ?? '');
                 return (
-                  <div key={m.id} className="group flex flex-col items-end">
+                  <div key={m.id} data-msg-id={m.id} className="group flex flex-col items-end">
                     <div
+                      data-selection-quote-body="1"
                       className="max-w-[82%] space-y-2 rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
                       style={{
                         backgroundColor: 'var(--mo-bg-elevated)',
@@ -227,6 +234,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       revealOnHover
                       onQuote={onQuote}
                       onEdit={onEditMessage}
+                      onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
+                      onRewind={onRewindToMessage ? () => onRewindToMessage(m) : undefined}
                     />
                   </div>
                 );
@@ -244,9 +253,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 selectedCompanion,
               );
               return (
-                <div key={m.id} className="flex items-start gap-3">
+                <div key={m.id} data-msg-id={m.id} className="flex items-start gap-3">
                   <AssistantAvatar companion={turnCompanion} />
-                  <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+                  <div data-selection-quote-body="1" className="min-w-0 flex-1 space-y-1.5 text-sm">
                     <RichAnswerCard content={m.contentText ?? ''} />
                     {(() => {
                       const fromLive = badge?.turnId
@@ -325,6 +334,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                         prevUser?.contentText ? () => onRegenerateMessage(m, prevUser) : undefined
                       }
                       onShareLink={selectedId ? onShareSession : undefined}
+                      onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
                     />
                   </div>
                 </div>
@@ -432,6 +442,22 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           {chatError && <div className="mt-2">{errorBannerNode}</div>}
           <div ref={bottomRef} />
         </div>
+        <SelectionQuotePopover
+          containerRef={scrollContainerRef}
+          isZh={isZh}
+          onQuoteSelection={onQuote}
+        />
+        <MessageNavRail
+          messages={persistedMessages}
+          isZh={isZh}
+          onJumpToMessage={(msgId) => {
+            const targetEl = scrollContainerRef.current?.querySelector(`[data-msg-id="${msgId}"]`);
+            if (targetEl instanceof HTMLElement) {
+              userPinnedBottomRef.current = false;
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }}
+        />
       </div>
 
       <div

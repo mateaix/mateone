@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Link2, Pencil, Quote, RotateCcw } from 'lucide-react';
+import { Check, Copy, GitBranch, History, Link2, Pencil, Quote, RotateCcw } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 
@@ -13,6 +13,8 @@ export function MessageActionBar({
   onEdit,
   onRegenerate,
   onShareLink,
+  onFork,
+  onRewind,
 }: {
   role: 'user' | 'assistant';
   copyText: string;
@@ -28,8 +30,11 @@ export function MessageActionBar({
   onEdit?: (text: string) => void;
   onRegenerate?: () => void;
   onShareLink?: () => Promise<void>;
+  onFork?: () => void;
+  onRewind?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === 'zh-CN';
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
 
@@ -118,6 +123,30 @@ export function MessageActionBar({
             <Link2 className="h-3 w-3" />
           )}
           <span>{shared ? t('chat.linkCopied') : t('chat.shareLink')}</span>
+        </button>
+      )}
+
+      {onFork && (
+        <button
+          type="button"
+          onClick={onFork}
+          className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5"
+          title={isZh ? '从此处分支新会话' : 'Fork session from here'}
+        >
+          <GitBranch className="h-3 w-3" />
+          <span>{isZh ? '分支' : 'Fork'}</span>
+        </button>
+      )}
+
+      {role === 'user' && onRewind && (
+        <button
+          type="button"
+          onClick={onRewind}
+          className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5"
+          title={isZh ? '回退到这条消息并重新编辑' : 'Rewind conversation to this turn'}
+        >
+          <History className="h-3 w-3" />
+          <span>{isZh ? '回退' : 'Rewind'}</span>
         </button>
       )}
 

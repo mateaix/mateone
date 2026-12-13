@@ -1,18 +1,31 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   FolderGit2,
+  GitBranchPlus,
   Layers,
+  MessageSquare,
   Play,
   Plus,
   RefreshCw,
   Send,
+  Square,
   Trash2,
   Users,
+  Zap,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { isolateSessionWorktree } from '../../lib/engineeringApi';
+import {
+  discoverLocalModelsDualPlane,
+  probeLocalServices,
+  type LocalCliHarnessInfo,
+} from '../../lib/localRuntime';
+import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { useI18n } from '../../i18n';
+import { readLocalCliPrefs } from '../models/modelPrefs';
+import { DEFAULT_CWD, type DiscoveredLocalModel } from '../workspace/workspaceTypes';
 import {
   UiEmptyState,
   UiInput,
@@ -21,6 +34,7 @@ import {
   UiSelect,
   UiTextarea,
 } from '../../components/ui';
+import { runOrcaWorkerTask } from './orcaWorkerExecutor';
 
 interface OrcaTeam {
   id: string;
@@ -96,7 +110,11 @@ const ORCA_STARTERS = [
   },
 ];
 
-export function OrcaTeamsView() {
+export function OrcaTeamsView({
+  onOpenSession,
+}: {
+  onOpenSession?: (sessionId: string) => void;
+} = {}) {
   const { locale } = useI18n();
   const isZh = locale === 'zh-CN';
 
@@ -106,6 +124,17 @@ export function OrcaTeamsView() {
   const [savedTeams, setSavedTeams] = useState<OrcaSavedTeam[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
+  const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
+  const cliPrefsMap = useMemo(() => readLocalCliPrefs(), []);
+
+  const [broadcastPrompt, setBroadcastPrompt] = useState('');
+  const [workerTasks, setWorkerTasks] = useState<Record<string, string>>({});
+  const [liveStreams, setLiveStreams] = useState<
+    Record<string, { buffer: string; toolsCount: number; engine: string }>
+  >({});
+  const workerAbortRefs = useRef<Record<string, AbortController>>({});
 
   const [createOpen, setCreateOpen] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
@@ -168,6 +197,114 @@ export function OrcaTeamsView() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    void Promise.all([
+      probeLocalServices().catch(() => ({ harnesses: [] })),
+      discoverLocalModelsDualPlane().then((r) => r.report).catch(() => ({ models: [] })),
+    ]).then(([probe, disc]) => {
+      if (probe.harnesses) setCliHarnesses(probe.harnesses);
+      setLocalModels(disc.models ?? []);
+    });
+  }, []);
+
+  const handleRunSingleWorker = async (w: OrcaWorkerView, promptText?: string) => {
+    if (!selectedTeamId || !detail) return;
+    const taskPrompt = (promptText ?? workerTasks[w.id] ?? '').trim();
+    if (!taskPrompt || liveStreams[w.id]) return;
+
+    const controller = new AbortController();
+    workerAbortRefs.current[w.id] = controller;
+    setLiveStreams((prev) => ({
+      ...prev,
+      [w.id]: { buffer: '', toolsCount: 0, engine: w.harnessKind },
+    }));
+
+    try {
+      const res = await runOrcaWorkerTask({
+        worker: {
+          teamTitle: detail.team.title,
+          workerName: w.name,
+          workerRole: w.role,
+          harnessKind: w.harnessKind,
+          modelId: w.modelId,
+          worktreePath: w.worktreePath,
+        },
+        prompt: taskPrompt,
+        cliHarnesses,
+        cliPrefsMap,
+        localModels,
+        isZh,
+        signal: controller.signal,
+        onDelta: (delta) =>
+          setLiveStreams((prev) =>
+            prev[w.id]
+              ? { ...prev, [w.id]: { ...prev[w.id], buffer: prev[w.id].buffer + delta } }
+              : prev,
+          ),
+        onToolActivity: () =>
+          setLiveStreams((prev) =>
+            prev[w.id]
+              ? { ...prev, [w.id]: { ...prev[w.id], toolsCount: prev[w.id].toolsCount + 1 } }
+              : prev,
+          ),
+      });
+      await apiRequest(`/api/v1/orca/teams/${selectedTeamId}/workers/${w.id}/report`, {
+        method: 'POST',
+        body: JSON.stringify({
+          status: 'done',
+          reportText: `[${res.engine} · ${res.inputTokens + res.outputTokens} tok]\n${res.text}`,
+        }),
+      });
+      if (!promptText) {
+        setWorkerTasks((prev) => ({ ...prev, [w.id]: '' }));
+      }
+      await loadDetail(selectedTeamId);
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        setNotice(e instanceof Error ? e.message : 'Worker execution failed');
+      }
+    } finally {
+      delete workerAbortRefs.current[w.id];
+      setLiveStreams((prev) => {
+        const copy = { ...prev };
+        delete copy[w.id];
+        return copy;
+      });
+    }
+  };
+
+  const handleBroadcastMission = async () => {
+    if (!detail || !broadcastPrompt.trim()) return;
+    const mission = broadcastPrompt.trim();
+    setBroadcastPrompt('');
+    await Promise.all(detail.workers.map((w) => handleRunSingleWorker(w, mission)));
+  };
+
+  const handleIsolateWorkerWorktree = async (w: OrcaWorkerView) => {
+    if (!selectedTeamId) return;
+    try {
+      const slug = `orca-${w.name}-${w.id.slice(-5)}`.toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+      const wt = await isolateSessionWorktree(DEFAULT_CWD, slug);
+      await apiRequest(`/api/v1/orca/teams/${selectedTeamId}/workers/${w.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ worktreePath: wt.path }),
+      }).catch(() => null);
+      setDetail((cur) =>
+        cur
+          ? {
+              ...cur,
+              workers: cur.workers.map((item) =>
+                item.id === w.id ? { ...item, worktreePath: wt.path } : item,
+              ),
+            }
+          : cur,
+      );
+      setNotice(isZh ? `已为 ${w.name} 分配独立 Worktree：${wt.path}` : `Isolated worktree ready: ${wt.path}`);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Failed to isolate worktree');
+    }
+  };
 
   const handleCreateTeam = async () => {
     if (!teamTitle.trim()) return;
@@ -426,24 +563,84 @@ export function OrcaTeamsView() {
                       Lead: {detail.team.leadHarness} · Workers: {detail.workers.length}
                     </p>
                   </div>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
-                      attentionCount > 0 ? 'bg-amber-500/20 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'
-                    }`}
-                  >
-                    {attentionCount > 0 ? (
-                      <>
-                        <AlertCircle className="h-3.5 w-3.5" />
-                        {attentionCount} Needs Attention
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Inbox Clear
-                      </>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onOpenSession && detail.team.sessionId && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSession(detail.team.sessionId)}
+                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                      >
+                        <MessageSquare className="h-3 w-3" />
+                        <span>{isZh ? '进入关联对话' : 'Open Chat'}</span>
+                      </button>
                     )}
-                  </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
+                        attentionCount > 0 ? 'bg-amber-500/20 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'
+                      }`}
+                    >
+                      {attentionCount > 0 ? (
+                        <>
+                          <AlertCircle className="h-3.5 w-3.5" />
+                          {attentionCount} Needs Attention
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Inbox Clear
+                        </>
+                      )}
+                    </span>
+                  </div>
                 </div>
+
+                {detail.workers.length > 0 && (
+                  <div
+                    className="flex flex-wrap items-center gap-2 rounded-xl border p-2.5"
+                    style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+                  >
+                    <UiInput
+                      value={broadcastPrompt}
+                      onChange={(e) => setBroadcastPrompt(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleBroadcastMission();
+                        }
+                      }}
+                      placeholder={
+                        isZh
+                          ? '并行广播团队任务给所有 Worker（各自结合角色与 Worktree 执行）...'
+                          : 'Broadcast mission to all team workers in parallel...'
+                      }
+                      className="min-w-[200px] flex-1"
+                    />
+                    {Object.keys(liveStreams).length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          Object.values(workerAbortRefs.current).forEach((c) => c.abort());
+                        }}
+                        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-red-500 px-3 text-xs font-medium text-white"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                        <span>{isZh ? '全部停止' : 'Stop All'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!broadcastPrompt.trim()}
+                        onClick={() => void handleBroadcastMission()}
+                        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium disabled:opacity-45"
+                        style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                      >
+                        <Zap className="h-3.5 w-3.5" />
+                        <span>{isZh ? '并行运行全部' : 'Run All Workers'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div
                   className="grid gap-2 border-t pt-3 sm:grid-cols-2 lg:grid-cols-[1.15fr_1fr_1.15fr_1.35fr_auto]"
@@ -516,8 +713,20 @@ export function OrcaTeamsView() {
                           )}
                         </div>
                         <div className="flex items-center gap-2">
+                          {!w.worktreePath && (
+                            <button
+                              type="button"
+                              onClick={() => void handleIsolateWorkerWorktree(w)}
+                              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px]"
+                              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                              title={isZh ? '为该 Worker 创建独立 Git Worktree' : 'Provision isolated Git worktree'}
+                            >
+                              <GitBranchPlus className="h-3 w-3" />
+                              <span>{isZh ? '隔离 Worktree' : 'Worktree'}</span>
+                            </button>
+                          )}
                           <span className="text-[11px] uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-                            {w.status}
+                            {liveStreams[w.id] ? 'RUNNING' : w.status}
                           </span>
                           {w.needsAttention && (
                             <button
@@ -532,17 +741,69 @@ export function OrcaTeamsView() {
                         </div>
                       </div>
 
-                      {w.lastReportText && (
-                        <div className="rounded-lg px-3 py-1.5 text-xs" style={{ backgroundColor: 'var(--mo-composer-bg)' }}>
-                          {w.lastReportText}
+                      {liveStreams[w.id] && (
+                        <div className="rounded-lg border px-3 py-2 text-xs" style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}>
+                          <div className="mb-1 flex items-center justify-between text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                            <span className="animate-pulse font-medium">
+                              {liveStreams[w.id].engine} · {isZh ? '实时执行中...' : 'Running live...'}
+                            </span>
+                            {liveStreams[w.id].toolsCount > 0 && (
+                              <span className="font-mono">{liveStreams[w.id].toolsCount} tools</span>
+                            )}
+                          </div>
+                          {liveStreams[w.id].buffer && (
+                            <RichAnswerCard content={liveStreams[w.id].buffer} isStreaming />
+                          )}
                         </div>
                       )}
+
+                      {!liveStreams[w.id] && w.lastReportText && (
+                        <div className="rounded-lg px-3 py-2 text-xs" style={{ backgroundColor: 'var(--mo-composer-bg)' }}>
+                          <RichAnswerCard content={w.lastReportText} />
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        <UiInput
+                          value={workerTasks[w.id] ?? ''}
+                          onChange={(e) => setWorkerTasks((prev) => ({ ...prev, [w.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleRunSingleWorker(w);
+                            }
+                          }}
+                          placeholder={isZh ? '给该 Worker 下发实时执行任务...' : 'Assign live task for this worker...'}
+                          className="min-w-[180px] flex-1"
+                        />
+                        {liveStreams[w.id] ? (
+                          <button
+                            type="button"
+                            onClick={() => workerAbortRefs.current[w.id]?.abort()}
+                            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-red-500 px-3 text-xs font-medium text-white"
+                          >
+                            <Square className="h-3 w-3 fill-current" />
+                            <span>{isZh ? '停止' : 'Stop'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!(workerTasks[w.id] ?? '').trim()}
+                            onClick={() => void handleRunSingleWorker(w)}
+                            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-3 text-xs font-medium disabled:opacity-45"
+                            style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                          >
+                            <Play className="h-3 w-3" />
+                            <span>{isZh ? '运行 Worker' : 'Run Worker'}</span>
+                          </button>
+                        )}
+                      </div>
 
                       <div className="flex gap-2">
                         <UiInput
                           value={reportDrafts[w.id] ?? ''}
                           onChange={(e) => setReportDrafts((prev) => ({ ...prev, [w.id]: e.target.value }))}
-                          placeholder="Dispatch worker report..."
+                          placeholder={isZh ? '或直接记录人工里程碑汇报...' : 'Or log manual milestone report...'}
                           className="min-w-0 flex-1"
                         />
                         <button

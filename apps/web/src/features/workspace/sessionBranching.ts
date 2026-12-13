@@ -1,0 +1,117 @@
+import { useCallback, useState } from 'react';
+import { apiRequest } from '../../lib/api';
+import {
+  parseUserDisplayParts,
+  type SessionDetailView,
+  type SessionMessage,
+  type SessionView,
+} from './workspaceTypes';
+
+export async function forkSessionAtMessagePure(params: {
+  detail: SessionDetailView;
+  upToSeq: number;
+  isZh: boolean;
+}): Promise<{ id: string; title: string }> {
+  const { detail, upToSeq, isZh } = params;
+  const srcSession = detail.session.session;
+  const suffix = isZh ? '(分支)' : '(Fork)';
+  const cleanTitle = srcSession.title.replace(/\s*\((Fork|分支)\)$/, '').trim() || 'Session';
+  const created = await apiRequest<SessionView>('/api/v1/sessions', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: `${cleanTitle} ${suffix}`,
+      harnessKind: srcSession.harnessKind || 'claude-code',
+      workingDir: srcSession.workingDir || '.',
+      providerId: srcSession.providerId || undefined,
+      modelId: srcSession.modelId || undefined,
+      imInboxBound: false,
+    }),
+  });
+  const targetId = created.session.id;
+  const toCopy = detail.messages
+    .filter((m) => m.seq <= upToSeq && m.contentText?.trim())
+    .sort((a, b) => a.seq - b.seq);
+
+  for (const m of toCopy) {
+    await apiRequest(`/api/v1/sessions/${encodeURIComponent(targetId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        role: m.role,
+        harnessKind: m.harnessKind || srcSession.harnessKind,
+        senderName: m.senderName || (m.role === 'user' ? 'User' : srcSession.harnessKind),
+        contentText: m.contentText,
+        usageJson: m.usageJson || undefined,
+      }),
+    });
+  }
+
+  return { id: targetId, title: created.session.title };
+}
+
+export async function rewindSessionToUserMessagePure(params: {
+  sessionId: string;
+  targetUserMsg: SessionMessage;
+}): Promise<string> {
+  const { sessionId, targetUserMsg } = params;
+  await apiRequest(
+    `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages?fromSeq=${targetUserMsg.seq}`,
+    { method: 'DELETE' },
+  );
+  return parseUserDisplayParts(targetUserMsg.contentText ?? '').bodyText;
+}
+
+export function useSessionBranching(params: {
+  selectedId: string | null;
+  detail: SessionDetailView | null;
+  streaming: boolean;
+  isZh: boolean;
+  setDetail: React.Dispatch<React.SetStateAction<SessionDetailView | null>>;
+  selectSession: (sid: string | null) => void;
+  onRestoreDraft: (text: string) => void;
+  onSessionsMutated?: () => void;
+}) {
+  const {
+    selectedId,
+    detail,
+    streaming,
+    isZh,
+    setDetail,
+    selectSession,
+    onRestoreDraft,
+    onSessionsMutated,
+  } = params;
+
+  const [rewindTarget, setRewindTarget] = useState<SessionMessage | null>(null);
+
+  const handleForkFromMessage = useCallback(
+    async (msg: SessionMessage) => {
+      if (!detail || streaming) return;
+      const forked = await forkSessionAtMessagePure({ detail, upToSeq: msg.seq, isZh });
+      onSessionsMutated?.();
+      selectSession(forked.id);
+    },
+    [detail, streaming, isZh, onSessionsMutated, selectSession],
+  );
+
+  const handleConfirmRewind = useCallback(async () => {
+    if (!selectedId || !rewindTarget || streaming) return;
+    const restoredBody = await rewindSessionToUserMessagePure({
+      sessionId: selectedId,
+      targetUserMsg: rewindTarget,
+    });
+    const cutoffSeq = rewindTarget.seq;
+    setRewindTarget(null);
+    setDetail((cur) =>
+      cur ? { ...cur, messages: cur.messages.filter((m) => m.seq < cutoffSeq) } : cur,
+    );
+    onRestoreDraft(restoredBody);
+    onSessionsMutated?.();
+  }, [selectedId, rewindTarget, streaming, setDetail, onRestoreDraft, onSessionsMutated]);
+
+  return {
+    rewindTarget,
+    setRewindTarget,
+    handleForkFromMessage,
+    handleConfirmRewind,
+  };
+}

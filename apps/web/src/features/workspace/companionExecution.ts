@@ -379,3 +379,32 @@ export function describeCompanionChipRoute(params: {
     ? formatCliBadgeLabel(route.cliHarnessKind, cliHarnesses)
     : describeSelectionLabel(picked.selection);
 }
+
+export function buildCompanionRouteLabelsMap(params: {
+  attachedChips: AttachedContextChip[];
+  bots: BotSummary[];
+  modelSelection: string;
+  cliHarnesses: LocalCliHarnessInfo[];
+  cliPrefsMap: Record<string, LocalCliPeerPref>;
+  resolveRoute: (sel: string) => ResolvedRoute;
+  describeSelectionLabel: (sel: string) => string;
+}): Record<string, string> | undefined {
+  const botChips = params.attachedChips.filter((c) => c.type === 'bot');
+  if (botChips.length === 0) return undefined;
+  const baseRoute = params.resolveRoute(params.modelSelection);
+  const map: Record<string, string> = {};
+  for (const chip of botChips) {
+    const label = describeCompanionChipRoute({
+      chip,
+      bots: params.bots,
+      baseRoute,
+      baseSelection: params.modelSelection,
+      cliHarnesses: params.cliHarnesses,
+      cliPrefsMap: params.cliPrefsMap,
+      resolveRoute: params.resolveRoute,
+      describeSelectionLabel: params.describeSelectionLabel,
+    });
+    if (label) map[chip.key] = label;
+  }
+  return map;
+}

@@ -1,9 +1,10 @@
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import {
   ArrowUp,
   AtSign,
   Columns2,
   Folder,
+  ListPlus,
   Paperclip,
   Quote,
   Slash,
@@ -68,6 +69,8 @@ export interface WorkspaceComposerProps {
   workspaceRoot: string;
   onWorkspaceRootChange: (next: string) => void;
   streaming: boolean;
+  onQueueWhileStreaming?: () => void;
+  queueBannerNode?: ReactNode;
   activeCliTurnIdRef: RefObject<string | null>;
   abortRef: RefObject<AbortController | null>;
 }
@@ -118,6 +121,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     workspaceRoot,
     onWorkspaceRootChange,
     streaming,
+    onQueueWhileStreaming,
+    queueBannerNode,
     activeCliTurnIdRef,
     abortRef,
   } = props;
@@ -161,6 +166,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           placement={popoverPlacement}
         />
       )}
+
+      {queueBannerNode}
 
       <div
         onDragOver={(e) => {
@@ -308,7 +315,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              onSend();
+              if (streaming && onQueueWhileStreaming && (draft.trim() || attachedChips.length > 0)) {
+                onQueueWhileStreaming();
+              } else {
+                onSend();
+              }
             }
           }}
           placeholder={t('chat.inputPlaceholder')}
@@ -510,23 +521,41 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           </div>
 
           {streaming ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (activeCliTurnIdRef.current) {
-                  void cancelLocalCliTurn(activeCliTurnIdRef.current);
-                }
-                abortRef.current?.abort();
-              }}
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--mo-send-bg)',
-                color: 'var(--mo-send-fg)',
-              }}
-            >
-              <Square className="h-3 w-3 fill-current" />
-              <span>{t('common.stop')}</span>
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onQueueWhileStreaming && (draft.trim() || attachedChips.length > 0) && (
+                <button
+                  type="button"
+                  onClick={onQueueWhileStreaming}
+                  className="mo-hover inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                  title={isZh ? '加入待发送队列（当前轮完成后自动发送）' : 'Queue follow-up turn'}
+                >
+                  <ListPlus className="h-3.5 w-3.5" />
+                  <span>{isZh ? '排队' : 'Queue'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeCliTurnIdRef.current) {
+                    void cancelLocalCliTurn(activeCliTurnIdRef.current);
+                  }
+                  abortRef.current?.abort();
+                }}
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+              >
+                <Square className="h-3 w-3 fill-current" />
+                <span>{t('common.stop')}</span>
+              </button>
+            </div>
           ) : (
             <button
               type="button"

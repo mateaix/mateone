@@ -9,5 +9,7 @@ public interface SessionMessageRepository {
 
     int nextSequenceForSession(String sessionId);
 
+    int deleteBySessionIdAndSeqGreaterThanEqual(String sessionId, int fromSeq);
+
     List<SessionMessage> searchByAccountAndText(String accountId, String query, int limit);
 }

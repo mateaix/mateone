@@ -202,3 +202,125 @@ export function splitStreamingMarkdownChunks(raw: string): StreamingMarkdownChun
     activeTail: blocks[blocks.length - 1] ?? '',
   };
 }
+
+/**
+ * Wraps bare `\boxed{...}` and normalizes `\[...\]` / `\(...\)` delimiters into
+ * `$` / `$$` outside fenced code blocks, inline code spans, and existing math spans.
+ */
+export function normalizeBareLatexMath(markdown: string): string {
+  if (
+    !markdown ||
+    (!markdown.includes('\\boxed{') &&
+      !markdown.includes('\\[') &&
+      !markdown.includes('\\('))
+  ) {
+    return markdown;
+  }
+
+  const lines = markdown.split('\n');
+  const outLines: string[] = [];
+  let fence: FenceState | null = null;
+  let inDisplayDollarMath = false;
+
+  for (const line of lines) {
+    const wasInFence = fence !== null;
+    fence = updateFenceState(line, fence);
+    if (wasInFence || fence !== null) {
+      outLines.push(line);
+      continue;
+    }
+
+    let out = '';
+    let i = 0;
+    let inInlineCode = false;
+    let inInlineDollarMath = false;
+
+    while (i < line.length) {
+      const ch = line[i];
+
+      // Preserve escaped characters outside math unless converting \[ / \(
+      if (ch === '\\' && !inInlineCode && !inDisplayDollarMath && !inInlineDollarMath) {
+        if (line.startsWith('\\[', i)) {
+          const closeIdx = line.indexOf('\\]', i + 2);
+          if (closeIdx !== -1) {
+            out += `$$${line.slice(i + 2, closeIdx)}$$`;
+            i = closeIdx + 2;
+            continue;
+          }
+        }
+        if (line.startsWith('\\(', i)) {
+          const closeIdx = line.indexOf('\\)', i + 2);
+          if (closeIdx !== -1) {
+            out += `$${line.slice(i + 2, closeIdx)}$`;
+            i = closeIdx + 2;
+            continue;
+          }
+        }
+        if (line.startsWith('\\boxed{', i)) {
+          let depth = 1;
+          let j = i + '\\boxed{'.length;
+          while (j < line.length && depth > 0) {
+            if (line[j] === '\\') {
+              j += 2;
+              continue;
+            }
+            if (line[j] === '{') depth += 1;
+            else if (line[j] === '}') depth -= 1;
+            j += 1;
+          }
+          if (depth === 0) {
+            out += `$${line.slice(i, j)}$`;
+            i = j;
+            continue;
+          }
+        }
+      }
+
+      if (ch === '\\') {
+        out += line.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+
+      if (ch === '`' && !inDisplayDollarMath && !inInlineDollarMath) {
+        inInlineCode = !inInlineCode;
+        out += ch;
+        i += 1;
+        continue;
+      }
+
+      if (!inInlineCode) {
+        if (line.startsWith('$$', i)) {
+          inDisplayDollarMath = !inDisplayDollarMath;
+          out += '$$';
+          i += 2;
+          continue;
+        }
+        if (ch === '$' && !inDisplayDollarMath) {
+          if (inInlineDollarMath) {
+            inInlineDollarMath = false;
+          } else {
+            // Only enter inline math if a closing unescaped $ exists on the line
+            // and the opening $ does not look like bare currency "$5.00 "
+            const nextCh = line[i + 1] ?? '';
+            const afterDigit = /[0-9]/.test(nextCh);
+            const closingIdx = line.indexOf('$', i + 1);
+            if (closingIdx !== -1 && (!afterDigit || closingIdx - i <= 24)) {
+              inInlineDollarMath = true;
+            }
+          }
+          out += ch;
+          i += 1;
+          continue;
+        }
+      }
+
+      out += ch;
+      i += 1;
+    }
+
+    outLines.push(out);
+  }
+
+  return outLines.join('\n');
+}

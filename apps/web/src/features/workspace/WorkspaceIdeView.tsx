@@ -257,13 +257,22 @@ function deriveSessionTitle(prompt: string): string {
 }
 
 function parseUserDisplayParts(raw: string): {
+  quoteText: string | null;
   attachments: Array<{ kind: string; label: string }>;
   bodyText: string;
 } {
+  let quoteText: string | null = null;
+  const withoutQuote = raw.replace(/<quote>([\s\S]*?)<\/quote>\s*/g, (_full, inner: string) => {
+    const trimmed = inner.trim();
+    if (trimmed) {
+      quoteText = quoteText ? `${quoteText}\n${trimmed}` : trimmed;
+    }
+    return '';
+  });
   const attachments: Array<{ kind: string; label: string }> = [];
   const tagPattern =
     /<(file|git-diff|attached-file|companion|memory)\b([^>]*)>[\s\S]*?<\/\1>\s*/g;
-  const body = raw
+  const body = withoutQuote
     .replace(tagPattern, (_full, tag: string, attrs: string) => {
       const attrMatch = /(?:path|name|title)="([^"]*)"/.exec(attrs);
       const label = attrMatch?.[1] || tag;
@@ -271,7 +280,38 @@ function parseUserDisplayParts(raw: string): {
       return '';
     })
     .trim();
-  return { attachments, bodyText: body || raw };
+  return { quoteText, attachments, bodyText: body || withoutQuote.trim() || raw };
+}
+
+function UserQuoteCard({ quoteText, isZh }: { quoteText: string; isZh: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const canCollapse = quoteText.split(/\r?\n/).length > 3 || quoteText.length > 180;
+  return (
+    <div
+      className="rounded-xl border border-l-2 px-2.5 py-1.5 text-xs"
+      style={{
+        backgroundColor: 'var(--mo-bg-surface)',
+        borderColor: 'var(--mo-border-default)',
+        borderLeftColor: 'var(--mo-composer-border-focus)',
+        color: 'var(--mo-fg-secondary)',
+      }}
+    >
+      <div className={`flex items-start gap-1.5 font-mono text-[11px] leading-relaxed ${expanded ? '' : 'line-clamp-3'}`}>
+        <Quote className="mt-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+        <span className="min-w-0 whitespace-pre-wrap break-words">{quoteText}</span>
+      </div>
+      {canCollapse && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-1 cursor-pointer text-[10.5px] font-medium hover:underline"
+          style={{ color: 'var(--mo-fg-muted)' }}
+        >
+          {expanded ? (isZh ? '收起引用' : 'Collapse quote') : (isZh ? '展开全部引用' : 'Show full quote')}
+        </button>
+      )}
+    </div>
+  );
 }
 
 type LiveToolItem = {
@@ -1161,6 +1201,7 @@ export function WorkspaceIdeView({
     overrides: ReturnType<typeof resolveRouteForSelection>,
     signal: AbortSignal,
     onDelta: (d: string) => void,
+    skipUserAppend = false,
   ): Promise<void> => {
     const token = getStoredToken();
     const headers: Record<string, string> = {
@@ -1178,6 +1219,7 @@ export function WorkspaceIdeView({
         prompt,
         modelId: overrides.modelId,
         providerId: overrides.providerId,
+        skipUserAppend,
       }),
       signal,
     });
@@ -1502,10 +1544,15 @@ export function WorkspaceIdeView({
   const handleSendStream = async (
     promptOverride?: string,
     extraChips?: AttachedContextChip[],
+    options?: {
+      skipUserPersistence?: boolean;
+      priorMessagesOverride?: SessionMessage[];
+    },
   ) => {
     const rawUserText = (promptOverride ?? draft).trim();
     const activeChips = extraChips ?? attachedChips;
     const activeQuote = promptOverride ? null : quotedText;
+    const skipUserPersistence = Boolean(options?.skipUserPersistence);
     if ((!rawUserText && activeChips.length === 0) || streaming) return;
 
     const displayPrompt =
@@ -1568,7 +1615,7 @@ export function WorkspaceIdeView({
     cliThinkingRef.current = '';
     pendingDeltaRef.current = '';
     pendingThinkingRef.current = '';
-    setOptimisticUserText(displayPrompt);
+    setOptimisticUserText(skipUserPersistence ? null : displayPrompt);
     setStreaming(true);
     setStreamBuffer('');
     setCliThinking('');
@@ -1579,15 +1626,17 @@ export function WorkspaceIdeView({
     let activeTargetSessionId = selectedId;
 
     try {
-      const priorMessages = detail?.messages ?? [];
+      const priorMessages = options?.priorMessagesOverride ?? detail?.messages ?? [];
       const contextBlock = await resolveAttachedContext(activeChips);
-      const quoteBlock = activeQuote
+      const clippedQuote = activeQuote
         ? activeQuote
             .split(/\r?\n/)
-            .slice(0, 8)
-            .map((l) => `> ${l}`)
+            .slice(0, 40)
             .join('\n')
+            .slice(0, 2000)
+            .trim()
         : '';
+      const quoteBlock = clippedQuote ? `<quote>\n${clippedQuote}\n</quote>` : '';
       const composedPrompt = [
         quoteBlock,
         contextBlock,
@@ -1685,15 +1734,17 @@ export function WorkspaceIdeView({
         const cliPrompt = existingResumeId
           ? composedPrompt
           : buildPromptWithHistory(priorMessages, composedPrompt);
-        const userPersistPromise = apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-          method: 'POST',
-          body: JSON.stringify({
-            role: 'user',
-            harnessKind: cliKind,
-            senderName: 'User',
-            contentText: composedPrompt,
-          }),
-        }).catch(() => null);
+        const userPersistPromise = skipUserPersistence
+          ? Promise.resolve(null)
+          : apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+              method: 'POST',
+              body: JSON.stringify({
+                role: 'user',
+                harnessKind: cliKind,
+                senderName: 'User',
+                contentText: composedPrompt,
+              }),
+            }).catch(() => null);
 
         const cliSummary = await streamLocalCliTurn(
           {
@@ -1760,7 +1811,7 @@ export function WorkspaceIdeView({
       // Plane 2B: Local Model direct execution via Rust :8081 (works even with remote cloud Boot)
       if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
         try {
-          const history = (detail?.messages ?? [])
+          const history = priorMessages
             .filter((m) => m.contentText?.trim())
             .slice(-16)
             .map((m) => ({
@@ -1777,15 +1828,17 @@ export function WorkspaceIdeView({
           });
           flushPendingStream();
           if (localRes.content.trim()) {
-            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-              method: 'POST',
-              body: JSON.stringify({
-                role: 'user',
-                harnessKind: activeHarness,
-                senderName: 'User',
-                contentText: composedPrompt,
-              }),
-            });
+            if (!skipUserPersistence) {
+              await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+                method: 'POST',
+                body: JSON.stringify({
+                  role: 'user',
+                  harnessKind: activeHarness,
+                  senderName: 'User',
+                  contentText: composedPrompt,
+                }),
+              });
+            }
             await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
               method: 'POST',
               body: JSON.stringify({
@@ -1840,9 +1893,16 @@ export function WorkspaceIdeView({
       }
 
       // Plane 1: Remote Boot SaaS Cloud (with balance debit), Custom BYOK, or Auto fallback
-      await streamBootEndpoint(targetSessionId, composedPrompt, overrides, controller.signal, (delta) => {
-        appendStreamDelta(delta);
-      });
+      await streamBootEndpoint(
+        targetSessionId,
+        composedPrompt,
+        overrides,
+        controller.signal,
+        (delta) => {
+          appendStreamDelta(delta);
+        },
+        skipUserPersistence,
+      );
       flushPendingStream();
 
       const freshDetail = await fetchSessionDetail(targetSessionId);
@@ -1867,6 +1927,23 @@ export function WorkspaceIdeView({
       activeCliTurnIdRef.current = null;
       resetStreamingState();
     }
+  };
+
+  const handleRegenerateMessage = async (
+    assistantMsg: SessionMessage,
+    prevUser: SessionMessage,
+  ) => {
+    if (!selectedId || streaming) return;
+    await apiRequest(`/api/v1/sessions/${selectedId}/messages?fromSeq=${assistantMsg.seq}`, {
+      method: 'DELETE',
+    });
+    const remaining = (detail?.messages ?? []).filter((item) => item.seq < assistantMsg.seq);
+    setDetail((cur) => (cur ? { ...cur, messages: remaining } : cur));
+    const priorBeforePrevUser = remaining.filter((item) => item.seq < prevUser.seq);
+    await handleSendStream(prevUser.contentText ?? '', [], {
+      skipUserPersistence: true,
+      priorMessagesOverride: priorBeforePrevUser,
+    });
   };
 
   const handleQuote = useCallback((text: string) => {
@@ -2036,7 +2113,7 @@ export function WorkspaceIdeView({
       content: item.content,
     };
     setAttachedChips((prev) => (prev.some((c) => c.key === chip.key) ? prev : [...prev, chip]));
-    const { nextText, nextCaret } = replaceTriggerRange(draft, trigger, `@${item.name} `);
+    const { nextText, nextCaret } = replaceTriggerRange(draft, trigger, '');
     setDraft(nextText);
     setCaretPos(nextCaret);
     focusComposerAt(nextCaret);
@@ -2696,8 +2773,16 @@ export function WorkspaceIdeView({
                     CWD:
                   </span>
                   <input
+                    autoFocus
                     value={workspaceRoot}
                     onChange={(e) => setWorkspaceRoot(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' || e.key === 'Enter') {
+                        e.preventDefault();
+                        setShowCwdEditor(false);
+                        textareaRef.current?.focus();
+                      }
+                    }}
                     className="flex-1 rounded border px-2 py-1 font-mono text-[11px]"
                     style={{
                       backgroundColor: 'var(--mo-bg-canvas)',
@@ -3082,6 +3167,9 @@ export function WorkspaceIdeView({
                               })}
                             </div>
                           )}
+                          {parsedUser.quoteText && (
+                            <UserQuoteCard quoteText={parsedUser.quoteText} isZh={isZh} />
+                          )}
                           <div>{parsedUser.bodyText}</div>
                         </div>
                         <MessageActionBar
@@ -3171,7 +3259,7 @@ export function WorkspaceIdeView({
                           onQuote={handleQuote}
                           onRegenerate={
                             prevUser?.contentText
-                              ? () => void handleSendStream(prevUser.contentText ?? '')
+                              ? () => void handleRegenerateMessage(m, prevUser)
                               : undefined
                           }
                           onShareLink={selectedId ? handleShareSession : undefined}

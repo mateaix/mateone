@@ -21,7 +21,11 @@ import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
 import 'katex/dist/katex.min.css';
 import { copyTextToClipboard } from '../lib/clipboard';
-import { repairStreamingMarkdown, splitStreamingMarkdownChunks } from '../lib/streamingMarkdown';
+import {
+  normalizeBareLatexMath,
+  repairStreamingMarkdown,
+  splitStreamingMarkdownChunks,
+} from '../lib/streamingMarkdown';
 import {
   BarChart3,
   Check,
@@ -479,10 +483,10 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
   chunk: string;
   isTailStreaming: boolean;
 }) {
-  const effective = useMemo(
-    () => (isTailStreaming ? repairStreamingMarkdown(chunk) : chunk),
-    [chunk, isTailStreaming],
-  );
+  const effective = useMemo(() => {
+    const base = isTailStreaming ? repairStreamingMarkdown(chunk) : chunk;
+    return normalizeBareLatexMath(base);
+  }, [chunk, isTailStreaming]);
 
   return (
     <div className={isTailStreaming ? 'mo-stream-tail' : undefined}>

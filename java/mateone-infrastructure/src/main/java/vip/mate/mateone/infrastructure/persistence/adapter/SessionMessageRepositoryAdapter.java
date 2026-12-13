@@ -53,6 +53,13 @@ public class SessionMessageRepositoryAdapter implements SessionMessageRepository
     }
 
     @Override
+    public int deleteBySessionIdAndSeqGreaterThanEqual(String sessionId, int fromSeq) {
+        return mapper.delete(new LambdaQueryWrapper<MessagePO>()
+                .eq(MessagePO::getSessionId, sessionId)
+                .ge(MessagePO::getSeq, fromSeq));
+    }
+
+    @Override
     public List<SessionMessage> searchByAccountAndText(String accountId, String query, int limit) {
         List<String> sessionIds = sessionMapper.selectList(new LambdaQueryWrapper<SessionPO>()
                         .eq(SessionPO::getAccountId, accountId))

@@ -53,7 +53,7 @@ public class SessionController {
     public record CreateShareRequest(String visibility, Long expiresAt) {
     }
 
-    public record ExecuteTurnRequest(String prompt, String modelId, String providerId) {
+    public record ExecuteTurnRequest(String prompt, String modelId, String providerId, Boolean skipUserAppend) {
     }
 
     private final SessionApplicationService sessionService;
@@ -97,13 +97,24 @@ public class SessionController {
             @PathVariable("id") String id,
             @RequestBody ExecuteTurnRequest req
     ) {
-        return ApiResponse.ok(sessionService.executeTurn(
+        return ApiResponse.ok(sessionService.executeTurnStream(
                 AuthContext.requireAccountId(),
                 id,
                 req != null ? req.prompt() : null,
                 req != null ? req.modelId() : null,
-                req != null ? req.providerId() : null
+                req != null ? req.providerId() : null,
+                req != null && Boolean.TRUE.equals(req.skipUserAppend()),
+                null
         ));
+    }
+
+    @DeleteMapping("/{id}/messages")
+    public ApiResponse<Map<String, Integer>> truncateMessages(
+            @PathVariable("id") String id,
+            @RequestParam("fromSeq") int fromSeq
+    ) {
+        int deleted = sessionService.truncateMessagesFrom(AuthContext.requireAccountId(), id, fromSeq);
+        return ApiResponse.ok(Map.of("deleted", deleted, "fromSeq", fromSeq));
     }
 
     @PostMapping(value = "/{id}/turns/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -118,6 +129,7 @@ public class SessionController {
         String prompt = req != null ? req.prompt() : null;
         String modelId = req != null ? req.modelId() : null;
         String providerId = req != null ? req.providerId() : null;
+        boolean skipUserAppend = req != null && Boolean.TRUE.equals(req.skipUserAppend());
         SseEmitter emitter = new SseEmitter(120_000L);
         Thread.startVirtualThread(() -> {
             try {
@@ -128,6 +140,7 @@ public class SessionController {
                         prompt,
                         modelId,
                         providerId,
+                        skipUserAppend,
                         delta -> {
                             try {
                                 emitter.send(SseEmitter.event().name("delta").data(Map.of("delta", delta)));

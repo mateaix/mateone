@@ -313,4 +313,54 @@ class SessionControllerTest {
                 .andExpect(jsonPath("$.data[0].seq").value(1))
                 .andExpect(jsonPath("$.data[1].seq").value(2));
     }
+
+    @Test
+    void truncateMessagesSupportsInPlaceRegenerateAndCloudUnconfiguredGuidance() throws Exception {
+        String token = issueLocalToken();
+        var sessRes = mockMvc.perform(post("/api/v1/sessions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Regen Test\",\"harnessKind\":\"claude-code\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String sessionId = objectMapper.readTree(sessRes.getResponse().getContentAsString())
+                .at("/data/session/id").asText();
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"user\",\"contentText\":\"Question 1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seq").value(1));
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"assistant\",\"contentText\":\"Old answer 1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seq").value(2));
+
+        // Truncate seq >= 2 and re-execute turn with skipUserAppend=true
+        mockMvc.perform(delete("/api/v1/sessions/" + sessionId + "/messages")
+                        .param("fromSeq", "2")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deleted").value(1));
+
+        mockMvc.perform(post("/api/v1/sessions/" + sessionId + "/turns")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"Question 1\",\"modelId\":\"deepseek-chat\",\"providerId\":\"mateone-cloud\",\"skipUserAppend\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.execution.engine").value("cloud-unconfigured"))
+                .andExpect(jsonPath("$.data.userMessage.seq").value(1))
+                .andExpect(jsonPath("$.data.assistantMessage.seq").value(2));
+
+        mockMvc.perform(get("/api/v1/sessions/" + sessionId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages.length()").value(2))
+                .andExpect(jsonPath("$.data.messages[0].role").value("user"))
+                .andExpect(jsonPath("$.data.messages[1].role").value("assistant"));
+    }
 }

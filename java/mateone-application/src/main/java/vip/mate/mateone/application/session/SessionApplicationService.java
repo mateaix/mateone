@@ -381,12 +381,32 @@ public class SessionApplicationService {
         return executeTurnStream(accountId, sessionId, prompt, modelOverride, providerIdOverride, null);
     }
 
+    public int truncateMessagesFrom(String accountId, String sessionId, int fromSeq) {
+        requireOwned(accountId, sessionId);
+        if (fromSeq < 1) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "fromSeq must be >= 1");
+        }
+        return messageRepo.deleteBySessionIdAndSeqGreaterThanEqual(sessionId, fromSeq);
+    }
+
     public ExecuteTurnResult executeTurnStream(
             String accountId,
             String sessionId,
             String prompt,
             String modelOverride,
             String providerIdOverride,
+            Consumer<String> onDelta
+    ) {
+        return executeTurnStream(accountId, sessionId, prompt, modelOverride, providerIdOverride, false, onDelta);
+    }
+
+    public ExecuteTurnResult executeTurnStream(
+            String accountId,
+            String sessionId,
+            String prompt,
+            String modelOverride,
+            String providerIdOverride,
+            boolean skipUserAppend,
             Consumer<String> onDelta
     ) {
         AgentSession session = requireOwned(accountId, sessionId);
@@ -398,10 +418,23 @@ public class SessionApplicationService {
                 ? modelOverride.trim()
                 : session.modelId();
 
-        List<SessionMessage> priorMessages = messageRepo.findBySessionId(sessionId);
-        SessionMessage userMsg = appendMessage(accountId, sessionId, new AppendMessageCommand(
-                "user", session.harnessKind(), accountId, "User", trimmedPrompt, null, null, null
-        ));
+        List<SessionMessage> allMessages = messageRepo.findBySessionId(sessionId);
+        SessionMessage userMsg = null;
+        List<SessionMessage> priorMessages = allMessages;
+        if (skipUserAppend) {
+            for (int i = allMessages.size() - 1; i >= 0; i--) {
+                if ("user".equalsIgnoreCase(allMessages.get(i).role())) {
+                    userMsg = allMessages.get(i);
+                    priorMessages = allMessages.subList(0, i);
+                    break;
+                }
+            }
+        }
+        if (userMsg == null) {
+            userMsg = appendMessage(accountId, sessionId, new AppendMessageCommand(
+                    "user", session.harnessKind(), accountId, "User", trimmedPrompt, null, null, null
+            ));
+        }
 
         AgentHarnessPort.TurnExecutionResult exec = null;
         boolean liveExecution = false;

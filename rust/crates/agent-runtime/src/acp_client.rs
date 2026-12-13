@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,9 @@ use crate::cli_adapter::{
     build_cli_env_for_request, classify_cli_error, find_binary_candidates,
     format_empty_cli_output_error, preview_json, to_sse_event, ActiveCliTurns, CliCredentialMode,
     CliStreamEvent, CliTurnStreamRequest,
+};
+use crate::turn_guard::{
+    format_tool_loop_error, format_turn_stall_error, PoolStats, ToolLoopDetector, TurnGuardConfig,
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -368,11 +372,69 @@ struct PooledAcp {
 #[derive(Default)]
 pub struct AcpProcessPool {
     idle: Mutex<FxHashMap<AcpPoolKey, Vec<PooledAcp>>>,
+    evicted_total: AtomicU64,
 }
 
 impl AcpProcessPool {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Snapshot idle count, key count, and cumulative evictions.
+    pub fn stats(&self) -> PoolStats {
+        let map = self.idle.lock();
+        let idle_processes = map.values().map(Vec::len).sum();
+        PoolStats {
+            idle_processes,
+            active_keys: map.len(),
+            evicted_total: self.evicted_total.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Evict expired or dead warm ACP processes without holding the pool lock across awaits.
+    pub async fn evict_expired(&self) -> usize {
+        let mut stale: Vec<AcpProcess> = Vec::new();
+        {
+            let mut map = self.idle.lock();
+            map.retain(|_, list| {
+                let mut kept = Vec::with_capacity(list.len());
+                for mut entry in list.drain(..) {
+                    if entry.returned_at.elapsed() > WARM_POOL_TTL || !entry.proc.is_alive() {
+                        stale.push(entry.proc);
+                    } else {
+                        kept.push(entry);
+                    }
+                }
+                *list = kept;
+                !list.is_empty()
+            });
+        }
+        let count = stale.len();
+        if count > 0 {
+            self.evicted_total.fetch_add(count as u64, Ordering::Relaxed);
+            for mut proc in stale {
+                proc.kill().await;
+            }
+        }
+        count
+    }
+
+    /// Terminate all pooled ACP worker processes during daemon shutdown.
+    pub async fn shutdown_all(&self) -> usize {
+        let all: Vec<AcpProcess> = {
+            let mut map = self.idle.lock();
+            map.drain()
+                .flat_map(|(_, list)| list.into_iter().map(|entry| entry.proc))
+                .collect()
+        };
+        let count = all.len();
+        if count > 0 {
+            self.evicted_total.fetch_add(count as u64, Ordering::Relaxed);
+            for mut proc in all {
+                proc.kill().await;
+            }
+        }
+        count
     }
 
     fn take_warm(&self, key: &AcpPoolKey) -> Option<AcpProcess> {
@@ -398,6 +460,7 @@ impl AcpProcessPool {
             }
         };
         if !stale.is_empty() {
+            self.evicted_total.fetch_add(stale.len() as u64, Ordering::Relaxed);
             tokio::spawn(async move {
                 for mut p in stale {
                     p.kill().await;
@@ -415,13 +478,15 @@ impl AcpProcessPool {
         {
             let mut map = self.idle.lock();
             map.retain(|_, list| {
-                list.retain_mut(|entry| {
-                    let expired = entry.returned_at.elapsed() > WARM_POOL_TTL;
-                    if expired || !entry.proc.is_alive() {
-                        return false;
+                let mut kept = Vec::with_capacity(list.len());
+                for mut entry in list.drain(..) {
+                    if entry.returned_at.elapsed() > WARM_POOL_TTL || !entry.proc.is_alive() {
+                        evicted.push(entry.proc);
+                    } else {
+                        kept.push(entry);
                     }
-                    true
-                });
+                }
+                *list = kept;
                 !list.is_empty()
             });
 
@@ -436,6 +501,7 @@ impl AcpProcessPool {
             });
         }
         if !evicted.is_empty() {
+            self.evicted_total.fetch_add(evicted.len() as u64, Ordering::Relaxed);
             tokio::spawn(async move {
                 for mut p in evicted {
                     p.kill().await;
@@ -1088,10 +1154,28 @@ pub async fn run_acp_turn(
     let mut clean_finish = false;
     let mut turn_error: Option<String> = None;
 
+    let guard_cfg = TurnGuardConfig::from_env();
+    let mut stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+    let mut loop_detector = ToolLoopDetector::new(guard_cfg.max_identical_tool_calls);
+
     loop {
         tokio::select! {
             _ = &mut *cancel_rx => {
                 cancelled = true;
+                let _ = proc
+                    .write_json(&json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/cancel",
+                        "params": { "sessionId": session_id }
+                    }))
+                    .await;
+                break;
+            }
+            _ = tokio::time::sleep_until(stall_deadline) => {
+                turn_error = Some(format_turn_stall_error(
+                    profile.canonical_kind,
+                    guard_cfg.stall_timeout.as_secs(),
+                ));
                 let _ = proc
                     .write_json(&json!({
                         "jsonrpc": "2.0",
@@ -1108,6 +1192,7 @@ pub async fn run_acp_turn(
                         if trimmed.is_empty() {
                             continue;
                         }
+                        stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
                         let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
                             continue;
                         };
@@ -1156,6 +1241,17 @@ pub async fn run_acp_turn(
                         if val.get("method").and_then(Value::as_str) == Some("session/update") {
                             let params = val.get("params").unwrap_or(&Value::Null);
                             for ev in translate_acp_session_update(params, &mut track) {
+                                if let Some(tripped) = loop_detector.observe(&ev) {
+                                    turn_error = Some(format_tool_loop_error(profile.canonical_kind, &tripped));
+                                    let _ = proc
+                                        .write_json(&json!({
+                                            "jsonrpc": "2.0",
+                                            "method": "session/cancel",
+                                            "params": { "sessionId": session_id }
+                                        }))
+                                        .await;
+                                    break;
+                                }
                                 if let CliStreamEvent::Delta { ref delta } = ev {
                                     accumulated_text.push_str(delta);
                                 }
@@ -1171,7 +1267,7 @@ pub async fn run_acp_turn(
                                     break;
                                 }
                             }
-                            if cancelled {
+                            if cancelled || turn_error.is_some() {
                                 break;
                             }
                         }
@@ -1230,7 +1326,10 @@ pub async fn run_acp_turn(
     }
 
     if let Some(err_msg) = turn_error {
-        if accumulated_text.trim().is_empty() {
+        if accumulated_text.trim().is_empty()
+            || err_msg.starts_with("[CLI_TURN_STALLED]")
+            || err_msg.starts_with("[CLI_TOOL_LOOP_DETECTED]")
+        {
             let _ = tx
                 .send(to_sse_event(&CliStreamEvent::Error {
                     message: err_msg,

@@ -2,7 +2,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
@@ -23,6 +23,10 @@ use crate::discovery::{
     normalize_embedding_inputs, parse_openai_models, DiscoveredModel, LocalDiscoveryReport,
     LocalEndpoint, LocalRuntimeKind,
 };
+use crate::resilience::{
+    build_bridge_http_client, send_upstream_with_retry, BridgeResilienceMetrics,
+    ToolUseIdDeduplicator,
+};
 use crate::router::{RoutingStrategy, SmartLlmRouter};
 use crate::translate::anthropic_to_responses::{
     anthropic_request_to_responses, responses_response_to_anthropic, ResponsesToAnthropicSseState,
@@ -40,17 +44,20 @@ pub struct BridgeState {
     pub default_upstream_url: Option<String>,
     pub router: Arc<SmartLlmRouter>,
     pub cache: Arc<SemanticResponseCache>,
-    pub discovery_cache: Arc<std::sync::Mutex<Option<(std::time::Instant, LocalDiscoveryReport)>>>,
+    pub discovery_cache:
+        Arc<tokio::sync::Mutex<Option<(std::time::Instant, LocalDiscoveryReport)>>>,
+    pub resilience: Arc<BridgeResilienceMetrics>,
 }
 
 impl Default for BridgeState {
     fn default() -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: build_bridge_http_client(),
             default_upstream_url: None,
             router: Arc::new(SmartLlmRouter::default()),
             cache: Arc::new(SemanticResponseCache::default()),
-            discovery_cache: Arc::new(std::sync::Mutex::new(None)),
+            discovery_cache: Arc::new(tokio::sync::Mutex::new(None)),
+            resilience: Arc::new(BridgeResilienceMetrics::default()),
         }
     }
 }
@@ -73,6 +80,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/v1/chat/completions", post(handle_chat_completions))
         .route("/v1beta/models/{*rest}", post(handle_gemini_models))
         .route("/v1/embeddings", post(handle_embeddings))
+        .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
         .layer(CorsLayer::permissive())
         .with_state(Arc::new(state))
 }
@@ -88,6 +96,7 @@ async fn health() -> Json<Value> {
 pub fn render_prometheus_metrics(state: &BridgeState) -> String {
     let stats = state.cache.stats();
     let targets = state.router.list_targets();
+    let res = state.resilience.snapshot();
     let open_circuits = targets
         .iter()
         .filter(|t| matches!(t.health.circuit, crate::router::CircuitState::Open { .. }))
@@ -105,13 +114,25 @@ pub fn render_prometheus_metrics(state: &BridgeState) -> String {
          # TYPE mateone_llm_bridge_router_targets_total gauge\n\
          mateone_llm_bridge_router_targets_total {}\n\
          # TYPE mateone_llm_bridge_router_open_circuits gauge\n\
-         mateone_llm_bridge_router_open_circuits {}\n",
+         mateone_llm_bridge_router_open_circuits {}\n\
+         # TYPE mateone_llm_bridge_upstream_retries_total counter\n\
+         mateone_llm_bridge_upstream_retries_total {}\n\
+         # TYPE mateone_llm_bridge_loopback_refused_total counter\n\
+         mateone_llm_bridge_loopback_refused_total {}\n\
+         # TYPE mateone_llm_bridge_tool_id_rewrites_total counter\n\
+         mateone_llm_bridge_tool_id_rewrites_total {}\n\
+         # TYPE mateone_llm_bridge_reasoning_recoveries_total counter\n\
+         mateone_llm_bridge_reasoning_recoveries_total {}\n",
         stats.entries,
         stats.hits,
         stats.semantic_hits,
         stats.misses,
         targets.len(),
-        open_circuits
+        open_circuits,
+        res.upstream_retries,
+        res.loopback_refused,
+        res.tool_id_rewrites,
+        res.reasoning_recoveries
     )
 }
 
@@ -202,18 +223,16 @@ struct DiscoverLocalRequest {
 
 const LOCAL_DISCOVERY_TTL: std::time::Duration = std::time::Duration::from_secs(15);
 
+/// Singleflight cached local runtime discovery to avoid stampeding Ollama/Magpie/LM Studio ports.
 async fn discover_local_cached(state: &BridgeState) -> LocalDiscoveryReport {
-    if let Ok(guard) = state.discovery_cache.lock() {
-        if let Some((captured_at, ref report)) = *guard {
-            if captured_at.elapsed() < LOCAL_DISCOVERY_TTL {
-                return report.clone();
-            }
+    let mut guard = state.discovery_cache.lock().await;
+    if let Some((captured_at, ref report)) = *guard {
+        if captured_at.elapsed() < LOCAL_DISCOVERY_TTL {
+            return report.clone();
         }
     }
     let fresh = discover_local_models(&state.http, &default_local_endpoints()).await;
-    if let Ok(mut guard) = state.discovery_cache.lock() {
-        *guard = Some((std::time::Instant::now(), fresh.clone()));
-    }
+    *guard = Some((std::time::Instant::now(), fresh.clone()));
     fresh
 }
 
@@ -396,16 +415,6 @@ fn resolve_upstream_url(headers: &HeaderMap, state: &BridgeState, suffix: &str) 
     Ok(format!("{}{}", base.trim_end_matches('/'), suffix))
 }
 
-fn copy_auth_headers(src: &HeaderMap, mut req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    if let Some(auth) = header_str(src, "authorization") {
-        req = req.header("authorization", auth);
-    }
-    if let Some(xkey) = header_str(src, "x-api-key") {
-        req = req.header("x-api-key", xkey);
-    }
-    req
-}
-
 async fn handle_messages(
     State(state): State<Arc<BridgeState>>,
     headers: HeaderMap,
@@ -443,6 +452,8 @@ async fn handle_messages(
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let deduper = ToolUseIdDeduplicator::from_anthropic_request(&payload);
+    let forward_token = local_base_override.is_none();
 
     strip_anthropic_only_fields(&mut payload, target == WireProtocol::Anthropic, supports_thinking);
 
@@ -465,16 +476,19 @@ async fn handle_messages(
     };
     optimize_local_ollama_payload(&url, &mut outgoing_body);
 
-    let req_builder = copy_auth_headers(&headers, state.http.post(url).json(&outgoing_body));
-    let upstream_resp = match req_builder.send().await {
+    let upstream_resp = match send_upstream_with_retry(
+        &state.http,
+        &url,
+        &headers,
+        &outgoing_body,
+        forward_token,
+        target == WireProtocol::OpenaiResponses,
+        &state.resilience,
+    )
+    .await
+    {
         Ok(r) => r,
-        Err(e) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": format!("Upstream error: {e}") })),
-            )
-                .into_response();
-        }
+        Err((status, err_json)) => return (status, Json(err_json)).into_response(),
     };
 
     if !upstream_resp.status().is_success() {
@@ -508,27 +522,59 @@ async fn handle_messages(
 
     if target == WireProtocol::OpenaiResponses {
         let byte_stream = upstream_resp.bytes_stream();
+        let resilience = state.resilience.clone();
         let sse_stream = translate_sse_stream(byte_stream, move |ev_name, data, state_opt| {
-            let translator = state_opt.get_or_insert_with(|| ResponsesToAnthropicSseState::new(model.clone()));
-            translator.push_event(&ev_name, &data)
+            let (translator, dedup) = state_opt.get_or_insert_with(|| {
+                (
+                    ResponsesToAnthropicSseState::new(model.clone()),
+                    deduper.clone(),
+                )
+            });
+            let mut events = translator.push_event(&ev_name, &data);
+            for (out_ev, out_val) in &mut events {
+                if dedup.rewrite_anthropic_event(out_ev, out_val) {
+                    resilience.inc_tool_id_rewrite(1);
+                }
+            }
+            events
         });
         return Sse::new(sse_stream).into_response();
     }
 
     if target == WireProtocol::OpenaiChat {
         let byte_stream = upstream_resp.bytes_stream();
+        let resilience = state.resilience.clone();
         let sse_stream = translate_sse_stream(byte_stream, move |_ev_name, data, state_opt| {
-            let (chat_to_resp, resp_to_anth) = state_opt.get_or_insert_with(|| {
+            let (chat_to_resp, resp_to_anth, dedup) = state_opt.get_or_insert_with(|| {
                 (
                     ChatToResponsesSseState::new(model.clone()),
                     ResponsesToAnthropicSseState::new(model.clone()),
+                    deduper.clone(),
                 )
             });
             let mut combined = Vec::new();
             for (ev_name, val) in chat_to_resp.push_chunk(&data) {
                 combined.extend(resp_to_anth.push_event(&ev_name, &val));
             }
+            for (out_ev, out_val) in &mut combined {
+                if dedup.rewrite_anthropic_event(out_ev, out_val) {
+                    resilience.inc_tool_id_rewrite(1);
+                }
+            }
             combined
+        });
+        return Sse::new(sse_stream).into_response();
+    }
+
+    if deduper.has_history_ids() {
+        let byte_stream = upstream_resp.bytes_stream();
+        let resilience = state.resilience.clone();
+        let sse_stream = translate_sse_stream(byte_stream, move |ev_name, mut data, state_opt| {
+            let dedup = state_opt.get_or_insert_with(|| deduper.clone());
+            if dedup.rewrite_anthropic_event(&ev_name, &mut data) {
+                resilience.inc_tool_id_rewrite(1);
+            }
+            vec![(ev_name, data)]
         });
         return Sse::new(sse_stream).into_response();
     }
@@ -572,16 +618,19 @@ async fn handle_responses(
     };
     optimize_local_ollama_payload(&url, &mut outgoing_body);
 
-    let req_builder = copy_auth_headers(&headers, state.http.post(url).json(&outgoing_body));
-    let upstream_resp = match req_builder.send().await {
+    let upstream_resp = match send_upstream_with_retry(
+        &state.http,
+        &url,
+        &headers,
+        &outgoing_body,
+        true,
+        matches!(target, WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai),
+        &state.resilience,
+    )
+    .await
+    {
         Ok(r) => r,
-        Err(e) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": format!("Upstream error: {e}") })),
-            )
-                .into_response();
-        }
+        Err((status, err_json)) => return (status, Json(err_json)).into_response(),
     };
 
     if !upstream_resp.status().is_success() {
@@ -1082,15 +1131,19 @@ async fn handle_gemini_models(
     };
 
     optimize_local_ollama_payload(&upstream_url, &mut outgoing_body);
-    let upstream_resp = match state.http.post(upstream_url).json(&outgoing_body).send().await {
+    let upstream_resp = match send_upstream_with_retry(
+        &state.http,
+        &upstream_url,
+        &headers,
+        &outgoing_body,
+        false,
+        false,
+        &state.resilience,
+    )
+    .await
+    {
         Ok(r) => r,
-        Err(e) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": format!("Upstream error: {e}") })),
-            )
-                .into_response();
-        }
+        Err((status, err_json)) => return (status, Json(err_json)).into_response(),
     };
 
     if !upstream_resp.status().is_success() {
@@ -1192,16 +1245,18 @@ async fn proxy_json_or_stream_with_base(
     if suffix == "/v1/chat/completions" {
         optimize_local_ollama_payload(&url, &mut payload);
     }
-    let mut req_builder = state.http.post(url).json(&payload);
-    if forward_bridge_token {
-        req_builder = copy_auth_headers(headers, req_builder);
-    } else if let Some(auth) = header_str(headers, "authorization") {
-        if auth != "Bearer mateone-local-bridge" {
-            req_builder = req_builder.header("authorization", auth);
-        }
-    }
     let expects_stream = payload.get("stream").and_then(Value::as_bool) == Some(true);
-    match req_builder.send().await {
+    match send_upstream_with_retry(
+        &state.http,
+        &url,
+        headers,
+        &payload,
+        forward_bridge_token,
+        suffix == "/v1/responses",
+        &state.resilience,
+    )
+    .await
+    {
         Ok(resp) => {
             let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::OK);
             let ct = resp
@@ -1229,11 +1284,7 @@ async fn proxy_json_or_stream_with_base(
                 .body(Body::from(bytes))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(json!({ "error": format!("Upstream error: {e}") })),
-        )
-            .into_response(),
+        Err((status, err_json)) => (status, Json(err_json)).into_response(),
     }
 }
 

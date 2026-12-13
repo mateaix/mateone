@@ -136,7 +136,42 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(resolveApiUrl(path), { ...options, headers });
+  const method = (options.method ?? 'GET').toUpperCase();
+  const isIdempotentGet = method === 'GET' && !options.signal;
+
+  const performFetch = async (): Promise<Response> => {
+    if (!isIdempotentGet) {
+      return fetch(resolveApiUrl(path), { ...options, headers });
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      return await fetch(resolveApiUrl(path), {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let res: Response;
+  try {
+    res = await performFetch();
+    if (isIdempotentGet && !retried && (res.status === 502 || res.status === 503 || res.status === 504)) {
+      await new Promise((r) => setTimeout(r, 300));
+      res = await performFetch();
+    }
+  } catch (err) {
+    if (isIdempotentGet && !retried) {
+      await new Promise((r) => setTimeout(r, 300));
+      res = await performFetch();
+    } else {
+      throw err;
+    }
+  }
+
   if (res.status === 401 && !retried && !path.startsWith('/api/v1/auth/')) {
     setStoredToken(null);
     if (getConnectionConfig().mode !== 'backend') {
@@ -152,9 +187,21 @@ export async function apiRequest<T>(
     }
   }
 
-  const json = (await res.json()) as ApiEnvelope<T>;
-  if (!res.ok || !json.success) {
-    throw new Error(json.message || `Request failed (${res.status})`);
+  const rawText = await res.text();
+  let json: ApiEnvelope<T> | null = null;
+  if (rawText.trim()) {
+    try {
+      json = JSON.parse(rawText) as ApiEnvelope<T>;
+    } catch {
+      throw new Error(
+        res.ok
+          ? `Invalid JSON response from ${path}`
+          : `HTTP ${res.status}: ${rawText.slice(0, 180)}`,
+      );
+    }
+  }
+  if (!res.ok || !json || !json.success) {
+    throw new Error(json?.message || `Request failed (${res.status})`);
   }
   return json.data;
 }

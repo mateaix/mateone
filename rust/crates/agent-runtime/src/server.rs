@@ -246,11 +246,15 @@ struct HealthResponse {
     service: &'static str,
     active_sessions: usize,
     harnesses: usize,
+    in_flight_cli_turns: usize,
+    acp_pool_idle: usize,
+    codex_pool_idle: usize,
 }
 
 pub fn build_router(state: RuntimeAppState) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(prometheus_metrics))
         .route("/v1/harnesses", get(list_harnesses))
         .route("/v1/harnesses/local-cli", get(list_local_cli_harnesses))
         .route("/v1/cli/turns/stream", post(stream_local_cli_turn))
@@ -292,12 +296,45 @@ pub fn build_router(state: RuntimeAppState) -> Router {
 }
 
 async fn health(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    let (acp, codex, in_flight) = state.active_cli_turns.pool_telemetry();
     Json(HealthResponse {
         status: "ok",
         service: "mateone-agent-runtime",
         active_sessions: state.registry.list_sessions().len(),
         harnesses: state.registry.router().descriptors().len(),
+        in_flight_cli_turns: in_flight,
+        acp_pool_idle: acp.idle_processes,
+        codex_pool_idle: codex.idle_processes,
     })
+}
+
+async fn prometheus_metrics(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    let (acp, codex, in_flight) = state.active_cli_turns.pool_telemetry();
+    let body = format!(
+        "# TYPE mateone_agent_runtime_active_sessions gauge\n\
+         mateone_agent_runtime_active_sessions {}\n\
+         # TYPE mateone_agent_runtime_in_flight_cli_turns gauge\n\
+         mateone_agent_runtime_in_flight_cli_turns {}\n\
+         # TYPE mateone_agent_runtime_acp_pool_idle gauge\n\
+         mateone_agent_runtime_acp_pool_idle {}\n\
+         # TYPE mateone_agent_runtime_acp_pool_evicted_total counter\n\
+         mateone_agent_runtime_acp_pool_evicted_total {}\n\
+         # TYPE mateone_agent_runtime_codex_pool_idle gauge\n\
+         mateone_agent_runtime_codex_pool_idle {}\n\
+         # TYPE mateone_agent_runtime_codex_pool_evicted_total counter\n\
+         mateone_agent_runtime_codex_pool_evicted_total {}\n",
+        state.registry.list_sessions().len(),
+        in_flight,
+        acp.idle_processes,
+        acp.evicted_total,
+        codex.idle_processes,
+        codex.evicted_total,
+    );
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")],
+        body,
+    )
 }
 
 async fn list_harnesses(State(state): State<RuntimeAppState>) -> impl IntoResponse {

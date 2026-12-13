@@ -8,10 +8,45 @@ use mateone_relay::server::{build_router as build_relay_router, RelayAppState};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
-async fn serve_router(addr: SocketAddr, router: axum::Router, label: &'static str) -> std::io::Result<()> {
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sig) => {
+                sig.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}
+
+async fn serve_router(
+    addr: SocketAddr,
+    router: axum::Router,
+    label: &'static str,
+    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
     tracing::info!("{label} listening on http://{addr}");
-    axum::serve(listener, router).await
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            while !*shutdown_rx.borrow() {
+                if shutdown_rx.changed().await.is_err() {
+                    break;
+                }
+            }
+        })
+        .await
 }
 
 fn print_help() {
@@ -51,40 +86,70 @@ async fn main() {
         }
         CliCommand::Bridge { port } => {
             init_tracing();
+            let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                let _ = shutdown_tx.send(true);
+            });
             serve_router(
                 SocketAddr::from(([127, 0, 0, 1], port)),
                 build_bridge_router(BridgeState::default()),
                 "mateone-llm-bridge",
+                shutdown_rx,
             )
             .await
             .expect("serve bridge");
         }
         CliCommand::Runtime { port } => {
             init_tracing();
+            let runtime_state = RuntimeAppState::new();
+            runtime_state.active_cli_turns.spawn_pool_reaper();
+            let shutdown_turns = runtime_state.active_cli_turns.clone();
+            let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                let killed = shutdown_turns.shutdown_all().await;
+                tracing::info!("shutdown cleaned {killed} pooled CLI processes");
+                let _ = shutdown_tx.send(true);
+            });
             serve_router(
                 SocketAddr::from(([127, 0, 0, 1], port)),
-                build_runtime_router(RuntimeAppState::new()),
+                build_runtime_router(runtime_state.clone()),
                 "mateone-agent-runtime",
+                shutdown_rx,
             )
             .await
             .expect("serve runtime");
+            let _ = runtime_state.active_cli_turns.shutdown_all().await;
         }
         CliCommand::Relay { port } => {
             init_tracing();
+            let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                let _ = shutdown_tx.send(true);
+            });
             serve_router(
                 SocketAddr::from(([127, 0, 0, 1], port)),
                 build_relay_router(RelayAppState::new()),
                 "mateone-relay",
+                shutdown_rx,
             )
             .await
             .expect("serve relay");
         }
         CliCommand::Mcp { port } => {
             init_tracing();
+            let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                let _ = shutdown_tx.send(true);
+            });
             serve_router(
                 SocketAddr::from(([127, 0, 0, 1], port)),
                 build_mcp_router(McpGatewayState::new()),
                 "mateone-mcp-gateway",
+                shutdown_rx,
             )
             .await
             .expect("serve mcp");
@@ -96,27 +161,44 @@ async fn main() {
             mcp_port,
         } => {
             init_tracing();
+            let runtime_state = RuntimeAppState::new();
+            runtime_state.active_cli_turns.spawn_pool_reaper();
+
+            let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            let shutdown_turns = runtime_state.active_cli_turns.clone();
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                let killed = shutdown_turns.shutdown_all().await;
+                tracing::info!("daemon shutdown cleaned {killed} pooled CLI processes");
+                let _ = shutdown_tx.send(true);
+            });
+
             let bridge = serve_router(
                 SocketAddr::from(([127, 0, 0, 1], bridge_port)),
                 build_bridge_router(BridgeState::default()),
                 "mateone-llm-bridge",
+                shutdown_rx.clone(),
             );
             let runtime = serve_router(
                 SocketAddr::from(([127, 0, 0, 1], runtime_port)),
-                build_runtime_router(RuntimeAppState::new()),
+                build_runtime_router(runtime_state.clone()),
                 "mateone-agent-runtime",
+                shutdown_rx.clone(),
             );
             let relay = serve_router(
                 SocketAddr::from(([127, 0, 0, 1], relay_port)),
                 build_relay_router(RelayAppState::new()),
                 "mateone-relay",
+                shutdown_rx.clone(),
             );
             let mcp = serve_router(
                 SocketAddr::from(([127, 0, 0, 1], mcp_port)),
                 build_mcp_router(McpGatewayState::new()),
                 "mateone-mcp-gateway",
+                shutdown_rx,
             );
             tokio::try_join!(bridge, runtime, relay, mcp).expect("daemon listener failed");
+            let _ = runtime_state.active_cli_turns.shutdown_all().await;
         }
     }
 }

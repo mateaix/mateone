@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -15,6 +16,10 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 use tokio_stream::wrappers::ReceiverStream;
 use uuid::Uuid;
+
+use crate::turn_guard::{
+    format_tool_loop_error, format_turn_stall_error, PoolStats, ToolLoopDetector, TurnGuardConfig,
+};
 
 const CLAUDE_SENSITIVE_ENV_KEYS: &[&str] = &[
     "ANTHROPIC_API_KEY",
@@ -159,11 +164,52 @@ pub struct ActiveCliTurns {
     handles: Mutex<FxHashMap<String, oneshot::Sender<()>>>,
     pub codex_pool: Arc<crate::codex_app_server::CodexAppServerPool>,
     pub acp_pool: Arc<crate::acp_client::AcpProcessPool>,
+    reaper_started: AtomicBool,
 }
 
 impl ActiveCliTurns {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Spawn a background 30s reaper task to evict expired or crashed warm CLI processes.
+    pub fn spawn_pool_reaper(self: &Arc<Self>) {
+        if self.reaper_started.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let turns = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(Duration::from_secs(30));
+            ticker.tick().await;
+            loop {
+                ticker.tick().await;
+                let _ = turns.acp_pool.evict_expired().await;
+                let _ = turns.codex_pool.evict_expired().await;
+            }
+        });
+    }
+
+    pub fn pool_telemetry(&self) -> (PoolStats, PoolStats, usize) {
+        let in_flight = self.handles.lock().len();
+        (
+            self.acp_pool.stats(),
+            self.codex_pool.stats(),
+            in_flight,
+        )
+    }
+
+    /// Cancel all active turns and terminate all warm pooled subprocesses cleanly on shutdown.
+    pub async fn shutdown_all(&self) -> usize {
+        let senders: Vec<oneshot::Sender<()>> = {
+            let mut map = self.handles.lock();
+            map.drain().map(|(_, tx)| tx).collect()
+        };
+        for tx in senders {
+            let _ = tx.send(());
+        }
+        let acp_killed = self.acp_pool.shutdown_all().await;
+        let codex_killed = self.codex_pool.shutdown_all().await;
+        acp_killed + codex_killed
     }
 
     pub fn register(&self, turn_id: &str) -> oneshot::Receiver<()> {
@@ -2401,6 +2447,11 @@ pub fn spawn_cli_turn_stream(
         let mut input_tokens = 0u64;
         let mut output_tokens = 0u64;
         let mut cancelled = false;
+        let mut guard_error: Option<String> = None;
+
+        let guard_cfg = TurnGuardConfig::from_env();
+        let mut stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+        let mut loop_detector = ToolLoopDetector::new(guard_cfg.max_identical_tool_calls);
 
         if let Some(so) = stdout {
             let mut lines = BufReader::new(so).lines();
@@ -2411,9 +2462,20 @@ pub fn spawn_cli_turn_stream(
                         let _ = child.start_kill();
                         break;
                     }
+                    _ = tokio::time::sleep_until(stall_deadline) => {
+                        guard_error = Some(format_turn_stall_error(
+                            &canonical,
+                            guard_cfg.stall_timeout.as_secs(),
+                        ));
+                        let _ = child.start_kill();
+                        break;
+                    }
                     line_res = lines.next_line() => {
                         match line_res {
                             Ok(Some(line)) => {
+                                if !line.trim().is_empty() {
+                                    stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+                                }
                                 let (events, meta) = parse_cli_output_line(&canonical, &line);
                                 if meta.is_partial_stream_delta {
                                     saw_partial_delta = true;
@@ -2436,6 +2498,11 @@ pub fn spawn_cli_turn_stream(
                                             continue;
                                         }
                                     }
+                                    if let Some(tripped) = loop_detector.observe(&ev) {
+                                        guard_error = Some(format_tool_loop_error(&canonical, &tripped));
+                                        let _ = child.start_kill();
+                                        break;
+                                    }
                                     if let CliStreamEvent::Delta { ref delta } = ev {
                                         accumulated_text.push_str(delta);
                                     }
@@ -2445,7 +2512,7 @@ pub fn spawn_cli_turn_stream(
                                         break;
                                     }
                                 }
-                                if cancelled {
+                                if cancelled || guard_error.is_some() {
                                     break;
                                 }
                             }
@@ -2462,6 +2529,17 @@ pub fn spawn_cli_turn_stream(
         let stderr_text = stderr_handle.await.unwrap_or_default();
         let duration_ms = started.elapsed().as_millis() as u64;
         let exit_code = status.as_ref().ok().and_then(|s| s.code()).unwrap_or(-1);
+
+        if let Some(err_msg) = guard_error {
+            let _ = tx
+                .send(to_sse_event(&CliStreamEvent::Error {
+                    message: err_msg,
+                    exit_code,
+                    stderr: stderr_text,
+                }))
+                .await;
+            return;
+        }
 
         let final_text = if !accumulated_text.trim().is_empty() {
             accumulated_text

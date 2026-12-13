@@ -2811,7 +2811,16 @@ export function WorkspaceIdeView({
       lower.includes('authentication required') ||
       lower.includes('agent login') ||
       lower.includes('cursor_api_key');
-    const cleanText = errText.replace(/^\[CLI_LOGIN_REQUIRED\]\s*/, '');
+    const isStallError = errText.includes('[CLI_TURN_STALLED]');
+    const isToolLoopError = errText.includes('[CLI_TOOL_LOOP_DETECTED]');
+    const isLoopbackRefused =
+      errText.includes('upstream_loopback_refused') ||
+      (lower.includes('econnrefused') &&
+        (lower.includes('127.0.0.1') || lower.includes('localhost') || lower.includes('::1')));
+    const cleanText = errText
+      .replace(/^\[CLI_LOGIN_REQUIRED\]\s*/, '')
+      .replace(/^\[CLI_TURN_STALLED\]\s*/, '')
+      .replace(/^\[CLI_TOOL_LOOP_DETECTED\]\s*/, '');
     const selectedCliKind =
       resolveRouteForSelection(modelSelection).cliHarnessKind ??
       (lower.includes('kimi')
@@ -2862,6 +2871,43 @@ export function WorkspaceIdeView({
         <div className="flex items-start gap-2">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-status-error)' }} />
           <div className="min-w-0 flex-1 space-y-2">
+            {(isStallError || isToolLoopError || isLoopbackRefused) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-composer-bg)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  {isStallError
+                    ? isZh
+                      ? '回合超时保护 · Turn Stall Watchdog'
+                      : 'Turn Stall Watchdog'
+                    : isToolLoopError
+                      ? isZh
+                        ? '重复工具熔断 · Tool Loop Guard'
+                        : 'Tool Loop Guard'
+                      : isZh
+                        ? '本机服务未启动 · Loopback ECONNREFUSED'
+                        : 'Local Loopback Refused'}
+                </span>
+                <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {isStallError
+                    ? isZh
+                      ? '长时间无输出已自动中止，避免任务卡死；可直接点击下方重试。'
+                      : 'Stopped automatically after prolonged silence to prevent hung turns.'
+                    : isToolLoopError
+                      ? isZh
+                        ? '检测到相同参数工具连续重复调用，已熔断停止；建议换用模型或调整提示词。'
+                        : 'Halted repeated identical tool calls without progress.'
+                      : isZh
+                        ? '本机端口无服务监听（非云端服务故障），请检查 Ollama / Magpie 或本机代理是否运行。'
+                        : 'No process is listening on that local port (check Ollama / Magpie / local proxy).'}
+                </span>
+              </div>
+            )}
             <div className="whitespace-pre-wrap break-words leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
               {cleanText}
             </div>

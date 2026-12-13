@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::convert::Infallible;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -16,8 +17,13 @@ use crate::cli_adapter::{
     build_cli_env, classify_cli_error, find_binary_candidates, preview_json, to_sse_event,
     ActiveCliTurns, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
 };
+use crate::turn_guard::{
+    format_tool_loop_error, format_turn_stall_error, PoolStats, ToolLoopDetector, TurnGuardConfig,
+};
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+const WARM_POOL_TTL: Duration = Duration::from_secs(180);
+const MAX_WARM_PER_KEY: usize = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodexPoolKey {
@@ -293,9 +299,15 @@ impl CodexAppServerProcess {
     }
 }
 
+struct PooledCodex {
+    proc: CodexAppServerProcess,
+    returned_at: Instant,
+}
+
 #[derive(Default)]
 pub struct CodexAppServerPool {
-    idle: Mutex<FxHashMap<CodexPoolKey, Vec<CodexAppServerProcess>>>,
+    idle: Mutex<FxHashMap<CodexPoolKey, Vec<PooledCodex>>>,
+    evicted_total: AtomicU64,
 }
 
 impl CodexAppServerPool {
@@ -303,28 +315,128 @@ impl CodexAppServerPool {
         Self::default()
     }
 
-    fn take_warm(&self, key: &CodexPoolKey) -> Option<CodexAppServerProcess> {
-        let mut map = self.idle.lock();
-        let list = map.get_mut(key)?;
-        while let Some(mut proc) = list.pop() {
-            if proc.is_alive() {
-                return Some(proc);
+    pub fn stats(&self) -> PoolStats {
+        let map = self.idle.lock();
+        let idle_processes = map.values().map(Vec::len).sum();
+        PoolStats {
+            idle_processes,
+            active_keys: map.len(),
+            evicted_total: self.evicted_total.load(Ordering::Relaxed),
+        }
+    }
+
+    pub async fn evict_expired(&self) -> usize {
+        let mut stale: Vec<CodexAppServerProcess> = Vec::new();
+        {
+            let mut map = self.idle.lock();
+            map.retain(|_, list| {
+                let mut kept = Vec::with_capacity(list.len());
+                for mut entry in list.drain(..) {
+                    if entry.returned_at.elapsed() > WARM_POOL_TTL || !entry.proc.is_alive() {
+                        stale.push(entry.proc);
+                    } else {
+                        kept.push(entry);
+                    }
+                }
+                *list = kept;
+                !list.is_empty()
+            });
+        }
+        let count = stale.len();
+        if count > 0 {
+            self.evicted_total.fetch_add(count as u64, Ordering::Relaxed);
+            for mut proc in stale {
+                proc.kill().await;
             }
         }
-        None
+        count
+    }
+
+    pub async fn shutdown_all(&self) -> usize {
+        let all: Vec<CodexAppServerProcess> = {
+            let mut map = self.idle.lock();
+            map.drain()
+                .flat_map(|(_, list)| list.into_iter().map(|entry| entry.proc))
+                .collect()
+        };
+        let count = all.len();
+        if count > 0 {
+            self.evicted_total.fetch_add(count as u64, Ordering::Relaxed);
+            for mut proc in all {
+                proc.kill().await;
+            }
+        }
+        count
+    }
+
+    fn take_warm(&self, key: &CodexPoolKey) -> Option<CodexAppServerProcess> {
+        let mut stale: Vec<CodexAppServerProcess> = Vec::new();
+        let chosen = {
+            let mut map = self.idle.lock();
+            if let Some(list) = map.get_mut(key) {
+                let mut picked = None;
+                while let Some(mut entry) = list.pop() {
+                    if entry.returned_at.elapsed() > WARM_POOL_TTL || !entry.proc.is_alive() {
+                        stale.push(entry.proc);
+                        continue;
+                    }
+                    picked = Some(entry.proc);
+                    break;
+                }
+                if list.is_empty() {
+                    map.remove(key);
+                }
+                picked
+            } else {
+                None
+            }
+        };
+        if !stale.is_empty() {
+            self.evicted_total.fetch_add(stale.len() as u64, Ordering::Relaxed);
+            tokio::spawn(async move {
+                for mut p in stale {
+                    p.kill().await;
+                }
+            });
+        }
+        chosen
     }
 
     fn return_warm(&self, key: CodexPoolKey, mut proc: CodexAppServerProcess) {
         if !proc.is_alive() {
             return;
         }
-        let mut map = self.idle.lock();
-        let list = map.entry(key).or_default();
-        if list.len() < 2 {
-            list.push(proc);
-        } else {
+        let mut evicted: Vec<CodexAppServerProcess> = Vec::new();
+        {
+            let mut map = self.idle.lock();
+            map.retain(|_, list| {
+                let mut kept = Vec::with_capacity(list.len());
+                for mut entry in list.drain(..) {
+                    if entry.returned_at.elapsed() > WARM_POOL_TTL || !entry.proc.is_alive() {
+                        evicted.push(entry.proc);
+                    } else {
+                        kept.push(entry);
+                    }
+                }
+                *list = kept;
+                !list.is_empty()
+            });
+            let list = map.entry(key).or_default();
+            if list.len() >= MAX_WARM_PER_KEY {
+                let oldest = list.remove(0);
+                evicted.push(oldest.proc);
+            }
+            list.push(PooledCodex {
+                proc,
+                returned_at: Instant::now(),
+            });
+        }
+        if !evicted.is_empty() {
+            self.evicted_total.fetch_add(evicted.len() as u64, Ordering::Relaxed);
             tokio::spawn(async move {
-                proc.kill().await;
+                for mut p in evicted {
+                    p.kill().await;
+                }
             });
         }
     }
@@ -751,12 +863,19 @@ pub async fn run_codex_app_server_turn(
     let mut accumulated_text = String::new();
     let mut cancelled = false;
     let mut clean_finish = false;
+    let guard_cfg = TurnGuardConfig::from_env();
+    let mut stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+    let mut loop_detector = ToolLoopDetector::new(guard_cfg.max_identical_tool_calls);
 
     // Replay any early notifications captured during turn/start response wait
     for notif in early_notifications {
         if let Some(method) = notif.get("method").and_then(Value::as_str) {
             let params = notif.get("params").unwrap_or(&Value::Null);
             for ev in translate_codex_app_server_notification(method, params, &mut track) {
+                if let Some(tripped) = loop_detector.observe(&ev) {
+                    track.turn_error = Some(format_tool_loop_error("codex", &tripped));
+                    break;
+                }
                 if let CliStreamEvent::Delta { ref delta } = ev {
                     accumulated_text.push_str(delta);
                 }
@@ -765,10 +884,23 @@ pub async fn run_codex_app_server_turn(
         }
     }
 
-    while !track.turn_completed {
+    while !track.turn_completed && track.turn_error.is_none() {
         tokio::select! {
             _ = &mut *cancel_rx => {
                 cancelled = true;
+                if let Some(ctid) = codex_turn_id.as_deref() {
+                    let _ = proc.write_json(&json!({
+                        "jsonrpc": "2.0",
+                        "id": proc.next_id,
+                        "method": "turn/interrupt",
+                        "params": { "threadId": thread_id, "turnId": ctid }
+                    })).await;
+                    proc.next_id += 1;
+                }
+                break;
+            }
+            _ = tokio::time::sleep_until(stall_deadline) => {
+                track.turn_error = Some(format_turn_stall_error("codex", guard_cfg.stall_timeout.as_secs()));
                 if let Some(ctid) = codex_turn_id.as_deref() {
                     let _ = proc.write_json(&json!({
                         "jsonrpc": "2.0",
@@ -787,6 +919,7 @@ pub async fn run_codex_app_server_turn(
                         if trimmed.is_empty() {
                             continue;
                         }
+                        stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
                         let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
                             continue;
                         };
@@ -806,6 +939,19 @@ pub async fn run_codex_app_server_turn(
                         if let Some(method) = val.get("method").and_then(Value::as_str) {
                             let params = val.get("params").unwrap_or(&Value::Null);
                             for ev in translate_codex_app_server_notification(method, params, &mut track) {
+                                if let Some(tripped) = loop_detector.observe(&ev) {
+                                    track.turn_error = Some(format_tool_loop_error("codex", &tripped));
+                                    if let Some(ctid) = codex_turn_id.as_deref() {
+                                        let _ = proc.write_json(&json!({
+                                            "jsonrpc": "2.0",
+                                            "id": proc.next_id,
+                                            "method": "turn/interrupt",
+                                            "params": { "threadId": thread_id, "turnId": ctid }
+                                        })).await;
+                                        proc.next_id += 1;
+                                    }
+                                    break;
+                                }
                                 if let CliStreamEvent::Delta { ref delta } = ev {
                                     accumulated_text.push_str(delta);
                                 }
@@ -814,7 +960,7 @@ pub async fn run_codex_app_server_turn(
                                     break;
                                 }
                             }
-                            if cancelled {
+                            if cancelled || track.turn_error.is_some() {
                                 break;
                             }
                         }
@@ -869,10 +1015,20 @@ pub async fn run_codex_app_server_turn(
     }
 
     if let Some(err_msg) = track.turn_error {
-        if accumulated_text.trim().is_empty() {
+        if accumulated_text.trim().is_empty()
+            || err_msg.starts_with("[CLI_TURN_STALLED]")
+            || err_msg.starts_with("[CLI_TOOL_LOOP_DETECTED]")
+        {
+            let msg = if err_msg.starts_with("[CLI_TURN_STALLED]")
+                || err_msg.starts_with("[CLI_TOOL_LOOP_DETECTED]")
+            {
+                err_msg
+            } else {
+                classify_cli_error("codex", &err_msg, 1)
+            };
             let _ = tx
                 .send(to_sse_event(&CliStreamEvent::Error {
-                    message: classify_cli_error("codex", &err_msg, 1),
+                    message: msg,
                     exit_code: 1,
                     stderr: stderr_text,
                 }))

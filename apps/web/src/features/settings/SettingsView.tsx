@@ -36,6 +36,11 @@ import {
   restartDesktopLocalDaemon,
   type LocalEngineProbeReport,
 } from '../../lib/localRuntime';
+import {
+  getLocalStoreStats,
+  syncLocalWorkspaceToBackend,
+  type LocalStoreStatsView,
+} from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import { UiButton, UiInput, UiModal, UiPageHeader, UiSegmentedControl, UiSelect } from '../../components/ui';
@@ -87,6 +92,8 @@ export function SettingsView() {
   const [localModelsReport, setLocalModelsReport] = useState<LocalDiscoveryReport | null>(null);
   const [probingLocal, setProbingLocal] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [localStats, setLocalStats] = useState<LocalStoreStatsView | null>(null);
+  const [syncingLocal, setSyncingLocal] = useState(false);
 
   // Add Server Modal
   const [addServerOpen, setAddServerOpen] = useState(false);
@@ -110,16 +117,18 @@ export function SettingsView() {
     const active = { ...getConnectionConfig(), ...cfgOverride };
     setProbingBackend(true);
     setProbingLocal(true);
-    const [bHealth, lHealth, lModels] = await Promise.all([
+    const [bHealth, lHealth, lModels, lStats] = await Promise.all([
       probeBackendHealth(active.backendUrl),
       probeLocalServices(active),
       discoverLocalModelsDualPlane(active.localBridgeUrl)
         .then((r) => r.report)
         .catch(() => ({ endpoints: [], models: [] })),
+      getLocalStoreStats(),
     ]);
     setBackendProbe(bHealth);
     setLocalProbe(lHealth);
     setLocalModelsReport(lModels);
+    setLocalStats(lStats);
     setProbingBackend(false);
     setProbingLocal(false);
   }, []);
@@ -458,6 +467,39 @@ export function SettingsView() {
                 </span>
               ))}
             </div>
+            {localStats && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px]" style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}>
+                <span>
+                  {isZh
+                    ? `离线本地库：${localStats.sessionsCount} 个会话（${localStats.unsyncedSessionsCount} 待同步）`
+                    : `Local Store: ${localStats.sessionsCount} session(s) (${localStats.unsyncedSessionsCount} unsynced)`}
+                </span>
+                {backendProbe?.ok && localStats.unsyncedSessionsCount > 0 && connCfg.mode !== 'local' && (
+                  <UiButton
+                    size="xs"
+                    variant="secondary"
+                    disabled={syncingLocal}
+                    onClick={async () => {
+                      setSyncingLocal(true);
+                      try {
+                        const res = await syncLocalWorkspaceToBackend();
+                        setSavedNotice(
+                          isZh
+                            ? `已同步 ${res.syncedSessions} 个本地离线会话到远程控制面`
+                            : `Synced ${res.syncedSessions} local session(s) to backend`,
+                        );
+                        await runDiagnostics();
+                      } finally {
+                        setSyncingLocal(false);
+                      }
+                    }}
+                  >
+                    <RefreshCw className={`h-3 w-3 ${syncingLocal ? 'animate-spin' : ''}`} />
+                    <span>{isZh ? '同步到后端' : 'Sync to Backend'}</span>
+                  </UiButton>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

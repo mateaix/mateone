@@ -58,6 +58,10 @@ import {
   type ExecutionPlane,
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
+import {
+  getLocalCustomProviderRuntime,
+  shouldUseLocalWorkspaceStore,
+} from '../../lib/localWorkspaceStore';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
@@ -1037,6 +1041,43 @@ export function WorkspaceIdeView({
     localBaseUrl?: string;
   } => {
     if (sel === 'auto') {
+      if (shouldUseLocalWorkspaceStore()) {
+        const firstLocal =
+          localModels.find((m) => !hiddenModelMap[`${m.runtime}::${m.id}`]) ?? localModels[0];
+        if (firstLocal) {
+          return {
+            route: 'local',
+            providerId: 'local-auto',
+            modelId: firstLocal.id,
+            localBaseUrl: firstLocal.baseUrl,
+          };
+        }
+        for (const p of providers) {
+          if (!p.enabled) continue;
+          const mids = parseModelsJsonArray(p.modelsJson ?? '').filter(
+            (mid) => !hiddenModelMap[`${p.id}::${mid}`],
+          );
+          if (mids.length > 0) {
+            return {
+              route: 'custom',
+              providerId: p.id,
+              modelId: mids[0],
+            };
+          }
+        }
+        const readyClis = cliHarnesses.filter(
+          (h) =>
+            (h.available || Boolean(cliPrefsMap[h.kind]?.customBinaryPath?.trim())) &&
+            cliPrefsMap[h.kind]?.enabled !== false,
+        );
+        const preferredCli = readyClis.find((h) => h.loggedIn) ?? readyClis[0];
+        if (preferredCli) {
+          return {
+            route: 'cli',
+            cliHarnessKind: preferredCli.kind,
+          };
+        }
+      }
       return { route: 'auto' };
     }
     if (sel === 'none') {
@@ -1308,6 +1349,47 @@ export function WorkspaceIdeView({
     [],
   );
 
+  const runCustomProviderViaLocalBridge = async (
+    providerId: string,
+    explicitModelId: string | undefined,
+    priorMessages: SessionMessage[],
+    composedPrompt: string,
+    signal: AbortSignal,
+    callbacks: {
+      onThinking?: (delta: string) => void;
+      onDelta?: (delta: string) => void;
+    },
+  ) => {
+    const provMeta = providers.find((p) => p.id === providerId);
+    const runtime = await getLocalCustomProviderRuntime(providerId);
+    if (!runtime || !runtime.baseUrl) {
+      throw new Error('Custom provider endpoint not configured in local store');
+    }
+    const fallbackModel = provMeta ? parseModelsJsonArray(provMeta.modelsJson ?? '')[0] : undefined;
+    const targetModel = explicitModelId || fallbackModel;
+    if (!targetModel) {
+      throw new Error('Select a model for this custom provider');
+    }
+    const history = priorMessages
+      .filter((m) => m.contentText?.trim())
+      .slice(-16)
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: stripThinkingTags(m.contentText ?? ''),
+      }));
+    const res = await streamLocalModelChat({
+      baseUrl: runtime.baseUrl,
+      model: targetModel,
+      messages: [...history, { role: 'user', content: composedPrompt }],
+      apiKey: runtime.apiKey,
+      protocol: runtime.protocolType,
+      signal,
+      onThinking: callbacks.onThinking,
+      onDelta: callbacks.onDelta,
+    });
+    return { ...res, modelId: targetModel };
+  };
+
   const runArenaSlot = async (
     side: 'left' | 'right',
     sel: string,
@@ -1399,6 +1481,38 @@ export function WorkspaceIdeView({
           outputTokens: localRes.outputTokens,
         }));
         return;
+      }
+
+      if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
+        const customRes = await runCustomProviderViaLocalBridge(
+          overrides.providerId,
+          overrides.modelId,
+          priorMessages,
+          composedPrompt,
+          signal,
+          {
+            onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
+            onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
+          },
+        );
+        updateSlot((s) => ({
+          ...s,
+          buffer: s.buffer || customRes.content,
+          streaming: false,
+          latencyMs: Math.round(performance.now() - startedAt),
+          engine: `rust-bridge/${customRes.modelId}`,
+          inputTokens: customRes.inputTokens,
+          outputTokens: customRes.outputTokens,
+        }));
+        return;
+      }
+
+      if (shouldUseLocalWorkspaceStore()) {
+        throw new Error(
+          isZh
+            ? '当前处于纯本地离线模式：请启动 Ollama / Magpie、授权本地 CLI，或在「模型供应商」中添加自定义 BYOK API。'
+            : 'Offline Local Mode: start Ollama/Magpie, sign in to a local CLI, or add a BYOK API provider in Model Providers.',
+        );
       }
 
       // Scratch archived session for cloud/custom/auto so main session history stays pure until user clicks Adopt
@@ -1906,6 +2020,63 @@ export function WorkspaceIdeView({
           }
           // Fall back to Boot /turns/stream only if local Rust bridge itself is unreachable
         }
+      }
+
+      // Plane 2C: Custom BYOK provider via Rust :8081 when in Local Offline / Desktop-only mode
+      if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
+        const customRes = await runCustomProviderViaLocalBridge(
+          overrides.providerId,
+          overrides.modelId,
+          priorMessages,
+          composedPrompt,
+          controller.signal,
+          {
+            onThinking: (delta) => appendThinkingDelta(delta),
+            onDelta: (delta) => appendStreamDelta(delta),
+          },
+        );
+        flushPendingStream();
+        if (customRes.content.trim()) {
+          if (!skipUserPersistence) {
+            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+              method: 'POST',
+              body: JSON.stringify({
+                role: 'user',
+                harnessKind: activeHarness,
+                senderName: 'User',
+                contentText: composedPrompt,
+              }),
+            });
+          }
+          await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+            method: 'POST',
+            body: JSON.stringify({
+              role: 'assistant',
+              harnessKind: activeHarness,
+              senderName: customRes.modelId,
+              contentText: mergeThinkingIntoContent(cliThinkingRef.current, customRes.content),
+              usageJson: JSON.stringify({
+                inputTokens: customRes.inputTokens,
+                outputTokens: customRes.outputTokens,
+                engine: customRes.engine,
+                live: true,
+              }),
+            }),
+          });
+          const freshDetail = await fetchSessionDetail(targetSessionId);
+          applySessionDetail(freshDetail);
+          resetStreamingState();
+          onSessionsMutated?.();
+          return;
+        }
+      }
+
+      if (shouldUseLocalWorkspaceStore()) {
+        throw new Error(
+          isZh
+            ? '当前处于纯本地离线模式，未检测到可用的本地模型、本地 CLI 或离线 BYOK 供应商。请在左下角启动/配置本地模型或连接远程后端。'
+            : 'Offline Local Mode: no local model, local CLI, or offline BYOK provider is ready. Start Ollama/Magpie, configure a provider, or connect a remote backend in Settings.',
+        );
       }
 
       // Plane 1: Remote Boot SaaS Cloud (with balance debit), Custom BYOK, or Auto fallback

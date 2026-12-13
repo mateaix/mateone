@@ -8,6 +8,7 @@ pub mod file_browser;
 pub mod handoff;
 pub mod harness;
 pub mod kimi_acp;
+pub mod local_store;
 pub mod orca;
 pub mod policy;
 pub mod project_context;

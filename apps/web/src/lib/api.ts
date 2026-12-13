@@ -1,4 +1,5 @@
 import { getConnectionConfig, normalizeEndpointUrl, resolveBackendUrl } from './connection';
+import { handleLocalOfflineApiRequest, shouldUseLocalWorkspaceStore } from './localWorkspaceStore';
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -126,6 +127,15 @@ export async function apiRequest<T>(
   options: RequestInit = {},
   retried = false,
 ): Promise<T> {
+  const bypassOfflinePaths =
+    path.startsWith('/api/v1/auth/login') ||
+    path.startsWith('/api/v1/auth/register') ||
+    path.startsWith('/api/v1/auth/local-skip') ||
+    path.startsWith('/api/v1/health');
+  if (shouldUseLocalWorkspaceStore() && !bypassOfflinePaths && path.startsWith('/api/')) {
+    return handleLocalOfflineApiRequest<T>(path, options);
+  }
+
   const token = getStoredToken();
   const headers = new Headers(options.headers);
   headers.set('Accept-Language', currentLocale);
@@ -193,10 +203,13 @@ export async function apiRequest<T>(
     try {
       json = JSON.parse(rawText) as ApiEnvelope<T>;
     } catch {
+      const looksHtml = rawText.trimStart().startsWith('<');
       throw new Error(
-        res.ok
-          ? `Invalid JSON response from ${path}`
-          : `HTTP ${res.status}: ${rawText.slice(0, 180)}`,
+        looksHtml
+          ? `Backend unavailable at ${path} (received HTML instead of JSON)`
+          : res.ok
+            ? `Invalid JSON response from ${path}`
+            : `HTTP ${res.status}: ${rawText.slice(0, 180)}`,
       );
     }
   }

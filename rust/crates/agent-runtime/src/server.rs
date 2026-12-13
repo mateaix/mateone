@@ -8,7 +8,7 @@ use axum::{
         sse::{KeepAlive, Sse},
         IntoResponse,
     },
-    routing::{get, post},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,11 @@ use crate::file_browser::{
     FileBrowserError,
 };
 use crate::harness::{HarnessKind, TurnRequest};
+use crate::local_store::{
+    AppendLocalMessageReq, CreateLocalSessionReq, HandoffLocalSessionReq, LocalWorkspaceStore,
+    PatchLocalSessionReq, SnoozeLocalSessionReq, ToggleLocalFavoriteReq, UpsertLocalBotReq,
+    UpsertLocalGoalReq, UpsertLocalMemoryReq, UpsertLocalProviderReq,
+};
 use crate::orca::{OrcaOrchestrator, WorkerStatus};
 use crate::policy::{SandboxPolicyEngine, ToolPolicyRule};
 use crate::project_context::ProjectContextStore;
@@ -45,10 +50,15 @@ pub struct RuntimeAppState {
     pub policy: Arc<mateone_collections::RwLock<SandboxPolicyEngine>>,
     pub audit_traces: Arc<AuditTraceStore>,
     pub active_cli_turns: Arc<ActiveCliTurns>,
+    pub local_store: Arc<LocalWorkspaceStore>,
 }
 
 impl RuntimeAppState {
     pub fn new() -> Self {
+        Self::with_local_store(Arc::new(LocalWorkspaceStore::open_default()))
+    }
+
+    pub fn with_local_store(local_store: Arc<LocalWorkspaceStore>) -> Self {
         Self {
             registry: Arc::new(SessionRegistry::new()),
             orca: Arc::new(OrcaOrchestrator::new()),
@@ -57,6 +67,7 @@ impl RuntimeAppState {
             policy: Arc::new(mateone_collections::RwLock::new(SandboxPolicyEngine::default())),
             audit_traces: Arc::new(AuditTraceStore::new()),
             active_cli_turns: Arc::new(ActiveCliTurns::new()),
+            local_store,
         }
     }
 }
@@ -291,6 +302,62 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/project-context/search", get(search_context_notes))
         .route("/v1/policy", get(get_policy).post(update_policy))
         .route("/v1/policy/evaluate", post(evaluate_policy))
+        // Persistent Local-First Offline Workspace Store (~/.mateone/local-workspace.json)
+        .route("/v1/local-store/health", get(local_store_health))
+        .route("/v1/local-store/sessions/inbox", get(local_store_inbox))
+        .route(
+            "/v1/local-store/sessions",
+            get(local_store_list_sessions).post(local_store_create_session),
+        )
+        .route(
+            "/v1/local-store/sessions/{id}",
+            get(local_store_get_session)
+                .patch(local_store_patch_session)
+                .delete(local_store_delete_session),
+        )
+        .route(
+            "/v1/local-store/sessions/{id}/messages",
+            post(local_store_append_message).delete(local_store_truncate_messages),
+        )
+        .route("/v1/local-store/sessions/{id}/handoff", post(local_store_handoff_session))
+        .route("/v1/local-store/sessions/{id}/snooze", post(local_store_snooze_session))
+        .route("/v1/local-store/sessions/{id}/archive", post(local_store_archive_session))
+        .route("/v1/local-store/sessions/{id}/unarchive", post(local_store_unarchive_session))
+        .route("/v1/local-store/sessions/{id}/complete", post(local_store_complete_session))
+        .route("/v1/local-store/sessions/{id}/sync-mark", post(local_store_mark_synced))
+        .route(
+            "/v1/local-store/bots",
+            get(local_store_list_bots).post(local_store_create_bot),
+        )
+        .route(
+            "/v1/local-store/bots/{id}",
+            put(local_store_update_bot).delete(local_store_delete_bot),
+        )
+        .route(
+            "/v1/local-store/providers",
+            get(local_store_list_providers).post(local_store_create_provider),
+        )
+        .route("/v1/local-store/providers/{id}/secret", get(local_store_provider_secret))
+        .route(
+            "/v1/local-store/providers/{id}",
+            put(local_store_update_provider).delete(local_store_delete_provider),
+        )
+        .route(
+            "/v1/local-store/favorites",
+            get(local_store_list_favorites)
+                .post(local_store_add_favorite)
+                .delete(local_store_remove_favorite),
+        )
+        .route(
+            "/v1/local-store/memories",
+            get(local_store_list_memories).post(local_store_create_memory),
+        )
+        .route("/v1/local-store/memories/{id}", delete(local_store_delete_memory))
+        .route(
+            "/v1/local-store/goals",
+            get(local_store_list_goals).post(local_store_create_goal),
+        )
+        .route("/v1/local-store/goals/{id}", delete(local_store_delete_goal))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -804,4 +871,364 @@ async fn export_session_trace(
     Path(id): Path<String>,
 ) -> impl IntoResponse {
     Json(state.audit_traces.export_session_trace(&id))
+}
+
+// ---- Local-First Persistent Store HTTP Handlers ----
+
+fn store_err(msg: String) -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(serde_json::json!({ "error": msg })),
+    )
+}
+
+fn store_not_found(entity: &str) -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::NOT_FOUND,
+        Json(serde_json::json!({ "error": format!("{entity}_not_found") })),
+    )
+}
+
+async fn local_store_health(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.stats())
+}
+
+async fn local_store_inbox(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.inbox_grouped())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IncludeArenaQuery {
+    #[serde(default)]
+    include_arena: bool,
+}
+
+async fn local_store_list_sessions(
+    State(state): State<RuntimeAppState>,
+    Query(q): Query<IncludeArenaQuery>,
+) -> impl IntoResponse {
+    Json(state.local_store.list_sessions(q.include_arena))
+}
+
+async fn local_store_create_session(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<CreateLocalSessionReq>,
+) -> impl IntoResponse {
+    match state.local_store.create_session(req) {
+        Ok(view) => (StatusCode::CREATED, Json(serde_json::to_value(view).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_get_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.get_session_detail(&id) {
+        Some(detail) => (StatusCode::OK, Json(serde_json::to_value(detail).unwrap())),
+        None => store_not_found("session"),
+    }
+}
+
+async fn local_store_patch_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<PatchLocalSessionReq>,
+) -> impl IntoResponse {
+    match state.local_store.patch_session(&id, req) {
+        Ok(Some(v)) => (StatusCode::OK, Json(serde_json::to_value(v).unwrap())),
+        Ok(None) => store_not_found("session"),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_delete_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.delete_session(&id) {
+        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_append_message(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<AppendLocalMessageReq>,
+) -> impl IntoResponse {
+    match state.local_store.append_message(&id, req) {
+        Ok(Some(m)) => (StatusCode::CREATED, Json(serde_json::to_value(m).unwrap())),
+        Ok(None) => store_not_found("session"),
+        Err(e) => store_err(e),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TruncateMessagesQuery {
+    #[serde(default = "default_from_seq")]
+    from_seq: i64,
+}
+
+fn default_from_seq() -> i64 {
+    1
+}
+
+async fn local_store_truncate_messages(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Query(q): Query<TruncateMessagesQuery>,
+) -> impl IntoResponse {
+    match state.local_store.truncate_messages_from(&id, q.from_seq) {
+        Ok(removed) => (StatusCode::OK, Json(serde_json::json!({ "removed": removed }))),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_handoff_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<HandoffLocalSessionReq>,
+) -> impl IntoResponse {
+    match state.local_store.handoff_session(&id, req) {
+        Ok(Some(v)) => (StatusCode::OK, Json(serde_json::to_value(v).unwrap())),
+        Ok(None) => store_not_found("session"),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn apply_inbox_action_handler(
+    state: &RuntimeAppState,
+    id: &str,
+    action: &str,
+    snooze_req: Option<SnoozeLocalSessionReq>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    match state.local_store.set_inbox_action(id, action, snooze_req) {
+        Ok(Some(v)) => (StatusCode::OK, Json(serde_json::to_value(v).unwrap())),
+        Ok(None) => store_not_found("session"),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_snooze_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    body: Option<Json<SnoozeLocalSessionReq>>,
+) -> impl IntoResponse {
+    apply_inbox_action_handler(&state, &id, "snooze", body.map(|Json(v)| v)).await
+}
+
+async fn local_store_archive_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    apply_inbox_action_handler(&state, &id, "archive", None).await
+}
+
+async fn local_store_unarchive_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    apply_inbox_action_handler(&state, &id, "unarchive", None).await
+}
+
+async fn local_store_complete_session(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    apply_inbox_action_handler(&state, &id, "complete", None).await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncMarkReq {
+    remote_id: String,
+}
+
+async fn local_store_mark_synced(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<SyncMarkReq>,
+) -> impl IntoResponse {
+    match state.local_store.mark_session_synced(&id, req.remote_id) {
+        Ok(true) => (StatusCode::OK, Json(serde_json::json!({ "synced": true }))),
+        Ok(false) => store_not_found("session"),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_list_bots(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.list_bots())
+}
+
+async fn local_store_create_bot(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpsertLocalBotReq>,
+) -> impl IntoResponse {
+    match state.local_store.create_bot(req) {
+        Ok(b) => (StatusCode::CREATED, Json(serde_json::to_value(b).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_update_bot(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpsertLocalBotReq>,
+) -> impl IntoResponse {
+    match state.local_store.update_bot(&id, req) {
+        Ok(Some(b)) => (StatusCode::OK, Json(serde_json::to_value(b).unwrap())),
+        Ok(None) => store_not_found("bot"),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_delete_bot(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.delete_bot(&id) {
+        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_list_providers(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.list_providers_public())
+}
+
+async fn local_store_provider_secret(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.get_provider_secret(&id) {
+        Some((base_url, protocol_type, api_key)) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "baseUrl": base_url,
+                "protocolType": protocol_type,
+                "apiKey": api_key,
+            })),
+        ),
+        None => store_not_found("provider"),
+    }
+}
+
+async fn local_store_create_provider(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpsertLocalProviderReq>,
+) -> impl IntoResponse {
+    match state.local_store.create_provider(req) {
+        Ok(p) => (StatusCode::CREATED, Json(serde_json::to_value(p).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_update_provider(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpsertLocalProviderReq>,
+) -> impl IntoResponse {
+    match state.local_store.update_provider(&id, req) {
+        Ok(Some(p)) => (StatusCode::OK, Json(serde_json::to_value(p).unwrap())),
+        Ok(None) => store_not_found("provider"),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_delete_provider(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.delete_provider(&id) {
+        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_list_favorites(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.list_favorites())
+}
+
+async fn local_store_add_favorite(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<ToggleLocalFavoriteReq>,
+) -> impl IntoResponse {
+    match state
+        .local_store
+        .add_favorite(&req.provider_id, &req.model_id)
+    {
+        Ok(f) => (StatusCode::CREATED, Json(serde_json::to_value(f).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteFavoriteQuery {
+    provider_id: String,
+    model_id: String,
+}
+
+async fn local_store_remove_favorite(
+    State(state): State<RuntimeAppState>,
+    Query(q): Query<DeleteFavoriteQuery>,
+) -> impl IntoResponse {
+    match state
+        .local_store
+        .remove_favorite(&q.provider_id, &q.model_id)
+    {
+        Ok(removed) => (StatusCode::OK, Json(serde_json::json!({ "removed": removed }))),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_list_memories(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.list_memories())
+}
+
+async fn local_store_create_memory(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpsertLocalMemoryReq>,
+) -> impl IntoResponse {
+    match state.local_store.create_memory(req) {
+        Ok(m) => (StatusCode::CREATED, Json(serde_json::to_value(m).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_delete_memory(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.delete_memory(&id) {
+        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_list_goals(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.list_goals())
+}
+
+async fn local_store_create_goal(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpsertLocalGoalReq>,
+) -> impl IntoResponse {
+    match state.local_store.create_goal(req) {
+        Ok(g) => (StatusCode::CREATED, Json(serde_json::to_value(g).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_delete_goal(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.delete_goal(&id) {
+        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Err(e) => store_err(e),
+    }
 }

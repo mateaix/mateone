@@ -5,6 +5,7 @@ import {
   isTauriDesktop,
   type ConnectionConfig,
 } from './connection';
+import { shouldUseLocalWorkspaceStore } from './localWorkspaceStore';
 import type { LocalDiscoveryReport, ProbeProviderResult } from '../features/models/types';
 
 export type ExecutionPlane = 'local' | 'backend';
@@ -509,7 +510,7 @@ export async function probeProviderDualPlane(params: {
   protocol?: string;
 }): Promise<{ result: ProbeProviderResult; plane: ExecutionPlane }> {
   const cfg = getConnectionConfig();
-  if (shouldPreferLocal() && isLoopbackUrl(params.baseUrl)) {
+  if (shouldUseLocalWorkspaceStore() || (shouldPreferLocal() && isLoopbackUrl(params.baseUrl))) {
     try {
       const raw = await fetchJsonWithTimeout<{
         reachable: boolean;
@@ -741,6 +742,7 @@ export async function streamLocalModelChat(params: {
   model: string;
   messages: Array<{ role: string; content: string }>;
   apiKey?: string;
+  protocol?: string;
   signal?: AbortSignal;
   onThinking?: (delta: string) => void;
   onDelta?: (delta: string) => void;
@@ -749,13 +751,25 @@ export async function streamLocalModelChat(params: {
   const cleanBase = params.baseUrl.trim().replace(/\/+$/, '');
   const upstreamBase = cleanBase.endsWith('/v1') ? cleanBase.slice(0, -3) : cleanBase;
 
+  const targetProto =
+    params.protocol === 'anthropic'
+      ? 'anthropic'
+      : params.protocol === 'openai-responses' || params.protocol === 'responses'
+        ? 'openai-responses'
+        : 'openai-chat';
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-mateone-upstream-url': upstreamBase,
-    'x-mateone-target-protocol': 'openai-chat',
+    'x-mateone-target-protocol': targetProto,
   };
   if (params.apiKey?.trim()) {
-    headers.Authorization = `Bearer ${params.apiKey.trim()}`;
+    const key = params.apiKey.trim();
+    headers.Authorization = `Bearer ${key}`;
+    if (targetProto === 'anthropic') {
+      headers['x-api-key'] = key;
+      headers['anthropic-version'] = '2023-06-01';
+    }
   }
 
   const res = await fetch(`${cfg.localBridgeUrl}/v1/chat/completions`, {

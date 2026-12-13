@@ -19,6 +19,7 @@ import {
   UiPageHeader,
   UiSegmentedControl,
   UiSelect,
+  UiStatusToggle,
 } from '../../components/ui';
 
 interface DeviceItem {
@@ -305,26 +306,16 @@ export function DevicesView() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <UiStatusToggle
+                    enabled={d.remoteControlEnabled}
+                    label={`Remote Control: ${d.remoteControlEnabled ? 'ON' : 'OFF'}`}
                     onClick={() => void handleTogglePerm(d, 'rc')}
-                    className={`h-7 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium ${
-                      d.remoteControlEnabled ? 'border-emerald-500/50 text-emerald-500' : ''
-                    }`}
-                    style={!d.remoteControlEnabled ? { borderColor: 'var(--mo-border-default)' } : undefined}
-                  >
-                    Remote Control: {d.remoteControlEnabled ? 'ON' : 'OFF'}
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <UiStatusToggle
+                    enabled={d.remoteDesktopEnabled}
+                    label={`Remote Desktop: ${d.remoteDesktopEnabled ? 'ON' : 'OFF'}`}
                     onClick={() => void handleTogglePerm(d, 'rd')}
-                    className={`h-7 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium ${
-                      d.remoteDesktopEnabled ? 'border-emerald-500/50 text-emerald-500' : ''
-                    }`}
-                    style={!d.remoteDesktopEnabled ? { borderColor: 'var(--mo-border-default)' } : undefined}
-                  >
-                    Remote Desktop: {d.remoteDesktopEnabled ? 'ON' : 'OFF'}
-                  </button>
+                  />
                   <button
                     type="button"
                     onClick={() => void handleIssuePair(d.id)}

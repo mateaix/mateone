@@ -24,6 +24,8 @@ import {
   UiPageHeader,
   UiSegmentedControl,
   UiSelect,
+  UiStatusBadge,
+  UiStatusToggle,
   UiTextarea,
 } from '../../components/ui';
 
@@ -585,7 +587,14 @@ export function SkillHubView() {
       />
 
       {notice && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-600 dark:text-emerald-300">
+        <div
+          className="flex items-center justify-between rounded-xl border px-4 py-2 text-xs"
+          style={{
+            backgroundColor: 'var(--mo-bg-elevated)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-primary)',
+          }}
+        >
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
             <span>{notice}</span>
@@ -656,9 +665,9 @@ export function SkillHubView() {
                   onClick={() => setPluginCategory(c.id)}
                   className="mo-hover cursor-pointer rounded-full border px-3 py-1 text-[11px] font-medium transition-colors"
                   style={{
-                    backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-composer-bg)',
-                    borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                    color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                    backgroundColor: active ? 'var(--mo-send-bg)' : 'var(--mo-composer-bg)',
+                    borderColor: active ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                    color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
                   }}
                 >
                   {c.label}
@@ -697,7 +706,7 @@ export function SkillHubView() {
                               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
                               style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
                             >
-                              <Plug className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+                              <Plug className="h-4 w-4" style={{ color: 'var(--mo-fg-primary)' }} />
                             </div>
                             <div className="min-w-0">
                               <div className="truncate text-[13px] font-semibold">{title}</div>
@@ -709,7 +718,7 @@ export function SkillHubView() {
                           <button
                             type="button"
                             onClick={() => void uninstallPlugin(p.id)}
-                            className="cursor-pointer rounded-lg p-1 text-red-500/80 hover:bg-red-500/10"
+                            className="cursor-pointer rounded-lg p-1 text-[var(--mo-fg-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500"
                             aria-label={`Uninstall ${p.name}`}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -746,16 +755,12 @@ export function SkillHubView() {
                         <span className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                           {sourceTag ? `Builtin · ${sourceTag}` : `Ghost v${p.schemaVersion}`}
                         </span>
-                        <button
-                          type="button"
+                        <UiStatusToggle
+                          enabled={p.enabled}
+                          label={p.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
                           onClick={() => void togglePlugin(p)}
-                          className={`h-7 shrink-0 cursor-pointer rounded-full px-3 text-[11px] font-medium ${
-                            p.enabled ? 'bg-emerald-500/15 text-emerald-500' : 'mo-hover border'
-                          }`}
-                          style={!p.enabled ? { borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' } : undefined}
-                        >
-                          {p.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
-                        </button>
+                          testId={`plugin-toggle-${p.pluginId}`}
+                        />
                       </div>
                     </div>
                   );
@@ -767,7 +772,7 @@ export function SkillHubView() {
           {availableCatalogPlugins.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                 <span>
                   {isZh
                     ? `MateOne 开源精选插件库 (${availableCatalogPlugins.length})`
@@ -893,7 +898,7 @@ export function SkillHubView() {
                         <button
                           type="button"
                           onClick={() => void deleteSkill(skill.id)}
-                          className="cursor-pointer rounded-lg p-1 text-red-500/80 hover:bg-red-500/10"
+                          className="cursor-pointer rounded-lg p-1 text-[var(--mo-fg-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500"
                           aria-label={`Delete ${skill.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -939,7 +944,7 @@ export function SkillHubView() {
           {availableCatalogSkills.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                 <span>
                   {isZh
                     ? `MateOne 开源技能模板库 (${availableCatalogSkills.length})`
@@ -1023,12 +1028,18 @@ export function SkillHubView() {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                  <Wrench className="h-4 w-4 text-emerald-500" />
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                    style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                  >
+                    <Wrench className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-primary)' }} />
+                  </span>
                   <span>
                     {isZh
                       ? `Rust 本地 MCP 网关在线 · ${rustMcpTools.length} 个原生工具就绪`
                       : `Local Rust MCP Gateway Online · ${rustMcpTools.length} native tools ready`}
                   </span>
+                  <UiStatusBadge active label={isZh ? '在线' : 'Online'} />
                 </div>
                 <span className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                   {getConnectionConfig().localMcpUrl}/mcp
@@ -1092,7 +1103,7 @@ export function SkillHubView() {
                         <button
                           type="button"
                           onClick={() => void deleteMcp(s.id)}
-                          className="cursor-pointer rounded-lg p-1 text-red-500/80 hover:bg-red-500/10"
+                          className="cursor-pointer rounded-lg p-1 text-[var(--mo-fg-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500"
                           aria-label={`Delete ${s.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1107,16 +1118,12 @@ export function SkillHubView() {
                       <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                         {s.hasEnvSecret ? (isZh ? '已加密密钥' : 'Encrypted env') : isZh ? '标准无密钥' : 'Standard'}
                       </span>
-                      <button
-                        type="button"
+                      <UiStatusToggle
+                        enabled={s.enabled}
+                        label={s.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
                         onClick={() => void toggleMcp(s)}
-                        className={`h-7 cursor-pointer rounded-full px-3 text-[11px] font-medium ${
-                          s.enabled ? 'bg-emerald-500/15 text-emerald-500' : 'mo-hover border'
-                        }`}
-                        style={!s.enabled ? { borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' } : undefined}
-                      >
-                        {s.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
-                      </button>
+                        testId={`mcp-toggle-${s.id}`}
+                      />
                     </div>
                   </div>
                 ))}
@@ -1127,7 +1134,7 @@ export function SkillHubView() {
           {availableMcpTemplates.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                 <span>
                   {isZh
                     ? `开源 MCP 工具一键接入 (${availableMcpTemplates.length})`

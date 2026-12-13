@@ -5,3 +5,9 @@ export { UiModal, type UiModalProps } from './Modal';
 export { UiPageHeader, type UiPageHeaderProps } from './PageHeader';
 export { UiEmptyState, type UiEmptyStateProps } from './EmptyState';
 export { UiSegmentedControl, type UiSegmentOption } from './SegmentedControl';
+export {
+  UiStatusBadge,
+  UiStatusToggle,
+  type UiStatusBadgeProps,
+  type UiStatusToggleProps,
+} from './StatusToggle';

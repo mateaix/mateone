@@ -1,7 +1,7 @@
 import { Check, Copy, RefreshCw } from 'lucide-react';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
-import { UiInput, UiSegmentedControl, UiSelect } from '../../components/ui';
+import { UiInput, UiSegmentedControl, UiSelect, UiStatusBadge } from '../../components/ui';
 import { saveLocalCliPref, type LocalCliPeerPref } from './modelPrefs';
 import { ProviderLogo } from './ProviderLogo';
 import { ToggleSwitch } from './ModelsViewHelpers';
@@ -137,19 +137,16 @@ export function ModelsLocalCliPanel({
                           ? isZh ? '国内' : 'Domestic'
                           : isZh ? '海外' : 'Global'}
                       </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          isReady
-                            ? 'bg-emerald-500/15 text-emerald-500'
-                            : 'bg-zinc-500/15 text-zinc-400'
-                        }`}
-                      >
-                        {peer.available
-                          ? peer.version || (isZh ? '已安装' : 'Installed')
-                          : hasCustomPath
-                            ? isZh ? '自定义路径' : 'Custom Path'
-                            : isZh ? '未检测到二进制' : 'Not installed'}
-                      </span>
+                      <UiStatusBadge
+                        active={isReady}
+                        label={
+                          peer.available
+                            ? peer.version || (isZh ? '已安装' : 'Installed')
+                            : hasCustomPath
+                              ? isZh ? '自定义路径' : 'Custom Path'
+                              : isZh ? '未检测到二进制' : 'Not installed'
+                        }
+                      />
                       {isReady && (
                         <span
                           className="rounded-full border px-2 py-0.5 text-[10px] font-medium"

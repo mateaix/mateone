@@ -1,0 +1,343 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown } from 'lucide-react';
+
+export interface UiSelectOption {
+  value: string;
+  label: string;
+  description?: string;
+  group?: string;
+  disabled?: boolean;
+}
+
+export type UiSelectVariant = 'toolbar' | 'outline-pill' | 'pill' | 'field';
+
+export interface UiSelectProps {
+  value: string;
+  onChange: (value: string) => void;
+  options: UiSelectOption[];
+  placeholder?: string;
+  variant?: UiSelectVariant;
+  leadingIcon?: ReactNode;
+  disabled?: boolean;
+  ariaLabel?: string;
+  title?: string;
+  align?: 'left' | 'right';
+  placement?: 'auto' | 'up' | 'down';
+  minMenuWidth?: number;
+  className?: string;
+}
+
+interface MenuCoords {
+  left: number;
+  width: number;
+  maxHeight: number;
+  top?: number;
+  bottom?: number;
+}
+
+export function UiSelect({
+  value,
+  onChange,
+  options,
+  placeholder = 'Select...',
+  variant = 'field',
+  leadingIcon,
+  disabled = false,
+  ariaLabel,
+  title,
+  align = 'left',
+  placement = 'auto',
+  minMenuWidth = 176,
+  className = '',
+}: UiSelectProps) {
+  const [open, setOpen] = useState(false);
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [coords, setCoords] = useState<MenuCoords | null>(null);
+
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === value),
+    [options, value],
+  );
+
+  const updatePosition = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+    const margin = 8;
+    const spaceBelow = viewportH - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openUpward =
+      placement === 'up' || (placement === 'auto' && spaceBelow < 220 && spaceAbove > spaceBelow);
+
+    const targetWidth = Math.min(
+      360,
+      viewportW - margin * 2,
+      Math.max(rect.width, minMenuWidth),
+    );
+    const rawLeft = align === 'right' ? rect.right - targetWidth : rect.left;
+    const left = Math.max(margin, Math.min(viewportW - targetWidth - margin, rawLeft));
+    const availableHeight = openUpward ? spaceAbove : spaceBelow;
+    const maxHeight = Math.min(280, Math.max(120, availableHeight));
+
+    if (openUpward) {
+      setCoords({
+        left,
+        width: targetWidth,
+        maxHeight,
+        bottom: viewportH - rect.top + 6,
+      });
+    } else {
+      setCoords({
+        left,
+        width: targetWidth,
+        maxHeight,
+        top: rect.bottom + 6,
+      });
+    }
+  }, [align, minMenuWidth, placement]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const selectedIdx = Math.max(
+      0,
+      options.findIndex((o) => o.value === value && !o.disabled),
+    );
+    setFocusedIndex(selectedIdx);
+  }, [open, options, updatePosition, value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+    const onResize = () => updatePosition();
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
+        return;
+      }
+      setOpen(false);
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return;
+    optionRefs.current[focusedIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [focusedIndex, open]);
+
+  const moveFocus = (delta: 1 | -1) => {
+    if (options.length === 0) return;
+    let next = focusedIndex;
+    for (let i = 0; i < options.length; i++) {
+      next = (next + delta + options.length) % options.length;
+      if (!options[next]?.disabled) {
+        setFocusedIndex(next);
+        return;
+      }
+    }
+  };
+
+  const commitOption = (opt: UiSelectOption | undefined) => {
+    if (!opt || opt.disabled) return;
+    onChange(opt.value);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const variantClasses: Record<UiSelectVariant, string> = {
+    toolbar: 'h-7 rounded-lg border px-2.5 text-xs mo-hover',
+    'outline-pill': 'h-7 rounded-full border px-2.5 text-[11px] font-medium mo-hover',
+    pill: 'h-7 rounded-full border-0 px-2.5 text-[11px] font-medium hover:opacity-85 transition-opacity',
+    field: 'h-9 w-full rounded-lg border px-3 text-xs',
+  };
+
+  const variantStyle =
+    variant === 'toolbar'
+      ? {
+          backgroundColor: 'var(--mo-bg-surface)',
+          borderColor: 'var(--mo-border-default)',
+          color: 'var(--mo-fg-primary)',
+        }
+      : variant === 'outline-pill'
+        ? {
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-secondary)',
+          }
+        : variant === 'pill'
+          ? {
+              backgroundColor: 'var(--mo-pill-bg)',
+              color: 'var(--mo-fg-secondary)',
+            }
+          : {
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: open ? 'var(--mo-border-focus)' : 'var(--mo-border-default)',
+              color: 'var(--mo-fg-primary)',
+            };
+
+  let lastGroup: string | undefined;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        title={title ?? selectedOption?.label}
+        onClick={() => {
+          if (!disabled) setOpen((v) => !v);
+        }}
+        onKeyDown={(e) => {
+          if (disabled) return;
+          if (!open) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setOpen(true);
+            }
+            return;
+          }
+          if (e.key === 'Escape' || e.key === 'Tab') {
+            setOpen(false);
+            return;
+          }
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            moveFocus(1);
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            moveFocus(-1);
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            setFocusedIndex(0);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            setFocusedIndex(Math.max(0, options.length - 1));
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            commitOption(options[focusedIndex]);
+          }
+        }}
+        className={`inline-flex shrink-0 cursor-pointer items-center justify-between gap-1.5 leading-none whitespace-nowrap outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variantClasses[variant]} ${className}`}
+        style={variantStyle}
+      >
+        <span className="inline-flex min-w-0 items-center gap-1.5 leading-none">
+          {leadingIcon}
+          <span className="truncate leading-none">
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 opacity-65 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label={ariaLabel}
+            className="mo-popover-panel fixed z-[70] overflow-y-auto rounded-2xl p-1.5"
+            style={{
+              left: `${coords.left}px`,
+              width: `${coords.width}px`,
+              maxHeight: `${coords.maxHeight}px`,
+              ...(coords.top !== undefined ? { top: `${coords.top}px` } : {}),
+              ...(coords.bottom !== undefined ? { bottom: `${coords.bottom}px` } : {}),
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            {options.length === 0 ? (
+              <div className="px-3 py-2.5 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                {placeholder}
+              </div>
+            ) : (
+              options.map((opt, idx) => {
+                const showGroupHeader = Boolean(opt.group && opt.group !== lastGroup);
+                if (opt.group) {
+                  lastGroup = opt.group;
+                }
+                const selected = opt.value === value;
+                const focused = idx === focusedIndex;
+                return (
+                  <div key={`${opt.value}-${idx}`}>
+                    {showGroupHeader && (
+                      <div
+                        className="px-2.5 pb-1 pt-1.5 text-[10px] font-medium uppercase tracking-wider"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                      >
+                        {opt.group}
+                      </div>
+                    )}
+                    <button
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      disabled={opt.disabled}
+                      onMouseEnter={() => setFocusedIndex(idx)}
+                      onClick={() => commitOption(opt)}
+                      className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                        opt.disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
+                      }`}
+                      style={{
+                        backgroundColor:
+                          selected || focused ? 'var(--mo-bg-elevated)' : 'transparent',
+                        color: selected ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium leading-snug">{opt.label}</div>
+                        {opt.description && (
+                          <div
+                            className="mt-0.5 truncate text-[10px] leading-snug"
+                            style={{ color: 'var(--mo-fg-muted)' }}
+                          >
+                            {opt.description}
+                          </div>
+                        )}
+                      </div>
+                      {selected && (
+                        <Check
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: 'var(--mo-fg-primary)' }}
+                        />
+                      )}
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

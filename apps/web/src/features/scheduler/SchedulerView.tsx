@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect, UiTextarea } from '../../components/ui';
 
 interface Schedule {
   id: string;
@@ -197,49 +198,46 @@ export function SchedulerView() {
             <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
               New Automation Schedule
             </h2>
-            <input
+            <UiInput
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Schedule name (e.g. Nightly PR Audit)"
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
             />
             <div className="grid grid-cols-3 gap-2">
-              <input
+              <UiInput
                 value={cronExpr}
                 onChange={(e) => setCronExpr(e.target.value)}
                 placeholder="*/15 * * * *"
-                className="rounded-lg border px-2.5 py-2 text-xs font-mono bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
+                className="font-mono"
               />
-              <select
+              <UiSelect
+                variant="field"
+                ariaLabel="Agent Kind"
                 value={agentKind}
-                onChange={(e) => setAgentKind(e.target.value)}
-                className="rounded-lg border px-2 py-2 text-xs bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
-              >
-                <option value="codex">codex</option>
-                <option value="claude-code">claude-code</option>
-                <option value="pi">pi</option>
-                <option value="agentscope">agentscope</option>
-              </select>
-              <select
+                onChange={setAgentKind}
+                options={[
+                  { value: 'codex', label: 'codex' },
+                  { value: 'claude-code', label: 'claude-code' },
+                  { value: 'pi', label: 'pi' },
+                  { value: 'agentscope', label: 'agentscope' },
+                ]}
+              />
+              <UiSelect
+                variant="field"
+                ariaLabel="Execution Mode"
                 value={executionMode}
-                onChange={(e) => setExecutionMode(e.target.value)}
-                className="rounded-lg border px-2 py-2 text-xs bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
-              >
-                <option value="agent">agent</option>
-                <option value="script">script</option>
-              </select>
+                onChange={setExecutionMode}
+                options={[
+                  { value: 'agent', label: 'agent' },
+                  { value: 'script', label: 'script' },
+                ]}
+              />
             </div>
-            <textarea
+            <UiTextarea
               rows={3}
               value={promptOrCommand}
               onChange={(e) => setPromptOrCommand(e.target.value)}
               placeholder="Prompt or script command..."
-              className="w-full rounded-lg border p-2.5 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
             />
             <button
               type="button"

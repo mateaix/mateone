@@ -24,6 +24,7 @@
   --mo-composer-border: #3a3a37;
   --mo-composer-border-focus: #6e6e6a;
   --mo-composer-shadow: 0 4px 24px rgba(0, 0, 0, 0.36);
+  --mo-popover-shadow: 0 8px 28px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --mo-pill-bg: #2f2f2d;
   --mo-send-bg: #ffffff;
   --mo-send-fg: #0d0d0d;
@@ -35,10 +36,35 @@
   box-sizing: border-box;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--mo-fg-muted);
   opacity: 0.85;
+}
+
+@keyframes moPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mo-popover-panel {
+  background-color: var(--mo-composer-bg);
+  border: 1px solid var(--mo-composer-border);
+  box-shadow: var(--mo-popover-shadow);
+  animation: moPopoverIn 110ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html,

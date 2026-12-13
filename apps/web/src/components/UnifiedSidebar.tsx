@@ -519,13 +519,7 @@ export function UnifiedSidebar({
             </button>
 
             {moreOpen && (
-              <div
-                className="absolute left-0 right-0 top-9 z-40 rounded-2xl border p-1.5 shadow-lg"
-                style={{
-                  backgroundColor: 'var(--mo-composer-bg)',
-                  borderColor: 'var(--mo-composer-border)',
-                }}
-              >
+              <div className="mo-popover-panel absolute left-0 right-0 top-9 z-40 rounded-2xl p-1.5">
                 {moreItems.map((item) => {
                   const Icon = item.icon;
                   const active = activeSection === item.id;
@@ -687,13 +681,7 @@ export function UnifiedSidebar({
             </button>
 
             {filterOpen && (
-              <div
-                className="absolute left-2 top-8 z-30 w-40 rounded-xl border p-1 shadow-lg"
-                style={{
-                  backgroundColor: 'var(--mo-composer-bg)',
-                  borderColor: 'var(--mo-composer-border)',
-                }}
-              >
+              <div className="mo-popover-panel absolute left-2 top-8 z-30 w-40 rounded-2xl p-1">
                 {(['all', 'inbox', 'working', 'archived'] as TaskFilter[]).map((key) => (
                   <button
                     key={key}

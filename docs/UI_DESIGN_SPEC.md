@@ -96,6 +96,9 @@
    - 支持模糊搜索快捷指令（新建对话、切换明暗主题）、近期历史会话及全部功能路由；支持 `↑/↓/Enter/Esc` 纯键盘操作。
 4. **模型矩阵交互 (`/models`)**
    - 模型行显示：品牌 SVG 图标 + 模型名 + 费用等级（`Free` / `$` / `$$` / `$$$`）+ 收藏星标 + 等宽上下文上限（如 `500,000`）+ 推理强度轮换器（`低 / 中 / 高 / 极高`）+ 统一蓝色药丸 Switch。
+5. **基础 UI 原语组件库 (`apps/web/src/components/ui/`)**
+   - **`UiSelect` (`toolbar | outline-pill | pill | field`)**：所有下拉选择器统一采用基于 `createPortal` + 自动上下翻转防裁切浮层（`.mo-popover-panel` + `--mo-popover-shadow`）的 `UiSelect` 原语；触发器强制 `inline-flex items-center leading-none`（`toolbar` / `outline-pill` / `pill` 严格对齐 `h-7 = 28px`，表单 `field` 严格对齐 `h-9 = 36px`），彻底消除浏览器原生 `<select>` 的基线偏下、黑边弹窗与箭头文字裁切问题。
+   - **`UiButton` / `UiInput` / `UiTextarea`**：统一 `h-7` 顶栏控件与 `h-9` 表单行高基准，同一水平栅格内的输入框、下拉框与主按钮严格等高。
 
 ---
 
@@ -120,3 +123,4 @@
 3. **禁止半透明模糊蓝色禁用按钮**：禁用态必须使用明确的中性实色 Token（`--mo-send-disabled-bg`）。
 4. **禁止浅色模式弱对比类名**：所有页面状态提示与标签必须通过语义 Token 或 `500/600` 色阶保障 `>= 4.5:1` 文本对比度。
 5. **禁止硬编码未本地化文案**：页脚状态、时间分组与弹窗操作必须完整覆盖 `zh-CN` / `en` / `ja` / `es`。
+6. **禁止使用原生 `<select>`**：所有下拉选单必须通过 `UiSelect` 组件渲染，保证像素级垂直居中对齐与统一圆角浮层动效。

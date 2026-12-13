@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { UiInput, UiSelect } from '../../components/ui';
 import {
   Brain,
   Download,
@@ -241,23 +242,22 @@ export function MemoryView() {
               Add Memory Entry
             </h2>
             <div className="grid grid-cols-2 gap-2">
-              <select
+              <UiSelect
+                variant="field"
+                ariaLabel="Memory Scope"
                 value={newScope}
-                onChange={(e) => setNewScope(e.target.value as typeof newScope)}
-                className="rounded-lg border px-2.5 py-2 text-xs bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
-              >
-                <option value="user">user</option>
-                <option value="companion">companion</option>
-                <option value="project">project</option>
-                <option value="session">session</option>
-              </select>
-              <input
+                onChange={(next) => setNewScope(next as typeof newScope)}
+                options={[
+                  { value: 'user', label: 'user' },
+                  { value: 'companion', label: 'companion' },
+                  { value: 'project', label: 'project' },
+                  { value: 'session', label: 'session' },
+                ]}
+              />
+              <UiInput
                 value={newScopeId}
                 onChange={(e) => setNewScopeId(e.target.value)}
                 placeholder="Scope ID (optional)"
-                className="rounded-lg border px-2.5 py-2 text-xs bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
               />
             </div>
             <input

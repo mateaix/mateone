@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { UiInput, UiSelect } from '../../components/ui';
 import {
   CheckCircle2,
   Flag,
@@ -346,28 +347,29 @@ export function GoalsView() {
                   Record Final Verdict
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <select
+                  <UiSelect
+                    variant="field"
+                    ariaLabel="Verdict Outcome"
+                    className="w-36"
                     value={verdictOutcome}
-                    onChange={(e) => setVerdictOutcome(e.target.value)}
-                    className="rounded border px-2.5 py-1.5 text-xs bg-transparent"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
-                  >
-                    <option value="achieved">achieved</option>
-                    <option value="in_progress">in_progress</option>
-                    <option value="blocked">blocked</option>
-                    <option value="failed">failed</option>
-                  </select>
-                  <input
+                    onChange={setVerdictOutcome}
+                    options={[
+                      { value: 'achieved', label: 'achieved' },
+                      { value: 'in_progress', label: 'in_progress' },
+                      { value: 'blocked', label: 'blocked' },
+                      { value: 'failed', label: 'failed' },
+                    ]}
+                  />
+                  <UiInput
                     value={verdictRationale}
                     onChange={(e) => setVerdictRationale(e.target.value)}
                     placeholder="Verdict rationale..."
-                    className="flex-1 rounded border px-2.5 py-1.5 text-xs bg-transparent"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
+                    className="min-w-[180px] flex-1"
                   />
                   <button
                     type="button"
                     onClick={() => void handleRecordVerdict()}
-                    className="cursor-pointer rounded border px-3 py-1.5 text-xs"
+                    className="mo-hover h-9 cursor-pointer rounded-lg border px-3 text-xs font-medium"
                     style={{ borderColor: 'var(--mo-border-default)' }}
                   >
                     Submit Verdict

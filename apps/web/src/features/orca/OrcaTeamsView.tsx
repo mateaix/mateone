@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect } from '../../components/ui';
 
 interface OrcaTeam {
   id: string;
@@ -249,32 +250,23 @@ export function OrcaTeamsView() {
             <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
               New Orca Team
             </h2>
-            <input
+            <UiInput
               value={teamTitle}
               onChange={(e) => setTeamTitle(e.target.value)}
               placeholder="Team title (e.g. PR Audit & Fix)"
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
             />
             <div className="grid grid-cols-2 gap-2">
-              <select
+              <UiSelect
+                variant="field"
+                ariaLabel="Team Lead Harness"
                 value={teamLeadHarness}
-                onChange={(e) => setTeamLeadHarness(e.target.value)}
-                className="rounded-lg border px-2.5 py-2 text-xs bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
-              >
-                {HARNESS_OPTIONS.map((h) => (
-                  <option key={h} value={h}>
-                    Lead: {h}
-                  </option>
-                ))}
-              </select>
-              <input
+                onChange={setTeamLeadHarness}
+                options={HARNESS_OPTIONS.map((h) => ({ value: h, label: `Lead: ${h}` }))}
+              />
+              <UiInput
                 value={teamSessionId}
                 onChange={(e) => setTeamSessionId(e.target.value)}
                 placeholder="Session ID"
-                className="rounded-lg border px-2.5 py-2 text-xs bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
               />
             </div>
             <button
@@ -369,47 +361,39 @@ export function OrcaTeamsView() {
 
               {/* Spawn Worker */}
               <div className="grid gap-2 sm:grid-cols-5 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <input
+                <UiInput
                   value={workerName}
                   onChange={(e) => setWorkerName(e.target.value)}
                   placeholder="Worker name"
-                  className="rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
                 />
-                <select
+                <UiSelect
+                  variant="field"
+                  ariaLabel="Worker Role"
                   value={workerRole}
-                  onChange={(e) => setWorkerRole(e.target.value)}
-                  className="rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <option value="implementer">implementer</option>
-                  <option value="reviewer">reviewer</option>
-                  <option value="researcher">researcher</option>
-                  <option value="architect">architect</option>
-                </select>
-                <select
+                  onChange={setWorkerRole}
+                  options={[
+                    { value: 'implementer', label: 'implementer' },
+                    { value: 'reviewer', label: 'reviewer' },
+                    { value: 'researcher', label: 'researcher' },
+                    { value: 'architect', label: 'architect' },
+                  ]}
+                />
+                <UiSelect
+                  variant="field"
+                  ariaLabel="Worker Harness"
                   value={workerHarness}
-                  onChange={(e) => setWorkerHarness(e.target.value)}
-                  className="rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  {HARNESS_OPTIONS.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-                <input
+                  onChange={setWorkerHarness}
+                  options={HARNESS_OPTIONS.map((h) => ({ value: h, label: h }))}
+                />
+                <UiInput
                   value={workerWorktree}
                   onChange={(e) => setWorkerWorktree(e.target.value)}
                   placeholder="Worktree path (optional)"
-                  className="rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
                 />
                 <button
                   type="button"
                   onClick={() => void handleSpawnWorker()}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
+                  className="inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium text-white"
                   style={{ backgroundColor: 'var(--mo-accent-primary)' }}
                 >
                   <Plus className="h-3.5 w-3.5" />

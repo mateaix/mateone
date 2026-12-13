@@ -243,17 +243,17 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
-                className="mo-hover hidden h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] sm:inline-flex"
+                className="mo-hover hidden h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs leading-none sm:inline-flex"
                 style={{
                   borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-bg-canvas)',
+                  backgroundColor: 'var(--mo-bg-surface)',
                   color: 'var(--mo-fg-muted)',
                 }}
                 title="⌘K"
               >
-                <Search className="h-3 w-3" />
-                <span>{t('cmd.openPalette')}</span>
-                <kbd className="rounded px-1 text-[10px] opacity-80">⌘K</kbd>
+                <Search className="h-3 w-3 shrink-0" />
+                <span className="leading-none">{t('cmd.openPalette')}</span>
+                <kbd className="rounded px-1 text-[10px] leading-none opacity-80">⌘K</kbd>
               </button>
               <ThemeLanguageControls />
             </div>

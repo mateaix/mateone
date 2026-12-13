@@ -19,6 +19,7 @@ export interface ThemeTokens {
   composerBorder: string;
   composerBorderFocus: string;
   composerShadow: string;
+  popoverShadow: string;
   pillBg: string;
   sendBg: string;
   sendFg: string;
@@ -56,6 +57,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       composerBorder: '#3a3a37',
       composerBorderFocus: '#6e6e6a',
       composerShadow: '0 4px 24px rgba(0, 0, 0, 0.36)',
+      popoverShadow: '0 8px 28px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.06)',
       pillBg: '#2f2f2d',
       sendBg: '#ffffff',
       sendFg: '#0d0d0d',
@@ -85,6 +87,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       composerBorder: '#262626',
       composerBorderFocus: '#525252',
       composerShadow: '0 4px 20px rgba(0, 0, 0, 0.5)',
+      popoverShadow: '0 8px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08)',
       pillBg: '#1c1c1c',
       sendBg: '#ffffff',
       sendFg: '#000000',
@@ -114,6 +117,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       composerBorder: '#6e7681',
       composerBorderFocus: '#f0f6fc',
       composerShadow: 'none',
+      popoverShadow: '0 0 0 1px #6e7681',
       pillBg: '#1f2630',
       sendBg: '#ffffff',
       sendFg: '#010409',
@@ -143,6 +147,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       composerBorder: '#dfdfdc',
       composerBorderFocus: '#a3a39e',
       composerShadow: '0 0 0 1px rgba(0, 0, 0, 0.03), 0 2px 10px rgba(0, 0, 0, 0.04), 0 8px 30px rgba(0, 0, 0, 0.03)',
+      popoverShadow: '0 4px 16px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04)',
       pillBg: '#f2f2f0',
       sendBg: '#171717',
       sendFg: '#ffffff',
@@ -229,6 +234,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--mo-composer-border', t.composerBorder);
     root.style.setProperty('--mo-composer-border-focus', t.composerBorderFocus);
     root.style.setProperty('--mo-composer-shadow', t.composerShadow);
+    root.style.setProperty('--mo-popover-shadow', t.popoverShadow);
     root.style.setProperty('--mo-pill-bg', t.pillBg);
     root.style.setProperty('--mo-send-bg', t.sendBg);
     root.style.setProperty('--mo-send-fg', t.sendFg);

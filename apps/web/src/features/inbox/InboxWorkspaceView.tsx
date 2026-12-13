@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { UiInput, UiSelect } from '../../components/ui';
 import {
   Archive,
   CheckCheck,
@@ -263,31 +264,25 @@ export function InboxWorkspaceView({
 
         {/* Create new task */}
         <div className="mb-3 space-y-2">
-          <input
+          <UiInput
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder={t('inbox.newTitlePlaceholder')}
-            className="w-full rounded-lg border px-3 py-1.5 text-xs"
-            style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
           />
           <div className="flex gap-2">
-            <select
+            <UiSelect
+              variant="field"
+              ariaLabel="New Task Harness"
+              className="min-w-0 flex-1"
               value={newHarness}
-              onChange={(e) => setNewHarness(e.target.value)}
-              className="flex-1 rounded-lg border px-2 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              {HARNESS_OPTIONS.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.label}
-                </option>
-              ))}
-            </select>
+              onChange={setNewHarness}
+              options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+            />
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleCreate()}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-3 text-xs font-medium text-white"
               style={{ backgroundColor: 'var(--mo-accent-primary)' }}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -435,21 +430,15 @@ export function InboxWorkspaceView({
                     {t('inbox.openWorkspace')}
                   </button>
                 )}
-                <div className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs" style={{ borderColor: 'var(--mo-border-default)' }}>
-                  <Shuffle className="h-3.5 w-3.5 text-blue-400" />
-                  <select
-                    value={detail.session.session.harnessKind}
-                    onChange={(e) => void handleHandoff(e.target.value)}
-                    className="bg-transparent text-xs outline-none"
-                    aria-label="Switch harness"
-                  >
-                    {HARNESS_OPTIONS.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <UiSelect
+                  variant="toolbar"
+                  ariaLabel="Switch harness"
+                  minMenuWidth={152}
+                  leadingIcon={<Shuffle className="h-3.5 w-3.5 shrink-0 text-blue-400" />}
+                  value={detail.session.session.harnessKind}
+                  onChange={(next) => void handleHandoff(next)}
+                  options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+                />
                 <button
                   type="button"
                   onClick={() => void handleMarkHandled()}

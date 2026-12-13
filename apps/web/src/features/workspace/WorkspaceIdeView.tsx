@@ -33,6 +33,7 @@ import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
+import { UiSelect, type UiSelectOption } from '../../components/ui';
 import {
   detectComposerTrigger,
   filterAtResources,
@@ -232,7 +233,8 @@ export function WorkspaceIdeView({
   onClearCompanion?: () => void;
   onSessionChange?: (sessionId: string | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === 'zh-CN';
 
   // Layout panels
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -1160,54 +1162,50 @@ export function WorkspaceIdeView({
               <Paperclip className="h-3.5 w-3.5" />
             </button>
 
-            <select
+            <UiSelect
+              variant="pill"
+              placement="auto"
+              minMenuWidth={240}
+              className="ml-1 max-w-[210px]"
+              ariaLabel="Model Source"
               value={modelSelection}
-              onChange={(e) => setModelSelection(e.target.value)}
-              className="ml-1 h-7 min-w-0 max-w-[190px] cursor-pointer truncate rounded-full border-0 px-2.5 text-[11px] font-medium outline-none transition-opacity hover:opacity-85"
-              style={{
-                backgroundColor: 'var(--mo-pill-bg)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-            >
-              <option value="auto" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
-                {t('workspace.providerAuto')}
-              </option>
-              {localModels.map((m) => (
-                <option
-                  key={`local-${m.runtime}-${m.id}`}
-                  value={`local::${m.id}`}
-                  style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                >
-                  {m.runtime === 'magpie'
-                    ? 'Magpie'
-                    : m.runtime === 'ollama'
-                      ? 'Ollama'
-                      : m.runtime}: {m.displayName}
-                </option>
-              ))}
-              {providers.map((p) => (
-                <option
-                  key={`custom-${p.id}`}
-                  value={`custom::${p.id}`}
-                  style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                >
-                  {p.name} ({p.protocolType})
-                </option>
-              ))}
-              <option value="none" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
-                {t('workspace.providerFallback')}
-              </option>
-            </select>
+              onChange={setModelSelection}
+              options={[
+                { value: 'auto', label: t('workspace.providerAuto') },
+                ...localModels.map(
+                  (m): UiSelectOption => ({
+                    value: `local::${m.id}`,
+                    label: `${
+                      m.runtime === 'magpie'
+                        ? 'Magpie'
+                        : m.runtime === 'ollama'
+                          ? 'Ollama'
+                          : m.runtime
+                    }: ${m.displayName}`,
+                    group: isZh ? '本地模型' : 'Local Models',
+                  }),
+                ),
+                ...providers.map(
+                  (p): UiSelectOption => ({
+                    value: `custom::${p.id}`,
+                    label: p.name,
+                    description: p.protocolType,
+                    group: isZh ? '自定义供应商' : 'Custom Providers',
+                  }),
+                ),
+                { value: 'none', label: t('workspace.providerFallback') },
+              ]}
+            />
 
             <button
               type="button"
               onClick={() => setShowCwdEditor((v) => !v)}
-              className="inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 font-mono text-[11px] transition-opacity hover:opacity-85"
+              className="inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 font-mono text-[11px] leading-none transition-opacity hover:opacity-85"
               style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
               title={workspaceRoot}
             >
               <Folder className="h-3 w-3 shrink-0" />
-              <span className="truncate">{workspaceRoot.split('/').pop() || workspaceRoot}</span>
+              <span className="truncate leading-none">{workspaceRoot.split('/').pop() || workspaceRoot}</span>
             </button>
           </div>
 
@@ -1289,40 +1287,31 @@ export function WorkspaceIdeView({
             <span className="truncate text-sm font-medium">
               {detail?.session.session.title ?? t('nav.newTask')}
             </span>
-            <select
+            <UiSelect
+              variant="outline-pill"
+              ariaLabel="Agent Harness"
+              minMenuWidth={156}
               value={activeHarness}
-              onChange={(e) => void handleHandoff(e.target.value)}
-              className="mo-hover h-7 shrink-0 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium whitespace-nowrap outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-              aria-label="Agent Harness"
-            >
-              {HARNESS_OPTIONS.map((h) => (
-                <option key={h.id} value={h.id} style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
-                  {h.label}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => void handleHandoff(next)}
+              options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+            />
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setInspectorOpen((v) => !v)}
-              className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap ${
+              className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium leading-none whitespace-nowrap ${
                 inspectorOpen ? '' : 'mo-hover'
               }`}
               style={{
-                backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+                backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
                 borderColor: inspectorOpen ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
                 color: inspectorOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
               }}
             >
               <PanelRight className="h-3.5 w-3.5 shrink-0" />
-              <span>{t('chat.toggleInspector')}</span>
+              <span className="leading-none">{t('chat.toggleInspector')}</span>
             </button>
             <div className="hidden sm:block">
               <ThemeLanguageControls />

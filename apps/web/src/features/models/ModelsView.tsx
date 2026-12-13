@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiSelect } from '../../components/ui';
 import { ProviderLogo } from './ProviderLogo';
 import { SmartRoutingPane } from './SmartRoutingPane';
 import { AddProviderModal } from './AddProviderModal';
@@ -1106,36 +1107,36 @@ export function ModelsView() {
                       <RefreshCw className={`h-3.5 w-3.5 ${probingKey === selectedEntry.key ? 'animate-spin' : ''}`} />
                     </button>
 
-                    <select
+                    <UiSelect
+                      variant="outline-pill"
+                      align="right"
+                      minMenuWidth={152}
+                      ariaLabel="Group Models"
                       value={groupMode}
-                      onChange={(e) => setGroupMode(e.target.value as 'vendor' | 'modality' | 'flat')}
-                      className="mo-hover h-7 cursor-pointer rounded-full border px-2.5 text-[11px] outline-none"
+                      onChange={(next) => setGroupMode(next as 'vendor' | 'modality' | 'flat')}
+                      options={[
+                        { value: 'vendor', label: t('models.groupByVendor') },
+                        { value: 'modality', label: t('models.groupByModality') },
+                        { value: 'flat', label: t('models.groupFlat') },
+                      ]}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setManageOpen((v) => !v)}
+                      className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none"
                       style={{
                         backgroundColor: 'var(--mo-composer-bg)',
                         borderColor: 'var(--mo-border-default)',
                         color: 'var(--mo-fg-secondary)',
                       }}
                     >
-                      <option value="vendor">{t('models.groupByVendor')}</option>
-                      <option value="modality">{t('models.groupByModality')}</option>
-                      <option value="flat">{t('models.groupFlat')}</option>
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={() => setManageOpen((v) => !v)}
-                      className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
-                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                    >
-                      <span>{t('models.manageBtn')}</span>
-                      <ChevronDown className="h-3 w-3" />
+                      <span className="leading-none">{t('models.manageBtn')}</span>
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" />
                     </button>
 
                     {manageOpen && (
-                      <div
-                        className="absolute right-0 top-8 z-20 min-w-[140px] rounded-xl border p-1 shadow-lg"
-                        style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
-                      >
+                      <div className="mo-popover-panel absolute right-0 top-8 z-20 min-w-[140px] rounded-2xl p-1">
                         <button
                           type="button"
                           onClick={() => handleBulkVisibility('show')}

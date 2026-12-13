@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect } from '../../components/ui';
 
 interface PlatformDescriptor {
   platform: string;
@@ -227,31 +228,22 @@ export function ImHubView() {
             <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('im.bindTitle')}
             </h2>
-            <select
+            <UiSelect
+              variant="field"
+              ariaLabel="IM Platform"
               value={newPlatform}
-              onChange={(e) => setNewPlatform(e.target.value)}
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-            >
-              {platforms.map((p) => (
-                <option key={p.platform} value={p.platform}>
-                  {p.platform}
-                </option>
-              ))}
-            </select>
-            <input
+              onChange={setNewPlatform}
+              options={platforms.map((p) => ({ value: p.platform, label: p.platform }))}
+            />
+            <UiInput
               value={newChannelId}
               onChange={(e) => setNewChannelId(e.target.value)}
               placeholder="External channel / chat ID"
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
             />
-            <input
+            <UiInput
               value={newSessionId}
               onChange={(e) => setNewSessionId(e.target.value)}
               placeholder="Target session ID (optional)"
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
             />
             <input
               type="password"

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Building2, CheckCircle2, KeyRound, Network, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect } from '../../components/ui';
 
 interface Tenant {
   id: string;
@@ -264,18 +265,17 @@ export function AdminConsoleView() {
         <div className="flex items-center gap-2 text-xs">
           <Building2 className="h-4 w-4" style={{ color: 'var(--mo-fg-muted)' }} />
           <span>Active Workspace:</span>
-          <select
+          <UiSelect
+            variant="toolbar"
+            ariaLabel="Active Workspace"
+            minMenuWidth={200}
             value={selectedTenantId}
-            onChange={(e) => setSelectedTenantId(e.target.value)}
-            className="rounded-lg border px-2.5 py-1 text-xs outline-none"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            {tenants.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} ({t.slug})
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedTenantId}
+            options={tenants.map((tenant) => ({
+              value: tenant.id,
+              label: `${tenant.name} (${tenant.slug})`,
+            }))}
+          />
         </div>
       )}
 
@@ -322,28 +322,29 @@ export function AdminConsoleView() {
             >
               <h3 className="text-sm font-semibold">Workspace Members ({members.length})</h3>
               <form onSubmit={addMember} className="flex gap-2">
-                <input
+                <UiInput
                   required
                   value={memberAccountId}
                   onChange={(e) => setMemberAccountId(e.target.value)}
                   placeholder="Account ID"
-                  className="flex-1 rounded-lg border px-3 py-1.5 text-xs outline-none"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+                  className="min-w-0 flex-1"
                 />
-                <select
+                <UiSelect
+                  variant="field"
+                  ariaLabel="Member Role"
+                  className="w-28"
                   value={memberRole}
-                  onChange={(e) => setMemberRole(e.target.value)}
-                  className="rounded-lg border px-2 py-1.5 text-xs"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                >
-                  <option value="ADMIN">ADMIN</option>
-                  <option value="MEMBER">MEMBER</option>
-                  <option value="VIEWER">VIEWER</option>
-                  <option value="BOT">BOT</option>
-                </select>
+                  onChange={setMemberRole}
+                  options={[
+                    { value: 'ADMIN', label: 'ADMIN' },
+                    { value: 'MEMBER', label: 'MEMBER' },
+                    { value: 'VIEWER', label: 'VIEWER' },
+                    { value: 'BOT', label: 'BOT' },
+                  ]}
+                />
                 <button
                   type="submit"
-                  className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-white"
+                  className="h-9 shrink-0 cursor-pointer rounded-lg px-3 text-xs font-medium text-white"
                   style={{ backgroundColor: 'var(--mo-accent-primary)' }}
                 >
                   Add

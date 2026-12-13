@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { UiInput, UiSelect } from '../../components/ui';
 import {
   Cloud,
   KeyRound,
@@ -239,29 +240,29 @@ export function DevicesView() {
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
             <div className="grid gap-2 sm:grid-cols-4">
-              <input
+              <UiInput
                 value={devName}
                 onChange={(e) => setDevName(e.target.value)}
                 placeholder="New Device Name"
-                className="rounded-lg border px-3 py-1.5 text-xs sm:col-span-2"
-                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+                className="sm:col-span-2"
               />
-              <select
+              <UiSelect
+                variant="field"
+                ariaLabel="Device Platform"
                 value={devPlatform}
-                onChange={(e) => setDevPlatform(e.target.value)}
-                className="rounded-lg border px-3 py-1.5 text-xs"
-                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-              >
-                <option value="macos">macos</option>
-                <option value="windows">windows</option>
-                <option value="linux">linux</option>
-                <option value="ios">ios</option>
-                <option value="android">android</option>
-              </select>
+                onChange={setDevPlatform}
+                options={[
+                  { value: 'macos', label: 'macos' },
+                  { value: 'windows', label: 'windows' },
+                  { value: 'linux', label: 'linux' },
+                  { value: 'ios', label: 'ios' },
+                  { value: 'android', label: 'android' },
+                ]}
+              />
               <button
                 type="button"
                 onClick={() => void handleRegisterDevice()}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white"
                 style={{ backgroundColor: 'var(--mo-accent-primary)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -451,34 +452,31 @@ export function DevicesView() {
             className="rounded-xl border p-4 grid gap-2 sm:grid-cols-4"
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
-            <input
+            <UiInput
               value={cloudName}
               onChange={(e) => setCloudName(e.target.value)}
               placeholder="Instance Name"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
             />
-            <select
+            <UiSelect
+              variant="field"
+              ariaLabel="Cloud Region"
               value={cloudRegion}
-              onChange={(e) => setCloudRegion(e.target.value)}
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <option value="global">global</option>
-              <option value="cn">cn</option>
-              <option value="eu">eu</option>
-            </select>
-            <input
+              onChange={setCloudRegion}
+              options={[
+                { value: 'global', label: 'global' },
+                { value: 'cn', label: 'cn' },
+                { value: 'eu', label: 'eu' },
+              ]}
+            />
+            <UiInput
               value={cloudSpec}
               onChange={(e) => setCloudSpec(e.target.value)}
               placeholder="Spec (e.g. 8c-32g-nvme)"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
             />
             <button
               type="button"
               onClick={() => void handleProvisionCloud()}
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
+              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium text-white"
               style={{ backgroundColor: 'var(--mo-accent-primary)' }}
             >
               <Plus className="h-3.5 w-3.5" />

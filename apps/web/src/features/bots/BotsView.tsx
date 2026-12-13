@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bot, FileUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect, UiTextarea } from '../../components/ui';
 
 interface BotProfile {
   id: string;
@@ -252,46 +253,36 @@ export function BotsView() {
             </h3>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <input
+            <UiInput
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Companion Name"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
             />
-            <select
+            <UiSelect
+              variant="field"
+              ariaLabel="Default Harness"
               value={defaultHarness}
-              onChange={(e) => setDefaultHarness(e.target.value)}
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              {HARNESS_OPTIONS.map((h) => (
-                <option key={h} value={h}>
-                  {h}
-                </option>
-              ))}
-            </select>
-            <input
+              onChange={setDefaultHarness}
+              options={HARNESS_OPTIONS.map((h) => ({ value: h, label: h }))}
+            />
+            <UiInput
               value={defaultModel}
               onChange={(e) => setDefaultModel(e.target.value)}
               placeholder="Default Model (e.g. claude-sonnet-4-6)"
-              className="rounded-lg border px-3 py-1.5 text-xs sm:col-span-2"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+              className="sm:col-span-2"
             />
-            <input
+            <UiInput
               value={rolePrompt}
               onChange={(e) => setRolePrompt(e.target.value)}
               placeholder="Role Summary"
-              className="rounded-lg border px-3 py-1.5 text-xs sm:col-span-2"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+              className="sm:col-span-2"
             />
-            <textarea
+            <UiTextarea
               rows={6}
               value={systemInstructions}
               onChange={(e) => setSystemInstructions(e.target.value)}
               placeholder="System Instructions..."
-              className="rounded-lg border p-3 text-xs sm:col-span-2"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+              className="sm:col-span-2"
             />
           </div>
           <button

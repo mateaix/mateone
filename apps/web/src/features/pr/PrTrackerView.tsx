@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect } from '../../components/ui';
 
 interface SessionPrRef {
   id: string;
@@ -198,30 +199,29 @@ export function PrTrackerView() {
             <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
               Attach PR / MR
             </h2>
-            <select
+            <UiSelect
+              variant="field"
+              ariaLabel="Session"
+              placeholder="Select session..."
               value={sessionId}
-              onChange={(e) => setSessionId(e.target.value)}
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-            >
-              <option value="">Select session...</option>
-              {sessions.map((s) => (
-                <option key={s.session.id} value={s.session.id}>
-                  {s.session.title} ({s.session.id.slice(0, 10)})
-                </option>
-              ))}
-            </select>
-            <input
+              onChange={setSessionId}
+              options={[
+                { value: '', label: 'Select session...' },
+                ...sessions.map((s) => ({
+                  value: s.session.id,
+                  label: `${s.session.title} (${s.session.id.slice(0, 10)})`,
+                })),
+              ]}
+            />
+            <UiInput
               value={prUrl}
               onChange={(e) => setPrUrl(e.target.value)}
               placeholder="https://github.com/org/repo/pull/123"
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
             />
             <button
               type="button"
               onClick={() => void handleAttach()}
-              className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white"
+              className="w-full inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white"
               style={{ backgroundColor: 'var(--mo-accent-primary)' }}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -360,27 +360,27 @@ export function PrTrackerView() {
                   Observations ({detail.observations.length})
                 </h3>
                 <div className="grid gap-2 sm:grid-cols-4">
-                  <select
+                  <UiSelect
+                    variant="field"
+                    ariaLabel="Observation Type"
                     value={obsType}
-                    onChange={(e) => setObsType(e.target.value)}
-                    className="rounded border px-2.5 py-1.5 text-xs bg-transparent"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
-                  >
-                    <option value="review_comment">review_comment</option>
-                    <option value="ci_failure">ci_failure</option>
-                    <option value="merge_conflict">merge_conflict</option>
-                    <option value="changes_requested">changes_requested</option>
-                  </select>
-                  <input
+                    onChange={setObsType}
+                    options={[
+                      { value: 'review_comment', label: 'review_comment' },
+                      { value: 'ci_failure', label: 'ci_failure' },
+                      { value: 'merge_conflict', label: 'merge_conflict' },
+                      { value: 'changes_requested', label: 'changes_requested' },
+                    ]}
+                  />
+                  <UiInput
                     value={obsPayload}
                     onChange={(e) => setObsPayload(e.target.value)}
-                    className="sm:col-span-2 rounded border px-2.5 py-1.5 text-xs font-mono bg-transparent"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
+                    className="font-mono sm:col-span-2"
                   />
                   <button
                     type="button"
                     onClick={() => void handleAddObservation()}
-                    className="cursor-pointer rounded border px-2.5 py-1.5 text-xs"
+                    className="mo-hover h-9 cursor-pointer rounded-lg border px-2.5 text-xs font-medium"
                     style={{ borderColor: 'var(--mo-border-default)' }}
                   >
                     Record Observation

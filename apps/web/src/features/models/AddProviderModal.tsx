@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, Radar, Search, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect } from '../../components/ui';
 import { ProviderLogo } from './ProviderLogo';
 import type { ProbeProviderResult, ProviderDescriptor } from './types';
 
@@ -315,11 +316,9 @@ export function AddProviderModal({
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                   {t('models.providerNameLabel')}
                 </span>
-                <input
+                <UiInput
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
-                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
                 />
               </label>
 
@@ -327,17 +326,18 @@ export function AddProviderModal({
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                   {t('models.protocolLabel')}
                 </span>
-                <select
+                <UiSelect
+                  variant="field"
+                  ariaLabel={t('models.protocolLabel')}
                   value={protocolType}
-                  onChange={(e) => setProtocolType(e.target.value)}
-                  className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
-                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
-                >
-                  <option value="openai-chat">openai-chat (/chat/completions)</option>
-                  <option value="openai-responses">openai-responses (/responses)</option>
-                  <option value="anthropic">anthropic (/messages)</option>
-                  <option value="google-genai">google-genai</option>
-                </select>
+                  onChange={setProtocolType}
+                  options={[
+                    { value: 'openai-chat', label: 'openai-chat (/chat/completions)' },
+                    { value: 'openai-responses', label: 'openai-responses (/responses)' },
+                    { value: 'anthropic', label: 'anthropic (/messages)' },
+                    { value: 'google-genai', label: 'google-genai' },
+                  ]}
+                />
               </label>
             </div>
 

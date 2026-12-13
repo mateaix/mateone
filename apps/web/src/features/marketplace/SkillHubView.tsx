@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Download, Plug, Plus, Puzzle, RefreshCw, Search, Server, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { UiInput, UiSelect } from '../../components/ui';
 
 interface SkillRecord {
   id: string;
@@ -582,43 +583,28 @@ export function SkillHubView() {
             <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
               Add Custom MCP Server
             </h3>
-            <input
+            <UiInput
               required
               value={mcpName}
               onChange={(e) => setMcpName(e.target.value)}
               placeholder="Server Name"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
             />
-            <select
+            <UiSelect
+              variant="field"
+              ariaLabel="MCP Transport"
               value={mcpTransport}
-              onChange={(e) => setMcpTransport(e.target.value as 'stdio' | 'streamable_http' | 'sse')}
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            >
-              <option value="stdio">stdio</option>
-              <option value="streamable_http">streamable_http</option>
-              <option value="sse">sse</option>
-            </select>
-            <input
+              onChange={(next) => setMcpTransport(next as 'stdio' | 'streamable_http' | 'sse')}
+              options={[
+                { value: 'stdio', label: 'stdio' },
+                { value: 'streamable_http', label: 'streamable_http' },
+                { value: 'sse', label: 'sse' },
+              ]}
+            />
+            <UiInput
               required
               value={mcpEndpoint}
               onChange={(e) => setMcpEndpoint(e.target.value)}
               placeholder="Command or HTTP URL"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
             />
             <input
               value={mcpEnvJson}

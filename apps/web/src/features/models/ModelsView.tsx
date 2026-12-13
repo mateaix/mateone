@@ -32,6 +32,7 @@ import {
 } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { UiButton, UiInput, UiModal, UiSegmentedControl, UiSelect } from '../../components/ui';
+import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import { ProviderLogo } from './ProviderLogo';
 import { SmartRoutingPane } from './SmartRoutingPane';
 import { AddProviderModal } from './AddProviderModal';
@@ -238,6 +239,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const [addInitialPreset, setAddInitialPreset] = useState<ProviderDescriptor | null>(null);
   const [editingProvider, setEditingProvider] = useState<CustomProviderView | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [conciergeOpen, setConciergeOpen] = useState(false);
   const [fileImportOpen, setFileImportOpen] = useState(false);
   const [localImportOpen, setLocalImportOpen] = useState(false);
   const [tasksModalOpen, setTasksModalOpen] = useState(false);
@@ -912,20 +914,45 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
             {t('models.pageSubtitle')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShareModalOpen(true)}
-          className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium shadow-2xs"
-          style={{
-            backgroundColor: 'var(--mo-composer-bg)',
-            borderColor: 'var(--mo-composer-border)',
-            color: 'var(--mo-fg-secondary)',
-          }}
-        >
-          <Link2 className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
-          <span>{t('models.enterShareLink')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setConciergeOpen((v) => !v)}
+            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium shadow-2xs"
+            style={{
+              backgroundColor: conciergeOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-composer-bg)',
+              borderColor: conciergeOpen ? 'var(--mo-accent-primary)' : 'var(--mo-composer-border)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+            <span>{isZh ? '对话接入' : 'Chat Setup'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareModalOpen(true)}
+            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium shadow-2xs"
+            style={{
+              backgroundColor: 'var(--mo-composer-bg)',
+              borderColor: 'var(--mo-composer-border)',
+              color: 'var(--mo-fg-secondary)',
+            }}
+          >
+            <Link2 className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
+            <span>{t('models.enterShareLink')}</span>
+          </button>
+        </div>
       </div>
+
+      {conciergeOpen && (
+        <SetupConciergeCard
+          scope="models"
+          compact
+          onCompleted={() => {
+            void loadAll();
+          }}
+        />
+      )}
 
       {statusMessage && (
         <div

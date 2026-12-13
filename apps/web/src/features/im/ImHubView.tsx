@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   MessageSquare,
   Plus,
   Power,
@@ -11,6 +13,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import {
   UiInput,
   UiModal,
@@ -83,6 +86,9 @@ export function ImHubView() {
   const [newSessionId, setNewSessionId] = useState('');
   const [newCredentials, setNewCredentials] = useState('');
 
+  const [conciergeDraft, setConciergeDraft] = useState<string | undefined>(undefined);
+  const [conciergeTriggerKey, setConciergeTriggerKey] = useState<number | undefined>(undefined);
+  const [debugOpen, setDebugOpen] = useState(false);
   const [inboundText, setInboundText] = useState('');
   const [outboundText, setOutboundText] = useState('');
 
@@ -127,6 +133,35 @@ export function ImHubView() {
     setNewSessionId('');
     setNewCredentials('');
     setBindOpen(true);
+  };
+
+  const prefillConciergeForPlatform = (platform: string) => {
+    const slug = platform.toLowerCase();
+    const templatesZh: Record<string, string> = {
+      feishu: '帮我接入飞书机器人，群名「研发群」，Webhook：https://open.feishu.cn/open-apis/bot/v2/hook/',
+      dingtalk: '帮我接入钉钉群机器人，群名「值班群」，Webhook：https://oapi.dingtalk.com/robot/send?access_token=',
+      wecom: '帮我接入企业微信机器人，群名「产研群」，Webhook：https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=',
+      slack: '帮我接入 Slack 频道「#eng-ops」，Webhook：https://hooks.slack.com/services/',
+      telegram: '帮我接入 Telegram 机器人「ops-bot」，Token：',
+      discord: '帮我接入 Discord 频道「#alerts」，Webhook：https://discord.com/api/webhooks/',
+      ilink: '帮我接入个人微信 (iLink) 通道「我的微信助手」',
+      wechat: '帮我接入个人微信 (iLink) 通道「我的微信助手」',
+    };
+    const templatesEn: Record<string, string> = {
+      feishu: 'Connect Feishu bot "dev-group" with webhook https://open.feishu.cn/open-apis/bot/v2/hook/',
+      dingtalk: 'Connect DingTalk bot "alerts" with webhook https://oapi.dingtalk.com/robot/send?access_token=',
+      wecom: 'Connect WeCom bot "team" with webhook https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=',
+      slack: 'Connect Slack channel "#eng-ops" with webhook https://hooks.slack.com/services/',
+      telegram: 'Connect Telegram bot "ops-bot" with token ',
+      discord: 'Connect Discord channel "#alerts" with webhook https://discord.com/api/webhooks/',
+      ilink: 'Connect personal WeChat (iLink) channel "assistant"',
+      wechat: 'Connect personal WeChat (iLink) channel "assistant"',
+    };
+    setConciergeDraft(
+      (isZh ? templatesZh[slug] : templatesEn[slug]) ??
+        (isZh ? `帮我接入 ${platform} 机器人「default-bot」` : `Connect ${platform} bot "default-bot"`),
+    );
+    setConciergeTriggerKey((k) => (k ?? 0) + 1);
   };
 
   const handleCreateBinding = async () => {
@@ -221,11 +256,15 @@ export function ImHubView() {
             <button
               type="button"
               onClick={() => openBindForPlatform(platforms[0]?.platform ?? 'feishu')}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium leading-none transition-opacity hover:opacity-90"
-              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium leading-none transition-colors"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{t('im.bindBtn')}</span>
+              <span className="leading-none">{isZh ? '手动表单' : 'Manual Form'}</span>
             </button>
           </>
         }
@@ -247,61 +286,57 @@ export function ImHubView() {
         </div>
       )}
 
-      {/* 7-Platform Integration Catalog Grid */}
-      <div className="space-y-2.5">
-        <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-          {isZh ? '支持接入的 IM 平台' : 'Supported Integrations'}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Hero: Conversational IM Setup Concierge */}
+      <SetupConciergeCard
+        scope="im"
+        initialInput={conciergeDraft}
+        initialTriggerKey={conciergeTriggerKey}
+        onCompleted={(res) => {
+          if (res.createdId) {
+            setSelectedId(res.createdId);
+          }
+          void refresh();
+        }}
+      />
+
+      {/* Compact 7-Platform Quick-Start Strip */}
+      {platforms.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
+            {isZh ? '支持平台 (点击填充模板):' : 'Platforms (click to prefill):'}
+          </span>
           {platforms.map((p) => {
             const count = bindings.filter((b) => b.platform === p.platform).length;
             const displayName = isZh
               ? PLATFORM_LABELS_ZH[p.platform.toLowerCase()] ?? p.platform
               : p.platform;
             return (
-              <div
+              <button
                 key={p.platform}
-                className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
+                type="button"
+                onClick={() => prefillConciergeForPlatform(p.platform)}
+                className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs capitalize transition-colors"
                 style={{
                   backgroundColor: 'var(--mo-composer-bg)',
-                  borderColor: 'var(--mo-border-default)',
+                  borderColor: count > 0 ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
                 }}
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-semibold capitalize">{displayName}</span>
-                    {count > 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
-                        <CheckCircle2 className="h-3 w-3" />
-                        {isZh ? `${count} 已连接` : `${count} connected`}
-                      </span>
-                    ) : (
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px]"
-                        style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
-                      >
-                        {isZh ? '未连接' : 'Not linked'}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh ? `单条分片上限 ${p.maxMessageChars} 字符` : `Auto-chunk @ ${p.maxMessageChars} chars`}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => openBindForPlatform(p.platform)}
-                  className="mo-hover h-7 w-full cursor-pointer rounded-full border text-[11px] font-medium"
-                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-                >
-                  {isZh ? '连接配置' : 'Configure'}
-                </button>
-              </div>
+                {count > 0 && <CheckCircle2 className="h-3 w-3 text-emerald-500" />}
+                <span>{displayName}</span>
+                {count > 0 && (
+                  <span
+                    className="rounded-full px-1.5 py-0.2 text-[10px] font-medium tabular-nums"
+                    style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
             );
           })}
         </div>
-      </div>
+      )}
 
       {/* Bound Channels Master-Detail (only shown when channels exist) */}
       {bindings.length > 0 && (
@@ -390,40 +425,56 @@ export function ImHubView() {
                   </button>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="flex gap-2">
-                    <UiInput
-                      value={inboundText}
-                      onChange={(e) => setInboundText(e.target.value)}
-                      placeholder={t('im.simulateInbound')}
-                      className="min-w-0 flex-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleSendInbound()}
-                      className="mo-hover h-9 shrink-0 cursor-pointer rounded-lg border px-3 text-xs font-medium"
-                      style={{ borderColor: 'var(--mo-border-default)' }}
-                    >
-                      Ingest
-                    </button>
-                  </div>
-                  <div className="flex gap-2">
-                    <UiInput
-                      value={outboundText}
-                      onChange={(e) => setOutboundText(e.target.value)}
-                      placeholder={t('im.sendOutbound')}
-                      className="min-w-0 flex-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleSendOutbound()}
-                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-3 text-xs font-medium"
-                      style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-                    >
-                      <Send className="h-3 w-3" />
-                      {t('common.send')}
-                    </button>
-                  </div>
+                {/* Collapsed by default: Advanced Debug Traffic Simulator */}
+                <div className="rounded-xl border" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}>
+                  <button
+                    type="button"
+                    onClick={() => setDebugOpen((v) => !v)}
+                    className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2 text-xs font-medium"
+                    style={{ color: 'var(--mo-fg-secondary)' }}
+                  >
+                    <span>
+                      {isZh ? '高级调试 · 模拟收发消息' : 'Advanced Debug · Simulate Inbound / Outbound Traffic'}
+                    </span>
+                    {debugOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  </button>
+                  {debugOpen && (
+                    <div className="grid gap-3 border-t p-3 sm:grid-cols-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+                      <div className="flex gap-2">
+                        <UiInput
+                          value={inboundText}
+                          onChange={(e) => setInboundText(e.target.value)}
+                          placeholder={t('im.simulateInbound')}
+                          className="min-w-0 flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSendInbound()}
+                          className="mo-hover h-9 shrink-0 cursor-pointer rounded-lg border px-3 text-xs font-medium"
+                          style={{ borderColor: 'var(--mo-border-default)' }}
+                        >
+                          Ingest
+                        </button>
+                      </div>
+                      <div className="flex gap-2">
+                        <UiInput
+                          value={outboundText}
+                          onChange={(e) => setOutboundText(e.target.value)}
+                          placeholder={t('im.sendOutbound')}
+                          className="min-w-0 flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSendOutbound()}
+                          className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-3 text-xs font-medium"
+                          style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                        >
+                          <Send className="h-3 w-3" />
+                          {t('common.send')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>

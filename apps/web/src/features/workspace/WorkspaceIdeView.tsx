@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   AtSign,
   Bot,
   Check,
+  CheckCircle2,
   Code2,
   Columns2,
   FileCode2,
@@ -13,6 +15,7 @@ import {
   FolderOpen,
   GitBranch,
   GitCompare,
+  Loader2,
   Menu,
   PanelLeft,
   PanelRight,
@@ -24,6 +27,7 @@ import {
   ShieldAlert,
   Shuffle,
   Slash,
+  Sparkles,
   Square,
   Terminal,
   Timer,
@@ -31,6 +35,13 @@ import {
 } from 'lucide-react';
 import { apiRequest, getStoredToken, resolveApiUrl } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
+import {
+  executeSetupPlan,
+  isConversationalSetupPrompt,
+  parseSetupIntent,
+  type SetupDraftPlan,
+  type SetupExecutionResult,
+} from '../../lib/setupConcierge';
 import {
   cancelLocalCliTurn,
   discoverLocalModelsDualPlane,
@@ -50,7 +61,7 @@ import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
-import { UiSelect, type UiSelectOption } from '../../components/ui';
+import { UiButton, UiInput, UiSelect, type UiSelectOption } from '../../components/ui';
 import {
   MODELS_PREFS_EVENT,
   PREF_HIDDEN_KEY,
@@ -347,6 +358,17 @@ export function WorkspaceIdeView({
       outputTokens: number;
     };
   } | null>(null);
+  const [inlineSetupCards, setInlineSetupCards] = useState<
+    Array<{
+      id: string;
+      userPrompt: string;
+      plan: SetupDraftPlan;
+      editedValues: Record<string, string>;
+      executing: boolean;
+      result: SetupExecutionResult | null;
+      error: string | null;
+    }>
+  >([]);
   const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
   const [showCwdEditor, setShowCwdEditor] = useState(false);
   const [draft, setDraft] = useState(() => readDraftStorage(initialSessionId));
@@ -519,6 +541,7 @@ export function WorkspaceIdeView({
       setDraft(readDraftStorage(sid));
       setQuotedText(null);
       setAttachedChips([]);
+      setInlineSetupCards([]);
       if (!sid) {
         setDetail(null);
       }
@@ -941,6 +964,34 @@ export function WorkspaceIdeView({
     onSessionsMutated?.();
   };
 
+  const handleExecuteInlineSetupCard = async (cardId: string) => {
+    const target = inlineSetupCards.find((c) => c.id === cardId);
+    if (!target || target.executing) return;
+    setInlineSetupCards((prev) =>
+      prev.map((c) => (c.id === cardId ? { ...c, executing: true, error: null } : c)),
+    );
+    try {
+      const execRes = await executeSetupPlan(target.plan, target.editedValues);
+      setInlineSetupCards((prev) =>
+        prev.map((c) => (c.id === cardId ? { ...c, executing: false, result: execRes } : c)),
+      );
+      await loadModelsAndPalettes();
+      window.dispatchEvent(new Event('mateone:wallet-updated'));
+    } catch (err) {
+      setInlineSetupCards((prev) =>
+        prev.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                executing: false,
+                error: err instanceof Error ? err.message : 'Execution failed',
+              }
+            : c,
+        ),
+      );
+    }
+  };
+
   const handleSendStream = async (
     promptOverride?: string,
     extraChips?: AttachedContextChip[],
@@ -963,6 +1014,47 @@ export function WorkspaceIdeView({
       }
     }
     setChatError(null);
+
+    // Inline Conversational Setup Concierge (/connect or natural setup instruction without attached files)
+    if (activeChips.length === 0 && !activeQuote && isConversationalSetupPrompt(displayPrompt)) {
+      const parsedPlan = parseSetupIntent(displayPrompt, 'all');
+      const cardId = parsedPlan.id;
+      setInlineSetupCards((prev) => [
+        ...prev,
+        {
+          id: cardId,
+          userPrompt: displayPrompt,
+          plan: parsedPlan,
+          editedValues: {},
+          executing: Boolean(parsedPlan.autoExecutable),
+          result: null,
+          error: null,
+        },
+      ]);
+      if (parsedPlan.autoExecutable) {
+        try {
+          const execRes = await executeSetupPlan(parsedPlan, {});
+          setInlineSetupCards((prev) =>
+            prev.map((c) => (c.id === cardId ? { ...c, executing: false, result: execRes } : c)),
+          );
+          await loadModelsAndPalettes();
+        } catch (err) {
+          setInlineSetupCards((prev) =>
+            prev.map((c) =>
+              c.id === cardId
+                ? {
+                    ...c,
+                    executing: false,
+                    error: err instanceof Error ? err.message : 'Execution failed',
+                  }
+                : c,
+            ),
+          );
+        }
+      }
+      return;
+    }
+
     setOptimisticUserText(displayPrompt);
     setStreaming(true);
     setStreamBuffer('');
@@ -1458,7 +1550,11 @@ export function WorkspaceIdeView({
   const persistedMessages =
     detail && detail.session.session.id === selectedId ? detail.messages : [];
   const showWelcome =
-    persistedMessages.length === 0 && !optimisticUserText && !streaming && !arenaState;
+    persistedMessages.length === 0 &&
+    !optimisticUserText &&
+    !streaming &&
+    !arenaState &&
+    inlineSetupCards.length === 0;
 
   const suggestionSets = useMemo(
     () => [
@@ -1964,7 +2060,28 @@ export function WorkspaceIdeView({
                   })}
                 </div>
 
-                <div className="mt-2.5 flex justify-end">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft('/connect ');
+                      setCaretPos('/connect '.length);
+                      textareaRef.current?.focus();
+                    }}
+                    className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px]"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-surface)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    <Sparkles className="h-3 w-3" style={{ color: 'var(--mo-accent-primary)' }} />
+                    <span>
+                      {isZh
+                        ? '/connect 用对话接入飞书 / DeepSeek / 本机引擎'
+                        : '/connect Setup IM, DeepSeek, or Local Engines'}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSuggestionBatch((n) => n + 1)}
@@ -2219,6 +2336,147 @@ export function WorkspaceIdeView({
                     </div>
                   </div>
                 )}
+
+                {inlineSetupCards.map((card) => (
+                  <div key={card.id} className="space-y-3">
+                    <div className="flex justify-end">
+                      <div
+                        className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-elevated)',
+                          color: 'var(--mo-fg-primary)',
+                        }}
+                      >
+                        {card.userPrompt}
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-surface)',
+                          borderColor: 'var(--mo-accent-primary)',
+                        }}
+                      >
+                        <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+                      </div>
+                      <div
+                        className="min-w-0 flex-1 space-y-3 rounded-2xl border p-4 text-xs"
+                        style={{
+                          backgroundColor: 'var(--mo-composer-bg)',
+                          borderColor: 'var(--mo-border-default)',
+                        }}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                              {isZh ? card.plan.titleZh : card.plan.title}
+                            </div>
+                            <div className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                              {isZh ? card.plan.summaryZh : card.plan.summary}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInlineSetupCards((prev) => prev.filter((c) => c.id !== card.id))
+                            }
+                            className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                            style={{ color: 'var(--mo-fg-muted)' }}
+                            aria-label="Dismiss setup card"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        {card.plan.fields.length > 0 && !card.result && (
+                          <div className="grid gap-2.5 sm:grid-cols-2">
+                            {card.plan.fields.map((field) => (
+                              <label key={field.key} className="space-y-1 text-[11px]">
+                                <span className="block font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                                  {isZh ? field.labelZh : field.label}
+                                </span>
+                                <UiInput
+                                  type={field.masked ? 'password' : 'text'}
+                                  value={card.editedValues[field.key] ?? field.value}
+                                  placeholder={field.placeholder}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setInlineSetupCards((prev) =>
+                                      prev.map((c) =>
+                                        c.id === card.id
+                                          ? { ...c, editedValues: { ...c.editedValues, [field.key]: val } }
+                                          : c,
+                                      ),
+                                    );
+                                  }}
+                                  className="font-mono text-[11px]"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        )}
+
+                        {card.result && (
+                          <div
+                            className={`rounded-xl border px-3 py-2.5 text-xs ${
+                              card.result.ok
+                                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                : 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2 font-medium">
+                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>{isZh ? card.result.messageZh : card.result.message}</span>
+                            </div>
+                            {card.result.details && card.result.details.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1.5 pl-5">
+                                {card.result.details.map((line) => (
+                                  <span
+                                    key={line}
+                                    className="rounded-full border border-current/20 bg-black/5 px-2 py-0.5 font-mono text-[10px] dark:bg-white/5"
+                                  >
+                                    {line}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {card.error && (
+                          <div className="flex items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <span>{card.error}</span>
+                          </div>
+                        )}
+
+                        {!card.result && card.plan.kind !== 'help' && (
+                          <div className="flex items-center justify-end gap-2">
+                            <UiButton
+                              variant="primary"
+                              size="sm"
+                              disabled={card.executing}
+                              onClick={() => void handleExecuteInlineSetupCard(card.id)}
+                            >
+                              {card.executing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                              <span>
+                                {card.executing
+                                  ? isZh
+                                    ? '正在检测并保存...'
+                                    : 'Running...'
+                                  : isZh
+                                    ? '确认并测试连接'
+                                    : 'Confirm & Test'}
+                              </span>
+                            </UiButton>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
 
                 {optimisticUserText && (
                   <div className="flex justify-end">

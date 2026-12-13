@@ -62,6 +62,15 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     actionKind: 'action',
   },
   {
+    id: 'builtin-connect',
+    name: 'connect',
+    description: 'Configure IM bots, model providers, or servers via conversation',
+    descriptionZh: '用对话一键接入 IM 机器人、模型 API、远程后端或扫描本机引擎',
+    category: 'builtin',
+    actionKind: 'template',
+    template: '/connect ',
+  },
+  {
     id: 'builtin-files',
     name: 'files',
     description: 'Open workspace Files browser on the right',

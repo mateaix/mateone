@@ -1,3 +1,4 @@
+import { CompanionAvatar } from './CompanionAvatar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bot,
@@ -30,7 +31,6 @@ import {
   buildBotUpsertPayload,
   normalizeBotProfile,
   parseBotMarkdownImport,
-  resolveCompanionColorPreset,
   type CompanionTemplatePreset,
   type RawBotProfile,
 } from './companionTypes';
@@ -321,7 +321,6 @@ export function BotsView({
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 {COMPANION_TEMPLATES.map((tpl) => {
-                  const preset = resolveCompanionColorPreset(tpl.color);
                   return (
                     <button
                       key={tpl.id}
@@ -335,9 +334,8 @@ export function BotsView({
                     >
                       <div
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
-                        style={{ backgroundColor: preset.bg, color: preset.fg }}
                       >
-                        {tpl.emoji}
+                        <CompanionAvatar emoji={tpl.emoji} color={tpl.color} />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
@@ -363,7 +361,6 @@ export function BotsView({
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredBots.map((bot) => {
-                const preset = resolveCompanionColorPreset(bot.avatar.color);
                 const isPaused = bot.avatar.status === 'paused';
                 return (
                   <div
@@ -381,9 +378,8 @@ export function BotsView({
                         <div className="flex min-w-0 items-center gap-2.5">
                           <div
                             className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
-                            style={{ backgroundColor: preset.bg, color: preset.fg }}
                           >
-                            {bot.avatar.emoji || bot.name.slice(0, 1).toUpperCase()}
+                            <CompanionAvatar emoji={bot.avatar.emoji} color={bot.avatar.color} name={bot.name} />
                             <span
                               className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 ${
                                 isPaused ? 'bg-amber-400' : 'bg-emerald-500'

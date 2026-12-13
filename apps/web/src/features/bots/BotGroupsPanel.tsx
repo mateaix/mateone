@@ -1,3 +1,4 @@
+import { CompanionAvatar } from './CompanionAvatar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -35,7 +36,6 @@ import {
 import { BotGroupCreateModal } from './BotGroupCreateModal';
 import {
   normalizeBotProfile,
-  resolveCompanionColorPreset,
   type BotGroup,
   type BotGroupMember,
   type BotGroupMessage,
@@ -542,7 +542,6 @@ export function BotGroupsPanel({
               </div>
               <div className="space-y-1">
                 {memberBots.map((mb) => {
-                  const preset = resolveCompanionColorPreset(mb.avatar.color);
                   return (
                     <div key={mb.id} className="flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 text-xs">
                       <button
@@ -553,9 +552,8 @@ export function BotGroupsPanel({
                       >
                         <span
                           className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
-                          style={{ backgroundColor: preset.bg, color: preset.fg }}
                         >
-                          {mb.avatar.emoji || mb.name.slice(0, 1).toUpperCase()}
+                          <CompanionAvatar emoji={mb.avatar.emoji} color={mb.avatar.color} name={mb.name} />
                         </span>
                         <span className="truncate font-medium">{mb.name}</span>
                       </button>
@@ -649,7 +647,6 @@ export function BotGroupsPanel({
               {messages.map((m) => {
                 const isUser = m.senderType === 'user';
                 const botInfo = !isUser ? botMap.get(m.senderId) : null;
-                const preset = botInfo ? resolveCompanionColorPreset(botInfo.avatar.color) : null;
                 let meta: { engine?: string; inputTokens?: number; outputTokens?: number } = {};
                 try {
                   meta = JSON.parse(m.metadataJson || '{}');
@@ -661,12 +658,8 @@ export function BotGroupsPanel({
                     {!isUser && (
                       <div
                         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                        style={{
-                          backgroundColor: preset?.bg ?? 'var(--mo-bg-elevated)',
-                          color: preset?.fg ?? 'var(--mo-fg-primary)',
-                        }}
                       >
-                        {botInfo?.avatar.emoji || (botInfo?.name ?? m.senderId).slice(0, 1).toUpperCase()}
+                        <CompanionAvatar emoji={botInfo?.avatar.emoji} color={botInfo?.avatar.color} name={botInfo?.name ?? m.senderId} />
                       </div>
                     )}
                     <div
@@ -700,14 +693,12 @@ export function BotGroupsPanel({
               })}
 
               {activeSpeakersList.map((sp) => {
-                const preset = resolveCompanionColorPreset(sp.color);
                 return (
                   <div key={sp.botId} className="flex items-start gap-2.5">
                     <div
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                      style={{ backgroundColor: preset.bg, color: preset.fg }}
                     >
-                      {sp.emoji || sp.name.slice(0, 1).toUpperCase()}
+                      <CompanionAvatar emoji={sp.emoji} color={sp.color} name={sp.name} />
                     </div>
                     <div className="min-w-0 flex-1 text-xs">
                       <div className="mb-1 flex items-center gap-1.5 text-[11px]">

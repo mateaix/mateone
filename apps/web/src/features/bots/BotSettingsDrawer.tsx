@@ -1,3 +1,4 @@
+import { AvatarPicker, CompanionAvatar, findIcon } from './CompanionAvatar';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -16,12 +17,9 @@ import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { UiInput, UiSelect, UiTextarea } from '../../components/ui';
 import {
-  COMPANION_AVATAR_COLORS,
-  COMPANION_AVATAR_EMOJIS,
   buildBotUpsertPayload,
   exportBotToMarkdown,
   normalizeBotProfile,
-  resolveCompanionColorPreset,
   type BotPermissionPolicy,
   type BotStatus,
   type RawBotProfile,
@@ -131,7 +129,7 @@ export function BotSettingsDrawer({
       setSystemInstructions(initialDraft?.systemInstructions ?? '');
       setDefaultHarness(initialDraft?.defaultHarness ?? 'claude-code');
       setDefaultModel('');
-      setEmoji(initialDraft?.emoji ?? '');
+      setEmoji(initialDraft?.emoji ?? '🤖');
       setColor(initialDraft?.color ?? 'indigo');
       setStatus('active');
       setPermissionPolicy(initialDraft?.permissionPolicy ?? 'default');
@@ -157,8 +155,7 @@ export function BotSettingsDrawer({
 
   if (!open) return null;
 
-  const colorPreset = resolveCompanionColorPreset(color);
-
+  const icon = findIcon(emoji);
   const buildPayload = (overrideStatus?: BotStatus, overrideName?: string) =>
     buildBotUpsertPayload({
       name: overrideName ?? name,
@@ -294,11 +291,8 @@ export function BotSettingsDrawer({
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
-              style={{ backgroundColor: colorPreset.bg, color: colorPreset.fg }}
-            >
-              {emoji || (name.trim() ? name.trim().slice(0, 1).toUpperCase() : '🤖')}
+            <div className="h-9 w-9 shrink-0 text-sm font-semibold">
+              <CompanionAvatar emoji={emoji} name={name} color={color} />
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold">
@@ -351,64 +345,17 @@ export function BotSettingsDrawer({
               </label>
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '自定义图标 Emoji（可选）' : 'Avatar Emoji (optional)'}
+                  {isZh ? '自定义 Emoji' : 'Custom emoji'}
                 </span>
                 <UiInput
-                  value={emoji}
+                  value={icon ? '' : emoji}
                   onChange={(e) => setEmoji(e.target.value)}
-                  placeholder="🏗️"
+                  placeholder={icon ? icon[isZh ? 1 : 2] : isZh ? '输入表情或选用下方图标' : 'Type an emoji or pick below'}
                 />
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {COMPANION_AVATAR_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  onClick={() => setEmoji(em)}
-                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border text-sm transition-colors"
-                  style={{
-                    borderColor: emoji === em ? 'var(--mo-fg-primary)' : 'var(--mo-border-default)',
-                    backgroundColor: emoji === em ? 'var(--mo-bg-elevated)' : 'transparent',
-                  }}
-                >
-                  {em}
-                </button>
-              ))}
-              {emoji && (
-                <button
-                  type="button"
-                  onClick={() => setEmoji('')}
-                  className="mo-hover h-7 cursor-pointer rounded-lg border px-2 text-[11px]"
-                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
-                >
-                  {isZh ? '用首字母' : 'Initial'}
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '主题色调：' : 'Hue:'}
-              </span>
-              {COMPANION_AVATAR_COLORS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setColor(c.id)}
-                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px]"
-                  style={{
-                    backgroundColor: c.bg,
-                    color: c.fg,
-                    borderColor: color === c.id ? c.fg : 'transparent',
-                  }}
-                >
-                  {color === c.id && <Check className="h-2.5 w-2.5" />}
-                  <span>{isZh ? c.labelZh : c.labelEn}</span>
-                </button>
-              ))}
-            </div>
+            <AvatarPicker {...{ emoji, color, name, isZh, setEmoji, setColor }} />
 
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>

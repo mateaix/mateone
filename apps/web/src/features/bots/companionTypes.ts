@@ -106,31 +106,24 @@ export interface CompanionColorPreset {
   labelZh: string;
   labelEn: string;
   bg: string;
-  fg: string;
+  light: string;
+  mid: string;
+  dark: string;
 }
 
-export const COMPANION_AVATAR_COLORS: CompanionColorPreset[] = [
-  { id: 'slate', labelZh: '石板灰', labelEn: 'Slate', bg: 'rgba(100,116,139,0.16)', fg: '#94a3b8' },
-  { id: 'indigo', labelZh: '靛蓝', labelEn: 'Indigo', bg: 'rgba(99,102,241,0.18)', fg: '#818cf8' },
-  { id: 'emerald', labelZh: '翡翠绿', labelEn: 'Emerald', bg: 'rgba(16,185,129,0.18)', fg: '#34d399' },
-  { id: 'amber', labelZh: '琥珀金', labelEn: 'Amber', bg: 'rgba(245,158,11,0.18)', fg: '#fbbf24' },
-  { id: 'rose', labelZh: '玫瑰红', labelEn: 'Rose', bg: 'rgba(244,63,94,0.18)', fg: '#fb7185' },
-  { id: 'violet', labelZh: '紫罗兰', labelEn: 'Violet', bg: 'rgba(139,92,246,0.18)', fg: '#a78bfa' },
-];
+function tone(id:string,labelZh:string,labelEn:string,light:string,mid:string,dark:string): CompanionColorPreset {
+  return {id,labelZh,labelEn,light,mid,dark,bg:mid+'29'};
+}
 
-export const COMPANION_AVATAR_EMOJIS = [
-  '🏗️',
-  '🛡️',
-  '🔬',
-  '🎨',
-  '⚡',
-  '🧠',
-  '🔍',
-  '🛠️',
-  '🧭',
-  '📐',
-  '🤖',
-  '🚀',
+export const COMPANION_AVATAR_COLORS = [
+  tone('slate','钛银','Titanium','#f2f2ef','#a8acb1','#24272d'),
+  tone('indigo','冰川','Glacier','#dceaff','#8aa8dd','#1a304f'),
+  tone('emerald','松石','Jade','#cff6e8','#78c4b0','#103d37'),
+  tone('amber','香槟','Champagne','#fff0ca','#ddaf72','#51371c'),
+  tone('rose','蔷薇','Rose','#ffe3e6','#d798a5','#522933'),
+  tone('violet','暮紫','Iris','#eee6ff','#b3a0df','#392953'),
+  tone('copper','赤陶','Clay','#ffe2cf','#de9879','#552c20'),
+  tone('olive','苔原','Moss','#edf3ce','#acbd85','#313e21'),
 ];
 
 export function resolveCompanionColorPreset(colorId?: string | null): CompanionColorPreset {

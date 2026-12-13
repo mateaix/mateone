@@ -1,7 +1,7 @@
+import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { Settings2, Sparkles } from 'lucide-react';
 import {
   normalizeBotProfile,
-  resolveCompanionColorPreset,
 } from '../bots/companionTypes';
 import type { BotSummary } from './composerPalette';
 
@@ -17,7 +17,6 @@ export function CompanionChatBanner({
   onOpenSettings?: (botId: string) => void;
 }) {
   const norm = normalizeBotProfile(bot);
-  const color = resolveCompanionColorPreset(norm.avatar.color);
 
   return (
     <div
@@ -31,9 +30,8 @@ export function CompanionChatBanner({
         <div className="flex min-w-0 items-start gap-3">
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-semibold"
-            style={{ backgroundColor: color.bg, color: color.fg }}
           >
-            {norm.avatar.emoji || norm.name.slice(0, 1).toUpperCase()}
+            <CompanionAvatar emoji={norm.avatar.emoji} color={norm.avatar.color} name={norm.name} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">

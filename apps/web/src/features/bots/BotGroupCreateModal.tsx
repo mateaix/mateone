@@ -1,10 +1,10 @@
+import { CompanionAvatar } from './CompanionAvatar';
 import { useEffect, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { UiInput, UiModal, UiTextarea } from '../../components/ui';
 import {
   normalizeBotProfile,
-  resolveCompanionColorPreset,
   type BotGroup,
   type RawBotProfile,
 } from './companionTypes';
@@ -140,7 +140,6 @@ export function BotGroupCreateModal({
             <div className="flex flex-wrap gap-1.5">
               {bots.map((raw) => {
                 const norm = normalizeBotProfile(raw);
-                const preset = resolveCompanionColorPreset(norm.avatar.color);
                 const picked = selectedBotIds.includes(norm.id);
                 return (
                   <button
@@ -156,9 +155,8 @@ export function BotGroupCreateModal({
                   >
                     <span
                       className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px]"
-                      style={{ backgroundColor: preset.bg, color: preset.fg }}
                     >
-                      {norm.avatar.emoji || norm.name.slice(0, 1).toUpperCase()}
+                      <CompanionAvatar emoji={norm.avatar.emoji} color={norm.avatar.color} name={norm.name} />
                     </span>
                     <span>{norm.name}</span>
                     {picked && <Check className="h-3 w-3" />}

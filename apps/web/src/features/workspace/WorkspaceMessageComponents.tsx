@@ -1,3 +1,4 @@
+import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Quote, Terminal } from 'lucide-react';
 import type { LiveToolItem, ResolvedCompanionAvatar } from './workspaceTypes';
@@ -10,24 +11,9 @@ export function AssistantAvatar({
   pulsing?: boolean;
 }) {
   if (companion) {
-    const glyph =
-      companion.avatarEmoji?.trim() ||
-      companion.name.trim().slice(0, 1).toUpperCase() ||
-      'A';
     return (
-      <div
-        data-avatar-kind="companion"
-        title={companion.name}
-        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold select-none ${
-          pulsing ? 'animate-pulse' : ''
-        }`}
-        style={{
-          backgroundColor: 'var(--mo-bg-elevated)',
-          borderColor: pulsing ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
-          color: 'var(--mo-fg-primary)',
-        }}
-      >
-        {glyph}
+      <div data-avatar-kind="companion" title={companion.name} className="mt-0.5 h-7 w-7 shrink-0 text-xs font-semibold">
+        <CompanionAvatar emoji={companion.avatarEmoji} name={companion.name} color={companion.color} live={pulsing} />
       </div>
     );
   }

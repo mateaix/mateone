@@ -1,3 +1,4 @@
+import { CompanionAvatar } from '../features/bots/CompanionAvatar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignJustify,
@@ -46,7 +47,7 @@ import {
   type ExecutionMode,
 } from '../lib/connection';
 import { isSettingsSection, sectionToPath, type NavSection } from '../lib/router';
-import { normalizeBotProfile, resolveCompanionColorPreset } from '../features/bots/companionTypes';
+import { normalizeBotProfile } from '../features/bots/companionTypes';
 
 export interface SidebarBotSummary {
   id: string;
@@ -1002,7 +1003,6 @@ export function UnifiedSidebar({
               <>
                 {bots.slice(0, 5).map((bot) => {
                   const norm = normalizeBotProfile(bot);
-                  const preset = resolveCompanionColorPreset(norm.avatar.color);
                   return (
                     <button
                       key={bot.id}
@@ -1015,9 +1015,8 @@ export function UnifiedSidebar({
                     >
                       <div
                         className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-                        style={{ backgroundColor: preset.bg, color: preset.fg }}
                       >
-                        {norm.avatar.emoji || bot.name.slice(0, 1).toUpperCase()}
+                        <CompanionAvatar emoji={norm.avatar.emoji} color={norm.avatar.color} name={bot.name} />
                         {norm.avatar.status === 'paused' && (
                           <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400" />
                         )}

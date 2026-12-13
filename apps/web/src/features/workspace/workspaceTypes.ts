@@ -1,3 +1,4 @@
+import { normalizeBotProfile } from '../bots/companionTypes';
 import { Bot, Code2, FileCode2, FileText, Folder, GitCompare, Search, Timer } from 'lucide-react';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
@@ -352,6 +353,7 @@ export interface ResolvedRoute {
 }
 
 export interface ResolvedCompanionAvatar {
+  color?: string;
   name: string;
   avatarEmoji?: string | null;
 }
@@ -515,16 +517,12 @@ export function resolveCompanionForTurn(
 
   const cleanTarget = targetName.trim().toLowerCase();
   const matchedBot = bots.find((b) => b.name.trim().toLowerCase() === cleanTarget);
-  const emoji =
-    matchedBot?.avatarEmoji ??
-    (selectedCompanion && selectedCompanion.name.trim().toLowerCase() === cleanTarget
-      ? (selectedCompanion as SidebarBotSummary & { avatarEmoji?: string | null }).avatarEmoji
-      : null) ??
-    null;
-
+  const profile = matchedBot ?? (selectedCompanion?.name.trim().toLowerCase() === cleanTarget ? selectedCompanion : null);
+  const avatar = profile ? normalizeBotProfile(profile).avatar : null;
   return {
     name: matchedBot?.name ?? targetName,
-    avatarEmoji: emoji,
+    avatarEmoji: avatar?.emoji,
+    color: avatar?.color,
   };
 }
 

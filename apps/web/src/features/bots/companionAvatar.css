@@ -1,0 +1,174 @@
+.mate-icon,
+.mate-initial {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  flex: none;
+}
+.mate-initial {
+  border-radius: 32%;
+  overflow: hidden;
+  color: var(--mo-fg-primary);
+}
+.mate-icon {
+  transform-style: preserve-3d;
+  transform: perspective(260px) rotateX(5deg) rotateY(-8deg);
+}
+.mate-icon svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.mate-icon svg:first-child {
+  filter: drop-shadow(0 1px 1px #0003);
+}
+.mate-icon .mate-mark {
+  transform: translateZ(1.6px);
+}
+.mate-picker {
+  display: grid;
+  gap: 10px;
+  color: var(--mo-fg-primary);
+  container-type: inline-size;
+}
+.mate-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--mo-border-default);
+  font-size: 12px;
+  color: var(--mo-fg-secondary);
+}
+.mate-preview strong {
+  font-size: 14px;
+  color: var(--mo-fg-primary);
+}
+.mate-sample {
+  width: 60px;
+  height: 60px;
+  font-size: 26px;
+}
+.mate-preview button {
+  margin-left: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.mate-grid,
+.mate-tones {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.mate-picker button {
+  border: 1px solid var(--mo-border-default);
+  border-radius: 12px;
+  background: var(--mo-bg-surface);
+  cursor: pointer;
+  color: var(--mo-fg-primary);
+}
+.mate-picker button:is(:hover, :focus-visible) {
+  border-color: var(--mo-fg-secondary);
+}
+.mate-picker button[aria-pressed='true'] {
+  border-color: var(--mo-fg-primary);
+  box-shadow: inset 0 0 0 0.6px var(--mo-fg-primary);
+  background: var(--mo-bg-elevated);
+}
+.mate-grid button {
+  aspect-ratio: 1;
+  padding: 14%;
+  min-width: 0;
+}
+.mate-tones {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mate-tones button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 2px;
+  font-size: 12px;
+}
+.mate-tones span {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px #80808040,
+    0 1px 2px #0002;
+}
+@container (max-width:390px) {
+  .mate-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mate-grid button {
+    aspect-ratio: auto;
+    height: 46px;
+    padding: 5px;
+  }
+  .mate-tones button {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mate-icon:is(:hover, [data-live='true']),
+  button:is(:hover, :focus-visible) .mate-icon {
+    animation: mate-float 3.8s ease-in-out infinite;
+  }
+  .mate-icon:is([data-motion='Gear'], [data-motion='Atom'], [data-motion='Bloom'], [data-motion='Star']) {
+    --mate-spin: 24deg;
+  }
+  .mate-icon:is([data-motion='Launch'], [data-motion='Flash'], [data-motion='Cloud']) {
+    --mate-rise: -11%;
+  }
+  .mate-icon:is([data-motion='Lens'], [data-motion='Cat'], [data-motion='Core']) {
+    --mate-spin: -12deg;
+  }
+  :is(.mate-icon[data-live='true'], button:hover .mate-icon) .mate-needle {
+    transform-origin: 50px 47px;
+    animation: mate-compass 4s ease-in-out infinite;
+  }
+  :is(.mate-icon[data-live='true'], button:hover .mate-icon) .mate-flame {
+    transform-origin: 50px 80px;
+    animation: mate-jet 0.4s ease-in-out infinite alternate;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.mate-icon[data-live='true'], button:hover .mate-icon) .mate-layer {
+    animation: mate-stack 3.8s ease-in-out infinite;
+  }
+}
+@keyframes mate-stack {
+  50% {
+    translate: 0 5px;
+  }
+}
+@keyframes mate-float {
+  0%,
+  100% {
+    transform: perspective(260px) translateY(0) rotateX(5deg) rotateY(-8deg) rotateZ(0);
+  }
+  50% {
+    transform: perspective(260px) translateY(var(--mate-rise, -5%)) rotateX(-12deg) rotateY(23deg)
+      rotateZ(var(--mate-spin, 5deg));
+  }
+}
+@keyframes mate-compass {
+  50% {
+    transform: rotate(110deg);
+  }
+}
+@keyframes mate-jet {
+  to {
+    transform: scaleY(0.5);
+  }
+}

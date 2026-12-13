@@ -119,15 +119,20 @@ mod tests {
     #[test]
     fn catalog_contains_cindy_presets_and_magpie() {
         let providers = builtin_providers();
-        assert!(providers.len() >= 55, "expected full Cindy catalog, got {}", providers.len());
+        assert!(providers.len() >= 70, "expected full 70-provider Cindy catalog, got {}", providers.len());
         let total_models: usize = providers.iter().map(|p| p.models.len()).sum();
-        assert!(total_models >= 1000, "expected >= 1000 catalog models, got {total_models}");
+        assert!(total_models >= 1900, "expected >= 1900 catalog models, got {total_models}");
 
         assert!(providers.iter().any(|p| p.id == "openai" && p.models.iter().any(|m| m.id.starts_with("gpt-6"))));
         assert!(providers.iter().any(|p| p.id == "anthropic"));
         assert!(providers.iter().any(|p| p.id == "google"));
         assert!(providers.iter().any(|p| p.id == "deepseek"));
         assert!(providers.iter().any(|p| p.id == "openrouter"));
+        assert!(providers.iter().any(|p| p.id == "nous"));
+        assert!(providers.iter().any(|p| p.id == "qwen-token-plan"));
+        assert!(providers.iter().any(|p| p.id == "xiaomi-token-plan-ams"));
+        assert!(providers.iter().any(|p| p.id == "groq" && p.docs_url.is_some()));
+        assert!(providers.iter().any(|p| p.id == "amazon-bedrock" && p.docs_url.is_some()));
         assert!(providers.iter().any(|p| p.id == "ollama" && p.is_local));
 
         let magpie = providers.iter().find(|p| p.id == "magpie").expect("magpie preset must exist");

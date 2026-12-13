@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   CreditCard,
+  ExternalLink,
   GripVertical,
   Laptop,
   Link2,
@@ -240,6 +241,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const [editingProvider, setEditingProvider] = useState<CustomProviderView | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [conciergeOpen, setConciergeOpen] = useState(false);
+  const [showAllCatalogInRail, setShowAllCatalogInRail] = useState(false);
   const [fileImportOpen, setFileImportOpen] = useState(false);
   const [localImportOpen, setLocalImportOpen] = useState(false);
   const [tasksModalOpen, setTasksModalOpen] = useState(false);
@@ -297,12 +299,83 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     return s;
   }, [catalog]);
 
+  const buildBuiltinEntry = useCallback(
+    (bp: ProviderDescriptor): UnifiedProviderEntry => {
+      const pid = bp.id;
+      const localModels = localReport?.models ?? [];
+      const localEndpoints = localReport?.endpoints ?? [];
+      const runtimeMatches = localModels.filter(
+        (m) => m.runtime.toLowerCase() === pid || (pid === 'magpie' && m.runtime === 'magpie'),
+      );
+      const probed = probedModelsByKey[pid] ?? [];
+      const dynamicSource = probed.length > 0 ? probed : runtimeMatches;
+      const dynamicDescriptors: ModelDescriptor[] = dynamicSource.map((dm) => ({
+        id: dm.id,
+        displayName: dm.magpieLabel || dm.displayName || dm.id,
+        providerId: pid,
+        vendor: inferVendorLabel(dm.ownedBy || dm.id, pid),
+        modality: 'chat',
+        vision: false,
+        toolUse: true,
+        thinking: true,
+        effortLevels: ['low', 'medium', 'high'],
+        defaultEffort: 'high',
+        contextWindow: dm.contextWindow ?? 128000,
+        inputCostPerMtok: 0,
+        outputCostPerMtok: 0,
+      }));
+      const mergedModels = dynamicDescriptors.length > 0 ? dynamicDescriptors : (bp.models ?? []);
+      const epReachable = localEndpoints.some(
+        (ep) => ep.runtime.toLowerCase() === pid && ep.reachable,
+      );
+      const hasSub = subscriptions.some(
+        (s) => s.providerType.toLowerCase().includes(pid.split('-')[0]) && s.enabled,
+      );
+      const manualEntries = addedModelsMap[pid] ?? [];
+      const seenIds = new Set(mergedModels.map((m) => m.id));
+      const extraManual: ModelDescriptor[] = manualEntries
+        .filter((entry) => !seenIds.has(entry.id))
+        .map((entry) => ({
+          id: entry.id,
+          displayName: entry.displayName || entry.id,
+          providerId: pid,
+          vendor: inferVendorLabel(entry.id, pid),
+          modality: 'chat',
+          thinking: true,
+          effortLevels: ['low', 'medium', 'high'],
+          defaultEffort: 'high',
+          contextWindow: entry.contextWindow ?? 128000,
+        }));
+
+      return {
+        key: pid,
+        kind: 'builtin',
+        title: locale.startsWith('en') && bp.nameEn ? bp.nameEn : bp.name,
+        subtitle: pid === 'magpie' ? `Magpie Local Router · ${bp.defaultBaseUrl}` : bp.defaultBaseUrl,
+        badgeText: pid === 'openai' ? 'ChatGPT Pro / API' : pid === 'magpie' ? 'Local Router' : undefined,
+        brand: bp.brandKind || pid,
+        protocol: bp.protocol,
+        baseUrl: bp.defaultBaseUrl,
+        docsUrl: bp.docsUrl,
+        isLocal: Boolean(bp.isLocal),
+        connected: epReachable || hasSub || probed.length > 0,
+        supportsFastMode: Boolean(bp.supportsFastMode || pid === 'openai' || pid === 'anthropic'),
+        supportsSubscription: Boolean(
+          bp.supportsSubscription || pid === 'openai' || pid === 'anthropic' || pid === 'google',
+        ),
+        shareEnabled: Boolean(remoteBuiltinMap[pid]),
+        models: [...mergedModels, ...extraManual],
+        builtin: bp,
+        runtimes: bp.runtimes,
+      };
+    },
+    [addedModelsMap, localReport, locale, probedModelsByKey, remoteBuiltinMap, subscriptions],
+  );
+
   // Build unified provider list matching Cindy's rail items + user's saved custom/shared providers
   const providerEntries = useMemo<UnifiedProviderEntry[]>(() => {
     const builtins = catalog?.builtinProviders ?? [];
     const byId = new Map(builtins.map((p) => [p.id, p]));
-    const localModels = localReport?.models ?? [];
-    const localEndpoints = localReport?.endpoints ?? [];
     const list: UnifiedProviderEntry[] = [];
 
     const appendManualModels = (providerKey: string, base: ModelDescriptor[]): ModelDescriptor[] => {
@@ -375,56 +448,28 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
       models: appendManualModels('mateone-personal', personalModels),
     });
 
-    // 2. Curated builtin rail providers
-    const curatedBuiltinIds = ['openai', 'magpie', 'anthropic', 'google', 'deepseek', 'ollama'];
+    // 2. Curated flagship Cindy lineup
+    const curatedBuiltinIds = [
+      'openai',
+      'magpie',
+      'anthropic',
+      'google',
+      'deepseek',
+      'xai',
+      'openrouter',
+      'zhipu-glm-cn',
+      'moonshot-kimi-cn',
+      'aliyun-bailian-coding',
+      'minimax-cn',
+      'volcengine-agent-plan',
+      'siliconflow-cn',
+      'ollama',
+    ];
     for (const pid of curatedBuiltinIds) {
       const bp = byId.get(pid);
-      if (!bp) continue;
-      const runtimeMatches = localModels.filter(
-        (m) => m.runtime.toLowerCase() === pid || (pid === 'magpie' && m.runtime === 'magpie'),
-      );
-      const probed = probedModelsByKey[pid] ?? [];
-      const dynamicSource = probed.length > 0 ? probed : runtimeMatches;
-      const dynamicDescriptors: ModelDescriptor[] = dynamicSource.map((dm) => ({
-        id: dm.id,
-        displayName: dm.magpieLabel || dm.displayName || dm.id,
-        providerId: pid,
-        vendor: inferVendorLabel(dm.ownedBy || dm.id, pid),
-        modality: 'chat',
-        vision: false,
-        toolUse: true,
-        thinking: true,
-        effortLevels: ['low', 'medium', 'high'],
-        defaultEffort: 'high',
-        contextWindow: dm.contextWindow ?? 128000,
-        inputCostPerMtok: 0,
-        outputCostPerMtok: 0,
-      }));
-      const mergedModels = dynamicDescriptors.length > 0 ? dynamicDescriptors : (bp.models ?? []);
-      const epReachable = localEndpoints.some(
-        (ep) => ep.runtime.toLowerCase() === pid && ep.reachable,
-      );
-      const hasSub = subscriptions.some((s) => s.providerType.toLowerCase().includes(pid.split('-')[0]) && s.enabled);
-
-      list.push({
-        key: pid,
-        kind: 'builtin',
-        title: locale.startsWith('en') && bp.nameEn ? bp.nameEn : bp.name,
-        subtitle: pid === 'magpie' ? `Magpie Local Router · ${bp.defaultBaseUrl}` : bp.defaultBaseUrl,
-        badgeText: pid === 'openai' ? 'ChatGPT Pro / API' : pid === 'magpie' ? 'Local Router' : undefined,
-        brand: bp.brandKind || pid,
-        protocol: bp.protocol,
-        baseUrl: bp.defaultBaseUrl,
-        docsUrl: bp.docsUrl,
-        isLocal: Boolean(bp.isLocal),
-        connected: epReachable || hasSub || probed.length > 0,
-        supportsFastMode: Boolean(bp.supportsFastMode || pid === 'openai' || pid === 'anthropic'),
-        supportsSubscription: Boolean(bp.supportsSubscription || pid === 'openai' || pid === 'anthropic' || pid === 'google'),
-        shareEnabled: Boolean(remoteBuiltinMap[pid]),
-        models: appendManualModels(pid, mergedModels),
-        builtin: bp,
-        runtimes: bp.runtimes,
-      });
+      if (bp) {
+        list.push(buildBuiltinEntry(bp));
+      }
     }
 
     // 3. Saved custom providers (owned by caller)
@@ -515,6 +560,13 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     });
   }, [addedModelsMap, catalog, isZh, localReport, locale, managedModels, probedModelsByKey, railOrder, remoteBuiltinMap, subscriptions, t, wallet]);
 
+  const catalogExtraEntries = useMemo<UnifiedProviderEntry[]>(() => {
+    const primaryIds = new Set(providerEntries.map((p) => p.key));
+    return (catalog?.builtinProviders ?? [])
+      .filter((bp) => bp.id !== 'custom' && !primaryIds.has(bp.id))
+      .map((bp) => buildBuiltinEntry(bp));
+  }, [buildBuiltinEntry, catalog, providerEntries]);
+
   const filteredRailProviders = useMemo(() => {
     const q = providerSearch.trim().toLowerCase();
     if (!q) return providerEntries;
@@ -526,9 +578,25 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     );
   }, [providerEntries, providerSearch]);
 
+  const filteredCatalogExtra = useMemo(() => {
+    const q = providerSearch.trim().toLowerCase();
+    if (!q) return catalogExtraEntries;
+    return catalogExtraEntries.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        (item.builtin?.nameEn ?? '').toLowerCase().includes(q) ||
+        item.key.toLowerCase().includes(q) ||
+        item.protocol.toLowerCase().includes(q),
+    );
+  }, [catalogExtraEntries, providerSearch]);
+
   const selectedEntry = useMemo(
-    () => providerEntries.find((e) => e.key === selectedRailKey) ?? providerEntries[0] ?? null,
-    [providerEntries, selectedRailKey],
+    () =>
+      providerEntries.find((e) => e.key === selectedRailKey) ??
+      catalogExtraEntries.find((e) => e.key === selectedRailKey) ??
+      providerEntries[0] ??
+      null,
+    [catalogExtraEntries, providerEntries, selectedRailKey],
   );
 
   const tasksForSelected = useMemo(() => {
@@ -948,6 +1016,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
         <SetupConciergeCard
           scope="models"
           compact
+          catalogProviders={catalog?.builtinProviders}
           onCompleted={() => {
             void loadAll();
           }}
@@ -1105,6 +1174,63 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 </div>
               );
             })}
+            {/* Expandable / Searchable More Cindy Catalog Providers (full 70 parity) */}
+            {filteredCatalogExtra.length > 0 && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAllCatalogInRail((v) => !v)}
+                  className="mo-hover flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-medium"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                >
+                  <span>
+                    {isZh
+                      ? `更多 Cindy 供应商 (${filteredCatalogExtra.length})`
+                      : `More Cindy Providers (${filteredCatalogExtra.length})`}
+                  </span>
+                  {showAllCatalogInRail || providerSearch.trim().length > 0 ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                </button>
+
+                {(showAllCatalogInRail || providerSearch.trim().length > 0) && (
+                  <div className="mt-1 space-y-0.5">
+                    {filteredCatalogExtra.map((item) => {
+                      const selected = selectedRailKey === item.key;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            setSelectedRailKey(item.key);
+                            setMoreMenuOpen(false);
+                            setManageOpen(false);
+                            setFailoverWinnerId(null);
+                          }}
+                          className={`flex h-8 w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2 text-xs transition-colors ${
+                            selected ? '' : 'mo-hover'
+                          }`}
+                          style={{
+                            backgroundColor: selected ? 'var(--mo-bg-elevated)' : 'transparent',
+                            color: selected ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                          }}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ProviderLogo brand={item.brand} label={item.title} size={15} />
+                            <span className="truncate font-medium">{item.title}</span>
+                          </span>
+                          <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {item.models.length > 0 ? `${item.models.length}` : item.isLocal ? t('models.localTag') : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Left Rail Bottom Stacked Action Buttons */}
@@ -1346,10 +1472,39 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                     <p className="mt-0.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                       {selectedEntry.subtitle}
                     </p>
+                    {selectedEntry.runtimes && Object.keys(selectedEntry.runtimes).length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {Object.keys(selectedEntry.runtimes).map((rt) => (
+                          <span
+                            key={rt}
+                            className="rounded-md px-1.5 py-0.2 font-mono text-[10px]"
+                            style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                          >
+                            {rt}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div className="relative flex flex-wrap items-center gap-2">
+                  {selectedEntry.docsUrl && (
+                    <a
+                      href={selectedEntry.docsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mo-hover inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        backgroundColor: 'var(--mo-bg-surface)',
+                        color: 'var(--mo-accent-primary)',
+                      }}
+                    >
+                      <span>{isZh ? '获取 Key / 控制台' : 'Get Key / Console'}</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
                   {/* Cindy-style N 个任务在用 > pill */}
                   {tasksForSelected.length > 0 && (
                     <button

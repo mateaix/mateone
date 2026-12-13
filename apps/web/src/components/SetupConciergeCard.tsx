@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowUp,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
   Loader2,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import type { ProviderDescriptor } from '../features/models/types';
 import { UiButton, UiInput } from './ui';
 import {
   executeSetupPlan,
@@ -145,6 +147,7 @@ export function SetupConciergeCard({
   compact = false,
   title,
   subtitle,
+  catalogProviders,
   onCompleted,
 }: {
   scope?: SetupScope;
@@ -153,6 +156,7 @@ export function SetupConciergeCard({
   compact?: boolean;
   title?: string;
   subtitle?: string;
+  catalogProviders?: ProviderDescriptor[];
   onCompleted?: (result: SetupExecutionResult) => void;
 }) {
   const { locale } = useI18n();
@@ -244,7 +248,7 @@ export function SetupConciergeCard({
     if (!raw) return;
     setErrorMsg(null);
     setResult(null);
-    const parsed = parseSetupIntent(raw, scope);
+    const parsed = parseSetupIntent(raw, scope, catalogProviders);
     setPlan(parsed);
     setEditedValues({});
     setRevealedKeys({});
@@ -377,12 +381,26 @@ export function SetupConciergeCard({
                 {isZh ? plan.summaryZh : plan.summary}
               </div>
             </div>
-            <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
-            >
-              {plan.kind}
-            </span>
+            <div className="flex items-center gap-2">
+              {plan.setupUrl && (
+                <a
+                  href={plan.setupUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium text-blue-500 hover:underline"
+                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
+                >
+                  <span>{isZh ? '获取 API Key' : 'Get API Key'}</span>
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              )}
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+              >
+                {plan.kind}
+              </span>
+            </div>
           </div>
 
           {plan.fields.length > 0 && (

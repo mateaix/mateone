@@ -20,11 +20,21 @@ const FEATURED_IDS = new Set([
   'anthropic',
   'google-gemini-api',
   'deepseek',
+  'xai',
   'openrouter',
   'zhipu-glm-cn',
   'moonshot-kimi-cn',
   'aliyun-bailian-coding',
+  'minimax-cn',
+  'volcengine-agent-plan',
+  'siliconflow-cn',
+  'tencentcloud-coding-plan',
+  'stepfun',
+  'xiaomi-mimo-api-cn',
+  'groq',
+  'mistral',
   'ollama',
+  'lmstudio',
 ]);
 
 export function AddProviderModal({
@@ -255,7 +265,7 @@ export function AddProviderModal({
                 value={tab}
                 onChange={(next) => setTab(next as GalleryTab)}
                 options={[
-                  { id: 'all', label: t('models.filterAll') },
+                  { id: 'all', label: `${t('models.filterAll')} (${presets.length})` },
                   { id: 'featured', label: t('models.filterFeatured') },
                   { id: 'cn', label: t('models.filterCn') },
                   { id: 'global', label: t('models.filterGlobal') },
@@ -398,14 +408,27 @@ export function AddProviderModal({
             </label>
 
             <label className="block space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                API Key{' '}
-                {editingProvider
-                  ? `(${t('models.keepExistingKeyHint')})`
-                  : selected.isLocal
-                    ? `(${t('models.optionalLocal')})`
-                    : ''}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  API Key{' '}
+                  {editingProvider
+                    ? `(${t('models.keepExistingKeyHint')})`
+                    : selected.isLocal
+                      ? `(${t('models.optionalLocal')})`
+                      : ''}
+                </span>
+                {selected.docsUrl && (
+                  <a
+                    href={selected.docsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] text-blue-500 hover:underline"
+                  >
+                    <span>{locale.startsWith('zh') ? '获取 API Key / 控制台' : 'Get API Key / Console'}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
               <UiInput
                 type="password"
                 value={apiKey}

@@ -1,4 +1,5 @@
 import { apiRequest, probeBackendHealth } from './api';
+import type { ProviderDescriptor } from '../features/models/types';
 import {
   normalizeEndpointUrl,
   saveConnectionConfig,
@@ -38,6 +39,7 @@ export interface SetupDraftPlan {
   titleZh: string;
   summary: string;
   summaryZh: string;
+  setupUrl?: string | null;
   fields: SetupParsedField[];
   payload: Record<string, string>;
   missingHint?: string;
@@ -60,6 +62,7 @@ interface ProviderPresetSpec {
   baseUrl: string;
   protocol: string;
   defaultModel: string;
+  docsUrl: string;
   keywords: RegExp;
 }
 
@@ -70,15 +73,26 @@ const PROVIDER_PRESETS: ProviderPresetSpec[] = [
     baseUrl: 'https://api.deepseek.com/v1',
     protocol: 'openai-chat',
     defaultModel: 'deepseek-chat',
+    docsUrl: 'https://platform.deepseek.com/api_keys',
     keywords: /deepseek|深度求索/i,
   },
   {
     id: 'anthropic',
     name: 'Anthropic',
     baseUrl: 'https://api.anthropic.com',
-    protocol: 'anthropic-messages',
-    defaultModel: 'claude-sonnet-4-20250514',
+    protocol: 'anthropic',
+    defaultModel: 'claude-sonnet-4-6',
+    docsUrl: 'https://console.anthropic.com/settings/keys',
     keywords: /anthropic|claude|\bsk-ant-/i,
+  },
+  {
+    id: 'xai',
+    name: 'xAI Grok',
+    baseUrl: 'https://api.x.ai/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'grok-4',
+    docsUrl: 'https://console.x.ai/team/default/api-keys',
+    keywords: /\bxai\b|grok|\bxai-/i,
   },
   {
     id: 'openrouter',
@@ -86,15 +100,197 @@ const PROVIDER_PRESETS: ProviderPresetSpec[] = [
     baseUrl: 'https://openrouter.ai/api/v1',
     protocol: 'openai-chat',
     defaultModel: 'openai/gpt-4o-mini',
+    docsUrl: 'https://openrouter.ai/settings/keys',
     keywords: /openrouter|\bsk-or-/i,
   },
   {
     id: 'google-gemini-api',
-    name: 'Google Gemini',
+    name: 'Google Gemini API',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     protocol: 'openai-chat',
     defaultModel: 'gemini-2.5-flash',
+    docsUrl: 'https://aistudio.google.com/apikey',
     keywords: /gemini|google\s*ai|\bAIza[A-Za-z0-9_-]{12,}/i,
+  },
+  {
+    id: 'zhipu-glm-cn',
+    name: '智谱 GLM（中国大陆）',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    protocol: 'openai-chat',
+    defaultModel: 'glm-4.5',
+    docsUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
+    keywords: /智谱|bigmodel|zhipu|\bglm\b|z\.ai/i,
+  },
+  {
+    id: 'moonshot-kimi-cn',
+    name: 'Kimi (Moonshot 中国大陆)',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'kimi-k2.5',
+    docsUrl: 'https://platform.moonshot.cn/console/api-keys',
+    keywords: /moonshot|kimi|月之暗面/i,
+  },
+  {
+    id: 'aliyun-bailian-coding',
+    name: '阿里云百炼 Coding Plan（包月）',
+    baseUrl: 'https://coding.dashscope.aliyuncs.com/apps/anthropic',
+    protocol: 'anthropic',
+    defaultModel: 'qwen3-coder-plus',
+    docsUrl: 'https://bailian.console.aliyun.com/cn-beijing/?tab=plan#/efm/subscription/coding-plan',
+    keywords: /百炼|bailian|dashscope|通义|qwen|千问|阿里云/i,
+  },
+  {
+    id: 'minimax-cn',
+    name: 'MiniMax（中国大陆）',
+    baseUrl: 'https://api.minimaxi.com/anthropic',
+    protocol: 'anthropic',
+    defaultModel: 'MiniMax-M2.5',
+    docsUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
+    keywords: /minimax/i,
+  },
+  {
+    id: 'volcengine-api',
+    name: '火山方舟 API',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    protocol: 'openai-chat',
+    defaultModel: 'doubao-seed-2.0-code',
+    docsUrl: 'https://console.volcengine.com/ark/',
+    keywords: /火山|volcengine|volces|豆包|doubao/i,
+  },
+  {
+    id: 'siliconflow-cn',
+    name: '硅基流动（中国大陆）',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'Pro/deepseek-ai/DeepSeek-V3',
+    docsUrl: 'https://cloud.siliconflow.cn/account/ak',
+    keywords: /硅基流动|siliconflow/i,
+  },
+  {
+    id: 'tencentcloud-coding-plan',
+    name: '腾讯云 Coding Plan',
+    baseUrl: 'https://api.lkeap.cloud.tencent.com/coding/v3',
+    protocol: 'openai-chat',
+    defaultModel: 'hunyuan-t1',
+    docsUrl: 'https://console.cloud.tencent.com/',
+    keywords: /腾讯云|tencent|lkeap|混元/i,
+  },
+  {
+    id: 'xiaomi-mimo-api-cn',
+    name: '小米 MiMo API（按量）',
+    baseUrl: 'https://api.xiaomimimo.com/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'mimo-v2.5',
+    docsUrl: 'https://platform.xiaomimimo.com/',
+    keywords: /小米|xiaomi|mimo/i,
+  },
+  {
+    id: 'stepfun',
+    name: '阶跃星辰',
+    baseUrl: 'https://api.stepfun.com/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'step-3.5-flash',
+    docsUrl: 'https://platform.stepfun.com/interface-key',
+    keywords: /阶跃|stepfun/i,
+  },
+  {
+    id: 'longcat',
+    name: 'LongCat',
+    baseUrl: 'https://api.longcat.chat/openai',
+    protocol: 'openai-chat',
+    defaultModel: 'LongCat-Flash-Chat',
+    docsUrl: 'https://longcat.chat/platform/api_keys',
+    keywords: /longcat|美团/i,
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'llama-3.3-70b-versatile',
+    docsUrl: 'https://console.groq.com/keys',
+    keywords: /groq|\bgsk_/i,
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral AI',
+    baseUrl: 'https://api.mistral.ai/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'mistral-large-latest',
+    docsUrl: 'https://console.mistral.ai/api-keys',
+    keywords: /mistral|codestral/i,
+  },
+  {
+    id: 'together',
+    name: 'Together AI',
+    baseUrl: 'https://api.together.xyz/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    docsUrl: 'https://api.together.ai/settings/projects/~current/api-keys',
+    keywords: /together/i,
+  },
+  {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'accounts/fireworks/models/deepseek-v3',
+    docsUrl: 'https://app.fireworks.ai/settings/users/api-keys',
+    keywords: /fireworks/i,
+  },
+  {
+    id: 'cerebras',
+    name: 'Cerebras',
+    baseUrl: 'https://api.cerebras.ai/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'llama-3.3-70b',
+    docsUrl: 'https://cloud.cerebras.ai/',
+    keywords: /cerebras/i,
+  },
+  {
+    id: 'nvidia',
+    name: 'NVIDIA NIM',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'meta/llama-3.3-70b-instruct',
+    docsUrl: 'https://build.nvidia.com/',
+    keywords: /nvidia|nim/i,
+  },
+  {
+    id: 'huggingface',
+    name: 'Hugging Face',
+    baseUrl: 'https://router.huggingface.co/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'Qwen/Qwen2.5-72B-Instruct',
+    docsUrl: 'https://huggingface.co/settings/tokens',
+    keywords: /huggingface|hugging\s*face|\bhf_/i,
+  },
+  {
+    id: 'nous',
+    name: 'Nous Research (Hermes)',
+    baseUrl: 'https://inference-api.nousresearch.com/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'Hermes-4-70B',
+    docsUrl: 'https://portal.nousresearch.com/',
+    keywords: /nous|hermes/i,
+  },
+  {
+    id: 'vercel-ai-gateway',
+    name: 'Vercel AI Gateway',
+    baseUrl: 'https://ai-gateway.vercel.sh/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'anthropic/claude-sonnet-4',
+    docsUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys',
+    keywords: /vercel/i,
+  },
+  {
+    id: 'opencode',
+    name: 'OpenCode Zen',
+    baseUrl: 'https://opencode.ai/zen/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'claude-sonnet-4-5',
+    docsUrl: 'https://opencode.ai/auth',
+    keywords: /opencode/i,
   },
   {
     id: 'magpie',
@@ -102,6 +298,7 @@ const PROVIDER_PRESETS: ProviderPresetSpec[] = [
     baseUrl: 'http://127.0.0.1:3425/v1',
     protocol: 'openai-chat',
     defaultModel: 'auto',
+    docsUrl: 'https://usemagpie.ai/docs/integrate',
     keywords: /magpie|:3425/i,
   },
   {
@@ -110,14 +307,43 @@ const PROVIDER_PRESETS: ProviderPresetSpec[] = [
     baseUrl: 'http://127.0.0.1:11434/v1',
     protocol: 'openai-chat',
     defaultModel: 'deepseek-r1:7b',
+    docsUrl: 'https://ollama.com/library',
     keywords: /ollama|:11434/i,
+  },
+  {
+    id: 'lmstudio',
+    name: 'LM Studio',
+    baseUrl: 'http://127.0.0.1:1234/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'local-model',
+    docsUrl: 'https://lmstudio.ai/docs/app/api',
+    keywords: /lmstudio|lm\s*studio|:1234/i,
+  },
+  {
+    id: 'vllm',
+    name: 'vLLM',
+    baseUrl: 'http://127.0.0.1:8000/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'local-model',
+    docsUrl: 'https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html',
+    keywords: /\bvllm\b|:8000/i,
+  },
+  {
+    id: 'litellm',
+    name: 'LiteLLM Proxy',
+    baseUrl: 'http://127.0.0.1:4000/v1',
+    protocol: 'openai-chat',
+    defaultModel: 'gpt-4o',
+    docsUrl: 'https://docs.litellm.ai/docs/proxy/quick_start',
+    keywords: /litellm|:4000/i,
   },
   {
     id: 'openai',
     name: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
-    protocol: 'openai-chat',
+    protocol: 'openai-responses',
     defaultModel: 'gpt-4o',
+    docsUrl: 'https://platform.openai.com/api-keys',
     keywords: /openai|chatgpt|\bsk-proj-|\bsk-[A-Za-z0-9]{16,}/i,
   },
 ];
@@ -209,10 +435,8 @@ function extractImChannelName(text: string, platform: string, credentials: strin
 }
 
 function extractApiKey(text: string): string {
-  const skMatch = text.match(/\bsk-[A-Za-z0-9_-]{12,}\b/);
-  if (skMatch) return skMatch[0];
-  const googleMatch = text.match(/\bAIza[A-Za-z0-9_-]{16,}\b/);
-  if (googleMatch) return googleMatch[0];
+  const prefixed = text.match(/\b(?:sk|gsk|xai|hf)_[A-Za-z0-9_-]{10,}\b|\b(?:sk|xai)-[A-Za-z0-9_-]{12,}\b|\bAIza[A-Za-z0-9_-]{16,}\b/);
+  if (prefixed) return prefixed[0];
   const labeled = text.match(/(?:api[_\s-]*key|token|key|密钥)\s*[:：=\s]\s*([A-Za-z0-9_.-]{10,})/i);
   return labeled ? labeled[1] : '';
 }
@@ -280,7 +504,7 @@ export function isConversationalSetupPrompt(raw: string): boolean {
   if (!hasActionVerb) return false;
 
   const hasConcreteTarget =
-    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|deepseek|openai|anthropic|openrouter|magpie|ollama|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
+    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
       text,
     );
   const isConceptualQuestion = /(怎么|如何|什么是|解释|原理|对比|why|how does|explain)/i.test(text);
@@ -288,7 +512,11 @@ export function isConversationalSetupPrompt(raw: string): boolean {
   return hasConcreteTarget && !isConceptualQuestion;
 }
 
-export function parseSetupIntent(rawInput: string, scope: SetupScope = 'all'): SetupDraftPlan {
+export function parseSetupIntent(
+  rawInput: string,
+  scope: SetupScope = 'all',
+  catalogProviders?: ProviderDescriptor[],
+): SetupDraftPlan {
   const text = rawInput.replace(/^\/connect\s*/i, '').trim();
   const lower = text.toLowerCase();
   const id = `setup_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -457,19 +685,40 @@ export function parseSetupIntent(rawInput: string, scope: SetupScope = 'all'): S
   }
 
   // 4. Model Provider Connection
-  const matchedProvider = PROVIDER_PRESETS.find((p) => p.keywords.test(text));
+  const matchedPreset = PROVIDER_PRESETS.find((p) => p.keywords.test(text));
+  const matchedCatalog =
+    (catalogProviders ?? []).find((cp) => {
+      if (cp.id === 'custom') return false;
+      if (matchedPreset && cp.id === matchedPreset.id) return true;
+      return (
+        lower.includes(cp.id.toLowerCase()) ||
+        lower.includes(cp.name.toLowerCase()) ||
+        (cp.nameEn ? lower.includes(cp.nameEn.toLowerCase()) : false)
+      );
+    }) ?? null;
+  const resolvedCatalog =
+    matchedPreset && !/global|国际|ams|sgp/i.test(lower)
+      ? (catalogProviders ?? []).find((cp) => cp.id === matchedPreset.id) ?? matchedCatalog
+      : matchedCatalog;
   const apiKey = extractApiKey(text);
   if (
-    matchedProvider ||
+    resolvedCatalog ||
+    matchedPreset ||
     (apiKey && scope !== 'im') ||
     (url && /\/v1|api|llm|model/i.test(text) && scope !== 'im')
   ) {
-    const name = matchedProvider?.name ?? extractQuotedName(text) ?? 'Custom Provider';
+    const name =
+      resolvedCatalog?.name ??
+      matchedPreset?.name ??
+      extractQuotedName(text) ??
+      'Custom Provider';
     const baseUrl = normalizeEndpointUrl(
-      url || matchedProvider?.baseUrl || 'https://api.openai.com/v1',
+      url || resolvedCatalog?.defaultBaseUrl || matchedPreset?.baseUrl || 'https://api.openai.com/v1',
     );
-    const protocolType = matchedProvider?.protocol ?? 'openai-chat';
-    const defaultModel = matchedProvider?.defaultModel ?? 'gpt-4o-mini';
+    const protocolType = resolvedCatalog?.protocol ?? matchedPreset?.protocol ?? 'openai-chat';
+    const defaultModel =
+      resolvedCatalog?.models?.[0]?.id ?? matchedPreset?.defaultModel ?? 'gpt-4o-mini';
+    const setupUrl = resolvedCatalog?.docsUrl ?? matchedPreset?.docsUrl ?? null;
 
     return {
       id,
@@ -478,6 +727,7 @@ export function parseSetupIntent(rawInput: string, scope: SetupScope = 'all'): S
       titleZh: `接入模型供应商 · ${name}`,
       summary: `Probe ${baseUrl} and save provider credentials securely.`,
       summaryZh: `将实时探测 ${baseUrl} 的可用模型，并加密保存凭据到模型池。`,
+      setupUrl,
       fields: [
         {
           key: 'name',

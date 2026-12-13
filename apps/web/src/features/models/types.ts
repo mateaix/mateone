@@ -175,6 +175,14 @@ export const CURATED_RAIL_IDS = [
   'anthropic',
   'google',
   'deepseek',
+  'xai',
+  'openrouter',
+  'zhipu-glm-cn',
+  'moonshot-kimi-cn',
+  'aliyun-bailian-coding',
+  'minimax-cn',
+  'volcengine-agent-plan',
+  'siliconflow-cn',
   'ollama',
 ] as const;
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Download, Link2, Loader2, Upload, X } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { discoverLocalModelsDualPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
+import { UiButton, UiInput, UiModal, UiTextarea } from '../../components/ui';
 import { ProviderLogo } from './ProviderLogo';
 import type { CustomProviderView, LocalDiscoveryReport } from './types';
 
@@ -20,42 +21,17 @@ export function ShareLinkModal({
   const { t } = useI18n();
   const [linkInput, setLinkInput] = useState('');
 
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className="w-full max-w-md rounded-2xl border p-5 shadow-2xl"
-        style={{
-          backgroundColor: 'var(--mo-composer-bg)',
-          borderColor: 'var(--mo-composer-border)',
-          color: 'var(--mo-fg-primary)',
-        }}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Link2 className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-            <span>{t('models.shareLinkTitle')}</span>
-          </div>
-          <button type="button" onClick={onClose} className="mo-hover cursor-pointer rounded-lg p-1">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <input
+    <UiModal open={open} onClose={onClose} size="md" title={t('models.shareLinkTitle')}>
+      <div className="space-y-4 text-xs">
+        <UiInput
           value={linkInput}
           onChange={(e) => setLinkInput(e.target.value)}
           placeholder="mateone://share/... or http://..."
-          className="w-full rounded-lg border px-3 py-2 font-mono text-xs outline-none"
-          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+          className="font-mono"
         />
 
-        <div className="mt-4 space-y-1.5">
+        <div className="space-y-1.5">
           <div className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
             {t('models.receivedShares')} ({sharedProviders.length})
           </div>
@@ -85,7 +61,7 @@ export function ShareLinkModal({
           )}
         </div>
       </div>
-    </div>
+    </UiModal>
   );
 }
 
@@ -104,8 +80,6 @@ export function FileImportModal({
   );
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (!open) return null;
 
   const handleImport = async () => {
     setImporting(true);
@@ -143,30 +117,23 @@ export function FileImportModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <UiModal
+      open={open}
+      onClose={onClose}
+      size="md"
+      title={t('models.importFromFile')}
+      footer={
+        <>
+          <UiButton variant="secondary" size="sm" onClick={onClose}>
+            {t('common.cancel')}
+          </UiButton>
+          <UiButton variant="primary" size="sm" disabled={importing} onClick={() => void handleImport()}>
+            {importing ? t('common.saving') : t('models.confirmImport')}
+          </UiButton>
+        </>
+      }
     >
-      <div
-        className="w-full max-w-lg rounded-2xl border p-5 shadow-2xl"
-        style={{
-          backgroundColor: 'var(--mo-composer-bg)',
-          borderColor: 'var(--mo-composer-border)',
-          color: 'var(--mo-fg-primary)',
-        }}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Upload className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-            <span>{t('models.importFromFile')}</span>
-          </div>
-          <button type="button" onClick={onClose} className="mo-hover cursor-pointer rounded-lg p-1">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+      <div className="space-y-3 text-xs">
         <input
           type="file"
           accept=".json,application/json"
@@ -175,39 +142,19 @@ export function FileImportModal({
             if (!file) return;
             void file.text().then(setRawJson);
           }}
-          className="mb-3 block w-full text-xs"
+          className="block w-full text-xs"
         />
 
-        <textarea
+        <UiTextarea
           rows={8}
           value={rawJson}
           onChange={(e) => setRawJson(e.target.value)}
-          className="w-full rounded-xl border p-3 font-mono text-[11px] outline-none"
-          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+          className="font-mono text-[11px]"
         />
 
-        {error && <div className="mt-2 text-xs text-red-500">{error}</div>}
-
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="mo-hover cursor-pointer rounded-lg border px-3.5 py-2 text-xs"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            disabled={importing}
-            onClick={() => void handleImport()}
-            className="mo-send-btn cursor-pointer rounded-lg px-4 py-2 text-xs font-medium"
-          >
-            {importing ? t('common.saving') : t('models.confirmImport')}
-          </button>
-        </div>
+        {error && <div className="text-xs text-red-500">{error}</div>}
       </div>
-    </div>
+    </UiModal>
   );
 }
 
@@ -241,8 +188,6 @@ export function LocalAppImportModal({
     }
   }, [open]);
 
-  if (!open) return null;
-
   const importRuntime = async (runtime: string, baseUrl: string) => {
     setImportingRuntime(runtime);
     try {
@@ -269,71 +214,48 @@ export function LocalAppImportModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <UiModal
+      open={open}
+      onClose={onClose}
+      size="md"
+      title={t('models.importFromLocalApp')}
+      subtitle={t('models.localScanDesc')}
     >
-      <div
-        className="w-full max-w-lg rounded-2xl border p-5 shadow-2xl"
-        style={{
-          backgroundColor: 'var(--mo-composer-bg)',
-          borderColor: 'var(--mo-composer-border)',
-          color: 'var(--mo-fg-primary)',
-        }}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Download className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-            <span>{t('models.importFromLocalApp')}</span>
-          </div>
-          <button type="button" onClick={onClose} className="mo-hover cursor-pointer rounded-lg p-1">
-            <X className="h-4 w-4" />
-          </button>
+      {loading && !report ? (
+        <div className="flex items-center justify-center py-8 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          {t('common.loading')}
         </div>
-
-        <p className="mb-3 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-          {t('models.localScanDesc')}
-        </p>
-
-        {loading && !report ? (
-          <div className="flex items-center justify-center py-8 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            {t('common.loading')}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {(report?.endpoints ?? []).map((ep) => (
-              <div
-                key={`${ep.runtime}-${ep.baseUrl}`}
-                className="flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs"
-                style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-              >
-                <div className="flex items-center gap-2.5">
-                  <ProviderLogo brand={ep.runtime} label={ep.runtime} size={18} />
-                  <div>
-                    <div className="font-semibold uppercase">{ep.runtime}</div>
-                    <div className="font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {ep.baseUrl} · {ep.reachable ? `${ep.modelCount} ${t('models.modelsUnit')}` : t('models.offline')}
-                    </div>
+      ) : (
+        <div className="space-y-2">
+          {(report?.endpoints ?? []).map((ep) => (
+            <div
+              key={`${ep.runtime}-${ep.baseUrl}`}
+              className="flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs"
+              style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+            >
+              <div className="flex items-center gap-2.5">
+                <ProviderLogo brand={ep.runtime} label={ep.runtime} size={18} />
+                <div>
+                  <div className="font-semibold uppercase">{ep.runtime}</div>
+                  <div className="font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {ep.baseUrl} · {ep.reachable ? `${ep.modelCount} ${t('models.modelsUnit')}` : t('models.offline')}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={importingRuntime === ep.runtime}
-                  onClick={() => void importRuntime(ep.runtime, ep.baseUrl)}
-                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <Check className="h-3 w-3" />
-                  <span>{t('models.importBtn')}</span>
-                </button>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+              <UiButton
+                variant="secondary"
+                size="xs"
+                disabled={importingRuntime === ep.runtime}
+                onClick={() => void importRuntime(ep.runtime, ep.baseUrl)}
+              >
+                <Check className="h-3 w-3" />
+                <span>{t('models.importBtn')}</span>
+              </UiButton>
+            </div>
+          ))}
+        </div>
+      )}
+    </UiModal>
   );
 }

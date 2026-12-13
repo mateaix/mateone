@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
-import { UiInput, UiSelect } from '../../components/ui';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Archive,
   CheckCheck,
@@ -14,9 +13,18 @@ import {
   Shuffle,
   Tag,
 } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveApiUrl } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import {
+  UiButton,
+  UiEmptyState,
+  UiInput,
+  UiModal,
+  UiPageHeader,
+  UiSegmentedControl,
+  UiSelect,
+} from '../../components/ui';
 
 interface AgentSession {
   id: string;
@@ -90,6 +98,7 @@ export function InboxWorkspaceView({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
   const [tags, setTags] = useState<TaskTag[]>([]);
+  const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newHarness, setNewHarness] = useState('claude-code');
   const [draft, setDraft] = useState('');
@@ -113,12 +122,12 @@ export function InboxWorkspaceView({
   }, [selectedId]);
 
   const loadDetail = useCallback(async (id: string) => {
-    const [d, t] = await Promise.all([
+    const [d, tagList] = await Promise.all([
       apiRequest<SessionDetailView>(`/api/v1/sessions/${id}`),
       apiRequest<TaskTag[]>(`/api/v1/sessions/${id}/tags`),
     ]);
     setDetail(d);
-    setTags(t);
+    setTags(tagList);
     setShareUrl(null);
   }, []);
 
@@ -132,7 +141,8 @@ export function InboxWorkspaceView({
     }
   }, [selectedId, loadDetail]);
 
-  const handleCreate = async () => {
+  const handleCreate = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (!newTitle.trim()) return;
     setBusy(true);
     try {
@@ -145,6 +155,7 @@ export function InboxWorkspaceView({
         }),
       });
       setNewTitle('');
+      setCreateOpen(false);
       setSelectedId(created.session.id);
       await loadInbox();
       await loadDetail(created.session.id);
@@ -159,9 +170,7 @@ export function InboxWorkspaceView({
     try {
       await apiRequest(`/api/v1/sessions/${selectedId}/turns`, {
         method: 'POST',
-        body: JSON.stringify({
-          prompt: draft.trim(),
-        }),
+        body: JSON.stringify({ prompt: draft.trim() }),
       });
       setDraft('');
       await Promise.all([loadDetail(selectedId), loadInbox()]);
@@ -223,7 +232,8 @@ export function InboxWorkspaceView({
       method: 'POST',
       body: JSON.stringify({ visibility: 'link' }),
     });
-    setShareUrl(`${window.location.origin}/api/v1/shares/${share.shareToken}`);
+    const rel = resolveApiUrl(`/api/v1/shares/${share.shareToken}`);
+    setShareUrl(rel.startsWith('http') ? rel : `${window.location.origin}${rel}`);
   };
 
   const handleSearch = async () => {
@@ -240,302 +250,302 @@ export function InboxWorkspaceView({
   const currentList = grouped ? grouped[activeTab] : [];
 
   return (
-    <div className="mx-auto grid h-full max-w-7xl gap-4 lg:grid-cols-12">
-      {/* Left Inbox Column */}
-      <div
-        className="flex flex-col rounded-xl border p-4 lg:col-span-4"
-        style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Inbox className="h-4 w-4" />
-            {t('inbox.title')}
-          </h2>
-          <button
-            type="button"
-            onClick={() => void loadInbox()}
-            className="cursor-pointer rounded border p-1"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-            aria-label={t('common.refresh')}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </button>
-        </div>
+    <div className="mx-auto flex h-full max-w-6xl flex-col gap-4">
+      <UiPageHeader
+        icon={<Inbox className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />}
+        title={t('inbox.title')}
+        subtitle={t('inbox.subtitle')}
+        actions={
+          <>
+            <UiButton variant="secondary" size="sm" onClick={() => void loadInbox()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>{t('common.refresh')}</span>
+            </UiButton>
+            <UiButton variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t('inbox.newTaskTitle')}</span>
+            </UiButton>
+          </>
+        }
+      />
 
-        {/* Create new task */}
-        <div className="mb-3 space-y-2">
-          <UiInput
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            placeholder={t('inbox.newTitlePlaceholder')}
-          />
-          <div className="flex gap-2">
+      {/* Two-Card Floating Split */}
+      <div className="flex min-h-[560px] flex-1 flex-col gap-3.5 lg:flex-row">
+        {/* Left List Card */}
+        <aside
+          className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border p-3.5 lg:w-[340px]"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-composer-border)',
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          }}
+        >
+          {/* Full-text Search Row */}
+          <div className="mb-3 flex gap-1.5">
+            <UiInput
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && void handleSearch()}
+              placeholder={t('inbox.searchPlaceholder')}
+              className="h-8 flex-1"
+            />
+            <UiButton variant="secondary" size="sm" onClick={() => void handleSearch()} aria-label="Search">
+              <Search className="h-3.5 w-3.5" />
+            </UiButton>
+          </div>
+
+          {/* 4 Cindy Inbox Sections */}
+          <div className="mb-3 overflow-x-auto">
+            <UiSegmentedControl
+              value={activeTab}
+              onChange={(next) => {
+                setActiveTab(next as 'inbox' | 'working' | 'snoozed' | 'archived');
+                setSearchHits(null);
+              }}
+              options={[
+                { id: 'inbox', label: t('inbox.tab.inbox'), count: grouped?.inbox.length ?? 0 },
+                { id: 'working', label: t('inbox.tab.working'), count: grouped?.working.length ?? 0 },
+                { id: 'snoozed', label: t('inbox.tab.snoozed'), count: grouped?.snoozed.length ?? 0 },
+                { id: 'archived', label: t('inbox.tab.archived'), count: grouped?.archived.length ?? 0 },
+              ]}
+            />
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
+            {searchHits ? (
+              searchHits.map((hit) => (
+                <button
+                  key={hit.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(hit.sessionId);
+                    setSearchHits(null);
+                  }}
+                  className="mo-hover w-full cursor-pointer rounded-xl border p-2.5 text-left text-xs"
+                  style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+                >
+                  <div className="font-medium">Match in {hit.sessionId}</div>
+                  <div className="mt-1 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {hit.contentText}
+                  </div>
+                </button>
+              ))
+            ) : currentList.length === 0 ? (
+              <div className="py-10 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                {t('inbox.empty')} {t(`inbox.tab.${activeTab}`)}
+              </div>
+            ) : (
+              currentList.map((item) => {
+                const active = item.session.id === selectedId;
+                return (
+                  <button
+                    key={item.session.id}
+                    type="button"
+                    onClick={() => setSelectedId(item.session.id)}
+                    className="mo-hover w-full cursor-pointer rounded-xl border p-2.5 text-left text-xs transition-colors"
+                    style={{
+                      backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                      borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {item.session.title}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-medium text-blue-500">
+                        {item.session.harnessKind}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      <span>P{item.priorityRank} · {item.inboxSection}</span>
+                      {item.session.unread && <span className="text-amber-500">unread</span>}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* Right Detail Card */}
+        <section
+          className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border p-4"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-composer-border)',
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          }}
+        >
+          {!detail ? (
+            <div className="flex flex-1 items-center justify-center">
+              <UiEmptyState
+                icon={<Inbox className="h-6 w-6" />}
+                title={t('inbox.selectPrompt')}
+                action={
+                  <UiButton variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{t('inbox.newTaskTitle')}</span>
+                  </UiButton>
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <div
+                className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-3"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+              >
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                    {detail.session.session.title}
+                  </h3>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    <span className="font-mono">{detail.session.session.id}</span>
+                    {tags.map((tg) => (
+                      <span
+                        key={tg.id}
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px]"
+                        style={{ borderColor: tg.color, color: tg.color }}
+                      >
+                        <Tag className="h-2.5 w-2.5" />
+                        {tg.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {onOpenInWorkspace && (
+                    <UiButton variant="primary" size="xs" onClick={() => onOpenInWorkspace(detail.session.session.id)}>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>{t('inbox.openWorkspace')}</span>
+                    </UiButton>
+                  )}
+                  <UiSelect
+                    variant="toolbar"
+                    ariaLabel="Switch harness"
+                    minMenuWidth={152}
+                    leadingIcon={<Shuffle className="h-3.5 w-3.5 shrink-0 text-blue-500" />}
+                    value={detail.session.session.harnessKind}
+                    onChange={(next) => void handleHandoff(next)}
+                    options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+                  />
+                  <UiButton variant="toolbar" onClick={() => void handleMarkHandled()}>
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    <span>{t('inbox.done')}</span>
+                  </UiButton>
+                  <UiButton variant="toolbar" onClick={() => void handleSnooze()}>
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>{t('inbox.snooze')}</span>
+                  </UiButton>
+                  <UiButton variant="toolbar" onClick={() => void handleArchive()}>
+                    <Archive className="h-3.5 w-3.5" />
+                    <span>{t('inbox.archive')}</span>
+                  </UiButton>
+                  <UiButton variant="toolbar" onClick={() => void handleShare()}>
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>{t('inbox.share')}</span>
+                  </UiButton>
+                </div>
+              </div>
+
+              {shareUrl && (
+                <div className="mb-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-600">
+                  Public Share Link: <code className="select-all font-mono">{shareUrl}</code>
+                </div>
+              )}
+
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto py-2">
+                {detail.messages.length === 0 ? (
+                  <div className="py-12 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                    No messages yet. Send a prompt below or switch harnesses mid-task.
+                  </div>
+                ) : (
+                  detail.messages.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded-xl border p-3 text-xs"
+                      style={{
+                        backgroundColor: m.role === 'user' ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                        borderColor: 'var(--mo-border-default)',
+                      }}
+                    >
+                      <div className="mb-1 flex items-center justify-between text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        <span className="font-semibold uppercase">{m.role}</span>
+                        <span>{m.harnessKind ?? 'default'} · #{m.seq}</span>
+                      </div>
+                      {m.role === 'assistant' ? (
+                        <RichAnswerCard content={m.contentText ?? ''} />
+                      ) : (
+                        <div className="whitespace-pre-wrap">{m.contentText}</div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="mt-3 flex gap-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
+                <UiInput
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void handleSendMessage()}
+                  placeholder={`Message ${detail.session.session.harnessKind}...`}
+                  className="flex-1"
+                />
+                <UiButton variant="primary" size="md" disabled={busy || !draft.trim()} onClick={() => void handleSendMessage()}>
+                  <Send className="h-3.5 w-3.5" />
+                  <span>{t('common.send')}</span>
+                </UiButton>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* Create Task Modal */}
+      <UiModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        size="md"
+        title={t('inbox.newTaskTitle')}
+        subtitle={t('inbox.createTaskModalSubtitle')}
+        footer={
+          <>
+            <UiButton variant="secondary" size="sm" onClick={() => setCreateOpen(false)}>
+              {t('common.cancel')}
+            </UiButton>
+            <UiButton variant="primary" size="sm" disabled={busy || !newTitle.trim()} onClick={() => void handleCreate()}>
+              {t('common.new')}
+            </UiButton>
+          </>
+        }
+      >
+        <form onSubmit={(e) => void handleCreate(e)} className="space-y-3 text-xs">
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {t('inbox.newTitlePlaceholder')}
+            </span>
+            <UiInput
+              autoFocus
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder={t('inbox.newTitlePlaceholder')}
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              Harness
+            </span>
             <UiSelect
               variant="field"
               ariaLabel="New Task Harness"
-              className="min-w-0 flex-1"
               value={newHarness}
               onChange={setNewHarness}
               options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
             />
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleCreate()}
-              className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-3 text-xs font-medium text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {t('common.new')}
-            </button>
-          </div>
-        </div>
-
-        {/* Full-text search */}
-        <div className="mb-3 flex gap-1.5">
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void handleSearch()}
-            placeholder={t('inbox.searchPlaceholder')}
-            className="flex-1 rounded-lg border px-2.5 py-1 text-xs"
-            style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-          />
-          <button
-            type="button"
-            onClick={() => void handleSearch()}
-            className="cursor-pointer rounded-lg border px-2.5 py-1 text-xs"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          >
-            <Search className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        {/* 4 Cindy Inbox Sections */}
-        <div className="mb-3 grid grid-cols-4 gap-1 text-[11px]">
-          {(['inbox', 'working', 'snoozed', 'archived'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab);
-                setSearchHits(null);
-              }}
-              className="cursor-pointer rounded-md px-2 py-1 text-center font-medium"
-              style={{
-                backgroundColor: activeTab === tab ? 'var(--mo-bg-elevated)' : 'transparent',
-                color: activeTab === tab ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-              }}
-            >
-              {t(`inbox.tab.${tab}`)} ({grouped ? grouped[tab].length : 0})
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1 space-y-1.5 overflow-y-auto">
-          {searchHits ? (
-            searchHits.map((hit) => (
-              <button
-                key={hit.id}
-                type="button"
-                onClick={() => {
-                  setSelectedId(hit.sessionId);
-                  setSearchHits(null);
-                }}
-                className="w-full cursor-pointer rounded-lg border p-2.5 text-left text-xs"
-                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-              >
-                <div className="font-medium">Match in {hit.sessionId}</div>
-                <div className="mt-1 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {hit.contentText}
-                </div>
-              </button>
-            ))
-          ) : currentList.length === 0 ? (
-            <div className="py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-              {t('inbox.empty')} {t(`inbox.tab.${activeTab}`)}
-            </div>
-          ) : (
-            currentList.map((item) => {
-              const active = item.session.id === selectedId;
-              return (
-                <button
-                  key={item.session.id}
-                  type="button"
-                  onClick={() => setSelectedId(item.session.id)}
-                  className="w-full cursor-pointer rounded-lg border p-2.5 text-left text-xs transition-colors"
-                  style={{
-                    backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-canvas)',
-                    borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium">{item.session.title}</span>
-                    <span className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] text-blue-400">
-                      {item.session.harnessKind}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    <span>P{item.priorityRank} · {item.inboxSection}</span>
-                    {item.session.unread && <span className="text-amber-400">unread</span>}
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {/* Right Chat & Multi-Harness Workspace */}
-      <div
-        className="flex flex-col rounded-xl border p-4 lg:col-span-8"
-        style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-      >
-        {!detail ? (
-          <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            {t('inbox.selectPrompt')}
-          </div>
-        ) : (
-          <>
-            <div
-              className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-3"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-            >
-              <div>
-                <h3 className="text-sm font-semibold">{detail.session.session.title}</h3>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  <span>{detail.session.session.id}</span>
-                  {tags.map((t) => (
-                    <span
-                      key={t.id}
-                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px]"
-                      style={{ borderColor: t.color, color: t.color }}
-                    >
-                      <Tag className="h-2.5 w-2.5" />
-                      {t.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {onOpenInWorkspace && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenInWorkspace(detail.session.session.id)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-white"
-                    style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    {t('inbox.openWorkspace')}
-                  </button>
-                )}
-                <UiSelect
-                  variant="toolbar"
-                  ariaLabel="Switch harness"
-                  minMenuWidth={152}
-                  leadingIcon={<Shuffle className="h-3.5 w-3.5 shrink-0 text-blue-400" />}
-                  value={detail.session.session.harnessKind}
-                  onChange={(next) => void handleHandoff(next)}
-                  options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleMarkHandled()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <CheckCheck className="h-3.5 w-3.5" />
-                  {t('inbox.done')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSnooze()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  {t('inbox.snooze')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleArchive()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <Archive className="h-3.5 w-3.5" />
-                  {t('inbox.archive')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleShare()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <Share2 className="h-3.5 w-3.5" />
-                  {t('inbox.share')}
-                </button>
-              </div>
-            </div>
-
-            {shareUrl && (
-              <div className="mb-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
-                Public Share Link: <code className="select-all">{shareUrl}</code>
-              </div>
-            )}
-
-            <div className="flex-1 space-y-2.5 overflow-y-auto py-2">
-              {detail.messages.length === 0 ? (
-                <div className="py-10 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                  No messages yet. Send a prompt below or switch harnesses mid-task.
-                </div>
-              ) : (
-                detail.messages.map((m) => (
-                  <div
-                    key={m.id}
-                    className="rounded-lg border p-3 text-xs"
-                    style={{
-                      backgroundColor: m.role === 'user' ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-canvas)',
-                      borderColor: 'var(--mo-border-default)',
-                    }}
-                  >
-                    <div className="mb-1 flex items-center justify-between text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      <span className="font-semibold uppercase">{m.role}</span>
-                      <span>{m.harnessKind ?? 'default'} · #{m.seq}</span>
-                    </div>
-                    {m.role === 'assistant' ? (
-                      <RichAnswerCard content={m.contentText ?? ''} />
-                    ) : (
-                      <div className="whitespace-pre-wrap">{m.contentText}</div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="mt-3 flex gap-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && void handleSendMessage()}
-                placeholder={`Message ${detail.session.session.harnessKind}...`}
-                className="flex-1 rounded-lg border px-3 py-2 text-xs"
-                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-              />
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleSendMessage()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white"
-                style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-              >
-                <Send className="h-3.5 w-3.5" />
-                {t('common.send')}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+          </label>
+        </form>
+      </UiModal>
     </div>
   );
 }

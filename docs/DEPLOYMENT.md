@@ -58,17 +58,10 @@ VITE_API_TARGET=http://127.0.0.1:18080 npm --prefix apps/web run dev -- --host 1
 
 ## 三、Tauri v2 桌面端（`apps/desktop/`）
 
-MateOne 桌面壳位于 `apps/desktop/`，内嵌 React 19 前端并托管本地 Rust 运行时：
+[桌面应用指南](content/zh-CN/start/desktop.md)包含安装包地址、首次登录和各系统的启动命令。构建前需按 [Tauri 外部程序规范](https://v2.tauri.app/develop/sidecar/)将当前平台的 Rust 引擎放入 `apps/desktop/src-tauri/binaries/`，文件名带目标平台后缀。完成后从仓库根目录运行：
 
 ```bash
-# 查看桌面端清单与说明
-cat apps/desktop/README.md
-
-# 安装前端与桌面壳依赖后启动开发态 / 构建安装包
-npm --prefix apps/desktop install
-npm --prefix apps/desktop run tauri dev
-# 生产打包：
-npm --prefix apps/desktop run tauri build
+npm --prefix apps/desktop run build
 ```
 
 ---

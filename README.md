@@ -10,7 +10,7 @@
 
 **MateOne is an open-source workspace for AI agents.** Give two models the same product brief, compare the gaps they find, then ask a coding agent to turn the decision into a plan using your project files.
 
-[Quick start](#quick-start) · [Try a design review](#try-a-design-review) · [Choose a connection mode](#choose-a-connection-mode) · [User guide (Chinese)](docs/USER_GUIDE.md)
+[Quick start](#quick-start) · [Try a design review](#try-a-design-review) · [Choose a connection mode](#choose-a-connection-mode) · [Desktop app](docs/content/en/start/desktop.md) · [User guide (Chinese)](docs/USER_GUIDE.md)
 
 ## What do you want to do?
 

@@ -2,6 +2,8 @@
 
 Skip installation if your team already hosts MateOne. For a personal trial, start the full stack with Docker.
 
+[Desktop app](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases) (Public access unavailable)
+
 ## Start the workspace
 
 Install Docker with Compose. Open a terminal in the repository root, next to `docker-compose.yml`. The first build downloads dependencies.

@@ -244,6 +244,16 @@ function App() {
         </div>
         <div className="controls">
           {searchButton}
+          <a
+            className="repo"
+            href="https://github.com/mateaix/mateone"
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`GitHub · ${t[23]}`}
+            aria-label={`GitHub · ${t[23]}`}
+          >
+            GitHub
+          </a>
           <button
             aria-label={t[17]}
             aria-expanded={panel === 'lang'}

@@ -2,6 +2,8 @@
 
 如果你已经拿到团队的工作台网址，直接打开并登录，接着看[如何接入模型](../models/models.md)。下面的步骤适合手里有项目源码、想自己运行一套工作台的人。
 
+[桌面应用](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases)（公开访问暂不可用）
+
 ## 启动工作台
 
 准备好带 Compose 的 Docker。先启动 Docker，再打开终端进入 MateOne 仓库根目录。这个目录下能看到 `docker-compose.yml`、`apps` 和 `rust`。

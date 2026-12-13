@@ -2,6 +2,8 @@
 
 팀에서 주소를 받았다면 설치가 필요 없습니다. 직접 체험할 때는 Docker로 서비스를 시작하세요.
 
+[데스크톱 앱](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases) (현재 공개 접속 불가)
+
 ## 서비스 시작
 
 Compose가 포함된 Docker를 설치하고 `docker-compose.yml` 파일이 있는 저장소 루트에서 실행하세요.

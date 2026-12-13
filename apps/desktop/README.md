@@ -7,15 +7,10 @@ Native multi-platform desktop wrapper for MateOne (macOS / Windows / Linux).
 - Supervises the local `mateone-cli` 4-service Rust daemon (`:8081` LLM Bridge, `:8082` Agent Runtime, `:8083` Relay, `:8084` MCP Gateway) when not already running externally.
 - Connects to either a **Remote Java Control Plane** (`https://api.mate.vip` / custom LAN or cloud URL) or local Java (`http://127.0.0.1:18080`) while executing workspace files, git, terminal, and Ollama/Magpie probing locally on the user's machine.
 
-## Quick Commands
-```bash
-# Build local Rust daemon first
-cargo build --manifest-path ../../rust/Cargo.toml -p mateone-cli
+## Run and package
 
-# Run desktop app in development
-npm install
-npm run dev
+Follow the [desktop setup guide](../../docs/content/en/start/desktop.md) from the repository root. It covers the platform-specific Rust sidecar name required by Tauri, the development server and installer builds.
 
-# Package installer (.app/.dmg/.msi/.deb)
-npm run build
-```
+[GitHub project](https://github.com/mateaix/mateone) · [Desktop releases](https://github.com/mateaix/mateone/releases)
+
+Both public URLs currently return 404. Use an existing checkout to build locally.

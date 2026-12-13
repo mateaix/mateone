@@ -2,6 +2,8 @@
 
 Si tu equipo te dio una dirección, ábrela directamente. Para una prueba personal puedes iniciar los servicios con Docker.
 
+[App de escritorio](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases) (Acceso público no disponible)
+
 ## Inicia los servicios
 
 Instala Docker con Compose y abre la terminal en la raíz del repositorio, junto a `docker-compose.yml`.

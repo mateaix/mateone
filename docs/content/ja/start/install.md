@@ -2,6 +2,8 @@
 
 チームで共有する URL があればインストールは不要です。自分で試す場合は Docker を使います。
 
+[デスクトップ版](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases) (現在一般公開されていません)
+
 ## サービスを起動する
 
 Compose 付きの Docker を用意し、`docker-compose.yml` のあるリポジトリ直下で実行します。

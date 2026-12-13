@@ -7,22 +7,47 @@ import {
   Laptop,
   Link2,
   MoreHorizontal,
+  Pencil,
   Plus,
   Radar,
   RefreshCw,
+  Search,
+  Settings2,
   SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
   Upload,
+  Zap,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
-import { UiSelect } from '../../components/ui';
+import { UiButton, UiInput, UiModal, UiSegmentedControl, UiSelect } from '../../components/ui';
 import { ProviderLogo } from './ProviderLogo';
 import { SmartRoutingPane } from './SmartRoutingPane';
 import { AddProviderModal } from './AddProviderModal';
 import { FileImportModal, LocalAppImportModal, ShareLinkModal } from './ProviderImportModals';
+import { ModelAdvancedModal } from './ModelAdvancedModal';
+import {
+  matchSessionsForProvider,
+  ProviderTasksModal,
+  type ProviderSessionSummary,
+} from './ProviderTasksModal';
+import { SubscriptionModal } from './SubscriptionModal';
+import {
+  applyModelOverride,
+  PREF_ADDED_MODELS_KEY,
+  PREF_EFFORT_KEY,
+  PREF_FAST_KEY,
+  PREF_HIDDEN_KEY,
+  PREF_ORDER_KEY,
+  PREF_OVERRIDES_KEY,
+  PREF_REMOTE_KEY,
+  readJsonMap,
+  writeJsonMap,
+  type ManualModelEntry,
+  type ModelOverride,
+} from './modelPrefs';
 import {
   CURATED_RAIL_IDS,
   effortDisplayLabel,
@@ -35,35 +60,11 @@ import {
   type LocalDiscoveryReport,
   type ModelCatalogView,
   type ModelDescriptor,
-  type ModelFavorite,
   type ProbeProviderResult,
   type ProviderDescriptor,
   type SubscriptionView,
   type UsageSummaryView,
 } from './types';
-
-const PREF_ORDER_KEY = 'mateone.models.railOrder.v1';
-const PREF_FAST_KEY = 'mateone.models.fastMode.v1';
-const PREF_HIDDEN_KEY = 'mateone.models.hiddenModels.v1';
-const PREF_EFFORT_KEY = 'mateone.models.modelEfforts.v1';
-const PREF_REMOTE_KEY = 'mateone.models.builtinRemote.v1';
-
-function readJsonMap<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJsonMap(key: string, val: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(val));
-  } catch {
-    // ignore storage failures
-  }
-}
 
 function CindySwitch({
   checked,
@@ -83,7 +84,10 @@ function CindySwitch({
       aria-checked={checked}
       aria-label={ariaLabel}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange(!checked);
+      }}
       className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50"
       style={{
         backgroundColor: checked ? '#2563eb' : 'var(--mo-border-default)',
@@ -119,13 +123,47 @@ interface UnifiedProviderEntry {
   runtimes?: Record<string, string>;
 }
 
-export function ModelsView() {
+interface InboxGroupedResponse {
+  inbox?: Array<{ session: ProviderSessionSummary; inboxSection?: string }>;
+  working?: Array<{ session: ProviderSessionSummary; inboxSection?: string }>;
+  snoozed?: Array<{ session: ProviderSessionSummary; inboxSection?: string }>;
+  archived?: Array<{ session: ProviderSessionSummary; inboxSection?: string }>;
+}
+
+function flattenSessions(res: InboxGroupedResponse): ProviderSessionSummary[] {
+  const out: ProviderSessionSummary[] = [];
+  const pushGroup = (
+    items: Array<{ session: ProviderSessionSummary; inboxSection?: string }> | undefined,
+    fallbackSection: string,
+  ) => {
+    for (const item of items ?? []) {
+      if (!item?.session) continue;
+      out.push({
+        id: item.session.id,
+        title: item.session.title,
+        harnessKind: item.session.harnessKind,
+        modelId: item.session.modelId,
+        status: item.session.status,
+        updatedAt: item.session.updatedAt,
+        inboxSection: item.inboxSection || fallbackSection,
+      });
+    }
+  };
+  pushGroup(res.working, 'working');
+  pushGroup(res.inbox, 'inbox');
+  pushGroup(res.snoozed, 'snoozed');
+  pushGroup(res.archived, 'archived');
+  return out;
+}
+
+export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: string) => void } = {}) {
   const { t, locale } = useI18n();
 
   const [catalog, setCatalog] = useState<ModelCatalogView | null>(null);
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[]>([]);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [localReport, setLocalReport] = useState<LocalDiscoveryReport | null>(null);
+  const [activeSessions, setActiveSessions] = useState<ProviderSessionSummary[]>([]);
   const [probedModelsByKey, setProbedModelsByKey] = useState<Record<string, DiscoveredLocalModel[]>>({});
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -137,8 +175,9 @@ export function ModelsView() {
   );
   const [selectedRailKey, setSelectedRailKey] = useState<string>('openai');
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [providerSearch, setProviderSearch] = useState('');
 
-  // Right-pane controls
+  // Persisted model & provider preferences
   const [fastModeMap, setFastModeMap] = useState<Record<string, boolean>>(() =>
     readJsonMap<Record<string, boolean>>(PREF_FAST_KEY, { openai: true, 'mateone-personal': true }),
   );
@@ -151,14 +190,22 @@ export function ModelsView() {
   const [effortMap, setEffortMap] = useState<Record<string, string>>(() =>
     readJsonMap<Record<string, string>>(PREF_EFFORT_KEY, {}),
   );
-  const [subsExpanded, setSubsExpanded] = useState(true);
-  const [showAddSub, setShowAddSub] = useState(false);
-  const [subProviderType, setSubProviderType] = useState('openai');
-  const [subLabel, setSubLabel] = useState('');
-  const [subToken, setSubToken] = useState('');
-  const [subTier, setSubTier] = useState('Pro');
+  const [overridesMap, setOverridesMap] = useState<Record<string, ModelOverride>>(() =>
+    readJsonMap<Record<string, ModelOverride>>(PREF_OVERRIDES_KEY, {}),
+  );
+  const [addedModelsMap, setAddedModelsMap] = useState<Record<string, ManualModelEntry[]>>(() =>
+    readJsonMap<Record<string, ManualModelEntry[]>>(PREF_ADDED_MODELS_KEY, {}),
+  );
 
-  // Model table filters
+  // Subscriptions UI state
+  const [subsExpanded, setSubsExpanded] = useState(true);
+  const [subModalOpen, setSubModalOpen] = useState(false);
+  const [editingSub, setEditingSub] = useState<SubscriptionView | null>(null);
+  const [subDefaultProvider, setSubDefaultProvider] = useState('openai');
+  const [failoverWinnerId, setFailoverWinnerId] = useState<string | null>(null);
+  const [testingFailover, setTestingFailover] = useState(false);
+
+  // Model table filters & menus
   const [kindFilter, setKindFilter] = useState<'all' | 'chat' | 'image' | 'thinking' | 'favorites'>('all');
   const [groupMode, setGroupMode] = useState<'vendor' | 'modality' | 'flat'>('vendor');
   const [modelSearch, setModelSearch] = useState('');
@@ -169,14 +216,24 @@ export function ModelsView() {
   // Modals
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addInitialPreset, setAddInitialPreset] = useState<ProviderDescriptor | null>(null);
+  const [editingProvider, setEditingProvider] = useState<CustomProviderView | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [fileImportOpen, setFileImportOpen] = useState(false);
   const [localImportOpen, setLocalImportOpen] = useState(false);
+  const [tasksModalOpen, setTasksModalOpen] = useState(false);
+  const [advancedModel, setAdvancedModel] = useState<ModelDescriptor | null>(null);
+
+  // Manual "+ Add Model" modal state
+  const [addModelOpen, setAddModelOpen] = useState(false);
+  const [newModelId, setNewModelId] = useState('');
+  const [newModelAlias, setNewModelAlias] = useState('');
+  const [newModelContext, setNewModelContext] = useState('128000');
+  const [savingNewModel, setSavingNewModel] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cat, subs, usg, local] = await Promise.all([
+      const [cat, subs, usg, local, inboxRes] = await Promise.all([
         apiRequest<ModelCatalogView>('/api/v1/models/catalog'),
         apiRequest<SubscriptionView[]>('/api/v1/models/subscriptions'),
         apiRequest<UsageSummaryView>('/api/v1/models/usage/summary'),
@@ -184,11 +241,13 @@ export function ModelsView() {
           endpoints: [],
           models: [],
         })),
+        apiRequest<InboxGroupedResponse>('/api/v1/sessions/inbox').catch(() => ({})),
       ]);
       setCatalog(cat);
       setSubscriptions(subs);
       setUsage(usg);
       setLocalReport(local);
+      setActiveSessions(flattenSessions(inboxRes));
     } finally {
       setLoading(false);
     }
@@ -214,7 +273,30 @@ export function ModelsView() {
     const localEndpoints = localReport?.endpoints ?? [];
     const list: UnifiedProviderEntry[] = [];
 
-    // 1. MateOne Personal virtual source (like "Cindy AI · 个人")
+    const appendManualModels = (providerKey: string, base: ModelDescriptor[]): ModelDescriptor[] => {
+      const manualEntries = addedModelsMap[providerKey] ?? [];
+      if (manualEntries.length === 0) return base;
+      const seen = new Set(base.map((m) => m.id));
+      const extra: ModelDescriptor[] = [];
+      for (const entry of manualEntries) {
+        if (seen.has(entry.id)) continue;
+        seen.add(entry.id);
+        extra.push({
+          id: entry.id,
+          displayName: entry.displayName || entry.id,
+          providerId: providerKey,
+          vendor: inferVendorLabel(entry.id, providerKey),
+          modality: 'chat',
+          thinking: true,
+          effortLevels: ['low', 'medium', 'high'],
+          defaultEffort: 'high',
+          contextWindow: entry.contextWindow ?? 128000,
+        });
+      }
+      return [...base, ...extra];
+    };
+
+    // 1. MateOne Personal virtual source
     const personalModels: ModelDescriptor[] = [
       ...(byId.get('anthropic')?.models?.slice(0, 6) ?? []),
       ...(byId.get('openai')?.models?.slice(0, 6) ?? []),
@@ -235,10 +317,10 @@ export function ModelsView() {
       supportsFastMode: true,
       supportsSubscription: true,
       shareEnabled: Boolean(remoteBuiltinMap['mateone-personal']),
-      models: personalModels,
+      models: appendManualModels('mateone-personal', personalModels),
     });
 
-    // 2. Curated builtin rail providers (OpenAI, Magpie, Anthropic, Google, DeepSeek, Ollama)
+    // 2. Curated builtin rail providers
     const curatedBuiltinIds = ['openai', 'magpie', 'anthropic', 'google', 'deepseek', 'ollama'];
     for (const pid of curatedBuiltinIds) {
       const bp = byId.get(pid);
@@ -284,7 +366,7 @@ export function ModelsView() {
         supportsFastMode: Boolean(bp.supportsFastMode || pid === 'openai' || pid === 'anthropic'),
         supportsSubscription: Boolean(bp.supportsSubscription || pid === 'openai' || pid === 'anthropic' || pid === 'google'),
         shareEnabled: Boolean(remoteBuiltinMap[pid]),
-        models: mergedModels,
+        models: appendManualModels(pid, mergedModels),
         builtin: bp,
         runtimes: bp.runtimes,
       });
@@ -335,7 +417,7 @@ export function ModelsView() {
         supportsFastMode: true,
         supportsSubscription: false,
         shareEnabled: cp.shareEnabled,
-        models,
+        models: appendManualModels(cp.id, models),
         custom: cp,
       });
     }
@@ -376,45 +458,85 @@ export function ModelsView() {
       const rb = rank.get(b.key) ?? 999;
       return ra - rb;
     });
-  }, [catalog, localReport, locale, probedModelsByKey, railOrder, remoteBuiltinMap, subscriptions, t]);
+  }, [addedModelsMap, catalog, localReport, locale, probedModelsByKey, railOrder, remoteBuiltinMap, subscriptions, t]);
+
+  const filteredRailProviders = useMemo(() => {
+    const q = providerSearch.trim().toLowerCase();
+    if (!q) return providerEntries;
+    return providerEntries.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.key.toLowerCase().includes(q) ||
+        item.protocol.toLowerCase().includes(q),
+    );
+  }, [providerEntries, providerSearch]);
 
   const selectedEntry = useMemo(
     () => providerEntries.find((e) => e.key === selectedRailKey) ?? providerEntries[0] ?? null,
     [providerEntries, selectedRailKey],
   );
 
-  // Filter & group models for selected provider
+  const tasksForSelected = useMemo(() => {
+    if (!selectedEntry) return [];
+    return matchSessionsForProvider(
+      {
+        key: selectedEntry.key,
+        kind: selectedEntry.kind,
+        title: selectedEntry.title,
+        customId: selectedEntry.custom?.id,
+        models: selectedEntry.models,
+      },
+      activeSessions,
+    );
+  }, [selectedEntry, activeSessions]);
+
+  const manualIdsForSelected = useMemo(() => {
+    if (!selectedEntry) return new Set<string>();
+    const list = addedModelsMap[selectedEntry.key] ?? [];
+    return new Set(list.map((m) => m.id));
+  }, [addedModelsMap, selectedEntry]);
+
+  // Filter & group models for selected provider (applying local overrides)
   const activeModels = selectedEntry?.models ?? [];
+
+  const decoratedModels = useMemo(() => {
+    if (!selectedEntry) return [];
+    return activeModels.map((m) => ({
+      raw: m,
+      ...applyModelOverride(selectedEntry.key, m, overridesMap, effortMap),
+    }));
+  }, [activeModels, effortMap, overridesMap, selectedEntry]);
 
   const filteredModels = useMemo(() => {
     const q = modelSearch.trim().toLowerCase();
-    return activeModels.filter((m) => {
-      const mod = (m.modality || 'chat').toLowerCase();
+    return decoratedModels.filter(({ effective }) => {
+      const mod = (effective.modality || 'chat').toLowerCase();
       if (kindFilter === 'chat' && mod !== 'chat') return false;
       if (kindFilter === 'image' && mod !== 'image') return false;
-      if (kindFilter === 'thinking' && !m.thinking) return false;
-      if (kindFilter === 'favorites' && !favoriteSet.has(`${selectedEntry?.key}:${m.id}`)) return false;
+      if (kindFilter === 'thinking' && !effective.thinking) return false;
+      if (kindFilter === 'favorites' && !favoriteSet.has(`${selectedEntry?.key}:${effective.id}`)) return false;
       if (!q) return true;
       return (
-        m.id.toLowerCase().includes(q) ||
-        (m.displayName ?? '').toLowerCase().includes(q) ||
-        (m.vendor ?? '').toLowerCase().includes(q)
+        effective.id.toLowerCase().includes(q) ||
+        (effective.displayName ?? '').toLowerCase().includes(q) ||
+        (effective.vendor ?? '').toLowerCase().includes(q)
       );
     });
-  }, [activeModels, favoriteSet, kindFilter, modelSearch, selectedEntry?.key]);
+  }, [decoratedModels, favoriteSet, kindFilter, modelSearch, selectedEntry?.key]);
 
   const groupedModels = useMemo(() => {
     if (groupMode === 'flat') {
       return [{ groupKey: 'ALL', title: selectedEntry?.title?.toUpperCase() ?? 'ALL', items: filteredModels }];
     }
-    const buckets = new Map<string, ModelDescriptor[]>();
-    for (const m of filteredModels) {
+    const buckets = new Map<string, typeof filteredModels>();
+    for (const item of filteredModels) {
+      const m = item.effective;
       const key =
         groupMode === 'modality'
           ? (m.modality || 'chat').toUpperCase()
           : (m.vendor || inferVendorLabel(m.id, selectedEntry?.title || 'OTHER')).toUpperCase();
       const arr = buckets.get(key) ?? [];
-      arr.push(m);
+      arr.push(item);
       buckets.set(key, arr);
     }
     return Array.from(buckets.entries()).map(([groupKey, items]) => ({
@@ -439,6 +561,7 @@ export function ModelsView() {
   const handleProbeSelected = async (entry: UnifiedProviderEntry) => {
     setProbingKey(entry.key);
     setStatusMessage(null);
+    const t0 = performance.now();
     try {
       const res = await apiRequest<ProbeProviderResult>('/api/v1/models/providers/probe', {
         method: 'POST',
@@ -448,19 +571,37 @@ export function ModelsView() {
           protocol: entry.protocol,
         }),
       });
+      const latencyMs = Math.max(1, Math.round(performance.now() - t0));
       if (res.models && res.models.length > 0) {
         setProbedModelsByKey((prev) => ({ ...prev, [entry.key]: res.models }));
       }
       setStatusMessage(
         res.reachable
-          ? `${entry.title}: ${t('models.probeReachable')} (${res.modelsCount} ${t('models.modelsUnit')})`
-          : `${entry.title}: ${t('models.probeUnreachable')} (${res.detectedProtocol})`,
+          ? `${entry.title}: ${t('models.probeReachable')} · ${res.modelsCount} ${t('models.modelsUnit')} · ${latencyMs} ms`
+          : `${entry.title}: ${t('models.probeUnreachable')} (${res.detectedProtocol}) · ${latencyMs} ms`,
       );
     } catch (e) {
       setStatusMessage(e instanceof Error ? e.message : 'Probe failed');
     } finally {
       setProbingKey(null);
     }
+  };
+
+  const handleToggleCustomConnected = async (entry: UnifiedProviderEntry) => {
+    if (!entry.custom || !entry.custom.ownedByCaller) return;
+    const cp = entry.custom;
+    await apiRequest(`/api/v1/models/providers/${cp.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: cp.name,
+        protocolType: cp.protocolType,
+        baseUrl: cp.baseUrl,
+        modelsJson: cp.modelsJson,
+        shareEnabled: cp.shareEnabled,
+        enabled: !cp.enabled,
+      }),
+    });
+    await loadAll();
   };
 
   const handleToggleShare = async (entry: UnifiedProviderEntry, next: boolean) => {
@@ -532,25 +673,112 @@ export function ModelsView() {
     writeJsonMap(PREF_EFFORT_KEY, updated);
   };
 
-  const handleAddSubscription = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!subLabel.trim() || !subToken.trim()) return;
-    await apiRequest('/api/v1/models/subscriptions', {
-      method: 'POST',
-      body: JSON.stringify({
-        providerType: subProviderType,
-        label: subLabel.trim(),
-        credentials: subToken.trim(),
-        planTier: subTier,
-        quotaRemainingPct: 100,
-        priority: 1,
-        enabled: true,
-      }),
-    });
-    setSubLabel('');
-    setSubToken('');
-    setShowAddSub(false);
-    await loadAll();
+  const handleSaveModelOverride = (
+    providerKey: string,
+    modelId: string,
+    nextOverride: ModelOverride | null,
+    nextEffort: string | null,
+  ) => {
+    const composite = `${providerKey}::${modelId}`;
+    const updatedOverrides = { ...overridesMap };
+    if (nextOverride) {
+      updatedOverrides[composite] = nextOverride;
+    } else {
+      delete updatedOverrides[composite];
+    }
+    setOverridesMap(updatedOverrides);
+    writeJsonMap(PREF_OVERRIDES_KEY, updatedOverrides);
+
+    const updatedEffort = { ...effortMap };
+    if (nextEffort) {
+      updatedEffort[composite] = nextEffort;
+    } else {
+      delete updatedEffort[composite];
+    }
+    setEffortMap(updatedEffort);
+    writeJsonMap(PREF_EFFORT_KEY, updatedEffort);
+  };
+
+  const handleAddManualModel = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!selectedEntry || !newModelId.trim()) return;
+    const trimmedId = newModelId.trim();
+    const parsedCtx = Number(newModelContext);
+    const validCtx = Number.isFinite(parsedCtx) && parsedCtx > 0 ? Math.round(parsedCtx) : 128000;
+    setSavingNewModel(true);
+    try {
+      if (selectedEntry.custom && selectedEntry.custom.ownedByCaller) {
+        const cp = selectedEntry.custom;
+        const currentIds = parseModelsJsonArray(cp.modelsJson);
+        if (!currentIds.includes(trimmedId)) {
+          await apiRequest(`/api/v1/models/providers/${cp.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              name: cp.name,
+              protocolType: cp.protocolType,
+              baseUrl: cp.baseUrl,
+              modelsJson: JSON.stringify([...currentIds, trimmedId]),
+              shareEnabled: cp.shareEnabled,
+              enabled: cp.enabled,
+            }),
+          });
+          await loadAll();
+        }
+        if (newModelAlias.trim() || validCtx !== 128000) {
+          handleSaveModelOverride(
+            selectedEntry.key,
+            trimmedId,
+            {
+              displayName: newModelAlias.trim() || undefined,
+              contextWindow: validCtx !== 128000 ? validCtx : undefined,
+            },
+            null,
+          );
+        }
+      } else {
+        const currentList = addedModelsMap[selectedEntry.key] ?? [];
+        const filteredList = currentList.filter((m) => m.id !== trimmedId);
+        const nextList = [
+          ...filteredList,
+          { id: trimmedId, displayName: newModelAlias.trim() || undefined, contextWindow: validCtx },
+        ];
+        const updated = { ...addedModelsMap, [selectedEntry.key]: nextList };
+        setAddedModelsMap(updated);
+        writeJsonMap(PREF_ADDED_MODELS_KEY, updated);
+      }
+      setNewModelId('');
+      setNewModelAlias('');
+      setNewModelContext('128000');
+      setAddModelOpen(false);
+    } finally {
+      setSavingNewModel(false);
+    }
+  };
+
+  const handleRemoveManualModel = async (providerKey: string, modelId: string) => {
+    const currentList = addedModelsMap[providerKey] ?? [];
+    const nextList = currentList.filter((m) => m.id !== modelId);
+    const updated = { ...addedModelsMap, [providerKey]: nextList };
+    if (nextList.length === 0) delete updated[providerKey];
+    setAddedModelsMap(updated);
+    writeJsonMap(PREF_ADDED_MODELS_KEY, updated);
+
+    if (selectedEntry?.custom?.ownedByCaller && selectedEntry.key === providerKey) {
+      const cp = selectedEntry.custom;
+      const nextIds = parseModelsJsonArray(cp.modelsJson).filter((id) => id !== modelId);
+      await apiRequest(`/api/v1/models/providers/${cp.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: cp.name,
+          protocolType: cp.protocolType,
+          baseUrl: cp.baseUrl,
+          modelsJson: JSON.stringify(nextIds),
+          shareEnabled: cp.shareEnabled,
+          enabled: cp.enabled,
+        }),
+      });
+      await loadAll();
+    }
   };
 
   const matchingSubs = useMemo(() => {
@@ -559,6 +787,29 @@ export function ModelsView() {
     const keyToken = selectedEntry.key.split('-')[0].toLowerCase();
     return subscriptions.filter((s) => s.providerType.toLowerCase().includes(keyToken));
   }, [selectedEntry, subscriptions]);
+
+  const handleTestFailover = async () => {
+    if (!selectedEntry || matchingSubs.length === 0) return;
+    setTestingFailover(true);
+    try {
+      const targetType =
+        selectedEntry.kind === 'personal'
+          ? matchingSubs[0]?.providerType || 'openai'
+          : selectedEntry.key.split('-')[0].toLowerCase();
+      const selected = await apiRequest<SubscriptionView>('/api/v1/models/subscriptions/select', {
+        method: 'POST',
+        body: JSON.stringify({ providerType: targetType }),
+      });
+      setFailoverWinnerId(selected.id);
+      setStatusMessage(
+        `${t('models.failoverPicked')}: ${selected.label} (${selected.planTier} · ${selected.quotaRemainingPct}%)`,
+      );
+    } catch (e) {
+      setStatusMessage(e instanceof Error ? e.message : 'Failover selection failed');
+    } finally {
+      setTestingFailover(false);
+    }
+  };
 
   const visibleCount = useMemo(() => {
     if (!selectedEntry) return 0;
@@ -644,13 +895,27 @@ export function ModelsView() {
             </button>
           </div>
 
-          {/* Draggable Provider List */}
-          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
-            <div className="px-2 pb-1 pt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+          {/* Draggable Provider List + Compact Search */}
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+            <div
+              className="flex h-7 items-center gap-1.5 rounded-lg border px-2"
+              style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
+            >
+              <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+              <input
+                value={providerSearch}
+                onChange={(e) => setProviderSearch(e.target.value)}
+                placeholder={t('models.searchProvidersPlaceholder')}
+                className="w-full bg-transparent text-[11px] outline-none"
+                style={{ color: 'var(--mo-fg-primary)' }}
+              />
+            </div>
+
+            <div className="px-2 pb-0.5 pt-1 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('models.dragToSort')}
             </div>
 
-            {providerEntries.map((item) => {
+            {filteredRailProviders.map((item) => {
               const selected = selectedRailKey === item.key;
               return (
                 <div
@@ -667,6 +932,7 @@ export function ModelsView() {
                     setSelectedRailKey(item.key);
                     setMoreMenuOpen(false);
                     setManageOpen(false);
+                    setFailoverWinnerId(null);
                   }}
                   className={`group flex h-9 cursor-pointer items-center justify-between gap-1.5 rounded-xl px-2 text-xs transition-colors ${
                     selected ? '' : 'mo-hover'
@@ -709,6 +975,7 @@ export function ModelsView() {
             <button
               type="button"
               onClick={() => {
+                setEditingProvider(null);
                 setAddInitialPreset(null);
                 setAddModalOpen(true);
               }}
@@ -805,6 +1072,23 @@ export function ModelsView() {
                 </div>
 
                 <div className="relative flex flex-wrap items-center gap-2">
+                  {/* Cindy-style N 个任务在用 > pill */}
+                  {tasksForSelected.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTasksModalOpen(true)}
+                      className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        backgroundColor: 'var(--mo-bg-surface)',
+                        color: 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      <span>{t('models.tasksInUse').replace('{count}', String(tasksForSelected.length))}</span>
+                      <ChevronRight className="h-3 w-3 opacity-70" />
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => void handleProbeSelected(selectedEntry)}
@@ -818,7 +1102,7 @@ export function ModelsView() {
                   </button>
 
                   <span
-                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px]"
+                    className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px]"
                     style={{ color: selectedEntry.connected ? '#16a34a' : 'var(--mo-fg-muted)' }}
                   >
                     {selectedEntry.connected && <Check className="h-3 w-3" />}
@@ -829,6 +1113,7 @@ export function ModelsView() {
                     <button
                       type="button"
                       onClick={() => {
+                        setEditingProvider(null);
                         setAddInitialPreset(selectedEntry.builtin ?? null);
                         setAddModalOpen(true);
                       }}
@@ -840,22 +1125,56 @@ export function ModelsView() {
                   )}
 
                   {selectedEntry.custom && selectedEntry.custom.ownedByCaller && (
-                    <button
-                      type="button"
-                      onClick={() => setMoreMenuOpen((v) => !v)}
-                      className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
-                      style={{ color: 'var(--mo-fg-muted)' }}
-                      aria-label="More actions"
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleCustomConnected(selectedEntry)}
+                        className="mo-hover h-7 cursor-pointer rounded-full border px-3 text-[11px] font-medium"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                      >
+                        {selectedEntry.connected ? t('models.disconnectBtn') : t('models.reconnectBtn')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddInitialPreset(null);
+                          setEditingProvider(selectedEntry.custom ?? null);
+                          setAddModalOpen(true);
+                        }}
+                        className="mo-hover h-7 cursor-pointer rounded-full border px-3 text-[11px] font-medium"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                      >
+                        {t('models.editProvider')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMoreMenuOpen((v) => !v)}
+                        className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                        aria-label="More actions"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    </>
                   )}
 
                   {moreMenuOpen && selectedEntry.custom && (
                     <div
-                      className="absolute right-0 top-9 z-20 min-w-[140px] rounded-xl border p-1 shadow-lg"
-                      style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
+                      className="mo-popover-panel absolute right-0 top-9 z-20 min-w-[148px] rounded-xl p-1"
                     >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setAddInitialPreset(null);
+                          setEditingProvider(selectedEntry.custom ?? null);
+                          setAddModalOpen(true);
+                        }}
+                        className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>{t('models.editProvider')}</span>
+                      </button>
                       <button
                         type="button"
                         onClick={async () => {
@@ -876,7 +1195,7 @@ export function ModelsView() {
                 </div>
               </div>
 
-              {/* Magpie Multi-Runtime Callout when Magpie is active */}
+              {/* Magpie Multi-Runtime Callout */}
               {(selectedEntry.key === 'magpie' || selectedEntry.brand === 'magpie') && (
                 <div className="px-5 py-3" style={{ borderColor: 'var(--mo-border-default)' }}>
                   <div
@@ -905,7 +1224,7 @@ export function ModelsView() {
                 </div>
               )}
 
-              {/* 2. Allow Fast Mode Card (matching Cindy screenshot) */}
+              {/* 2. Allow Fast Mode Card */}
               {selectedEntry.supportsFastMode && (
                 <div className="px-5 py-3.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                   <div
@@ -935,7 +1254,7 @@ export function ModelsView() {
 
               {/* 3. Subscription Accounts Section */}
               <div className="px-5 py-3.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setSubsExpanded((v) => !v)}
@@ -947,100 +1266,132 @@ export function ModelsView() {
                       {t('models.subscriptions')} {matchingSubs.length}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubProviderType(selectedEntry.key === 'mateone-personal' ? 'openai' : selectedEntry.key);
-                      setShowAddSub((v) => !v);
-                      setSubsExpanded(true);
-                    }}
-                    className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px] font-medium"
-                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-                  >
-                    <Plus className="h-3 w-3" />
-                    <span>{t('models.addAccountBtn')}</span>
-                  </button>
+
+                  <div className="flex items-center gap-2">
+                    {matchingSubs.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={testingFailover}
+                        onClick={() => void handleTestFailover()}
+                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium disabled:opacity-50"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                      >
+                        <Zap className="h-3 w-3 text-amber-500" />
+                        <span>{t('models.testFailover')}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSub(null);
+                        setSubDefaultProvider(
+                          selectedEntry.kind === 'personal' ? 'openai' : selectedEntry.key.split('-')[0],
+                        );
+                        setSubModalOpen(true);
+                        setSubsExpanded(true);
+                      }}
+                      className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px] font-medium"
+                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{t('models.addAccountBtn')}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {subsExpanded && (
-                  <div className="mt-2 space-y-1.5">
+                  <div className="mt-2.5 space-y-1.5">
                     {matchingSubs.length === 0 ? (
                       <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                         {t('models.noSubscriptionsHint')}
                       </div>
                     ) : (
-                      matchingSubs.map((s) => (
-                        <div
-                          key={s.id}
-                          className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs"
-                          style={{ backgroundColor: 'var(--mo-bg-surface)' }}
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                              {s.label}
-                            </span>
-                            <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                              {t('models.remainingQuota').replace('{pct}', String(s.quotaRemainingPct))}
-                            </span>
-                            <span
-                              className="rounded px-1.5 py-0.5 text-[10px]"
-                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
-                            >
-                              {s.planTier}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await apiRequest(`/api/v1/models/subscriptions/${s.id}`, { method: 'DELETE' });
-                              await loadAll();
+                      matchingSubs.map((s) => {
+                        const pct = Math.max(0, Math.min(100, s.quotaRemainingPct ?? 100));
+                        const barColor =
+                          pct >= 50 ? '#16a34a' : pct >= 20 ? '#f59e0b' : '#ef4444';
+                        const isWinner = failoverWinnerId === s.id;
+                        const inCooldown = s.cooldownUntil > Date.now();
+                        return (
+                          <div
+                            key={s.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+                            style={{
+                              backgroundColor: 'var(--mo-bg-surface)',
+                              borderColor: isWinner ? '#16a34a' : 'var(--mo-border-default)',
                             }}
-                            className="cursor-pointer rounded p-1 text-red-500 hover:bg-red-500/10"
-                            aria-label={`Remove ${s.label}`}
                           >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      ))
-                    )}
+                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                              <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                                {s.label}
+                              </span>
+                              <span
+                                className="rounded px-1.5 py-0.5 text-[10px]"
+                                style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                              >
+                                {s.planTier}
+                              </span>
+                              <span className="text-[10px] font-mono" style={{ color: 'var(--mo-fg-muted)' }}>
+                                P{s.priority}
+                              </span>
+                              {inCooldown && (
+                                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600">
+                                  Cooldown
+                                </span>
+                              )}
+                              {isWinner && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
+                                  <Check className="h-3 w-3" />
+                                  {t('models.failoverWinnerBadge')}
+                                </span>
+                              )}
+                            </div>
 
-                    {showAddSub && (
-                      <form
-                        onSubmit={(e) => void handleAddSubscription(e)}
-                        className="mt-2 grid gap-2 rounded-xl border p-3 sm:grid-cols-4"
-                        style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-                      >
-                        <input
-                          value={subLabel}
-                          onChange={(e) => setSubLabel(e.target.value)}
-                          placeholder={t('models.accountLabelPlaceholder')}
-                          className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
-                          required
-                        />
-                        <input
-                          type="password"
-                          value={subToken}
-                          onChange={(e) => setSubToken(e.target.value)}
-                          placeholder="Token / Credential"
-                          className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
-                          required
-                        />
-                        <input
-                          value={subTier}
-                          onChange={(e) => setSubTier(e.target.value)}
-                          placeholder="Pro / Max"
-                          className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
-                        />
-                        <button
-                          type="submit"
-                          className="mo-send-btn cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium"
-                        >
-                          {t('common.save')}
-                        </button>
-                      </form>
+                            <div className="flex items-center gap-3">
+                              <div className="flex items-center gap-2">
+                                <div
+                                  className="h-1.5 w-20 overflow-hidden rounded-full"
+                                  style={{ backgroundColor: 'var(--mo-border-default)' }}
+                                >
+                                  <div
+                                    className="h-full rounded-full transition-all"
+                                    style={{ width: `${pct}%`, backgroundColor: barColor }}
+                                  />
+                                </div>
+                                <span className="w-16 text-right text-[11px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                                  {t('models.remainingQuota').replace('{pct}', String(pct))}
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingSub(s);
+                                  setSubDefaultProvider(s.providerType);
+                                  setSubModalOpen(true);
+                                }}
+                                className="mo-hover cursor-pointer rounded p-1"
+                                style={{ color: 'var(--mo-fg-muted)' }}
+                                aria-label={`Edit ${s.label}`}
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await apiRequest(`/api/v1/models/subscriptions/${s.id}`, { method: 'DELETE' });
+                                  await loadAll();
+                                }}
+                                className="cursor-pointer rounded p-1 text-red-500 hover:bg-red-500/10"
+                                aria-label={`Remove ${s.label}`}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 )}
@@ -1095,7 +1446,7 @@ export function ModelsView() {
                     </p>
                   </div>
 
-                  <div className="relative flex items-center gap-1.5">
+                  <div className="relative flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void handleProbeSelected(selectedEntry)}
@@ -1105,6 +1456,25 @@ export function ModelsView() {
                       aria-label={t('common.refresh')}
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${probingKey === selectedEntry.key ? 'animate-spin' : ''}`} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewModelId('');
+                        setNewModelAlias('');
+                        setNewModelContext('128000');
+                        setAddModelOpen(true);
+                      }}
+                      className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none"
+                      style={{
+                        backgroundColor: 'var(--mo-composer-bg)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <Plus className="h-3 w-3 shrink-0" />
+                      <span className="leading-none">{t('models.addModelBtn')}</span>
                     </button>
 
                     <UiSelect
@@ -1165,33 +1535,25 @@ export function ModelsView() {
 
                 {/* Segmented Filter + Model Search Row */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="inline-flex rounded-xl p-0.5" style={{ backgroundColor: 'var(--mo-pill-bg)' }}>
-                    {([
-                      ['all', t('models.filterAll')],
-                      ['chat', t('models.tabChat')],
-                      ['image', t('models.tabImage')],
-                      ['thinking', t('models.tabReasoning')],
-                      ['favorites', t('models.tabFavorites')],
-                    ] as const).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setKindFilter(key)}
-                        className="cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors"
-                        style={{
-                          backgroundColor: kindFilter === key ? 'var(--mo-composer-bg)' : 'transparent',
-                          color: kindFilter === key ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <UiSegmentedControl
+                    value={kindFilter}
+                    onChange={(next) =>
+                      setKindFilter(next as 'all' | 'chat' | 'image' | 'thinking' | 'favorites')
+                    }
+                    options={[
+                      { id: 'all', label: t('models.filterAll') },
+                      { id: 'chat', label: t('models.tabChat') },
+                      { id: 'image', label: t('models.tabImage') },
+                      { id: 'thinking', label: t('models.tabReasoning') },
+                      { id: 'favorites', label: t('models.tabFavorites') },
+                    ]}
+                  />
 
                   <div
                     className="flex h-8 w-full items-center gap-1.5 rounded-full border px-3 sm:w-56"
                     style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
                   >
+                    <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
                     <input
                       value={modelSearch}
                       onChange={(e) => setModelSearch(e.target.value)}
@@ -1208,7 +1570,7 @@ export function ModelsView() {
                 >
                   <span className="flex-1" />
                   <span className="hidden w-24 text-right sm:block">{t('models.contextLimitCol')}</span>
-                  <span className="w-28 text-right">{t('models.reasoningEffortCol')}</span>
+                  <span className="w-32 text-right">{t('models.reasoningEffortCol')}</span>
                 </div>
 
                 {/* Model Groups & Rows */}
@@ -1244,26 +1606,25 @@ export function ModelsView() {
 
                           {!collapsed && (
                             <div className="mt-0.5 space-y-0.5">
-                              {grp.items.map((m) => {
-                                const rowVisible = !hiddenMap[`${selectedEntry.key}::${m.id}`];
-                                const fav = favoriteSet.has(`${selectedEntry.key}:${m.id}`);
+                              {grp.items.map(({ raw, effective, currentEffort, hasOverride }) => {
+                                const rowVisible = !hiddenMap[`${selectedEntry.key}::${raw.id}`];
+                                const fav = favoriteSet.has(`${selectedEntry.key}:${raw.id}`);
                                 const tier = resolvePriceTier(
-                                  m.inputCostPerMtok,
-                                  m.outputCostPerMtok,
+                                  effective.inputCostPerMtok,
+                                  effective.outputCostPerMtok,
                                   selectedEntry.isLocal,
                                 );
-                                const currentEffort =
-                                  effortMap[`${selectedEntry.key}::${m.id}`] ?? m.defaultEffort;
 
                                 return (
                                   <div
-                                    key={`${selectedEntry.key}-${m.id}`}
-                                    className="mo-hover flex items-center gap-3 rounded-xl px-2 py-1.5 text-xs transition-opacity"
+                                    key={`${selectedEntry.key}-${raw.id}`}
+                                    onClick={() => setAdvancedModel(raw)}
+                                    className="mo-hover group/row flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-xs transition-opacity"
                                     style={{ opacity: rowVisible ? 1 : 0.52 }}
                                   >
                                     <ProviderLogo
-                                      brand={m.vendor || selectedEntry.brand}
-                                      label={m.displayName || m.id}
+                                      brand={effective.vendor || selectedEntry.brand}
+                                      label={effective.displayName || effective.id}
                                       size={17}
                                     />
 
@@ -1271,10 +1632,17 @@ export function ModelsView() {
                                       <span
                                         className="truncate font-medium"
                                         style={{ color: 'var(--mo-fg-primary)' }}
-                                        title={m.id}
+                                        title={raw.id}
                                       >
-                                        {m.displayName || m.id}
+                                        {effective.displayName || raw.id}
                                       </span>
+
+                                      {hasOverride && (
+                                        <span
+                                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
+                                          title={t('models.customOverrideTag')}
+                                        />
+                                      )}
 
                                       {tier === 'free' ? (
                                         <span
@@ -1287,7 +1655,7 @@ export function ModelsView() {
                                         <span
                                           className="text-[11px] font-semibold tracking-tighter"
                                           style={{ color: 'var(--mo-fg-muted)' }}
-                                          title={`In $${m.inputCostPerMtok ?? 0}/M · Out $${m.outputCostPerMtok ?? 0}/M`}
+                                          title={`In $${(effective.inputCostPerMtok ?? 0).toFixed(2)}/M · Out $${(effective.outputCostPerMtok ?? 0).toFixed(2)}/M`}
                                         >
                                           {tier}
                                         </span>
@@ -1295,10 +1663,13 @@ export function ModelsView() {
 
                                       <button
                                         type="button"
-                                        onClick={() => void handleToggleFavorite(selectedEntry.key, m.id)}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleToggleFavorite(selectedEntry.key, raw.id);
+                                        }}
                                         className="ml-1 cursor-pointer rounded p-0.5 transition-opacity hover:opacity-100"
                                         style={{ color: fav ? '#f59e0b' : 'var(--mo-fg-muted)', opacity: fav ? 1 : 0.4 }}
-                                        aria-label={`Favorite ${m.id}`}
+                                        aria-label={`Favorite ${raw.id}`}
                                       >
                                         <Star className={`h-3 w-3 ${fav ? 'fill-amber-400' : ''}`} />
                                       </button>
@@ -1308,14 +1679,17 @@ export function ModelsView() {
                                       className="hidden w-24 shrink-0 text-right text-xs tabular-nums sm:block"
                                       style={{ color: 'var(--mo-fg-muted)' }}
                                     >
-                                      {formatContextWindow(m.contextWindow)}
+                                      {formatContextWindow(effective.contextWindow)}
                                     </span>
 
-                                    <div className="flex w-28 shrink-0 items-center justify-end gap-1.5">
-                                      {m.thinking && currentEffort ? (
+                                    <div className="flex w-32 shrink-0 items-center justify-end gap-1.5">
+                                      {effective.thinking && currentEffort ? (
                                         <button
                                           type="button"
-                                          onClick={() => handleCycleEffort(selectedEntry.key, m)}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleCycleEffort(selectedEntry.key, effective);
+                                          }}
                                           className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]"
                                           style={{ color: 'var(--mo-fg-muted)' }}
                                           title={t('models.cycleEffortHint')}
@@ -1329,11 +1703,25 @@ export function ModelsView() {
                                         </span>
                                       )}
 
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setAdvancedModel(raw);
+                                        }}
+                                        className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md opacity-60 group-hover/row:opacity-100"
+                                        style={{ color: 'var(--mo-fg-muted)' }}
+                                        aria-label={`Configure ${raw.id}`}
+                                        title={t('models.modelAdvancedTitle')}
+                                      >
+                                        <Settings2 className="h-3.5 w-3.5" />
+                                      </button>
+
                                       <CindySwitch
                                         checked={rowVisible}
-                                        ariaLabel={`Toggle ${m.displayName || m.id}`}
+                                        ariaLabel={`Toggle ${effective.displayName || raw.id}`}
                                         onChange={(next) =>
-                                          handleToggleModelVisible(selectedEntry.key, m.id, next)
+                                          handleToggleModelVisible(selectedEntry.key, raw.id, next)
                                         }
                                       />
                                     </div>
@@ -1356,9 +1744,13 @@ export function ModelsView() {
       {/* Modals */}
       <AddProviderModal
         open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
+        onClose={() => {
+          setAddModalOpen(false);
+          setEditingProvider(null);
+        }}
         presets={catalog?.builtinProviders ?? []}
         initialPreset={addInitialPreset}
+        editingProvider={editingProvider}
         onSaved={async (createdId) => {
           await loadAll();
           if (createdId) setSelectedRailKey(createdId);
@@ -1389,6 +1781,123 @@ export function ModelsView() {
           if (createdId) setSelectedRailKey(createdId);
         }}
       />
+
+      {selectedEntry && (
+        <>
+          <ProviderTasksModal
+            open={tasksModalOpen}
+            onClose={() => setTasksModalOpen(false)}
+            providerTitle={selectedEntry.title}
+            sessions={tasksForSelected}
+            onOpenSession={onOpenSession}
+          />
+
+          <SubscriptionModal
+            open={subModalOpen}
+            onClose={() => {
+              setSubModalOpen(false);
+              setEditingSub(null);
+            }}
+            defaultProviderType={subDefaultProvider}
+            editing={editingSub}
+            onSaved={loadAll}
+          />
+
+          <ModelAdvancedModal
+            open={Boolean(advancedModel)}
+            onClose={() => setAdvancedModel(null)}
+            providerKey={selectedEntry.key}
+            providerTitle={selectedEntry.title}
+            providerBrand={selectedEntry.brand}
+            isLocal={selectedEntry.isLocal}
+            model={advancedModel}
+            override={advancedModel ? overridesMap[`${selectedEntry.key}::${advancedModel.id}`] : undefined}
+            currentEffort={
+              advancedModel
+                ? (effortMap[`${selectedEntry.key}::${advancedModel.id}`] ?? advancedModel.defaultEffort)
+                : undefined
+            }
+            isManualModel={
+              advancedModel
+                ? (manualIdsForSelected.has(advancedModel.id) || Boolean(selectedEntry.custom?.ownedByCaller))
+                : false
+            }
+            onSave={(nextOverride, nextEffort) => {
+              if (!advancedModel) return;
+              handleSaveModelOverride(selectedEntry.key, advancedModel.id, nextOverride, nextEffort);
+            }}
+            onRemoveManualModel={
+              advancedModel
+                ? () => void handleRemoveManualModel(selectedEntry.key, advancedModel.id)
+                : undefined
+            }
+          />
+
+          <UiModal
+            open={addModelOpen}
+            onClose={() => setAddModelOpen(false)}
+            size="md"
+            title={t('models.addModelModalTitle')}
+            subtitle={selectedEntry.title}
+            footer={
+              <>
+                <UiButton variant="secondary" size="sm" onClick={() => setAddModelOpen(false)}>
+                  {t('common.cancel')}
+                </UiButton>
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  disabled={!newModelId.trim() || savingNewModel}
+                  onClick={() => void handleAddManualModel()}
+                >
+                  {savingNewModel ? t('common.saving') : t('common.save')}
+                </UiButton>
+              </>
+            }
+          >
+            <form onSubmit={(e) => void handleAddManualModel(e)} className="space-y-3 text-xs">
+              <label className="block space-y-1">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {t('models.modelIdLabel')}
+                </span>
+                <UiInput
+                  autoFocus
+                  value={newModelId}
+                  onChange={(e) => setNewModelId(e.target.value)}
+                  placeholder="gpt-5.2 / claude-sonnet-4-6 / deepseek-reasoner"
+                  className="font-mono"
+                />
+              </label>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1">
+                  <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                    {t('models.displayAliasLabel')}
+                  </span>
+                  <UiInput
+                    value={newModelAlias}
+                    onChange={(e) => setNewModelAlias(e.target.value)}
+                    placeholder={t('models.optionalLocal')}
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                    {t('models.contextLimitCol')}
+                  </span>
+                  <UiInput
+                    type="number"
+                    min={1024}
+                    step={1024}
+                    value={newModelContext}
+                    onChange={(e) => setNewModelContext(e.target.value)}
+                  />
+                </label>
+              </div>
+            </form>
+          </UiModal>
+        </>
+      )}
     </div>
   );
 }

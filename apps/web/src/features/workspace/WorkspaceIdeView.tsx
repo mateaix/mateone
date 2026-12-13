@@ -35,6 +35,12 @@ import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiSelect, type UiSelectOption } from '../../components/ui';
 import {
+  MODELS_PREFS_EVENT,
+  PREF_HIDDEN_KEY,
+  readJsonMap,
+} from '../models/modelPrefs';
+import { parseModelsJsonArray } from '../models/types';
+import {
   detectComposerTrigger,
   filterAtResources,
   mergeAndFilterSlashCommands,
@@ -87,6 +93,7 @@ interface CustomProviderOption {
   id: string;
   name: string;
   protocolType: string;
+  modelsJson?: string;
   enabled: boolean;
 }
 
@@ -247,6 +254,21 @@ export function WorkspaceIdeView({
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
   const [providers, setProviders] = useState<CustomProviderOption[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
+  const [hiddenModelMap, setHiddenModelMap] = useState<Record<string, boolean>>(() =>
+    readJsonMap<Record<string, boolean>>(PREF_HIDDEN_KEY, {}),
+  );
+
+  useEffect(() => {
+    const syncHidden = () => {
+      setHiddenModelMap(readJsonMap<Record<string, boolean>>(PREF_HIDDEN_KEY, {}));
+    };
+    window.addEventListener(MODELS_PREFS_EVENT, syncHidden);
+    window.addEventListener('storage', syncHidden);
+    return () => {
+      window.removeEventListener(MODELS_PREFS_EVENT, syncHidden);
+      window.removeEventListener('storage', syncHidden);
+    };
+  }, []);
 
   // Composer & execution preferences
   const [activeHarness, setActiveHarness] = useState('claude-code');
@@ -443,7 +465,15 @@ export function WorkspaceIdeView({
       return { providerId: 'local-auto', modelId: modelSelection.slice('local::'.length) };
     }
     if (modelSelection.startsWith('custom::')) {
-      return { providerId: modelSelection.slice('custom::'.length) };
+      const rest = modelSelection.slice('custom::'.length);
+      const sep = rest.indexOf('::');
+      if (sep >= 0) {
+        return {
+          providerId: rest.slice(0, sep),
+          modelId: rest.slice(sep + 2),
+        };
+      }
+      return { providerId: rest };
     }
     return {};
   };
@@ -1172,27 +1202,42 @@ export function WorkspaceIdeView({
               onChange={setModelSelection}
               options={[
                 { value: 'auto', label: t('workspace.providerAuto') },
-                ...localModels.map(
-                  (m): UiSelectOption => ({
-                    value: `local::${m.id}`,
-                    label: `${
-                      m.runtime === 'magpie'
-                        ? 'Magpie'
-                        : m.runtime === 'ollama'
-                          ? 'Ollama'
-                          : m.runtime
-                    }: ${m.displayName}`,
-                    group: isZh ? '本地模型' : 'Local Models',
-                  }),
-                ),
-                ...providers.map(
-                  (p): UiSelectOption => ({
-                    value: `custom::${p.id}`,
-                    label: p.name,
+                ...localModels
+                  .filter((m) => !hiddenModelMap[`${m.runtime}::${m.id}`])
+                  .map(
+                    (m): UiSelectOption => ({
+                      value: `local::${m.id}`,
+                      label: `${
+                        m.runtime === 'magpie'
+                          ? 'Magpie'
+                          : m.runtime === 'ollama'
+                            ? 'Ollama'
+                            : m.runtime
+                      }: ${m.displayName}`,
+                      group: isZh ? '本地模型' : 'Local Models',
+                    }),
+                  ),
+                ...providers.flatMap((p): UiSelectOption[] => {
+                  const modelIds = parseModelsJsonArray(p.modelsJson ?? '')
+                    .filter((mid) => !hiddenModelMap[`${p.id}::${mid}`])
+                    .slice(0, 12);
+                  if (modelIds.length === 0) {
+                    return [
+                      {
+                        value: `custom::${p.id}`,
+                        label: p.name,
+                        description: p.protocolType,
+                        group: isZh ? '自定义供应商' : 'Custom Providers',
+                      },
+                    ];
+                  }
+                  return modelIds.map((mid) => ({
+                    value: `custom::${p.id}::${mid}`,
+                    label: `${p.name}: ${mid}`,
                     description: p.protocolType,
                     group: isZh ? '自定义供应商' : 'Custom Providers',
-                  }),
-                ),
+                  }));
+                }),
                 { value: 'none', label: t('workspace.providerFallback') },
               ]}
             />

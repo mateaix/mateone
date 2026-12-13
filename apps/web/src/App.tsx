@@ -172,7 +172,7 @@ function WorkspaceRoot() {
 
   const activeView =
     section === 'models' ? (
-      <ModelsView />
+      <ModelsView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'bots' ? (
       <BotsView />
     ) : section === 'devices' ? (

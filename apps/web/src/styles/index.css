@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--mo-border-default);
+  }
+}
+
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;

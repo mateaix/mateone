@@ -855,22 +855,19 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
         </div>
       )}
 
-      {/* Main Split Card (Cindy ProvidersSection style) */}
-      <div
-        className="flex min-h-[620px] flex-col overflow-hidden rounded-2xl border md:flex-row"
-        style={{
-          backgroundColor: 'var(--mo-composer-bg)',
-          borderColor: 'var(--mo-composer-border)',
-          boxShadow: 'var(--mo-composer-shadow)',
-        }}
-      >
-        {/* Left Navigation Rail (236px) */}
+      {/* Cindy Two-Card Floating Layout */}
+      <div className="flex min-h-[620px] flex-col gap-3.5 md:flex-row md:items-stretch">
+        {/* Left Navigation Rail Card (236px) */}
         <aside
-          className="flex w-full shrink-0 flex-col border-b md:w-[236px] md:border-b-0 md:border-r"
-          style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+          className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border md:w-[236px]"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-composer-border)',
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          }}
         >
           {/* Smart Routing Entry */}
-          <div className="border-b p-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+          <div className="p-2">
             <button
               type="button"
               onClick={() => setSelectedRailKey('__routing__')}
@@ -886,7 +883,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
                 style={{
                   borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-composer-bg)',
+                  backgroundColor: 'var(--mo-bg-surface)',
                 }}
               >
                 <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
@@ -894,6 +891,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
               <span className="truncate">{t('models.smartRouting')}</span>
             </button>
           </div>
+          <div className="mx-3 border-b" style={{ borderColor: 'var(--mo-border-default)' }} />
 
           {/* Draggable Provider List + Compact Search */}
           <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
@@ -1020,8 +1018,15 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
           </div>
         </aside>
 
-        {/* Right Detail Workspace */}
-        <section className="min-w-0 flex-1 overflow-y-auto">
+        {/* Right Detail Card */}
+        <section
+          className="min-w-0 flex-1 overflow-y-auto rounded-2xl border"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-composer-border)',
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          }}
+        >
           {selectedRailKey === '__routing__' ? (
             <SmartRoutingPane
               rustBridgeHealthy={Boolean(catalog?.rustBridgeHealthy)}
@@ -1041,9 +1046,10 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
               {t('common.loading')}
             </div>
           ) : selectedEntry ? (
-            <div className="divide-y" style={{ borderColor: 'var(--mo-border-default)' }}>
-              {/* 1. Provider Detail Header */}
-              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <div>
+              {/* 1. Provider Detail Header + Optional Callouts + Fast Mode (no harsh divider between header & card) */}
+              <div className="space-y-3.5 px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
@@ -1197,63 +1203,60 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
 
               {/* Magpie Multi-Runtime Callout */}
               {(selectedEntry.key === 'magpie' || selectedEntry.brand === 'magpie') && (
-                <div className="px-5 py-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
-                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-                  >
-                    <div>
-                      <div className="font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                        Magpie Router ({selectedEntry.baseUrl})
-                      </div>
-                      <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {t('models.magpieSetupDesc')}
-                      </div>
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                >
+                  <div>
+                    <div className="font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                      Magpie Router ({selectedEntry.baseUrl})
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleProbeSelected(selectedEntry)}
-                      disabled={probingKey === selectedEntry.key}
-                      className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium"
-                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
-                    >
-                      <Radar className="h-3 w-3" />
-                      <span>{t('models.syncMagpieBtn')}</span>
-                    </button>
+                    <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('models.magpieSetupDesc')}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleProbeSelected(selectedEntry)}
+                    disabled={probingKey === selectedEntry.key}
+                    className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium"
+                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
+                  >
+                    <Radar className="h-3 w-3" />
+                    <span>{t('models.syncMagpieBtn')}</span>
+                  </button>
                 </div>
               )}
 
               {/* 2. Allow Fast Mode Card */}
               {selectedEntry.supportsFastMode && (
-                <div className="px-5 py-3.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-                  <div
-                    className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3"
-                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-                  >
-                    <div>
-                      <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                        {t('models.allowFastTitle')}
-                      </div>
-                      <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {t('models.allowFastDesc')}
-                      </div>
+                <div
+                  className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3"
+                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                >
+                  <div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                      {t('models.allowFastTitle')}
                     </div>
-                    <CindySwitch
-                      checked={Boolean(fastModeMap[selectedEntry.key])}
-                      ariaLabel={t('models.allowFastTitle')}
-                      onChange={(next) => {
-                        const updated = { ...fastModeMap, [selectedEntry.key]: next };
-                        setFastModeMap(updated);
-                        writeJsonMap(PREF_FAST_KEY, updated);
-                      }}
-                    />
+                    <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('models.allowFastDesc')}
+                    </div>
                   </div>
+                  <CindySwitch
+                    checked={Boolean(fastModeMap[selectedEntry.key])}
+                    ariaLabel={t('models.allowFastTitle')}
+                    onChange={(next) => {
+                      const updated = { ...fastModeMap, [selectedEntry.key]: next };
+                      setFastModeMap(updated);
+                      writeJsonMap(PREF_FAST_KEY, updated);
+                    }}
+                  />
                 </div>
               )}
+              </div>
 
               {/* 3. Subscription Accounts Section */}
-              <div className="px-5 py-3.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <div className="border-t px-5 py-3.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
@@ -1399,7 +1402,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
 
               {/* 4. Allow Remote Call Section */}
               <div
-                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+                className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
                 <div className="min-w-0 flex-1">
@@ -1429,10 +1432,10 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
               </div>
 
               {/* 5. Models List Section (matching Cindy UnifiedModelList) */}
-              <div className="px-5 py-4" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <div className="border-t px-5 py-4" style={{ borderColor: 'var(--mo-border-default)' }}>
                 {/* Header & Manage Row */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                         {t('models.modelsHeader')}
@@ -1446,7 +1449,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                     </p>
                   </div>
 
-                  <div className="relative flex flex-wrap items-center gap-1.5">
+                  <div className="relative flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void handleProbeSelected(selectedEntry)}
@@ -1569,8 +1572,9 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                   style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
                 >
                   <span className="flex-1" />
-                  <span className="hidden w-24 text-right sm:block">{t('models.contextLimitCol')}</span>
-                  <span className="w-32 text-right">{t('models.reasoningEffortCol')}</span>
+                  <span className="hidden w-24 shrink-0 text-right sm:block">{t('models.contextLimitCol')}</span>
+                  <span className="w-16 shrink-0 text-right">{t('models.reasoningEffortCol')}</span>
+                  <span className="w-[66px] shrink-0" />
                 </div>
 
                 {/* Model Groups & Rows */}
@@ -1682,7 +1686,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                                       {formatContextWindow(effective.contextWindow)}
                                     </span>
 
-                                    <div className="flex w-32 shrink-0 items-center justify-end gap-1.5">
+                                    <div className="flex w-16 shrink-0 items-center justify-end">
                                       {effective.thinking && currentEffort ? (
                                         <button
                                           type="button"
@@ -1702,7 +1706,9 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                                           —
                                         </span>
                                       )}
+                                    </div>
 
+                                    <div className="flex w-[66px] shrink-0 items-center justify-end gap-1.5">
                                       <button
                                         type="button"
                                         onClick={(e) => {

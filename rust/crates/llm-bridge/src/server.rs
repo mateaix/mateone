@@ -20,8 +20,8 @@ use crate::catalog::{all_builtin_models, builtin_providers, WireProtocol};
 use crate::compat::strip_anthropic_only_fields;
 use crate::discovery::{
     build_local_fallback_embeddings, default_local_endpoints, discover_local_models,
-    normalize_embedding_inputs, parse_openai_models, DiscoveredModel, LocalEndpoint,
-    LocalRuntimeKind,
+    normalize_embedding_inputs, parse_openai_models, DiscoveredModel, LocalDiscoveryReport,
+    LocalEndpoint, LocalRuntimeKind,
 };
 use crate::router::{RoutingStrategy, SmartLlmRouter};
 use crate::translate::anthropic_to_responses::{
@@ -40,6 +40,7 @@ pub struct BridgeState {
     pub default_upstream_url: Option<String>,
     pub router: Arc<SmartLlmRouter>,
     pub cache: Arc<SemanticResponseCache>,
+    pub discovery_cache: Arc<std::sync::Mutex<Option<(std::time::Instant, LocalDiscoveryReport)>>>,
 }
 
 impl Default for BridgeState {
@@ -49,6 +50,7 @@ impl Default for BridgeState {
             default_upstream_url: None,
             router: Arc::new(SmartLlmRouter::default()),
             cache: Arc::new(SemanticResponseCache::default()),
+            discovery_cache: Arc::new(std::sync::Mutex::new(None)),
         }
     }
 }
@@ -197,8 +199,25 @@ struct DiscoverLocalRequest {
     endpoints: Vec<LocalEndpoint>,
 }
 
+const LOCAL_DISCOVERY_TTL: std::time::Duration = std::time::Duration::from_secs(15);
+
+async fn discover_local_cached(state: &BridgeState) -> LocalDiscoveryReport {
+    if let Ok(guard) = state.discovery_cache.lock() {
+        if let Some((captured_at, ref report)) = *guard {
+            if captured_at.elapsed() < LOCAL_DISCOVERY_TTL {
+                return report.clone();
+            }
+        }
+    }
+    let fresh = discover_local_models(&state.http, &default_local_endpoints()).await;
+    if let Ok(mut guard) = state.discovery_cache.lock() {
+        *guard = Some((std::time::Instant::now(), fresh.clone()));
+    }
+    fresh
+}
+
 async fn discover_local_get(State(state): State<Arc<BridgeState>>) -> Response {
-    let report = discover_local_models(&state.http, &default_local_endpoints()).await;
+    let report = discover_local_cached(&state).await;
     Json(report).into_response()
 }
 
@@ -609,7 +628,7 @@ async fn handle_chat_completions(
     Json(mut payload): Json<Value>,
 ) -> Response {
     if header_str(&headers, "x-mateone-upstream-url").is_none() && state.default_upstream_url.is_none() {
-        let report = discover_local_models(&state.http, &default_local_endpoints()).await;
+        let report = discover_local_cached(&state).await;
         let requested_model = payload.get("model").and_then(Value::as_str);
         if let Some(chosen) = select_local_chat_model(&report.models, requested_model) {
             payload["model"] = Value::String(chosen.id.clone());
@@ -659,12 +678,33 @@ async fn proxy_json_or_stream(
     proxy_json_or_stream_with_base(state, headers, None, suffix, payload, true).await
 }
 
+fn optimize_local_ollama_payload(upstream_base: &str, payload: &mut Value) {
+    if !upstream_base.contains(":11434") {
+        return;
+    }
+    let Some(obj) = payload.as_object_mut() else {
+        return;
+    };
+    let model_lower = obj
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !model_lower.contains("r1") && !model_lower.contains("thinking") {
+        obj.remove("thinking");
+        obj.entry("think".to_string())
+            .or_insert_with(|| Value::Bool(false));
+    }
+    obj.entry("keep_alive".to_string())
+        .or_insert_with(|| Value::String("10m".to_string()));
+}
+
 async fn proxy_json_or_stream_with_base(
     state: &BridgeState,
     headers: &HeaderMap,
     base_override: Option<&str>,
     suffix: &str,
-    payload: Value,
+    mut payload: Value,
     forward_bridge_token: bool,
 ) -> Response {
     let url = match base_override {
@@ -674,6 +714,9 @@ async fn proxy_json_or_stream_with_base(
             Err(err) => return err,
         },
     };
+    if suffix == "/v1/chat/completions" {
+        optimize_local_ollama_payload(&url, &mut payload);
+    }
     let mut req_builder = state.http.post(url).json(&payload);
     if forward_bridge_token {
         req_builder = copy_auth_headers(headers, req_builder);

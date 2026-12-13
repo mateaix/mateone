@@ -742,6 +742,7 @@ export async function streamLocalModelChat(params: {
   messages: Array<{ role: string; content: string }>;
   apiKey?: string;
   signal?: AbortSignal;
+  onThinking?: (delta: string) => void;
   onDelta?: (delta: string) => void;
 }): Promise<{ content: string; inputTokens: number; outputTokens: number; engine: string }> {
   const cfg = getConnectionConfig();
@@ -811,9 +812,19 @@ export async function streamLocalModelChat(params: {
         if (!raw || raw === '[DONE]') continue;
         try {
           const parsed = JSON.parse(raw) as {
-            choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
+            choices?: Array<{
+              delta?: { content?: string; reasoning?: string; reasoning_content?: string };
+              message?: { content?: string };
+            }>;
             usage?: { prompt_tokens?: number; completion_tokens?: number };
           };
+          const reasoningDelta =
+            parsed.choices?.[0]?.delta?.reasoning ??
+            parsed.choices?.[0]?.delta?.reasoning_content ??
+            '';
+          if (reasoningDelta) {
+            params.onThinking?.(reasoningDelta);
+          }
           const delta =
             parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content ?? '';
           if (delta) {

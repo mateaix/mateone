@@ -1088,6 +1088,7 @@ export function WorkspaceIdeView({
           model: overrides.modelId,
           messages: [...history, { role: 'user', content: composedPrompt }],
           signal,
+          onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
           onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
         });
         updateSlot((s) => ({
@@ -1356,7 +1357,9 @@ export function WorkspaceIdeView({
           runArenaSlot('right', compareSelection, composedPrompt, controller.signal),
         ]);
         window.dispatchEvent(new Event('mateone:wallet-updated'));
-        await loadModelsAndPalettes();
+        void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
+          .then(setWallet)
+          .catch(() => {});
         return;
       }
 
@@ -1366,7 +1369,7 @@ export function WorkspaceIdeView({
         const pref = cliPrefsMap[cliKind];
         const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
         const resumeKey = `${targetSessionId}::${cliKind}`;
-        await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+        const userPersistPromise = apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
           body: JSON.stringify({
             role: 'user',
@@ -1374,7 +1377,7 @@ export function WorkspaceIdeView({
             senderName: 'User',
             contentText: composedPrompt,
           }),
-        });
+        }).catch(() => null);
 
         const cliSummary = await streamLocalCliTurn(
           {
@@ -1417,6 +1420,7 @@ export function WorkspaceIdeView({
         if (cliSummary.externalSessionId) {
           externalCliSessionRef.current[resumeKey] = cliSummary.externalSessionId;
         }
+        await userPersistPromise;
         await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
           body: JSON.stringify({
@@ -1434,10 +1438,7 @@ export function WorkspaceIdeView({
           }),
         });
 
-        const [freshDetail] = await Promise.all([
-          fetchSessionDetail(targetSessionId),
-          loadModelsAndPalettes(),
-        ]);
+        const freshDetail = await fetchSessionDetail(targetSessionId);
         applySessionDetail(freshDetail);
         resetStreamingState();
         onSessionsMutated?.();
@@ -1459,6 +1460,7 @@ export function WorkspaceIdeView({
             model: overrides.modelId,
             messages: [...history, { role: 'user', content: composedPrompt }],
             signal: controller.signal,
+            onThinking: (delta) => appendThinkingDelta(delta),
             onDelta: (delta) => appendStreamDelta(delta),
           });
           flushPendingStream();
@@ -1487,10 +1489,7 @@ export function WorkspaceIdeView({
                 }),
               }),
             });
-            const [freshDetail] = await Promise.all([
-              fetchSessionDetail(targetSessionId),
-              loadModelsAndPalettes(),
-            ]);
+            const freshDetail = await fetchSessionDetail(targetSessionId);
             applySessionDetail(freshDetail);
             resetStreamingState();
             onSessionsMutated?.();
@@ -1508,13 +1507,13 @@ export function WorkspaceIdeView({
       });
       flushPendingStream();
 
-      const [freshDetail] = await Promise.all([
-        fetchSessionDetail(targetSessionId),
-        loadModelsAndPalettes(),
-      ]);
+      const freshDetail = await fetchSessionDetail(targetSessionId);
       applySessionDetail(freshDetail);
       resetStreamingState();
       window.dispatchEvent(new Event('mateone:wallet-updated'));
+      void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
+        .then(setWallet)
+        .catch(() => {});
       onSessionsMutated?.();
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {

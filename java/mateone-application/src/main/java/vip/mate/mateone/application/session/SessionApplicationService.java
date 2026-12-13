@@ -562,14 +562,29 @@ public class SessionApplicationService {
         if ("local-auto".equalsIgnoreCase(desiredProviderId) || desiredProviderId == null || desiredProviderId.isBlank()) {
             LlmBridgePort.LocalDiscoveryReport local = llmBridge.discoverLocalModels();
             if (local != null && local.models() != null && !local.models().isEmpty()) {
-                LlmBridgePort.DiscoveredLocalModel first = local.models().get(0);
+                LlmBridgePort.DiscoveredLocalModel chosen = pickPreferredLocalChatModel(local.models());
                 String model = (effectiveModel != null && !effectiveModel.isBlank())
                         ? effectiveModel
-                        : first.id();
-                return new ResolvedUpstream("openai-chat", first.baseUrl() + "/v1", "", model, false, true, 0L, 0L);
+                        : chosen.id();
+                return new ResolvedUpstream("openai-chat", chosen.baseUrl() + "/v1", "", model, false, true, 0L, 0L);
             }
         }
         return null;
+    }
+
+    private static LlmBridgePort.DiscoveredLocalModel pickPreferredLocalChatModel(
+            List<LlmBridgePort.DiscoveredLocalModel> models
+    ) {
+        List<LlmBridgePort.DiscoveredLocalModel> chatCandidates = models.stream()
+                .filter(m -> m.id() != null && !m.id().toLowerCase().contains("embed"))
+                .toList();
+        return chatCandidates.stream()
+                .filter(m -> {
+                    String lower = m.id().toLowerCase();
+                    return lower.contains("gemma") || lower.contains("qwen") || lower.contains("llama");
+                })
+                .findFirst()
+                .orElseGet(() -> chatCandidates.isEmpty() ? models.get(0) : chatCandidates.get(0));
     }
 
     private static List<LlmBridgePort.ChatMessage> buildChatHistory(List<SessionMessage> prior, String latestPrompt) {

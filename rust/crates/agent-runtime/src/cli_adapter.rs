@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::response::sse::Event;
@@ -678,7 +678,21 @@ fn default_stream_caps(resume: bool, plan_mode: bool, effort: bool) -> CliCapabi
     }
 }
 
+const CLI_HARNESS_CACHE_TTL: Duration = Duration::from_secs(30);
+static CLI_HARNESS_CACHE: OnceLock<Mutex<Option<(Instant, Vec<CliPeerDescriptor>)>>> =
+    OnceLock::new();
+
 pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
+    let cache = CLI_HARNESS_CACHE.get_or_init(|| Mutex::new(None));
+    {
+        let guard = cache.lock();
+        if let Some((captured_at, ref cached)) = *guard {
+            if captured_at.elapsed() < CLI_HARNESS_CACHE_TTL {
+                return cached.clone();
+            }
+        }
+    }
+
     let claude_caps = default_stream_caps(true, true, true);
     let codex_caps = default_stream_caps(true, true, true);
     let kimi_caps = default_stream_caps(true, false, true);
@@ -874,9 +888,14 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
         }),
     );
 
-    vec![
+    let descriptors = vec![
         kimi, qoder, qwen, codebuddy, iflow, trae, claude, codex, gemini, cursor, opencode, pi,
-    ]
+    ];
+    {
+        let mut guard = cache.lock();
+        *guard = Some((Instant::now(), descriptors.clone()));
+    }
+    descriptors
 }
 
 pub fn normalize_harness_kind(raw: &str) -> &'static str {

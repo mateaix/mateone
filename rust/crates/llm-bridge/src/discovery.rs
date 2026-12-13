@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -145,10 +146,7 @@ pub async fn discover_local_models(
     http: &reqwest::Client,
     endpoints: &[LocalEndpoint],
 ) -> LocalDiscoveryReport {
-    let mut statuses = Vec::with_capacity(endpoints.len());
-    let mut models = Vec::new();
-
-    for ep in endpoints {
+    let probes = endpoints.iter().map(|ep| async move {
         let base = ep.base_url.trim_end_matches('/');
         let probe_url = match ep.runtime {
             LocalRuntimeKind::Ollama => format!("{base}/api/tags"),
@@ -174,23 +172,32 @@ pub async fn discover_local_models(
                     | LocalRuntimeKind::Magpie
                     | LocalRuntimeKind::Remote => parse_openai_models(&parsed, ep.runtime, base),
                 };
-                statuses.push(EndpointProbeStatus {
+                let status = EndpointProbeStatus {
                     runtime: ep.runtime,
                     base_url: base.to_string(),
                     reachable: true,
                     model_count: found.len(),
-                });
-                models.extend(found);
+                };
+                (status, found)
             }
             _ => {
-                statuses.push(EndpointProbeStatus {
+                let status = EndpointProbeStatus {
                     runtime: ep.runtime,
                     base_url: base.to_string(),
                     reachable: false,
                     model_count: 0,
-                });
+                };
+                (status, Vec::new())
             }
         }
+    });
+
+    let results = join_all(probes).await;
+    let mut statuses = Vec::with_capacity(endpoints.len());
+    let mut models = Vec::new();
+    for (status, found) in results {
+        statuses.push(status);
+        models.extend(found);
     }
 
     LocalDiscoveryReport {

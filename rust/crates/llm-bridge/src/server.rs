@@ -350,14 +350,12 @@ async fn probe_provider(
                                     display_name: display,
                                     runtime: runtime_kind,
                                     base_url: base.to_string(),
-                                    size_bytes: None,
-                                    parameter_size: None,
                                     owned_by: Some("google".into()),
-                                    magpie_label: None,
                                     context_window: m
                                         .get("inputTokenLimit")
                                         .and_then(Value::as_u64)
                                         .and_then(|n| u32::try_from(n).ok()),
+                                    ..DiscoveredModel::default()
                                 });
                             }
                         }
@@ -434,7 +432,11 @@ async fn handle_messages(
         let requested_model = payload.get("model").and_then(Value::as_str);
         if let Some(chosen) = select_local_chat_model(&report.models, requested_model) {
             payload["model"] = Value::String(chosen.id.clone());
-            target = WireProtocol::OpenaiChat;
+            target = if chosen.runtime == LocalRuntimeKind::Magpie {
+                WireProtocol::Anthropic
+            } else {
+                WireProtocol::OpenaiChat
+            };
             local_base_override = Some(chosen.base_url);
         } else {
             return (
@@ -598,9 +600,25 @@ async fn handle_messages(
 async fn handle_responses(
     State(state): State<Arc<BridgeState>>,
     headers: HeaderMap,
-    Json(payload): Json<Value>,
+    Json(mut payload): Json<Value>,
 ) -> Response {
-    let target = parse_target_protocol(&headers, WireProtocol::OpenaiResponses);
+    let mut target = parse_target_protocol(&headers, WireProtocol::OpenaiResponses);
+    let mut local_base_override: Option<String> = None;
+
+    if header_str(&headers, "x-mateone-upstream-url").is_none() && state.default_upstream_url.is_none() {
+        let report = discover_local_cached(&state).await;
+        let requested_model = payload.get("model").and_then(Value::as_str);
+        if let Some(chosen) = select_local_chat_model(&report.models, requested_model) {
+            payload["model"] = Value::String(chosen.id.clone());
+            target = if chosen.runtime == LocalRuntimeKind::Magpie {
+                WireProtocol::OpenaiResponses
+            } else {
+                WireProtocol::OpenaiChat
+            };
+            local_base_override = Some(chosen.base_url);
+        }
+    }
+
     let model = payload
         .get("model")
         .and_then(Value::as_str)
@@ -610,6 +628,7 @@ async fn handle_responses(
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let forward_token = local_base_override.is_none();
 
     let (upstream_suffix, mut outgoing_body) = match target {
         WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai => ("/v1/responses", payload),
@@ -617,9 +636,12 @@ async fn handle_responses(
         WireProtocol::OpenaiChat => ("/v1/chat/completions", responses_request_to_chat(&payload)),
     };
 
-    let url = match resolve_upstream_url(&headers, &state, upstream_suffix) {
-        Ok(u) => u,
-        Err(err) => return err,
+    let url = match local_base_override {
+        Some(base) => format!("{}{}", base.trim_end_matches('/'), upstream_suffix),
+        None => match resolve_upstream_url(&headers, &state, upstream_suffix) {
+            Ok(u) => u,
+            Err(err) => return err,
+        },
     };
     sanitize_deepseek_v4_custom_tools(&mut outgoing_body);
     optimize_local_ollama_payload(&url, &mut outgoing_body);
@@ -629,7 +651,7 @@ async fn handle_responses(
         &url,
         &headers,
         &outgoing_body,
-        true,
+        forward_token,
         matches!(target, WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai),
         &state.resilience,
     )

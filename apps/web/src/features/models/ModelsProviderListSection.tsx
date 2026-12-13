@@ -249,10 +249,15 @@ export function ModelsProviderListSection({
                     {grp.items.map(({ raw, effective, currentEffort, hasOverride }) => {
                       const rowVisible = !hiddenMap[`${selectedEntry.key}::${raw.id}`];
                       const fav = favoriteSet.has(`${selectedEntry.key}:${raw.id}`);
+                      const isFreeLocal =
+                        selectedEntry.isLocal &&
+                        selectedEntry.key !== 'magpie' &&
+                        selectedEntry.brand !== 'magpie' &&
+                        !(effective.inputCostPerMtok || effective.outputCostPerMtok);
                       const tier = resolvePriceTier(
                         effective.inputCostPerMtok,
                         effective.outputCostPerMtok,
-                        selectedEntry.isLocal,
+                        isFreeLocal,
                       );
 
                       return (
@@ -268,51 +273,62 @@ export function ModelsProviderListSection({
                             size={17}
                           />
 
-                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                            <span
-                              className="truncate font-medium"
-                              style={{ color: 'var(--mo-fg-primary)' }}
-                              title={raw.id}
-                            >
-                              {effective.displayName || raw.id}
-                            </span>
-
-                            {hasOverride && (
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
                               <span
-                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
-                                title={t('models.customOverrideTag')}
-                              />
-                            )}
-
-                            {tier === 'free' ? (
-                              <span
-                                className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                                style={{ backgroundColor: 'var(--mo-pill-bg)', color: '#16a34a' }}
+                                className="truncate font-medium"
+                                style={{ color: 'var(--mo-fg-primary)' }}
+                                title={raw.id}
                               >
-                                Free
+                                {effective.displayName || raw.id}
                               </span>
-                            ) : tier ? (
-                              <span
-                                className="text-[11px] font-semibold tracking-tighter"
+
+                              {hasOverride && (
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
+                                  title={t('models.customOverrideTag')}
+                                />
+                              )}
+
+                              {tier === 'free' ? (
+                                <span
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                  style={{ backgroundColor: 'var(--mo-pill-bg)', color: '#16a34a' }}
+                                >
+                                  Free
+                                </span>
+                              ) : tier ? (
+                                <span
+                                  className="text-[11px] font-semibold tracking-tighter"
+                                  style={{ color: 'var(--mo-fg-muted)' }}
+                                  title={`In $${(effective.inputCostPerMtok ?? 0).toFixed(2)}/M · Out $${(effective.outputCostPerMtok ?? 0).toFixed(2)}/M`}
+                                >
+                                  {tier}
+                                </span>
+                              ) : null}
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onToggleFavorite(selectedEntry.key, raw.id);
+                                }}
+                                className="ml-1 cursor-pointer rounded p-0.5 transition-opacity hover:opacity-100"
+                                style={{ color: fav ? '#f59e0b' : 'var(--mo-fg-muted)', opacity: fav ? 1 : 0.4 }}
+                                aria-label={`Favorite ${raw.id}`}
+                              >
+                                <Star className={`h-3 w-3 ${fav ? 'fill-amber-400' : ''}`} />
+                              </button>
+                            </div>
+                            {effective.sourceLabel && (
+                              <div
+                                data-model-source-details
+                                className="truncate text-[10.5px] leading-tight"
                                 style={{ color: 'var(--mo-fg-muted)' }}
-                                title={`In $${(effective.inputCostPerMtok ?? 0).toFixed(2)}/M · Out $${(effective.outputCostPerMtok ?? 0).toFixed(2)}/M`}
                               >
-                                {tier}
-                              </span>
-                            ) : null}
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onToggleFavorite(selectedEntry.key, raw.id);
-                              }}
-                              className="ml-1 cursor-pointer rounded p-0.5 transition-opacity hover:opacity-100"
-                              style={{ color: fav ? '#f59e0b' : 'var(--mo-fg-muted)', opacity: fav ? 1 : 0.4 }}
-                              aria-label={`Favorite ${raw.id}`}
-                            >
-                              <Star className={`h-3 w-3 ${fav ? 'fill-amber-400' : ''}`} />
-                            </button>
+                                {effective.sourceLabel}
+                              </div>
+                            )}
                           </div>
 
                           <span

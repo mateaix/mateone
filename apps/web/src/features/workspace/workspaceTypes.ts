@@ -58,7 +58,24 @@ export interface DiscoveredLocalModel {
   displayName: string;
   runtime: string;
   baseUrl: string;
+  sizeBytes?: number | null;
   parameterSize?: string | null;
+  ownedBy?: string | null;
+  magpieLabel?: string | null;
+  discoveredName?: string | null;
+  supplierLabel?: string | null;
+  opaqueModelId?: boolean;
+  contextWindow?: number | null;
+  maxOutputTokens?: number | null;
+  supportsVision?: boolean | null;
+  supportsTools?: boolean | null;
+  supportsReasoning?: boolean | null;
+  supportedEfforts?: string[] | null;
+  nativeProtocol?: string | null;
+  inputCostPerMtok?: number | null;
+  outputCostPerMtok?: number | null;
+  cacheReadCostPerMtok?: number | null;
+  cacheWriteCostPerMtok?: number | null;
 }
 
 export interface LocalDiscoveryReport {
@@ -201,6 +218,9 @@ export function formatFallbackSelectionLabel(selection: string): string {
   }
   if (selection.startsWith('local::')) {
     const parts = selection.split('::');
+    if (parts.length >= 4) {
+      return formatModelShort(parts.slice(3).join('::'));
+    }
     return formatModelShort(parts.slice(2).join('::') || parts[1] || selection);
   }
   if (selection.startsWith('custom::')) {
@@ -352,6 +372,7 @@ export interface ResolvedRoute {
   modelId?: string;
   cliHarnessKind?: string;
   localBaseUrl?: string;
+  localModelMeta?: DiscoveredLocalModel;
 }
 
 export interface ResolvedCompanionAvatar {
@@ -383,6 +404,7 @@ export function parseUsageBadge(usageJson: string | null): {
   live: boolean;
   engine: string;
   model?: string;
+  supplier?: string;
   fallbackReason?: string;
   cloudUnconfigured?: boolean;
   inputTokens?: number;
@@ -398,6 +420,7 @@ export function parseUsageBadge(usageJson: string | null): {
       live?: boolean;
       engine?: string;
       model?: string;
+      supplier?: string;
       costUsdMicros?: number;
       billingSource?: string;
       fallbackReason?: string;
@@ -410,6 +433,10 @@ export function parseUsageBadge(usageJson: string | null): {
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
     const model =
       typeof parsed.model === 'string' && parsed.model.trim() ? parsed.model.trim() : undefined;
+    const supplier =
+      typeof parsed.supplier === 'string' && parsed.supplier.trim()
+        ? parsed.supplier.trim()
+        : undefined;
     const companionName =
       typeof parsed.companionName === 'string' && parsed.companionName.trim()
         ? parsed.companionName.trim()
@@ -426,6 +453,7 @@ export function parseUsageBadge(usageJson: string | null): {
       live: Boolean(parsed.live),
       engine: baseEngine,
       model,
+      supplier,
       fallbackReason,
       cloudUnconfigured: baseEngine === 'cloud-unconfigured',
       inputTokens: typeof parsed.inputTokens === 'number' ? parsed.inputTokens : undefined,

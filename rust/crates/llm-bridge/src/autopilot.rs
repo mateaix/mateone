@@ -938,11 +938,9 @@ mod tests {
             display_name: "gemma4:latest".to_string(),
             runtime: LocalRuntimeKind::Ollama,
             base_url: "http://127.0.0.1:11434".to_string(),
-            size_bytes: None,
             parameter_size: Some("4B".to_string()),
-            owned_by: None,
-            magpie_label: None,
             context_window: Some(32768),
+            ..DiscoveredModel::default()
         }]
     }
 

@@ -7,7 +7,8 @@ import {
 } from '../../lib/localRuntime';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
-import type { AccountWalletView } from '../models/types';
+import { computeTurnCostMicros, parseMagpieModelDisplay } from '../models/magpieSource';
+import type { AccountWalletView, DiscoveredLocalModel } from '../models/types';
 import {
   buildCliCompanionPrompt,
   stripCompanionXmlTags,
@@ -171,6 +172,10 @@ export async function runArenaSlotPure<TTool>(
         latencyMs: Math.round(performance.now() - startedAt),
         engine: `local-cli/${cliKind}`,
         model: summary.resolvedModel || modelOverride || pref?.defaultModel || undefined,
+        supplier:
+          routeOverride?.localModelMeta
+            ? parseMagpieModelDisplay(routeOverride.localModelMeta).supplierLabel ?? undefined
+            : undefined,
         inputTokens: summary.inputTokens,
         outputTokens: summary.outputTokens,
       }));
@@ -596,6 +601,12 @@ export async function executeCliTurnAndPersist(params: {
   modelOverride?: string;
   permissionOverride?: 'default' | 'plan' | 'acceptEdits';
   companionMeta?: { name: string; harness: string };
+  magpieBridge?: {
+    baseUrl: string;
+    supplier?: string;
+    inputCostPerMtok?: number | null;
+    outputCostPerMtok?: number | null;
+  };
   priorMessages: SessionMessage[];
   skipUserPersistence: boolean;
   workspaceRoot: string;
@@ -628,6 +639,7 @@ export async function executeCliTurnAndPersist(params: {
     modelOverride,
     permissionOverride,
     companionMeta,
+    magpieBridge,
     priorMessages,
     skipUserPersistence,
     workspaceRoot,
@@ -684,8 +696,13 @@ export async function executeCliTurnAndPersist(params: {
       binaryPath: pref?.customBinaryPath?.trim() || undefined,
       permissionMode: permissionOverride ?? cliPermissionMode,
       resumeSessionId: existingResumeId,
-      credentialMode: effCredentialMode,
-      baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
+      credentialMode: magpieBridge ? 'custom' : effCredentialMode,
+      baseUrl: magpieBridge
+        ? magpieBridge.baseUrl
+        : effCredentialMode === 'bridge'
+          ? getConnectionConfig().localBridgeUrl
+          : undefined,
+      apiKey: magpieBridge ? 'mateone-magpie-local' : undefined,
       signal,
     },
     {
@@ -717,6 +734,14 @@ export async function executeCliTurnAndPersist(params: {
       `${cliKind} completed without returning any text output. Check CLI login or model configuration.`,
     );
   }
+  const computedCostMicros = magpieBridge
+    ? computeTurnCostMicros(
+        cliSummary.inputTokens,
+        cliSummary.outputTokens,
+        magpieBridge.inputCostPerMtok,
+        magpieBridge.outputCostPerMtok,
+      )
+    : undefined;
   await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
     method: 'POST',
     body: JSON.stringify({
@@ -728,8 +753,12 @@ export async function executeCliTurnAndPersist(params: {
         turnId: cliSummary.turnId,
         inputTokens: cliSummary.inputTokens,
         outputTokens: cliSummary.outputTokens,
-        engine: `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
+        engine: magpieBridge
+          ? `local-cli/${cliKind}+magpie`
+          : `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
         model: cliSummary.resolvedModel || modelOverride || pref?.defaultModel || undefined,
+        supplier: magpieBridge?.supplier,
+        costUsdMicros: computedCostMicros,
         companionName: companionMeta?.name,
         companionHarness: companionMeta?.harness,
         live: true,
@@ -842,10 +871,17 @@ export async function executeLocalModelTurnAndPersist(params: {
   activeHarness: string;
   localBaseUrl: string;
   modelId: string;
+  localModelMeta?: DiscoveredLocalModel;
   composedPrompt: string;
   executionPromptOverride?: string;
   systemPrompt?: string;
   companionMeta?: { name: string; harness: string };
+  magpieBridge?: {
+    baseUrl: string;
+    supplier?: string;
+    inputCostPerMtok?: number | null;
+    outputCostPerMtok?: number | null;
+  };
   priorMessages: SessionMessage[];
   skipUserPersistence: boolean;
   signal: AbortSignal;
@@ -886,18 +922,32 @@ export async function executeLocalModelTurnAndPersist(params: {
     });
     params.flushPendingStream();
     if (!localRes.content.trim()) return false;
+    const parsedMagpie = params.localModelMeta
+      ? parseMagpieModelDisplay(params.localModelMeta)
+      : null;
+    const costUsdMicros = params.localModelMeta
+      ? computeTurnCostMicros(
+          localRes.inputTokens,
+          localRes.outputTokens,
+          params.localModelMeta.inputCostPerMtok,
+          params.localModelMeta.outputCostPerMtok,
+        )
+      : undefined;
     await persistUserAndAssistantTurn({
       targetSessionId: params.targetSessionId,
       harnessKind: params.activeHarness,
-      senderName: params.companionMeta?.name ?? params.modelId,
+      senderName: params.companionMeta?.name ?? parsedMagpie?.cleanName ?? params.modelId,
       composedPrompt: params.composedPrompt,
       skipUserPersistence: params.skipUserPersistence,
       assistantContent: mergeThinkingIntoContent(params.cliThinkingRef.current, localRes.content),
       usageJson: JSON.stringify({
         inputTokens: localRes.inputTokens,
         outputTokens: localRes.outputTokens,
-        engine: localRes.engine,
+        engine:
+          params.localModelMeta?.runtime === 'magpie' ? 'magpie-router' : localRes.engine,
         model: params.modelId,
+        supplier: parsedMagpie?.supplierLabel ?? undefined,
+        costUsdMicros,
         companionName: params.companionMeta?.name,
         companionHarness: params.companionMeta?.harness,
         live: true,
@@ -939,6 +989,12 @@ export async function executeCustomBridgeTurnAndPersist(params: {
   executionPromptOverride?: string;
   systemPrompt?: string;
   companionMeta?: { name: string; harness: string };
+  magpieBridge?: {
+    baseUrl: string;
+    supplier?: string;
+    inputCostPerMtok?: number | null;
+    outputCostPerMtok?: number | null;
+  };
   priorMessages: SessionMessage[];
   skipUserPersistence: boolean;
   signal: AbortSignal;

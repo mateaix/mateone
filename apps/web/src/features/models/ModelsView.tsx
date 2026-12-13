@@ -72,6 +72,14 @@ import {
   type UnifiedProviderEntry,
 } from './ModelsViewHelpers';
 import { ModelsLeftRail } from './ModelsLeftRail';
+import {
+  disambiguateMagpieSuppliers,
+  localModelIdentityKey,
+  readCustomLocalEndpoints,
+  readPersistedProbedModels,
+  toModelDescriptorFromDiscovered,
+  writePersistedProbedModels,
+} from './magpieSource';
 import { ModelsLocalCliPanel } from './ModelsLocalCliPanel';
 import { ModelsProviderListSection } from './ModelsProviderListSection';
 import {
@@ -100,7 +108,9 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [scanningCli, setScanningCli] = useState(false);
   const [activeSessions, setActiveSessions] = useState<ProviderSessionSummary[]>([]);
-  const [probedModelsByKey, setProbedModelsByKey] = useState<Record<string, DiscoveredLocalModel[]>>({});
+  const [probedModelsByKey, setProbedModelsByKey] = useState<Record<string, DiscoveredLocalModel[]>>(
+    () => readPersistedProbedModels(),
+  );
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [probingKey, setProbingKey] = useState<string | null>(null);
@@ -171,11 +181,12 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cat, subs, usg, local, inboxRes, w, led, mcm, localProbe] = await Promise.all([
-        apiRequest<ModelCatalogView>('/api/v1/models/catalog'),
+      const cat = await apiRequest<ModelCatalogView>('/api/v1/models/catalog');
+      const extraEps = readCustomLocalEndpoints(cat.customProviders ?? []);
+      const [subs, usg, local, inboxRes, w, led, mcm, localProbe] = await Promise.all([
         apiRequest<SubscriptionView[]>('/api/v1/models/subscriptions'),
         apiRequest<UsageSummaryView>('/api/v1/models/usage/summary'),
-        discoverLocalModelsDualPlane()
+        discoverLocalModelsDualPlane(undefined, extraEps.length > 0 ? extraEps : undefined)
           .then((r) => r.report)
           .catch(() => ({
             endpoints: [],
@@ -223,21 +234,15 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
       );
       const probed = probedModelsByKey[pid] ?? [];
       const dynamicSource = probed.length > 0 ? probed : runtimeMatches;
-      const dynamicDescriptors: ModelDescriptor[] = dynamicSource.map((dm) => ({
-        id: dm.id,
-        displayName: dm.magpieLabel || dm.displayName || dm.id,
-        providerId: pid,
-        vendor: inferVendorLabel(dm.ownedBy || dm.id, pid),
-        modality: 'chat',
-        vision: false,
-        toolUse: true,
-        thinking: true,
-        effortLevels: ['low', 'medium', 'high'],
-        defaultEffort: 'high',
-        contextWindow: dm.contextWindow ?? 128000,
-        inputCostPerMtok: 0,
-        outputCostPerMtok: 0,
-      }));
+      const supplierMap = disambiguateMagpieSuppliers(dynamicSource);
+      const dynamicDescriptors: ModelDescriptor[] = dynamicSource.map((dm) =>
+        toModelDescriptorFromDiscovered(
+          dm,
+          pid,
+          pid,
+          supplierMap.get(localModelIdentityKey(dm)),
+        ),
+      );
       const mergedModels = dynamicDescriptors.length > 0 ? dynamicDescriptors : (bp.models ?? []);
       const epReachable = localEndpoints.some(
         (ep) => ep.runtime.toLowerCase() === pid && ep.reachable,
@@ -390,19 +395,17 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     for (const cp of catalog?.customProviders ?? []) {
       const probed = probedModelsByKey[cp.id] ?? [];
       const savedIds = parseModelsJsonArray(cp.modelsJson);
+      const supplierMap = disambiguateMagpieSuppliers(probed);
       const models: ModelDescriptor[] =
         probed.length > 0
-          ? probed.map((dm) => ({
-              id: dm.id,
-              displayName: dm.magpieLabel || dm.displayName || dm.id,
-              providerId: cp.id,
-              vendor: inferVendorLabel(dm.ownedBy || dm.id, cp.name),
-              modality: 'chat',
-              thinking: true,
-              effortLevels: ['low', 'medium', 'high'],
-              defaultEffort: 'high',
-              contextWindow: dm.contextWindow ?? 128000,
-            }))
+          ? probed.map((dm) =>
+              toModelDescriptorFromDiscovered(
+                dm,
+                cp.id,
+                cp.name,
+                supplierMap.get(localModelIdentityKey(dm)),
+              ),
+            )
           : savedIds.map((mid) => ({
               id: mid,
               displayName: mid,
@@ -607,7 +610,9 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
       });
       const latencyMs = Math.max(1, Math.round(performance.now() - t0));
       if (res.models && res.models.length > 0) {
-        setProbedModelsByKey((prev) => ({ ...prev, [entry.key]: res.models }));
+        setProbedModelsByKey(
+          writePersistedProbedModels(entry.key, res.models, entry.custom, res.detectedProtocol, apiRequest),
+        );
       }
       setStatusMessage(
         res.reachable

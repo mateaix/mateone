@@ -448,8 +448,34 @@ interface BridgeDiscoveredModelRaw {
   owned_by?: string | null;
   magpieLabel?: string | null;
   magpie_label?: string | null;
+  discoveredName?: string | null;
+  discovered_name?: string | null;
+  supplierLabel?: string | null;
+  supplier_label?: string | null;
+  opaqueModelId?: boolean;
+  opaque_model_id?: boolean;
   contextWindow?: number | null;
   context_window?: number | null;
+  maxOutputTokens?: number | null;
+  max_output_tokens?: number | null;
+  supportsVision?: boolean | null;
+  supports_vision?: boolean | null;
+  supportsTools?: boolean | null;
+  supports_tools?: boolean | null;
+  supportsReasoning?: boolean | null;
+  supports_reasoning?: boolean | null;
+  supportedEfforts?: string[] | null;
+  supported_efforts?: string[] | null;
+  nativeProtocol?: string | null;
+  native_protocol?: string | null;
+  inputCostPerMtok?: number | null;
+  input_cost_per_mtok?: number | null;
+  outputCostPerMtok?: number | null;
+  output_cost_per_mtok?: number | null;
+  cacheReadCostPerMtok?: number | null;
+  cache_read_cost_per_mtok?: number | null;
+  cacheWriteCostPerMtok?: number | null;
+  cache_write_cost_per_mtok?: number | null;
 }
 
 function normalizeBridgeModels(models: BridgeDiscoveredModelRaw[] | undefined) {
@@ -462,17 +488,33 @@ function normalizeBridgeModels(models: BridgeDiscoveredModelRaw[] | undefined) {
     parameterSize: m.parameterSize ?? m.parameter_size ?? null,
     ownedBy: m.ownedBy ?? m.owned_by ?? null,
     magpieLabel: m.magpieLabel ?? m.magpie_label ?? null,
+    discoveredName: m.discoveredName ?? m.discovered_name ?? null,
+    supplierLabel: m.supplierLabel ?? m.supplier_label ?? null,
+    opaqueModelId: Boolean(m.opaqueModelId ?? m.opaque_model_id ?? false),
     contextWindow: m.contextWindow ?? m.context_window ?? null,
+    maxOutputTokens: m.maxOutputTokens ?? m.max_output_tokens ?? null,
+    supportsVision: m.supportsVision ?? m.supports_vision ?? null,
+    supportsTools: m.supportsTools ?? m.supports_tools ?? null,
+    supportsReasoning: m.supportsReasoning ?? m.supports_reasoning ?? null,
+    supportedEfforts: m.supportedEfforts ?? m.supported_efforts ?? null,
+    nativeProtocol: m.nativeProtocol ?? m.native_protocol ?? null,
+    inputCostPerMtok: m.inputCostPerMtok ?? m.input_cost_per_mtok ?? null,
+    outputCostPerMtok: m.outputCostPerMtok ?? m.output_cost_per_mtok ?? null,
+    cacheReadCostPerMtok: m.cacheReadCostPerMtok ?? m.cache_read_cost_per_mtok ?? null,
+    cacheWriteCostPerMtok: m.cacheWriteCostPerMtok ?? m.cache_write_cost_per_mtok ?? null,
   }));
 }
 
 export async function discoverLocalModelsDualPlane(
   overrideBridgeUrl?: string,
+  extraEndpoints?: Array<{ runtime: string; baseUrl: string }>,
 ): Promise<{ report: LocalDiscoveryReport; plane: ExecutionPlane }> {
   const cfg = getConnectionConfig();
   const bridgeUrl = overrideBridgeUrl || cfg.localBridgeUrl;
   if (shouldPreferLocal()) {
     try {
+      const hasExtra = Boolean(extraEndpoints && extraEndpoints.length > 0);
+      const discoveryUrl = `${bridgeUrl}/v1/discovery/local`;
       const raw = await fetchJsonWithTimeout<{
         endpoints?: Array<{
           runtime: string;
@@ -483,7 +525,16 @@ export async function discoverLocalModelsDualPlane(
           model_count?: number;
         }>;
         models?: BridgeDiscoveredModelRaw[];
-      }>(`${bridgeUrl}/v1/discovery/local`, { method: 'GET' }, 3000);
+      }>(
+        discoveryUrl,
+        hasExtra
+          ? {
+              method: 'POST',
+              body: JSON.stringify({ endpoints: extraEndpoints }),
+            }
+          : { method: 'GET' },
+        3500,
+      );
 
       return {
         plane: 'local',

@@ -15,6 +15,14 @@ import {
 } from '../models/types';
 import { buildCliCompanionPrompt, stripCompanionXmlTags } from './companionExecution';
 import type { AttachedContextChip } from './composerPalette';
+import {
+  buildStableLocalModelSelection,
+  disambiguateMagpieSuppliers,
+  localModelIdentityKey,
+  matchLocalModelSelection,
+  parseMagpieModelDisplay,
+  resolveMagpieCliBridgeTarget,
+} from '../models/magpieSource';
 import { formatModelShort } from './usageDisplay';
 import {
   formatFallbackSelectionLabel,
@@ -44,6 +52,7 @@ export function resolveRouteForSelectionPure(params: {
           providerId: 'local-auto',
           modelId: firstLocal.id,
           localBaseUrl: firstLocal.baseUrl,
+          localModelMeta: firstLocal,
         };
       }
       for (const p of providers) {
@@ -92,12 +101,13 @@ export function resolveRouteForSelectionPure(params: {
   }
   if (sel.startsWith('local::')) {
     const rest = sel.slice('local::'.length);
-    const matched = localModels.find((m, idx) => `${idx}::${m.id}` === rest || m.id === rest);
+    const matched = matchLocalModelSelection(localModels, sel);
     return {
       route: 'local',
       providerId: 'local-auto',
-      modelId: matched?.id ?? rest,
+      modelId: matched?.id ?? rest.split('::').pop() ?? rest,
       localBaseUrl: matched?.baseUrl,
+      localModelMeta: matched,
     };
   }
   if (sel.startsWith('custom::')) {
@@ -184,21 +194,30 @@ export function buildModelSourceOptions(params: {
           group: isZh ? '本机 CLI 原生执行' : 'Local CLI Peers',
         };
       }),
-    ...localModels
-      .filter((m) => !hiddenModelMap[`${m.runtime}::${m.id}`])
-      .map(
-        (m, idx): UiSelectOption => ({
-          value: `local::${idx}::${m.id}`,
-          label: formatModelShort(m.displayName || m.id, locale),
-          description:
-            m.runtime === 'magpie'
-              ? 'Magpie'
-              : m.runtime === 'ollama'
-                ? 'Ollama'
-                : m.runtime,
-          group: isZh ? '本地模型直连（免费）' : 'Local Models (Free)',
-        }),
-      ),
+    ...(() => {
+      const visibleLocals = localModels.filter(
+        (m) => !hiddenModelMap[`${m.runtime}::${m.id}`],
+      );
+      const magpieSuppliers = disambiguateMagpieSuppliers(visibleLocals);
+      return visibleLocals.map((m): UiSelectOption => {
+        const parsed = parseMagpieModelDisplay(m);
+        const isMagpie = m.runtime === 'magpie' || Boolean(m.opaqueModelId || m.magpieLabel);
+        const supplierText = magpieSuppliers.get(localModelIdentityKey(m));
+        const cliTarget = resolveMagpieCliBridgeTarget(m, cliHarnesses, cliPrefsMap);
+        const runtimeLabel =
+          m.runtime === 'ollama' ? 'Ollama' : m.runtime === 'magpie' ? 'Magpie' : m.runtime;
+        const descParts = [supplierText || runtimeLabel];
+        if (cliTarget) {
+          descParts.push(cliTarget.cliKind === 'claude-code' ? 'Claude Code' : 'Codex');
+        }
+        return {
+          value: buildStableLocalModelSelection(m),
+          label: formatModelShort(parsed.cleanName || m.displayName || m.id, locale),
+          description: isMagpie ? descParts.join(' · ') : runtimeLabel,
+          group: isZh ? '本地模型直连（免费 / 路由）' : 'Local Models & Routers',
+        };
+      });
+    })(),
     ...providers.flatMap((p): UiSelectOption[] => {
       const modelIds = parseModelsJsonArray(p.modelsJson ?? '')
         .filter((mid) => !hiddenModelMap[`${p.id}::${mid}`])
@@ -246,7 +265,9 @@ export function reconcileLocalModelSelectionPure(
   isZh: boolean,
 ): string | null {
   if (!selection.startsWith('local::') || !hasLocalModels) return null;
-  const targetModelId = selection.split('::').slice(2).join('::');
+  const parts = selection.split('::');
+  const targetModelId =
+    parts.length >= 4 ? parts.slice(3).join('::') : parts.slice(2).join('::');
   if (!targetModelId) return null;
   const placeholderGroup = isZh ? '已选模型' : 'Selected Model';
   if (options.some((o) => o.value === selection && o.group !== placeholderGroup)) {

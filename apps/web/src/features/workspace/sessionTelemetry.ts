@@ -22,7 +22,12 @@ interface ParsedUsageFields {
 
 function estimateTokenRatePer1k(modelHint: string, engineHint: string): { inUsd: number; outUsd: number } {
   const lower = `${modelHint} ${engineHint}`.toLowerCase();
-  if (lower.includes('ollama') || lower.includes('magpie') || lower.includes('rust-llm-bridge/local')) {
+  if (
+    lower.includes('ollama') ||
+    lower.includes('lmstudio') ||
+    lower.includes('llamacpp') ||
+    lower.includes('rust-llm-bridge/local')
+  ) {
     return { inUsd: 0, outUsd: 0 };
   }
   if (lower.includes('opus')) return { inUsd: 0.015, outUsd: 0.075 };

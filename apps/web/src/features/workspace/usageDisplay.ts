@@ -4,6 +4,7 @@ export interface UsageBadgeDetails {
   live: boolean;
   engine: string;
   model?: string;
+  supplier?: string;
   fallbackReason?: string;
   cloudUnconfigured?: boolean;
   inputTokens?: number;
@@ -217,9 +218,10 @@ export function buildUsageTooltipLines(
   const exactRaw = badge.model?.trim() || (cliKind ? detectedCliModels?.[cliKind] : undefined);
   const shortExact = exactRaw ? formatModelShort(exactRaw, locale) : '';
   const shortEngine = formatModelShort(badge.engine, locale);
+  const supplierSuffix = badge.supplier?.trim() || shortEngine;
   const modelLabel =
-    shortExact && shortEngine && shortExact.toLowerCase() !== shortEngine.toLowerCase()
-      ? `${shortExact} · ${shortEngine}`
+    shortExact && supplierSuffix && shortExact.toLowerCase() !== supplierSuffix.toLowerCase()
+      ? `${shortExact} · ${supplierSuffix}`
       : shortExact || shortEngine;
 
   if (modelLabel) {

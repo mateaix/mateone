@@ -4,13 +4,14 @@ use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LocalRuntimeKind {
     Ollama,
     LmStudio,
     LlamaCpp,
     Magpie,
+    #[default]
     Remote,
 }
 
@@ -21,7 +22,7 @@ pub struct LocalEndpoint {
     pub base_url: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveredModel {
     pub id: String,
@@ -37,7 +38,33 @@ pub struct DiscoveredModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub magpie_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub discovered_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplier_label: Option<String>,
+    #[serde(default)]
+    pub opaque_model_id: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub context_window: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_vision: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_tools: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_reasoning: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supported_efforts: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub native_protocol: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_cost_per_mtok: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_cost_per_mtok: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_read_cost_per_mtok: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_write_cost_per_mtok: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -77,6 +104,86 @@ pub fn default_local_endpoints() -> Vec<LocalEndpoint> {
     ]
 }
 
+pub fn extract_supplier_label(
+    magpie_label: Option<&str>,
+    discovered_name: Option<&str>,
+    owned_by: Option<&str>,
+) -> Option<String> {
+    if let Some(label) = magpie_label.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(name) = discovered_name.map(str::trim).filter(|s| !s.is_empty()) {
+            let prefix = format!("{name} · ");
+            if let Some(rest) = label.strip_prefix(&prefix) {
+                let clean = rest.trim();
+                if !clean.is_empty() {
+                    return Some(clean.to_string());
+                }
+            }
+        }
+        if let Some((_, rest)) = label.split_once(" · ") {
+            let clean = rest.trim();
+            if !clean.is_empty() {
+                return Some(clean.to_string());
+            }
+        }
+    }
+    owned_by
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+fn parse_per_tok_to_mtok(val: Option<&Value>) -> Option<f64> {
+    let raw = val?;
+    let n = match raw {
+        Value::Number(num) => num.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    }?;
+    if !n.is_finite() || n < 0.0 {
+        return None;
+    }
+    Some((n * 1_000_000.0 * 10_000.0).round() / 10_000.0)
+}
+
+fn infer_magpie_native_protocol(id: &str, m: &Value) -> String {
+    if let Some(native_api) = m
+        .get("native_api")
+        .or_else(|| m.get("nativeApi"))
+        .and_then(Value::as_str)
+    {
+        match native_api {
+            "anthropic-messages" | "anthropic" => return "anthropic".to_string(),
+            "openai-responses" | "responses" => return "openai-responses".to_string(),
+            "openai-completions" | "openai-chat" => return "openai-chat".to_string(),
+            _ => {}
+        }
+    }
+    if let Some(endpoints) = m.get("supported_endpoints").and_then(Value::as_array) {
+        let strs: Vec<&str> = endpoints.iter().filter_map(Value::as_str).collect();
+        if strs.contains(&"/responses") {
+            return "openai-responses".to_string();
+        }
+        if strs.contains(&"/v1/messages") {
+            return "anthropic".to_string();
+        }
+    }
+    let low = id.to_ascii_lowercase();
+    let tail = low.rsplit('/').next().unwrap_or(&low);
+    if tail.starts_with("claude") || tail.contains("-claude-") || low.contains("anthropic/") {
+        "anthropic".to_string()
+    } else if tail.starts_with("gpt-")
+        || tail.contains("-gpt-")
+        || tail.starts_with("o1")
+        || tail.starts_with("o3")
+        || tail.starts_with("o4")
+        || tail.contains("codex")
+    {
+        "openai-responses".to_string()
+    } else {
+        "openai-chat".to_string()
+    }
+}
+
 pub fn parse_ollama_tags(raw: &Value, base_url: &str) -> Vec<DiscoveredModel> {
     let Some(arr) = raw.get("models").and_then(Value::as_array) else {
         return Vec::new();
@@ -98,8 +205,7 @@ pub fn parse_ollama_tags(raw: &Value, base_url: &str) -> Vec<DiscoveredModel> {
                 size_bytes,
                 parameter_size,
                 owned_by: Some("ollama".into()),
-                magpie_label: None,
-                context_window: None,
+                ..DiscoveredModel::default()
             })
         })
         .collect()
@@ -118,15 +224,91 @@ pub fn parse_openai_models(
             let id = m.get("id").and_then(Value::as_str)?;
             let owned_by = m.get("owned_by").and_then(Value::as_str).map(ToString::to_string);
             let magpie_label = m.get("magpie_label").and_then(Value::as_str).map(ToString::to_string);
-            let display_name = magpie_label
-                .clone()
-                .or_else(|| m.get("display_name").or_else(|| m.get("name")).and_then(Value::as_str).map(ToString::to_string))
-                .unwrap_or_else(|| id.to_string());
+            let raw_name = m
+                .get("display_name")
+                .or_else(|| m.get("name"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string);
+            let is_magpie = runtime == LocalRuntimeKind::Magpie || magpie_label.is_some();
+            let clean_from_magpie = magpie_label
+                .as_deref()
+                .and_then(|lbl| {
+                    lbl.split_once(" · ")
+                        .map(|(left, _)| left.trim())
+                        .or_else(|| lbl.strip_suffix(" via Magpie").map(str::trim))
+                })
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string);
+            let discovered_name = raw_name.clone().or_else(|| clean_from_magpie.clone());
+            let display_name = discovered_name.clone().unwrap_or_else(|| id.to_string());
+            let supplier_label = if is_magpie {
+                extract_supplier_label(
+                    magpie_label.as_deref(),
+                    raw_name.as_deref(),
+                    owned_by.as_deref(),
+                )
+            } else {
+                None
+            };
             let context_window = m
                 .get("context_window")
                 .or_else(|| m.get("context_length"))
+                .or_else(|| m.get("max_input_tokens"))
                 .and_then(Value::as_u64)
                 .and_then(|n| u32::try_from(n).ok());
+            let max_output_tokens = m
+                .get("max_output_tokens")
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok());
+            let supports_vision = m
+                .get("supports_image_input")
+                .and_then(Value::as_bool)
+                .or_else(|| m.pointer("/capabilities/vision").and_then(Value::as_bool))
+                .or_else(|| {
+                    m.pointer("/modalities/input")
+                        .and_then(Value::as_array)
+                        .map(|arr| arr.iter().any(|v| v.as_str() == Some("image")))
+                });
+            let supports_tools = m
+                .get("supported_parameters")
+                .and_then(Value::as_array)
+                .map(|arr| arr.iter().any(|v| v.as_str() == Some("tools")))
+                .or_else(|| {
+                    m.pointer("/capabilities/trained_for_tool_use")
+                        .and_then(Value::as_bool)
+                });
+            let supported_efforts = m
+                .pointer("/reasoning/supported_efforts")
+                .or_else(|| m.pointer("/reasoning/supportedEfforts"))
+                .or_else(|| m.get("supported_efforts"))
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .filter(|s| *s != "none" && !s.is_empty())
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                })
+                .filter(|v| !v.is_empty());
+            let supports_reasoning = m
+                .pointer("/reasoning/required")
+                .and_then(Value::as_bool)
+                .or_else(|| supported_efforts.as_ref().map(|e| !e.is_empty()));
+            let pricing = m.get("pricing").and_then(Value::as_object);
+            let input_cost_per_mtok = pricing.and_then(|p| {
+                parse_per_tok_to_mtok(p.get("prompt").or_else(|| p.get("input")))
+            });
+            let output_cost_per_mtok = pricing.and_then(|p| {
+                parse_per_tok_to_mtok(p.get("completion").or_else(|| p.get("output")))
+            });
+            let cache_read_cost_per_mtok =
+                pricing.and_then(|p| parse_per_tok_to_mtok(p.get("input_cache_read")));
+            let cache_write_cost_per_mtok =
+                pricing.and_then(|p| parse_per_tok_to_mtok(p.get("input_cache_write")));
+            let native_protocol = is_magpie.then(|| infer_magpie_native_protocol(id, m));
+
             Some(DiscoveredModel {
                 id: id.to_string(),
                 display_name,
@@ -136,10 +318,80 @@ pub fn parse_openai_models(
                 parameter_size: None,
                 owned_by,
                 magpie_label,
+                discovered_name,
+                supplier_label,
+                opaque_model_id: is_magpie,
                 context_window,
+                max_output_tokens,
+                supports_vision,
+                supports_tools,
+                supports_reasoning,
+                supported_efforts,
+                native_protocol,
+                input_cost_per_mtok,
+                output_cost_per_mtok,
+                cache_read_cost_per_mtok,
+                cache_write_cost_per_mtok,
             })
         })
         .collect()
+}
+
+pub fn apply_ollama_show_metadata(model: &mut DiscoveredModel, show: &Value) {
+    if let Some(info) = show.get("model_info").and_then(Value::as_object) {
+        for (k, v) in info {
+            if k.ends_with(".context_length") || k == "context_length" {
+                if let Some(n) = v.as_u64().and_then(|u| u32::try_from(u).ok()) {
+                    model.context_window = Some(n);
+                    break;
+                }
+            }
+        }
+    }
+    if let Some(caps) = show.get("capabilities").and_then(Value::as_array) {
+        let cap_strs: Vec<&str> = caps.iter().filter_map(Value::as_str).collect();
+        if cap_strs.iter().any(|c| *c == "vision") {
+            model.supports_vision = Some(true);
+        }
+        if cap_strs.iter().any(|c| *c == "tools") {
+            model.supports_tools = Some(true);
+        }
+        if cap_strs.iter().any(|c| *c == "thinking") {
+            model.supports_reasoning = Some(true);
+        }
+    }
+}
+
+async fn enrich_ollama_models(
+    http: &reqwest::Client,
+    base: &str,
+    mut models: Vec<DiscoveredModel>,
+) -> Vec<DiscoveredModel> {
+    let show_url = format!("{base}/api/show");
+    let futs = models.iter().take(12).map(|m| {
+        let url = show_url.clone();
+        let name = m.id.clone();
+        async move {
+            let resp = http
+                .post(&url)
+                .timeout(Duration::from_millis(800))
+                .json(&json!({ "name": name }))
+                .send()
+                .await
+                .ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            resp.json::<Value>().await.ok()
+        }
+    });
+    let details = join_all(futs).await;
+    for (idx, detail_opt) in details.into_iter().enumerate() {
+        if let Some(detail) = detail_opt {
+            apply_ollama_show_metadata(&mut models[idx], &detail);
+        }
+    }
+    models
 }
 
 pub async fn discover_local_models(
@@ -158,7 +410,7 @@ pub async fn discover_local_models(
 
         let resp = http
             .get(&probe_url)
-            .timeout(Duration::from_millis(300))
+            .timeout(Duration::from_millis(1500))
             .send()
             .await;
 
@@ -166,7 +418,10 @@ pub async fn discover_local_models(
             Ok(r) if r.status().is_success() => {
                 let parsed = r.json::<Value>().await.unwrap_or_else(|_| json!({}));
                 let found = match ep.runtime {
-                    LocalRuntimeKind::Ollama => parse_ollama_tags(&parsed, base),
+                    LocalRuntimeKind::Ollama => {
+                        let initial = parse_ollama_tags(&parsed, base);
+                        enrich_ollama_models(http, base, initial).await
+                    }
                     LocalRuntimeKind::LmStudio
                     | LocalRuntimeKind::LlamaCpp
                     | LocalRuntimeKind::Magpie
@@ -292,9 +547,48 @@ mod tests {
         let mp_found = parse_openai_models(&magpie, LocalRuntimeKind::Magpie, "http://127.0.0.1:3425");
         assert_eq!(mp_found.len(), 1);
         assert_eq!(mp_found[0].runtime, LocalRuntimeKind::Magpie);
-        assert_eq!(mp_found[0].display_name, "GPT-6.2 via Magpie");
+        assert_eq!(mp_found[0].display_name, "GPT-6.2");
+        assert_eq!(mp_found[0].supplier_label.as_deref(), Some("openai"));
+        assert_eq!(mp_found[0].native_protocol.as_deref(), Some("openai-responses"));
+        assert!(mp_found[0].opaque_model_id);
         assert_eq!(mp_found[0].owned_by.as_deref(), Some("openai"));
         assert_eq!(mp_found[0].context_window, Some(272000));
+
+        let rich_magpie = json!({
+            "data": [
+                {
+                    "id": "sup-a/claude-sonnet-4-6",
+                    "owned_by": "sup-a",
+                    "display_name": "Sonnet 4.6",
+                    "magpie_label": "Sonnet 4.6 · Supplier A",
+                    "context_window": 200000,
+                    "max_output_tokens": 16384,
+                    "supported_parameters": ["tools"],
+                    "supports_image_input": true,
+                    "pricing": { "prompt": "0.000003", "completion": "0.000015" }
+                }
+            ]
+        });
+        let rich = parse_openai_models(&rich_magpie, LocalRuntimeKind::Magpie, "http://127.0.0.1:3425");
+        assert_eq!(rich[0].display_name, "Sonnet 4.6");
+        assert_eq!(rich[0].supplier_label.as_deref(), Some("Supplier A"));
+        assert_eq!(rich[0].native_protocol.as_deref(), Some("anthropic"));
+        assert_eq!(rich[0].input_cost_per_mtok, Some(3.0));
+        assert_eq!(rich[0].output_cost_per_mtok, Some(15.0));
+        assert_eq!(rich[0].supports_vision, Some(true));
+        assert_eq!(rich[0].supports_tools, Some(true));
+
+        let mut ol = found[0].clone();
+        apply_ollama_show_metadata(
+            &mut ol,
+            &json!({
+                "model_info": { "qwen3.context_length": 65536 },
+                "capabilities": ["completion", "tools", "thinking"]
+            }),
+        );
+        assert_eq!(ol.context_window, Some(65536));
+        assert_eq!(ol.supports_tools, Some(true));
+        assert_eq!(ol.supports_reasoning, Some(true));
     }
 
     #[test]

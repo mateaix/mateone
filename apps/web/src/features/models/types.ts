@@ -26,6 +26,8 @@ export interface ModelDescriptor {
   maxOutputTokens?: number;
   inputCostPerMtok?: number;
   outputCostPerMtok?: number;
+  wireProtocol?: string;
+  sourceLabel?: string;
 }
 
 export interface ProviderDescriptor {
@@ -151,7 +153,20 @@ export interface DiscoveredLocalModel {
   parameterSize?: string | null;
   ownedBy?: string | null;
   magpieLabel?: string | null;
+  discoveredName?: string | null;
+  supplierLabel?: string | null;
+  opaqueModelId?: boolean;
   contextWindow?: number | null;
+  maxOutputTokens?: number | null;
+  supportsVision?: boolean | null;
+  supportsTools?: boolean | null;
+  supportsReasoning?: boolean | null;
+  supportedEfforts?: string[] | null;
+  nativeProtocol?: string | null;
+  inputCostPerMtok?: number | null;
+  outputCostPerMtok?: number | null;
+  cacheReadCostPerMtok?: number | null;
+  cacheWriteCostPerMtok?: number | null;
 }
 
 export interface LocalDiscoveryReport {

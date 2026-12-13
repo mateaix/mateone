@@ -49,6 +49,7 @@ import { WorkspaceInspectorDrawer } from './WorkspaceInspectorDrawer';
 import { LiveToolTimeline } from './WorkspaceMessageComponents';
 import { WorkspaceMessageStream } from './WorkspaceMessageStream';
 import { computeSessionTelemetry } from './sessionTelemetry';
+import { readCustomLocalEndpoints, resolveMagpieCliBridgeTarget } from '../models/magpieSource';
 import { buildDetectedCliModelMap } from './usageDisplay';
 import { useSessionBranching } from './sessionBranching';
 import { PendingQueuePanel } from './PendingQueuePanel';
@@ -399,9 +400,10 @@ export function WorkspaceIdeView({
   }, [selectedId, draft]);
 
   const loadModelsAndPalettes = useCallback(async () => {
-    const [cat, disc, mcm, w, localProbe, skillList, botList, memList] = await Promise.all([
-      apiRequest<CatalogSummary>('/api/v1/models/catalog'),
-      discoverLocalModelsDualPlane()
+    const cat = await apiRequest<CatalogSummary>('/api/v1/models/catalog');
+    const extraEps = readCustomLocalEndpoints(cat.customProviders ?? []);
+    const [disc, mcm, w, localProbe, skillList, botList, memList] = await Promise.all([
+      discoverLocalModelsDualPlane(undefined, extraEps.length > 0 ? extraEps : undefined)
         .then((r) => r.report)
         .catch(() => ({ models: [] })),
       apiRequest<ManagedCloudModelView[]>('/api/v1/billing/managed-models').catch(() => []),
@@ -881,23 +883,35 @@ export function WorkspaceIdeView({
         return;
       }
 
-      // Plane 2A: Local CLI Native / Bridge Peer execution via Rust :8082
-      if (overrides.route === 'cli' && overrides.cliHarnessKind) {
-        const cliKind = overrides.cliHarnessKind;
+      // Plane 2A: Local CLI Native / Bridge / Magpie Router Peer execution via Rust :8082
+      const magpieCli =
+        overrides.route === 'local'
+          ? resolveMagpieCliBridgeTarget(overrides.localModelMeta, cliHarnesses, cliPrefsMap)
+          : null;
+      const activeCliKind = overrides.route === 'cli' ? overrides.cliHarnessKind : magpieCli?.cliKind;
+      if (activeCliKind) {
         await executeCliTurnAndPersist({
           targetSessionId,
-          cliKind,
+          cliKind: activeCliKind,
           composedPrompt,
           executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
-          modelOverride: singleCompanionExec?.modelOverride,
+          modelOverride: overrides.modelId ?? singleCompanionExec?.modelOverride,
           permissionOverride: singleCompanionExec?.permissionOverride,
           companionMeta,
+          magpieBridge: magpieCli
+            ? {
+                baseUrl: magpieCli.baseUrl,
+                supplier: magpieCli.supplier,
+                inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok,
+                outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok,
+              }
+            : undefined,
           priorMessages,
           skipUserPersistence,
           workspaceRoot: effectiveCwd,
           cliPermissionMode,
-          effCredentialMode: resolveEffectiveCliCredentialMode(cliKind),
-          pref: cliPrefsMap[cliKind],
+          effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind),
+          pref: cliPrefsMap[activeCliKind],
           signal: controller.signal,
           externalCliSessionRef,
           activeCliTurnIdRef,
@@ -926,6 +940,7 @@ export function WorkspaceIdeView({
           activeHarness,
           localBaseUrl: overrides.localBaseUrl,
           modelId: overrides.modelId,
+          localModelMeta: overrides.localModelMeta,
           composedPrompt,
           executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined,
           systemPrompt: singleCompanionExec?.systemPrompt,

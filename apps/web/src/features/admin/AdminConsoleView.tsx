@@ -3,10 +3,13 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Coins,
   Copy,
   KeyRound,
   Network,
+  Pencil,
   Plus,
+  Radar,
   RefreshCw,
   Search,
   Shield,
@@ -14,7 +17,9 @@ import {
   Users,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { probeProviderDualPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
+import type { AccountWalletView, ManagedCloudModelView } from '../models/types';
 import {
   UiButton,
   UiEmptyState,
@@ -87,7 +92,7 @@ export function AdminConsoleView() {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
 
-  const [tab, setTab] = useState<'rbac' | 'audit' | 'graph'>('rbac');
+  const [tab, setTab] = useState<'rbac' | 'saas' | 'audit' | 'graph'>('rbac');
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [selectedTenantId, setSelectedTenantId] = useState('');
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
@@ -99,6 +104,9 @@ export function AdminConsoleView() {
   const [auditVerify, setAuditVerify] = useState<AuditVerificationResult | null>(null);
   const [graphNodes, setGraphNodes] = useState<MemoryNode[]>([]);
   const [graphEdges, setGraphEdges] = useState<MemoryEdge[]>([]);
+  const [managedModels, setManagedModels] = useState<ManagedCloudModelView[]>([]);
+  const [wallet, setWallet] = useState<AccountWalletView | null>(null);
+  const [saasProbeMsg, setSaasProbeMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,6 +116,8 @@ export function AdminConsoleView() {
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [edgeModalOpen, setEdgeModalOpen] = useState(false);
+  const [saasModalOpen, setSaasModalOpen] = useState(false);
+  const [editingCloudModel, setEditingCloudModel] = useState<ManagedCloudModelView | null>(null);
 
   // Form states
   const [slug, setSlug] = useState('');
@@ -124,6 +134,17 @@ export function AdminConsoleView() {
   const [edgeSource, setEdgeSource] = useState('');
   const [edgeTarget, setEdgeTarget] = useState('');
   const [edgeRelation, setEdgeRelation] = useState('RELATES_TO');
+  const [cmModelId, setCmModelId] = useState('');
+  const [cmDisplayName, setCmDisplayName] = useState('');
+  const [cmVendor, setCmVendor] = useState('openai');
+  const [cmProtocol, setCmProtocol] = useState('openai-responses');
+  const [cmBaseUrl, setCmBaseUrl] = useState('https://api.openai.com/v1');
+  const [cmApiKey, setCmApiKey] = useState('');
+  const [cmInRate, setCmInRate] = useState('2.5');
+  const [cmOutRate, setCmOutRate] = useState('15.0');
+  const [cmContext, setCmContext] = useState('272000');
+  const [cmThinking, setCmThinking] = useState(true);
+  const [cmEnabled, setCmEnabled] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   const loadTenants = useCallback(async () => {
@@ -166,22 +187,35 @@ export function AdminConsoleView() {
     }
   }, []);
 
+  const loadSaasCloud = useCallback(async () => {
+    try {
+      const [models, w] = await Promise.all([
+        apiRequest<ManagedCloudModelView[]>('/api/v1/billing/managed-models?includeDisabled=true'),
+        apiRequest<AccountWalletView>('/api/v1/billing/wallet'),
+      ]);
+      setManagedModels(models);
+      setWallet(w);
+    } catch {
+      // ignore if billing disabled
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      await Promise.all([loadTenants(), loadGraph()]);
+      await Promise.all([loadTenants(), loadGraph(), loadSaasCloud()]);
       if (selectedTenantId) {
         await loadTenantDetails(selectedTenantId);
       }
     } finally {
       setLoading(false);
     }
-  }, [loadGraph, loadTenantDetails, loadTenants, selectedTenantId]);
+  }, [loadGraph, loadSaasCloud, loadTenantDetails, loadTenants, selectedTenantId]);
 
   useEffect(() => {
     void refreshAll();
-  }, [loadTenants, loadGraph]);
+  }, [loadTenants, loadGraph, loadSaasCloud]);
 
   useEffect(() => {
     if (selectedTenantId) {
@@ -335,11 +369,116 @@ export function AdminConsoleView() {
     }
   }
 
+  const openSaasModal = (model: ManagedCloudModelView | null) => {
+    setEditingCloudModel(model);
+    if (model) {
+      setCmModelId(model.modelId);
+      setCmDisplayName(model.displayName);
+      setCmVendor(model.vendor);
+      setCmProtocol(model.protocolType);
+      setCmBaseUrl(model.upstreamBaseUrl);
+      setCmApiKey('');
+      setCmInRate((model.inputCostPerMtokMicros / 1_000_000).toString());
+      setCmOutRate((model.outputCostPerMtokMicros / 1_000_000).toString());
+      setCmContext(String(model.contextWindow));
+      setCmThinking(model.supportsThinking);
+      setCmEnabled(model.enabled);
+    } else {
+      setCmModelId('');
+      setCmDisplayName('');
+      setCmVendor('openai');
+      setCmProtocol('openai-responses');
+      setCmBaseUrl('https://api.openai.com/v1');
+      setCmApiKey('');
+      setCmInRate('2.5');
+      setCmOutRate('15.0');
+      setCmContext('272000');
+      setCmThinking(true);
+      setCmEnabled(true);
+    }
+    setSaasModalOpen(true);
+  };
+
+  async function handleSaveCloudModel(e?: FormEvent) {
+    e?.preventDefault();
+    if (!cmModelId.trim() || !cmBaseUrl.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiRequest('/api/v1/billing/managed-models', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: editingCloudModel?.id,
+          modelId: cmModelId.trim(),
+          displayName: cmDisplayName.trim() || cmModelId.trim(),
+          vendor: cmVendor.trim(),
+          protocolType: cmProtocol,
+          upstreamBaseUrl: cmBaseUrl.trim(),
+          apiKey: cmApiKey.trim() || undefined,
+          inputCostPerMtokMicros: Math.round((Number(cmInRate) || 0) * 1_000_000),
+          outputCostPerMtokMicros: Math.round((Number(cmOutRate) || 0) * 1_000_000),
+          contextWindow: Number(cmContext) || 128000,
+          supportsThinking: cmThinking,
+          supportsVision: true,
+          enabled: cmEnabled,
+          sortOrder: editingCloudModel?.sortOrder ?? 100,
+        }),
+      });
+      setSaasModalOpen(false);
+      await loadSaasCloud();
+      setSaasProbeMsg(isZh ? `已保存托管云端模型 ${cmModelId.trim()}` : `Saved cloud model ${cmModelId.trim()}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save cloud model');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleToggleCloudModelEnabled(m: ManagedCloudModelView) {
+    await apiRequest('/api/v1/billing/managed-models', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: m.id,
+        modelId: m.modelId,
+        displayName: m.displayName,
+        vendor: m.vendor,
+        protocolType: m.protocolType,
+        upstreamBaseUrl: m.upstreamBaseUrl,
+        inputCostPerMtokMicros: m.inputCostPerMtokMicros,
+        outputCostPerMtokMicros: m.outputCostPerMtokMicros,
+        contextWindow: m.contextWindow,
+        supportsThinking: m.supportsThinking,
+        supportsVision: m.supportsVision,
+        enabled: !m.enabled,
+        sortOrder: m.sortOrder,
+      }),
+    });
+    await loadSaasCloud();
+  }
+
+  async function handleProbeCloudModel(m: ManagedCloudModelView) {
+    setSaasProbeMsg(isZh ? `正在探测 ${m.upstreamBaseUrl}...` : `Probing ${m.upstreamBaseUrl}...`);
+    const { result } = await probeProviderDualPlane({
+      baseUrl: m.upstreamBaseUrl,
+      protocol: m.protocolType,
+    });
+    setSaasProbeMsg(
+      result.reachable
+        ? `${m.displayName}: ${isZh ? '上游可达' : 'Reachable'} (HTTP ${result.statusCode ?? 200})`
+        : `${m.displayName}: ${isZh ? '需要有效的 API Key 或检查网络' : 'Requires valid API key or endpoint check'} (${result.detectedProtocol})`,
+    );
+  }
+
   const primaryAction =
     tab === 'rbac' ? (
       <UiButton variant="primary" size="sm" onClick={() => setTenantModalOpen(true)}>
         <Plus className="h-3.5 w-3.5" />
         <span>{t('admin.newTenantBtn')}</span>
+      </UiButton>
+    ) : tab === 'saas' ? (
+      <UiButton variant="primary" size="sm" onClick={() => openSaasModal(null)}>
+        <Plus className="h-3.5 w-3.5" />
+        <span>{isZh ? '新增托管模型' : 'Add Cloud Model'}</span>
       </UiButton>
     ) : tab === 'audit' ? (
       <UiButton
@@ -388,15 +527,16 @@ export function AdminConsoleView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <UiSegmentedControl
           value={tab}
-          onChange={(next) => setTab(next as 'rbac' | 'audit' | 'graph')}
+          onChange={(next) => setTab(next as 'rbac' | 'saas' | 'audit' | 'graph')}
           options={[
             { id: 'rbac', label: t('admin.tabRbac'), count: tenants.length },
+            { id: 'saas', label: isZh ? '云端模型与计费' : 'SaaS Cloud', count: managedModels.length },
             { id: 'audit', label: t('admin.tabAudit'), count: auditLogs.length },
             { id: 'graph', label: t('admin.tabGraph'), count: graphNodes.length },
           ]}
         />
 
-        {tenants.length > 0 && tab !== 'graph' && (
+        {tenants.length > 0 && tab !== 'graph' && tab !== 'saas' && (
           <div className="flex items-center gap-2 text-xs">
             <Building2 className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
             <span style={{ color: 'var(--mo-fg-muted)' }}>{t('admin.activeWorkspace')}:</span>
@@ -624,7 +764,173 @@ export function AdminConsoleView() {
         </>
       )}
 
-      {/* TAB 2: AUDIT CHAIN */}
+      {/* TAB 2: SAAS OPERATOR CLOUD MODELS */}
+      {tab === 'saas' && (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div
+              className="rounded-2xl border p-4"
+              style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
+            >
+              <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {isZh ? 'Boot 托管云端模型' : 'Managed Cloud Models'}
+              </div>
+              <div className="mt-1 text-xl font-semibold tabular-nums" style={{ color: 'var(--mo-fg-primary)' }}>
+                {managedModels.length}
+              </div>
+              <div className="mt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {isZh
+                  ? `已启用 ${managedModels.filter((m) => m.enabled).length} 个`
+                  : `${managedModels.filter((m) => m.enabled).length} enabled`}
+              </div>
+            </div>
+
+            <div
+              className="rounded-2xl border p-4"
+              style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
+            >
+              <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {isZh ? '上游 Key 就绪状态' : 'Configured Upstream Keys'}
+              </div>
+              <div className="mt-1 text-xl font-semibold tabular-nums" style={{ color: 'var(--mo-fg-primary)' }}>
+                {managedModels.filter((m) => m.configured).length} / {managedModels.length}
+              </div>
+              <div className="mt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {isZh ? 'AES-GCM 加密落库或环境变量注入' : 'AES-GCM encrypted or env-injected'}
+              </div>
+            </div>
+
+            <div
+              className="rounded-2xl border p-4"
+              style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
+            >
+              <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {isZh ? '当前账号云端余额' : 'Active Account Balance'}
+              </div>
+              <div className="mt-1 text-xl font-semibold tabular-nums text-emerald-500">
+                ${wallet ? (wallet.balanceUsdMicros / 1_000_000).toFixed(2) : '0.00'}
+              </div>
+              <div className="mt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {wallet ? `${wallet.planTier.toUpperCase()} · ${isZh ? '按 Token 自动扣费' : 'Pay-as-you-go'}` : 'Starter'}
+              </div>
+            </div>
+          </div>
+
+          {saasProbeMsg && (
+            <div
+              className="flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs text-blue-500"
+              style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+            >
+              <span>{saasProbeMsg}</span>
+              <button type="button" onClick={() => setSaasProbeMsg(null)} className="cursor-pointer opacity-75 hover:opacity-100">
+                ×
+              </button>
+            </div>
+          )}
+
+          <section
+            className="space-y-3 rounded-2xl border p-5"
+            style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                  <Coins className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+                  <span>{isZh ? 'SaaS 运营级云端模型路由表' : 'SaaS Operator Managed Cloud Catalog'}</span>
+                </h3>
+                <p className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {isZh
+                    ? '统一配置运营端上游 Base URL、AES-GCM 加密 API Key 与百万 Token 计费单价，用户登录后即可按余额直接调用。'
+                    : 'Configure upstream URLs, encrypted API keys, and per-MTok rates billed directly from user wallets.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {managedModels.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    opacity: m.enabled ? 1 : 0.6,
+                  }}
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {m.displayName}
+                      </span>
+                      <code className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {m.modelId}
+                      </code>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase"
+                        style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                      >
+                        {m.protocolType}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          m.configured
+                            ? 'bg-emerald-500/15 text-emerald-500'
+                            : 'bg-amber-500/15 text-amber-500'
+                        }`}
+                      >
+                        {m.configured
+                          ? isZh
+                            ? 'Key 已配置'
+                            : 'Key Ready'
+                          : isZh
+                            ? '待配上游 Key'
+                            : 'Needs API Key'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      <span className="truncate">{m.upstreamBaseUrl}</span>
+                      <span>·</span>
+                      <span>
+                        In ${(m.inputCostPerMtokMicros / 1_000_000).toFixed(2)}/M · Out $
+                        {(m.outputCostPerMtokMicros / 1_000_000).toFixed(2)}/M
+                      </span>
+                      <span>·</span>
+                      <span>{m.contextWindow.toLocaleString()} ctx</span>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <UiButton variant="pill" onClick={() => void handleProbeCloudModel(m)}>
+                      <Radar className="h-3 w-3" />
+                      <span>{isZh ? '探测' : 'Probe'}</span>
+                    </UiButton>
+                    <UiButton variant="pill" onClick={() => openSaasModal(m)}>
+                      <Pencil className="h-3 w-3" />
+                      <span>{isZh ? '配置 Key / 定价' : 'Configure'}</span>
+                    </UiButton>
+                    <UiButton variant="pill" onClick={() => void handleToggleCloudModelEnabled(m)}>
+                      <span>{m.enabled ? (isZh ? '停用' : 'Disable') : isZh ? '启用' : 'Enable'}</span>
+                    </UiButton>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiRequest(`/api/v1/billing/managed-models/${m.id}`, { method: 'DELETE' });
+                        await loadSaasCloud();
+                      }}
+                      className="cursor-pointer rounded-lg p-1.5 text-red-500 hover:bg-red-500/10"
+                      aria-label={`Delete ${m.modelId}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 3: AUDIT CHAIN */}
       {tab === 'audit' && (
         <section
           className="space-y-4 rounded-2xl border p-5"
@@ -1106,6 +1412,107 @@ export function AdminConsoleView() {
               ]}
             />
           </label>
+        </form>
+      </UiModal>
+      <UiModal
+        open={saasModalOpen}
+        onClose={() => setSaasModalOpen(false)}
+        size="lg"
+        title={editingCloudModel ? (isZh ? '配置托管云端模型与密钥' : 'Configure Cloud Model') : isZh ? '新增托管云端模型' : 'Add Managed Cloud Model'}
+        subtitle={isZh ? 'API Key 将由 Boot 端 AES-GCM 加密保存，绝不会下发到客户端。' : 'Upstream API keys are encrypted at rest with AES-GCM on Boot and never exposed to browsers.'}
+        footer={
+          <>
+            <UiButton variant="secondary" size="sm" onClick={() => setSaasModalOpen(false)}>
+              {t('common.cancel')}
+            </UiButton>
+            <UiButton
+              variant="primary"
+              size="sm"
+              disabled={submitting || !cmModelId.trim() || !cmBaseUrl.trim()}
+              onClick={() => void handleSaveCloudModel()}
+            >
+              {t('common.save')}
+            </UiButton>
+          </>
+        }
+      >
+        <form onSubmit={(e) => void handleSaveCloudModel(e)} className="space-y-3 text-xs">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                Model ID
+              </span>
+              <UiInput value={cmModelId} onChange={(e) => setCmModelId(e.target.value)} placeholder="gpt-5.4" className="font-mono" />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {isZh ? '展示名称' : 'Display Name'}
+              </span>
+              <UiInput value={cmDisplayName} onChange={(e) => setCmDisplayName(e.target.value)} placeholder="GPT-5.4" />
+            </label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                Vendor
+              </span>
+              <UiInput value={cmVendor} onChange={(e) => setCmVendor(e.target.value)} placeholder="openai" />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                Wire Protocol
+              </span>
+              <UiSelect
+                variant="field"
+                ariaLabel="Wire Protocol"
+                value={cmProtocol}
+                onChange={setCmProtocol}
+                options={[
+                  { value: 'openai-responses', label: 'openai-responses' },
+                  { value: 'openai-chat', label: 'openai-chat' },
+                  { value: 'anthropic', label: 'anthropic' },
+                ]}
+              />
+            </label>
+          </div>
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              Upstream Base URL
+            </span>
+            <UiInput value={cmBaseUrl} onChange={(e) => setCmBaseUrl(e.target.value)} placeholder="https://api.openai.com/v1" className="font-mono" />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              Upstream API Key {editingCloudModel ? (isZh ? '(留空则保留现有密钥)' : '(leave blank to keep existing)') : ''}
+            </span>
+            <UiInput
+              type="password"
+              value={cmApiKey}
+              onChange={(e) => setCmApiKey(e.target.value)}
+              placeholder="sk-..."
+              className="font-mono"
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                Input $/1M
+              </span>
+              <UiInput value={cmInRate} onChange={(e) => setCmInRate(e.target.value)} className="font-mono" />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                Output $/1M
+              </span>
+              <UiInput value={cmOutRate} onChange={(e) => setCmOutRate(e.target.value)} className="font-mono" />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                Context Window
+              </span>
+              <UiInput value={cmContext} onChange={(e) => setCmContext(e.target.value)} className="font-mono" />
+            </label>
+          </div>
         </form>
       </UiModal>
     </div>

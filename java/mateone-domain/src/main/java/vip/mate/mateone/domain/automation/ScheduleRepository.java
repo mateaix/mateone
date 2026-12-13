@@ -13,6 +13,10 @@ public interface ScheduleRepository {
 
     List<Schedule> findSchedulesByAccountId(String accountId);
 
+    default List<Schedule> findDueActiveSchedules(long nowEpochMillis) {
+        return List.of();
+    }
+
     void deleteScheduleByIdAndAccountId(String id, String accountId);
 
     ScheduleRun saveRun(ScheduleRun run);

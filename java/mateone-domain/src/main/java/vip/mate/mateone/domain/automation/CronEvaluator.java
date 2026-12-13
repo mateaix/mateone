@@ -4,6 +4,7 @@ import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -74,8 +75,30 @@ public final class CronEvaluator {
         return parse(cronExpr).nextAfter(afterEpochMillis);
     }
 
+    public static long nextRunEpochMillis(String cronExpr, long afterEpochMillis, String timezone) {
+        ZoneId zone = resolveZone(timezone);
+        return parse(cronExpr).nextAfter(afterEpochMillis, zone);
+    }
+
+    public static ZoneId resolveZone(String timezone) {
+        if (timezone == null || timezone.isBlank()) {
+            return ZoneOffset.UTC;
+        }
+        try {
+            return ZoneId.of(timezone.trim());
+        } catch (RuntimeException ignored) {
+            return ZoneOffset.UTC;
+        }
+    }
+
     public long nextAfter(long afterEpochMillis) {
-        ZonedDateTime cursor = ZonedDateTime.ofInstant(Instant.ofEpochMilli(afterEpochMillis), ZoneOffset.UTC)
+        return nextAfter(afterEpochMillis, ZoneOffset.UTC);
+    }
+
+    public long nextAfter(long afterEpochMillis, ZoneId zone) {
+        ZonedDateTime cursor = ZonedDateTime.ofInstant(
+                        Instant.ofEpochMilli(afterEpochMillis),
+                        zone != null ? zone : ZoneOffset.UTC)
                 .truncatedTo(ChronoUnit.MINUTES)
                 .plusMinutes(1);
         // Bound scan to 366 days (~527,040 minutes) so impossible expressions (e.g. Feb 31) fail cleanly.

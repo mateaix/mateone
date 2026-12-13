@@ -193,7 +193,7 @@ function WorkspaceRoot() {
     ) : section === 'prs' ? (
       <PrTrackerView />
     ) : section === 'scheduler' ? (
-      <SchedulerView />
+      <SchedulerView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'goals' ? (
       <GoalsView />
     ) : section === 'memory' ? (

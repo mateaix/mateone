@@ -872,6 +872,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
         }),
       });
       setWallet(nextWallet);
+      window.dispatchEvent(new Event('mateone:wallet-updated'));
       const nextLedger = await apiRequest<CreditLedgerEntryView[]>('/api/v1/billing/ledger?limit=20');
       setLedger(nextLedger);
       setStatusMessage(

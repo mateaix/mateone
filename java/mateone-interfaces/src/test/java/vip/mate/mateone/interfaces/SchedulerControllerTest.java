@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -81,7 +82,7 @@ class SchedulerControllerTest {
                 .andExpect(jsonPath("$.data.status").value("deferred"))
                 .andExpect(jsonPath("$.data.phase").value("worktree_hibernation_fence"));
 
-        // Normal run
+        // Normal run -> creates real automation session & captures session reference
         mockMvc.perform(post("/api/v1/schedules/" + schId + "/trigger")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -90,11 +91,39 @@ class SchedulerControllerTest {
                 .andExpect(jsonPath("$.data.status").value("completed"))
                 .andExpect(jsonPath("$.data.phase").value("executed"));
 
-        // List runs returns all 3
+        // Edit schedule via PUT
+        mockMvc.perform(put("/api/v1/schedules/" + schId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Nightly PR Audit v2",
+                                  "cronExpr": "0 3 * * *",
+                                  "agentKind": "claude-code",
+                                  "executionMode": "script",
+                                  "workspaceKind": "project",
+                                  "workingDir": ".",
+                                  "promptOrCommand": "echo scheduler-script-ok"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Nightly PR Audit v2"))
+                .andExpect(jsonPath("$.data.executionMode").value("script"));
+
+        // Execute real script command
+        mockMvc.perform(post("/api/v1/schedules/" + schId + "/trigger")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fireSource\":\"manual\",\"precheckPassed\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("completed"))
+                .andExpect(jsonPath("$.data.outputSummary").value(org.hamcrest.Matchers.containsString("scheduler-script-ok")));
+
+        // List runs returns all 4
         mockMvc.perform(get("/api/v1/schedules/" + schId + "/runs")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(3));
+                .andExpect(jsonPath("$.data.length()").value(4));
 
         // Script capability sandbox validation
         mockMvc.perform(post("/api/v1/schedules/" + schId + "/validate-capabilities")

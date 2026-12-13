@@ -6,3 +6,7 @@ spring:
     password: ""
   flyway:
     enabled: true
+
+mateone:
+  scheduler:
+    enabled: false

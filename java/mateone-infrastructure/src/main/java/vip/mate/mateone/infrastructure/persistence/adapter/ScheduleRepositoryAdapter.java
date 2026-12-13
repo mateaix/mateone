@@ -61,6 +61,18 @@ public class ScheduleRepositoryAdapter implements ScheduleRepository {
     }
 
     @Override
+    public List<Schedule> findDueActiveSchedules(long nowEpochMillis) {
+        return scheduleMapper.selectList(new LambdaQueryWrapper<SchedulePO>()
+                        .eq(SchedulePO::getStatus, "active")
+                        .isNotNull(SchedulePO::getNextRunAt)
+                        .le(SchedulePO::getNextRunAt, nowEpochMillis)
+                        .orderByAsc(SchedulePO::getNextRunAt))
+                .stream()
+                .map(ScheduleRepositoryAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
     public void deleteScheduleByIdAndAccountId(String id, String accountId) {
         scheduleMapper.delete(new LambdaQueryWrapper<SchedulePO>()
                 .eq(SchedulePO::getId, id)

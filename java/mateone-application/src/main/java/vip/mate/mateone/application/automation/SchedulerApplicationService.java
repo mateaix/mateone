@@ -1,5 +1,7 @@
 package vip.mate.mateone.application.automation;
 
+import vip.mate.mateone.application.port.WorkspaceFilePort;
+import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.domain.automation.ConcurrencySlotManager;
 import vip.mate.mateone.domain.automation.CronEvaluator;
 import vip.mate.mateone.domain.automation.RoutineEventAdmission;
@@ -11,6 +13,7 @@ import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,10 +41,22 @@ public class SchedulerApplicationService {
 
     private final ScheduleRepository scheduleRepo;
     private final ConcurrencySlotManager slotManager;
+    private final SessionApplicationService sessionService;
+    private final WorkspaceFilePort workspaceFilePort;
 
     public SchedulerApplicationService(ScheduleRepository scheduleRepo) {
+        this(scheduleRepo, null, null);
+    }
+
+    public SchedulerApplicationService(
+            ScheduleRepository scheduleRepo,
+            SessionApplicationService sessionService,
+            WorkspaceFilePort workspaceFilePort
+    ) {
         this.scheduleRepo = scheduleRepo;
         this.slotManager = new ConcurrencySlotManager(8);
+        this.sessionService = sessionService;
+        this.workspaceFilePort = workspaceFilePort;
     }
 
     public Schedule createSchedule(String accountId, CreateScheduleCommand cmd) {
@@ -82,6 +97,65 @@ public class SchedulerApplicationService {
 
     public Schedule getSchedule(String accountId, String scheduleId) {
         return requireOwnedSchedule(accountId, scheduleId);
+    }
+
+    public Schedule updateSchedule(String accountId, String scheduleId, CreateScheduleCommand cmd) {
+        if (cmd == null || cmd.name() == null || cmd.name().isBlank()
+                || cmd.cronExpr() == null || cmd.cronExpr().isBlank()
+                || cmd.promptOrCommand() == null || cmd.promptOrCommand().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "name, cronExpr, and promptOrCommand are required");
+        }
+        Schedule s = requireOwnedSchedule(accountId, scheduleId);
+        long now = Instant.now().toEpochMilli();
+        String cron = cmd.cronExpr().trim();
+        long nextRunAt = CronEvaluator.nextRunEpochMillis(cron, now);
+        Schedule updated = new Schedule(
+                s.id(),
+                s.accountId(),
+                cmd.name().trim(),
+                cron,
+                defaultStr(cmd.agentKind(), s.agentKind()),
+                defaultStr(cmd.executionMode(), s.executionMode()),
+                defaultStr(cmd.workspaceKind(), s.workspaceKind()),
+                cmd.workingDir() != null ? cmd.workingDir().trim() : s.workingDir(),
+                cmd.promptOrCommand().trim(),
+                cmd.notifyConfigJson() != null ? cmd.notifyConfigJson() : s.notifyConfigJson(),
+                s.webhookToken(),
+                s.status(),
+                nextRunAt,
+                s.createdAt(),
+                now
+        );
+        return scheduleRepo.saveSchedule(updated);
+    }
+
+    public List<ScheduleRun> pollDueSchedules(long nowEpochMillis) {
+        List<Schedule> due = scheduleRepo.findDueActiveSchedules(nowEpochMillis);
+        if (due == null || due.isEmpty()) {
+            return List.of();
+        }
+        List<ScheduleRun> recorded = new ArrayList<>();
+        for (Schedule s : due) {
+            try {
+                recorded.add(executeRunInternal(
+                        s,
+                        new TriggerRunCommand("cron", Boolean.TRUE, Boolean.FALSE, null)
+                ));
+            } catch (Exception ex) {
+                long now = Instant.now().toEpochMilli();
+                recorded.add(scheduleRepo.saveRun(new ScheduleRun(
+                        "srun_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16),
+                        s.id(),
+                        "cron",
+                        "failed",
+                        "error",
+                        "Cron tick failed: " + truncateStr(ex.getMessage(), 320),
+                        now,
+                        now
+                )));
+            }
+        }
+        return recorded;
     }
 
     public Schedule updateStatus(String accountId, String scheduleId, String status) {
@@ -151,6 +225,65 @@ public class SchedulerApplicationService {
         }
 
         try {
+            String runStatus = "completed";
+            String runPhase = "executed";
+            String summary;
+            if (cmd != null && cmd.outputSummary() != null && !cmd.outputSummary().isBlank()) {
+                summary = cmd.outputSummary();
+            } else if ("script".equalsIgnoreCase(schedule.executionMode()) && workspaceFilePort != null) {
+                String cwd = (schedule.workingDir() == null || schedule.workingDir().isBlank())
+                        ? "."
+                        : schedule.workingDir().trim();
+                WorkspaceFilePort.ShellExecResult shellRes = workspaceFilePort.execCommand(
+                        cwd, schedule.promptOrCommand(), 15
+                );
+                if (shellRes.blocked()) {
+                    runStatus = "failed";
+                    runPhase = "sandbox_blocked";
+                    summary = "Blocked by sandbox policy: "
+                            + defaultStr(shellRes.blockedReason(), shellRes.stderr());
+                } else {
+                    runStatus = shellRes.exitCode() == 0 ? "completed" : "failed";
+                    String rawOut = (shellRes.stdout() != null && !shellRes.stdout().isBlank())
+                            ? shellRes.stdout().trim()
+                            : (shellRes.stderr() != null ? shellRes.stderr().trim() : "(no output)");
+                    summary = "exit=" + shellRes.exitCode() + " (" + shellRes.durationMs() + "ms): "
+                            + truncateStr(rawOut, 480);
+                }
+            } else if ("agent".equalsIgnoreCase(schedule.executionMode()) && sessionService != null) {
+                String cwd = (schedule.workingDir() == null || schedule.workingDir().isBlank())
+                        ? "."
+                        : schedule.workingDir().trim();
+                var created = sessionService.createSession(
+                        schedule.accountId(),
+                        new SessionApplicationService.CreateSessionCommand(
+                                "[Auto] " + schedule.name(),
+                                schedule.agentKind(),
+                                null,
+                                null,
+                                cwd,
+                                cwd,
+                                null,
+                                "automation",
+                                null,
+                                Boolean.TRUE
+                        )
+                );
+                var turn = sessionService.executeTurn(
+                        schedule.accountId(),
+                        created.session().id(),
+                        schedule.promptOrCommand(),
+                        null,
+                        null
+                );
+                String reply = turn.assistantMessage() != null
+                        ? truncateStr(turn.assistantMessage().contentText(), 360)
+                        : "Agent turn completed";
+                summary = "[session:" + created.session().id() + "] " + reply;
+            } else {
+                summary = "Executed " + schedule.executionMode() + " job via " + schedule.agentKind();
+            }
+
             long finishedAt = Instant.now().toEpochMilli();
             long nextRun = CronEvaluator.nextRunEpochMillis(schedule.cronExpr(), finishedAt);
             scheduleRepo.saveSchedule(new Schedule(
@@ -159,11 +292,8 @@ public class SchedulerApplicationService {
                     schedule.workingDir(), schedule.promptOrCommand(), schedule.notifyConfigJson(),
                     schedule.webhookToken(), schedule.status(), nextRun, schedule.createdAt(), finishedAt
             ));
-            String summary = cmd != null && cmd.outputSummary() != null && !cmd.outputSummary().isBlank()
-                    ? cmd.outputSummary()
-                    : "Executed " + schedule.executionMode() + " job via " + schedule.agentKind();
             return scheduleRepo.saveRun(new ScheduleRun(
-                    runId, schedule.id(), fireSource, "completed", "executed",
+                    runId, schedule.id(), fireSource, runStatus, runPhase,
                     summary, startedAt, finishedAt
             ));
         } finally {
@@ -198,5 +328,11 @@ public class SchedulerApplicationService {
 
     private static String defaultStr(String val, String fallback) {
         return (val == null || val.isBlank()) ? fallback : val.trim();
+    }
+
+    private static String truncateStr(String val, int maxLen) {
+        if (val == null) return "";
+        String clean = val.trim();
+        return clean.length() <= maxLen ? clean : clean.substring(0, maxLen) + "...";
     }
 }

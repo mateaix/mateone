@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -49,6 +50,14 @@ public class SchedulerController {
     @GetMapping("/{id}")
     public ApiResponse<Schedule> getSchedule(@PathVariable("id") String id) {
         return ApiResponse.ok(schedulerService.getSchedule(AuthContext.requireAccountId(), id));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<Schedule> updateSchedule(
+            @PathVariable("id") String id,
+            @RequestBody SchedulerApplicationService.CreateScheduleCommand cmd
+    ) {
+        return ApiResponse.ok(schedulerService.updateSchedule(AuthContext.requireAccountId(), id, cmd));
     }
 
     @PatchMapping("/{id}/status")

@@ -134,6 +134,8 @@ export function UnifiedSidebar({
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [connMode, setConnMode] = useState<ExecutionMode>(() => getConnectionConfig().mode);
+  const [walletBalanceMicros, setWalletBalanceMicros] = useState<number | null>(null);
+  const [walletPlanTier, setWalletPlanTier] = useState<string>('starter');
 
   useEffect(() => {
     const syncConn = () => setConnMode(getConnectionConfig().mode);
@@ -144,6 +146,23 @@ export function UnifiedSidebar({
       window.removeEventListener('storage', syncConn);
     };
   }, []);
+
+  const loadWalletBadge = useCallback(async () => {
+    try {
+      const w = await apiRequest<{ balanceUsdMicros: number; planTier: string }>('/api/v1/billing/wallet');
+      setWalletBalanceMicros(w.balanceUsdMicros);
+      setWalletPlanTier(w.planTier || 'starter');
+    } catch {
+      // ignore if offline
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWalletBadge();
+    const onWalletUpdate = () => void loadWalletBadge();
+    window.addEventListener('mateone:wallet-updated', onWalletUpdate);
+    return () => window.removeEventListener('mateone:wallet-updated', onWalletUpdate);
+  }, [loadWalletBadge]);
 
   const morePopoverRef = useRef<HTMLDivElement | null>(null);
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -885,7 +904,26 @@ export function UnifiedSidebar({
             </div>
           </button>
 
-          <div className="flex shrink-0 items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-1">
+            {walletBalanceMicros !== null && (
+              <button
+                type="button"
+                onClick={() => navigateAndCloseMobile('models')}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px] font-semibold tabular-nums"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  color: '#16a34a',
+                }}
+                title={
+                  isZh
+                    ? `MateOne AI 云端余额 (${walletPlanTier.toUpperCase()}) · 点击充值或管理模型`
+                    : `MateOne Cloud Credits (${walletPlanTier.toUpperCase()})`
+                }
+              >
+                <span>${(walletBalanceMicros / 1_000_000).toFixed(2)}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigateAndCloseMobile('models')}

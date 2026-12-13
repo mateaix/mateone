@@ -4,7 +4,9 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  ExternalLink,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -72,7 +74,7 @@ interface CapabilityDecision {
 
 type StatusFilter = 'all' | 'active' | 'paused';
 
-export function SchedulerView() {
+export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: string) => void } = {}) {
   const { t, locale } = useI18n();
   const isZh = locale === 'zh-CN';
 
@@ -89,15 +91,17 @@ export function SchedulerView() {
 
   // Modals & advanced disclosure
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  // Create form state (inside UiModal)
+  // Create / Edit form state (inside UiModal)
   const [name, setName] = useState('');
   const [cronExpr, setCronExpr] = useState('0 9 * * 1-5');
   const [frequencyId, setFrequencyId] = useState('workday9');
   const [agentKind, setAgentKind] = useState('claude-code');
   const [executionMode, setExecutionMode] = useState('agent');
+  const [workingDir, setWorkingDir] = useState('.');
   const [promptOrCommand, setPromptOrCommand] = useState('');
 
   // Run & sandbox controls (inside Advanced collapsible section)
@@ -153,42 +157,85 @@ export function SchedulerView() {
   }, [schedules, searchQuery, statusFilter]);
 
   const openBlankModal = () => {
+    setEditingScheduleId(null);
     setName('');
     setFrequencyId('workday9');
     setCronExpr('0 9 * * 1-5');
     setAgentKind('claude-code');
     setExecutionMode('agent');
+    setWorkingDir('.');
     setPromptOrCommand('');
     setCreateOpen(true);
   };
 
+  const openEditModal = (s: Schedule) => {
+    setEditingScheduleId(s.id);
+    setName(s.name);
+    const matchingPreset = FREQUENCY_PRESETS.find((p) => p.cronExpr === s.cronExpr);
+    setFrequencyId(matchingPreset ? matchingPreset.id : 'custom');
+    setCronExpr(s.cronExpr);
+    setAgentKind(s.agentKind);
+    setExecutionMode(s.executionMode);
+    setWorkingDir(s.workingDir || '.');
+    setPromptOrCommand(s.promptOrCommand);
+    setCreateOpen(true);
+  };
+
+  const openDuplicateModal = (s: Schedule) => {
+    setEditingScheduleId(null);
+    setName(`${s.name} (${isZh ? '副本' : 'Copy'})`);
+    const matchingPreset = FREQUENCY_PRESETS.find((p) => p.cronExpr === s.cronExpr);
+    setFrequencyId(matchingPreset ? matchingPreset.id : 'custom');
+    setCronExpr(s.cronExpr);
+    setAgentKind(s.agentKind);
+    setExecutionMode(s.executionMode);
+    setWorkingDir(s.workingDir || '.');
+    setPromptOrCommand(s.promptOrCommand);
+    setCreateOpen(true);
+  };
+
   const openFromTemplate = (tpl: AutomationTemplate) => {
+    setEditingScheduleId(null);
     setName(isZh ? tpl.titleZh : tpl.titleEn);
     const matchingPreset = FREQUENCY_PRESETS.find((p) => p.cronExpr === tpl.cronExpr);
     setFrequencyId(matchingPreset ? matchingPreset.id : 'custom');
     setCronExpr(tpl.cronExpr);
     setAgentKind(tpl.agentKind);
     setExecutionMode(tpl.executionMode);
+    setWorkingDir('.');
     setPromptOrCommand(tpl.prompt);
     setTemplatesOpen(false);
     setCreateOpen(true);
   };
 
-  const handleCreate = async () => {
+  const handleCreateOrUpdate = async () => {
     if (!name.trim() || !cronExpr.trim() || !promptOrCommand.trim()) return;
-    const created = await apiRequest<Schedule>('/api/v1/schedules', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: name.trim(),
-        cronExpr: cronExpr.trim(),
-        agentKind,
-        executionMode,
-        promptOrCommand: promptOrCommand.trim(),
-      }),
-    });
-    setCreateOpen(false);
-    setSelectedId(created.id);
-    setNotice(isZh ? `已创建自动化任务「${created.name}」` : `Created automation "${created.name}".`);
+    const payload = {
+      name: name.trim(),
+      cronExpr: cronExpr.trim(),
+      agentKind,
+      executionMode,
+      workingDir: workingDir.trim() || '.',
+      promptOrCommand: promptOrCommand.trim(),
+    };
+    if (editingScheduleId) {
+      const updated = await apiRequest<Schedule>(`/api/v1/schedules/${editingScheduleId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      setCreateOpen(false);
+      setEditingScheduleId(null);
+      setSelectedId(updated.id);
+      setNotice(isZh ? `已更新自动化任务「${updated.name}」` : `Updated automation "${updated.name}".`);
+    } else {
+      const created = await apiRequest<Schedule>('/api/v1/schedules', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setCreateOpen(false);
+      setSelectedId(created.id);
+      setNotice(isZh ? `已创建自动化任务「${created.name}」` : `Created automation "${created.name}".`);
+    }
     await refresh();
   };
 
@@ -579,6 +626,24 @@ export function SchedulerView() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => openEditModal(selected)}
+                      className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium"
+                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>{isZh ? '编辑' : 'Edit'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDuplicateModal(selected)}
+                      className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium"
+                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>{isZh ? '复制' : 'Duplicate'}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void handleDelete(selected.id)}
                       className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border text-red-500 hover:bg-red-500/10"
                       style={{ borderColor: 'var(--mo-border-default)' }}
@@ -631,41 +696,65 @@ export function SchedulerView() {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {runs.map((r) => (
-                        <div
-                          key={r.id}
-                          className="rounded-xl border p-3.5 text-xs space-y-1.5"
-                          style={{
-                            backgroundColor: 'var(--mo-bg-surface)',
-                            borderColor: 'var(--mo-border-default)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                  r.status === 'completed'
-                                    ? 'bg-emerald-500/15 text-emerald-500'
-                                    : r.status === 'deferred'
-                                      ? 'bg-amber-500/15 text-amber-500'
-                                      : 'bg-blue-500/15 text-blue-500'
-                                }`}
-                              >
-                                {r.status}
-                              </span>
-                              <span className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-                                {r.phase}
-                              </span>
+                      {runs.map((r) => {
+                        const sessMatch = /^\[session:([^\]]+)\]\s*/.exec(r.outputSummary ?? '');
+                        const runSessionId = sessMatch?.[1] ?? null;
+                        const cleanSummary = sessMatch
+                          ? (r.outputSummary ?? '').slice(sessMatch[0].length)
+                          : r.outputSummary;
+                        return (
+                          <div
+                            key={r.id}
+                            className="space-y-1.5 rounded-xl border p-3.5 text-xs"
+                            style={{
+                              backgroundColor: 'var(--mo-bg-surface)',
+                              borderColor: 'var(--mo-border-default)',
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                    r.status === 'completed'
+                                      ? 'bg-emerald-500/15 text-emerald-500'
+                                      : r.status === 'deferred'
+                                        ? 'bg-amber-500/15 text-amber-500'
+                                        : r.status === 'failed'
+                                          ? 'bg-red-500/15 text-red-500'
+                                          : 'bg-blue-500/15 text-blue-500'
+                                  }`}
+                                >
+                                  {r.status}
+                                </span>
+                                <span className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+                                  {r.phase}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {runSessionId && onOpenSession && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenSession(runSessionId)}
+                                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-accent-primary)' }}
+                                  >
+                                    <span>{isZh ? '查看完整会话' : 'Open Session'}</span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                                  {r.fireSource}
+                                </span>
+                              </div>
                             </div>
-                            <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                              {r.fireSource}
-                            </span>
+                            {cleanSummary && (
+                              <div className="whitespace-pre-wrap" style={{ color: 'var(--mo-fg-secondary)' }}>
+                                {cleanSummary}
+                              </div>
+                            )}
                           </div>
-                          {r.outputSummary && (
-                            <div style={{ color: 'var(--mo-fg-secondary)' }}>{r.outputSummary}</div>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -722,14 +811,14 @@ export function SchedulerView() {
                           <div className="flex min-w-0 items-center gap-2">
                             <Webhook className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                             <code className="truncate font-mono text-[11px]">
-                              /api/v1/schedules/webhooks/{selected.webhookToken}
+                              /api/v1/webhooks/{selected.webhookToken}
                             </code>
                           </div>
                           <button
                             type="button"
                             onClick={() => {
                               void copyTextToClipboard(
-                                `${window.location.origin}/api/v1/schedules/webhooks/${selected.webhookToken}`,
+                                `${window.location.origin}/api/v1/webhooks/${selected.webhookToken}`,
                               );
                               setCopiedWebhook(true);
                               setTimeout(() => setCopiedWebhook(false), 1500);
@@ -782,18 +871,32 @@ export function SchedulerView() {
         </div>
       )}
 
-      {/* Create Automation Modal */}
+      {/* Create / Edit Automation Modal */}
       <UiModal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title={isZh ? '新建自动化任务' : 'New Automation'}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingScheduleId(null);
+        }}
+        title={
+          editingScheduleId
+            ? isZh
+              ? '编辑自动化任务'
+              : 'Edit Automation'
+            : isZh
+              ? '新建自动化任务'
+              : 'New Automation'
+        }
         subtitle={isZh ? '设定执行频率与任务说明，MateOne 将自动在后台按计划执行。' : 'Choose a schedule cadence and describe what MateOne should run automatically.'}
         size="lg"
         footer={
           <>
             <button
               type="button"
-              onClick={() => setCreateOpen(false)}
+              onClick={() => {
+                setCreateOpen(false);
+                setEditingScheduleId(null);
+              }}
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
@@ -802,7 +905,7 @@ export function SchedulerView() {
             <button
               type="button"
               disabled={!name.trim() || !cronExpr.trim() || !promptOrCommand.trim()}
-              onClick={() => void handleCreate()}
+              onClick={() => void handleCreateOrUpdate()}
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
               style={{
                 backgroundColor: 'var(--mo-send-bg)',
@@ -810,12 +913,30 @@ export function SchedulerView() {
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '创建自动化' : 'Create Automation'}</span>
+              <span>
+                {editingScheduleId
+                  ? t('common.save')
+                  : isZh
+                    ? '创建自动化'
+                    : 'Create Automation'}
+              </span>
             </button>
           </>
         }
       >
         <div className="space-y-4 text-xs">
+          <label className="block space-y-1.5">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {isZh ? '工作目录 (Working Directory)' : 'Working Directory'}
+            </span>
+            <UiInput
+              value={workingDir}
+              onChange={(e) => setWorkingDir(e.target.value)}
+              placeholder="."
+              className="font-mono"
+            />
+          </label>
+
           <label className="block space-y-1.5">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               {isZh ? '任务名称' : 'Name'}
@@ -900,6 +1021,18 @@ export function SchedulerView() {
               />
             </label>
           </div>
+
+          <label className="block space-y-1.5">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {isZh ? '工作目录 (Working Directory)' : 'Working Directory'}
+            </span>
+            <UiInput
+              value={workingDir}
+              onChange={(e) => setWorkingDir(e.target.value)}
+              placeholder="."
+              className="font-mono"
+            />
+          </label>
 
           <label className="block space-y-1.5">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>

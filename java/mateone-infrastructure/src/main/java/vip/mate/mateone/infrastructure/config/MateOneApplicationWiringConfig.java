@@ -32,6 +32,7 @@ import vip.mate.mateone.application.port.PasswordHasherPort;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.application.port.TokenIssuerPort;
 import vip.mate.mateone.application.port.WorkflowDefinitionCodecPort;
+import vip.mate.mateone.application.port.WorkspaceFilePort;
 import vip.mate.mateone.domain.appearance.AppearancePreferenceRepository;
 import vip.mate.mateone.domain.automation.ScheduleRepository;
 import vip.mate.mateone.domain.automation.SessionGoalRepository;
@@ -206,8 +207,12 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
-    public SchedulerApplicationService schedulerApplicationService(ScheduleRepository scheduleRepo) {
-        return new SchedulerApplicationService(scheduleRepo);
+    public SchedulerApplicationService schedulerApplicationService(
+            ScheduleRepository scheduleRepo,
+            SessionApplicationService sessionService,
+            WorkspaceFilePort workspaceFilePort
+    ) {
+        return new SchedulerApplicationService(scheduleRepo, sessionService, workspaceFilePort);
     }
 
     @Bean

@@ -4,7 +4,9 @@ import {
   ArrowUp,
   AtSign,
   Bot,
+  Check,
   Code2,
+  Columns2,
   FileCode2,
   FileText,
   Folder,
@@ -28,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, getStoredToken, resolveApiUrl } from '../../lib/api';
+import { getConnectionConfig } from '../../lib/connection';
 import {
   cancelLocalCliTurn,
   discoverLocalModelsDualPlane,
@@ -306,10 +309,44 @@ export function WorkspaceIdeView({
   const [activeHarness, setActiveHarness] = useState('claude-code');
   const [modelSelection, setModelSelection] = useState('auto');
   const [cliPermissionMode, setCliPermissionMode] = useState<'default' | 'plan' | 'acceptEdits'>('default');
+  const [cliCredentialMode, setCliCredentialMode] = useState<'native' | 'bridge'>('native');
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareSelection, setCompareSelection] = useState('auto');
   const [cliThinking, setCliThinking] = useState('');
   const [cliTools, setCliTools] = useState<
     Array<{ id: string; name: string; status: 'running' | 'done' | 'error'; preview?: string }>
   >([]);
+  const [arenaState, setArenaState] = useState<{
+    sessionId: string;
+    displayPrompt: string;
+    composedPrompt: string;
+    left: {
+      label: string;
+      selection: string;
+      buffer: string;
+      thinking: string;
+      tools: Array<{ id: string; name: string; status: 'running' | 'done' | 'error'; preview?: string }>;
+      streaming: boolean;
+      latencyMs: number | null;
+      error: string | null;
+      engine: string;
+      inputTokens: number;
+      outputTokens: number;
+    };
+    right: {
+      label: string;
+      selection: string;
+      buffer: string;
+      thinking: string;
+      tools: Array<{ id: string; name: string; status: 'running' | 'done' | 'error'; preview?: string }>;
+      streaming: boolean;
+      latencyMs: number | null;
+      error: string | null;
+      engine: string;
+      inputTokens: number;
+      outputTokens: number;
+    };
+  } | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
   const [showCwdEditor, setShowCwdEditor] = useState(false);
   const [draft, setDraft] = useState(() => readDraftStorage(initialSessionId));
@@ -502,34 +539,34 @@ export function WorkspaceIdeView({
     onSessionsMutated?.();
   };
 
-  const resolveModelOverrides = (): {
+  const resolveRouteForSelection = (sel: string): {
     route: 'cloud' | 'cli' | 'local' | 'custom' | 'auto' | 'none';
     providerId?: string;
     modelId?: string;
     cliHarnessKind?: string;
     localBaseUrl?: string;
   } => {
-    if (modelSelection === 'auto') {
+    if (sel === 'auto') {
       return { route: 'auto' };
     }
-    if (modelSelection === 'none') {
+    if (sel === 'none') {
       return { route: 'none', providerId: 'none' };
     }
-    if (modelSelection.startsWith('cloud::')) {
+    if (sel.startsWith('cloud::')) {
       return {
         route: 'cloud',
         providerId: 'mateone-cloud',
-        modelId: modelSelection.slice('cloud::'.length),
+        modelId: sel.slice('cloud::'.length),
       };
     }
-    if (modelSelection.startsWith('cli::')) {
+    if (sel.startsWith('cli::')) {
       return {
         route: 'cli',
-        cliHarnessKind: modelSelection.slice('cli::'.length),
+        cliHarnessKind: sel.slice('cli::'.length),
       };
     }
-    if (modelSelection.startsWith('local::')) {
-      const rest = modelSelection.slice('local::'.length);
+    if (sel.startsWith('local::')) {
+      const rest = sel.slice('local::'.length);
       const matched = localModels.find((m, idx) => `${idx}::${m.id}` === rest || m.id === rest);
       return {
         route: 'local',
@@ -538,8 +575,8 @@ export function WorkspaceIdeView({
         localBaseUrl: matched?.baseUrl,
       };
     }
-    if (modelSelection.startsWith('custom::')) {
-      const rest = modelSelection.slice('custom::'.length);
+    if (sel.startsWith('custom::')) {
+      const rest = sel.slice('custom::'.length);
       const sep = rest.indexOf('::');
       if (sep >= 0) {
         return {
@@ -552,6 +589,83 @@ export function WorkspaceIdeView({
     }
     return { route: 'auto' };
   };
+
+  const modelSourceOptions = useMemo<UiSelectOption[]>(() => {
+    return [
+      { value: 'auto', label: t('workspace.providerAuto') },
+      ...cloudModels.map(
+        (cm): UiSelectOption => ({
+          value: `cloud::${cm.modelId}`,
+          label: `${cm.displayName}`,
+          description: wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : cm.vendor,
+          group: isZh
+            ? `MateOne AI 云端 (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : '按量计费'})`
+            : `MateOne AI Cloud (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : 'Pay-as-you-go'})`,
+        }),
+      ),
+      ...cliHarnesses
+        .filter((h) => h.available)
+        .map(
+          (h): UiSelectOption => ({
+            value: `cli::${h.kind}`,
+            label: `${h.displayName || h.kind} (CLI)`,
+            description: h.loggedIn ? (isZh ? '已认证' : 'Signed in') : 'Native CLI',
+            group: isZh ? '本机 CLI 原生执行' : 'Local CLI Peers',
+          }),
+        ),
+      ...localModels
+        .filter((m) => !hiddenModelMap[`${m.runtime}::${m.id}`])
+        .map(
+          (m, idx): UiSelectOption => ({
+            value: `local::${idx}::${m.id}`,
+            label: `${
+              m.runtime === 'magpie'
+                ? 'Magpie'
+                : m.runtime === 'ollama'
+                  ? 'Ollama'
+                  : m.runtime
+            }: ${m.displayName}`,
+            group: isZh ? '本地模型直连（免费）' : 'Local Models (Free)',
+          }),
+        ),
+      ...providers.flatMap((p): UiSelectOption[] => {
+        const modelIds = parseModelsJsonArray(p.modelsJson ?? '')
+          .filter((mid) => !hiddenModelMap[`${p.id}::${mid}`])
+          .slice(0, 12);
+        if (modelIds.length === 0) {
+          return [
+            {
+              value: `custom::${p.id}`,
+              label: p.name,
+              description: p.protocolType,
+              group: isZh ? '自定义供应商' : 'Custom Providers',
+            },
+          ];
+        }
+        return modelIds.map((mid) => ({
+          value: `custom::${p.id}::${mid}`,
+          label: `${p.name}: ${mid}`,
+          description: p.protocolType,
+          group: isZh ? '自定义供应商' : 'Custom Providers',
+        }));
+      }),
+      { value: 'none', label: t('workspace.providerFallback') },
+    ];
+  }, [cliHarnesses, cloudModels, hiddenModelMap, isZh, localModels, providers, t, wallet]);
+
+  const describeSelectionLabel = (sel: string): string => {
+    return modelSourceOptions.find((o) => o.value === sel)?.label ?? sel;
+  };
+
+  useEffect(() => {
+    if (!compareMode) return;
+    if (compareSelection === modelSelection || !modelSourceOptions.some((o) => o.value === compareSelection)) {
+      const alt = modelSourceOptions.find(
+        (o) => o.value !== modelSelection && o.value !== 'auto' && o.value !== 'none',
+      );
+      if (alt) setCompareSelection(alt.value);
+    }
+  }, [compareMode, compareSelection, modelSelection, modelSourceOptions]);
 
   const resolveAttachedContext = async (chips: AttachedContextChip[]): Promise<string> => {
     if (chips.length === 0) return '';
@@ -586,6 +700,245 @@ export function WorkspaceIdeView({
       }),
     );
     return sections.filter(Boolean).join('\n\n');
+  };
+
+  const streamBootEndpoint = async (
+    targetSessionId: string,
+    prompt: string,
+    overrides: ReturnType<typeof resolveRouteForSelection>,
+    signal: AbortSignal,
+    onDelta: (d: string) => void,
+  ): Promise<void> => {
+    const token = getStoredToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(resolveApiUrl(`/api/v1/sessions/${targetSessionId}/turns/stream`), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt,
+        modelId: overrides.modelId,
+        providerId: overrides.providerId,
+      }),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      const errPayload = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
+      throw new Error(errPayload?.message || errPayload?.error || `Stream request failed (${res.status})`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let currentEvent = 'message';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+      let idx: number;
+      while ((idx = buf.indexOf('\n\n')) !== -1) {
+        const frame = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const dataLines: string[] = [];
+        for (const line of frame.split('\n')) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        if (dataLines.length === 0) continue;
+        const raw = dataLines.join('\n');
+        try {
+          const parsed = JSON.parse(raw) as { delta?: string; message?: string };
+          if (currentEvent === 'delta' && typeof parsed.delta === 'string') {
+            onDelta(parsed.delta);
+          } else if (currentEvent === 'error' && parsed.message) {
+            throw new Error(parsed.message);
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message && currentEvent === 'error') {
+            throw err;
+          }
+        }
+        currentEvent = 'message';
+      }
+    }
+  };
+
+  const runArenaSlot = async (
+    side: 'left' | 'right',
+    sel: string,
+    composedPrompt: string,
+    signal: AbortSignal,
+  ) => {
+    const startedAt = performance.now();
+    const overrides = resolveRouteForSelection(sel);
+    const updateSlot = (
+      updater: (
+        prev: NonNullable<typeof arenaState>['left'],
+      ) => NonNullable<typeof arenaState>['left'],
+    ) => {
+      setArenaState((cur) => {
+        if (!cur) return cur;
+        return side === 'left' ? { ...cur, left: updater(cur.left) } : { ...cur, right: updater(cur.right) };
+      });
+    };
+
+    try {
+      if (overrides.route === 'cli' && overrides.cliHarnessKind) {
+        const cliKind = overrides.cliHarnessKind;
+        const summary = await streamLocalCliTurn(
+          {
+            harnessKind: cliKind,
+            cwd: workspaceRoot.trim() || '.',
+            prompt: composedPrompt,
+            permissionMode: cliPermissionMode,
+            credentialMode: cliCredentialMode,
+            baseUrl: cliCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
+            signal,
+          },
+          {
+            onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
+            onToolCall: (ev) =>
+              updateSlot((s) => ({
+                ...s,
+                tools: [...s.tools, { id: ev.toolCallId, name: ev.toolName, status: 'running', preview: ev.inputPreview }],
+              })),
+            onToolResult: (ev) =>
+              updateSlot((s) => ({
+                ...s,
+                tools: s.tools.map((it) =>
+                  it.id === ev.toolCallId ? { ...it, status: ev.isError ? 'error' : 'done', preview: ev.outputPreview } : it,
+                ),
+              })),
+            onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
+          },
+        );
+        updateSlot((s) => ({
+          ...s,
+          buffer: s.buffer || summary.finalText,
+          streaming: false,
+          latencyMs: Math.round(performance.now() - startedAt),
+          engine: `local-cli/${cliKind}`,
+          inputTokens: summary.inputTokens,
+          outputTokens: summary.outputTokens,
+        }));
+        return;
+      }
+
+      if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
+        const history = (detail?.messages ?? [])
+          .filter((m) => m.contentText?.trim())
+          .slice(-12)
+          .map((m) => ({
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            content: m.contentText ?? '',
+          }));
+        const localRes = await streamLocalModelChat({
+          baseUrl: overrides.localBaseUrl,
+          model: overrides.modelId,
+          messages: [...history, { role: 'user', content: composedPrompt }],
+          signal,
+          onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
+        });
+        updateSlot((s) => ({
+          ...s,
+          buffer: s.buffer || localRes.content,
+          streaming: false,
+          latencyMs: Math.round(performance.now() - startedAt),
+          engine: localRes.engine,
+          inputTokens: localRes.inputTokens,
+          outputTokens: localRes.outputTokens,
+        }));
+        return;
+      }
+
+      // Scratch archived session for cloud/custom/auto so main session history stays pure until user clicks Adopt
+      const scratch = await apiRequest<SessionView>('/api/v1/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: `Arena ${side}: ${overrides.modelId || overrides.route}`,
+          harnessKind: activeHarness,
+          workingDir: workspaceRoot.trim() || '.',
+          providerId:
+            overrides.providerId && overrides.providerId !== 'local-auto' && overrides.providerId !== 'none'
+              ? overrides.providerId
+              : undefined,
+          modelId: overrides.modelId,
+          source: 'arena',
+          imInboxBound: false,
+        }),
+      });
+      try {
+        let collected = '';
+        await streamBootEndpoint(scratch.session.id, composedPrompt, overrides, signal, (delta) => {
+          collected += delta;
+          updateSlot((s) => ({ ...s, buffer: s.buffer + delta }));
+        });
+        updateSlot((s) => ({
+          ...s,
+          buffer: s.buffer || collected,
+          streaming: false,
+          latencyMs: Math.round(performance.now() - startedAt),
+          engine: overrides.providerId || overrides.route,
+          inputTokens: Math.max(1, Math.round(composedPrompt.length / 4)),
+          outputTokens: Math.max(1, Math.round((s.buffer || collected).length / 4)),
+        }));
+      } finally {
+        void apiRequest(`/api/v1/sessions/${scratch.session.id}`, { method: 'DELETE' }).catch(() => {});
+      }
+    } catch (err) {
+      updateSlot((s) => ({
+        ...s,
+        streaming: false,
+        latencyMs: Math.round(performance.now() - startedAt),
+        error: err instanceof Error ? err.message : 'Execution failed',
+      }));
+    }
+  };
+
+  const handleAdoptArenaWinner = async (side: 'left' | 'right') => {
+    if (!arenaState) return;
+    const winner = side === 'left' ? arenaState.left : arenaState.right;
+    if (!winner.buffer.trim()) return;
+    await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        role: 'user',
+        harnessKind: activeHarness,
+        senderName: 'User',
+        contentText: arenaState.composedPrompt,
+      }),
+    });
+    await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        role: 'assistant',
+        harnessKind: activeHarness,
+        senderName: winner.label,
+        contentText: winner.buffer,
+        usageJson: JSON.stringify({
+          inputTokens: winner.inputTokens,
+          outputTokens: winner.outputTokens,
+          engine: `${winner.engine} (Arena)`,
+          live: true,
+        }),
+      }),
+    });
+    const sid = arenaState.sessionId;
+    setArenaState(null);
+    await Promise.all([loadDetail(sid), loadModelsAndPalettes()]);
+    window.dispatchEvent(new Event('mateone:wallet-updated'));
+    onSessionsMutated?.();
   };
 
   const handleSendStream = async (
@@ -636,7 +989,7 @@ export function WorkspaceIdeView({
         .filter(Boolean)
         .join('\n\n');
 
-      const overrides = resolveModelOverrides();
+      const overrides = resolveRouteForSelection(modelSelection);
       let targetSessionId = selectedId;
 
       if (!targetSessionId) {
@@ -660,7 +1013,39 @@ export function WorkspaceIdeView({
         onSessionsMutated?.();
       }
 
-      // Plane 2A: Cindy-parity Local CLI Native Peer execution via Rust :8082
+      // Arena PK Concurrent Dual-Route Execution
+      if (compareMode && compareSelection !== modelSelection) {
+        const makeInitialSlot = (sel: string) => ({
+          label: describeSelectionLabel(sel),
+          selection: sel,
+          buffer: '',
+          thinking: '',
+          tools: [],
+          streaming: true,
+          latencyMs: null,
+          error: null,
+          engine: sel,
+          inputTokens: 0,
+          outputTokens: 0,
+        });
+        setOptimisticUserText(null);
+        setArenaState({
+          sessionId: targetSessionId,
+          displayPrompt,
+          composedPrompt,
+          left: makeInitialSlot(modelSelection),
+          right: makeInitialSlot(compareSelection),
+        });
+        await Promise.all([
+          runArenaSlot('left', modelSelection, composedPrompt, controller.signal),
+          runArenaSlot('right', compareSelection, composedPrompt, controller.signal),
+        ]);
+        window.dispatchEvent(new Event('mateone:wallet-updated'));
+        await loadModelsAndPalettes();
+        return;
+      }
+
+      // Plane 2A: Cindy-parity Local CLI Native / Bridge Peer execution via Rust :8082
       if (overrides.route === 'cli' && overrides.cliHarnessKind) {
         const cliKind = overrides.cliHarnessKind;
         const resumeKey = `${targetSessionId}::${cliKind}`;
@@ -681,7 +1066,8 @@ export function WorkspaceIdeView({
             prompt: composedPrompt,
             permissionMode: cliPermissionMode,
             resumeSessionId: externalCliSessionRef.current[resumeKey] ?? null,
-            credentialMode: 'native',
+            credentialMode: cliCredentialMode,
+            baseUrl: cliCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
             signal: controller.signal,
           },
           {
@@ -725,7 +1111,7 @@ export function WorkspaceIdeView({
             usageJson: JSON.stringify({
               inputTokens: cliSummary.inputTokens,
               outputTokens: cliSummary.outputTokens,
-              engine: `local-cli/${cliKind}`,
+              engine: `local-cli/${cliKind}${cliCredentialMode === 'bridge' ? '+bridge' : ''}`,
               live: true,
               externalSessionId: cliSummary.externalSessionId,
             }),
@@ -790,69 +1176,12 @@ export function WorkspaceIdeView({
       }
 
       // Plane 1: Remote Boot SaaS Cloud (with balance debit), Custom BYOK, or Auto fallback
-      const token = getStoredToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const res = await fetch(resolveApiUrl(`/api/v1/sessions/${targetSessionId}/turns/stream`), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          prompt: composedPrompt,
-          modelId: overrides.modelId,
-          providerId: overrides.providerId,
-        }),
-        signal: controller.signal,
+      await streamBootEndpoint(targetSessionId, composedPrompt, overrides, controller.signal, (delta) => {
+        setStreamBuffer((prev) => prev + delta);
       });
-      if (!res.ok || !res.body) {
-        const errPayload = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
-        throw new Error(errPayload?.message || errPayload?.error || `Stream request failed (${res.status})`);
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = '';
-      let currentEvent = 'message';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-
-        let idx: number;
-        while ((idx = buf.indexOf('\n\n')) !== -1) {
-          const frame = buf.slice(0, idx);
-          buf = buf.slice(idx + 2);
-          const dataLines: string[] = [];
-          for (const line of frame.split('\n')) {
-            if (line.startsWith('event:')) {
-              currentEvent = line.slice(6).trim();
-            } else if (line.startsWith('data:')) {
-              dataLines.push(line.slice(5).trim());
-            }
-          }
-          if (dataLines.length === 0) continue;
-          const raw = dataLines.join('\n');
-          try {
-            const parsed = JSON.parse(raw) as { delta?: string; message?: string };
-            if (currentEvent === 'delta' && typeof parsed.delta === 'string') {
-              setStreamBuffer((prev) => prev + parsed.delta);
-            } else if (currentEvent === 'error' && parsed.message) {
-              setChatError(parsed.message);
-            }
-          } catch {
-            // ignore non-JSON frames
-          }
-          currentEvent = 'message';
-        }
-      }
 
       await Promise.all([loadDetail(targetSessionId), loadModelsAndPalettes()]);
+      window.dispatchEvent(new Event('mateone:wallet-updated'));
       onSessionsMutated?.();
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
@@ -1129,7 +1458,7 @@ export function WorkspaceIdeView({
   const persistedMessages =
     detail && detail.session.session.id === selectedId ? detail.messages : [];
   const showWelcome =
-    persistedMessages.length === 0 && !optimisticUserText && !streaming;
+    persistedMessages.length === 0 && !optimisticUserText && !streaming && !arenaState;
 
   const suggestionSets = useMemo(
     () => [
@@ -1390,88 +1719,69 @@ export function WorkspaceIdeView({
               variant="pill"
               placement="auto"
               minMenuWidth={270}
-              className="ml-1 max-w-[230px]"
+              className="ml-1 max-w-[210px]"
               ariaLabel="Model Source"
               value={modelSelection}
               onChange={setModelSelection}
-              options={[
-                { value: 'auto', label: t('workspace.providerAuto') },
-                ...cloudModels.map(
-                  (cm): UiSelectOption => ({
-                    value: `cloud::${cm.modelId}`,
-                    label: `${cm.displayName}`,
-                    description: wallet
-                      ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}`
-                      : cm.vendor,
-                    group: isZh
-                      ? `MateOne AI 云端 (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : '按量计费'})`
-                      : `MateOne AI Cloud (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : 'Pay-as-you-go'})`,
-                  }),
-                ),
-                ...cliHarnesses
-                  .filter((h) => h.available)
-                  .map(
-                    (h): UiSelectOption => ({
-                      value: `cli::${h.kind}`,
-                      label: `${h.displayName || h.kind} (CLI)`,
-                      description: h.loggedIn ? (isZh ? '已认证' : 'Signed in') : 'Native CLI',
-                      group: isZh ? '本机 CLI 原生执行' : 'Local CLI Peers',
-                    }),
-                  ),
-                ...localModels
-                  .filter((m) => !hiddenModelMap[`${m.runtime}::${m.id}`])
-                  .map(
-                    (m, idx): UiSelectOption => ({
-                      value: `local::${idx}::${m.id}`,
-                      label: `${
-                        m.runtime === 'magpie'
-                          ? 'Magpie'
-                          : m.runtime === 'ollama'
-                            ? 'Ollama'
-                            : m.runtime
-                      }: ${m.displayName}`,
-                      group: isZh ? '本地模型直连（免费）' : 'Local Models (Free)',
-                    }),
-                  ),
-                ...providers.flatMap((p): UiSelectOption[] => {
-                  const modelIds = parseModelsJsonArray(p.modelsJson ?? '')
-                    .filter((mid) => !hiddenModelMap[`${p.id}::${mid}`])
-                    .slice(0, 12);
-                  if (modelIds.length === 0) {
-                    return [
-                      {
-                        value: `custom::${p.id}`,
-                        label: p.name,
-                        description: p.protocolType,
-                        group: isZh ? '自定义供应商' : 'Custom Providers',
-                      },
-                    ];
-                  }
-                  return modelIds.map((mid) => ({
-                    value: `custom::${p.id}::${mid}`,
-                    label: `${p.name}: ${mid}`,
-                    description: p.protocolType,
-                    group: isZh ? '自定义供应商' : 'Custom Providers',
-                  }));
-                }),
-                { value: 'none', label: t('workspace.providerFallback') },
-              ]}
+              options={modelSourceOptions}
             />
 
-            {modelSelection.startsWith('cli::') && (
+            <button
+              type="button"
+              onClick={() => setCompareMode((v) => !v)}
+              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none transition-colors"
+              style={{
+                backgroundColor: compareMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
+                borderColor: compareMode ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                color: compareMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+              }}
+              title={isZh ? '并排对比两个模型或 CLI 引擎的回答效果' : 'Compare two models or CLIs side-by-side'}
+            >
+              <Columns2 className="h-3 w-3 shrink-0" />
+              <span>{isZh ? '对比 PK' : 'Arena'}</span>
+            </button>
+
+            {compareMode && (
               <UiSelect
                 variant="pill"
                 placement="auto"
-                minMenuWidth={140}
-                ariaLabel="CLI Permission Mode"
-                value={cliPermissionMode}
-                onChange={(v) => setCliPermissionMode(v as 'default' | 'plan' | 'acceptEdits')}
-                options={[
-                  { value: 'default', label: isZh ? '标准权限' : 'Default' },
-                  { value: 'plan', label: isZh ? 'Plan 只读' : 'Plan Only' },
-                  { value: 'acceptEdits', label: isZh ? '自动编辑' : 'Auto Edit' },
-                ]}
+                minMenuWidth={260}
+                className="max-w-[180px]"
+                ariaLabel="Compare Model B"
+                value={compareSelection}
+                onChange={setCompareSelection}
+                options={modelSourceOptions.filter((o) => o.value !== modelSelection)}
               />
+            )}
+
+            {modelSelection.startsWith('cli::') && (
+              <>
+                <UiSelect
+                  variant="pill"
+                  placement="auto"
+                  minMenuWidth={140}
+                  ariaLabel="CLI Permission Mode"
+                  value={cliPermissionMode}
+                  onChange={(v) => setCliPermissionMode(v as 'default' | 'plan' | 'acceptEdits')}
+                  options={[
+                    { value: 'default', label: isZh ? '标准权限' : 'Default' },
+                    { value: 'plan', label: isZh ? 'Plan 只读' : 'Plan Only' },
+                    { value: 'acceptEdits', label: isZh ? '自动编辑' : 'Auto Edit' },
+                  ]}
+                />
+                <UiSelect
+                  variant="pill"
+                  placement="auto"
+                  minMenuWidth={150}
+                  ariaLabel="CLI Credential Mode"
+                  value={cliCredentialMode}
+                  onChange={(v) => setCliCredentialMode(v as 'native' | 'bridge')}
+                  options={[
+                    { value: 'native', label: isZh ? '原生登录' : 'Native Auth' },
+                    { value: 'bridge', label: isZh ? 'Bridge 代理' : 'Rust Bridge' },
+                  ]}
+                />
+              </>
             )}
 
             <button
@@ -1680,7 +1990,7 @@ export function WorkspaceIdeView({
               }}
               className="relative min-h-0 flex-1 overflow-y-auto"
             >
-              <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4 py-6">
+              <div className={`mx-auto flex min-h-full flex-col px-4 py-6 ${arenaState ? 'max-w-5xl' : 'max-w-3xl'}`}>
                 <div className="space-y-6 pb-4">
                 {persistedMessages.map((m, msgIdx) => {
                   if (m.role === 'user') {
@@ -1789,6 +2099,126 @@ export function WorkspaceIdeView({
                     </div>
                   );
                 })}
+
+                {arenaState && (
+                  <div className="space-y-3">
+                    <div className="flex justify-end">
+                      <div
+                        className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-elevated)',
+                          color: 'var(--mo-fg-primary)',
+                        }}
+                      >
+                        {arenaState.displayPrompt}
+                      </div>
+                    </div>
+
+                    <div
+                      className="rounded-2xl border p-4 space-y-3"
+                      style={{
+                        backgroundColor: 'var(--mo-composer-bg)',
+                        borderColor: 'var(--mo-border-default)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                          <Columns2 className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+                          <span>{isZh ? '多模型 / 多 CLI 实时对比 PK' : 'Side-by-Side Model / CLI Arena'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setArenaState(null)}
+                          className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-full border px-2.5 text-[11px]"
+                          style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                        >
+                          {isZh ? '关闭对比' : 'Dismiss'}
+                        </button>
+                      </div>
+
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {(['left', 'right'] as const).map((side) => {
+                          const slot = side === 'left' ? arenaState.left : arenaState.right;
+                          return (
+                            <div
+                              key={side}
+                              className="flex min-w-0 flex-col justify-between rounded-xl border p-3.5 space-y-3"
+                              style={{
+                                backgroundColor: 'var(--mo-bg-surface)',
+                                borderColor: 'var(--mo-border-default)',
+                              }}
+                            >
+                              <div className="space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <span
+                                      className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                      style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-primary)' }}
+                                    >
+                                      {side === 'left' ? 'A' : 'B'} · {slot.label}
+                                    </span>
+                                  </div>
+                                  <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                                    {slot.streaming
+                                      ? isZh
+                                        ? '生成中...'
+                                        : 'Streaming...'
+                                      : slot.latencyMs != null
+                                        ? `${slot.latencyMs} ms`
+                                        : ''}
+                                  </span>
+                                </div>
+
+                                {slot.tools.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {slot.tools.map((tool, tIdx) => (
+                                      <span
+                                        key={`${tool.id}-${tIdx}`}
+                                        className="rounded-full border px-2 py-0.5 font-mono text-[10px]"
+                                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                                      >
+                                        {tool.name} · {tool.status}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+
+                                {slot.error ? (
+                                  <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-2 text-xs text-red-400">
+                                    {slot.error}
+                                  </div>
+                                ) : slot.buffer ? (
+                                  <RichAnswerCard content={slot.buffer} isStreaming={slot.streaming} />
+                                ) : (
+                                  <div className="py-4 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                                    ● ● ●
+                                  </div>
+                                )}
+                              </div>
+
+                              {!slot.streaming && slot.buffer.trim() && (
+                                <div className="flex justify-end pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleAdoptArenaWinner(side)}
+                                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90"
+                                    style={{
+                                      backgroundColor: 'var(--mo-send-bg)',
+                                      color: 'var(--mo-send-fg)',
+                                    }}
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    <span>{isZh ? '采纳此回答' : 'Adopt Answer'}</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {optimisticUserText && (
                   <div className="flex justify-end">

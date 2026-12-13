@@ -43,6 +43,9 @@ mateone:
     deepseek-api-key: ${MATEONE_CLOUD_DEEPSEEK_API_KEY:}
     gemini-base-url: ${MATEONE_CLOUD_GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
     gemini-api-key: ${MATEONE_CLOUD_GEMINI_API_KEY:}
+  scheduler:
+    enabled: ${MATEONE_SCHEDULER_ENABLED:true}
+    poll-interval-ms: ${MATEONE_SCHEDULER_POLL_MS:15000}
 
 management:
   endpoints:

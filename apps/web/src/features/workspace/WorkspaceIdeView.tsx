@@ -168,7 +168,7 @@ function CopyMessageButton({ text }: { text: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors hover:bg-white/5"
+      className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
       style={{ color: 'var(--mo-fg-muted)' }}
     >
       {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
@@ -555,30 +555,12 @@ export function WorkspaceIdeView({
           className="hidden w-60 shrink-0 flex-col border-r md:flex"
           style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
         >
-          <div className="flex items-center gap-1.5 border-b p-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-            <button
-              type="button"
-              onClick={() => selectSession(null)}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('chat.newChat')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void loadSessionsAndModels()}
-              className="cursor-pointer rounded-lg border p-1.5"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-              aria-label={t('common.refresh')}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div className="p-2">
+          <div
+            className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5"
+            style={{ borderColor: 'var(--mo-border-default)' }}
+          >
             <div
-              className="flex items-center gap-1.5 rounded-lg border px-2 py-1"
+              className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg border px-2"
               style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
             >
               <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
@@ -586,12 +568,32 @@ export function WorkspaceIdeView({
                 value={sessionSearch}
                 onChange={(e) => setSessionSearch(e.target.value)}
                 placeholder={t('chat.searchSessions')}
-                className="w-full bg-transparent text-xs outline-none"
+                className="w-full min-w-0 bg-transparent text-xs outline-none"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => selectSession(null)}
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+              title={t('chat.newChat')}
+              aria-label={t('chat.newChat')}
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadSessionsAndModels()}
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+              title={t('common.refresh')}
+              aria-label={t('common.refresh')}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
           </div>
 
-          <div className="flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
             {filteredSessions.length === 0 ? (
               <div className="py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
                 {t('chat.noSessions')}
@@ -602,7 +604,9 @@ export function WorkspaceIdeView({
                 return (
                   <div
                     key={item.session.id}
-                    className="group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 text-xs transition-colors"
+                    className={`group flex h-8 items-center justify-between gap-1 rounded-lg px-2.5 text-xs ${
+                      active ? '' : 'mo-hover'
+                    }`}
                     style={{
                       backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
                       color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
@@ -618,7 +622,7 @@ export function WorkspaceIdeView({
                     <button
                       type="button"
                       onClick={() => void handleDeleteSession(item.session.id)}
-                      className="hidden cursor-pointer rounded p-0.5 text-red-400 hover:bg-red-500/10 group-hover:block"
+                      className="hidden shrink-0 cursor-pointer rounded p-0.5 text-red-400 hover:bg-red-500/10 group-hover:block"
                       aria-label={`Delete ${item.session.title}`}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -635,14 +639,14 @@ export function WorkspaceIdeView({
       <section className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
         <div
-          className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
+          className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3.5"
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setHistoryOpen((v) => !v)}
-              className="hidden cursor-pointer rounded-lg border p-1.5 md:inline-flex"
+              className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border md:inline-flex"
               style={{ borderColor: 'var(--mo-border-default)' }}
               title={t('chat.toggleHistory')}
             >
@@ -651,8 +655,9 @@ export function WorkspaceIdeView({
             <button
               type="button"
               onClick={() => selectSession(null)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs md:hidden"
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border md:hidden"
               style={{ borderColor: 'var(--mo-border-default)' }}
+              title={t('chat.newChat')}
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -662,7 +667,7 @@ export function WorkspaceIdeView({
             <select
               value={activeHarness}
               onChange={(e) => void handleHandoff(e.target.value)}
-              className="rounded-full border px-2.5 py-0.5 text-[11px] font-medium outline-none"
+              className="mo-hover h-7 shrink-0 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium whitespace-nowrap outline-none"
               style={{
                 backgroundColor: 'var(--mo-bg-surface)',
                 borderColor: 'var(--mo-border-default)',
@@ -671,7 +676,7 @@ export function WorkspaceIdeView({
               aria-label="Agent Harness"
             >
               {HARNESS_OPTIONS.map((h) => (
-                <option key={h.id} value={h.id}>
+                <option key={h.id} value={h.id} style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
                   {h.label}
                 </option>
               ))}
@@ -681,14 +686,16 @@ export function WorkspaceIdeView({
           <button
             type="button"
             onClick={() => setInspectorOpen((v) => !v)}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors"
+            className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap ${
+              inspectorOpen ? '' : 'mo-hover'
+            }`}
             style={{
               backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'transparent',
               borderColor: inspectorOpen ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
               color: inspectorOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
             }}
           >
-            <PanelRight className="h-3.5 w-3.5" />
+            <PanelRight className="h-3.5 w-3.5 shrink-0" />
             <span>{t('chat.toggleInspector')}</span>
           </button>
         </div>
@@ -734,9 +741,10 @@ export function WorkspaceIdeView({
                     return (
                       <div key={m.id} className="flex justify-end">
                         <div
-                          className="max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                          className="max-w-[82%] rounded-2xl border px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
                           style={{
                             backgroundColor: 'var(--mo-bg-elevated)',
+                            borderColor: 'var(--mo-border-default)',
                             color: 'var(--mo-fg-primary)',
                           }}
                         >
@@ -780,9 +788,10 @@ export function WorkspaceIdeView({
                 {optimisticUserText && (
                   <div className="flex justify-end">
                     <div
-                      className="max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                      className="max-w-[82%] rounded-2xl border px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
                       style={{
                         backgroundColor: 'var(--mo-bg-elevated)',
+                        borderColor: 'var(--mo-border-default)',
                         color: 'var(--mo-fg-primary)',
                       }}
                     >
@@ -845,36 +854,48 @@ export function WorkspaceIdeView({
               className="max-h-44 w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
             />
 
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                 <select
                   value={modelSelection}
                   onChange={(e) => setModelSelection(e.target.value)}
-                  className="max-w-[230px] rounded-lg border px-2 py-1 text-[11px] outline-none"
+                  className="mo-hover h-7 min-w-0 max-w-[200px] truncate rounded-lg border px-2 text-[11px] outline-none"
                   style={{
                     backgroundColor: 'var(--mo-bg-canvas)',
                     borderColor: 'var(--mo-border-default)',
                     color: 'var(--mo-fg-secondary)',
                   }}
                 >
-                  <option value="auto">{t('workspace.providerAuto')}</option>
+                  <option value="auto" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
+                    {t('workspace.providerAuto')}
+                  </option>
                   {localModels.map((m) => (
-                    <option key={`local-${m.runtime}-${m.id}`} value={`local::${m.id}`}>
+                    <option
+                      key={`local-${m.runtime}-${m.id}`}
+                      value={`local::${m.id}`}
+                      style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                    >
                       Ollama: {m.displayName}
                     </option>
                   ))}
                   {providers.map((p) => (
-                    <option key={`custom-${p.id}`} value={`custom::${p.id}`}>
+                    <option
+                      key={`custom-${p.id}`}
+                      value={`custom::${p.id}`}
+                      style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                    >
                       {p.name} ({p.protocolType})
                     </option>
                   ))}
-                  <option value="none">{t('workspace.providerFallback')}</option>
+                  <option value="none" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
+                    {t('workspace.providerFallback')}
+                  </option>
                 </select>
 
                 <button
                   type="button"
                   onClick={() => setShowCwdEditor((v) => !v)}
-                  className="inline-flex max-w-[200px] cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[11px]"
+                  className="mo-hover inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 font-mono text-[11px]"
                   style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
                   title={workspaceRoot}
                 >
@@ -887,7 +908,7 @@ export function WorkspaceIdeView({
                 <button
                   type="button"
                   onClick={() => abortRef.current?.abort()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
                 >
                   <Square className="h-3 w-3 fill-current" />
                   <span>{t('common.stop')}</span>
@@ -897,11 +918,11 @@ export function WorkspaceIdeView({
                   type="button"
                   disabled={!draft.trim()}
                   onClick={() => void handleSendStream()}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
                   style={{ backgroundColor: 'var(--mo-accent-primary)' }}
                   aria-label={t('common.send')}
                 >
-                  <ArrowUp className="h-4 w-4" />
+                  <ArrowUp className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
@@ -926,10 +947,13 @@ export function WorkspaceIdeView({
       {/* Right Slide-Over Cindy Workspace Drawer (Files / Git Diff / Terminal) */}
       {inspectorOpen && (
         <aside
-          className="flex w-96 shrink-0 flex-col border-l p-3.5"
+          className="flex w-96 shrink-0 flex-col border-l"
           style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
         >
-          <div className="mb-3 flex items-center gap-1.5">
+          <div
+            className="flex h-12 shrink-0 items-center gap-1 border-b px-2.5"
+            style={{ borderColor: 'var(--mo-border-default)' }}
+          >
             {([
               { id: 'files', label: t('workspace.tab.files'), icon: FolderOpen },
               { id: 'diff', label: t('workspace.tab.diff'), icon: GitCompare },
@@ -942,40 +966,44 @@ export function WorkspaceIdeView({
                   key={tab.id}
                   type="button"
                   onClick={() => setInspectorTab(tab.id)}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium"
+                  className={`inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium whitespace-nowrap ${
+                    active ? '' : 'mo-hover'
+                  }`}
                   style={{
                     backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
                     borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
                     color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
                   }}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="mb-3 flex gap-1.5">
-            <input
-              value={workspaceRoot}
-              onChange={(e) => setWorkspaceRoot(e.target.value)}
-              placeholder={t('workspace.filesRootPlaceholder')}
-              className="flex-1 rounded-lg border px-2.5 py-1 font-mono text-[11px]"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (inspectorTab === 'files') void loadFiles();
-                if (inspectorTab === 'diff') void loadGitDiff(diffStaged);
-              }}
-              className="cursor-pointer rounded-lg border px-2.5 py-1 text-xs"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
+            <div className="flex gap-1.5">
+              <input
+                value={workspaceRoot}
+                onChange={(e) => setWorkspaceRoot(e.target.value)}
+                placeholder={t('workspace.filesRootPlaceholder')}
+                className="h-7 flex-1 rounded-lg border px-2.5 font-mono text-[11px] outline-none"
+                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (inspectorTab === 'files') void loadFiles();
+                  if (inspectorTab === 'diff') void loadGitDiff(diffStaged);
+                }}
+                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+                aria-label={t('common.refresh')}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
           {inspectorTab === 'files' && (
             <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -1000,7 +1028,7 @@ export function WorkspaceIdeView({
                     key={f.relativePath}
                     type="button"
                     onClick={() => void handleOpenFile(f.relativePath)}
-                    className="flex w-full cursor-pointer items-center justify-between rounded px-2 py-1 text-left font-mono text-[11px] hover:bg-white/5"
+                    className="mo-hover flex w-full cursor-pointer items-center justify-between rounded px-2 py-1 text-left font-mono text-[11px]"
                     style={{
                       color: selectedFile?.relativePath === f.relativePath ? 'var(--mo-accent-primary)' : 'var(--mo-fg-primary)',
                     }}
@@ -1168,8 +1196,8 @@ export function WorkspaceIdeView({
                       <span>exit {termOutput.exitCode}</span>
                       <span>{termOutput.durationMs}ms</span>
                     </div>
-                    {termOutput.stdout && <pre className="whitespace-pre-wrap text-emerald-300">{termOutput.stdout}</pre>}
-                    {termOutput.stderr && <pre className="mt-1 whitespace-pre-wrap text-red-400">{termOutput.stderr}</pre>}
+                    {termOutput.stdout && <pre className="whitespace-pre-wrap text-emerald-500">{termOutput.stdout}</pre>}
+                    {termOutput.stderr && <pre className="mt-1 whitespace-pre-wrap text-red-500">{termOutput.stderr}</pre>}
                   </>
                 ) : (
                   <div className="py-6 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -1179,6 +1207,7 @@ export function WorkspaceIdeView({
               </div>
             </div>
           )}
+          </div>
         </aside>
       )}
     </div>

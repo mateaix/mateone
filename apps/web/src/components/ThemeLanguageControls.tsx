@@ -13,21 +13,21 @@ export function ThemeLanguageControls({ compact = false }: { compact?: boolean }
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-1.5">
       <div
-        className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs"
+        className="mo-hover flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs whitespace-nowrap"
         style={{
           backgroundColor: 'var(--mo-bg-surface)',
           borderColor: 'var(--mo-border-default)',
           color: 'var(--mo-fg-secondary)',
         }}
       >
-        <Globe className="h-3.5 w-3.5" />
+        <Globe className="h-3.5 w-3.5 shrink-0" />
         <select
           aria-label="Language"
           value={locale}
           onChange={(e) => setLocale(e.target.value as LocaleCode)}
-          className="cursor-pointer bg-transparent text-xs outline-none"
+          className="h-full cursor-pointer bg-transparent text-xs outline-none"
           style={{ color: 'var(--mo-fg-primary)' }}
         >
           {locales.map((l) => (
@@ -41,7 +41,7 @@ export function ThemeLanguageControls({ compact = false }: { compact?: boolean }
       <button
         type="button"
         onClick={cycleMode}
-        className="flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors"
+        className="mo-hover flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs whitespace-nowrap"
         style={{
           backgroundColor: 'var(--mo-bg-surface)',
           borderColor: 'var(--mo-border-default)',
@@ -50,11 +50,11 @@ export function ThemeLanguageControls({ compact = false }: { compact?: boolean }
         title={`${t(`theme.${mode}`)} (${resolvedAppearance})`}
       >
         {mode === 'dark' ? (
-          <Moon className="h-3.5 w-3.5 text-blue-400" />
+          <Moon className="h-3.5 w-3.5 shrink-0 text-blue-400" />
         ) : mode === 'light' ? (
-          <Sun className="h-3.5 w-3.5 text-amber-400" />
+          <Sun className="h-3.5 w-3.5 shrink-0 text-amber-500" />
         ) : (
-          <Monitor className="h-3.5 w-3.5 text-emerald-400" />
+          <Monitor className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
         )}
         <span>{t(`theme.${mode}`)}</span>
       </button>
@@ -64,7 +64,7 @@ export function ThemeLanguageControls({ compact = false }: { compact?: boolean }
           aria-label="Theme Preset"
           value={themeId}
           onChange={(e) => setThemeId(e.target.value)}
-          className="cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+          className="mo-hover h-7 cursor-pointer rounded-lg border px-2 text-xs outline-none whitespace-nowrap"
           style={{
             backgroundColor: 'var(--mo-bg-surface)',
             borderColor: 'var(--mo-border-default)',

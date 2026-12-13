@@ -98,33 +98,36 @@ export function AppShell({
   }, [activeNavLabel, t]);
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between p-3">
-      <div>
-        <div className="mb-4 flex items-center justify-between px-2 py-1.5">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-            >
-              <Bot className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold">{t('app.title')}</div>
-              <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {profile.skipLoginLocal ? t('auth.localBadge') : profile.username}
-              </div>
+    <div className="flex h-full flex-col">
+      <div
+        className="flex h-12 shrink-0 items-center justify-between border-b px-3"
+        style={{ borderColor: 'var(--mo-border-default)' }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white"
+            style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+          >
+            <Bot className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-sm font-semibold">{t('app.title')}</div>
+            <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {profile.skipLoginLocal ? t('auth.localBadge') : profile.username}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="rounded p-1 lg:hidden"
-            aria-label="Close navigation"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="mo-hover rounded p-1 lg:hidden"
+          aria-label="Close navigation"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
         <button
           type="button"
           onClick={() => {
@@ -135,14 +138,14 @@ export function AppShell({
             }
             setMobileMenuOpen(false);
           }}
-          className="mb-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+          className="mb-3 flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white transition-opacity hover:opacity-90"
           style={{ backgroundColor: 'var(--mo-accent-primary)' }}
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-3.5 w-3.5 shrink-0" />
           <span>{t('chat.newChat')}</span>
         </button>
 
-        <nav className="space-y-1">
+        <nav className="space-y-0.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = item.id === activeSection;
@@ -159,14 +162,16 @@ export function AppShell({
                   }
                 }}
                 aria-current={active ? 'page' : undefined}
-                className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors"
+                className={`flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition-colors ${
+                  active ? '' : 'mo-hover'
+                }`}
                 style={{
                   backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
                   color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
                 }}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </a>
             );
           })}
@@ -174,19 +179,19 @@ export function AppShell({
       </div>
 
       <div
-        className="space-y-2 border-t pt-3"
+        className="shrink-0 space-y-1.5 border-t px-2.5 py-2.5"
         style={{ borderColor: 'var(--mo-border-default)' }}
       >
-        <div className="px-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+        <div className="truncate px-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
           {profile.displayName} · {profile.devices.length} device(s)
         </div>
         <button
           type="button"
           onClick={onSignOut}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors"
+          className="mo-hover flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-xs"
           style={{ color: 'var(--mo-fg-secondary)' }}
         >
-          <LogOut className="h-3.5 w-3.5" />
+          <LogOut className="h-3.5 w-3.5 shrink-0" />
           <span>{t('auth.signOut')}</span>
         </button>
       </div>
@@ -231,24 +236,24 @@ export function AppShell({
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header
-          className="flex items-center justify-between border-b px-4 py-2.5"
+          className="flex h-12 shrink-0 items-center justify-between border-b px-4"
           style={{
             backgroundColor: 'var(--mo-bg-surface)',
             borderColor: 'var(--mo-border-default)',
           }}
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg border p-1.5 lg:hidden"
+              className="mo-hover rounded-lg border p-1.5 lg:hidden"
               style={{ borderColor: 'var(--mo-border-default)' }}
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <span className="text-sm font-medium capitalize">
-              {navItems.find((i) => i.id === activeSection)?.label ?? activeSection}
+            <span className="truncate text-sm font-semibold">
+              {activeNavLabel}
             </span>
           </div>
           <ThemeLanguageControls />

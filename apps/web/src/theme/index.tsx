@@ -5,6 +5,7 @@ export interface ThemeTokens {
   bgCanvas: string;
   bgSurface: string;
   bgElevated: string;
+  bgHover: string;
   bgSidebar: string;
   fgPrimary: string;
   fgSecondary: string;
@@ -32,11 +33,12 @@ export const THEME_PRESETS: ThemePreset[] = [
       bgCanvas: '#0d1117',
       bgSurface: '#161b22',
       bgElevated: '#1f2630',
+      bgHover: '#212834',
       bgSidebar: '#090d13',
       fgPrimary: '#f0f6fc',
       fgSecondary: '#b1bac4',
       fgMuted: '#7d8590',
-      borderDefault: '#30363d',
+      borderDefault: '#262c36',
       borderFocus: '#58a6ff',
       accentPrimary: '#3b82f6',
       accentHover: '#60a5fa',
@@ -51,6 +53,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       bgCanvas: '#000000',
       bgSurface: '#0a0d12',
       bgElevated: '#131820',
+      bgHover: '#151b24',
       bgSidebar: '#030508',
       fgPrimary: '#f0f6fc',
       fgSecondary: '#b1bac4',
@@ -70,6 +73,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       bgCanvas: '#05070a',
       bgSurface: '#0f141c',
       bgElevated: '#1b222e',
+      bgHover: '#242e3d',
       bgSidebar: '#000000',
       fgPrimary: '#ffffff',
       fgSecondary: '#e2e8f0',
@@ -87,13 +91,14 @@ export const THEME_PRESETS: ThemePreset[] = [
     appearance: 'light',
     tokens: {
       bgCanvas: '#ffffff',
-      bgSurface: '#f6f8fa',
-      bgElevated: '#ffffff',
-      bgSidebar: '#f0f3f6',
+      bgSurface: '#f8fafc',
+      bgElevated: '#eef2f6',
+      bgHover: '#e7edf4',
+      bgSidebar: '#f3f5f8',
       fgPrimary: '#1f2328',
       fgSecondary: '#424a53',
       fgMuted: '#6e7781',
-      borderDefault: '#d0d7de',
+      borderDefault: '#e2e8f0',
       borderFocus: '#0969da',
       accentPrimary: '#2563eb',
       accentHover: '#1d4ed8',
@@ -165,6 +170,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--mo-bg-canvas', t.bgCanvas);
     root.style.setProperty('--mo-bg-surface', t.bgSurface);
     root.style.setProperty('--mo-bg-elevated', t.bgElevated);
+    root.style.setProperty('--mo-bg-hover', t.bgHover);
     root.style.setProperty('--mo-bg-sidebar', t.bgSidebar);
     root.style.setProperty('--mo-fg-primary', t.fgPrimary);
     root.style.setProperty('--mo-fg-secondary', t.fgSecondary);

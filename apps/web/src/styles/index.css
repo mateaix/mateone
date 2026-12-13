@@ -6,6 +6,7 @@
   --mo-bg-canvas: #0d1117;
   --mo-bg-surface: #161b22;
   --mo-bg-elevated: #1f2630;
+  --mo-bg-hover: #212834;
   --mo-bg-sidebar: #090d13;
   --mo-fg-primary: #f0f6fc;
   --mo-fg-secondary: #b1bac4;
@@ -45,4 +46,12 @@ body,
 ::-webkit-scrollbar-thumb {
   background: var(--mo-border-default);
   border-radius: 9999px;
+}
+
+.mo-hover {
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.mo-hover:hover {
+  background-color: var(--mo-bg-hover);
 }

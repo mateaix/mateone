@@ -13,6 +13,9 @@ import {
   Columns2,
   GitPullRequest,
   Workflow,
+  Package,
+  Network,
+  Database,
   LifeBuoy,
 } from 'lucide-react';
 
@@ -25,11 +28,11 @@ export const languages = {
 };
 export const labels = {
   'zh-CN':
-    '文档中心|搜索文档|快速入门|日常使用|使用帮助|本页目录|上一页|下一页|外观|暗黑|浅色|跟随系统|复制|已复制|没有找到相关内容|关闭|展开导航|语言|放大截图|返回顶部|示例界面|复制失败，请手动复制|模型配置|公开访问暂不可用',
-  en: 'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Example screen|Select and copy manually|Model setup|Public access unavailable',
-  ja: 'ドキュメント|ドキュメントを検索|はじめに|ワークスペース|ヘルプ|このページの内容|前へ|次へ|外観|ダーク|ライト|システム|コピー|コピーしました|該当する記事はありません|閉じる|メニュー|言語|画像を拡大|トップへ|画面例|手動でコピーしてください|モデル設定|現在一般公開されていません',
-  es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Pantalla de ejemplo|Copia el texto manualmente|Configurar modelos|Acceso público no disponible',
-  ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|화면 예시|직접 복사하세요|모델 설정|현재 공개 접속 불가',
+    '文档中心|搜索文档|快速入门|日常使用|使用帮助|本页目录|上一页|下一页|外观|暗黑|浅色|跟随系统|复制|已复制|没有找到相关内容|关闭|展开导航|语言|放大截图|返回顶部|示例界面|复制失败，请手动复制|模型配置|公开访问暂不可用|工程指南',
+  en: 'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Example screen|Select and copy manually|Model setup|Public access unavailable|Engineering',
+  ja: 'ドキュメント|ドキュメントを検索|はじめに|ワークスペース|ヘルプ|このページの内容|前へ|次へ|外観|ダーク|ライト|システム|コピー|コピーしました|該当する記事はありません|閉じる|メニュー|言語|画像を拡大|トップへ|画面例|手動でコピーしてください|モデル設定|現在一般公開されていません|開発ガイド',
+  es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Pantalla de ejemplo|Copia el texto manualmente|Configurar modelos|Acceso público no disponible|Guía técnica',
+  ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|화면 예시|직접 복사하세요|모델 설정|현재 공개 접속 불가|개발 가이드',
 };
 const topics = [
   ['intro', Compass, 'start', '初次使用'],
@@ -46,9 +49,12 @@ const topics = [
   ['review', GitPullRequest, 'workspace', '代码审查'],
   ['agents', Users, 'workspace', '定时任务'],
   ['workflow', Workflow, 'workspace', '流程审批'],
+  ['packaging', Package, 'engineering', '桌面打包'],
+  ['architecture', Network, 'engineering', '技术架构'],
+  ['storage', Database, 'engineering', '本地数据'],
   ['help', LifeBuoy, 'support', '常见问题'],
 ];
-const groups = { start: 2, models: 22, workspace: 3, support: 4 };
+const groups = { start: 2, models: 22, workspace: 3, engineering: 24, support: 4 };
 export const sectionOrder = Object.values(groups);
 const files = import.meta.glob('../content/*/*/*.md', { query: '?raw', import: 'default', eager: true });
 

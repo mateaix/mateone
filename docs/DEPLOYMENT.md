@@ -58,11 +58,9 @@ VITE_API_TARGET=http://127.0.0.1:18080 npm --prefix apps/web run dev -- --host 1
 
 ## 三、Tauri v2 桌面端（`apps/desktop/`）
 
-[桌面应用指南](content/zh-CN/start/desktop.md)包含安装包地址、首次登录和各系统的启动命令。构建前需按 [Tauri 外部程序规范](https://v2.tauri.app/develop/sidecar/)将当前平台的 Rust 引擎放入 `apps/desktop/src-tauri/binaries/`，文件名带目标平台后缀。完成后从仓库根目录运行：
+首次运行请看[桌面应用](content/zh-CN/start/desktop.md)。分发给其他用户时，按[桌面打包](content/zh-CN/engineering/packaging.md)编译同架构的 Rust 引擎、放入 Tauri 的 binaries 目录，再选择安装包格式。
 
-```bash
-npm --prefix apps/desktop run build
-```
+示例命令指定了 `--target`，请到 `apps/desktop/src-tauri/target/<目标平台>/release/bundle/` 取包。安装后按[技术架构](content/zh-CN/engineering/architecture.md)逐项检查四个服务。升级已有环境前先[备份本地数据](content/zh-CN/engineering/storage.md)。
 
 ---
 

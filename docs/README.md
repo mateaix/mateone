@@ -22,6 +22,7 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 - 快速入门 · [初次使用](content/zh-CN/start/intro.md) · [安装启动](content/zh-CN/start/install.md) · [桌面应用](content/zh-CN/start/desktop.md) · [连接设置](content/zh-CN/start/settings.md)
 - 模型配置 · [模型接入](content/zh-CN/models/models.md) · [接口配置](content/zh-CN/models/provider.md) · [本机工具](content/zh-CN/models/local.md) · [模型管理](content/zh-CN/models/manage.md) · [账号管理](content/zh-CN/models/accounts.md)
 - 日常使用 · [对话技巧](content/zh-CN/workspace/chat.md) · [模型对比](content/zh-CN/workspace/arena.md) · [代码审查](content/zh-CN/workspace/review.md) · [定时任务](content/zh-CN/workspace/agents.md) · [流程审批](content/zh-CN/workspace/workflow.md)
+- 工程指南 · [桌面打包](content/zh-CN/engineering/packaging.md) · [技术架构](content/zh-CN/engineering/architecture.md) · [本地数据](content/zh-CN/engineering/storage.md)
 - 使用帮助 · [常见问题](content/zh-CN/support/help.md)
 
 ## 参考资料
@@ -36,6 +37,7 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 - `start/` 包括初次使用、安装启动、桌面应用和连接设置。
 - `models/` 按接入方式、供应商配置、本机工具、模型和账号管理组织。
 - `workspace/` 包括对话、对比、审查、定时任务和审批。
+- `engineering/` 包括安装包制作、服务调用和工作区备份。架构图的 SVG 源文件与 PNG 预览放在 `public/diagrams/`。
 - `support/` 收录故障排查。
 
 每篇用一个一级标题，二级标题生成页内目录。跨文章链接使用相对路径，例如从入门文章链接到 `../workspace/review.md`。截图放在 `public/screens/`，文章用 `../../../public/screens/` 引用，避免截入私人账号和项目内容。

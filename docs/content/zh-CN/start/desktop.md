@@ -47,3 +47,5 @@ npm --prefix apps/desktop run dev
 ```
 
 如果 5173 端口已被 Web 开发服务器占用，先停止那一份服务。桌面端会自行启动前端。需要制作安装包时，在同一目录运行 `npm --prefix apps/desktop run build`，完成后查看 `apps/desktop/src-tauri/target/release/bundle/`。
+
+[桌面打包](../engineering/packaging.md) · [技术架构](../engineering/architecture.md) · [本地数据](../engineering/storage.md)

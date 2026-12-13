@@ -47,3 +47,5 @@ npm --prefix apps/desktop run dev
 ```
 
 The desktop command starts the web server. Free port 5173 first. To package the app run `npm --prefix apps/desktop run build` and check `apps/desktop/src-tauri/target/release/bundle/`.
+
+[Desktop packaging](../engineering/packaging.md) · [Architecture](../engineering/architecture.md) · [Local data](../engineering/storage.md)

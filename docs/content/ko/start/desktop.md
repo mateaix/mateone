@@ -47,3 +47,5 @@ npm --prefix apps/desktop run dev
 ```
 
 웹 서버는 자동으로 시작합니다. 5173 포트를 비워 두세요. 배포 파일은 `npm --prefix apps/desktop run build`로 만들고 `apps/desktop/src-tauri/target/release/bundle/`에서 확인하세요.
+
+[데스크톱 패키징](../engineering/packaging.md) · [기술 구조](../engineering/architecture.md) · [로컬 데이터](../engineering/storage.md)

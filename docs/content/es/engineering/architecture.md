@@ -1,0 +1,45 @@
+# Arquitectura
+
+Si ves los chats del equipo pero falla `/diff`, averigua qué máquina intenta leer el repositorio.
+
+## La ventana
+
+Tauri carga React desde el puerto 5173 en desarrollo y desde recursos integrados en producción. Usa IPC para consultar el estado y reiniciar el motor. Git y los archivos usan HTTP mediante `apps/web/src/lib/localRuntime.ts`.
+
+![Verde para procesos, naranja para peticiones locales y azul para el servidor.](../../../public/diagrams/es-desktop.png)
+
+[SVG](../../../public/diagrams/es-desktop.svg) · [PNG](../../../public/diagrams/es-desktop.png)
+
+## Ciclo del motor
+
+Si 8081 y 8082 aceptan conexiones, `apps/desktop/src-tauri/src/lib.rs` omite el arranque sin verificar la identidad ni los otros puertos. En caso contrario busca en MATEONE_CLI_BIN, junto al ejecutable, en release, en debug y en PATH. Solo detiene el proceso hijo que inició.
+
+## Los cuatro servicios
+
+mateone daemon usa por defecto 4900–4903 en el mismo orden. La aplicación especifica estos puertos.
+
+- 8081 llm-bridge detecta modelos y adapta protocolos.
+- 8082 agent-runtime gestiona archivos, Git, CLI y datos locales.
+- 8083 relay gestiona el emparejamiento y la presencia.
+- 8084 mcp-gateway enumera y ejecuta herramientas MCP.
+
+```bash
+curl -fsS http://127.0.0.1:8081/health
+curl -fsS http://127.0.0.1:8082/health
+curl -fsS http://127.0.0.1:8083/health
+curl -fsS http://127.0.0.1:8084/health
+```
+
+Para Git, revisa también el puerto 8082 y los permisos de la carpeta.
+
+## De la diferencia a la revisión
+
+Los modos local e híbrido consultan primero Runtime. En local se muestra el error directamente. En híbrido algunas operaciones pueden reintentarse en el servidor, que necesita su propia copia del proyecto. Con `/review` los cambios sin preparar pueden enviarse al modelo en la nube.
+
+![Java gestiona cuentas y chats. Su dirección de bucle local apunta al propio servidor.](../../../public/architecture.png)
+
+[SVG](../../../public/architecture.svg) · [PNG](../../../public/architecture.png)
+
+## Seguir el código
+
+En Java sigue mateone-interfaces, mateone-application y mateone-domain. Consulta `apps/web/src/lib/localWorkspaceStore.ts` para el almacenamiento y `rust/crates/agent-runtime/src/server.rs` para las rutas. Para incluir el motor consulta [Crear instaladores](packaging.md).

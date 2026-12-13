@@ -47,3 +47,5 @@ npm --prefix apps/desktop run dev
 ```
 
 Web サーバーは自動で起動するので 5173 番ポートを空けます。配布用は `npm --prefix apps/desktop run build` を実行し、`apps/desktop/src-tauri/target/release/bundle/` を確認します。
+
+[デスクトップ版の配布](../engineering/packaging.md) · [技術構成](../engineering/architecture.md) · [ローカルデータ](../engineering/storage.md)

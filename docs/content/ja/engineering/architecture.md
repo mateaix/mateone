@@ -1,0 +1,45 @@
+# 技術構成
+
+チームの会話が読めても `/diff` が失敗する場合、どの端末が Git を実行しているか確認しましょう。
+
+## 画面の読み込み
+
+Tauri は開発時に 5173、配布版では内蔵の React を使います。状態確認と再起動は IPC、Git やファイルの操作は `apps/web/src/lib/localRuntime.ts` 経由の HTTP です。
+
+![緑はプロセス管理、橙はローカル通信、青はバックエンド通信です。](../../../public/diagrams/ja-desktop.png)
+
+[SVG](../../../public/diagrams/ja-desktop.svg) · [PNG](../../../public/diagrams/ja-desktop.png)
+
+## 起動と終了
+
+`apps/desktop/src-tauri/src/lib.rs` は 8081 と 8082 の両方に接続できると起動を省略します。サービスの識別や残りのポートの確認は行いません。起動時は MATEONE_CLI_BIN、隣の実行ファイル、release、debug、PATH の順に探します。終了時に停止するのは自身が起動した子プロセスだけです。
+
+## サービスの確認
+
+mateone daemon の単体起動時は順に 4900〜4903 を使います。デスクトップ版は次のポートを指定します。
+
+- 8081 llm-bridge はモデル検出とプロトコル変換
+- 8082 agent-runtime は Git、ファイル、CLI、ローカル保存
+- 8083 relay は端末のペアリングと接続状態
+- 8084 mcp-gateway は MCP ツールの一覧と実行
+
+```bash
+curl -fsS http://127.0.0.1:8081/health
+curl -fsS http://127.0.0.1:8082/health
+curl -fsS http://127.0.0.1:8083/health
+curl -fsS http://127.0.0.1:8084/health
+```
+
+Git だけ失敗するときは 8082 とフォルダーの権限を調べます。
+
+## 差分からレビューまで
+
+ローカルとハイブリッドでは最初に Runtime に問い合わせます。ローカルでは失敗時にエラーを返します。ハイブリッドでは一部の処理をサーバーで再試行でき、その場合はサーバー側にも作業コピーが必要です。`/review` でクラウドモデルを使うと未ステージの差分が外部に送信される場合があります。
+
+![アカウントや会話を管理する Java から見た localhost はサーバー自身です。](../../../public/architecture.png)
+
+[SVG](../../../public/architecture.svg) · [PNG](../../../public/architecture.png)
+
+## ソースをたどる
+
+Java 側は mateone-interfaces から mateone-application、mateone-domain へ進みます。保存先は `apps/web/src/lib/localWorkspaceStore.ts`、API は `rust/crates/agent-runtime/src/server.rs`、同梱方法は[配布手順](packaging.md)を参照してください。

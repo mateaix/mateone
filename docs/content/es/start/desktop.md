@@ -47,3 +47,5 @@ npm --prefix apps/desktop run dev
 ```
 
 La aplicación inicia el servidor web. Deja libre el puerto 5173. Para crear el paquete ejecuta `npm --prefix apps/desktop run build` y revisa `apps/desktop/src-tauri/target/release/bundle/`.
+
+[Crear instaladores](../engineering/packaging.md) · [Arquitectura](../engineering/architecture.md) · [Datos locales](../engineering/storage.md)

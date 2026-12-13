@@ -3233,10 +3233,10 @@ export function WorkspaceIdeView({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const firstLocal = localModels.find((lm) => lm.id && lm.baseUrl);
-                                  setModelSelection(
-                                    firstLocal ? `local::${firstLocal.baseUrl}::${firstLocal.id}` : 'auto',
+                                  const firstLocalOpt = modelSourceOptions.find((opt) =>
+                                    opt.value.startsWith('local::'),
                                   );
+                                  setModelSelection(firstLocalOpt ? firstLocalOpt.value : 'auto');
                                   setChatError(null);
                                 }}
                                 className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-90"

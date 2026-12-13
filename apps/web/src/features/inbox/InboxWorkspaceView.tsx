@@ -16,6 +16,7 @@ import {
 import { apiRequest, resolveApiUrl } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import {
   UiButton,
   UiEmptyState,
@@ -267,6 +268,13 @@ export function InboxWorkspaceView({
             </UiButton>
           </>
         }
+      />
+
+      <SetupConciergeCard
+        scope="tasks"
+        compact
+        onCompleted={() => void loadInbox()}
+        onOpenSession={onOpenInWorkspace}
       />
 
       {/* Two-Card Floating Split */}

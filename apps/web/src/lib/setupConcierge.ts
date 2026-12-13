@@ -12,7 +12,7 @@ import {
   probeProviderDualPlane,
 } from './localRuntime';
 
-export type SetupScope = 'all' | 'im' | 'connection' | 'models';
+export type SetupScope = 'all' | 'im' | 'connection' | 'models' | 'companions' | 'tasks';
 
 export type SetupActionKind =
   | 'im_bind'
@@ -20,6 +20,9 @@ export type SetupActionKind =
   | 'backend_connect'
   | 'local_scan'
   | 'schedule_create'
+  | 'bot_create'
+  | 'goal_create'
+  | 'task_create'
   | 'help';
 
 export interface SetupParsedField {
@@ -47,6 +50,15 @@ export interface SetupDraftPlan {
   autoExecutable?: boolean;
 }
 
+export interface CreatedCompanionSummary {
+  id: string;
+  name: string;
+  rolePrompt: string | null;
+  defaultHarness: string;
+  defaultModel: string | null;
+  updatedAt: number;
+}
+
 export interface SetupExecutionResult {
   ok: boolean;
   kind: SetupActionKind;
@@ -54,6 +66,8 @@ export interface SetupExecutionResult {
   messageZh: string;
   details?: string[];
   createdId?: string;
+  createdBot?: CreatedCompanionSummary;
+  createdSessionId?: string;
 }
 
 interface ProviderPresetSpec {
@@ -483,10 +497,132 @@ function parseSimpleSchedule(text: string): {
   };
 }
 
+function detectHarnessKind(text: string): string {
+  const lower = text.toLowerCase();
+  if (/kimi[\s_-]*code|\bkimi\b/.test(lower)) return 'kimi-code';
+  if (/opencode/.test(lower)) return 'opencode';
+  if (/gemini[\s_-]*cli|\bgemini\b/.test(lower)) return 'gemini-cli';
+  if (/qoder/.test(lower)) return 'qoder';
+  if (/qwen[\s_-]*code|\bqwen\b/.test(lower)) return 'qwen-code';
+  if (/cursor[\s_-]*agent|\bcursor\b/.test(lower)) return 'cursor-agent';
+  if (/codebuddy/.test(lower)) return 'codebuddy';
+  if (/iflow/.test(lower)) return 'iflow';
+  if (/trae/.test(lower)) return 'trae';
+  if (/claude[\s_-]*code|\bclaude\b/.test(lower)) return 'claude-code';
+  if (/codex/.test(lower)) return 'codex';
+  if (/\bpi\b/.test(lower)) return 'pi';
+  if (/agentscope/.test(lower)) return 'agentscope';
+  return 'codex';
+}
+
+function parseCompanionDraft(raw: string): {
+  name: string;
+  rolePrompt: string;
+  systemInstructions: string;
+  defaultHarness: string;
+  defaultModel: string;
+} {
+  const body = raw
+    .replace(/^\/(?:hire|companion|bot|connect)\s*/i, '')
+    .trim();
+  const quoted = extractQuotedName(body);
+  const namedMatch = body.match(/(?:叫作?|名为|名称为?|named)\s*[「"']?([^「」"'\n,，。;；]{1,28})/i);
+  const strippedLead = body
+    .replace(/^(?:帮我|请)?(?:创建|新建|打造|招募|添加|hire|create|add)(?:一个|一名|一位)?(?:专属)?(?:AI|智能体)?(?:伙伴|员工|数字员工|搭档|助手|companion|employee|teammate|persona)[:：\s]*/i, '')
+    .trim();
+  const firstClause = strippedLead
+    .split(/[，,;；。\n]|(?:负责|专注|擅长|默认|用|using|with)/i)[0]
+    ?.trim() ?? '';
+
+  const name =
+    (quoted && !/^https?:\/\//i.test(quoted) ? quoted : '') ||
+    (namedMatch?.[1]?.trim() ?? '') ||
+    (firstClause && firstClause.length <= 24 ? firstClause : '') ||
+    'AI 伙伴';
+
+  const roleMatch = body.match(/(?:专注|负责|擅长|角色|role[:：\s])\s*([^。;\n]+)/i);
+  const rolePrompt = (
+    roleMatch?.[1] ??
+    (strippedLead || 'Focus on high-quality engineering collaboration, code review, and concise answers.')
+  )
+    .replace(/[，,]?\s*(?:默认|请用|使用)?\s*(?:kimi-code|kimi|opencode|gemini-cli|gemini|qoder|qwen-code|qwen|claude-code|claude|codex|cursor-agent|codebuddy|iflow|trae|pi|agentscope)\s*(?:引擎|处理|驱动|执行)?$/i, '')
+    .trim();
+
+  const defaultHarness = detectHarnessKind(body);
+  const modelMatch = body.match(/(?:模型|model)\s*(?:为|是|[:：=])?\s*([A-Za-z0-9_.:/-]{3,48})/i);
+  const defaultModel = modelMatch?.[1]?.trim() ?? '';
+
+  const systemInstructions = `You are "${name}". Specialty: ${rolePrompt}. Always cite verified files/results cleanly and maintain concise, high-signal communication.`;
+
+  return {
+    name,
+    rolePrompt,
+    systemInstructions,
+    defaultHarness,
+    defaultModel,
+  };
+}
+
+function parseGoalDraft(raw: string): {
+  title: string;
+  objective: string;
+  acceptanceCriteria: string;
+  checkIntervalMinutes: string;
+} {
+  const body = raw
+    .replace(/^\/(?:goal|task|connect)\s*/i, '')
+    .replace(/^(?:帮我|请)?(?:创建|新建|设立|添加)(?:一个)?(?:长期)?(?:目标|goal)[:：\s]*/i, '')
+    .trim();
+  const quoted = extractQuotedName(body);
+  const title =
+    quoted ||
+    (body.split(/[，,;；。\n]/)[0]?.trim().slice(0, 42) || 'Long-Horizon Agent Goal');
+  const criteriaMatch = body.match(/(?:验收标准|标准|criteria)[:：\s]*([^。\n]+)/i);
+  const acceptanceCriteria =
+    criteriaMatch?.[1]?.trim() ||
+    'Verify all milestones with automated tests and provide structured completion evidence.';
+  const intervalMatch = body.match(/(?:每\s*(\d{1,3})\s*分钟|every\s+(\d{1,3})\s*m)/i);
+  const checkIntervalMinutes = intervalMatch ? String(Math.max(1, Number(intervalMatch[1] || intervalMatch[2]))) : '15';
+  return {
+    title,
+    objective: body || title,
+    acceptanceCriteria,
+    checkIntervalMinutes,
+  };
+}
+
+function parseTaskSessionDraft(raw: string): {
+  title: string;
+  harnessKind: string;
+  modelId: string;
+  workingDir: string;
+} {
+  const body = raw
+    .replace(/^\/(?:task|connect)\s*/i, '')
+    .replace(/^(?:帮我|请)?(?:创建|新建|添加|发起)(?:一个)?(?:新)?(?:任务|会话|对话|task)[:：\s]*/i, '')
+    .trim();
+  const quoted = extractQuotedName(body);
+  const stripped = body
+    .split(/[，,;；。\n]|(?:默认|请用|使用|目录|cwd)/i)[0]
+    ?.trim() ?? '';
+  const title =
+    (quoted && !quoted.startsWith('/') ? quoted : '') ||
+    (stripped ? stripped.slice(0, 44) : 'New Agent Task');
+  const harnessKind = detectHarnessKind(body);
+  const modelMatch = body.match(/(?:模型|model)\s*(?:为|是|[:：=])?\s*([A-Za-z0-9_.:/-]{3,48})/i);
+  const dirMatch = body.match(/(?:目录|路径|cwd|workdir)\s*[:：=\s]*([^\s,，。;；]+)/i);
+  return {
+    title,
+    harnessKind,
+    modelId: modelMatch?.[1]?.trim() ?? '',
+    workingDir: dirMatch?.[1]?.trim() ?? '.',
+  };
+}
+
 export function isConversationalSetupPrompt(raw: string): boolean {
   const text = raw.trim();
   if (!text) return false;
-  if (/^\/connect\b/i.test(text)) return true;
+  if (/^\/(?:connect|hire|companion|bot|task|goal)\b/i.test(text)) return true;
 
   // Known direct webhook or API key pasted with setup intent
   if (
@@ -497,19 +633,27 @@ export function isConversationalSetupPrompt(raw: string): boolean {
     return true;
   }
 
-  const hasActionVerb =
-    /(接入|绑定|连接|配置|切换|扫描|探测|体检|连到|连上|setup|connect|bind|configure|switch|probe|scan)/i.test(
+  const isConceptualQuestion = /(怎么|如何|什么是|解释|原理|对比|why|how does|explain)/i.test(text);
+  if (isConceptualQuestion) return false;
+
+  const hasCreateVerb =
+    /(创建|新建|打造|招募|设立|安排|接入|绑定|连接|配置|切换|扫描|探测|体检|连到|连上|hire|create|add|setup|connect|bind|configure|switch|probe|scan)/i.test(
       text,
     );
-  if (!hasActionVerb) return false;
+  if (!hasCreateVerb) return false;
 
-  const hasConcreteTarget =
+  const hasCompanionOrTaskTarget =
+    /(伙伴|员工|数字员工|搭档|智能体伙伴|专属助手|长期目标|定时任务|自动化任务|新任务|companion|employee|teammate|persona|long[-\s]*horizon\s*goal|\bgoal\b|\btask\b|\bschedule\b)/i.test(
+      text,
+    );
+  if (hasCompanionOrTaskTarget) return true;
+
+  const hasConcreteInfraTarget =
     /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
       text,
     );
-  const isConceptualQuestion = /(怎么|如何|什么是|解释|原理|对比|why|how does|explain)/i.test(text);
 
-  return hasConcreteTarget && !isConceptualQuestion;
+  return hasConcreteInfraTarget;
 }
 
 export function parseSetupIntent(
@@ -520,6 +664,219 @@ export function parseSetupIntent(
   const text = rawInput.replace(/^\/connect\s*/i, '').trim();
   const lower = text.toLowerCase();
   const id = `setup_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+  // 0A. Conversational Companion / Digital Employee Creation (/hire, /companion, /bot, or /bots scope)
+  const isCompanionCommand = /^\/(?:hire|companion|bot)\b/i.test(rawInput.trim());
+  const isCompanionNatural =
+    /(创建|新建|打造|招募|添加|hire|create|add)/i.test(text) &&
+    /(伙伴|员工|数字员工|搭档|智能体伙伴|专属助手|companion|employee|teammate|persona)/i.test(text);
+  if (isCompanionCommand || scope === 'companions' || isCompanionNatural) {
+    const parsed = parseCompanionDraft(rawInput.trim());
+    return {
+      id,
+      kind: 'bot_create',
+      title: `Create Companion · ${parsed.name}`,
+      titleZh: `创建数字员工 / 伙伴 · ${parsed.name}`,
+      summary: `Create reusable AI companion using "${parsed.defaultHarness}" and add it to the sidebar.`,
+      summaryZh: `将创建可复用伙伴档案，默认绑定「${parsed.defaultHarness}」引擎并即时显示在左侧伙伴栏。`,
+      fields: [
+        {
+          key: 'name',
+          label: 'Companion Name',
+          labelZh: '伙伴 / 员工名称',
+          value: parsed.name,
+          editable: true,
+        },
+        {
+          key: 'defaultHarness',
+          label: 'Default Harness / CLI',
+          labelZh: '默认引擎 (codex / opencode / kimi-code...)',
+          value: parsed.defaultHarness,
+          editable: true,
+        },
+        {
+          key: 'rolePrompt',
+          label: 'Role & Responsibilities',
+          labelZh: '职责定位与人设',
+          value: parsed.rolePrompt,
+          editable: true,
+        },
+        {
+          key: 'defaultModel',
+          label: 'Default Model (Optional)',
+          labelZh: '默认模型 (可选)',
+          value: parsed.defaultModel,
+          editable: true,
+          placeholder: 'e.g. gemma4:latest / deepseek-chat',
+        },
+        {
+          key: 'systemInstructions',
+          label: 'System Instructions',
+          labelZh: '系统提示词',
+          value: parsed.systemInstructions,
+          editable: true,
+        },
+      ],
+      payload: {
+        name: parsed.name,
+        rolePrompt: parsed.rolePrompt,
+        systemInstructions: parsed.systemInstructions,
+        defaultHarness: parsed.defaultHarness,
+        defaultModel: parsed.defaultModel,
+      },
+    };
+  }
+
+  // 0B. Conversational Long-Horizon Goal Creation (/goal)
+  const isGoalCommand = /^\/goal\b/i.test(rawInput.trim());
+  const isGoalNatural =
+    /(创建|新建|设立|添加|create|add)/i.test(text) &&
+    /(长期目标|目标|goal)/i.test(text);
+  if (isGoalCommand || isGoalNatural) {
+    const parsed = parseGoalDraft(rawInput.trim());
+    return {
+      id,
+      kind: 'goal_create',
+      title: `Create Long-Horizon Goal · ${parsed.title}`,
+      titleZh: `创建长期追踪目标 · ${parsed.title}`,
+      summary: `Register autonomous multi-checkpoint goal checked every ${parsed.checkIntervalMinutes}m.`,
+      summaryZh: `将在「长期目标」看板登记周期性目标，每 ${parsed.checkIntervalMinutes} 分钟评估一次里程碑。`,
+      fields: [
+        {
+          key: 'title',
+          label: 'Goal Title',
+          labelZh: '目标标题',
+          value: parsed.title,
+          editable: true,
+        },
+        {
+          key: 'checkIntervalMinutes',
+          label: 'Check Interval (Minutes)',
+          labelZh: '巡检间隔 (分钟)',
+          value: parsed.checkIntervalMinutes,
+          editable: true,
+        },
+        {
+          key: 'objective',
+          label: 'Objective',
+          labelZh: '目标描述',
+          value: parsed.objective,
+          editable: true,
+        },
+        {
+          key: 'acceptanceCriteria',
+          label: 'Acceptance Criteria',
+          labelZh: '验收标准',
+          value: parsed.acceptanceCriteria,
+          editable: true,
+        },
+      ],
+      payload: {
+        title: parsed.title,
+        objective: parsed.objective,
+        acceptanceCriteria: parsed.acceptanceCriteria,
+        checkIntervalMinutes: parsed.checkIntervalMinutes,
+      },
+    };
+  }
+
+  // 0C. Conversational Automation Schedule Creation (cron / daily / hourly)
+  if (
+    /(每天|每小时|每周|工作日|定时|cron|every\s+\d+|hourly|daily|weekday)/i.test(text) &&
+    (scope === 'all' || scope === 'tasks')
+  ) {
+    const parsed = parseSimpleSchedule(text);
+    return {
+      id,
+      kind: 'schedule_create',
+      title: 'Create Automation Schedule',
+      titleZh: '创建对话式定时自动化任务',
+      summary: `Schedule "${parsed.name}" with cron "${parsed.cronExpr}".`,
+      summaryZh: `将按 Cron「${parsed.cronExpr}」自动唤醒智能体执行此任务。`,
+      fields: [
+        {
+          key: 'name',
+          label: 'Task Name',
+          labelZh: '任务名称',
+          value: parsed.name,
+          editable: true,
+        },
+        {
+          key: 'cronExpr',
+          label: 'Cron Expression',
+          labelZh: '触发频率 (Cron)',
+          value: parsed.cronExpr,
+          editable: true,
+        },
+        {
+          key: 'promptOrCommand',
+          label: 'Agent Prompt',
+          labelZh: '执行指令',
+          value: parsed.promptOrCommand,
+          editable: true,
+        },
+      ],
+      payload: {
+        name: parsed.name,
+        cronExpr: parsed.cronExpr,
+        promptOrCommand: parsed.promptOrCommand,
+      },
+    };
+  }
+
+  // 0D. Conversational Task Session Creation (/task or /inbox tasks scope)
+  const isTaskCommand = /^\/task\b/i.test(rawInput.trim());
+  const isTaskNatural =
+    /(创建|新建|添加|发起|安排|create|add|start)/i.test(text) &&
+    /(新任务|任务|工作会话|task)/i.test(text);
+  if (isTaskCommand || scope === 'tasks' || isTaskNatural) {
+    const parsed = parseTaskSessionDraft(rawInput.trim());
+    return {
+      id,
+      kind: 'task_create',
+      title: `Create Task · ${parsed.title}`,
+      titleZh: `创建新任务 · ${parsed.title}`,
+      summary: `Create a tracked task in All Tasks bound to "${parsed.harnessKind}".`,
+      summaryZh: `将在「全部任务」中创建可追踪任务并绑定「${parsed.harnessKind}」，支持直接打开执行。`,
+      fields: [
+        {
+          key: 'title',
+          label: 'Task Title',
+          labelZh: '任务标题',
+          value: parsed.title,
+          editable: true,
+        },
+        {
+          key: 'harnessKind',
+          label: 'Harness / CLI',
+          labelZh: '执行引擎',
+          value: parsed.harnessKind,
+          editable: true,
+        },
+        {
+          key: 'modelId',
+          label: 'Model (Optional)',
+          labelZh: '指定模型 (可选)',
+          value: parsed.modelId,
+          editable: true,
+          placeholder: 'e.g. gemma4:latest',
+        },
+        {
+          key: 'workingDir',
+          label: 'Working Directory',
+          labelZh: '工作目录',
+          value: parsed.workingDir,
+          editable: true,
+        },
+      ],
+      payload: {
+        title: parsed.title,
+        harnessKind: parsed.harnessKind,
+        modelId: parsed.modelId,
+        workingDir: parsed.workingDir,
+      },
+    };
+  }
 
   // 1. Diagnostics / Local Scan
   if (
@@ -778,60 +1135,16 @@ export function parseSetupIntent(
     };
   }
 
-  // 5. Automation Schedule Creation
-  if (
-    /(每天|每小时|每周|工作日|定时|自动化|cron|every\s+\d+|hourly|daily|weekday)/i.test(text) &&
-    scope === 'all'
-  ) {
-    const parsed = parseSimpleSchedule(text);
-    return {
-      id,
-      kind: 'schedule_create',
-      title: 'Create Automation Schedule',
-      titleZh: '创建对话式定时自动化任务',
-      summary: `Schedule "${parsed.name}" with cron "${parsed.cronExpr}".`,
-      summaryZh: `将按 Cron「${parsed.cronExpr}」自动唤醒智能体执行此任务。`,
-      fields: [
-        {
-          key: 'name',
-          label: 'Task Name',
-          labelZh: '任务名称',
-          value: parsed.name,
-          editable: true,
-        },
-        {
-          key: 'cronExpr',
-          label: 'Cron Expression',
-          labelZh: '触发频率 (Cron)',
-          value: parsed.cronExpr,
-          editable: true,
-        },
-        {
-          key: 'promptOrCommand',
-          label: 'Agent Prompt',
-          labelZh: '执行指令',
-          value: parsed.promptOrCommand,
-          editable: true,
-        },
-      ],
-      payload: {
-        name: parsed.name,
-        cronExpr: parsed.cronExpr,
-        promptOrCommand: parsed.promptOrCommand,
-      },
-    };
-  }
-
   // 6. Help fallback
   return {
     id,
     kind: 'help',
-    title: 'Conversational Setup Concierge',
-    titleZh: '可用一句话直接告诉我要连接什么',
+    title: 'Conversational Setup & Creation Concierge',
+    titleZh: '可用一句话直接接入连接、创建伙伴或新建任务',
     summary:
-      'Try pasting a Feishu/Slack/Discord webhook, an OpenAI/DeepSeek API key, a Boot server URL, or ask to scan local engines.',
+      'Try "Create companion Arch Advisor using codex", "/task Investigate timeout with opencode", or paste a webhook/API key.',
     summaryZh:
-      '例如：「帮我接入飞书机器人 https://open.feishu.cn/...」、「连接 DeepSeek sk-...」、「连接后端 https://api.mate.vip」或「扫描本机引擎」。',
+      '例如：「创建一个伙伴「架构守护者」用 codex」「/task 新建任务「排查连接池」用 opencode」「帮我接入飞书机器人」或「扫描本机引擎」。',
     fields: [],
     payload: {},
   };
@@ -1010,6 +1323,113 @@ export async function executeSetupPlan(
       message: `Diagnostics complete: Backend ${bHealth.ok ? 'OK' : 'Offline'}, Rust ${servicesOnline}/4, ${availClis.length} CLI(s), ${lModels.report.models.length} local model(s).`,
       messageZh: `连接体检完成：后端${bHealth.ok ? `在线 (${bHealth.latencyMs}ms)` : '离线'} · Rust ${servicesOnline}/4 · 已就绪 CLI ${availClis.length} 个 · 本地模型 ${lModels.report.models.length} 个`,
       details,
+    };
+  }
+
+  if (plan.kind === 'bot_create') {
+    const name = (merged.name || 'AI Companion').trim();
+    const rolePrompt = (merged.rolePrompt || '').trim() || null;
+    const systemInstructions = (merged.systemInstructions || '').trim() || null;
+    const defaultHarness = (merged.defaultHarness || 'codex').trim();
+    const defaultModel = (merged.defaultModel || '').trim() || null;
+
+    const created = await apiRequest<CreatedCompanionSummary>('/api/v1/bots', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        rolePrompt,
+        systemInstructions,
+        defaultHarness,
+        defaultModel,
+        isCloud: false,
+      }),
+    });
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mateone:bots-updated', { detail: created }));
+    }
+
+    return {
+      ok: true,
+      kind: 'bot_create',
+      createdId: created.id,
+      createdBot: created,
+      message: `Created companion "${created.name}" (${created.defaultHarness}).`,
+      messageZh: `已通过对话创建伙伴 / 员工「${created.name}」，绑定引擎 ${created.defaultHarness}。`,
+      details: [
+        `Name: ${created.name}`,
+        `Harness: ${created.defaultHarness}`,
+        ...(created.defaultModel ? [`Model: ${created.defaultModel}`] : []),
+      ],
+    };
+  }
+
+  if (plan.kind === 'task_create') {
+    const title = (merged.title || 'New Agent Task').trim();
+    const harnessKind = (merged.harnessKind || 'codex').trim();
+    const modelId = (merged.modelId || '').trim() || null;
+    const workingDir = (merged.workingDir || '.').trim() || '.';
+
+    const created = await apiRequest<{
+      session: {
+        id: string;
+        title: string;
+        harnessKind: string;
+        modelId: string | null;
+      };
+    }>('/api/v1/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        harnessKind,
+        modelId,
+        workingDir,
+        source: 'chat',
+      }),
+    });
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('mateone:sessions-updated'));
+    }
+
+    return {
+      ok: true,
+      kind: 'task_create',
+      createdId: created.session.id,
+      createdSessionId: created.session.id,
+      message: `Created task "${created.session.title}" (${created.session.harnessKind}).`,
+      messageZh: `已创建任务「${created.session.title}」并加入全部任务列表（引擎 ${created.session.harnessKind}）。`,
+      details: [
+        `Task ID: ${created.session.id}`,
+        `Harness: ${created.session.harnessKind}`,
+        ...(workingDir !== '.' ? [`Dir: ${workingDir}`] : []),
+      ],
+    };
+  }
+
+  if (plan.kind === 'goal_create') {
+    const title = (merged.title || 'Long-Horizon Goal').trim();
+    const objective = (merged.objective || title).trim();
+    const acceptanceCriteria =
+      (merged.acceptanceCriteria || 'Verify milestone completion').trim();
+    const mins = Math.max(1, Number(merged.checkIntervalMinutes || 15) || 15);
+    const created = await apiRequest<{ id: string; title: string }>('/api/v1/goals', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        objective,
+        acceptanceCriteria,
+        checkIntervalMs: mins * 60_000,
+      }),
+    });
+
+    return {
+      ok: true,
+      kind: 'goal_create',
+      createdId: created.id,
+      message: `Created long-horizon goal "${created.title}" (every ${mins}m).`,
+      messageZh: `已创建长期目标「${created.title}」（每 ${mins} 分钟检查进度）。`,
+      details: [`Goal ID: ${created.id}`, `Interval: ${mins}m`],
     };
   }
 

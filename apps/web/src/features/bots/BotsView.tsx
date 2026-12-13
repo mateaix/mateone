@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, FileUp, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { Bot, FileUp, MessageSquare, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { SetupConciergeCard } from '../../components/SetupConciergeCard';
+import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import {
   UiEmptyState,
   UiInput,
@@ -72,9 +74,27 @@ const COMPANION_TEMPLATES: CompanionTemplate[] = [
   },
 ];
 
-const HARNESS_OPTIONS = ['pi', 'claude-code', 'codex', 'acp', 'agentscope'];
+const HARNESS_OPTIONS = [
+  'codex',
+  'claude-code',
+  'kimi-code',
+  'opencode',
+  'gemini-cli',
+  'qoder',
+  'qwen-code',
+  'cursor-agent',
+  'codebuddy',
+  'iflow',
+  'trae',
+  'pi',
+  'agentscope',
+];
 
-export function BotsView() {
+export function BotsView({
+  onStartCompanionChat,
+}: {
+  onStartCompanionChat?: (bot: SidebarBotSummary) => void;
+}) {
   const { locale } = useI18n();
   const isZh = locale === 'zh-CN';
 
@@ -151,11 +171,13 @@ export function BotsView() {
       });
     }
     setModalOpen(false);
+    window.dispatchEvent(new Event('mateone:bots-updated'));
     await refresh();
   };
 
   const handleDelete = async (id: string) => {
     await apiRequest<void>(`/api/v1/bots/${id}`, { method: 'DELETE' });
+    window.dispatchEvent(new Event('mateone:bots-updated'));
     await refresh();
   };
 
@@ -167,6 +189,7 @@ export function BotsView() {
     });
     setImportMd('');
     setImportOpen(false);
+    window.dispatchEvent(new Event('mateone:bots-updated'));
     await refresh();
   };
 
@@ -229,6 +252,13 @@ export function BotsView() {
           {error}
         </div>
       )}
+
+      <SetupConciergeCard
+        scope="companions"
+        compact
+        onCompleted={() => void refresh()}
+        onStartCompanion={onStartCompanionChat}
+      />
 
       {bots.length === 0 && !loading ? (
         <UiEmptyState
@@ -341,6 +371,17 @@ export function BotsView() {
               </div>
 
               <div className="flex items-center justify-end gap-1.5 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                {onStartCompanionChat && (
+                  <button
+                    type="button"
+                    onClick={() => onStartCompanionChat(bot)}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium"
+                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                  >
+                    <MessageSquare className="h-3 w-3" />
+                    <span>{isZh ? '对话' : 'Chat'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => openEditModal(bot)}

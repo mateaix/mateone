@@ -138,6 +138,52 @@ const SUGGESTIONS_BY_SCOPE: Record<SetupScope, QuickSuggestion[]> = {
       promptEn: 'Every day at 9am inspect repo status and summarize',
     },
   ],
+  companions: [
+    {
+      labelZh: '架构顾问（Codex）',
+      labelEn: 'Arch Advisor (Codex)',
+      promptZh: '创建一个伙伴「架构顾问」，专注系统架构设计与性能边界审计，默认用 codex',
+      promptEn: 'Create companion "Architecture Advisor" focused on modular architecture and performance using codex',
+    },
+    {
+      labelZh: 'PR 审查员工（Kimi Code）',
+      labelEn: 'PR Reviewer (Kimi Code)',
+      promptZh: '招募一个数字员工「PR 审查员」，负责逐行审核 Git Diff 与单测覆盖，用 kimi-code',
+      promptEn: 'Hire employee "PR Reviewer" focused on auditing git diffs and tests with kimi-code',
+    },
+    {
+      labelZh: '技术研报搭档（Gemini CLI）',
+      labelEn: 'Research Analyst (Gemini CLI)',
+      promptZh: '创建一个伙伴「研报分析师」，擅长技术对比调研与结构化决策简报，用 gemini-cli',
+      promptEn: 'Create companion "Research Analyst" for structured technical briefs with gemini-cli',
+    },
+    {
+      labelZh: '全自动发布助手（OpenCode）',
+      labelEn: 'Release Engineer (OpenCode)',
+      promptZh: '新建员工「发布工程师」，负责构建回归与发布清单核验，用 opencode',
+      promptEn: 'Create companion "Release Engineer" for build checks and release readiness using opencode',
+    },
+  ],
+  tasks: [
+    {
+      labelZh: '对话新建研发任务',
+      labelEn: 'Create Dev Task',
+      promptZh: '新建任务「排查接口超时与连接池问题」，用 opencode 处理',
+      promptEn: 'Create task "Investigate connection pool timeout" using opencode',
+    },
+    {
+      labelZh: '设定长期重构目标',
+      labelEn: 'Set Long-Horizon Goal',
+      promptZh: '创建长期目标「完成多端流式渲染与端到端回归覆盖」，每 15 分钟巡检',
+      promptEn: 'Create goal "Complete streaming E2E test coverage" every 15m',
+    },
+    {
+      labelZh: '每天 9 点自动巡检',
+      labelEn: 'Daily 9am Inspection',
+      promptZh: '每天早上9点检查仓库健康与未处理 PR 并生成摘要',
+      promptEn: 'Every day at 9am inspect repository health and open PRs',
+    },
+  ],
 };
 
 export function SetupConciergeCard({
@@ -149,6 +195,8 @@ export function SetupConciergeCard({
   subtitle,
   catalogProviders,
   onCompleted,
+  onStartCompanion,
+  onOpenSession,
 }: {
   scope?: SetupScope;
   initialInput?: string;
@@ -158,6 +206,8 @@ export function SetupConciergeCard({
   subtitle?: string;
   catalogProviders?: ProviderDescriptor[];
   onCompleted?: (result: SetupExecutionResult) => void;
+  onStartCompanion?: (bot: NonNullable<SetupExecutionResult['createdBot']>) => void;
+  onOpenSession?: (sessionId: string) => void;
 }) {
   const { locale } = useI18n();
   const isZh = locale.startsWith('zh');
@@ -196,9 +246,17 @@ export function SetupConciergeCard({
           ? isZh
             ? '粘贴 API Key 或说「接入 DeepSeek sk-...」「扫描本机 Ollama / Magpie」'
             : 'Paste API key or say "connect DeepSeek sk-..." or "scan local Ollama"...'
-          : isZh
-            ? '输入连接指令，如「接入飞书机器人」「连接 DeepSeek」「扫描本机引擎」...'
-            : 'Ask to connect IM bots, model APIs, remote servers, or scan engines...';
+          : scope === 'companions'
+            ? isZh
+              ? '用一句话创建伙伴或数字员工，如「创建一个伙伴『架构顾问』专注 Rust 审计，默认用 codex」'
+              : 'Describe a companion to hire, e.g. "Create companion Arch Advisor for Rust using codex"...'
+            : scope === 'tasks'
+              ? isZh
+                ? '用一句话新建任务、长期目标或定时巡检，如「新建任务『排查超时』用 opencode」'
+                : 'Describe a task, goal, or schedule, e.g. "Create task Fix timeouts using opencode"...'
+              : isZh
+                ? '输入指令，如「创建伙伴…」「新建任务…」「接入飞书机器人」「扫描本机引擎」...'
+                : 'Ask to hire companions, create tasks, connect IM bots, model APIs, or scan engines...';
 
   const defaultTitle =
     title ??
@@ -210,9 +268,17 @@ export function SetupConciergeCard({
         ? isZh
           ? '智能连接管家 · 用对话代替繁琐配置'
           : 'Connection Concierge Agent'
-        : isZh
-          ? '对话配置助手'
-          : 'Conversational Setup Agent');
+        : scope === 'companions'
+          ? isZh
+            ? '对话式招募伙伴 / 数字员工'
+            : 'Conversational Companion & Employee Creator'
+          : scope === 'tasks'
+            ? isZh
+              ? '对话式新建任务 / 长期目标 / 自动化'
+              : 'Conversational Task & Goal Creator'
+            : isZh
+              ? '对话配置与创建助手'
+              : 'Conversational Setup & Creation Agent');
 
   const defaultSubtitle =
     subtitle ??
@@ -224,9 +290,17 @@ export function SetupConciergeCard({
         ? isZh
           ? '无需逐项填写端口与地址；直接说出目标后端、切换模式或体检本机环境即可生效。'
           : 'Skip manual ports & inputs — switch modes, connect servers, or run diagnostics by conversation.'
-        : isZh
-          ? '通过自然语言自动识别凭据与目标，预览后一键完成测试并保存。'
-          : 'Parse intent automatically, preview extracted parameters, and execute with live verification.');
+        : scope === 'companions'
+          ? isZh
+            ? '直接描述员工姓名、专精职责与常用 CLI 引擎，自动生成系统指令并立刻出现在左侧伙伴栏。'
+            : 'Describe name, role, and default CLI engine in plain language — ready to chat immediately.'
+          : scope === 'tasks'
+            ? isZh
+              ? '用一句话描述你要追踪的研发任务、周期目标或定时巡检，自动生成结构化任务卡片。'
+              : 'Turn plain prompts into tracked tasks, long-horizon goals, or scheduled automations.'
+            : isZh
+              ? '通过自然语言自动识别意图、预览参数，一键完成创建、测试与保存。'
+              : 'Parse intent automatically, preview extracted parameters, and execute with live verification.');
 
   const runExecute = async (targetPlan: SetupDraftPlan, edits: Record<string, string>) => {
     setExecuting(true);
@@ -472,11 +546,18 @@ export function SetupConciergeCard({
                 <span>
                   {executing
                     ? isZh
-                      ? '正在连接并测试...'
-                      : 'Connecting & Probing...'
-                    : isZh
-                      ? '确认并立即测试连接'
-                      : 'Confirm & Test Connection'}
+                      ? '正在创建并校验...'
+                      : 'Running...'
+                    : plan.kind === 'bot_create' ||
+                        plan.kind === 'task_create' ||
+                        plan.kind === 'goal_create' ||
+                        plan.kind === 'schedule_create'
+                      ? isZh
+                        ? '确认并立即创建'
+                        : 'Confirm & Create'
+                      : isZh
+                        ? '确认并立即测试连接'
+                        : 'Confirm & Test Connection'}
                 </span>
               </UiButton>
             </div>
@@ -513,6 +594,28 @@ export function SetupConciergeCard({
               ))}
             </div>
           )}
+          {(result.createdBot && onStartCompanion) || (result.createdSessionId && onOpenSession) ? (
+            <div className="mt-2 flex flex-wrap gap-2 pl-5">
+              {result.createdBot && onStartCompanion && (
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => onStartCompanion(result.createdBot!)}
+                >
+                  <span>{isZh ? `立即与「${result.createdBot.name}」对话` : `Chat with ${result.createdBot.name}`}</span>
+                </UiButton>
+              )}
+              {result.createdSessionId && onOpenSession && (
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => onOpenSession(result.createdSessionId!)}
+                >
+                  <span>{isZh ? '打开任务工作区' : 'Open Task'}</span>
+                </UiButton>
+              )}
+            </div>
+          ) : null}
         </div>
       )}
 

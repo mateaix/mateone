@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   ArrowLeft,
   Bot,
   Brain,
   ChevronDown,
   CirclePlus,
+  Clock,
   Cpu,
   Ellipsis,
   GitFork,
@@ -16,6 +18,7 @@ import {
   PanelLeft,
   Pencil,
   Plug,
+  Plus,
   Search,
   Settings,
   Shield,
@@ -67,7 +70,7 @@ interface SidebarInboxGrouped {
   archived: SidebarSessionView[];
 }
 
-type TaskFilter = 'all' | 'inbox' | 'working' | 'archived';
+type TaskFilter = 'all' | 'inbox' | 'working' | 'snoozed' | 'archived';
 
 const MORE_MENU_SECTIONS: NavSection[] = ['inbox', 'goals', 'orca', 'prs', 'workflows'];
 
@@ -93,6 +96,7 @@ export interface UnifiedSidebarProps {
   onSessionsMutated: () => void;
   onSelectSection: (section: NavSection, sessionId?: string | null) => void;
   onNewChat: () => void;
+  onQuickCreateTask?: () => void;
   onStartCompanionChat: (bot: SidebarBotSummary) => void;
   onOpenCommandPalette: () => void;
   onExitSettings: () => void;
@@ -109,6 +113,7 @@ export function UnifiedSidebar({
   onSessionsMutated,
   onSelectSection,
   onNewChat,
+  onQuickCreateTask,
   onStartCompanionChat,
   onOpenCommandPalette,
   onExitSettings,
@@ -188,6 +193,16 @@ export function UnifiedSidebar({
   }, [loadSidebarData, sessionsRefreshKey]);
 
   useEffect(() => {
+    const syncLists = () => void loadSidebarData();
+    window.addEventListener('mateone:bots-updated', syncLists);
+    window.addEventListener('mateone:sessions-updated', syncLists);
+    return () => {
+      window.removeEventListener('mateone:bots-updated', syncLists);
+      window.removeEventListener('mateone:sessions-updated', syncLists);
+    };
+  }, [loadSidebarData]);
+
+  useEffect(() => {
     if (!moreOpen && !filterOpen) return;
     const onPointerDown = (e: MouseEvent) => {
       if (moreOpen && morePopoverRef.current && !morePopoverRef.current.contains(e.target as Node)) {
@@ -211,6 +226,21 @@ export function UnifiedSidebar({
     };
   }, [moreOpen, filterOpen]);
 
+  const taskCounts: Record<TaskFilter, number> = useMemo(
+    () => ({
+      all:
+        groupedSessions.inbox.length +
+        groupedSessions.working.length +
+        groupedSessions.snoozed.length +
+        groupedSessions.archived.length,
+      inbox: groupedSessions.inbox.length,
+      working: groupedSessions.working.length,
+      snoozed: groupedSessions.snoozed.length,
+      archived: groupedSessions.archived.length,
+    }),
+    [groupedSessions],
+  );
+
   const visibleSessions = useMemo(() => {
     const raw =
       taskFilter === 'all'
@@ -224,9 +254,37 @@ export function UnifiedSidebar({
           ? groupedSessions.inbox
           : taskFilter === 'working'
             ? groupedSessions.working
-            : groupedSessions.archived;
+            : taskFilter === 'snoozed'
+              ? groupedSessions.snoozed
+              : groupedSessions.archived;
     return [...raw].sort((a, b) => (b.session.updatedAt || 0) - (a.session.updatedAt || 0));
   }, [groupedSessions, taskFilter]);
+
+  const handleSnoozeSession = async (sid: string) => {
+    try {
+      await apiRequest(`/api/v1/sessions/${sid}/snooze`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      await loadSidebarData();
+      onSessionsMutated();
+    } catch {
+      // ignore quick snooze error
+    }
+  };
+
+  const handleArchiveSession = async (sid: string, currentlyArchived: boolean) => {
+    try {
+      await apiRequest(`/api/v1/sessions/${sid}/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ archived: !currentlyArchived }),
+      });
+      await loadSidebarData();
+      onSessionsMutated();
+    } catch {
+      // ignore quick archive error
+    }
+  };
 
   const handleRenameSession = async (sid: string, nextTitle: string) => {
     const trimmed = nextTitle.trim();
@@ -261,6 +319,7 @@ export function UnifiedSidebar({
     all: t('sidebar.allTasks'),
     inbox: t('sidebar.filterInbox'),
     working: t('sidebar.filterWorking'),
+    snoozed: isZh ? '稍后处理' : 'Snoozed',
     archived: t('sidebar.filterArchived'),
   };
 
@@ -638,43 +697,54 @@ export function UnifiedSidebar({
 
           <div className="space-y-0.5">
             {bots.length > 0 ? (
-              bots.slice(0, 3).map((bot) => (
-                <button
-                  key={bot.id}
-                  type="button"
-                  onClick={() => {
-                    onStartCompanionChat(bot);
-                    onCloseMobile?.();
-                  }}
-                  className="mo-hover flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition-colors"
-                >
-                  <div
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                    style={{
-                      backgroundColor: 'var(--mo-bg-elevated)',
-                      color: 'var(--mo-fg-primary)',
+              <>
+                {bots.slice(0, 5).map((bot) => (
+                  <button
+                    key={bot.id}
+                    type="button"
+                    onClick={() => {
+                      onStartCompanionChat(bot);
+                      onCloseMobile?.();
                     }}
+                    className="mo-hover flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition-colors"
                   >
-                    {bot.name.slice(0, 1).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className="truncate text-[13px] font-medium"
-                        style={{ color: 'var(--mo-fg-primary)' }}
-                      >
-                        {bot.name}
-                      </span>
-                      <span className="shrink-0 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {formatRelativeTime(bot.updatedAt, isZh)}
-                      </span>
+                    <div
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-elevated)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      {bot.name.slice(0, 1).toUpperCase()}
                     </div>
-                    <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {bot.rolePrompt || bot.defaultHarness}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className="truncate text-[13px] font-medium"
+                          style={{ color: 'var(--mo-fg-primary)' }}
+                        >
+                          {bot.name}
+                        </span>
+                        <span className="shrink-0 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {formatRelativeTime(bot.updatedAt, isZh)}
+                        </span>
+                      </div>
+                      <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {bot.rolePrompt || bot.defaultHarness}
+                      </div>
                     </div>
-                  </div>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => navigateAndCloseMobile('bots')}
+                  className="mo-hover flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1 text-[11px]"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                >
+                  <span>{isZh ? '管理伙伴 / 对话招聘' : 'Manage companions'}</span>
+                  <span className="tabular-nums">{bots.length}</span>
                 </button>
-              ))
+              </>
             ) : (
               <button
                 type="button"
@@ -710,7 +780,7 @@ export function UnifiedSidebar({
 
         {/* All Tasks Filter + Unified Conversations List */}
         <div className="mt-4 flex min-h-0 flex-1 flex-col">
-          <div className="relative px-2" ref={filterPopoverRef}>
+          <div className="relative flex items-center justify-between px-2" ref={filterPopoverRef}>
             <button
               type="button"
               onClick={() => setFilterOpen((v) => !v)}
@@ -718,12 +788,29 @@ export function UnifiedSidebar({
               style={{ color: 'var(--mo-fg-secondary)' }}
             >
               <span>{filterLabels[taskFilter]}</span>
+              <span className="text-[10px] opacity-65 tabular-nums">{taskCounts[taskFilter]}</span>
               <ChevronDown className="h-3.5 w-3.5 opacity-70" />
             </button>
 
+            {onQuickCreateTask && (
+              <button
+                type="button"
+                onClick={() => {
+                  onQuickCreateTask();
+                  onCloseMobile?.();
+                }}
+                className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
+                style={{ color: 'var(--mo-fg-muted)' }}
+                title={isZh ? '通过对话新建任务 (/task)' : 'New task via chat (/task)'}
+                aria-label={isZh ? '通过对话新建任务' : 'New task via chat'}
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            )}
+
             {filterOpen && (
-              <div className="mo-popover-panel absolute left-2 top-8 z-30 w-40 rounded-2xl p-1">
-                {(['all', 'inbox', 'working', 'archived'] as TaskFilter[]).map((key) => (
+              <div className="mo-popover-panel absolute left-2 top-8 z-30 w-44 rounded-2xl p-1">
+                {(['all', 'inbox', 'working', 'snoozed', 'archived'] as TaskFilter[]).map((key) => (
                   <button
                     key={key}
                     type="button"
@@ -731,7 +818,7 @@ export function UnifiedSidebar({
                       setTaskFilter(key);
                       setFilterOpen(false);
                     }}
-                    className={`flex h-7 w-full cursor-pointer items-center rounded-lg px-2.5 text-left text-xs ${
+                    className={`flex h-7 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 text-left text-xs ${
                       taskFilter === key ? 'font-medium' : 'mo-hover'
                     }`}
                     style={{
@@ -739,7 +826,8 @@ export function UnifiedSidebar({
                       color: taskFilter === key ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
                     }}
                   >
-                    {filterLabels[key]}
+                    <span>{filterLabels[key]}</span>
+                    <span className="text-[10px] opacity-65 tabular-nums">{taskCounts[key]}</span>
                   </button>
                 ))}
               </div>
@@ -836,6 +924,48 @@ export function UnifiedSidebar({
 
                     {!isEditing && (
                       <div className="absolute right-2 top-2 hidden items-center gap-0.5 group-hover:flex">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleSnoozeSession(item.session.id);
+                          }}
+                          className="mo-hover cursor-pointer rounded p-0.5"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                          aria-label={isZh ? '稍后处理' : 'Snooze'}
+                          title={isZh ? '稍后处理' : 'Snooze'}
+                        >
+                          <Clock className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleArchiveSession(item.session.id, item.session.status === 'archived');
+                          }}
+                          className="mo-hover cursor-pointer rounded p-0.5"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                          aria-label={
+                            item.session.status === 'archived'
+                              ? isZh
+                                ? '恢复归档'
+                                : 'Restore'
+                              : isZh
+                                ? '归档'
+                                : 'Archive'
+                          }
+                          title={
+                            item.session.status === 'archived'
+                              ? isZh
+                                ? '恢复归档'
+                                : 'Restore'
+                              : isZh
+                                ? '归档'
+                                : 'Archive'
+                          }
+                        >
+                          <Archive className="h-3 w-3" />
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => {

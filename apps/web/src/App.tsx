@@ -75,6 +75,7 @@ function WorkspaceRoot() {
   });
   const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
   const [newChatNonce, setNewChatNonce] = useState(0);
+  const [prefillDraft, setPrefillDraft] = useState<{ text: string; nonce: number } | null>(null);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedCompanion, setSelectedCompanion] = useState<SidebarBotSummary | null>(null);
@@ -206,7 +207,7 @@ function WorkspaceRoot() {
     section === 'models' ? (
       <ModelsView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'bots' ? (
-      <BotsView />
+      <BotsView onStartCompanionChat={handleStartCompanionChat} />
     ) : section === 'devices' ? (
       <DevicesView />
     ) : section === 'orca' ? (
@@ -233,6 +234,7 @@ function WorkspaceRoot() {
       <WorkspaceIdeView
         initialSessionId={activeSessionId}
         newChatNonce={newChatNonce}
+        prefillDraft={prefillDraft}
         sessionsRefreshKey={sessionsRefreshKey}
         onSessionsMutated={bumpSessions}
         desktopSidebarCollapsed={desktopSidebarCollapsed}
@@ -240,6 +242,8 @@ function WorkspaceRoot() {
         onOpenMobileMenu={() => setMobileMenuOpen(true)}
         selectedCompanion={selectedCompanion}
         onClearCompanion={() => setSelectedCompanion(null)}
+        onStartCompanionChat={handleStartCompanionChat}
+        onOpenSession={(sid) => navigateSection('chat', sid)}
         onNavigateSection={(sec) => navigateSection(sec)}
         onSessionChange={(sid) => {
           setActiveSessionId(sid);
@@ -266,8 +270,15 @@ function WorkspaceRoot() {
       onMobileMenuOpenChange={setMobileMenuOpen}
       onSelectSection={navigateSection}
       onNewChat={() => {
+        setPrefillDraft(null);
         setNewChatNonce((n) => n + 1);
         setSelectedCompanion(null);
+        navigateSection('chat', null);
+      }}
+      onQuickCreateTask={() => {
+        setSelectedCompanion(null);
+        setNewChatNonce((n) => n + 1);
+        setPrefillDraft({ text: '/task ', nonce: Date.now() });
         navigateSection('chat', null);
       }}
       onStartCompanionChat={handleStartCompanionChat}

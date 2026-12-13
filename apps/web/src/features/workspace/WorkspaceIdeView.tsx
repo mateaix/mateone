@@ -501,6 +501,7 @@ function writeDraftStorage(sessionId: string | null, text: string): void {
 export function WorkspaceIdeView({
   initialSessionId = null,
   newChatNonce = 0,
+  prefillDraft = null,
   sessionsRefreshKey = 0,
   onSessionsMutated,
   desktopSidebarCollapsed = false,
@@ -508,11 +509,14 @@ export function WorkspaceIdeView({
   onOpenMobileMenu,
   selectedCompanion = null,
   onClearCompanion,
+  onStartCompanionChat,
+  onOpenSession,
   onNavigateSection,
   onSessionChange,
 }: {
   initialSessionId?: string | null;
   newChatNonce?: number;
+  prefillDraft?: { text: string; nonce: number } | null;
   sessionsRefreshKey?: number;
   onSessionsMutated?: () => void;
   desktopSidebarCollapsed?: boolean;
@@ -520,6 +524,8 @@ export function WorkspaceIdeView({
   onOpenMobileMenu?: () => void;
   selectedCompanion?: SidebarBotSummary | null;
   onClearCompanion?: () => void;
+  onStartCompanionChat?: (bot: SidebarBotSummary) => void;
+  onOpenSession?: (sessionId: string) => void;
   onNavigateSection?: (section: 'models' | 'settings') => void;
   onSessionChange?: (sessionId: string | null) => void;
 }) {
@@ -820,6 +826,15 @@ export function WorkspaceIdeView({
       resetToFreshChat();
     }
   }, [newChatNonce, resetToFreshChat]);
+
+  useEffect(() => {
+    if (!prefillDraft || !prefillDraft.text) return;
+    setDraft(prefillDraft.text);
+    setCaretPos(prefillDraft.text.length);
+    setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 30);
+  }, [prefillDraft]);
 
   useEffect(() => {
     if (!selectedCompanion) return;
@@ -1524,6 +1539,7 @@ export function WorkspaceIdeView({
       setInlineSetupCards((prev) =>
         prev.map((c) => (c.id === cardId ? { ...c, executing: false, result: execRes } : c)),
       );
+      onSessionsMutated?.();
       await loadModelsAndPalettes();
       window.dispatchEvent(new Event('mateone:wallet-updated'));
     } catch (err) {
@@ -3132,8 +3148,8 @@ export function WorkspaceIdeView({
                     <Sparkles className="h-3 w-3" style={{ color: 'var(--mo-fg-secondary)' }} />
                     <span>
                       {isZh
-                        ? '/connect 用对话接入飞书 / DeepSeek / 本机引擎'
-                        : '/connect Setup IM, DeepSeek, or Local Engines'}
+                        ? '/connect · /hire 创建伙伴 · /task 新建任务'
+                        : '/connect · /hire Companion · /task New Task'}
                     </span>
                   </button>
                   <button
@@ -3645,6 +3661,33 @@ export function WorkspaceIdeView({
                                 ))}
                               </div>
                             )}
+                            {(card.result.createdBot && onStartCompanionChat) ||
+                            (card.result.createdSessionId && onOpenSession) ? (
+                              <div className="mt-2.5 flex flex-wrap gap-2 pl-5">
+                                {card.result.createdBot && onStartCompanionChat && (
+                                  <UiButton
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => onStartCompanionChat(card.result!.createdBot!)}
+                                  >
+                                    <span>
+                                      {isZh
+                                        ? `立即与「${card.result.createdBot.name}」对话`
+                                        : `Chat with ${card.result.createdBot.name}`}
+                                    </span>
+                                  </UiButton>
+                                )}
+                                {card.result.createdSessionId && onOpenSession && (
+                                  <UiButton
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => onOpenSession(card.result!.createdSessionId!)}
+                                  >
+                                    <span>{isZh ? '打开任务工作区' : 'Open Task'}</span>
+                                  </UiButton>
+                                )}
+                              </div>
+                            ) : null}
                           </div>
                         )}
 
@@ -3667,11 +3710,18 @@ export function WorkspaceIdeView({
                               <span>
                                 {card.executing
                                   ? isZh
-                                    ? '正在检测并保存...'
+                                    ? '正在处理...'
                                     : 'Running...'
-                                  : isZh
-                                    ? '确认并测试连接'
-                                    : 'Confirm & Test'}
+                                  : card.plan.kind === 'bot_create' ||
+                                      card.plan.kind === 'task_create' ||
+                                      card.plan.kind === 'goal_create' ||
+                                      card.plan.kind === 'schedule_create'
+                                    ? isZh
+                                      ? '确认并创建'
+                                      : 'Confirm & Create'
+                                    : isZh
+                                      ? '确认并测试连接'
+                                      : 'Confirm & Test'}
                               </span>
                             </UiButton>
                           </div>

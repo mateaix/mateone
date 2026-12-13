@@ -55,6 +55,7 @@ interface AppShellProps {
   onMobileMenuOpenChange?: (open: boolean) => void;
   onSelectSection: (section: NavSection, sessionId?: string | null) => void;
   onNewChat?: () => void;
+  onQuickCreateTask?: () => void;
   onStartCompanionChat?: (bot: SidebarBotSummary) => void;
   onExitSettings?: () => void;
   hideTopHeader?: boolean;
@@ -75,6 +76,7 @@ export function AppShell({
   onMobileMenuOpenChange,
   onSelectSection,
   onNewChat,
+  onQuickCreateTask,
   onStartCompanionChat,
   onExitSettings,
   hideTopHeader = false,
@@ -147,6 +149,7 @@ export function AppShell({
           onSelectSection('chat', null);
         }
       }}
+      onQuickCreateTask={onQuickCreateTask}
       onStartCompanionChat={(bot) => {
         if (onStartCompanionChat) {
           onStartCompanionChat(bot);

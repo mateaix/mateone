@@ -114,7 +114,7 @@ export function WorkspaceDebateSection({
               <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
             )}
             <MessageSquareMore className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
-            <span>{isZh ? '第 2 轮 · 交叉质询互审' : 'Round 2 · Cross-Critique'}</span>
+            <span>{isZh ? '第 2 轮 · 互相检查对方的方案' : 'Round 2 · Cross-Critique'}</span>
           </div>
           <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
             {critiqueBusy ? (
@@ -192,7 +192,7 @@ export function WorkspaceDebateSection({
           >
             <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
               <Gavel className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-              <span>{isZh ? '第 3 轮 · 共识裁决综合答案' : 'Round 3 · Consensus Council Verdict'}</span>
+              <span>{isZh ? '第 3 轮 · 汇总分歧与建议' : 'Round 3 · Consensus Council Verdict'}</span>
               <span
                 className="rounded-full px-2 py-0.5 text-[10px] font-medium"
                 style={{
@@ -230,7 +230,7 @@ export function WorkspaceDebateSection({
             debate.verdict,
             isZh,
             streamElapsedSec,
-            isZh ? '裁判正在汇总共识与消弭分歧...' : 'Synthesizing final consensus verdict...',
+            isZh ? '正在整理两份方案的共同点和分歧…' : 'Synthesizing final consensus verdict...',
           )}
 
           {!debate.verdict.streaming && debate.verdict.buffer.trim() && (

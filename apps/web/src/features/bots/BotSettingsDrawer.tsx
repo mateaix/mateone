@@ -299,13 +299,13 @@ export function BotSettingsDrawer({
                 {bot
                   ? `${name || bot.name} · v${bot.version ?? 1}`
                   : isZh
-                    ? '新建智能体伙伴'
+                    ? '新建伙伴'
                     : 'New AI Companion'}
               </h2>
               <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {isZh
-                  ? '人设、CLI 引擎绑定、权限策略、技能与生命周期'
-                  : 'Persona, harness routing, permissions, skills & lifecycle'}
+                  ? '写清伙伴负责什么，选择执行引擎和允许的操作。'
+                  : 'Describe the job, choose an engine and set permissions.'}
               </p>
             </div>
           </div>
@@ -330,7 +330,7 @@ export function BotSettingsDrawer({
           {/* Section 1: Identity & Avatar */}
           <section className="space-y-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '1. 身份与视觉形象' : '1. Identity & Avatar'}
+              {isZh ? '1. 名称与头像' : '1. Identity & Avatar'}
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
@@ -372,7 +372,7 @@ export function BotSettingsDrawer({
           {/* Section 2: Harness, Model & Execution Policy */}
           <section className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--mo-border-default)' }}>
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '2. 引擎路由与安全策略' : '2. Harness, Model & Policy'}
+              {isZh ? '2. 引擎与权限' : '2. Harness, Model & Policy'}
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">

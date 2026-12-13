@@ -270,7 +270,7 @@ export function OrcaTeamsView({
     }
 
     const planCtrl = new AbortController();
-    setNotice(isZh ? '主控正在智能拆解子任务...' : 'Lead coordinator decomposing mission...');
+    setNotice(isZh ? '正在按角色分配任务…' : 'Lead coordinator decomposing mission...');
     const { assignments, planSummary } = await runOrcaLeadPlan({
       teamTitle: detail.team.title,
       leadHarness: detail.team.leadHarness,
@@ -324,7 +324,7 @@ export function OrcaTeamsView({
           reportText: w.lastReportText!,
         }));
     if (reports.length === 0) {
-      setNotice(isZh ? '暂无 Worker 汇报可供主控汇总' : 'No worker reports yet to synthesize');
+      setNotice(isZh ? '还没有成员提交报告' : 'No worker reports yet to synthesize');
       return;
     }
     setSynthesizing(true);
@@ -346,7 +346,7 @@ export function OrcaTeamsView({
         body: JSON.stringify({ summary }),
       });
       await loadDetail(selectedTeamId);
-      setNotice(isZh ? '主控团队交付汇总已生成' : 'Lead synthesis delivery generated');
+      setNotice(isZh ? '已汇总收到的报告' : 'Lead synthesis delivery generated');
     } finally {
       setSynthesizing(false);
     }
@@ -515,8 +515,8 @@ export function OrcaTeamsView({
         title={isZh ? 'Orca 协同团队' : 'Orca Orchestration'}
         subtitle={
           isZh
-            ? '主控智能拆解任务 → 多引擎 Worktree 隔离并行 → 审批闸门互问 → 总控汇总交付。'
-            : 'Lead Auto-Plan, isolated parallel workers, human gates, worktree merge, and MCP orchestration.'
+            ? '让成员分头处理任务，在时间线里查看汇报、回复问题和处理审批。'
+            : 'Divide the work among team members, then review reports, questions and approvals in the timeline.'
         }
         actions={
           <>
@@ -575,8 +575,8 @@ export function OrcaTeamsView({
             title={isZh ? '尚未创建 Orca 协同团队' : 'No Orca teams yet'}
             description={
               isZh
-                ? '使用下方推荐编制一键组建团队，由主控拆解任务并调度 Codex / Claude Code / Kimi / DeepSeek 并行交付。'
-                : 'Spin up a team below to decompose tasks across isolated multi-agent workers.'
+                ? '先选一个团队模板，或自己指定成员和职责。开始任务前，确认每位成员的引擎都能运行。'
+                : 'Choose a preset or define your own roles. Check each member’s engine before starting a task.'
             }
             action={
               <button
@@ -742,8 +742,8 @@ export function OrcaTeamsView({
                       <div className="flex items-center gap-1">
                         {(
                           [
-                            { id: 'auto_plan', labelZh: '主控智能拆解 + 汇总', labelEn: 'Lead Auto-Plan + Synthesis' },
-                            { id: 'broadcast', labelZh: '广播全部 Worker', labelEn: 'Broadcast All' },
+                            { id: 'auto_plan', labelZh: '按角色分工', labelEn: 'Lead Auto-Plan + Synthesis' },
+                            { id: 'broadcast', labelZh: '发送相同任务', labelEn: 'Broadcast All' },
                           ] as const
                         ).map((modeOpt) => {
                           const active = missionMode === modeOpt.id;
@@ -774,7 +774,7 @@ export function OrcaTeamsView({
                         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
                       >
                         <Sparkles className="h-3 w-3" />
-                        <span>{synthesizing ? (isZh ? '汇总中...' : 'Synthesizing...') : isZh ? '主控汇总交付' : 'Synthesize'}</span>
+                        <span>{synthesizing ? (isZh ? '汇总中...' : 'Synthesizing...') : isZh ? '汇总已有报告' : 'Synthesize'}</span>
                       </button>
                     </div>
 
@@ -791,10 +791,10 @@ export function OrcaTeamsView({
                         placeholder={
                           missionMode === 'auto_plan'
                             ? isZh
-                              ? '下达总目标，由 Lead 按各自角色拆解子任务并行执行并汇总...'
+                              ? '写下目标和验收要求。点击「拆解并执行」后，成员会立即开始工作。'
                               : 'Describe the mission — Lead splits per role and synthesizes results...'
                             : isZh
-                              ? '将同一指令并发广播给全部 Worker...'
+                              ? '每位成员都会收到这条指令。适合让多人独立审查同一份材料。'
                               : 'Broadcast mission to all workers...'
                         }
                         className="min-w-[220px] flex-1"

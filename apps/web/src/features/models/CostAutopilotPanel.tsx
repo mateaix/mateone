@@ -35,36 +35,36 @@ const MODE_OPTIONS: Array<{
   {
     id: 'balanced',
     titleEn: 'Balanced Autopilot',
-    titleZh: '均衡自动驾驶',
-    descEn: 'Simple Q&A runs locally ($0); standard tasks use economy cloud; complex tasks use frontier.',
-    descZh: '简单问答走本地免费 ($0)，常规任务走经济云，复杂架构保留旗舰模型。',
+    titleZh: '均衡',
+    descEn: 'Choose a local, economy or frontier model based on task complexity.',
+    descZh: '按任务复杂度选择本地模型、经济型云模型或旗舰模型。',
     badgeEn: 'Recommended',
     badgeZh: '推荐',
   },
   {
     id: 'max_savings',
     titleEn: 'Max Savings',
-    titleZh: '极致省钱',
-    descEn: 'Aggressively prioritizes local runtimes and lowest-cost economy tiers (~90% cheaper).',
-    descZh: '优先全量卸载至本地与高性价比经济云模型，综合成本直降约 90%。',
-    badgeEn: '~90% off',
-    badgeZh: '省 ~90%',
+    titleZh: '成本优先',
+    descEn: 'Prefer local and lower-cost cloud models. Costs depend on usage and provider rates.',
+    descZh: '优先使用本地模型或价格较低的云模型。实际费用取决于用量和供应商定价。',
+    badgeEn: 'Economy',
+    badgeZh: '经济',
   },
   {
     id: 'privacy_first',
     titleEn: 'Privacy First',
     titleZh: '隐私优先',
-    descEn: 'Keeps workloads on local runtimes whenever online and strictly locks keys/PII offline.',
-    descZh: '本地引擎在线即优先本地执行，检测到密钥或内网 IP 强制锁死离线。',
-    badgeEn: 'Zero Leak',
-    badgeZh: '零外泄',
+    descEn: 'Prefer an available local model. Remove secrets and check the endpoint before sending.',
+    descZh: '优先使用可用的本地模型。发送前请移除密钥，并确认实际调用的服务。',
+    badgeEn: 'Local first',
+    badgeZh: '本地优先',
   },
   {
     id: 'max_quality',
     titleEn: 'Max Quality',
-    titleZh: '旗舰质量',
-    descEn: 'Keeps requested frontier models while still blocking accidental plaintext secrets.',
-    descZh: '始终保留所选旗舰模型质量，同时保留明文密钥防外泄保护。',
+    titleZh: '质量优先',
+    descEn: 'Prefer the selected frontier model. Check local routing rules for sensitive content.',
+    descZh: '优先使用所选旗舰模型。需要限制敏感内容的去向时，请检查下方的本地处理设置。',
     badgeEn: 'Frontier',
     badgeZh: '旗舰优先',
   },
@@ -175,7 +175,7 @@ export function CostAutopilotPanel({
   const tierBadge = (tier: string) => {
     switch (tier) {
       case 'local-free':
-        return isZh ? '本地免费 · $0' : 'Local Free · $0';
+        return isZh ? '本地模型 · $0' : 'Local model · $0';
       case 'semantic-cache':
         return isZh ? '语义缓存 · $0' : 'Semantic Cache · $0';
       case 'economy-cloud':
@@ -209,7 +209,7 @@ export function CostAutopilotPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                {isZh ? 'AI 算力成本自动驾驶 & 节省看板' : 'AI Compute & Cost Autopilot'}
+                {isZh ? '自动路由与费用估算' : 'Automatic routing and cost estimates'}
               </h3>
               <span
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
@@ -237,8 +237,8 @@ export function CostAutopilotPanel({
             </div>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
               {isZh
-                ? '按提示词复杂度与隐私信号自动在本地引擎、经济云与旗舰模型间分流，并复用 Rust 语义缓存降本。'
-                : 'Automatically routes prompts across local runtimes, economy tiers, and frontier models while pinning secrets offline.'}
+                ? '根据任务和下方规则选择模型。节省金额按旗舰模型的估算费用计算，实际扣费请查看供应商账单。'
+                : 'Choose a routing policy for each type of task. Savings compare estimated costs with a frontier model. Check your provider’s invoice for charges.'}
             </p>
           </div>
         </div>
@@ -259,10 +259,10 @@ export function CostAutopilotPanel({
             <Zap className="h-3.5 w-3.5" />
             {config?.enabled
               ? isZh
-                ? '自动驾驶运行中'
+                ? '自动路由已开启'
                 : 'Autopilot On'
               : isZh
-                ? '自动驾驶已暂停'
+                ? '自动路由已暂停'
                 : 'Autopilot Paused'}
           </button>
           <button
@@ -308,7 +308,7 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '累计为您节省' : 'Cumulative Saved'}</span>
+            <span>{isZh ? '预计累计节省' : 'Estimated savings'}</span>
             <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
           </div>
           <div
@@ -340,7 +340,7 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '实际花费 vs 旗舰基线' : 'Actual vs Frontier Baseline'}</span>
+            <span>{isZh ? '估算费用与旗舰模型对比' : 'Estimated cost vs frontier baseline'}</span>
             <Activity className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
           </div>
           <div className="mt-1.5 font-mono text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
@@ -350,7 +350,7 @@ export function CostAutopilotPanel({
             </span>
           </div>
           <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {summary?.totalTurns ?? 0} {isZh ? '轮已统计调用' : 'metered turns'}
+            {summary?.totalTurns ?? 0} {isZh ? '次调用' : 'metered turns'}
           </div>
         </div>
 
@@ -362,7 +362,7 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '本地零成本 & 缓存分流' : 'Local & Cache Offload'}</span>
+            <span>{isZh ? '本地运行与缓存命中' : 'Local & Cache Offload'}</span>
             <Cpu className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
           </div>
           <div className="mt-1.5 font-mono text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
@@ -386,22 +386,22 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '隐私离线锁保护' : 'Privacy Lock Shield'}</span>
+            <span>{isZh ? '敏感内容本地处理' : 'Local routing for sensitive data'}</span>
             <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
           </div>
           <div className="mt-1.5 font-mono text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             {summary?.privacyPinnedTurns ?? 0}
             <span className="ml-1.5 text-xs font-normal" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '次防外泄拦截' : 'protected turns'}
+              {isZh ? '次触发本地处理规则' : 'rule matches'}
             </span>
           </div>
           <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
             {config?.privacyPinLocal
               ? isZh
-                ? '密钥/内网IP自动锁本地'
+                ? '已启用密钥和内网 IP 检测'
                 : 'Keys & private IPs pinned local'
               : isZh
-                ? '密钥防外泄已关闭'
+                ? '本地处理规则已关闭'
                 : 'Secret pinning disabled'}
           </div>
         </div>
@@ -418,7 +418,7 @@ export function CostAutopilotPanel({
         <div className="min-w-[220px] flex-1 space-y-1">
           <div className="flex items-center justify-between text-xs">
             <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '月度云端预算水位' : 'Monthly Cloud Budget Cap'}
+              {isZh ? '本月云端预算使用情况' : 'Monthly Cloud Budget Cap'}
             </span>
             <span className="font-mono" style={{ color: 'var(--mo-fg-primary)' }}>
               {formatUsdCost(totalActualUsd)} / ${(config?.monthlyBudgetUsd ?? 30).toFixed(2)} (
@@ -474,7 +474,7 @@ export function CostAutopilotPanel({
       {/* 4 Routing Modes */}
       <div className="space-y-2">
         <div className="text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-          {isZh ? '自动驾驶路由模式（修改后实时持久化到 Rust 引擎）' : 'Autopilot Routing Mode (Persisted in Rust Bridge)'}
+          {isZh ? '选择路由策略' : 'Routing preference'}
         </div>
         <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {MODE_OPTIONS.map((item) => {
@@ -523,19 +523,19 @@ export function CostAutopilotPanel({
             key: 'preferLocalForSimple' as const,
             active: config?.preferLocalForSimple ?? true,
             labelEn: 'Offload simple prompts locally',
-            labelZh: '简单任务优先走本地免费引擎',
+            labelZh: '简单任务优先使用本地模型',
           },
           {
             key: 'privacyPinLocal' as const,
             active: config?.privacyPinLocal ?? true,
             labelEn: 'Pin secrets & private IPs offline',
-            labelZh: '密钥与内网 IP 强制锁死本地',
+            labelZh: '检测到密钥或内网 IP 时仅在本地处理',
           },
           {
             key: 'semanticCacheEnabled' as const,
             active: config?.semanticCacheEnabled ?? true,
             labelEn: 'Reuse Rust semantic cache',
-            labelZh: '命中语义缓存免扣 Token',
+            labelZh: '复用已缓存的相似回答',
           },
         ].map((rule) => (
           <button
@@ -575,12 +575,12 @@ export function CostAutopilotPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-              {isZh ? '实时路由决策模拟器' : 'Live Route & Cost Simulator'}
+              {isZh ? '试算一次请求' : 'Live Route & Cost Simulator'}
             </div>
             <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
               {isZh
-                ? '测试输入一段提示词，实时查看 Rust Autopilot 的目标模型选择、隐私触发信号和单轮预估省钱比例。'
-                : 'Preview which model Rust Autopilot picks, whether privacy pinning triggers, and how much you save per turn.'}
+                ? '用一段不含敏感信息的示例试算，查看会选哪个模型、触发了哪些规则，以及预计费用。'
+                : 'Try a sample without private data to see the selected model, matching rules and estimated savings.'}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

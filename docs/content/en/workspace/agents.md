@@ -6,7 +6,9 @@ Save recurring instructions as a companion. Use automation to run work on a sche
 
 Type `/hire` and describe a role such as a documentation reviewer who flags missing prerequisites and broken links. Check its profile and model in the sidebar, then test a short paragraph.
 
-![Set a name and instructions for the companion.](../../../public/screens/en-companion.png)
+Choose one of 16 icons and eight colors, use an initial or add your own emoji. Clear the optional default model and save a new version to remove a previous choice.
+
+![Preview the reviewer’s icon and color.](../../../public/screens/en-companion.png)
 
 ## Schedule a task
 

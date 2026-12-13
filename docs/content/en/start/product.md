@@ -1,6 +1,6 @@
 # Many agents. One workspace.
 
-MateOne is an open-source AI workspace. Compare two models on one brief, ask a coding agent to trace the winning idea through your repository, and put a human approval step before release.
+MateOne is an open-source AI workspace. Start with a bug report, compare two explanations and ask a coding agent to check the repository. Here’s how a ten-second promise can turn into a six-second window.
 
 [Get started](intro.md) [Connect a model](../models/models.md)
 
@@ -24,11 +24,11 @@ In Arena, select two models and ask what appears at 6, 9 and 10 seconds. Each si
 
 ![Choose the two models in Arena.](../../../public/screens/en-arena.png)
 
-If A gets the timing right but B mentions a page refresh, copy B’s question before accepting A. Only the accepted answer joins the chat. [Compare models](../workspace/arena.md)
+If A gets the timing right but B mentions a page refresh, copy B’s question before accepting A. Only the accepted answer joins the chat. For a second pass, choose **Start Consensus Debate** and check which assumptions the two sides challenge. [Compare models](../workspace/arena.md)
 
 ## Check the actual code
 
-Open your repository on desktop. Ask a coding agent to locate the delete handler, notification and timer, then propose a failing test before editing. Use `/diff` to see whether the second deletion still cancels the first timer. `/review` sends unstaged changes immediately. Check what you can share before using a cloud model.
+Open your repository on desktop. You can [split the work in Orca](../workspace/orca.md) if you want separate implementation and test reports. Ask a coding agent to locate the delete handler, notification and timer, then propose a failing test before editing. Use `/diff` to see whether the second deletion still cancels the first timer. `/review` sends unstaged changes immediately. Check what you can share before using a cloud model.
 
 ![Inspect the Git changes in the workspace.](../../../public/screens/en-diff.png)
 

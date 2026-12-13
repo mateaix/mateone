@@ -22,8 +22,8 @@ If two files share a name, check their paths. Use `/clear` to remove a draft and
 
 Try “Use only the two attached files. Where does the login error message come from? Name the function and tell me what evidence is missing.”
 
-## Invoke AI Companions (`@`) and Engineering Guardrails
+## Ask a companion to review a change
 
-- **Real Companion Execution**: Attaching a Companion with `@` displays its resolved execution route (e.g. `→ Codex CLI`) on the chip, injects the companion's role prompt as true system instructions, and auto-routes to its bound local CLI so it inspects real files rather than guessing. Mentioning two companions (`@A @B`) runs both side-by-side in comparison mode for one-click adoption.
-- **Permission Gates, Worktrees & Rollback**: Approve or deny pending CLI tool calls directly in the stream (`Allow Once` / `Allow Always` / `Deny`), review per-turn Git ChangeSets, revert a turn cleanly in one click, or spin up an isolated Git worktree from the **Diff** drawer tab.
-- **Live Telemetry & Monitor**: Your selected model persists across reloads and tabs, while the header telemetry pill links straight to the **Monitor** drawer tab for live token, cost, and runtime process metrics.
+Type `@` and choose a companion. Check the engine on its label before sharing files. Mention two companions for independent answers, or [split the work in Orca](orca.md) for separate assignments.
+
+Read the command and path before granting permission. For a one-time operation, choose **Allow Once**. Inspect the turn’s changes before reverting, especially if you edited the same files later. Open Monitor from the usage indicator to check context and cost.

@@ -6,7 +6,9 @@ Guarda instrucciones en un asistente y programa tareas periódicas.
 
 Escribe `/hire` y pide un revisor que detecte requisitos omitidos y enlaces rotos. Revisa su perfil y modelo en la barra lateral y prueba un párrafo.
 
-![Define el nombre y las instrucciones.](../../../public/screens/es-companion.png)
+Elige entre 16 iconos y ocho colores, una inicial o un emoji. Para quitar el modelo predeterminado, vacía el campo y guarda una versión nueva.
+
+![Vista previa del icono y del color.](../../../public/screens/es-companion.png)
 
 ## Programa una tarea
 

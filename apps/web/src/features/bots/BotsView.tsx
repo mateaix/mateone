@@ -196,11 +196,11 @@ export function BotsView({
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={activeTab === 'groups' ? <Users className="h-5 w-5 shrink-0" /> : <Bot className="h-5 w-5 shrink-0" />}
-        title={isZh ? '智能体伙伴与协作群' : 'Companions & Groups'}
+        title={isZh ? '伙伴与协作群' : 'Companions & Groups'}
         subtitle={
           isZh
-            ? '打造专属 AI 搭档人设、引擎与权限策略，在单聊中 @调用或在协作群里分工推进计划。'
-            : 'Configure companion personas, harness routing, permissions, and coordinate multi-companion groups.'
+            ? '把常用的工作要求存进伙伴档案。在对话里用 @ 找到它，或建一个协作群，分配不同的任务。'
+            : 'Save instructions for recurring tasks. Mention a companion with @ or create a group to share the work.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -301,11 +301,11 @@ export function BotsView({
           {bots.length === 0 && !loading ? (
             <UiEmptyState
               icon={<Bot className="h-6 w-6" />}
-              title={isZh ? '还没有专属智能体伙伴' : 'Create your first AI Companion'}
+              title={isZh ? '创建第一个伙伴' : 'Create your first AI Companion'}
               description={
                 isZh
-                  ? '为高频协作角色配置固定人设、默认引擎和专精指令。可从下方模板快速开始：'
-                  : 'Configure role prompts, harness bindings, and instructions for your recurring collaborators.'
+                  ? '选一个接近你需求的模板，再调整职责、引擎和权限。'
+                  : 'Pick a template, then adjust the instructions, engine and permissions.'
               }
               action={
                 <button

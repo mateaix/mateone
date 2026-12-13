@@ -18,6 +18,8 @@ Prueba cada fuente por separado y revisa la disponibilidad y el consumo en el en
 
 La preferencia se guarda en este navegador. El resaltado no confirma la ruta real del servidor. Elige una fuente concreta si importa la cuenta.
 
+El ahorro estimado compara el coste con el de un modelo de gama alta. Comprueba los cargos en la factura del proveedor y elimina los secretos antes de enviar.
+
 ## Revisa costes y permisos
 
 La API, la CLI y el espacio pueden facturarse por separado. Desactiva el acceso remoto para uso privado y comparte [un ejemplo sin clave](provider.md).

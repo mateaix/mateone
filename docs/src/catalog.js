@@ -50,6 +50,7 @@ const topics = [
   ['chat', SquareTerminal, 'workspace', '对话技巧'],
   ['arena', Columns2, 'workspace', '模型对比'],
   ['review', GitPullRequest, 'workspace', '代码审查'],
+  ['orca', Network, 'workspace', '团队分工'],
   ['agents', Users, 'workspace', '定时任务'],
   ['workflow', Workflow, 'workspace', '流程审批'],
   ['packaging', Package, 'engineering', '桌面打包'],

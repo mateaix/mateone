@@ -1,0 +1,21 @@
+# Equipos Orca
+
+Usa [Arena](arena.md) para comparar dos respuestas. Elige Orca para repartir la investigación y las pruebas.
+
+## Elige los roles
+
+Abre Orca desde Más. Elige una plantilla o crea un equipo. Revisa la instalación y la sesión de cada motor.
+
+![Puedes empezar con una plantilla de equipo.](../../../public/screens/es-orca.png)
+
+## Reparte el trabajo
+
+Pide a un miembro que localice el temporizador y a otro que describa los botones visibles a los 0, 6, 9 y 10 segundos. Plan & Run inicia la ejecución de inmediato. Revisa primero el plan en el chat si lo necesitas. Broadcast envía la misma instrucción a todos.
+
+## Comprueba los informes
+
+El resumen puede incluir solo parte de los informes. Revisa la cronología, repite la tarea pendiente y usa Synthesize. Solicita aprobación para decidir qué debe pasar al recargar.
+
+## Antes de integrar
+
+Crea árboles de trabajo separados antes de editar en paralelo. Orca usa una ruta predefinida que puede diferir del chat. Comprueba la ruta, la rama, los cambios, los commits y las pruebas. Merge solicita la integración real y la limpieza del árbol de trabajo. [Aprobaciones](workflow.md)

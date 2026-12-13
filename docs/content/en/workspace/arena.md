@@ -17,3 +17,7 @@ Use the [notes example](../start/intro.md#send-your-first-message). Which note i
 Adopt the clearer answer and ask for a state transition table. If one side fails, check its permissions and quota before retrying.
 
 Save any useful details from the other side before clicking Adopt Answer. MateOne writes the selected answer to the conversation and closes the comparison. It does not merge both replies. If one request fails, retry just that side.
+
+## When answers disagree
+
+Once both answers arrive, choose **Start Consensus Debate**. Each side reads the other’s proposal. A judge then summarizes the disagreement. The judge can also be model A. These calls may cost extra and share responses between models. Check the original brief before adopting the verdict. If it says nothing about refresh, keep that decision open. [Split work in Orca](orca.md) when you need different tasks.

@@ -84,10 +84,10 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
             <span>
               {isDebateActive
                 ? isZh
-                  ? '跨 Agent 共识辩论 · 3 轮裁决'
+                  ? '三轮辩论'
                   : 'Cross-Agent Consensus Debate'
                 : isZh
-                  ? '多模型 / 多 CLI 实时对比 PK'
+                  ? '并排比较回答'
                   : 'Side-by-Side Model / CLI Arena'}
             </span>
             {anyDebateStreaming && (

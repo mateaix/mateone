@@ -248,7 +248,7 @@ export function SetupConciergeCard({
             : 'Paste API key or say "connect DeepSeek sk-..." or "scan local Ollama"...'
           : scope === 'companions'
             ? isZh
-              ? '用一句话创建伙伴或数字员工，如「创建一个伙伴『架构顾问』专注 Rust 审计，默认用 codex」'
+              ? '例如，创建一个伙伴「架构顾问」，用 Codex 检查 Rust 模块之间的依赖。'
               : 'Describe a companion to hire, e.g. "Create companion Arch Advisor for Rust using codex"...'
             : scope === 'tasks'
               ? isZh
@@ -262,23 +262,23 @@ export function SetupConciergeCard({
     title ??
     (scope === 'im'
       ? isZh
-        ? 'IM 连接智能体 · 一句话完成接入与测试'
-        : 'Conversational IM Setup Agent'
+        ? '连接并测试消息机器人'
+        : 'Connect a messaging bot'
       : scope === 'connection'
         ? isZh
-          ? '智能连接管家 · 用对话代替繁琐配置'
-          : 'Connection Concierge Agent'
+          ? '添加模型或扫描本机引擎'
+          : 'Connect a model or scan local engines'
         : scope === 'companions'
           ? isZh
-            ? '对话式招募伙伴 / 数字员工'
-            : 'Conversational Companion & Employee Creator'
+            ? '描述你需要的伙伴'
+            : 'Describe your companion'
           : scope === 'tasks'
             ? isZh
-              ? '对话式新建任务 / 长期目标 / 自动化'
-              : 'Conversational Task & Goal Creator'
+              ? '新建任务、目标或自动化'
+              : 'Create a task, goal or schedule'
             : isZh
-              ? '对话配置与创建助手'
-              : 'Conversational Setup & Creation Agent');
+              ? '你想设置什么？'
+              : 'What would you like to set up?');
 
   const defaultSubtitle =
     subtitle ??

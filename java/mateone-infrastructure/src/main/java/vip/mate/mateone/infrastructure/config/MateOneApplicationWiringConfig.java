@@ -15,6 +15,7 @@ import vip.mate.mateone.application.marketplace.MarketplaceApplicationService;
 import vip.mate.mateone.application.media.MediaApplicationService;
 import vip.mate.mateone.application.memory.MemoryApplicationService;
 import vip.mate.mateone.application.modelaccess.ModelAccessApplicationService;
+import vip.mate.mateone.application.modelaccess.SaasBillingApplicationService;
 import vip.mate.mateone.application.orca.OrcaApplicationService;
 import vip.mate.mateone.application.pr.PrFollowupApplicationService;
 import vip.mate.mateone.application.security.AuditApplicationService;
@@ -50,6 +51,7 @@ import vip.mate.mateone.domain.marketplace.SkillRepository;
 import vip.mate.mateone.domain.media.MediaBlobRepository;
 import vip.mate.mateone.domain.memory.MemoryEdgeRepository;
 import vip.mate.mateone.domain.memory.MemoryEntryRepository;
+import vip.mate.mateone.domain.modelaccess.BillingRepository;
 import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.modelaccess.DailyModelUsageRepository;
 import vip.mate.mateone.domain.modelaccess.ModelFavoriteRepository;
@@ -115,6 +117,21 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
+    public SaasBillingApplicationService saasBillingApplicationService(
+            BillingRepository billingRepo,
+            DailyModelUsageRepository usageRepo,
+            SecretVaultPort secretVault,
+            MateOneProperties properties
+    ) {
+        return new SaasBillingApplicationService(
+                billingRepo,
+                usageRepo,
+                secretVault,
+                properties.getSaasCloud().getDemoGrantUsdMicros()
+        );
+    }
+
+    @Bean
     public SessionApplicationService sessionApplicationService(
             AgentSessionRepository sessionRepo,
             SessionMessageRepository messageRepo,
@@ -124,11 +141,12 @@ public class MateOneApplicationWiringConfig {
             AgentHarnessPort harnessPort,
             CustomProviderRepository providerRepo,
             SecretVaultPort secretVault,
-            LlmBridgePort llmBridge
+            LlmBridgePort llmBridge,
+            SaasBillingApplicationService saasBilling
     ) {
         return new SessionApplicationService(
                 sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort,
-                providerRepo, secretVault, llmBridge
+                providerRepo, secretVault, llmBridge, saasBilling
         );
     }
 

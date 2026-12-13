@@ -29,13 +29,18 @@ import {
 } from 'lucide-react';
 import { apiRequest, getStoredToken, resolveApiUrl } from '../../lib/api';
 import {
+  cancelLocalCliTurn,
   discoverLocalModelsDualPlane,
   execWorkspaceCommand,
   fetchGitContext,
   fetchGitDiff,
   fetchWorkspaceTree,
+  probeLocalServices,
   readWorkspaceFile,
+  streamLocalCliTurn,
+  streamLocalModelChat,
   type ExecutionPlane,
+  type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useI18n } from '../../i18n';
@@ -48,7 +53,11 @@ import {
   PREF_HIDDEN_KEY,
   readJsonMap,
 } from '../models/modelPrefs';
-import { parseModelsJsonArray } from '../models/types';
+import {
+  parseModelsJsonArray,
+  type AccountWalletView,
+  type ManagedCloudModelView,
+} from '../models/types';
 import {
   detectComposerTrigger,
   filterAtResources,
@@ -163,7 +172,8 @@ const HARNESS_OPTIONS = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'codex', label: 'Codex' },
   { id: 'pi', label: 'Pi' },
-  { id: 'acp', label: 'ACP' },
+  { id: 'gemini-cli', label: 'Gemini CLI' },
+  { id: 'opencode', label: 'OpenCode / ACP' },
   { id: 'agentscope', label: 'AgentScope' },
 ];
 
@@ -172,10 +182,20 @@ const DEFAULT_CWD = '/Users/mate/Codes/mate/mateone';
 function parseUsageBadge(usageJson: string | null): { live: boolean; engine: string } | null {
   if (!usageJson) return null;
   try {
-    const parsed = JSON.parse(usageJson) as { live?: boolean; engine?: string };
+    const parsed = JSON.parse(usageJson) as {
+      live?: boolean;
+      engine?: string;
+      costUsdMicros?: number;
+      billingSource?: string;
+    };
+    const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
+    const costLabel =
+      typeof parsed.costUsdMicros === 'number' && parsed.costUsdMicros > 0
+        ? ` · -$${(parsed.costUsdMicros / 1_000_000).toFixed(4)}`
+        : '';
     return {
       live: Boolean(parsed.live),
-      engine: typeof parsed.engine === 'string' ? parsed.engine : 'harness',
+      engine: `${baseEngine}${costLabel}`,
     };
   } catch {
     return null;
@@ -263,6 +283,9 @@ export function WorkspaceIdeView({
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
   const [providers, setProviders] = useState<CustomProviderOption[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
+  const [cloudModels, setCloudModels] = useState<ManagedCloudModelView[]>([]);
+  const [wallet, setWallet] = useState<AccountWalletView | null>(null);
+  const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [hiddenModelMap, setHiddenModelMap] = useState<Record<string, boolean>>(() =>
     readJsonMap<Record<string, boolean>>(PREF_HIDDEN_KEY, {}),
   );
@@ -282,6 +305,11 @@ export function WorkspaceIdeView({
   // Composer & execution preferences
   const [activeHarness, setActiveHarness] = useState('claude-code');
   const [modelSelection, setModelSelection] = useState('auto');
+  const [cliPermissionMode, setCliPermissionMode] = useState<'default' | 'plan' | 'acceptEdits'>('default');
+  const [cliThinking, setCliThinking] = useState('');
+  const [cliTools, setCliTools] = useState<
+    Array<{ id: string; name: string; status: 'running' | 'done' | 'error'; preview?: string }>
+  >([]);
   const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
   const [showCwdEditor, setShowCwdEditor] = useState(false);
   const [draft, setDraft] = useState(() => readDraftStorage(initialSessionId));
@@ -299,6 +327,8 @@ export function WorkspaceIdeView({
   const [chatError, setChatError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const activeCliTurnIdRef = useRef<string | null>(null);
+  const externalCliSessionRef = useRef<Record<string, string>>({});
   const skipNextDetailLoadRef = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
   selectedIdRef.current = selectedId;
@@ -376,17 +406,23 @@ export function WorkspaceIdeView({
   }, [selectedId, draft]);
 
   const loadModelsAndPalettes = useCallback(async () => {
-    const [cat, disc, skillList, botList, memList] = await Promise.all([
+    const [cat, disc, mcm, w, localProbe, skillList, botList, memList] = await Promise.all([
       apiRequest<CatalogSummary>('/api/v1/models/catalog'),
       discoverLocalModelsDualPlane()
         .then((r) => r.report)
         .catch(() => ({ models: [] })),
+      apiRequest<ManagedCloudModelView[]>('/api/v1/billing/managed-models').catch(() => []),
+      apiRequest<AccountWalletView>('/api/v1/billing/wallet').catch(() => null),
+      probeLocalServices().catch(() => ({ services: [], harnesses: [], desktop: null })),
       apiRequest<SkillSummary[]>('/api/v1/skills').catch(() => []),
       apiRequest<BotSummary[]>('/api/v1/bots').catch(() => []),
       apiRequest<MemorySummary[]>('/api/v1/memory').catch(() => []),
     ]);
     setProviders((cat.customProviders ?? []).filter((p) => p.enabled));
     setLocalModels(disc.models ?? []);
+    setCloudModels(mcm.filter((m) => m.enabled));
+    setWallet(w);
+    setCliHarnesses(localProbe.harnesses ?? []);
     setSkills(skillList);
     setBots(botList);
     setMemories(memList);
@@ -466,28 +502,55 @@ export function WorkspaceIdeView({
     onSessionsMutated?.();
   };
 
-  const resolveModelOverrides = (): { providerId?: string; modelId?: string } => {
+  const resolveModelOverrides = (): {
+    route: 'cloud' | 'cli' | 'local' | 'custom' | 'auto' | 'none';
+    providerId?: string;
+    modelId?: string;
+    cliHarnessKind?: string;
+    localBaseUrl?: string;
+  } => {
     if (modelSelection === 'auto') {
-      return {};
+      return { route: 'auto' };
     }
     if (modelSelection === 'none') {
-      return { providerId: 'none' };
+      return { route: 'none', providerId: 'none' };
+    }
+    if (modelSelection.startsWith('cloud::')) {
+      return {
+        route: 'cloud',
+        providerId: 'mateone-cloud',
+        modelId: modelSelection.slice('cloud::'.length),
+      };
+    }
+    if (modelSelection.startsWith('cli::')) {
+      return {
+        route: 'cli',
+        cliHarnessKind: modelSelection.slice('cli::'.length),
+      };
     }
     if (modelSelection.startsWith('local::')) {
-      return { providerId: 'local-auto', modelId: modelSelection.slice('local::'.length) };
+      const rest = modelSelection.slice('local::'.length);
+      const matched = localModels.find((m, idx) => `${idx}::${m.id}` === rest || m.id === rest);
+      return {
+        route: 'local',
+        providerId: 'local-auto',
+        modelId: matched?.id ?? rest,
+        localBaseUrl: matched?.baseUrl,
+      };
     }
     if (modelSelection.startsWith('custom::')) {
       const rest = modelSelection.slice('custom::'.length);
       const sep = rest.indexOf('::');
       if (sep >= 0) {
         return {
+          route: 'custom',
           providerId: rest.slice(0, sep),
           modelId: rest.slice(sep + 2),
         };
       }
-      return { providerId: rest };
+      return { route: 'custom', providerId: rest };
     }
-    return {};
+    return { route: 'auto' };
   };
 
   const resolveAttachedContext = async (chips: AttachedContextChip[]): Promise<string> => {
@@ -550,6 +613,8 @@ export function WorkspaceIdeView({
     setOptimisticUserText(displayPrompt);
     setStreaming(true);
     setStreamBuffer('');
+    setCliThinking('');
+    setCliTools([]);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -579,7 +644,7 @@ export function WorkspaceIdeView({
           method: 'POST',
           body: JSON.stringify({
             title: deriveSessionTitle(displayPrompt),
-            harnessKind: activeHarness,
+            harnessKind: overrides.cliHarnessKind ?? activeHarness,
             workingDir: workspaceRoot.trim() || '.',
             providerId: overrides.providerId && overrides.providerId !== 'local-auto' && overrides.providerId !== 'none'
               ? overrides.providerId
@@ -595,6 +660,136 @@ export function WorkspaceIdeView({
         onSessionsMutated?.();
       }
 
+      // Plane 2A: Cindy-parity Local CLI Native Peer execution via Rust :8082
+      if (overrides.route === 'cli' && overrides.cliHarnessKind) {
+        const cliKind = overrides.cliHarnessKind;
+        const resumeKey = `${targetSessionId}::${cliKind}`;
+        await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({
+            role: 'user',
+            harnessKind: cliKind,
+            senderName: 'User',
+            contentText: composedPrompt,
+          }),
+        });
+
+        const cliSummary = await streamLocalCliTurn(
+          {
+            harnessKind: cliKind,
+            cwd: workspaceRoot.trim() || '.',
+            prompt: composedPrompt,
+            permissionMode: cliPermissionMode,
+            resumeSessionId: externalCliSessionRef.current[resumeKey] ?? null,
+            credentialMode: 'native',
+            signal: controller.signal,
+          },
+          {
+            onStart: (meta) => {
+              activeCliTurnIdRef.current = meta.turnId;
+            },
+            onThinking: (delta) => {
+              setCliThinking((prev) => prev + delta);
+            },
+            onToolCall: (ev) => {
+              setCliTools((prev) => [
+                ...prev,
+                { id: ev.toolCallId, name: ev.toolName, status: 'running', preview: ev.inputPreview },
+              ]);
+            },
+            onToolResult: (ev) => {
+              setCliTools((prev) =>
+                prev.map((item) =>
+                  item.id === ev.toolCallId
+                    ? { ...item, status: ev.isError ? 'error' : 'done', preview: ev.outputPreview }
+                    : item,
+                ),
+              );
+            },
+            onDelta: (delta) => {
+              setStreamBuffer((prev) => prev + delta);
+            },
+          },
+        );
+        activeCliTurnIdRef.current = null;
+        if (cliSummary.externalSessionId) {
+          externalCliSessionRef.current[resumeKey] = cliSummary.externalSessionId;
+        }
+        await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({
+            role: 'assistant',
+            harnessKind: cliKind,
+            senderName: cliKind,
+            contentText: cliSummary.finalText || '(CLI completed without text output)',
+            usageJson: JSON.stringify({
+              inputTokens: cliSummary.inputTokens,
+              outputTokens: cliSummary.outputTokens,
+              engine: `local-cli/${cliKind}`,
+              live: true,
+              externalSessionId: cliSummary.externalSessionId,
+            }),
+          }),
+        });
+
+        await Promise.all([loadDetail(targetSessionId), loadModelsAndPalettes()]);
+        onSessionsMutated?.();
+        return;
+      }
+
+      // Plane 2B: Local Model direct execution via Rust :8081 (works even with remote cloud Boot)
+      if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
+        try {
+          const history = (detail?.messages ?? [])
+            .filter((m) => m.contentText?.trim())
+            .slice(-16)
+            .map((m) => ({
+              role: m.role === 'assistant' ? 'assistant' : 'user',
+              content: m.contentText ?? '',
+            }));
+          const localRes = await streamLocalModelChat({
+            baseUrl: overrides.localBaseUrl,
+            model: overrides.modelId,
+            messages: [...history, { role: 'user', content: composedPrompt }],
+            signal: controller.signal,
+            onDelta: (delta) => setStreamBuffer((prev) => prev + delta),
+          });
+          if (localRes.content.trim()) {
+            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+              method: 'POST',
+              body: JSON.stringify({
+                role: 'user',
+                harnessKind: activeHarness,
+                senderName: 'User',
+                contentText: composedPrompt,
+              }),
+            });
+            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+              method: 'POST',
+              body: JSON.stringify({
+                role: 'assistant',
+                harnessKind: activeHarness,
+                senderName: overrides.modelId,
+                contentText: localRes.content,
+                usageJson: JSON.stringify({
+                  inputTokens: localRes.inputTokens,
+                  outputTokens: localRes.outputTokens,
+                  engine: localRes.engine,
+                  live: true,
+                }),
+              }),
+            });
+            await Promise.all([loadDetail(targetSessionId), loadModelsAndPalettes()]);
+            onSessionsMutated?.();
+            return;
+          }
+        } catch (localErr) {
+          if ((localErr as Error).name === 'AbortError') throw localErr;
+          // Fall back to Boot /turns/stream if local Rust bridge is unavailable
+        }
+      }
+
+      // Plane 1: Remote Boot SaaS Cloud (with balance debit), Custom BYOK, or Auto fallback
       const token = getStoredToken();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -615,7 +810,8 @@ export function WorkspaceIdeView({
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {
-        throw new Error(`Stream request failed (${res.status})`);
+        const errPayload = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
+        throw new Error(errPayload?.message || errPayload?.error || `Stream request failed (${res.status})`);
       }
 
       const reader = res.body.getReader();
@@ -664,9 +860,12 @@ export function WorkspaceIdeView({
       }
     } finally {
       abortRef.current = null;
+      activeCliTurnIdRef.current = null;
       setStreaming(false);
       setOptimisticUserText(null);
       setStreamBuffer('');
+      setCliThinking('');
+      setCliTools([]);
     }
   };
 
@@ -1190,18 +1389,40 @@ export function WorkspaceIdeView({
             <UiSelect
               variant="pill"
               placement="auto"
-              minMenuWidth={240}
-              className="ml-1 max-w-[210px]"
+              minMenuWidth={270}
+              className="ml-1 max-w-[230px]"
               ariaLabel="Model Source"
               value={modelSelection}
               onChange={setModelSelection}
               options={[
                 { value: 'auto', label: t('workspace.providerAuto') },
+                ...cloudModels.map(
+                  (cm): UiSelectOption => ({
+                    value: `cloud::${cm.modelId}`,
+                    label: `${cm.displayName}`,
+                    description: wallet
+                      ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}`
+                      : cm.vendor,
+                    group: isZh
+                      ? `MateOne AI 云端 (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : '按量计费'})`
+                      : `MateOne AI Cloud (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : 'Pay-as-you-go'})`,
+                  }),
+                ),
+                ...cliHarnesses
+                  .filter((h) => h.available)
+                  .map(
+                    (h): UiSelectOption => ({
+                      value: `cli::${h.kind}`,
+                      label: `${h.displayName || h.kind} (CLI)`,
+                      description: h.loggedIn ? (isZh ? '已认证' : 'Signed in') : 'Native CLI',
+                      group: isZh ? '本机 CLI 原生执行' : 'Local CLI Peers',
+                    }),
+                  ),
                 ...localModels
                   .filter((m) => !hiddenModelMap[`${m.runtime}::${m.id}`])
                   .map(
-                    (m): UiSelectOption => ({
-                      value: `local::${m.id}`,
+                    (m, idx): UiSelectOption => ({
+                      value: `local::${idx}::${m.id}`,
                       label: `${
                         m.runtime === 'magpie'
                           ? 'Magpie'
@@ -1209,7 +1430,7 @@ export function WorkspaceIdeView({
                             ? 'Ollama'
                             : m.runtime
                       }: ${m.displayName}`,
-                      group: isZh ? '本地模型' : 'Local Models',
+                      group: isZh ? '本地模型直连（免费）' : 'Local Models (Free)',
                     }),
                   ),
                 ...providers.flatMap((p): UiSelectOption[] => {
@@ -1237,6 +1458,22 @@ export function WorkspaceIdeView({
               ]}
             />
 
+            {modelSelection.startsWith('cli::') && (
+              <UiSelect
+                variant="pill"
+                placement="auto"
+                minMenuWidth={140}
+                ariaLabel="CLI Permission Mode"
+                value={cliPermissionMode}
+                onChange={(v) => setCliPermissionMode(v as 'default' | 'plan' | 'acceptEdits')}
+                options={[
+                  { value: 'default', label: isZh ? '标准权限' : 'Default' },
+                  { value: 'plan', label: isZh ? 'Plan 只读' : 'Plan Only' },
+                  { value: 'acceptEdits', label: isZh ? '自动编辑' : 'Auto Edit' },
+                ]}
+              />
+            )}
+
             <button
               type="button"
               onClick={() => setShowCwdEditor((v) => !v)}
@@ -1252,7 +1489,12 @@ export function WorkspaceIdeView({
           {streaming ? (
             <button
               type="button"
-              onClick={() => abortRef.current?.abort()}
+              onClick={() => {
+                if (activeCliTurnIdRef.current) {
+                  void cancelLocalCliTurn(activeCliTurnIdRef.current);
+                }
+                abortRef.current?.abort();
+              }}
               className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
             >
               <Square className="h-3 w-3 fill-current" />
@@ -1574,6 +1816,38 @@ export function WorkspaceIdeView({
                       <Bot className="h-3.5 w-3.5 animate-pulse" style={{ color: 'var(--mo-accent-primary)' }} />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+                      {cliTools.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pb-1">
+                          {cliTools.map((tool, tIdx) => (
+                            <span
+                              key={`${tool.id}-${tIdx}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                                tool.status === 'running'
+                                  ? 'border-blue-500/40 bg-blue-500/10 text-blue-500'
+                                  : tool.status === 'error'
+                                    ? 'border-red-500/40 bg-red-500/10 text-red-500'
+                                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                              }`}
+                            >
+                              <Terminal className="h-2.5 w-2.5" />
+                              <span>{tool.name}</span>
+                              <span>· {tool.status}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {cliThinking && (
+                        <div
+                          className="rounded-xl border px-3 py-2 text-xs italic leading-relaxed"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-bg-surface)',
+                            color: 'var(--mo-fg-muted)',
+                          }}
+                        >
+                          {cliThinking}
+                        </div>
+                      )}
                       {streamBuffer ? (
                         <RichAnswerCard content={streamBuffer} isStreaming />
                       ) : (

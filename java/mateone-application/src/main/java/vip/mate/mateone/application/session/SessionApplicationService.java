@@ -1,5 +1,6 @@
 package vip.mate.mateone.application.session;
 
+import vip.mate.mateone.application.modelaccess.SaasBillingApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
 import vip.mate.mateone.application.port.SecretVaultPort;
@@ -107,6 +108,7 @@ public class SessionApplicationService {
     private final CustomProviderRepository providerRepo;
     private final SecretVaultPort secretVault;
     private final LlmBridgePort llmBridge;
+    private final SaasBillingApplicationService saasBilling;
 
     public SessionApplicationService(
             AgentSessionRepository sessionRepo,
@@ -116,7 +118,7 @@ public class SessionApplicationService {
             SessionShareRepository shareRepo,
             AgentHarnessPort harnessPort
     ) {
-        this(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort, null, null, null);
+        this(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort, null, null, null, null);
     }
 
     public SessionApplicationService(
@@ -130,6 +132,22 @@ public class SessionApplicationService {
             SecretVaultPort secretVault,
             LlmBridgePort llmBridge
     ) {
+        this(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort,
+                providerRepo, secretVault, llmBridge, null);
+    }
+
+    public SessionApplicationService(
+            AgentSessionRepository sessionRepo,
+            SessionMessageRepository messageRepo,
+            AgentHandoffRepository handoffRepo,
+            TaskTagRepository tagRepo,
+            SessionShareRepository shareRepo,
+            AgentHarnessPort harnessPort,
+            CustomProviderRepository providerRepo,
+            SecretVaultPort secretVault,
+            LlmBridgePort llmBridge,
+            SaasBillingApplicationService saasBilling
+    ) {
         this.sessionRepo = sessionRepo;
         this.messageRepo = messageRepo;
         this.handoffRepo = handoffRepo;
@@ -139,6 +157,7 @@ public class SessionApplicationService {
         this.providerRepo = providerRepo;
         this.secretVault = secretVault;
         this.llmBridge = llmBridge;
+        this.saasBilling = saasBilling;
     }
 
     public SessionView createSession(String accountId, CreateSessionCommand cmd) {
@@ -387,8 +406,24 @@ public class SessionApplicationService {
         AgentHarnessPort.TurnExecutionResult exec = null;
         boolean liveExecution = false;
         String liveNote = null;
+        SaasBillingApplicationService.DebitOutcome billingDebit = null;
+
+        String desiredProviderId = (providerIdOverride != null && !providerIdOverride.isBlank())
+                ? providerIdOverride.trim()
+                : session.providerId();
+        boolean isCloudProvider = SaasBillingApplicationService.CLOUD_PROVIDER_ID.equalsIgnoreCase(desiredProviderId)
+                || "mateone-personal".equalsIgnoreCase(desiredProviderId);
 
         ResolvedUpstream upstream = resolveUpstreamTarget(accountId, session, providerIdOverride, effectiveModel);
+        if (isCloudProvider && saasBilling != null) {
+            saasBilling.requireSufficientBalance(accountId);
+            if (upstream != null && !upstream.configured()) {
+                liveNote = "Cloud model '" + upstream.modelId()
+                        + "' has no upstream API key configured on Boot yet. Configure MATEONE_CLOUD_*_API_KEY or switch to a local model / CLI.";
+                upstream = null;
+            }
+        }
+
         if (upstream != null && llmBridge != null) {
             List<LlmBridgePort.ChatMessage> history = buildChatHistory(priorMessages, trimmedPrompt);
             LlmBridgePort.ChatCompletionRequest chatReq = new LlmBridgePort.ChatCompletionRequest(
@@ -411,6 +446,17 @@ public class SessionApplicationService {
                         chatRes.outputTokens(),
                         chatRes.engine()
                 );
+                if (upstream.cloudManaged() && saasBilling != null) {
+                    billingDebit = saasBilling.recordCloudUsageAndDebit(
+                            accountId,
+                            upstream.modelId(),
+                            session.harnessKind(),
+                            chatRes.inputTokens(),
+                            chatRes.outputTokens(),
+                            upstream.inputCostPerMtokMicros(),
+                            upstream.outputCostPerMtokMicros()
+                    );
+                }
             } else {
                 liveNote = chatRes.errorMessage();
             }
@@ -430,10 +476,16 @@ public class SessionApplicationService {
         }
 
         String noteJson = liveNote == null ? "" : ",\"fallbackReason\":\"" + escapeJson(liveNote) + "\"";
+        String billingJson = billingDebit == null
+                ? ""
+                : ",\"costUsdMicros\":" + billingDebit.costUsdMicros()
+                + ",\"balanceAfterMicros\":" + billingDebit.balanceAfterMicros()
+                + ",\"billingSource\":\"" + SaasBillingApplicationService.CLOUD_PROVIDER_ID + "\"";
         String usageJson = "{\"inputTokens\":" + exec.inputTokens()
                 + ",\"outputTokens\":" + exec.outputTokens()
                 + ",\"engine\":\"" + escapeJson(exec.engine()) + "\""
                 + ",\"live\":" + liveExecution
+                + billingJson
                 + noteJson + "}";
         SessionMessage assistantMsg = appendMessage(accountId, sessionId, new AppendMessageCommand(
                 "assistant", session.harnessKind(), exec.harnessKind(), exec.engine(), exec.replyText(), null, null, usageJson
@@ -442,7 +494,16 @@ public class SessionApplicationService {
         return new ExecuteTurnResult(userMsg, assistantMsg, exec);
     }
 
-    private record ResolvedUpstream(String protocol, String baseUrl, String apiKey, String modelId) {
+    private record ResolvedUpstream(
+            String protocol,
+            String baseUrl,
+            String apiKey,
+            String modelId,
+            boolean cloudManaged,
+            boolean configured,
+            long inputCostPerMtokMicros,
+            long outputCostPerMtokMicros
+    ) {
     }
 
     private ResolvedUpstream resolveUpstreamTarget(
@@ -457,6 +518,21 @@ public class SessionApplicationService {
         String desiredProviderId = (providerIdOverride != null && !providerIdOverride.isBlank())
                 ? providerIdOverride.trim()
                 : session.providerId();
+
+        if ((SaasBillingApplicationService.CLOUD_PROVIDER_ID.equalsIgnoreCase(desiredProviderId)
+                || "mateone-personal".equalsIgnoreCase(desiredProviderId)) && saasBilling != null) {
+            var managed = saasBilling.resolveManagedModelForInvocation(effectiveModel);
+            return new ResolvedUpstream(
+                    managed.protocolType(),
+                    managed.baseUrl(),
+                    managed.apiKey(),
+                    managed.modelId(),
+                    true,
+                    managed.configured(),
+                    managed.inputCostPerMtokMicros(),
+                    managed.outputCostPerMtokMicros()
+            );
+        }
 
         if (providerRepo != null && !"none".equalsIgnoreCase(desiredProviderId)) {
             CustomProvider chosen = null;
@@ -479,7 +555,7 @@ public class SessionApplicationService {
                 String model = (effectiveModel != null && !effectiveModel.isBlank())
                         ? effectiveModel
                         : firstModelFromJson(chosen.modelsJson(), "gpt-4.1");
-                return new ResolvedUpstream(chosen.protocolType(), chosen.baseUrl(), apiKey, model);
+                return new ResolvedUpstream(chosen.protocolType(), chosen.baseUrl(), apiKey, model, false, true, 0L, 0L);
             }
         }
 
@@ -490,7 +566,7 @@ public class SessionApplicationService {
                 String model = (effectiveModel != null && !effectiveModel.isBlank())
                         ? effectiveModel
                         : first.id();
-                return new ResolvedUpstream("openai-chat", first.baseUrl() + "/v1", "", model);
+                return new ResolvedUpstream("openai-chat", first.baseUrl() + "/v1", "", model, false, true, 0L, 0L);
             }
         }
         return null;

@@ -10,6 +10,7 @@ public class MateOneProperties {
     private Rust rust = new Rust();
     private Deployment deployment = new Deployment();
     private Cors cors = new Cors();
+    private SaasCloud saasCloud = new SaasCloud();
 
     public Jwt getJwt() { return jwt; }
     public void setJwt(Jwt jwt) { this.jwt = jwt; }
@@ -21,6 +22,8 @@ public class MateOneProperties {
     public void setDeployment(Deployment deployment) { this.deployment = deployment; }
     public Cors getCors() { return cors; }
     public void setCors(Cors cors) { this.cors = cors; }
+    public SaasCloud getSaasCloud() { return saasCloud; }
+    public void setSaasCloud(SaasCloud saasCloud) { this.saasCloud = saasCloud; }
 
     public static class Jwt {
         private String secret = "mateone-dev-jwt-secret-change-in-production-256bit-key!";
@@ -70,5 +73,36 @@ public class MateOneProperties {
 
         public String getAllowedOriginPatterns() { return allowedOriginPatterns; }
         public void setAllowedOriginPatterns(String allowedOriginPatterns) { this.allowedOriginPatterns = allowedOriginPatterns; }
+    }
+
+    public static class SaasCloud {
+        private long demoGrantUsdMicros = 5_000_000L;
+        private String openaiBaseUrl = "https://api.openai.com/v1";
+        private String openaiApiKey = "";
+        private String anthropicBaseUrl = "https://api.anthropic.com";
+        private String anthropicApiKey = "";
+        private String deepseekBaseUrl = "https://api.deepseek.com/v1";
+        private String deepseekApiKey = "";
+        private String geminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+        private String geminiApiKey = "";
+
+        public long getDemoGrantUsdMicros() { return demoGrantUsdMicros; }
+        public void setDemoGrantUsdMicros(long demoGrantUsdMicros) { this.demoGrantUsdMicros = demoGrantUsdMicros; }
+        public String getOpenaiBaseUrl() { return openaiBaseUrl; }
+        public void setOpenaiBaseUrl(String openaiBaseUrl) { this.openaiBaseUrl = openaiBaseUrl; }
+        public String getOpenaiApiKey() { return openaiApiKey; }
+        public void setOpenaiApiKey(String openaiApiKey) { this.openaiApiKey = openaiApiKey; }
+        public String getAnthropicBaseUrl() { return anthropicBaseUrl; }
+        public void setAnthropicBaseUrl(String anthropicBaseUrl) { this.anthropicBaseUrl = anthropicBaseUrl; }
+        public String getAnthropicApiKey() { return anthropicApiKey; }
+        public void setAnthropicApiKey(String anthropicApiKey) { this.anthropicApiKey = anthropicApiKey; }
+        public String getDeepseekBaseUrl() { return deepseekBaseUrl; }
+        public void setDeepseekBaseUrl(String deepseekBaseUrl) { this.deepseekBaseUrl = deepseekBaseUrl; }
+        public String getDeepseekApiKey() { return deepseekApiKey; }
+        public void setDeepseekApiKey(String deepseekApiKey) { this.deepseekApiKey = deepseekApiKey; }
+        public String getGeminiBaseUrl() { return geminiBaseUrl; }
+        public void setGeminiBaseUrl(String geminiBaseUrl) { this.geminiBaseUrl = geminiBaseUrl; }
+        public String getGeminiApiKey() { return geminiApiKey; }
+        public void setGeminiApiKey(String geminiApiKey) { this.geminiApiKey = geminiApiKey; }
     }
 }

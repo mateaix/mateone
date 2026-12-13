@@ -9,6 +9,7 @@ import vip.mate.mateone.application.port.LlmBridgePort;
 import vip.mate.mateone.infrastructure.config.MateOneProperties;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -273,47 +274,96 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
             }
 
             String payloadJson = objectMapper.writeValueAsString(body);
-            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(bridgeBaseUrl.replaceAll("/+$", "") + path))
-                    .timeout(Duration.ofSeconds(60))
-                    .header("Content-Type", "application/json")
-                    .header("x-mateone-upstream-url", upstreamBase)
-                    .header("x-mateone-target-protocol", protocol);
+            HttpRequest bridgeReq = buildChatHttpRequest(
+                    bridgeBaseUrl.replaceAll("/+$", "") + path,
+                    protocol,
+                    request.apiKey(),
+                    payloadJson,
+                    upstreamBase
+            );
 
-            if (request.apiKey() != null && !request.apiKey().isBlank()) {
-                String key = request.apiKey().trim();
-                if ("anthropic".equals(protocol)) {
-                    reqBuilder.header("x-api-key", key);
-                    reqBuilder.header("anthropic-version", "2023-06-01");
-                } else {
-                    reqBuilder.header("Authorization", "Bearer " + key);
-                }
+            try {
+                return sendAndParseChat(bridgeReq, protocol, stream, onDelta);
+            } catch (IOException bridgeConnEx) {
+                // If Boot is deployed standalone without a local Rust bridge daemon, call upstream directly
+                String directUrl = resolveDirectUpstreamUrl(request.baseUrl(), path);
+                HttpRequest directReq = buildChatHttpRequest(
+                        directUrl,
+                        protocol,
+                        request.apiKey(),
+                        payloadJson,
+                        null
+                );
+                return sendAndParseChat(directReq, protocol, stream, onDelta);
             }
-
-            HttpRequest httpReq = reqBuilder
-                    .POST(HttpRequest.BodyPublishers.ofString(payloadJson, StandardCharsets.UTF_8))
-                    .build();
-
-            if (!stream) {
-                HttpResponse<String> resp = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-                    return new ChatCompletionResult(false, "", 0L, 0L, "rust-llm-bridge",
-                            "Upstream HTTP " + resp.statusCode() + ": " + truncate(resp.body(), 240));
-                }
-                return parseNonStreamResponse(protocol, resp.body());
-            }
-
-            HttpResponse<InputStream> resp = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofInputStream());
-            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-                String errText = new String(resp.body().readAllBytes(), StandardCharsets.UTF_8);
-                return new ChatCompletionResult(false, "", 0L, 0L, "rust-llm-bridge",
-                        "Upstream HTTP " + resp.statusCode() + ": " + truncate(errText, 240));
-            }
-            return parseSseStream(protocol, resp.body(), onDelta);
         } catch (Exception ex) {
             return new ChatCompletionResult(false, "", 0L, 0L, "rust-llm-bridge",
                     ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
         }
+    }
+
+    private HttpRequest buildChatHttpRequest(
+            String targetUrl,
+            String protocol,
+            String apiKey,
+            String payloadJson,
+            String upstreamHeaderBase
+    ) {
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(targetUrl))
+                .timeout(Duration.ofSeconds(60))
+                .header("Content-Type", "application/json");
+        if (upstreamHeaderBase != null) {
+            reqBuilder.header("x-mateone-upstream-url", upstreamHeaderBase);
+            reqBuilder.header("x-mateone-target-protocol", protocol);
+        }
+        if (apiKey != null && !apiKey.isBlank()) {
+            String key = apiKey.trim();
+            if ("anthropic".equals(protocol)) {
+                reqBuilder.header("x-api-key", key);
+                reqBuilder.header("anthropic-version", "2023-06-01");
+            } else {
+                reqBuilder.header("Authorization", "Bearer " + key);
+            }
+        }
+        return reqBuilder
+                .POST(HttpRequest.BodyPublishers.ofString(payloadJson, StandardCharsets.UTF_8))
+                .build();
+    }
+
+    private ChatCompletionResult sendAndParseChat(
+            HttpRequest httpReq,
+            String protocol,
+            boolean stream,
+            Consumer<String> onDelta
+    ) throws Exception {
+        if (!stream) {
+            HttpResponse<String> resp = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                return new ChatCompletionResult(false, "", 0L, 0L, "rust-llm-bridge",
+                        "Upstream HTTP " + resp.statusCode() + ": " + truncate(resp.body(), 240));
+            }
+            return parseNonStreamResponse(protocol, resp.body());
+        }
+
+        HttpResponse<InputStream> resp = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofInputStream());
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            String errText = new String(resp.body().readAllBytes(), StandardCharsets.UTF_8);
+            return new ChatCompletionResult(false, "", 0L, 0L, "rust-llm-bridge",
+                    "Upstream HTTP " + resp.statusCode() + ": " + truncate(errText, 240));
+        }
+        return parseSseStream(protocol, resp.body(), onDelta);
+    }
+
+    private static String resolveDirectUpstreamUrl(String rawBaseUrl, String path) {
+        String clean = rawBaseUrl.trim().replaceAll("/+$", "");
+        if (clean.endsWith("/v1beta/openai") && path.startsWith("/v1/")) {
+            return clean + path.substring(3);
+        }
+        if (clean.endsWith("/v1") && path.startsWith("/v1/")) {
+            return clean.substring(0, clean.length() - 3) + path;
+        }
+        return clean + path;
     }
 
     private ChatCompletionResult parseNonStreamResponse(String protocol, String raw) {

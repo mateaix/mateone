@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  CreditCard,
   GripVertical,
   Laptop,
   Link2,
@@ -16,12 +17,19 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Terminal,
   Trash2,
   Upload,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
-import { discoverLocalModelsDualPlane, probeProviderDualPlane } from '../../lib/localRuntime';
+import {
+  discoverLocalModelsDualPlane,
+  probeLocalServices,
+  probeProviderDualPlane,
+  type LocalCliHarnessInfo,
+} from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { UiButton, UiInput, UiModal, UiSegmentedControl, UiSelect } from '../../components/ui';
 import { ProviderLogo } from './ProviderLogo';
@@ -56,9 +64,12 @@ import {
   inferVendorLabel,
   parseModelsJsonArray,
   resolvePriceTier,
+  type AccountWalletView,
+  type CreditLedgerEntryView,
   type CustomProviderView,
   type DiscoveredLocalModel,
   type LocalDiscoveryReport,
+  type ManagedCloudModelView,
   type ModelCatalogView,
   type ModelDescriptor,
   type ProbeProviderResult,
@@ -159,11 +170,19 @@ function flattenSessions(res: InboxGroupedResponse): ProviderSessionSummary[] {
 
 export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: string) => void } = {}) {
   const { t, locale } = useI18n();
+  const isZh = locale === 'zh-CN';
 
   const [catalog, setCatalog] = useState<ModelCatalogView | null>(null);
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[]>([]);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
   const [localReport, setLocalReport] = useState<LocalDiscoveryReport | null>(null);
+  const [wallet, setWallet] = useState<AccountWalletView | null>(null);
+  const [ledger, setLedger] = useState<CreditLedgerEntryView[]>([]);
+  const [managedModels, setManagedModels] = useState<ManagedCloudModelView[]>([]);
+  const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
+  const [recharging, setRecharging] = useState(false);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [scanningCli, setScanningCli] = useState(false);
   const [activeSessions, setActiveSessions] = useState<ProviderSessionSummary[]>([]);
   const [probedModelsByKey, setProbedModelsByKey] = useState<Record<string, DiscoveredLocalModel[]>>({});
   const [loading, setLoading] = useState(true);
@@ -234,7 +253,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cat, subs, usg, local, inboxRes] = await Promise.all([
+      const [cat, subs, usg, local, inboxRes, w, led, mcm, localProbe] = await Promise.all([
         apiRequest<ModelCatalogView>('/api/v1/models/catalog'),
         apiRequest<SubscriptionView[]>('/api/v1/models/subscriptions'),
         apiRequest<UsageSummaryView>('/api/v1/models/usage/summary'),
@@ -245,12 +264,20 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
             models: [],
           })),
         apiRequest<InboxGroupedResponse>('/api/v1/sessions/inbox').catch(() => ({})),
+        apiRequest<AccountWalletView>('/api/v1/billing/wallet').catch(() => null),
+        apiRequest<CreditLedgerEntryView[]>('/api/v1/billing/ledger?limit=20').catch(() => []),
+        apiRequest<ManagedCloudModelView[]>('/api/v1/billing/managed-models').catch(() => []),
+        probeLocalServices().catch(() => ({ services: [], harnesses: [], desktop: null })),
       ]);
       setCatalog(cat);
       setSubscriptions(subs);
       setUsage(usg);
       setLocalReport(local);
       setActiveSessions(flattenSessions(inboxRes));
+      setWallet(w);
+      setLedger(led);
+      setManagedModels(mcm);
+      setCliHarnesses(localProbe.harnesses ?? []);
     } finally {
       setLoading(false);
     }
@@ -299,24 +326,47 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
       return [...base, ...extra];
     };
 
-    // 1. MateOne Personal virtual source
-    const personalModels: ModelDescriptor[] = [
-      ...(byId.get('anthropic')?.models?.slice(0, 6) ?? []),
-      ...(byId.get('openai')?.models?.slice(0, 6) ?? []),
-      ...(byId.get('google')?.models?.slice(0, 4) ?? []),
-      ...(byId.get('deepseek')?.models ?? []),
-    ];
+    // 1. MateOne AI Cloud / Personal SaaS virtual source
+    const cloudModelsFromBoot: ModelDescriptor[] = managedModels.map((m) => ({
+      id: m.modelId,
+      displayName: m.displayName,
+      providerId: 'mateone-personal',
+      vendor: m.vendor.toUpperCase(),
+      modality: 'chat',
+      vision: m.supportsVision,
+      toolUse: true,
+      thinking: m.supportsThinking,
+      effortLevels: m.supportsThinking ? ['low', 'medium', 'high'] : [],
+      defaultEffort: m.supportsThinking ? 'high' : null,
+      contextWindow: m.contextWindow,
+      inputCostPerMtok: m.inputCostPerMtokMicros / 1_000_000,
+      outputCostPerMtok: m.outputCostPerMtokMicros / 1_000_000,
+    }));
+    const personalModels: ModelDescriptor[] =
+      cloudModelsFromBoot.length > 0
+        ? cloudModelsFromBoot
+        : [
+            ...(byId.get('anthropic')?.models?.slice(0, 6) ?? []),
+            ...(byId.get('openai')?.models?.slice(0, 6) ?? []),
+            ...(byId.get('google')?.models?.slice(0, 4) ?? []),
+            ...(byId.get('deepseek')?.models ?? []),
+          ];
+    const walletBadge = wallet
+      ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)} · ${(wallet.planTier || 'starter').toUpperCase()}`
+      : 'SaaS';
     list.push({
       key: 'mateone-personal',
       kind: 'personal',
-      title: t('models.personalSource'),
-      subtitle: t('models.personalSubtitle'),
-      badgeText: 'Pro',
+      title: isZh ? 'MateOne AI · 云端' : 'MateOne AI · Cloud',
+      subtitle: isZh
+        ? 'Boot 托管云端模型网关 · 充值按 Token 自动扣费'
+        : 'Boot-hosted SaaS model gateway · Pay-as-you-go token credits',
+      badgeText: walletBadge,
       brand: 'mateone',
       protocol: 'multi',
-      baseUrl: 'https://api.mate.vip/v1',
+      baseUrl: 'boot://mateone-cloud',
       isLocal: false,
-      connected: Boolean(catalog?.rustBridgeHealthy),
+      connected: Boolean(wallet && wallet.balanceUsdMicros > 0),
       supportsFastMode: true,
       supportsSubscription: true,
       shareEnabled: Boolean(remoteBuiltinMap['mateone-personal']),
@@ -461,7 +511,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
       const rb = rank.get(b.key) ?? 999;
       return ra - rb;
     });
-  }, [addedModelsMap, catalog, localReport, locale, probedModelsByKey, railOrder, remoteBuiltinMap, subscriptions, t]);
+  }, [addedModelsMap, catalog, isZh, localReport, locale, managedModels, probedModelsByKey, railOrder, remoteBuiltinMap, subscriptions, t, wallet]);
 
   const filteredRailProviders = useMemo(() => {
     const q = providerSearch.trim().toLowerCase();
@@ -811,6 +861,39 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     }
   };
 
+  const handleRecharge = async (usdDollars: number) => {
+    setRecharging(true);
+    try {
+      const nextWallet = await apiRequest<AccountWalletView>('/api/v1/billing/recharge', {
+        method: 'POST',
+        body: JSON.stringify({
+          amountUsdMicros: Math.round(usdDollars * 1_000_000),
+          note: isZh ? `演示充值 +$${usdDollars.toFixed(2)}` : `Demo top-up +$${usdDollars.toFixed(2)}`,
+        }),
+      });
+      setWallet(nextWallet);
+      const nextLedger = await apiRequest<CreditLedgerEntryView[]>('/api/v1/billing/ledger?limit=20');
+      setLedger(nextLedger);
+      setStatusMessage(
+        isZh
+          ? `已充值 $${usdDollars.toFixed(2)}，当前余额 $${(nextWallet.balanceUsdMicros / 1_000_000).toFixed(2)}`
+          : `Recharged $${usdDollars.toFixed(2)}. New balance: $${(nextWallet.balanceUsdMicros / 1_000_000).toFixed(2)}`,
+      );
+    } finally {
+      setRecharging(false);
+    }
+  };
+
+  const handleRescanCliPeers = async () => {
+    setScanningCli(true);
+    try {
+      const probe = await probeLocalServices();
+      setCliHarnesses(probe.harnesses ?? []);
+    } finally {
+      setScanningCli(false);
+    }
+  };
+
   const visibleCount = useMemo(() => {
     if (!selectedEntry) return 0;
     return activeModels.filter((m) => !hiddenMap[`${selectedEntry.key}::${m.id}`]).length;
@@ -866,8 +949,8 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
             boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
           }}
         >
-          {/* Smart Routing Entry */}
-          <div className="p-2">
+          {/* Smart Routing & Local CLI Peers Entries */}
+          <div className="space-y-1 p-2">
             <button
               type="button"
               onClick={() => setSelectedRailKey('__routing__')}
@@ -889,6 +972,34 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
               </span>
               <span className="truncate">{t('models.smartRouting')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedRailKey('__cli_peers__')}
+              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                selectedRailKey === '__cli_peers__' ? '' : 'mo-hover'
+              }`}
+              style={{
+                backgroundColor: selectedRailKey === '__cli_peers__' ? 'var(--mo-bg-elevated)' : 'transparent',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-bg-surface)',
+                  }}
+                >
+                  <Terminal className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
+                </span>
+                <span className="truncate">{isZh ? '本机 CLI 对端' : 'Local CLI Peers'}</span>
+              </span>
+              <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                {cliHarnesses.filter((h) => h.available).length}/{cliHarnesses.length || 5}
+              </span>
             </button>
           </div>
           <div className="mx-3 border-b" style={{ borderColor: 'var(--mo-border-default)' }} />
@@ -1041,6 +1152,139 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
               usage={usage}
               onSelectProvider={(id) => setSelectedRailKey(id)}
             />
+          ) : selectedRailKey === '__cli_peers__' ? (
+            <div className="space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                    {isZh ? '本机 CLI 引擎对端 (Cindy Parity)' : 'Local CLI Engine Peers (Cindy Parity)'}
+                  </h2>
+                  <p className="mt-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {isZh
+                      ? '对标 Cindy 驱动本地安装的 Claude Code / Codex / Pi / Gemini CLI / OpenCode，支持原生订阅认证与环境变量安全隔离。'
+                      : 'Drive locally installed Claude Code, Codex, Pi, Gemini CLI, and OpenCode peers directly via Rust runtime with Cindy-parity env isolation.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={scanningCli}
+                  onClick={() => void handleRescanCliPeers()}
+                  className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${scanningCli ? 'animate-spin' : ''}`} />
+                  <span>{isZh ? '重新扫描本机 CLI' : 'Re-scan Local CLIs'}</span>
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                {cliHarnesses.map((peer) => {
+                  const caps = peer.capabilities;
+                  return (
+                    <div
+                      key={peer.kind}
+                      className="rounded-xl border p-4"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-surface)',
+                        borderColor: 'var(--mo-border-default)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border"
+                            style={{
+                              borderColor: 'var(--mo-border-default)',
+                              backgroundColor: 'var(--mo-composer-bg)',
+                            }}
+                          >
+                            <Terminal className="h-4 w-4" style={{ color: 'var(--mo-fg-primary)' }} />
+                          </span>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                                {peer.displayName || peer.kind}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                  peer.available
+                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                    : 'bg-zinc-500/15 text-zinc-400'
+                                }`}
+                              >
+                                {peer.available
+                                  ? peer.version || (isZh ? '已安装' : 'Installed')
+                                  : isZh
+                                    ? '未检测到二进制'
+                                    : 'Not installed'}
+                              </span>
+                              {peer.available && (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                    peer.loggedIn
+                                      ? 'bg-blue-500/15 text-blue-500'
+                                      : 'bg-amber-500/15 text-amber-500'
+                                  }`}
+                                >
+                                  {peer.loggedIn
+                                    ? peer.authSummary || (isZh ? '已登录认证' : 'Authenticated')
+                                    : isZh
+                                      ? '未登录 (可走 Bridge 代理)'
+                                      : 'Not logged in (can route via Bridge)'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                              {peer.resolvedPath || `binary: ${peer.binary}`} · protocol: {peer.protocol || 'stdio'}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {caps && (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {caps.streaming && (
+                            <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
+                              Stream
+                            </span>
+                          )}
+                          {caps.tools && (
+                            <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
+                              Tools
+                            </span>
+                          )}
+                          {caps.resume && (
+                            <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
+                              Session Resume
+                            </span>
+                          )}
+                          {caps.planMode && (
+                            <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
+                              Plan Mode
+                            </span>
+                          )}
+                          {caps.worktrees && (
+                            <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
+                              Worktree
+                            </span>
+                          )}
+                          {caps.customBaseUrl && (
+                            <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
+                              Custom Bridge URL
+                            </span>
+                          )}
+                          {caps.cancel && (
+                            <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
+                              Kill/Cancel
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           ) : loading && !catalog ? (
             <div className="p-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('common.loading')}
@@ -1200,6 +1444,99 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                   )}
                 </div>
               </div>
+
+              {/* SaaS Cloud Credits Wallet Card for MateOne AI Cloud */}
+              {selectedEntry.key === 'mateone-personal' && wallet && (
+                <div
+                  className="space-y-3 rounded-xl border px-4 py-3.5 text-xs"
+                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border"
+                        style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
+                      >
+                        <Wallet className="h-4 w-4 text-emerald-500" />
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold tabular-nums" style={{ color: 'var(--mo-fg-primary)' }}>
+                            ${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}
+                          </span>
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium uppercase text-emerald-500">
+                            {wallet.planTier}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {isZh
+                            ? `已消耗 $${(wallet.totalSpentUsdMicros / 1_000_000).toFixed(4)} · 累计充值 $${(wallet.totalRechargedUsdMicros / 1_000_000).toFixed(2)}`
+                            : `Spent $${(wallet.totalSpentUsdMicros / 1_000_000).toFixed(4)} · Topped up $${(wallet.totalRechargedUsdMicros / 1_000_000).toFixed(2)}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={recharging}
+                        onClick={() => void handleRecharge(10)}
+                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px] font-medium disabled:opacity-50"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                      >
+                        <CreditCard className="h-3 w-3" />
+                        <span>+$10.00</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={recharging}
+                        onClick={() => void handleRecharge(50)}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>+$50.00</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLedgerOpen((v) => !v)}
+                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                      >
+                        <span>{isZh ? `账单明细 (${ledger.length})` : `Ledger (${ledger.length})`}</span>
+                        {ledgerOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {ledgerOpen && (
+                    <div className="space-y-1 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                      {ledger.length === 0 ? (
+                        <div className="py-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {isZh ? '暂无账单流水' : 'No ledger entries yet.'}
+                        </div>
+                      ) : (
+                        ledger.slice(0, 8).map((item) => (
+                          <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="truncate" style={{ color: 'var(--mo-fg-secondary)' }}>
+                              {item.description || item.entryType}
+                              {item.modelId ? ` (${item.modelId})` : ''}
+                            </span>
+                            <span
+                              className={`shrink-0 font-mono tabular-nums ${
+                                item.amountUsdMicros >= 0 ? 'text-emerald-500' : 'text-amber-500'
+                              }`}
+                            >
+                              {item.amountUsdMicros >= 0 ? '+' : '-'}$
+                              {(Math.abs(item.amountUsdMicros) / 1_000_000).toFixed(4)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Magpie Multi-Runtime Callout */}
               {(selectedEntry.key === 'magpie' || selectedEntry.brand === 'magpie') && (

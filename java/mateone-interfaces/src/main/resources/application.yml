@@ -33,6 +33,16 @@ mateone:
     runtime-url: ${MATEONE_RUST_RUNTIME_URL:http://127.0.0.1:8082}
     relay-url: ${MATEONE_RUST_RELAY_URL:http://127.0.0.1:8083}
     mcp-url: ${MATEONE_RUST_MCP_URL:http://127.0.0.1:8084}
+  saas-cloud:
+    demo-grant-usd-micros: ${MATEONE_SAAS_DEMO_GRANT_MICROS:5000000}
+    openai-base-url: ${MATEONE_CLOUD_OPENAI_BASE_URL:https://api.openai.com/v1}
+    openai-api-key: ${MATEONE_CLOUD_OPENAI_API_KEY:}
+    anthropic-base-url: ${MATEONE_CLOUD_ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    anthropic-api-key: ${MATEONE_CLOUD_ANTHROPIC_API_KEY:}
+    deepseek-base-url: ${MATEONE_CLOUD_DEEPSEEK_BASE_URL:https://api.deepseek.com/v1}
+    deepseek-api-key: ${MATEONE_CLOUD_DEEPSEEK_API_KEY:}
+    gemini-base-url: ${MATEONE_CLOUD_GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
+    gemini-api-key: ${MATEONE_CLOUD_GEMINI_API_KEY:}
 
 management:
   endpoints:

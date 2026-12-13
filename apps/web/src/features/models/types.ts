@@ -86,6 +86,47 @@ export interface UsageSummaryView {
   totalCostUsdMicros: number;
 }
 
+export interface AccountWalletView {
+  accountId: string;
+  planTier: string;
+  balanceUsdMicros: number;
+  monthlyGrantUsdMicros: number;
+  totalSpentUsdMicros: number;
+  totalRechargedUsdMicros: number;
+  updatedAt: number;
+}
+
+export interface CreditLedgerEntryView {
+  id: string;
+  accountId: string;
+  entryType: string;
+  amountUsdMicros: number;
+  balanceAfterMicros: number;
+  providerId: string | null;
+  modelId: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  description: string | null;
+  createdAt: number;
+}
+
+export interface ManagedCloudModelView {
+  id: string;
+  modelId: string;
+  displayName: string;
+  vendor: string;
+  protocolType: string;
+  upstreamBaseUrl: string;
+  configured: boolean;
+  inputCostPerMtokMicros: number;
+  outputCostPerMtokMicros: number;
+  contextWindow: number;
+  supportsThinking: boolean;
+  supportsVision: boolean;
+  enabled: boolean;
+  sortOrder: number;
+}
+
 export interface ModelCatalogView {
   rustBridgeHealthy: boolean;
   builtinProviders: ProviderDescriptor[];

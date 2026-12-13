@@ -20,11 +20,29 @@ export interface LocalServiceHealth {
   error?: string;
 }
 
+export interface LocalCliCapabilities {
+  streaming: boolean;
+  tools: boolean;
+  resume: boolean;
+  worktrees: boolean;
+  planMode: boolean;
+  effort: boolean;
+  customBaseUrl: boolean;
+  cancel: boolean;
+  permissionModes: string[];
+}
+
 export interface LocalCliHarnessInfo {
   kind: string;
   binary: string;
+  displayName?: string;
   available: boolean;
   version?: string | null;
+  resolvedPath?: string | null;
+  loggedIn?: boolean;
+  authSummary?: string | null;
+  protocol?: string;
+  capabilities?: LocalCliCapabilities;
 }
 
 export interface DesktopRuntimeInfo {
@@ -193,7 +211,7 @@ export async function probeLocalServices(
     fetchJsonWithTimeout<LocalCliHarnessInfo[]>(
       `${cfg.localRuntimeUrl}/v1/harnesses/local-cli`,
       { method: 'GET' },
-      2200,
+      4500,
     ).catch(() => []),
     getDesktopRuntimeInfo(),
   ]);
@@ -536,4 +554,277 @@ export async function probeProviderDualPlane(params: {
     }),
   });
   return { plane: 'backend', result };
+}
+
+export interface LocalStreamTurnCallbacks {
+  onStart?: (meta: { turnId: string; harness: string; binary: string; pid: number }) => void;
+  onThinking?: (delta: string) => void;
+  onToolCall?: (ev: { toolCallId: string; toolName: string; inputPreview: string }) => void;
+  onToolResult?: (ev: {
+    toolCallId: string;
+    toolName: string;
+    outputPreview: string;
+    isError: boolean;
+  }) => void;
+  onDelta?: (delta: string) => void;
+}
+
+export interface LocalCliTurnSummary {
+  turnId: string;
+  harness: string;
+  finalText: string;
+  externalSessionId?: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  durationMs: number;
+  exitCode: number;
+}
+
+export async function cancelLocalCliTurn(turnId: string): Promise<boolean> {
+  const cfg = getConnectionConfig();
+  try {
+    const res = await fetchJsonWithTimeout<{ cancelled?: boolean }>(
+      `${cfg.localRuntimeUrl}/v1/cli/turns/${encodeURIComponent(turnId)}/cancel`,
+      { method: 'POST' },
+      2500,
+    );
+    return Boolean(res.cancelled);
+  } catch {
+    return false;
+  }
+}
+
+export async function streamLocalCliTurn(
+  params: {
+    harnessKind: string;
+    cwd: string;
+    prompt: string;
+    model?: string;
+    permissionMode?: string;
+    resumeSessionId?: string | null;
+    credentialMode?: 'native' | 'bridge' | 'custom';
+    baseUrl?: string;
+    apiKey?: string;
+    signal?: AbortSignal;
+  },
+  callbacks: LocalStreamTurnCallbacks = {},
+): Promise<LocalCliTurnSummary> {
+  const cfg = getConnectionConfig();
+  const res = await fetch(`${cfg.localRuntimeUrl}/v1/cli/turns/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify({
+      harnessKind: params.harnessKind,
+      cwd: params.cwd,
+      prompt: params.prompt,
+      model: params.model,
+      permissionMode: params.permissionMode,
+      resumeSessionId: params.resumeSessionId ?? undefined,
+      credentialMode: params.credentialMode ?? 'native',
+      baseUrl: params.baseUrl,
+      apiKey: params.apiKey,
+    }),
+    signal: params.signal,
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`Local CLI stream failed (HTTP ${res.status})`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let currentEvent = 'message';
+  let summary: LocalCliTurnSummary | null = null;
+  let accumulated = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+    let idx: number;
+    while ((idx = buf.indexOf('\n\n')) !== -1) {
+      const frame = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      const dataLines: string[] = [];
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) continue;
+      const raw = dataLines.join('\n');
+      try {
+        const payload = JSON.parse(raw) as Record<string, unknown>;
+        const evType = (typeof payload.type === 'string' ? payload.type : currentEvent).toLowerCase();
+        if (evType === 'start') {
+          callbacks.onStart?.({
+            turnId: String(payload.turn_id ?? ''),
+            harness: String(payload.harness ?? params.harnessKind),
+            binary: String(payload.binary ?? ''),
+            pid: Number(payload.pid ?? 0),
+          });
+        } else if (evType === 'thinking' && typeof payload.delta === 'string') {
+          callbacks.onThinking?.(payload.delta);
+        } else if (evType === 'tool_call') {
+          callbacks.onToolCall?.({
+            toolCallId: String(payload.tool_call_id ?? ''),
+            toolName: String(payload.tool_name ?? 'tool'),
+            inputPreview: String(payload.input_preview ?? ''),
+          });
+        } else if (evType === 'tool_result') {
+          callbacks.onToolResult?.({
+            toolCallId: String(payload.tool_call_id ?? ''),
+            toolName: String(payload.tool_name ?? 'tool'),
+            outputPreview: String(payload.output_preview ?? ''),
+            isError: Boolean(payload.is_error),
+          });
+        } else if (evType === 'delta' && typeof payload.delta === 'string') {
+          accumulated += payload.delta;
+          callbacks.onDelta?.(payload.delta);
+        } else if (evType === 'done') {
+          summary = {
+            turnId: String(payload.turn_id ?? ''),
+            harness: String(payload.harness ?? params.harnessKind),
+            finalText:
+              typeof payload.final_text === 'string' && payload.final_text
+                ? payload.final_text
+                : accumulated,
+            externalSessionId:
+              typeof payload.external_session_id === 'string' ? payload.external_session_id : null,
+            inputTokens: Number(payload.input_tokens ?? 0),
+            outputTokens: Number(payload.output_tokens ?? 0),
+            durationMs: Number(payload.duration_ms ?? 0),
+            exitCode: Number(payload.exit_code ?? 0),
+          };
+        } else if (evType === 'error') {
+          throw new Error(String(payload.message ?? 'Local CLI execution failed'));
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message !== 'Unexpected end of JSON input') {
+          throw err;
+        }
+      }
+      currentEvent = 'message';
+    }
+  }
+
+  return (
+    summary ?? {
+      turnId: 'clit_local',
+      harness: params.harnessKind,
+      finalText: accumulated,
+      externalSessionId: null,
+      inputTokens: Math.max(1, Math.round(params.prompt.length / 4)),
+      outputTokens: Math.max(1, Math.round(accumulated.length / 4)),
+      durationMs: 0,
+      exitCode: 0,
+    }
+  );
+}
+
+export async function streamLocalModelChat(params: {
+  baseUrl: string;
+  model: string;
+  messages: Array<{ role: string; content: string }>;
+  apiKey?: string;
+  signal?: AbortSignal;
+  onDelta?: (delta: string) => void;
+}): Promise<{ content: string; inputTokens: number; outputTokens: number; engine: string }> {
+  const cfg = getConnectionConfig();
+  const cleanBase = params.baseUrl.trim().replace(/\/+$/, '');
+  const upstreamBase = cleanBase.endsWith('/v1') ? cleanBase.slice(0, -3) : cleanBase;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-mateone-upstream-url': upstreamBase,
+    'x-mateone-target-protocol': 'openai-chat',
+  };
+  if (params.apiKey?.trim()) {
+    headers.Authorization = `Bearer ${params.apiKey.trim()}`;
+  }
+
+  const res = await fetch(`${cfg.localBridgeUrl}/v1/chat/completions`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: params.model,
+      stream: true,
+      messages: params.messages,
+    }),
+    signal: params.signal,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(errText || `Local bridge HTTP ${res.status}`);
+  }
+
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('text/event-stream') || !res.body) {
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
+    const content = json.choices?.[0]?.message?.content ?? '';
+    if (content) params.onDelta?.(content);
+    return {
+      content,
+      inputTokens: json.usage?.prompt_tokens ?? Math.max(1, Math.round(params.messages.map((m) => m.content).join('').length / 4)),
+      outputTokens: json.usage?.completion_tokens ?? Math.max(1, Math.round(content.length / 4)),
+      engine: 'rust-llm-bridge/local',
+    };
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let content = '';
+  let inputTokens = 0;
+  let outputTokens = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+    let idx: number;
+    while ((idx = buf.indexOf('\n\n')) !== -1) {
+      const frame = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      for (const line of frame.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        const raw = line.slice(5).trim();
+        if (!raw || raw === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(raw) as {
+            choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
+            usage?: { prompt_tokens?: number; completion_tokens?: number };
+          };
+          const delta =
+            parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content ?? '';
+          if (delta) {
+            content += delta;
+            params.onDelta?.(delta);
+          }
+          if (parsed.usage?.prompt_tokens) inputTokens = parsed.usage.prompt_tokens;
+          if (parsed.usage?.completion_tokens) outputTokens = parsed.usage.completion_tokens;
+        } catch {
+          // skip malformed SSE frame
+        }
+      }
+    }
+  }
+
+  return {
+    content,
+    inputTokens: inputTokens || Math.max(1, Math.round(params.messages.map((m) => m.content).join('').length / 4)),
+    outputTokens: outputTokens || Math.max(1, Math.round(content.length / 4)),
+    engine: 'rust-llm-bridge/local',
+  };
 }

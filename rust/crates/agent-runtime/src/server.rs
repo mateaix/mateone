@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{sse::Sse, IntoResponse},
     routing::{get, post},
     Json, Router,
 };
@@ -13,7 +13,10 @@ use tower_http::cors::CorsLayer;
 
 use crate::audit_trace::AuditTraceStore;
 use crate::change_set::{ChangeSetTracker, TurnChangeSet};
-use crate::exec::{detect_local_cli_harnesses, run_workspace_command, ShellExecRequest};
+use crate::cli_adapter::{
+    inspect_local_cli_harnesses, spawn_cli_turn_stream, ActiveCliTurns, CliTurnStreamRequest,
+};
+use crate::exec::{run_workspace_command, ShellExecRequest};
 use crate::file_browser::{
     fuzzy_find_files, list_workspace_tree, read_workspace_file, search_workspace_content,
     FileBrowserError,
@@ -38,6 +41,7 @@ pub struct RuntimeAppState {
     pub change_sets: Arc<ChangeSetTracker>,
     pub policy: Arc<mateone_collections::RwLock<SandboxPolicyEngine>>,
     pub audit_traces: Arc<AuditTraceStore>,
+    pub active_cli_turns: Arc<ActiveCliTurns>,
 }
 
 impl RuntimeAppState {
@@ -49,6 +53,7 @@ impl RuntimeAppState {
             change_sets: Arc::new(ChangeSetTracker::new()),
             policy: Arc::new(mateone_collections::RwLock::new(SandboxPolicyEngine::default())),
             audit_traces: Arc::new(AuditTraceStore::new()),
+            active_cli_turns: Arc::new(ActiveCliTurns::new()),
         }
     }
 }
@@ -245,6 +250,8 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/health", get(health))
         .route("/v1/harnesses", get(list_harnesses))
         .route("/v1/harnesses/local-cli", get(list_local_cli_harnesses))
+        .route("/v1/cli/turns/stream", post(stream_local_cli_turn))
+        .route("/v1/cli/turns/{turn_id}/cancel", post(cancel_local_cli_turn))
         .route("/v1/sessions", get(list_sessions).post(create_session))
         .route("/v1/sessions/{id}", get(get_session))
         .route("/v1/sessions/{id}/turns", post(execute_turn))
@@ -295,7 +302,25 @@ async fn list_harnesses(State(state): State<RuntimeAppState>) -> impl IntoRespon
 }
 
 async fn list_local_cli_harnesses() -> impl IntoResponse {
-    Json(detect_local_cli_harnesses().await)
+    Json(inspect_local_cli_harnesses().await)
+}
+
+async fn stream_local_cli_turn(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<CliTurnStreamRequest>,
+) -> impl IntoResponse {
+    Sse::new(spawn_cli_turn_stream(req, state.active_cli_turns.clone()))
+}
+
+async fn cancel_local_cli_turn(
+    State(state): State<RuntimeAppState>,
+    Path(turn_id): Path<String>,
+) -> impl IntoResponse {
+    let cancelled = state.active_cli_turns.cancel(&turn_id);
+    Json(serde_json::json!({
+        "cancelled": cancelled,
+        "turnId": turn_id,
+    }))
 }
 
 async fn workspace_exec(Json(req): Json<ShellExecRequest>) -> impl IntoResponse {

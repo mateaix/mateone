@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Code2,
   Columns2,
+  Copy,
   FileCode2,
   FileText,
   Folder,
@@ -68,6 +69,7 @@ import {
   PREF_HIDDEN_KEY,
   readJsonMap,
   readLocalCliPrefs,
+  saveLocalCliPref,
   type LocalCliPeerPref,
 } from '../models/modelPrefs';
 import {
@@ -401,6 +403,7 @@ export function WorkspaceIdeView({
   const [streamBuffer, setStreamBuffer] = useState('');
   const [streamElapsedSec, setStreamElapsedSec] = useState(0);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [copiedLoginCmd, setCopiedLoginCmd] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const activeCliTurnIdRef = useRef<string | null>(null);
@@ -753,7 +756,13 @@ export function WorkspaceIdeView({
         .map((h): UiSelectOption => {
           const pref = cliPrefsMap[h.kind];
           const regionTag = h.region === 'domestic' ? (isZh ? '国内' : 'CN') : '';
-          const statusPart = h.loggedIn ? (isZh ? '已认证' : 'Signed in') : 'Native CLI';
+          const statusPart = h.loggedIn
+            ? isZh
+              ? '已认证'
+              : 'Signed in'
+            : isZh
+              ? '未登录 · 可走 Bridge'
+              : 'Needs login / Bridge';
           const modelPart = pref?.defaultModel ? `${pref.defaultModel} · ` : '';
           return {
             value: `cli::${h.kind}`,
@@ -2091,6 +2100,108 @@ export function WorkspaceIdeView({
     </div>
   );
 
+  const renderChatErrorBanner = (errText: string) => {
+    const lower = errText.toLowerCase();
+    const isCliAuthError =
+      errText.includes('[CLI_LOGIN_REQUIRED]') ||
+      lower.includes('has no credential configured') ||
+      lower.includes('not logged in') ||
+      lower.includes('login required');
+    const cleanText = errText.replace(/^\[CLI_LOGIN_REQUIRED\]\s*/, '');
+    const selectedCliKind =
+      resolveRouteForSelection(modelSelection).cliHarnessKind ??
+      (lower.includes('kimi')
+        ? 'kimi-code'
+        : lower.includes('codex')
+          ? 'codex'
+          : lower.includes('claude')
+            ? 'claude-code'
+            : lower.includes('qoder')
+              ? 'qoder'
+              : activeHarness);
+    const matchedHarness = cliHarnesses.find((h) => h.kind === selectedCliKind);
+    const loginCommand =
+      matchedHarness?.loginCommand ||
+      (selectedCliKind === 'kimi-code'
+        ? 'kimi login'
+        : selectedCliKind === 'codex'
+          ? 'codex login'
+          : selectedCliKind === 'qoder'
+            ? 'qodercli login'
+            : 'claude login');
+
+    return (
+      <div
+        className="w-full rounded-xl border px-3.5 py-2.5 text-xs"
+        style={{
+          borderColor: 'color-mix(in srgb, var(--mo-status-error) 32%, var(--mo-border-default))',
+          backgroundColor: 'var(--mo-bg-surface)',
+          color: 'var(--mo-fg-primary)',
+        }}
+      >
+        <div className="flex items-start gap-2">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-status-error)' }} />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="whitespace-pre-wrap break-words leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {cleanText}
+            </div>
+            {isCliAuthError && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copyTextToClipboard(loginCommand);
+                    setCopiedLoginCmd(true);
+                    setTimeout(() => setCopiedLoginCmd(false), 1500);
+                  }}
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-composer-bg)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  {copiedLoginCmd ? (
+                    <Check className="h-3 w-3" style={{ color: 'var(--mo-fg-primary)' }} />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  <span>
+                    {copiedLoginCmd
+                      ? isZh
+                        ? `已复制 ${loginCommand}`
+                        : `Copied ${loginCommand}`
+                      : isZh
+                        ? `复制登录命令 (${loginCommand})`
+                        : `Copy ${loginCommand}`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCliCredentialMode('bridge');
+                    if (selectedCliKind) {
+                      setCliPrefsMap(saveLocalCliPref(selectedCliKind, { credentialMode: 'bridge' }));
+                    }
+                    setChatError(null);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--mo-send-bg)',
+                    color: 'var(--mo-send-fg)',
+                  }}
+                >
+                  <Shuffle className="h-3 w-3" />
+                  <span>{isZh ? '改用 Bridge 代理模式' : 'Switch to Bridge Proxy'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden">
       {/* Center Conversational Canvas */}
@@ -2171,11 +2282,7 @@ export function WorkspaceIdeView({
 
               {renderComposerCard('below')}
 
-              {chatError && (
-                <div className="mt-3 w-full rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
-                  {chatError}
-                </div>
-              )}
+              {chatError && <div className="mt-3 w-full">{renderChatErrorBanner(chatError)}</div>}
 
               <div className="mt-5 w-full">
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -2788,11 +2895,7 @@ export function WorkspaceIdeView({
                 )}
                 </div>
 
-                {chatError && (
-                  <div className="mt-2 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
-                    {chatError}
-                  </div>
-                )}
+                {chatError && <div className="mt-2">{renderChatErrorBanner(chatError)}</div>}
                 <div ref={bottomRef} />
               </div>
             </div>

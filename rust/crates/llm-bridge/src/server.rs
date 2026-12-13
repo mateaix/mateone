@@ -577,12 +577,61 @@ async fn handle_responses(
     }
 }
 
+fn select_local_chat_model(
+    models: &[DiscoveredModel],
+    requested_model: Option<&str>,
+) -> Option<DiscoveredModel> {
+    if let Some(req_id) = requested_model.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(exact) = models.iter().find(|m| m.id == req_id) {
+            return Some(exact.clone());
+        }
+    }
+    let chat_candidates: Vec<&DiscoveredModel> = models
+        .iter()
+        .filter(|m| !m.id.to_ascii_lowercase().contains("embed"))
+        .collect();
+    // Prefer fast tool-friendly chat models over reasoning-only models when no exact match is requested
+    chat_candidates
+        .iter()
+        .find(|m| {
+            let lower = m.id.to_ascii_lowercase();
+            lower.contains("gemma") || lower.contains("qwen") || lower.contains("llama")
+        })
+        .copied()
+        .or_else(|| chat_candidates.first().copied())
+        .or_else(|| models.first())
+        .cloned()
+}
+
 async fn handle_chat_completions(
     State(state): State<Arc<BridgeState>>,
     headers: HeaderMap,
-    Json(payload): Json<Value>,
+    Json(mut payload): Json<Value>,
 ) -> Response {
-    proxy_json_or_stream(&state, &headers, "/v1/chat/completions", payload).await
+    if header_str(&headers, "x-mateone-upstream-url").is_none() && state.default_upstream_url.is_none() {
+        let report = discover_local_models(&state.http, &default_local_endpoints()).await;
+        let requested_model = payload.get("model").and_then(Value::as_str);
+        if let Some(chosen) = select_local_chat_model(&report.models, requested_model) {
+            payload["model"] = Value::String(chosen.id.clone());
+            return proxy_json_or_stream_with_base(
+                &state,
+                &headers,
+                Some(chosen.base_url.as_str()),
+                "/v1/chat/completions",
+                payload,
+                false,
+            )
+            .await;
+        }
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": "Missing x-mateone-upstream-url header and no local Ollama/Magpie models available"
+            })),
+        )
+            .into_response();
+    }
+    proxy_json_or_stream_with_base(&state, &headers, None, "/v1/chat/completions", payload, true).await
 }
 
 async fn handle_embeddings(
@@ -607,11 +656,33 @@ async fn proxy_json_or_stream(
     suffix: &str,
     payload: Value,
 ) -> Response {
-    let url = match resolve_upstream_url(headers, state, suffix) {
-        Ok(u) => u,
-        Err(err) => return err,
+    proxy_json_or_stream_with_base(state, headers, None, suffix, payload, true).await
+}
+
+async fn proxy_json_or_stream_with_base(
+    state: &BridgeState,
+    headers: &HeaderMap,
+    base_override: Option<&str>,
+    suffix: &str,
+    payload: Value,
+    forward_bridge_token: bool,
+) -> Response {
+    let url = match base_override {
+        Some(base) => format!("{}{}", base.trim_end_matches('/'), suffix),
+        None => match resolve_upstream_url(headers, state, suffix) {
+            Ok(u) => u,
+            Err(err) => return err,
+        },
     };
-    let req_builder = copy_auth_headers(headers, state.http.post(url).json(&payload));
+    let mut req_builder = state.http.post(url).json(&payload);
+    if forward_bridge_token {
+        req_builder = copy_auth_headers(headers, req_builder);
+    } else if let Some(auth) = header_str(headers, "authorization") {
+        if auth != "Bearer mateone-local-bridge" {
+            req_builder = req_builder.header("authorization", auth);
+        }
+    }
+    let expects_stream = payload.get("stream").and_then(Value::as_bool) == Some(true);
     match req_builder.send().await {
         Ok(resp) => {
             let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::OK);
@@ -621,6 +692,18 @@ async fn proxy_json_or_stream(
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("application/json")
                 .to_string();
+            if ct.contains("text/event-stream") || (status.is_success() && expects_stream) {
+                let byte_stream = resp
+                    .bytes_stream()
+                    .map(|res| res.map_err(std::io::Error::other));
+                return Response::builder()
+                    .status(status)
+                    .header("content-type", "text/event-stream")
+                    .header("cache-control", "no-cache")
+                    .header("x-accel-buffering", "no")
+                    .body(Body::from_stream(byte_stream))
+                    .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+            }
             let bytes = resp.bytes().await.unwrap_or_default();
             Response::builder()
                 .status(status)

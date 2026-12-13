@@ -1479,17 +1479,26 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                               </span>
                               {isReady && (
                                 <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                  className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                                  style={
                                     peer.loggedIn
-                                      ? 'bg-blue-500/15 text-blue-500'
-                                      : 'bg-amber-500/15 text-amber-500'
-                                  }`}
+                                      ? {
+                                          borderColor: 'var(--mo-border-default)',
+                                          backgroundColor: 'var(--mo-pill-bg)',
+                                          color: 'var(--mo-fg-secondary)',
+                                        }
+                                      : {
+                                          borderColor: 'color-mix(in srgb, var(--mo-status-warning) 35%, transparent)',
+                                          backgroundColor: 'color-mix(in srgb, var(--mo-status-warning) 10%, transparent)',
+                                          color: 'var(--mo-status-warning)',
+                                        }
+                                  }
                                 >
                                   {peer.loggedIn
                                     ? peer.authSummary || (isZh ? '已登录认证' : 'Authenticated')
                                     : isZh
-                                      ? '可走 Bridge 代理'
-                                      : 'Route via Bridge'}
+                                      ? '未登录 · 需认证'
+                                      : 'Login Required'}
                                 </span>
                               )}
                             </div>
@@ -1581,6 +1590,68 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                           />
                         </div>
                       </div>
+
+                      {peer.available && !peer.loggedIn && peer.loginCommand && (
+                        <div
+                          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-composer-bg)',
+                          }}
+                        >
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span style={{ color: 'var(--mo-fg-secondary)' }}>
+                              {isZh ? '本地 CLI 未登录，请执行' : 'CLI login required:'}
+                            </span>
+                            <code
+                              className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+                              style={{
+                                backgroundColor: 'var(--mo-pill-bg)',
+                                color: 'var(--mo-fg-primary)',
+                              }}
+                            >
+                              {peer.loginCommand}
+                            </code>
+                            <span style={{ color: 'var(--mo-fg-muted)' }}>
+                              {isZh
+                                ? '（或切换上方凭证模式为 Bridge 代理转发）'
+                                : '(or switch Credential Mode above to MateOne Bridge)'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const loginKey = `login:${peer.kind}`;
+                              void copyTextToClipboard(peer.loginCommand ?? '');
+                              setCopiedInstallKind(loginKey);
+                              setTimeout(
+                                () => setCopiedInstallKind((cur) => (cur === loginKey ? null : cur)),
+                                1500,
+                              );
+                            }}
+                            className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium"
+                            style={{
+                              borderColor: 'var(--mo-border-default)',
+                              color: 'var(--mo-fg-primary)',
+                            }}
+                          >
+                            {copiedInstallKind === `login:${peer.kind}` ? (
+                              <Check className="h-3 w-3" style={{ color: 'var(--mo-fg-primary)' }} />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            <span>
+                              {copiedInstallKind === `login:${peer.kind}`
+                                ? isZh
+                                  ? '已复制登录命令'
+                                  : 'Copied'
+                                : isZh
+                                  ? '复制登录命令'
+                                  : 'Copy Login'}
+                            </span>
+                          </button>
+                        </div>
+                      )}
 
                       {!peer.available && peer.installHint && (
                         <div

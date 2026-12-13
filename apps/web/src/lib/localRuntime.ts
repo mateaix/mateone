@@ -44,6 +44,7 @@ export interface LocalCliHarnessInfo {
   resolvedPath?: string | null;
   loggedIn?: boolean;
   authSummary?: string | null;
+  loginCommand?: string | null;
   protocol?: string;
   installHint?: string | null;
   defaultModels?: string[];

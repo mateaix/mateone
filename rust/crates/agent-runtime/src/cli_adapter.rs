@@ -61,6 +61,7 @@ pub struct CliPeerDescriptor {
     pub resolved_path: Option<String>,
     pub logged_in: bool,
     pub auth_summary: Option<String>,
+    pub login_command: Option<String>,
     pub protocol: String,
     pub install_hint: Option<String>,
     pub default_models: Vec<String>,
@@ -319,24 +320,196 @@ fn probe_gemini_login() -> (bool, Option<String>) {
     (false, None)
 }
 
+fn resolve_kimi_code_home() -> Option<PathBuf> {
+    if let Ok(custom) = std::env::var("KIMI_CODE_HOME") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    home_dir().map(|h| h.join(".kimi-code"))
+}
+
+fn unquote_toml_value(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2
+        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+    {
+        trimmed[1..trimmed.len() - 1].to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Parses a kimi-code `config.toml` to extract `(default_model, ordered_model_keys, has_provider_api_key)`.
+fn parse_kimi_config_toml(content: &str) -> (Option<String>, Vec<String>, bool) {
+    let mut default_model: Option<String> = None;
+    let mut models: Vec<String> = Vec::new();
+    let mut has_provider_api_key = false;
+    let mut in_top_level = true;
+    let mut in_provider_section = false;
+
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_top_level = false;
+            let section = line[1..line.len() - 1].trim();
+            in_provider_section = section.starts_with("providers.");
+            if let Some(rest) = section.strip_prefix("models.") {
+                let model_key = unquote_toml_value(rest);
+                if !model_key.is_empty() && !models.contains(&model_key) {
+                    models.push(model_key);
+                }
+            }
+            continue;
+        }
+        let Some((lhs, rhs)) = line.split_once('=') else {
+            continue;
+        };
+        let key = lhs.trim();
+        let val = unquote_toml_value(rhs);
+        if in_top_level && key == "default_model" && !val.is_empty() {
+            default_model = Some(val);
+        } else if in_provider_section && key == "api_key" && !val.trim().is_empty() {
+            has_provider_api_key = true;
+        }
+    }
+
+    let mut ordered = Vec::new();
+    if let Some(ref dm) = default_model {
+        ordered.push(dm.clone());
+    }
+    for m in models {
+        if !ordered.contains(&m) {
+            ordered.push(m);
+        }
+    }
+
+    (default_model, ordered, has_provider_api_key)
+}
+
+fn kimi_credential_json_has_token(content: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<Value>(content.trim()) else {
+        return false;
+    };
+    let refresh_non_empty = val
+        .get("refresh_token")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    if refresh_non_empty {
+        return true;
+    }
+    let access_non_empty = val
+        .get("access_token")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    if !access_non_empty {
+        return false;
+    }
+    if let Some(exp_raw) = val.get("expires_at").and_then(Value::as_f64) {
+        if exp_raw > 0.0 {
+            let exp_secs = if exp_raw > 1e11 { exp_raw / 1000.0 } else { exp_raw };
+            if let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+                if exp_secs <= now.as_secs_f64() {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn probe_kimi_login_in_dir<F>(kimi_home: Option<&Path>, env_lookup: F) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if env_lookup("KIMI_MODEL_API_KEY").is_some_and(|v| !v.trim().is_empty()) {
+        return (true, Some("KIMI_MODEL_API_KEY env".to_string()));
+    }
+
+    if let Some(kc) = kimi_home {
+        let creds_dir = kc.join("credentials");
+        if let Ok(entries) = std::fs::read_dir(&creds_dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().and_then(|e| e.to_str()) == Some("json") {
+                    if let Ok(raw) = std::fs::read_to_string(&p) {
+                        if kimi_credential_json_has_token(&raw) {
+                            return (true, Some("~/.kimi-code/credentials".to_string()));
+                        }
+                    }
+                }
+            }
+        }
+
+        let oauth_dir = kc.join("oauth");
+        if let Ok(entries) = std::fs::read_dir(&oauth_dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if let Ok(meta) = entry.metadata() {
+                    if meta.is_file() && meta.len() > 0 {
+                        if let Ok(raw) = std::fs::read_to_string(&p) {
+                            let trimmed = raw.trim();
+                            let valid = if trimmed.starts_with('{') {
+                                kimi_credential_json_has_token(trimmed)
+                            } else {
+                                !trimmed.is_empty()
+                            };
+                            if valid {
+                                return (true, Some("~/.kimi-code/oauth".to_string()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let cfg_path = kc.join("config.toml");
+        if let Ok(raw) = std::fs::read_to_string(&cfg_path) {
+            let (_, _, has_api_key) = parse_kimi_config_toml(&raw);
+            if has_api_key {
+                return (true, Some("~/.kimi-code/config.toml".to_string()));
+            }
+        }
+    }
+
+    for key in ["KIMI_API_KEY", "MOONSHOT_API_KEY"] {
+        if env_lookup(key).is_some_and(|v| !v.trim().is_empty()) {
+            return (true, Some(format!("{key} env")));
+        }
+    }
+
+    (false, Some("not_logged_in: run `kimi login`".to_string()))
+}
+
 fn probe_kimi_login() -> (bool, Option<String>) {
-    if let Some(home) = home_dir() {
-        let kc = home.join(".kimi-code");
-        if dir_has_entries(&kc.join("oauth"))
-            || dir_has_entries(&kc.join("credentials"))
-            || kc.join("config.toml").is_file()
-        {
-            return (true, Some("~/.kimi-code".to_string()));
-        }
-        let legacy = home.join(".kimi");
-        if dir_has_entries(&legacy.join("credentials")) || legacy.join("kimi.json").is_file() {
-            return (true, Some("~/.kimi".to_string()));
+    let home = resolve_kimi_code_home();
+    probe_kimi_login_in_dir(home.as_deref(), |k| std::env::var(k).ok())
+}
+
+fn read_kimi_configured_models_in_dir(kimi_home: Option<&Path>) -> Vec<String> {
+    if let Some(kc) = kimi_home {
+        let cfg_path = kc.join("config.toml");
+        if let Ok(raw) = std::fs::read_to_string(&cfg_path) {
+            let (_, models, _) = parse_kimi_config_toml(&raw);
+            if !models.is_empty() {
+                return models;
+            }
         }
     }
-    if let Some(k) = has_nonempty_env(&["KIMI_API_KEY", "MOONSHOT_API_KEY"]) {
-        return (true, Some(format!("{k} env")));
-    }
-    (false, None)
+    vec![
+        "kimi-code/k3".to_string(),
+        "kimi-code/k3.1-pro".to_string(),
+        "kimi-code/kimi-for-coding".to_string(),
+    ]
+}
+
+fn read_kimi_configured_models() -> Vec<String> {
+    read_kimi_configured_models_in_dir(resolve_kimi_code_home().as_deref())
 }
 
 fn probe_qoder_login() -> (bool, Option<String>) {
@@ -419,6 +592,7 @@ struct PeerProbeSpec<'a> {
     region: &'a str,
     vendor: &'a str,
     brand_key: &'a str,
+    login_command: Option<&'a str>,
     protocol: &'a str,
     install_hint: Option<&'a str>,
     default_models: &'a [&'a str],
@@ -458,6 +632,12 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
         (false, None)
     };
 
+    let default_models = if spec.kind == "kimi-code" {
+        read_kimi_configured_models()
+    } else {
+        spec.default_models.iter().map(|s| (*s).to_string()).collect()
+    };
+
     CliPeerDescriptor {
         kind: spec.kind.to_string(),
         binary: primary_binary.to_string(),
@@ -470,9 +650,10 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
         resolved_path,
         logged_in,
         auth_summary,
+        login_command: spec.login_command.map(ToString::to_string),
         protocol: spec.protocol.to_string(),
         install_hint: spec.install_hint.map(ToString::to_string),
-        default_models: spec.default_models.iter().map(|s| (*s).to_string()).collect(),
+        default_models,
         capabilities: spec.capabilities,
     }
 }
@@ -542,9 +723,10 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "domestic",
             vendor: "Moonshot AI",
             brand_key: "moonshot",
+            login_command: Some("kimi login"),
             protocol: "stream-json / acp",
             install_hint: Some("curl -fsSL https://code.kimi.com/install.sh | bash"),
-            default_models: &["kimi-k2.5", "kimi-k2-thinking", "kimi-k2-0905-preview"],
+            default_models: &["kimi-code/k3", "kimi-code/k3.1-pro", "kimi-code/kimi-for-coding"],
             capabilities: kimi_caps,
         }),
         probe_single_peer(PeerProbeSpec {
@@ -554,6 +736,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "domestic",
             vendor: "Alibaba / Qoder",
             brand_key: "alibaba",
+            login_command: Some("qodercli login"),
             protocol: "stream-json / acp",
             install_hint: Some("npm i -g @qoder-ai/qodercli"),
             default_models: &["auto", "qwen3-coder-plus", "qwen3.5-plus"],
@@ -566,6 +749,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "domestic",
             vendor: "Alibaba / Qwen",
             brand_key: "alibaba",
+            login_command: Some("qwen"),
             protocol: "stream-json",
             install_hint: Some("npm i -g @qwen-code/qwen-code"),
             default_models: &["qwen3-coder-plus", "qwen3-coder-flash", "qwen3.5-plus"],
@@ -578,6 +762,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "domestic",
             vendor: "Tencent",
             brand_key: "tencentcloud",
+            login_command: Some("codebuddy"),
             protocol: "stream-json",
             install_hint: Some("npm i -g @tencent-ai/codebuddy-code"),
             default_models: &["hunyuan-code", "deepseek-v3.2", "glm-5"],
@@ -590,6 +775,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "domestic",
             vendor: "Alibaba / iFlow",
             brand_key: "alibaba",
+            login_command: Some("iflow"),
             protocol: "stdio",
             install_hint: Some("npm i -g @iflow-ai/iflow-cli"),
             default_models: &["qwen3-coder-plus", "deepseek-r1"],
@@ -602,6 +788,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "domestic",
             vendor: "ByteDance",
             brand_key: "volcengine",
+            login_command: Some("trae"),
             protocol: "stdio",
             install_hint: Some("npm i -g @trae-ai/cli"),
             default_models: &["doubao-seed-code", "doubao-1.5-pro"],
@@ -614,6 +801,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "global",
             vendor: "Anthropic",
             brand_key: "anthropic",
+            login_command: Some("claude login"),
             protocol: "stream-json",
             install_hint: Some("npm i -g @anthropic-ai/claude-code"),
             default_models: &["claude-sonnet-4-6", "claude-opus-4-6"],
@@ -626,6 +814,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "global",
             vendor: "OpenAI",
             brand_key: "openai",
+            login_command: Some("codex login"),
             protocol: "codex-app-server",
             install_hint: Some("npm i -g @openai/codex"),
             default_models: &["gpt-5.4", "gpt-5.3-codex", "gpt-5.4-mini"],
@@ -638,6 +827,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "global",
             vendor: "Google",
             brand_key: "google",
+            login_command: Some("gemini"),
             protocol: "stream-json",
             install_hint: Some("npm i -g @google/gemini-cli"),
             default_models: &["gemini-2.5-pro", "gemini-2.5-flash"],
@@ -650,6 +840,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "global",
             vendor: "Cursor",
             brand_key: "cursor",
+            login_command: Some("cursor-agent login"),
             protocol: "stream-json",
             install_hint: Some("curl https://cursor.com/install -fsS | bash"),
             default_models: &["auto", "sonnet-4", "gpt-5"],
@@ -662,6 +853,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "global",
             vendor: "OpenCode",
             brand_key: "opencode",
+            login_command: None,
             protocol: "acp-jsonrpc",
             install_hint: Some("curl -fsSL https://opencode.ai/install | bash"),
             default_models: &["auto"],
@@ -674,6 +866,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             region: "global",
             vendor: "Pi Agent",
             brand_key: "pi",
+            login_command: None,
             protocol: "pi-json",
             install_hint: None,
             default_models: &["auto"],
@@ -709,6 +902,24 @@ pub fn build_cli_env(
     credential_mode: CliCredentialMode,
     base_url: Option<&str>,
     api_key: Option<&str>,
+    existing_env: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    build_cli_env_for_request(
+        harness_kind,
+        credential_mode,
+        base_url,
+        api_key,
+        None,
+        existing_env,
+    )
+}
+
+pub fn build_cli_env_for_request(
+    harness_kind: &str,
+    credential_mode: CliCredentialMode,
+    base_url: Option<&str>,
+    api_key: Option<&str>,
+    model: Option<&str>,
     existing_env: &BTreeMap<String, String>,
 ) -> BTreeMap<String, String> {
     let mut env = existing_env.clone();
@@ -751,16 +962,47 @@ pub fn build_cli_env(
                 }
             }
             "kimi-code" => {
+                // kimi v2+ uses the KIMI_MODEL_* env overlay for __kimi_env_model__ instead of KIMI_API_KEY
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("KIMI_BASE_URL".to_string(), url.to_string());
-                    env.insert("OPENAI_BASE_URL".to_string(), url.to_string());
+                    let trimmed = url.trim_end_matches('/');
+                    let api_v1 = if trimmed.ends_with("/v1") {
+                        trimmed.to_string()
+                    } else {
+                        format!("{trimmed}/v1")
+                    };
+                    env.insert("KIMI_MODEL_BASE_URL".to_string(), api_v1);
+                    env.insert("KIMI_BASE_URL".to_string(), trimmed.to_string());
+                    env.insert("OPENAI_BASE_URL".to_string(), trimmed.to_string());
                 }
                 let effective_key = api_key
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .unwrap_or("mateone-local-bridge");
+                env.insert("KIMI_MODEL_PROVIDER_TYPE".to_string(), "kimi".to_string());
+                env.insert("KIMI_MODEL_API_KEY".to_string(), effective_key.to_string());
                 env.insert("KIMI_API_KEY".to_string(), effective_key.to_string());
                 env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+                let model_name = model
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("kimi-for-coding");
+                env.insert("KIMI_MODEL_NAME".to_string(), model_name.to_string());
+                // Isolate bridge home so broken native mcp.json (e.g. unreachable MCP servers) does not stall startup for 30s
+                if !env
+                    .get("KIMI_CODE_HOME")
+                    .is_some_and(|v| !v.trim().is_empty())
+                {
+                    let bridge_home = home_dir()
+                        .map(|h| h.join(".mateone").join("kimi-bridge-home"))
+                        .unwrap_or_else(|| {
+                            std::env::temp_dir().join("mateone-kimi-bridge-home")
+                        });
+                    let _ = std::fs::create_dir_all(&bridge_home);
+                    env.insert(
+                        "KIMI_CODE_HOME".to_string(),
+                        bridge_home.to_string_lossy().into_owned(),
+                    );
+                }
             }
             "qoder" | "qwen-code" => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
@@ -942,16 +1184,23 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
             }
         }
         "kimi-code" => {
-            // Note: `kimi` rejects combining --prompt with --plan, so use -p + --output-format stream-json cleanly
+            // Note: `kimi` rejects combining --prompt with --plan, so use -p + --output-format stream-json cleanly.
+            // In Bridge/Custom mode, `kimi` automatically runs `__kimi_env_model__` from KIMI_MODEL_* env vars and
+            // rejects passing an unconfigured `-m` alias. In Native mode, only pass `-m` if declared in config.toml.
             let mut args = vec![
                 "-p".to_string(),
                 req.prompt.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
             ];
-            if let Some(m) = model {
-                args.push("-m".to_string());
-                args.push(m.to_string());
+            if req.credential_mode == CliCredentialMode::Native {
+                if let Some(m) = model {
+                    let configured = read_kimi_configured_models();
+                    if configured.iter().any(|c| c == m) {
+                        args.push("-m".to_string());
+                        args.push(m.to_string());
+                    }
+                }
             }
             if let Some(sid) = resume {
                 args.push("-S".to_string());
@@ -1134,8 +1383,15 @@ pub fn parse_cli_output_line(
     let ev_type = val.get("type").and_then(Value::as_str).unwrap_or("");
     let top_role = val.get("role").and_then(Value::as_str).unwrap_or("");
 
-    // Skip Kimi CLI metadata banner lines such as {"role":"meta","type":"system.version",...}
+    // Skip Kimi CLI metadata banner lines Banner/hints while extracting session_id from session.resume_hint
     if top_role == "meta" || ev_type == "system.version" {
+        if ev_type == "session.resume_hint" {
+            if let Some(sid) = val.get("session_id").and_then(Value::as_str) {
+                if !sid.is_empty() {
+                    meta.external_session_id = Some(sid.to_string());
+                }
+            }
+        }
         return (events, meta);
     }
 
@@ -1451,10 +1707,9 @@ pub fn parse_cli_output_line(
                 let msg = val
                     .get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("CLI error")
-                    .to_string();
+                    .unwrap_or("CLI error");
                 events.push(CliStreamEvent::Error {
-                    message: msg,
+                    message: classify_cli_error(canonical, msg, 1),
                     exit_code: 1,
                     stderr: String::new(),
                 });
@@ -1463,6 +1718,45 @@ pub fn parse_cli_output_line(
     }
 
     (events, meta)
+}
+
+pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: i32) -> String {
+    let trimmed = stderr_text.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let is_auth_err = [
+        "has no credential configured",
+        "not logged in",
+        "login required",
+        "authentication required",
+        "unauthorized",
+        "invalid api key",
+        "no api key",
+        "401",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle));
+
+    if is_auth_err {
+        let login_hint = match canonical {
+            "kimi-code" => "kimi login（中国区可使用 kimi login --region mainland-cn）",
+            "claude-code" => "claude login",
+            "codex" => "codex login",
+            "qoder" => "qodercli login",
+            "gemini-cli" => "gemini",
+            "qwen-code" => "qwen",
+            "cursor-agent" => "cursor-agent login",
+            _ => "对应的 CLI 登录命令",
+        };
+        return format!(
+            "[CLI_LOGIN_REQUIRED] {canonical} 当前缺少可用登录凭证。请在终端执行 `{login_hint}` 完成登录，或在设置 -> CLI 引擎 中将凭证模式切换为「Bridge 代理转发」。\n原始信息: {trimmed}"
+        );
+    }
+
+    if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else {
+        format!("CLI exited with status code {exit_code}")
+    }
 }
 
 pub(crate) fn to_sse_event(ev: &CliStreamEvent) -> Result<Event, Infallible> {
@@ -1539,11 +1833,12 @@ pub fn spawn_cli_turn_stream(
                 }
             });
         let base_env: BTreeMap<String, String> = std::env::vars().collect();
-        let child_env = build_cli_env(
+        let child_env = build_cli_env_for_request(
             &canonical,
             req.credential_mode,
             req.base_url.as_deref(),
             req.api_key.as_deref(),
+            req.model.as_deref(),
             &base_env,
         );
 
@@ -1704,11 +1999,7 @@ pub fn spawn_cli_turn_stream(
         }
 
         if exit_code != 0 && final_text.trim().is_empty() {
-            let msg = if !stderr_text.trim().is_empty() {
-                stderr_text.trim().to_string()
-            } else {
-                format!("CLI exited with status code {exit_code}")
-            };
+            let msg = classify_cli_error(&canonical, &stderr_text, exit_code);
             let _ = tx
                 .send(to_sse_event(&CliStreamEvent::Error {
                     message: msg,
@@ -1896,5 +2187,103 @@ mod tests {
         assert!(reg.cancel("turn_test_1"));
         assert!(!reg.cancel("turn_test_1"));
         assert!(rx.await.is_ok());
+    }
+
+    #[test]
+    fn kimi_login_probe_distinguishes_empty_from_valid_credentials() {
+        let dir = std::env::temp_dir().join(format!("mateone_kimi_probe_{}", Uuid::new_v4().simple()));
+        std::fs::create_dir_all(dir.join("credentials")).unwrap();
+        std::fs::create_dir_all(dir.join("oauth")).unwrap();
+
+        // Empty OAuth json + 0-byte oauth marker + empty api_key in config.toml -> not logged in
+        std::fs::write(
+            dir.join("credentials/kimi-code.json"),
+            r#"{"access_token":"","refresh_token":"","expires_at":0,"scope":"kimi-code","token_type":"Bearer","expires_in":0}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("oauth/kimi-code"), b"").unwrap();
+        std::fs::write(
+            dir.join("config.toml"),
+            "default_model = \"kimi-code/k3\"\n[providers.\"managed:kimi-code\"]\ntype = \"kimi\"\napi_key = \"\"\n[models.\"kimi-code/k3\"]\nprovider = \"managed:kimi-code\"\n[models.\"kimi-code/kimi-for-coding\"]\nprovider = \"managed:kimi-code\"\n",
+        )
+        .unwrap();
+
+        let (logged, summary) = probe_kimi_login_in_dir(Some(&dir), |_| None);
+        assert!(!logged);
+        assert!(summary.unwrap_or_default().contains("kimi login"));
+
+        let models = read_kimi_configured_models_in_dir(Some(&dir));
+        assert_eq!(models, vec!["kimi-code/k3", "kimi-code/kimi-for-coding"]);
+
+        // Non-empty access_token -> logged in
+        std::fs::write(
+            dir.join("credentials/kimi-code.json"),
+            r#"{"access_token":"tok_abc123","refresh_token":"ref_xyz","expires_at":0}"#,
+        )
+        .unwrap();
+        let (logged2, _) = probe_kimi_login_in_dir(Some(&dir), |_| None);
+        assert!(logged2);
+
+        // Fallback to config.toml api_key when credentials json is cleared
+        std::fs::write(dir.join("credentials/kimi-code.json"), r#"{"access_token":""}"#).unwrap();
+        std::fs::write(
+            dir.join("config.toml"),
+            "default_model = \"kimi-code/k3\"\n[providers.\"managed:kimi-code\"]\napi_key = \"sk-kimi-123\"\n",
+        )
+        .unwrap();
+        let (logged3, src3) = probe_kimi_login_in_dir(Some(&dir), |_| None);
+        assert!(logged3);
+        assert_eq!(src3.as_deref(), Some("~/.kimi-code/config.toml"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kimi_bridge_env_and_command_spec_and_error_classification() {
+        let mut base = BTreeMap::new();
+        base.insert("PATH".into(), "/usr/bin".into());
+
+        let env = build_cli_env_for_request(
+            "kimi-code",
+            CliCredentialMode::Bridge,
+            Some("http://127.0.0.1:8081"),
+            None,
+            Some("kimi-code/k3"),
+            &base,
+        );
+        assert_eq!(env.get("KIMI_MODEL_PROVIDER_TYPE").map(String::as_str), Some("kimi"));
+        assert_eq!(env.get("KIMI_MODEL_BASE_URL").map(String::as_str), Some("http://127.0.0.1:8081/v1"));
+        assert_eq!(env.get("KIMI_MODEL_API_KEY").map(String::as_str), Some("mateone-local-bridge"));
+        assert_eq!(env.get("KIMI_MODEL_NAME").map(String::as_str), Some("kimi-code/k3"));
+        assert!(env.get("KIMI_CODE_HOME").is_some_and(|v| v.contains("kimi-bridge-home")));
+
+        let (hint_evs, hint_meta) = parse_cli_output_line(
+            "kimi-code",
+            r#"{"role":"meta","type":"session.resume_hint","session_id":"session_123"}"#,
+        );
+        assert!(hint_evs.is_empty());
+        assert_eq!(hint_meta.external_session_id.as_deref(), Some("session_123"));
+
+        let bridge_spec = build_cli_command_spec(&CliTurnStreamRequest {
+            harness_kind: "kimi-code".into(),
+            cwd: "/tmp".into(),
+            prompt: "hi".into(),
+            model: Some("kimi-code/k3".into()),
+            permission_mode: None,
+            resume_session_id: None,
+            credential_mode: CliCredentialMode::Bridge,
+            base_url: Some("http://127.0.0.1:8081".into()),
+            api_key: None,
+            binary_path: None,
+        });
+        assert!(!bridge_spec.args.contains(&"-m".into()));
+
+        let err_msg = classify_cli_error(
+            "kimi-code",
+            "error: failed to run prompt: provider managed:kimi-code has no credential configured",
+            1,
+        );
+        assert!(err_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
+        assert!(err_msg.contains("kimi login"));
     }
 }

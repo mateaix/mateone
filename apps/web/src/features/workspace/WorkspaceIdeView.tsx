@@ -49,6 +49,7 @@ import { useWorkspaceInspector } from './useWorkspaceInspector';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
 import {
   buildModelSourceOptions,
+  reconcileLocalModelSelectionPure,
   resolveAttachedContextPure,
   resolveRouteForSelectionPure,
 } from './workspaceRouting';
@@ -65,10 +66,19 @@ import {
   completeToolCall,
   deriveSessionTitle,
   findLastCompanionName,
+  isModelSelectionStorageKey,
   mergeThinkingIntoContent,
+  readCachedModelLabel,
   readDraftStorage,
+  readModelSelectionStorage,
+  readSavedHarness,
+  readSavedPermissionMode,
   upsertToolCall,
+  writeCachedModelLabel,
   writeDraftStorage,
+  writeModelSelectionStorage,
+  writeSavedHarness,
+  writeSavedPermissionMode,
   type ArenaState,
   type CatalogSummary,
   type CustomProviderOption,
@@ -137,7 +147,16 @@ export function WorkspaceIdeView({
   );
 
   useEffect(() => {
-    const syncPrefs = () => {
+    const syncPrefs = (ev?: Event) => {
+      if (typeof StorageEvent !== 'undefined' && ev instanceof StorageEvent) {
+        if (isModelSelectionStorageKey(ev.key) && !selectedIdRef.current) {
+          setModelSelection(readModelSelectionStorage(null));
+          return;
+        }
+        if (ev.key && ev.key !== PREF_HIDDEN_KEY && !ev.key.startsWith('mateone.cli')) {
+          return;
+        }
+      }
       setHiddenModelMap(readJsonMap<Record<string, boolean>>(PREF_HIDDEN_KEY, {}));
       setCliPrefsMap(readLocalCliPrefs());
     };
@@ -151,11 +170,23 @@ export function WorkspaceIdeView({
     };
   }, []);
 
-  // Composer & execution preferences
-  const [activeHarness, setActiveHarness] = useState('claude-code');
-  const [modelSelection, setModelSelection] = useState('auto');
-  const [cliPermissionMode, setCliPermissionMode] = useState<'default' | 'plan' | 'acceptEdits'>('default');
+  // Composer & execution preferences (persisted in localStorage across refresh & new chats)
+  const [activeHarness, setActiveHarness] = useState(() => readSavedHarness());
+  const [modelSelection, setModelSelection] = useState(() =>
+    readModelSelectionStorage(initialSessionId),
+  );
+  const [cliPermissionMode, setCliPermissionMode] = useState<'default' | 'plan' | 'acceptEdits'>(
+    () => readSavedPermissionMode(),
+  );
   const [cliCredentialMode, setCliCredentialMode] = useState<'native' | 'bridge'>('native');
+
+  useEffect(() => {
+    writeSavedHarness(activeHarness);
+  }, [activeHarness]);
+
+  useEffect(() => {
+    writeSavedPermissionMode(cliPermissionMode);
+  }, [cliPermissionMode]);
 
   const resolveEffectiveCliCredentialMode = useCallback(
     (cliKind: string): 'native' | 'bridge' => {
@@ -361,8 +392,8 @@ export function WorkspaceIdeView({
     setShowCliOptions(false);
     setShowCwdEditor(false);
     setCompareMode(false);
-    setModelSelection('auto');
-    setActiveHarness('claude-code');
+    setModelSelection(readModelSelectionStorage(null));
+    setActiveHarness(readSavedHarness());
   }, []);
 
   // Sync external initialSessionId (e.g. from URL ?session= or clicking "⊕ 新建")
@@ -375,6 +406,7 @@ export function WorkspaceIdeView({
     if (nextId === selectedIdRef.current) return;
     setSelectedId(nextId);
     setDraft(readDraftStorage(nextId));
+    setModelSelection(readModelSelectionStorage(nextId));
     setQuotedText(null);
     setAttachedChips([]);
     setArenaState(null);
@@ -554,6 +586,7 @@ export function WorkspaceIdeView({
       setChatError(null);
       setSelectedId(sid);
       setDraft(readDraftStorage(sid));
+      setModelSelection(readModelSelectionStorage(sid));
       setQuotedText(null);
       setAttachedChips([]);
       setArenaState(null);
@@ -575,7 +608,9 @@ export function WorkspaceIdeView({
         (h.available || Boolean(cliPrefsMap[h.kind]?.customBinaryPath?.trim())),
     );
     if (matchedCli && (modelSelection === 'auto' || modelSelection.startsWith('cli::'))) {
-      setModelSelection(`cli::${matchedCli.kind}`);
+      const nextSel = `cli::${matchedCli.kind}`;
+      setModelSelection(nextSel);
+      writeModelSelectionStorage(nextSel, selectedId, `${matchedCli.displayName || matchedCli.kind} (CLI)`);
     }
     if (!selectedId || !detail || targetHarness === detail.session.session.harnessKind) return;
     try {
@@ -615,9 +650,37 @@ export function WorkspaceIdeView({
         localModels,
         hiddenModelMap,
         providers,
+        currentSelection: modelSelection,
+        cachedSelectionLabel: readCachedModelLabel(modelSelection),
       }),
-    [cliHarnesses, cliPrefsMap, cloudModels, hiddenModelMap, isZh, localModels, providers, t, wallet],
+    [cliHarnesses, cliPrefsMap, cloudModels, hiddenModelMap, isZh, localModels, modelSelection, providers, t, wallet],
   );
+
+  const handleModelSelectionChange = useCallback(
+    (next: string) => {
+      setModelSelection(next);
+      const matchedLabel = modelSourceOptions.find((o) => o.value === next)?.label ?? null;
+      writeModelSelectionStorage(next, selectedIdRef.current, matchedLabel);
+    },
+    [modelSourceOptions],
+  );
+
+  useEffect(() => {
+    const liveLabel = modelSourceOptions.find(
+      (o) => o.value === modelSelection && o.group !== (isZh ? '已选模型' : 'Selected Model'),
+    )?.label;
+    if (liveLabel) writeCachedModelLabel(modelSelection, liveLabel);
+    const nextLocal = reconcileLocalModelSelectionPure(
+      modelSelection,
+      localModels.length > 0,
+      modelSourceOptions,
+      isZh,
+    );
+    if (nextLocal) {
+      setModelSelection(nextLocal);
+      writeModelSelectionStorage(nextLocal, selectedId, modelSourceOptions.find((o) => o.value === nextLocal)?.label);
+    }
+  }, [isZh, localModels.length, modelSelection, modelSourceOptions, selectedId]);
 
   const describeSelectionLabel = (sel: string): string => {
     return modelSourceOptions.find((o) => o.value === sel)?.label ?? sel;
@@ -905,6 +968,11 @@ export function WorkspaceIdeView({
         targetSessionId = created.session.id;
         activeTargetSessionId = targetSessionId;
         selectedIdRef.current = targetSessionId;
+        writeModelSelectionStorage(
+          modelSelection,
+          targetSessionId,
+          describeSelectionLabel(modelSelection),
+        );
         skipNextDetailLoadRef.current = true;
         setSelectedId(targetSessionId);
         setDetail({ session: created, messages: [] });
@@ -1214,7 +1282,7 @@ export function WorkspaceIdeView({
       fileInputRef={fileInputRef}
       onInsertComposerChar={insertComposerChar}
       modelSelection={modelSelection}
-      onModelSelectionChange={setModelSelection}
+      onModelSelectionChange={handleModelSelectionChange}
       modelSourceOptions={modelSourceOptions}
       compareMode={compareMode}
       onCompareModeChange={setCompareMode}
@@ -1346,7 +1414,7 @@ export function WorkspaceIdeView({
             t={t}
             selectedId={selectedId}
             modelSourceOptions={modelSourceOptions}
-            onSetModelSelection={setModelSelection}
+            onSetModelSelection={handleModelSelectionChange}
             onClearError={() => setChatError(null)}
             onInspectAttachment={(kind, label) => {
               setInspectorOpen(true);

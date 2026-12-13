@@ -181,6 +181,125 @@ export function writeDraftStorage(sessionId: string | null, text: string): void 
   }
 }
 
+const MODEL_DEFAULT_KEY = 'mateone.modelSelection.default';
+const MODEL_SESSION_PREFIX = 'mateone.modelSelection.session.';
+const MODEL_LABEL_PREFIX = 'mateone.modelSelection.label.';
+const HARNESS_PREF_KEY = 'mateone.workspace.activeHarness';
+const PERMISSION_PREF_KEY = 'mateone.workspace.cliPermissionMode';
+
+export function formatFallbackSelectionLabel(selection: string): string {
+  if (selection.startsWith('cli::')) {
+    const kind = selection.slice('cli::'.length);
+    const matched = HARNESS_OPTIONS.find((h) => h.id === kind);
+    return `${matched?.label ?? kind} (CLI)`;
+  }
+  if (selection.startsWith('cloud::')) {
+    return selection.slice('cloud::'.length);
+  }
+  if (selection.startsWith('local::')) {
+    const parts = selection.split('::');
+    return parts.slice(2).join('::') || parts[1] || selection;
+  }
+  if (selection.startsWith('custom::')) {
+    const parts = selection.split('::');
+    return parts[2] || parts[1] || selection;
+  }
+  return selection;
+}
+
+export function readCachedModelLabel(selection: string): string | null {
+  try {
+    const raw = localStorage.getItem(`${MODEL_LABEL_PREFIX}${selection}`);
+    return raw?.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedModelLabel(selection: string, label: string): void {
+  try {
+    const clean = selection.trim();
+    if (clean && clean !== 'auto' && clean !== 'none' && label.trim()) {
+      localStorage.setItem(`${MODEL_LABEL_PREFIX}${clean}`, label.trim());
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isModelSelectionStorageKey(key: string | null): boolean {
+  return key === MODEL_DEFAULT_KEY;
+}
+
+export function readModelSelectionStorage(sessionId?: string | null): string {
+  try {
+    if (sessionId) {
+      const perSession = localStorage.getItem(`${MODEL_SESSION_PREFIX}${sessionId}`);
+      if (perSession?.trim()) return perSession.trim();
+    }
+    const saved = localStorage.getItem(MODEL_DEFAULT_KEY);
+    return saved?.trim() ? saved.trim() : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function writeModelSelectionStorage(
+  selection: string,
+  sessionId?: string | null,
+  label?: string | null,
+): void {
+  try {
+    const clean = selection.trim() || 'auto';
+    localStorage.setItem(MODEL_DEFAULT_KEY, clean);
+    if (sessionId) {
+      localStorage.setItem(`${MODEL_SESSION_PREFIX}${sessionId}`, clean);
+    }
+    if (label?.trim() && clean !== 'auto' && clean !== 'none') {
+      localStorage.setItem(`${MODEL_LABEL_PREFIX}${clean}`, label.trim());
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readSavedHarness(): string {
+  try {
+    const saved = localStorage.getItem(HARNESS_PREF_KEY);
+    return saved?.trim() ? saved.trim() : 'claude-code';
+  } catch {
+    return 'claude-code';
+  }
+}
+
+export function writeSavedHarness(harness: string): void {
+  try {
+    if (harness.trim()) {
+      localStorage.setItem(HARNESS_PREF_KEY, harness.trim());
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readSavedPermissionMode(): 'default' | 'plan' | 'acceptEdits' {
+  try {
+    const raw = localStorage.getItem(PERMISSION_PREF_KEY);
+    if (raw === 'plan' || raw === 'acceptEdits' || raw === 'default') return raw;
+    return 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+export function writeSavedPermissionMode(mode: 'default' | 'plan' | 'acceptEdits'): void {
+  try {
+    localStorage.setItem(PERMISSION_PREF_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export interface ArenaSlotState<TTool = LiveToolItem> {
   label: string;
   selection: string;

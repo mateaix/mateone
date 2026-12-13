@@ -15,6 +15,7 @@ import {
 } from '../models/types';
 import type { AttachedContextChip } from './composerPalette';
 import {
+  formatFallbackSelectionLabel,
   stripThinkingTags,
   type CustomProviderOption,
   type DiscoveredLocalModel,
@@ -122,6 +123,8 @@ export function buildModelSourceOptions(params: {
   localModels: DiscoveredLocalModel[];
   hiddenModelMap: Record<string, boolean>;
   providers: CustomProviderOption[];
+  currentSelection?: string;
+  cachedSelectionLabel?: string | null;
 }): UiSelectOption[] {
   const {
     t,
@@ -133,9 +136,11 @@ export function buildModelSourceOptions(params: {
     localModels,
     hiddenModelMap,
     providers,
+    currentSelection,
+    cachedSelectionLabel,
   } = params;
 
-  return [
+  const opts: UiSelectOption[] = [
     { value: 'auto', label: t('workspace.providerAuto') },
     ...cloudModels.map(
       (cm): UiSelectOption => ({
@@ -213,6 +218,40 @@ export function buildModelSourceOptions(params: {
     }),
     { value: 'none', label: t('workspace.providerFallback') },
   ];
+
+  if (
+    currentSelection &&
+    currentSelection !== 'auto' &&
+    currentSelection !== 'none' &&
+    !opts.some((o) => o.value === currentSelection)
+  ) {
+    opts.splice(1, 0, {
+      value: currentSelection,
+      label: cachedSelectionLabel || formatFallbackSelectionLabel(currentSelection),
+      group: isZh ? '已选模型' : 'Selected Model',
+    });
+  }
+
+  return opts;
+}
+
+export function reconcileLocalModelSelectionPure(
+  selection: string,
+  hasLocalModels: boolean,
+  options: UiSelectOption[],
+  isZh: boolean,
+): string | null {
+  if (!selection.startsWith('local::') || !hasLocalModels) return null;
+  const targetModelId = selection.split('::').slice(2).join('::');
+  if (!targetModelId) return null;
+  const placeholderGroup = isZh ? '已选模型' : 'Selected Model';
+  if (options.some((o) => o.value === selection && o.group !== placeholderGroup)) {
+    return null;
+  }
+  const match = options.find(
+    (o) => o.value.startsWith('local::') && o.value.endsWith(`::${targetModelId}`),
+  );
+  return match?.value ?? null;
 }
 
 export async function resolveAttachedContextPure(

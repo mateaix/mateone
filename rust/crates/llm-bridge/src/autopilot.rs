@@ -10,8 +10,8 @@ use uuid::Uuid;
 use crate::cache::CacheStats;
 use crate::discovery::DiscoveredModel;
 
-const DEFAULT_BASELINE_MODEL: &str = "claude-sonnet-4-6";
-const ECONOMY_DEFAULT_MODEL: &str = "deepseek-chat";
+const DEFAULT_BASELINE_MODEL: &str = "claude-sonnet-5-5";
+const ECONOMY_DEFAULT_MODEL: &str = "deepseek-v4-flash";
 const ECONOMY_DEFAULT_PROVIDER: &str = "deepseek";
 const MAX_DAILY_BUCKETS: usize = 14;
 const MAX_RECENT_EVENTS: usize = 20;
@@ -223,7 +223,10 @@ impl Default for CostAutopilotStore {
 
 impl CostAutopilotStore {
     pub fn new(path: PathBuf) -> Self {
-        let ledger = load_ledger(&path).unwrap_or_default();
+        let mut ledger = load_ledger(&path).unwrap_or_default();
+        if ledger.config.baseline_model == "claude-sonnet-4-6" {
+            ledger.config.baseline_model = DEFAULT_BASELINE_MODEL.to_string();
+        }
         Self {
             path,
             ledger: Arc::new(RwLock::new(ledger)),
@@ -434,16 +437,12 @@ impl CostAutopilotStore {
             "medium" => 520,
             _ => 1_100,
         };
-        let baseline_cost = estimate_turn_cost_usd(&cfg.baseline_model, est_in, est_out);
-
-        let preferred_local = pick_preferred_local_model(local_models);
-        let local_available = preferred_local.is_some();
         let requested_model = req
             .requested_model
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_BASELINE_MODEL);
+            .unwrap_or(&cfg.baseline_model);
         let requested_provider = req
             .requested_provider
             .as_deref()
@@ -451,6 +450,10 @@ impl CostAutopilotStore {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| infer_provider_from_model(requested_model));
+        let baseline_cost = estimate_turn_cost_usd(requested_model, est_in, est_out);
+
+        let preferred_local = pick_preferred_local_model(local_models);
+        let local_available = preferred_local.is_some();
 
         if !cfg.enabled {
             let actual = estimate_turn_cost_usd(requested_model, est_in, est_out);
@@ -771,22 +774,41 @@ pub fn estimate_model_rates_per_1k(model: &str) -> (f64, f64) {
     if is_local_model_name(&lower) {
         return (0.0, 0.0);
     }
+    if let Some(rates) = crate::catalog::lookup_model_rates_per_1k(&lower) {
+        return rates;
+    }
+    if lower.contains("gpt-6") && lower.contains("astra") {
+        return (0.010, 0.050);
+    }
+    if lower.contains("claude-opus-5") {
+        return (0.004, 0.020);
+    }
+    if lower.contains("claude-sonnet-5") {
+        return (0.002, 0.010);
+    }
     if lower.contains("opus") {
-        return (0.015, 0.075);
+        return (0.005, 0.025);
     }
     if lower.contains("deepseek-reasoner") || lower.contains("deepseek-r1") {
         return (0.00055, 0.00219);
     }
-    if lower.contains("deepseek") || lower.contains("gpt-4o-mini") || lower.contains("gpt-5-mini")
-        || lower.contains("flash") || lower.contains("haiku") || lower.contains("qwen-turbo")
-        || lower.contains("qwen-plus") || lower.contains("kimi")
+    if lower.contains("deepseek")
+        || lower.contains("gpt-4o-mini")
+        || lower.contains("gpt-5-mini")
+        || lower.contains("flash")
+        || lower.contains("haiku")
+        || lower.contains("luna")
+        || lower.contains("mini")
+        || lower.contains("qwen-turbo")
+        || lower.contains("qwen-plus")
+        || lower.contains("kimi")
     {
-        return (0.00028, 0.0011);
+        return (0.00014, 0.00028);
     }
-    if lower.contains("gpt-5") || lower.contains("o3") {
-        return (0.0025, 0.010);
+    if lower.contains("gpt-6") || lower.contains("gpt-5") || lower.contains("o3") {
+        return (0.002, 0.010);
     }
-    (0.003, 0.015)
+    (0.002, 0.010)
 }
 
 pub fn estimate_turn_cost_usd(model: &str, input_tokens: u64, output_tokens: u64) -> f64 {
@@ -950,7 +972,7 @@ mod tests {
         let decision = store.decide_route(
             &AutopilotDecideRequest {
                 prompt: "Debug this OpenAI key sk-live-1234567890 on server 192.168.10.22".to_string(),
-                requested_model: Some("claude-sonnet-4-6".to_string()),
+                requested_model: Some("claude-opus-5-5".to_string()),
                 requested_provider: Some("anthropic".to_string()),
                 has_tools: Some(false),
                 has_images: Some(false),
@@ -974,7 +996,7 @@ mod tests {
         let simple = store.decide_route(
             &AutopilotDecideRequest {
                 prompt: "Say hello in three words".to_string(),
-                requested_model: Some("claude-sonnet-4-6".to_string()),
+                requested_model: Some("claude-sonnet-5-5".to_string()),
                 requested_provider: None,
                 has_tools: Some(false),
                 has_images: Some(false),
@@ -985,10 +1007,10 @@ mod tests {
         assert_eq!(simple.complexity, "simple");
         assert_eq!(simple.tier, RouteTier::LocalFree);
 
-        let complex = store.decide_route(
+        let complex_sonnet = store.decide_route(
             &AutopilotDecideRequest {
                 prompt: "Design a distributed architecture and refactor our Rust workspace".to_string(),
-                requested_model: Some("claude-sonnet-4-6".to_string()),
+                requested_model: Some("claude-sonnet-5-5".to_string()),
                 requested_provider: None,
                 has_tools: Some(true),
                 has_images: Some(false),
@@ -996,9 +1018,35 @@ mod tests {
             &fake_local_models(),
             false,
         );
-        assert_eq!(complex.complexity, "complex");
-        assert_eq!(complex.tier, RouteTier::FrontierCloud);
-        assert_eq!(complex.recommended_model, "claude-sonnet-4-6");
+        assert_eq!(complex_sonnet.complexity, "complex");
+        assert_eq!(complex_sonnet.tier, RouteTier::FrontierCloud);
+        assert_eq!(complex_sonnet.recommended_model, "claude-sonnet-5-5");
+
+        let complex_opus = store.decide_route(
+            &AutopilotDecideRequest {
+                prompt: "Design a distributed architecture and refactor our Rust workspace".to_string(),
+                requested_model: Some("claude-opus-5-5".to_string()),
+                requested_provider: None,
+                has_tools: Some(true),
+                has_images: Some(false),
+            },
+            &fake_local_models(),
+            false,
+        );
+        let complex_astra = store.decide_route(
+            &AutopilotDecideRequest {
+                prompt: "Design a distributed architecture and refactor our Rust workspace".to_string(),
+                requested_model: Some("gpt-6.3-astra".to_string()),
+                requested_provider: None,
+                has_tools: Some(true),
+                has_images: Some(false),
+            },
+            &fake_local_models(),
+            false,
+        );
+        assert_eq!(complex_astra.recommended_model, "gpt-6.3-astra");
+        assert!(complex_opus.estimated_baseline_cost_usd > complex_sonnet.estimated_baseline_cost_usd);
+        assert!(complex_astra.estimated_baseline_cost_usd > complex_opus.estimated_baseline_cost_usd);
     }
 
     #[test]

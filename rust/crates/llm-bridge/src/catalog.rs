@@ -94,6 +94,7 @@ fn default_true() -> bool {
 }
 
 static BUNDLED_CATALOG: OnceLock<Vec<ProviderPreset>> = OnceLock::new();
+static MODEL_RATES_PER_1K: OnceLock<HashMap<String, (f64, f64)>> = OnceLock::new();
 
 pub fn builtin_providers() -> Vec<ProviderPreset> {
     BUNDLED_CATALOG
@@ -110,6 +111,33 @@ pub fn all_builtin_models() -> Vec<ModelDescriptor> {
         .into_iter()
         .flat_map(|p| p.models)
         .collect()
+}
+
+pub fn lookup_model_rates_per_1k(model_id: &str) -> Option<(f64, f64)> {
+    let key = model_id.trim().to_lowercase();
+    if key.is_empty() {
+        return None;
+    }
+    let rates = MODEL_RATES_PER_1K.get_or_init(|| {
+        let mut map = HashMap::new();
+        for provider in builtin_providers() {
+            for model in provider.models {
+                let in_mtok = model.capabilities.input_cost_per_mtok;
+                let out_mtok = model.capabilities.output_cost_per_mtok;
+                if in_mtok > 0.0 || out_mtok > 0.0 {
+                    map.entry(model.id.trim().to_lowercase())
+                        .or_insert((in_mtok / 1000.0, out_mtok / 1000.0));
+                }
+            }
+        }
+        map
+    });
+    if let Some(pair) = rates.get(&key) {
+        return Some(*pair);
+    }
+    key.rsplit('/')
+        .next()
+        .and_then(|suffix| rates.get(suffix).copied())
 }
 
 #[cfg(test)]
@@ -139,5 +167,10 @@ mod tests {
         assert!(magpie.is_local);
         assert!(magpie.default_base_url.contains("127.0.0.1:3425"));
         assert!(magpie.runtimes.contains_key("claude-code"));
+
+        assert_eq!(lookup_model_rates_per_1k("claude-opus-5-5"), Some((0.004, 0.020)));
+        assert_eq!(lookup_model_rates_per_1k("claude-sonnet-5-5"), Some((0.002, 0.010)));
+        assert_eq!(lookup_model_rates_per_1k("gpt-6.3-astra"), Some((0.010, 0.050)));
+        assert_eq!(lookup_model_rates_per_1k("sup-a/claude-opus-5-5"), Some((0.004, 0.020)));
     }
 }

@@ -394,7 +394,7 @@ export function BotSettingsDrawer({
                 <UiInput
                   value={defaultModel}
                   onChange={(e) => setDefaultModel(e.target.value)}
-                  placeholder="gpt-5.4 / claude-sonnet-4-6"
+                  placeholder="gpt-6.3-astra / claude-opus-5-5"
                 />
               </label>
             </div>

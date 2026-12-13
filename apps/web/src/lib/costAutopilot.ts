@@ -107,7 +107,7 @@ export const DEFAULT_AUTOPILOT_CONFIG: CostAutopilotConfig = {
   preferLocalForSimple: true,
   privacyPinLocal: true,
   semanticCacheEnabled: true,
-  baselineModel: 'claude-sonnet-4-6',
+  baselineModel: 'claude-sonnet-5-5',
 };
 
 const FALLBACK_STORAGE_KEY = 'mateone.autopilot.fallback.v1';

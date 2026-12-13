@@ -70,7 +70,7 @@ const MODE_OPTIONS: Array<{
   },
 ];
 
-const SIMULATOR_MODELS = ['claude-sonnet-4-6', 'gpt-5', 'claude-opus-4-6'];
+const SIMULATOR_MODELS = ['claude-opus-5-5', 'gpt-6.3-astra', 'claude-sonnet-5-5'];
 
 export function CostAutopilotPanel({
   rustBridgeHealthy,
@@ -89,7 +89,7 @@ export function CostAutopilotPanel({
   const [budgetDraft, setBudgetDraft] = useState<string>('30');
 
   const [simPrompt, setSimPrompt] = useState<string>('Say hello in three words');
-  const [simModel, setSimModel] = useState<string>('claude-sonnet-4-6');
+  const [simModel, setSimModel] = useState<string>('claude-opus-5-5');
   const [simHasTools, setSimHasTools] = useState<boolean>(false);
   const [simulating, setSimulating] = useState<boolean>(false);
   const [decision, setDecision] = useState<AutopilotRouteDecision | null>(null);
@@ -136,15 +136,16 @@ export function CostAutopilotPanel({
     await applyConfigPatch({ monthlyBudgetUsd: clamped });
   };
 
-  const handleSimulate = async (overridePrompt?: string, overrideTools?: boolean) => {
+  const handleSimulate = async (overridePrompt?: string, overrideTools?: boolean, overrideModel?: string) => {
     const promptText = overridePrompt ?? simPrompt;
     const toolsFlag = overrideTools ?? simHasTools;
+    const modelId = overrideModel ?? simModel;
     if (!promptText.trim()) return;
     setSimulating(true);
     try {
       const result = await costAutopilotApi.decideRoute({
         prompt: promptText,
-        requestedModel: simModel,
+        requestedModel: modelId,
         hasTools: toolsFlag,
         hasImages: false,
       });
@@ -664,7 +665,12 @@ export function CostAutopilotPanel({
               <button
                 key={m}
                 type="button"
-                onClick={() => setSimModel(m)}
+                onClick={() => {
+                  setSimModel(m);
+                  if (decision) {
+                    void handleSimulate(undefined, undefined, m);
+                  }
+                }}
                 className="mo-hover cursor-pointer rounded-lg border px-2 py-1 font-mono text-[11px]"
                 style={{
                   backgroundColor: simModel === m ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',

@@ -531,7 +531,7 @@ export function BotsView({
           rows={7}
           value={importMd}
           onChange={(e) => setImportMd(e.target.value)}
-          placeholder={'---\nname: Release Guardian\nharness: claude-code\nmodel: claude-sonnet-4-6\nemoji: 🛡️\ncolor: emerald\npermission: plan\n---\nEnforce changelog and test checks.'}
+          placeholder={'---\nname: Release Guardian\nharness: claude-code\nmodel: claude-sonnet-5-5\nemoji: 🛡️\ncolor: emerald\npermission: plan\n---\nEnforce changelog and test checks.'}
           className="font-mono"
         />
       </UiModal>

@@ -1450,7 +1450,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                   autoFocus
                   value={newModelId}
                   onChange={(e) => setNewModelId(e.target.value)}
-                  placeholder="gpt-5.2 / claude-sonnet-4-6 / deepseek-reasoner"
+                  placeholder="gpt-6.3-astra / claude-opus-5-5 / deepseek-v4-flash"
                   className="font-mono"
                 />
               </label>

@@ -95,7 +95,7 @@ const PROVIDER_PRESETS: ProviderPresetSpec[] = [
     name: 'Anthropic',
     baseUrl: 'https://api.anthropic.com',
     protocol: 'anthropic',
-    defaultModel: 'claude-sonnet-4-6',
+    defaultModel: 'claude-sonnet-5-5',
     docsUrl: 'https://console.anthropic.com/settings/keys',
     keywords: /anthropic|claude|\bsk-ant-/i,
   },

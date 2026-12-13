@@ -23,6 +23,8 @@ fn candidate_search_dirs() -> Vec<PathBuf> {
     if let Some(home) = home_dir() {
         for rel in [
             ".kimi-code/bin",
+            ".dsh/bin",
+            ".deepseek/bin",
             ".local/bin",
             ".opencode/bin",
             ".qoder/bin",
@@ -697,6 +699,11 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
             "codex" => probe_codex_login(),
             "gemini-cli" => probe_gemini_login(),
             "kimi-code" => probe_kimi_login(),
+            "deepseek-harness" => probe_json_token_or_env_login(
+                &[".dsh", ".deepseek", ".config/dsh"],
+                &["config.json", "auth.json", "credentials.json"],
+                &["DEEPSEEK_API_KEY"],
+            ),
             "qoder" => probe_qoder_login(),
             "qwen-code" => probe_qwen_login(),
             "codebuddy" => probe_json_token_or_env_login(
@@ -798,6 +805,21 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
     let gemini_caps = default_stream_caps(true, true, false);
     let opencode_caps = default_stream_caps(true, true, false);
     let iflow_caps = default_stream_caps(true, false, false);
+    let deepseek_caps = CliCapabilities {
+        streaming: true,
+        tools: true,
+        resume: true,
+        worktrees: true,
+        plan_mode: false,
+        effort: true,
+        custom_base_url: true,
+        cancel: true,
+        permission_modes: vec![
+            "default".into(),
+            "acceptEdits".into(),
+            "bypassPermissions".into(),
+        ],
+    };
     let simple_caps = CliCapabilities {
         streaming: true,
         tools: true,
@@ -816,6 +838,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
 
     let (
         kimi,
+        deepseek,
         qoder,
         qwen,
         codebuddy,
@@ -840,6 +863,24 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             install_hint: Some("curl -fsSL https://code.kimi.com/install.sh | bash"),
             default_models: &["kimi-code/k3", "kimi-code/k3.1-pro", "kimi-code/kimi-for-coding"],
             capabilities: kimi_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "deepseek-harness",
+            binaries: &["dsh", "deepseek-harness"],
+            display_name: "DeepSeek Harness (dsh)",
+            region: "domestic",
+            vendor: "DeepSeek",
+            brand_key: "deepseek",
+            login_command: Some("export DEEPSEEK_API_KEY=<key> && dsh web"),
+            protocol: "headless / sdk-jsonrpc",
+            install_hint: Some("npm i -g @deepseek-ai/dsh"),
+            default_models: &[
+                "deepseek-chat",
+                "deepseek-reasoner",
+                "deepseek-v4-flash",
+                "deepseek-v4-pro",
+            ],
+            capabilities: deepseek_caps,
         }),
         probe_single_peer(PeerProbeSpec {
             kind: "qoder",
@@ -987,7 +1028,8 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
     );
 
     let descriptors = vec![
-        kimi, qoder, qwen, codebuddy, iflow, trae, claude, codex, gemini, cursor, opencode, pi,
+        kimi, deepseek, qoder, qwen, codebuddy, iflow, trae, claude, codex, gemini, cursor,
+        opencode, pi,
     ];
     {
         let mut guard = cache.lock();

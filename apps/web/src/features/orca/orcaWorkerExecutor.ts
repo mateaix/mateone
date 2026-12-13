@@ -11,6 +11,7 @@ const CLI_PREFERENCE_ORDER = [
   'codex',
   'claude-code',
   'kimi-code',
+  'deepseek-harness',
   'gemini-cli',
   'opencode',
   'qwen-code',

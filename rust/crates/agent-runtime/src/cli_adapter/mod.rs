@@ -174,6 +174,9 @@ async fn run_cli_turn_inner(
             if canonical == "qoder" {
                 find_binary_candidates(&["qodercli", "qoder"])
                     .unwrap_or_else(|| spec.binary.clone())
+            } else if canonical == "deepseek-harness" {
+                find_binary_candidates(&["dsh", "deepseek-harness"])
+                    .unwrap_or_else(|| spec.binary.clone())
             } else {
                 find_binary_candidates(&[&spec.binary]).unwrap_or_else(|| spec.binary.clone())
             }

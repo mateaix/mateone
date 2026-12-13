@@ -30,6 +30,7 @@ const CLI_FALLBACK_ORDER = [
   'codex',
   'claude-code',
   'kimi-code',
+  'deepseek-harness',
   'gemini-cli',
   'opencode',
   'qwen-code',
@@ -46,6 +47,9 @@ function normalizeHarnessKind(raw?: string | null): string {
   if (!clean) return 'claude-code';
   if (clean === 'claude' || clean === 'claude_code') return 'claude-code';
   if (clean === 'kimi' || clean === 'kimi_code') return 'kimi-code';
+  if (clean === 'deepseek' || clean === 'deepseek_harness' || clean === 'dsh') {
+    return 'deepseek-harness';
+  }
   if (clean === 'gemini' || clean === 'gemini_cli') return 'gemini-cli';
   if (clean === 'qwen' || clean === 'qwen_code') return 'qwen-code';
   if (clean === 'cursor') return 'cursor-agent';

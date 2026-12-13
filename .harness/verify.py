@@ -3,7 +3,7 @@
 
 Modes:
   --static  Run fast static architecture, coding-standard, catalog, and hygiene gates (default)
-  --bench   Run --static plus live daemon SLO latency and 12-peer CLI probe checks
+  --bench   Run --static plus live daemon SLO latency and 13-peer CLI probe checks
   --full    Run --static plus Rust workspace tests, Java Maven tests, and Web build timing
 """
 

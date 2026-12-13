@@ -473,3 +473,62 @@ fn parses_claude_live_tool_start_cursor_tool_and_pi_thinking_events() {
         }]
     );
 }
+
+#[test]
+fn deepseek_harness_env_command_spec_and_auth_classification() {
+    assert_eq!(normalize_harness_kind("dsh"), "deepseek-harness");
+    assert_eq!(normalize_harness_kind("deepseek"), "deepseek-harness");
+    assert_eq!(normalize_harness_kind("deepseek-harness"), "deepseek-harness");
+
+    let mut base = BTreeMap::new();
+    base.insert("PATH".into(), "/usr/bin".into());
+
+    let bridge_env = build_cli_env_for_request(
+        "deepseek-harness",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        Some("sk-bridge-ds"),
+        Some("deepseek-reasoner"),
+        &base,
+    );
+    assert_eq!(
+        bridge_env.get("DEEPSEEK_BASE_URL").map(String::as_str),
+        Some("http://127.0.0.1:8081/v1")
+    );
+    assert_eq!(
+        bridge_env.get("DEEPSEEK_API_KEY").map(String::as_str),
+        Some("sk-bridge-ds")
+    );
+    assert_eq!(
+        bridge_env.get("DEEPSEEK_MODEL").map(String::as_str),
+        Some("deepseek-reasoner")
+    );
+
+    let spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "deepseek-harness".into(),
+        cwd: "/tmp".into(),
+        prompt: "Audit SQL queries".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: Some("deepseek-v4-pro".into()),
+        permission_mode: None,
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(spec.binary, "dsh");
+    assert_eq!(
+        spec.args,
+        vec!["--profile", "headless", "Audit SQL queries"]
+    );
+
+    let err = classify_cli_error(
+        "deepseek-harness",
+        "Error: DEEPSEEK_API_KEY missing or invalid (401)",
+        1,
+    );
+    assert!(err.starts_with("[CLI_LOGIN_REQUIRED]"));
+    assert!(err.contains("DEEPSEEK_API_KEY"));
+}

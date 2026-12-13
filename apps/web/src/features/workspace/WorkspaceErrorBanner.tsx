@@ -61,7 +61,9 @@ export function WorkspaceErrorBanner({
     resolvedCliKind ??
     (lower.includes('kimi')
       ? 'kimi-code'
-      : lower.includes('gemini')
+      : lower.includes('deepseek') || /\bdsh\b/.test(lower)
+        ? 'deepseek-harness'
+        : lower.includes('gemini')
         ? 'gemini-cli'
         : lower.includes('opencode')
           ? 'opencode'
@@ -81,7 +83,9 @@ export function WorkspaceErrorBanner({
     matchedHarness?.loginCommand ||
     (selectedCliKind === 'kimi-code'
       ? 'kimi login'
-      : selectedCliKind === 'gemini-cli'
+      : selectedCliKind === 'deepseek-harness'
+        ? 'export DEEPSEEK_API_KEY=<key> && dsh web'
+        : selectedCliKind === 'gemini-cli'
         ? 'gemini'
         : selectedCliKind === 'opencode'
           ? 'opencode auth login'

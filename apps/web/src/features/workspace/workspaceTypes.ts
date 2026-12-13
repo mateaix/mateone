@@ -357,6 +357,7 @@ export const HARNESS_OPTIONS = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'codex', label: 'Codex' },
   { id: 'kimi-code', label: 'Kimi Code CLI' },
+  { id: 'deepseek-harness', label: 'DeepSeek Harness (dsh)' },
   { id: 'qoder', label: 'Qoder CLI' },
   { id: 'qwen-code', label: 'Qwen Code CLI' },
   { id: 'codebuddy', label: 'CodeBuddy CLI' },

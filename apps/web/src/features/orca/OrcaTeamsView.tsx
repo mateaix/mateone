@@ -81,6 +81,7 @@ const HARNESS_OPTIONS = [
   'claude-code',
   'codex',
   'kimi-code',
+  'deepseek-harness',
   'qoder',
   'qwen-code',
   'gemini-cli',

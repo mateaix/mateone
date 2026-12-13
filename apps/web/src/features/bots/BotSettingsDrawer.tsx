@@ -38,6 +38,7 @@ const HARNESS_LIST = [
   'codex',
   'claude-code',
   'kimi-code',
+  'deepseek-harness',
   'opencode',
   'gemini-cli',
   'qoder',

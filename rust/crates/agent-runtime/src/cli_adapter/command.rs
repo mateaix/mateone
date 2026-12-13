@@ -14,6 +14,7 @@ pub fn normalize_harness_kind(raw: &str) -> &'static str {
         "gemini-cli" | "gemini" => "gemini-cli",
         "opencode" | "acp" => "opencode",
         "kimi-code" | "kimi" | "kimi-cli" => "kimi-code",
+        "deepseek-harness" | "deepseek" | "deepseek-cli" | "dsh" => "deepseek-harness",
         "qoder" | "qodercli" | "qoder-cli" => "qoder",
         "qwen-code" | "qwen" | "qwen-cli" => "qwen-code",
         "codebuddy" | "codebuddy-cli" => "codebuddy",
@@ -174,6 +175,28 @@ pub fn build_cli_env_for_request(
                     );
                 }
             }
+            "deepseek-harness" => {
+                if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                    let trimmed = url.trim_end_matches('/');
+                    let api_v1 = if trimmed.ends_with("/v1") {
+                        trimmed.to_string()
+                    } else {
+                        format!("{trimmed}/v1")
+                    };
+                    env.insert("DEEPSEEK_BASE_URL".to_string(), api_v1.clone());
+                    env.insert("OPENAI_BASE_URL".to_string(), api_v1);
+                }
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("DEEPSEEK_API_KEY".to_string(), effective_key.to_string());
+                env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+                if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty() && *s != "auto") {
+                    env.insert("DEEPSEEK_MODEL".to_string(), m.to_string());
+                    env.insert("OPENAI_MODEL".to_string(), m.to_string());
+                }
+            }
             "qoder" | "qwen-code" => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
                     let trimmed = url.trim_end_matches('/');
@@ -224,6 +247,10 @@ pub fn build_cli_env_for_request(
                     _ => {}
                 }
             }
+        }
+    } else if canonical == "deepseek-harness" {
+        if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty() && *s != "auto") {
+            env.insert("DEEPSEEK_MODEL".to_string(), m.to_string());
         }
     }
 
@@ -542,6 +569,14 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 args,
             }
         }
+        "deepseek-harness" => CliCommandSpec {
+            binary: "dsh".to_string(),
+            args: vec![
+                "--profile".to_string(),
+                "headless".to_string(),
+                req.prompt.clone(),
+            ],
+        },
         "iflow" | "trae" => {
             let mut args = vec!["-p".to_string(), req.prompt.clone()];
             if let Some(m) = model {
@@ -587,6 +622,7 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
         "agent login",
         "cursor_api_key",
         "gemini_api_key",
+        "deepseek_api_key",
         "unauthorized",
         "invalid api key",
         "no api key",
@@ -598,6 +634,7 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
     if is_auth_err {
         let login_hint = match canonical {
             "kimi-code" => "kimi login（中国区可使用 kimi login --region mainland-cn）",
+            "deepseek-harness" => "export DEEPSEEK_API_KEY=<your-key>（或执行 npx @deepseek-ai/dsh web 配置）",
             "claude-code" => "claude login",
             "codex" => "codex login",
             "qoder" => "qodercli login",

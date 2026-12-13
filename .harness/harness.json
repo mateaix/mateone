@@ -21,7 +21,7 @@
     "minMarketplacePlugins": 12,
     "minMarketplaceSkills": 10,
     "minMarketplaceMcp": 8,
-    "minLocalCliPeers": 12,
+    "minLocalCliPeers": 13,
     "maxLocalCliProbeMs": 3500,
     "maxHealthLatencyMs": 250,
     "maxViteBuildMs": 15000,
@@ -30,6 +30,7 @@
   },
   "requiredCliPeers": [
     "kimi-code",
+    "deepseek-harness",
     "qoder",
     "qwen-code",
     "codebuddy",

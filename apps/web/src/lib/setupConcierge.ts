@@ -503,6 +503,7 @@ function parseSimpleSchedule(text: string): {
 function detectHarnessKind(text: string): string {
   const lower = text.toLowerCase();
   if (/kimi[\s_-]*code|\bkimi\b/.test(lower)) return 'kimi-code';
+  if (/deepseek[\s_-]*harness|\bdsh\b/.test(lower)) return 'deepseek-harness';
   if (/opencode/.test(lower)) return 'opencode';
   if (/gemini[\s_-]*cli|\bgemini\b/.test(lower)) return 'gemini-cli';
   if (/qoder/.test(lower)) return 'qoder';
@@ -548,7 +549,7 @@ function parseCompanionDraft(raw: string): {
     roleMatch?.[1] ??
     (strippedLead || 'Focus on high-quality engineering collaboration, code review, and concise answers.')
   )
-    .replace(/[，,]?\s*(?:默认|请用|使用)?\s*(?:kimi-code|kimi|opencode|gemini-cli|gemini|qoder|qwen-code|qwen|claude-code|claude|codex|cursor-agent|codebuddy|iflow|trae|pi|agentscope)\s*(?:引擎|处理|驱动|执行)?$/i, '')
+    .replace(/[，,]?\s*(?:默认|请用|使用)?\s*(?:kimi-code|kimi|deepseek-harness|dsh|opencode|gemini-cli|gemini|qoder|qwen-code|qwen|claude-code|claude|codex|cursor-agent|codebuddy|iflow|trae|pi|agentscope)\s*(?:引擎|处理|驱动|执行)?$/i, '')
     .trim();
 
   const defaultHarness = detectHarnessKind(body);
@@ -883,7 +884,7 @@ export function parseSetupIntent(
 
   // 1. Diagnostics / Local Scan
   if (
-    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本机\s*cli|cli\s*对端|本地模型|qoder|qwen\s*code|codebuddy|iflow|trae|kimi\s*cli|scan|probe|diagnose|health\s*check)/i.test(
+    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本机\s*cli|cli\s*对端|本地模型|deepseek[\s_-]*harness|qoder|qwen\s*code|codebuddy|iflow|trae|kimi\s*cli|scan|probe|diagnose|health\s*check)/i.test(
       text,
     ) &&
     !/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(text) &&
@@ -893,9 +894,9 @@ export function parseSetupIntent(
       id,
       kind: 'local_scan',
       title: 'Inspect Runtime & Local Engines',
-      titleZh: '一键扫描控制面、Rust 引擎与 12 款本机 CLI',
+      titleZh: '一键扫描控制面、Rust 引擎与 13 款本机 CLI',
       summary: 'Probe Java Control Plane, 4 local Rust services, domestic & global CLIs, and local LLMs.',
-      summaryZh: '将实时探测远程后端、Rust 4 端口引擎、本机 CLI（Kimi/Qoder/Qwen/Codex/Gemini/Cursor/OpenCode）与 Ollama/Magpie。',
+      summaryZh: '将实时探测远程后端、Rust 4 端口引擎、本机 CLI（Kimi/DeepSeek Harness/Qoder/Qwen/Codex/Gemini/Cursor/OpenCode）与 Ollama/Magpie。',
       fields: [],
       payload: {},
       autoExecutable: true,

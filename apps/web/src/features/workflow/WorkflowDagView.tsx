@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, GitFork, Play, Plus, RefreshCw, ShieldAlert, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface WorkflowDag {
   id: string;
@@ -74,6 +75,7 @@ function parseDefinitionSafe(jsonText: string): { nodes: ParsedNode[]; edges: Pa
 }
 
 export function WorkflowDagView() {
+  const { t } = useI18n();
   const [dags, setDags] = useState<WorkflowDag[]>([]);
   const [selectedDagId, setSelectedDagId] = useState<string | null>(null);
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
@@ -217,7 +219,7 @@ export function WorkflowDagView() {
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             <GitFork className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            Visual Workflow DAG Engine
+            {t('view.workflows.title')}
           </h2>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             Topological fan-out/merge execution waves with human-in-the-loop approval checkpoints.
@@ -231,7 +233,7 @@ export function WorkflowDagView() {
           style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 

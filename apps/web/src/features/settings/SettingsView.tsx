@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, RefreshCw, Save, Sliders } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface RegionEndpoint {
   id: string;
@@ -27,6 +28,7 @@ interface WorkspacePreferencesView {
 }
 
 export function SettingsView() {
+  const { t } = useI18n();
   const [regions, setRegions] = useState<RegionEndpoint[]>([]);
   const [region, setRegion] = useState('global');
   const [titleModel, setTitleModel] = useState('');
@@ -81,7 +83,7 @@ export function SettingsView() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold">Account Preferences &amp; Context Budget</h2>
+          <h2 className="text-lg font-semibold">{t('view.settings.title')}</h2>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             Region endpoint routing, auxiliary/utility models, and context window compaction threshold
           </p>
@@ -93,7 +95,7 @@ export function SettingsView() {
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 

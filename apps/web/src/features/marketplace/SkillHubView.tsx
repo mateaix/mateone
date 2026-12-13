@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, Plug, Plus, Puzzle, RefreshCw, Search, Server, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface SkillRecord {
   id: string;
@@ -36,6 +37,7 @@ interface McpServerView {
 }
 
 export function SkillHubView() {
+  const { t } = useI18n();
   const [tab, setTab] = useState<'skills' | 'plugins' | 'mcp'>('skills');
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   const [plugins, setPlugins] = useState<PluginRecord[]>([]);
@@ -200,7 +202,7 @@ export function SkillHubView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            SkillHub, Ghost Plugins & MCP Registry
+            {t('view.skills.title')}
           </h2>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             Manage Markdown skills, Ghost Manifest v3 extensions, and custom stdio/HTTP MCP servers.

@@ -22,6 +22,7 @@ import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/sessions")
@@ -48,7 +49,7 @@ public class SessionController {
     public record CreateShareRequest(String visibility, Long expiresAt) {
     }
 
-    public record ExecuteTurnRequest(String prompt, String modelId) {
+    public record ExecuteTurnRequest(String prompt, String modelId, String providerId) {
     }
 
     private final SessionApplicationService sessionService;
@@ -96,8 +97,51 @@ public class SessionController {
                 AuthContext.requireAccountId(),
                 id,
                 req != null ? req.prompt() : null,
-                req != null ? req.modelId() : null
+                req != null ? req.modelId() : null,
+                req != null ? req.providerId() : null
         ));
+    }
+
+    @PostMapping(value = "/{id}/turns/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter executeTurnStream(
+            @PathVariable("id") String id,
+            @RequestBody ExecuteTurnRequest req
+    ) {
+        String accountId = AuthContext.requireAccountId();
+        String prompt = req != null ? req.prompt() : null;
+        String modelId = req != null ? req.modelId() : null;
+        String providerId = req != null ? req.providerId() : null;
+        SseEmitter emitter = new SseEmitter(120_000L);
+        Thread.startVirtualThread(() -> {
+            try {
+                emitter.send(SseEmitter.event().name("start").data(Map.of("sessionId", id)));
+                SessionApplicationService.ExecuteTurnResult result = sessionService.executeTurnStream(
+                        accountId,
+                        id,
+                        prompt,
+                        modelId,
+                        providerId,
+                        delta -> {
+                            try {
+                                emitter.send(SseEmitter.event().name("delta").data(Map.of("delta", delta)));
+                            } catch (Exception ignored) {
+                                // client disconnected
+                            }
+                        }
+                );
+                emitter.send(SseEmitter.event().name("done").data(result));
+                emitter.complete();
+            } catch (Exception ex) {
+                try {
+                    emitter.send(SseEmitter.event().name("error").data(Map.of(
+                            "message", ex.getMessage() != null ? ex.getMessage() : "Turn stream failed"
+                    )));
+                } catch (Exception ignored) {
+                }
+                emitter.completeWithError(ex);
+            }
+        });
+        return emitter;
     }
 
     @GetMapping(value = "/{id}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

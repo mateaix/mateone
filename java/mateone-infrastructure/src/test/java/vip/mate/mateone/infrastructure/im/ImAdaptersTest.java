@@ -1,12 +1,16 @@
 package vip.mate.mateone.infrastructure.im;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import vip.mate.mateone.application.port.ImTransportPort;
 import vip.mate.mateone.domain.im.ImBinding;
 
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -125,5 +129,67 @@ class ImAdaptersTest {
         assertEquals("usr_dc", dcEvt.senderId());
         assertEquals("ping", dcEvt.contentText());
         assertEquals(2000, discord.maxMessageChars());
+    }
+
+    @Test
+    void feishuAndTelegramDeliverOverHttpWhenCredentialsProvidedAndFallbackToSimulated() throws Exception {
+        var feishuBinding = new ImBinding("b_fs", "a1", "feishu", "oc_123", "s1", null, null, null, true, 1L, 1L);
+        var simFeishu = feishu.sendMessage(feishuBinding, "", "hello", null);
+        assertEquals("simulated", simFeishu.status());
+        assertTrue(simFeishu.delivered());
+
+        var tgBinding = new ImBinding("b_tg", "a1", "telegram", "998877", "s1", null, null, null, true, 1L, 1L);
+        var simTg = telegram.sendMessage(tgBinding, "", "hello", null);
+        assertEquals("simulated", simTg.status());
+        assertTrue(simTg.delivered());
+
+        AtomicReference<String> capturedWebhookBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/feishu-hook", ex -> {
+            byte[] bytes = ex.getRequestBody().readAllBytes();
+            capturedWebhookBody.set(new String(bytes, StandardCharsets.UTF_8));
+            byte[] resp = "{\"code\":0,\"msg\":\"ok\",\"data\":{\"message_id\":\"om_live_1\"}}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/bot123:abc/getMe", ex -> {
+            byte[] resp = "{\"ok\":true,\"result\":{\"id\":123,\"is_bot\":true,\"username\":\"mateone_test_bot\"}}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/bot123:abc/sendMessage", ex -> {
+            byte[] resp = "{\"ok\":true,\"result\":{\"message_id\":555}}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.start();
+        try {
+            String feishuCreds = "{\"webhookUrl\":\"http://127.0.0.1:" + port + "/feishu-hook\",\"secret\":\"sec123\"}";
+            var liveFeishu = feishu.sendMessage(feishuBinding, feishuCreds, "Deploy complete", null);
+            assertTrue(liveFeishu.delivered());
+            assertEquals("delivered", liveFeishu.status());
+            assertEquals("om_live_1", liveFeishu.externalMessageId());
+            assertTrue(capturedWebhookBody.get().contains("\"sign\""));
+            assertTrue(capturedWebhookBody.get().contains("Deploy complete"));
+
+            String tgCreds = "{\"botToken\":\"123:abc\",\"apiBase\":\"http://127.0.0.1:" + port + "\"}";
+            var tgConn = telegram.testConnection(tgBinding, tgCreds);
+            assertTrue(tgConn.ok());
+            assertTrue(tgConn.detail().contains("@mateone_test_bot"));
+
+            var liveTg = telegram.sendMessage(tgBinding, tgCreds, "Build green", null);
+            assertTrue(liveTg.delivered());
+            assertEquals("delivered", liveTg.status());
+            assertEquals("555", liveTg.externalMessageId());
+        } finally {
+            server.stop(0);
+        }
     }
 }

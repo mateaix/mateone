@@ -234,15 +234,17 @@ public class ImGatewayApplicationService {
             throw new DomainException(ErrorCode.BAD_REQUEST, "contentText is required");
         }
         ImTransportPort adapter = transportsByPlatform.get(binding.platform());
+        String decryptedCreds = decryptCredentials(binding);
         int cap = (cmd.maxChunkChars() != null && cmd.maxChunkChars() >= 16)
                 ? cmd.maxChunkChars()
                 : (adapter != null ? adapter.maxMessageChars() : ImMessageChunker.defaultMaxCharsForPlatform(binding.platform()));
         List<String> chunks = ImMessageChunker.chunk(cmd.contentText(), cap);
         return chunks.stream().map(chunk -> {
-            String status = "delivered";
+            String status = "simulated";
             String extId = "out_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
             if (adapter != null) {
-                ImTransportPort.OutboundDeliveryResult res = adapter.sendMessage(binding, chunk, cmd.attachmentsJson());
+                ImTransportPort.OutboundDeliveryResult res =
+                        adapter.sendMessage(binding, decryptedCreds, chunk, cmd.attachmentsJson());
                 if (res.externalMessageId() != null && !res.externalMessageId().isBlank()) {
                     extId = res.externalMessageId();
                 }
@@ -262,6 +264,22 @@ public class ImGatewayApplicationService {
                     Instant.now().toEpochMilli()
             ));
         }).toList();
+    }
+
+    public ImTransportPort.ConnectionTestResult testBindingConnection(String accountId, String bindingId) {
+        ImBinding binding = requireOwnedBinding(accountId, bindingId);
+        ImTransportPort adapter = transportsByPlatform.get(binding.platform());
+        if (adapter == null) {
+            return new ImTransportPort.ConnectionTestResult(false, "unsupported", "No transport adapter registered");
+        }
+        return adapter.testConnection(binding, decryptCredentials(binding));
+    }
+
+    private String decryptCredentials(ImBinding binding) {
+        if (binding.credentialsEncrypted() == null || binding.credentialsEncrypted().isBlank()) {
+            return "";
+        }
+        return secretVault.decrypt(binding.credentialsEncrypted());
     }
 
     public List<ImMessage> listMessages(String accountId, String bindingId) {

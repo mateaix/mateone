@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useState, type ErrorInfo, type React
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
-import { parseSectionFromPath, sectionToPath, type NavSection } from './lib/router';
+import { parseSectionFromPath, parseSessionIdFromSearch, sectionToPath, type NavSection } from './lib/router';
 import { AuthView } from './components/AuthView';
 import { AppShell } from './components/AppShell';
 import { AdminConsoleView } from './features/admin/AdminConsoleView';
@@ -19,6 +19,7 @@ import { PrTrackerView } from './features/pr/PrTrackerView';
 import { SchedulerView } from './features/scheduler/SchedulerView';
 import { SettingsView } from './features/settings/SettingsView';
 import { WorkflowDagView } from './features/workflow/WorkflowDagView';
+import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
 
 interface ErrorBoundaryProps {
   section: NavSection;
@@ -57,26 +58,36 @@ function WorkspaceRoot() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [checking, setChecking] = useState(true);
   const [section, setSection] = useState<NavSection>(() => parseSectionFromPath(window.location.pathname));
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(() =>
+    parseSessionIdFromSearch(window.location.search),
+  );
 
   useEffect(() => {
-    const normalizedPath = sectionToPath(parseSectionFromPath(window.location.pathname));
-    if (window.location.pathname !== normalizedPath) {
-      window.history.replaceState({ section }, '', normalizedPath);
+    const initialSection = parseSectionFromPath(window.location.pathname);
+    const initialSession = parseSessionIdFromSearch(window.location.search);
+    const normalizedPath = sectionToPath(initialSection, initialSession);
+    if (window.location.pathname + window.location.search !== normalizedPath) {
+      window.history.replaceState({ section: initialSection, sessionId: initialSession }, '', normalizedPath);
     }
     const handlePopState = () => {
       setSection(parseSectionFromPath(window.location.pathname));
+      setActiveSessionId(parseSessionIdFromSearch(window.location.search));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigateSection = useCallback((next: NavSection) => {
+  const navigateSection = useCallback((next: NavSection, sessionId?: string | null) => {
     setSection(next);
-    const nextPath = sectionToPath(next);
-    if (window.location.pathname !== nextPath) {
-      window.history.pushState({ section: next }, '', nextPath);
+    if (sessionId !== undefined) {
+      setActiveSessionId(sessionId);
     }
-  }, []);
+    const targetSession = sessionId !== undefined ? sessionId : (next === 'chat' ? activeSessionId : null);
+    const nextPath = sectionToPath(next, targetSession);
+    if (window.location.pathname + window.location.search !== nextPath) {
+      window.history.pushState({ section: next, sessionId: targetSession }, '', nextPath);
+    }
+  }, [activeSessionId]);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -132,8 +143,10 @@ function WorkspaceRoot() {
       <AdminConsoleView />
     ) : section === 'settings' ? (
       <SettingsView />
-    ) : section === 'inbox' || section === 'chat' ? (
-      <InboxWorkspaceView />
+    ) : section === 'chat' ? (
+      <WorkspaceIdeView initialSessionId={activeSessionId} />
+    ) : section === 'inbox' ? (
+      <InboxWorkspaceView onOpenInWorkspace={(sid) => navigateSection('chat', sid)} />
     ) : undefined;
 
   return (

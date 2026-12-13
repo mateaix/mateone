@@ -12,6 +12,10 @@ import vip.mate.mateone.domain.shared.ErrorCode;
 import vip.mate.mateone.infrastructure.config.MateOneProperties;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,8 +23,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
@@ -34,16 +40,22 @@ public class RustWorkspaceFileAdapter implements WorkspaceFilePort {
     private static final int DEFAULT_MAX_READ_BYTES = 256 * 1024;
 
     private final RestClient restClient;
+    private final HttpClient execHttpClient;
     private final ObjectMapper objectMapper;
+    private final String runtimeBaseUrl;
 
     public RustWorkspaceFileAdapter(MateOneProperties properties, ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+        this.runtimeBaseUrl = properties.getRust().getRuntimeUrl();
         SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
         rf.setConnectTimeout(Duration.ofMillis(400));
         rf.setReadTimeout(Duration.ofMillis(1500));
         this.restClient = RestClient.builder()
-                .baseUrl(properties.getRust().getRuntimeUrl())
+                .baseUrl(this.runtimeBaseUrl)
                 .requestFactory(rf)
+                .build();
+        this.execHttpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(2))
                 .build();
     }
 
@@ -218,6 +230,114 @@ public class RustWorkspaceFileAdapter implements WorkspaceFilePort {
             // fallback
         }
         return new GitContextInfo(canonicalRoot.toString(), "main", "local", false, List.of());
+    }
+
+    @Override
+    public GitDiffResult gitDiff(String repoDir, boolean staged) {
+        Path canonicalRoot = requireRoot(repoDir);
+        try {
+            String raw = restClient.post()
+                    .uri("/v1/git/diff")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("repo_dir", canonicalRoot.toString(), "staged", staged))
+                    .retrieve()
+                    .body(String.class);
+            if (raw != null && !raw.isBlank()) {
+                JsonNode n = objectMapper.readTree(raw);
+                String diff = n.has("diff_text")
+                        ? n.path("diff_text").asText("")
+                        : n.path("diff").asText(raw);
+                return new GitDiffResult(canonicalRoot.toString(), staged, diff);
+            }
+        } catch (Exception ignored) {
+            // fallback to local git diff
+        }
+        try {
+            List<String> cmd = staged
+                    ? List.of("git", "diff", "--cached")
+                    : List.of("git", "diff");
+            Process proc = new ProcessBuilder(cmd)
+                    .directory(canonicalRoot.toFile())
+                    .redirectErrorStream(true)
+                    .start();
+            boolean finished = proc.waitFor(5, TimeUnit.SECONDS);
+            if (!finished) {
+                proc.destroyForcibly();
+                return new GitDiffResult(canonicalRoot.toString(), staged, "");
+            }
+            String out = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            return new GitDiffResult(canonicalRoot.toString(), staged, out);
+        } catch (Exception ex) {
+            return new GitDiffResult(canonicalRoot.toString(), staged, "");
+        }
+    }
+
+    @Override
+    public ShellExecResult execCommand(String root, String command, Integer timeoutSecs) {
+        if (command == null || command.isBlank()) {
+            return new ShellExecResult(2, "", "command must not be empty", 0L, true, "empty command");
+        }
+        Path canonicalRoot = requireRoot(root);
+        int timeout = timeoutSecs == null ? 15 : Math.max(1, Math.min(30, timeoutSecs));
+        try {
+            String payload = objectMapper.writeValueAsString(Map.of(
+                    "root", canonicalRoot.toString(),
+                    "command", command,
+                    "timeoutSecs", timeout
+            ));
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(runtimeBaseUrl.replaceAll("/+$", "") + "/v1/workspace/exec"))
+                    .timeout(Duration.ofSeconds(timeout + 5L))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = execHttpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300 && resp.body() != null) {
+                JsonNode n = objectMapper.readTree(resp.body());
+                return new ShellExecResult(
+                        n.path("exitCode").asInt(0),
+                        n.path("stdout").asText(""),
+                        n.path("stderr").asText(""),
+                        n.path("durationMs").asLong(0L),
+                        n.path("blocked").asBoolean(false),
+                        n.hasNonNull("blockedReason") ? n.get("blockedReason").asText() : null
+                );
+            }
+        } catch (Exception ignored) {
+            // fallback to guarded local execution if Rust daemon is offline
+        }
+        return execGuardedLocally(canonicalRoot, command.trim(), timeout);
+    }
+
+    private static ShellExecResult execGuardedLocally(Path canonicalRoot, String command, int timeoutSecs) {
+        String lower = command.toLowerCase(Locale.ROOT);
+        for (String pat : List.of("rm -rf /", "rm -rf ~", "mkfs", "dd if=", ":(){", "shutdown", "reboot", "halt", "> /dev/sd")) {
+            if (lower.contains(pat)) {
+                return new ShellExecResult(126, "", "Blocked potentially destructive pattern: " + pat,
+                        0L, true, "Matched destructive command pattern: " + pat);
+            }
+        }
+        long started = System.currentTimeMillis();
+        try {
+            boolean isWindows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+            ProcessBuilder pb = isWindows
+                    ? new ProcessBuilder("cmd", "/C", command)
+                    : new ProcessBuilder("/bin/sh", "-lc", command);
+            pb.directory(canonicalRoot.toFile());
+            Process proc = pb.start();
+            boolean finished = proc.waitFor(timeoutSecs, TimeUnit.SECONDS);
+            long elapsed = System.currentTimeMillis() - started;
+            if (!finished) {
+                proc.destroyForcibly();
+                return new ShellExecResult(124, "", "Command timed out after " + timeoutSecs + "s", elapsed, false, null);
+            }
+            String stdout = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            String stderr = new String(proc.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            return new ShellExecResult(proc.exitValue(), stdout, stderr, elapsed, false, null);
+        } catch (Exception ex) {
+            return new ShellExecResult(1, "", "Execution failed: " + ex.getMessage(),
+                    System.currentTimeMillis() - started, false, null);
+        }
     }
 
     private static Path requireRoot(String root) {

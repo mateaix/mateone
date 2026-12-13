@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface MemoryEntry {
   id: string;
@@ -32,6 +33,7 @@ interface ScoredMemory {
 const SCOPES = ['all', 'user', 'companion', 'project', 'session'] as const;
 
 export function MemoryView() {
+  const { t } = useI18n();
   const [scope, setScope] = useState<(typeof SCOPES)[number]>('all');
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [searchResults, setSearchResults] = useState<ScoredMemory[] | null>(null);
@@ -140,7 +142,7 @@ export function MemoryView() {
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2">
             <Brain className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            Persistent Memory Explorer & Hybrid Search
+            {t('view.memory.title')}
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
             Scoped user/companion/project/session memory, cosine + keyword ranking, Markdown import/export, and deduplication.

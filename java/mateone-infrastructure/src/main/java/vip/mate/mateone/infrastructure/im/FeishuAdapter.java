@@ -6,6 +6,17 @@ import tools.jackson.databind.ObjectMapper;
 import vip.mate.mateone.application.port.ImTransportPort;
 import vip.mate.mateone.domain.im.ImBinding;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -13,10 +24,16 @@ import java.util.UUID;
 @Component
 public class FeishuAdapter implements ImTransportPort {
 
+    private static final String DEFAULT_OPEN_API = "https://open.feishu.cn";
+
     private final ObjectMapper objectMapper;
+    private final HttpClient httpClient;
 
     public FeishuAdapter(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(4))
+                .build();
     }
 
     @Override
@@ -31,9 +48,199 @@ public class FeishuAdapter implements ImTransportPort {
 
     @Override
     public OutboundDeliveryResult sendMessage(ImBinding binding, String text, String attachmentsJson) {
+        return sendMessage(binding, "", text, attachmentsJson);
+    }
+
+    @Override
+    public OutboundDeliveryResult sendMessage(
+            ImBinding binding,
+            String decryptedCredentials,
+            String text,
+            String attachmentsJson
+    ) {
         String cardJson = buildInteractiveCardJson("MateOne Notification", text, List.of());
-        String msgId = "om_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
-        return new OutboundDeliveryResult(true, msgId, "delivered", cardJson);
+        FeishuCredentials creds = parseCredentials(decryptedCredentials);
+        if (creds == null) {
+            String msgId = "om_sim_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            return new OutboundDeliveryResult(true, msgId, "simulated", cardJson);
+        }
+        if (creds.webhookUrl() != null && !creds.webhookUrl().isBlank()) {
+            return postWebhook(creds.webhookUrl(), creds.secret(), text, cardJson);
+        }
+        if (creds.appId() != null && !creds.appId().isBlank() && creds.appSecret() != null && !creds.appSecret().isBlank()) {
+            return sendViaOpenApi(binding, creds, cardJson);
+        }
+        String msgId = "om_sim_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        return new OutboundDeliveryResult(true, msgId, "simulated", cardJson);
+    }
+
+    @Override
+    public ConnectionTestResult testConnection(ImBinding binding, String decryptedCredentials) {
+        FeishuCredentials creds = parseCredentials(decryptedCredentials);
+        if (creds == null) {
+            return new ConnectionTestResult(true, "simulated", "No credentials configured; using simulated Feishu card delivery");
+        }
+        if (creds.webhookUrl() != null && !creds.webhookUrl().isBlank()) {
+            try {
+                URI uri = URI.create(creds.webhookUrl());
+                if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
+                    return new ConnectionTestResult(false, "invalid-webhook", "Webhook URL must start with http:// or https://");
+                }
+                return new ConnectionTestResult(true, "live-webhook", "Webhook endpoint ready: " + uri.getHost());
+            } catch (Exception ex) {
+                return new ConnectionTestResult(false, "invalid-webhook", ex.getMessage());
+            }
+        }
+        if (creds.appId() != null && !creds.appId().isBlank() && creds.appSecret() != null && !creds.appSecret().isBlank()) {
+            try {
+                String token = fetchTenantAccessToken(creds);
+                return new ConnectionTestResult(true, "live-openapi",
+                        "Authenticated tenant_access_token (" + Math.min(8, token.length()) + " chars prefix verified)");
+            } catch (Exception ex) {
+                return new ConnectionTestResult(false, "openapi-error", ex.getMessage());
+            }
+        }
+        return new ConnectionTestResult(false, "invalid-credentials", "Provide a webhook URL or JSON {\"appId\",\"appSecret\"}");
+    }
+
+    private OutboundDeliveryResult postWebhook(String webhookUrl, String secret, String text, String cardJson) {
+        try {
+            Map<String, Object> body = new LinkedHashMap<>();
+            if (secret != null && !secret.isBlank()) {
+                long ts = Instant.now().getEpochSecond();
+                body.put("timestamp", String.valueOf(ts));
+                body.put("sign", computeWebhookSign(ts, secret));
+            }
+            body.put("msg_type", "interactive");
+            body.put("card", objectMapper.readTree(cardJson));
+            String payload = objectMapper.writeValueAsString(body);
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(webhookUrl))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode resJson = parseJsonSafely(resp.body());
+            int code = resJson.has("code") ? resJson.path("code").asInt(-1) : resJson.path("StatusCode").asInt(resp.statusCode() < 300 ? 0 : -1);
+            boolean ok = resp.statusCode() >= 200 && resp.statusCode() < 300 && code == 0;
+            String extId = resJson.path("data").path("message_id").asText("om_wh_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10));
+            return new OutboundDeliveryResult(ok, extId, ok ? "delivered" : "failed", resp.body() != null ? resp.body() : "{}");
+        } catch (Exception ex) {
+            return new OutboundDeliveryResult(false, null, "failed", "{\"error\":\"" + escape(ex.getMessage()) + "\"}");
+        }
+    }
+
+    private OutboundDeliveryResult sendViaOpenApi(ImBinding binding, FeishuCredentials creds, String cardJson) {
+        try {
+            String token = fetchTenantAccessToken(creds);
+            String channelId = binding.externalChannelId() == null ? "" : binding.externalChannelId().trim();
+            String idType = (creds.receiveIdType() != null && !creds.receiveIdType().isBlank())
+                    ? creds.receiveIdType()
+                    : (channelId.startsWith("ou_") ? "open_id" : "chat_id");
+            String apiBase = creds.apiBase().replaceAll("/+$", "");
+            String url = apiBase + "/open-apis/im/v1/messages?receive_id_type=" + idType;
+            String body = objectMapper.writeValueAsString(Map.of(
+                    "receive_id", channelId,
+                    "msg_type", "interactive",
+                    "content", cardJson
+            ));
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode json = parseJsonSafely(resp.body());
+            boolean ok = resp.statusCode() >= 200 && resp.statusCode() < 300 && json.path("code").asInt(-1) == 0;
+            String extId = json.path("data").path("message_id").asText(null);
+            return new OutboundDeliveryResult(ok, extId, ok ? "delivered" : "failed", resp.body() != null ? resp.body() : "{}");
+        } catch (Exception ex) {
+            return new OutboundDeliveryResult(false, null, "failed", "{\"error\":\"" + escape(ex.getMessage()) + "\"}");
+        }
+    }
+
+    private String fetchTenantAccessToken(FeishuCredentials creds) throws Exception {
+        String apiBase = creds.apiBase().replaceAll("/+$", "");
+        String body = objectMapper.writeValueAsString(Map.of(
+                "app_id", creds.appId(),
+                "app_secret", creds.appSecret()
+        ));
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(apiBase + "/open-apis/auth/v3/tenant_access_token/internal"))
+                .timeout(Duration.ofSeconds(8))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        JsonNode json = parseJsonSafely(resp.body());
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300 || json.path("code").asInt(-1) != 0) {
+            throw new IllegalStateException("Feishu token error: " + json.path("msg").asText("HTTP " + resp.statusCode()));
+        }
+        String token = json.path("tenant_access_token").asText("");
+        if (token.isBlank()) {
+            throw new IllegalStateException("Empty tenant_access_token");
+        }
+        return token;
+    }
+
+    private record FeishuCredentials(
+            String webhookUrl,
+            String secret,
+            String appId,
+            String appSecret,
+            String apiBase,
+            String receiveIdType
+    ) {
+    }
+
+    private FeishuCredentials parseCredentials(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return new FeishuCredentials(trimmed, null, null, null, DEFAULT_OPEN_API, null);
+        }
+        if (trimmed.startsWith("{")) {
+            try {
+                JsonNode n = objectMapper.readTree(trimmed);
+                String wh = n.path("webhookUrl").asText("");
+                if (wh.isBlank()) wh = n.path("webhook_url").asText("");
+                String sec = n.path("secret").asText(null);
+                String appId = n.path("appId").asText(n.path("app_id").asText(null));
+                String appSecret = n.path("appSecret").asText(n.path("app_secret").asText(null));
+                String apiBase = n.path("apiBase").asText(DEFAULT_OPEN_API);
+                if (apiBase.isBlank()) apiBase = DEFAULT_OPEN_API;
+                String idType = n.path("receiveIdType").asText(null);
+                return new FeishuCredentials(wh, sec, appId, appSecret, apiBase, idType);
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private JsonNode parseJsonSafely(String body) {
+        if (body == null || body.isBlank()) return objectMapper.createObjectNode();
+        try {
+            return objectMapper.readTree(body);
+        } catch (Exception e) {
+            return objectMapper.createObjectNode();
+        }
+    }
+
+    private static String computeWebhookSign(long timestamp, String secret) throws Exception {
+        String stringToSign = timestamp + "\n" + secret;
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(stringToSign.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] signData = mac.doFinal(new byte[]{});
+        return Base64.getEncoder().encodeToString(signData);
+    }
+
+    private static String escape(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     @Override

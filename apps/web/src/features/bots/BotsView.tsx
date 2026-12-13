@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, FileUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface BotProfile {
   id: string;
@@ -17,6 +18,7 @@ interface BotProfile {
 const HARNESS_OPTIONS = ['pi', 'claude-code', 'codex', 'acp', 'agentscope'];
 
 export function BotsView() {
+  const { t } = useI18n();
   const [bots, setBots] = useState<BotProfile[]>([]);
   const [selected, setSelected] = useState<BotProfile | null>(null);
   const [name, setName] = useState('');
@@ -114,7 +116,7 @@ export function BotsView() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Companion Profiles &amp; Versioning</h2>
+          <h2 className="text-lg font-semibold">{t('view.bots.title')}</h2>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             Configure role prompts, system instructions, default harness/model bindings, and Markdown import
           </p>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   MessageSquare,
   Plus,
@@ -9,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface PlatformDescriptor {
   platform: string;
@@ -41,7 +43,14 @@ interface ImMessage {
   createdAt: number;
 }
 
+interface ConnectionTestResult {
+  ok: boolean;
+  mode: string;
+  detail: string;
+}
+
 export function ImHubView() {
+  const { t } = useI18n();
   const [platforms, setPlatforms] = useState<PlatformDescriptor[]>([]);
   const [bindings, setBindings] = useState<ImBindingView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -141,9 +150,25 @@ export function ImHubView() {
       body: JSON.stringify({ contentText: outboundText.trim() }),
     });
     setOutboundText('');
-    setNotice(`Delivered ${sent.length} chunk(s) to ${selected.platform}.`);
+    const latestStatus = sent[0]?.status ?? 'delivered';
+    setNotice(`Sent ${sent.length} chunk(s) to ${selected.platform} (${latestStatus}).`);
     await loadMessages(selected.id);
   };
+
+  const handleTestConnection = async () => {
+    if (!selected) return;
+    const res = await apiRequest<ConnectionTestResult>(`/api/v1/im/bindings/${selected.id}/test`, {
+      method: 'POST',
+    });
+    setNotice(`[${res.mode}] ${res.ok ? 'OK' : 'Failed'}: ${res.detail}`);
+  };
+
+  const credentialHint =
+    newPlatform === 'feishu'
+      ? 'Webhook URL (https://open.feishu.cn/...) or {"appId","appSecret"}'
+      : newPlatform === 'telegram'
+        ? 'Telegram Bot Token (123456:ABC...) or empty for simulated'
+        : 'Bot token / webhook secret (optional)';
 
   return (
     <div className="h-full overflow-y-auto p-6 space-y-6">
@@ -151,10 +176,10 @@ export function ImHubView() {
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2">
             <MessageSquare className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            7-Platform IM Gateway Hub
+            {t('im.title')}
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
-            Feishu/Lark, DingTalk, WeCom, Personal WeChat (iLink), Slack Duplex, Telegram, and Discord routing with auto-chunking.
+            {t('im.subtitle')}
           </p>
         </div>
         <button
@@ -164,7 +189,7 @@ export function ImHubView() {
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 
@@ -200,7 +225,7 @@ export function ImHubView() {
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
             <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              Bind Channel
+              {t('im.bindTitle')}
             </h2>
             <select
               value={newPlatform}
@@ -232,7 +257,7 @@ export function ImHubView() {
               type="password"
               value={newCredentials}
               onChange={(e) => setNewCredentials(e.target.value)}
-              placeholder="Bot token / webhook secret"
+              placeholder={credentialHint}
               className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
               style={{ borderColor: 'var(--mo-border-default)' }}
             />
@@ -243,7 +268,7 @@ export function ImHubView() {
               style={{ backgroundColor: 'var(--mo-accent-primary)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              Create Binding
+              {t('im.bindBtn')}
             </button>
           </section>
 
@@ -252,7 +277,7 @@ export function ImHubView() {
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
             <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              Active Bindings ({bindings.length})
+              {t('im.boundChannels')} ({bindings.length})
             </h2>
             {bindings.map((b) => {
               const active = b.id === selectedId;
@@ -309,13 +334,24 @@ export function ImHubView() {
               className="rounded-xl border p-4 space-y-4"
               style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
             >
-              <div>
-                <h2 className="text-sm font-semibold capitalize">
-                  {selected.platform} — {selected.externalChannelId}
-                </h2>
-                <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                  Test bidirectional routing & platform chunking
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold capitalize">
+                    {selected.platform} — {selected.externalChannelId}
+                  </h2>
+                  <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                    Test live credentials, bidirectional routing &amp; platform chunking
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleTestConnection()}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
+                  style={{ borderColor: 'var(--mo-accent-primary)', color: 'var(--mo-accent-primary)' }}
+                >
+                  <Activity className="h-3.5 w-3.5" />
+                  {t('im.testConn')}
+                </button>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -323,7 +359,7 @@ export function ImHubView() {
                   <input
                     value={inboundText}
                     onChange={(e) => setInboundText(e.target.value)}
-                    placeholder="Simulate inbound message..."
+                    placeholder={t('im.simulateInbound')}
                     className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
                     style={{ borderColor: 'var(--mo-border-default)' }}
                   />
@@ -340,7 +376,7 @@ export function ImHubView() {
                   <input
                     value={outboundText}
                     onChange={(e) => setOutboundText(e.target.value)}
-                    placeholder="Send outbound reply..."
+                    placeholder={t('im.sendOutbound')}
                     className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
                     style={{ borderColor: 'var(--mo-border-default)' }}
                   />
@@ -351,7 +387,7 @@ export function ImHubView() {
                     style={{ backgroundColor: 'var(--mo-accent-primary)' }}
                   >
                     <Send className="h-3 w-3" />
-                    Send
+                    {t('common.send')}
                   </button>
                 </div>
               </div>
@@ -378,7 +414,15 @@ export function ImHubView() {
                       </span>
                       <span>{m.contentText}</span>
                     </div>
-                    <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] ${
+                        m.status === 'failed'
+                          ? 'bg-red-500/15 text-red-400'
+                          : m.status === 'simulated'
+                            ? 'bg-amber-500/15 text-amber-400'
+                            : 'bg-emerald-500/15 text-emerald-400'
+                      }`}
+                    >
                       {m.status}
                     </span>
                   </div>

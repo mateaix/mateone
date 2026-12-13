@@ -44,6 +44,12 @@ public class ModelAccessController {
         return ApiResponse.ok(modelAccessService.getCatalog(AuthContext.requireAccountId()));
     }
 
+    @GetMapping("/discovery/local")
+    public ApiResponse<vip.mate.mateone.application.port.LlmBridgePort.LocalDiscoveryReport> discoverLocal() {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(modelAccessService.discoverLocalModels());
+    }
+
     @GetMapping("/providers")
     public ApiResponse<List<ModelAccessApplicationService.CustomProviderView>> listProviders() {
         return ApiResponse.ok(modelAccessService.listProviders(AuthContext.requireAccountId()));

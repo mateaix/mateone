@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Cpu, Plus, RefreshCw, ShieldCheck, Star, Trash2, Zap } from 'lucide-react';
+import { Activity, Cpu, Download, Plus, Radar, RefreshCw, ShieldCheck, Star, Trash2, Zap } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface ModelDescriptor {
   id: string;
@@ -82,10 +83,34 @@ interface ModelCatalogView {
   favorites: ModelFavorite[];
 }
 
+interface LocalEndpointStatus {
+  runtime: string;
+  baseUrl: string;
+  reachable: boolean;
+  modelCount: number;
+}
+
+interface DiscoveredLocalModel {
+  id: string;
+  displayName: string;
+  runtime: string;
+  baseUrl: string;
+  sizeBytes?: number | null;
+  parameterSize?: string | null;
+}
+
+interface LocalDiscoveryReport {
+  endpoints: LocalEndpointStatus[];
+  models: DiscoveredLocalModel[];
+}
+
 export function ModelsView() {
+  const { t } = useI18n();
   const [catalog, setCatalog] = useState<ModelCatalogView | null>(null);
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[]>([]);
   const [usage, setUsage] = useState<UsageSummaryView | null>(null);
+  const [localDiscovery, setLocalDiscovery] = useState<LocalDiscoveryReport | null>(null);
+  const [scanningLocal, setScanningLocal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -226,13 +251,47 @@ export function ModelsView() {
     }
   };
 
+  const handleScanLocal = async () => {
+    setScanningLocal(true);
+    setError(null);
+    try {
+      const report = await apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local');
+      setLocalDiscovery(report);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to scan local runtimes');
+    } finally {
+      setScanningLocal(false);
+    }
+  };
+
+  const handleImportLocalModel = async (m: DiscoveredLocalModel) => {
+    setError(null);
+    try {
+      await apiRequest('/api/v1/models/providers', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: `${m.runtime}: ${m.id}`,
+          protocolType: 'openai-chat',
+          baseUrl: `${m.baseUrl.replace(/\/+$/, '')}/v1`,
+          apiKey: '',
+          modelsJson: JSON.stringify([m.id]),
+          shareEnabled: false,
+          enabled: true,
+        }),
+      });
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to import local model');
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Models, Protocol Bridge &amp; Subscription Pool</h2>
+          <h2 className="text-lg font-semibold">{t('models.title')}</h2>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            Anthropic ↔ OpenAI Responses ↔ Chat Completions zero-copy Rust bridge + AES-GCM vaulted providers
+            {t('models.subtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -253,7 +312,7 @@ export function ModelsView() {
             style={{ borderColor: 'var(--mo-border-default)' }}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('common.refresh')}
           </button>
         </div>
       </div>
@@ -267,11 +326,11 @@ export function ModelsView() {
       {/* Daily Usage Summary */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Total Requests', value: usage?.totalRequests ?? 0 },
-          { label: 'Input Tokens', value: (usage?.totalInputTokens ?? 0).toLocaleString() },
-          { label: 'Output Tokens', value: (usage?.totalOutputTokens ?? 0).toLocaleString() },
+          { label: t('models.usage.requests'), value: usage?.totalRequests ?? 0 },
+          { label: t('models.usage.input'), value: (usage?.totalInputTokens ?? 0).toLocaleString() },
+          { label: t('models.usage.output'), value: (usage?.totalOutputTokens ?? 0).toLocaleString() },
           {
-            label: 'Estimated Cost (USD)',
+            label: t('models.usage.cost'),
             value: `$${((usage?.totalCostUsdMicros ?? 0) / 1_000_000).toFixed(4)}`,
           },
         ].map((stat) => (
@@ -289,6 +348,89 @@ export function ModelsView() {
         ))}
       </div>
 
+      {/* Local Model Discovery (Ollama / LM Studio / llama.cpp) */}
+      <section
+        className="rounded-xl border p-5"
+        style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Radar className="h-4 w-4 text-emerald-400" />
+            {t('models.local.title')}
+          </h3>
+          <button
+            type="button"
+            disabled={scanningLocal}
+            onClick={() => void handleScanLocal()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+            style={{ borderColor: 'var(--mo-accent-primary)', color: 'var(--mo-accent-primary)' }}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${scanningLocal ? 'animate-spin' : ''}`} />
+            {t('models.local.scan')}
+          </button>
+        </div>
+        {!localDiscovery ? (
+          <div
+            className="rounded-lg border border-dashed px-3 py-3 text-xs"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+          >
+            {t('models.local.empty')}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {localDiscovery.endpoints.map((ep) => (
+                <span
+                  key={`${ep.runtime}-${ep.baseUrl}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
+                    ep.reachable
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                      : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400'
+                  }`}
+                >
+                  <span className="font-semibold">{ep.runtime}</span>
+                  <span>{ep.baseUrl}</span>
+                  <span>· {ep.reachable ? `${ep.modelCount} model(s)` : 'offline'}</span>
+                </span>
+              ))}
+            </div>
+            {localDiscovery.models.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {localDiscovery.models.map((m) => {
+                  const alreadyImported = (catalog?.customProviders ?? []).some(
+                    (cp) => cp.baseUrl.startsWith(m.baseUrl) && cp.modelsJson.includes(m.id),
+                  );
+                  return (
+                    <div
+                      key={`${m.runtime}-${m.id}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                      style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">{m.displayName}</div>
+                        <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {m.runtime} {m.parameterSize ? `· ${m.parameterSize}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={alreadyImported}
+                        onClick={() => void handleImportLocalModel(m)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border px-2 py-1 text-[10px] disabled:opacity-50"
+                        style={{ borderColor: 'var(--mo-border-default)' }}
+                      >
+                        <Download className="h-3 w-3" />
+                        {alreadyImported ? t('models.local.imported') : t('models.local.import')}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* 12 Built-in Providers */}
       <section
         className="rounded-xl border p-5"
@@ -296,7 +438,7 @@ export function ModelsView() {
       >
         <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
           <Cpu className="h-4 w-4" />
-          Built-in Model Providers ({(catalog?.builtinProviders ?? []).length})
+          {t('models.builtin.title')} ({(catalog?.builtinProviders ?? []).length})
         </h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(catalog?.builtinProviders ?? []).map((p) => {
@@ -374,7 +516,7 @@ export function ModelsView() {
         >
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
             <ShieldCheck className="h-4 w-4" />
-            Custom Providers (Vaulted)
+            {t('models.custom.title')}
           </h3>
           <div className="mb-4 grid gap-2 sm:grid-cols-2">
             <input
@@ -417,7 +559,7 @@ export function ModelsView() {
             style={{ backgroundColor: 'var(--mo-accent-primary)' }}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Provider
+            {t('models.custom.add')}
           </button>
 
           <div className="space-y-2">
@@ -426,7 +568,7 @@ export function ModelsView() {
                 className="rounded-lg border border-dashed px-3 py-4 text-center text-xs"
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
               >
-                No custom BYOK providers configured yet. Add an OpenAI/Anthropic-compatible endpoint above.
+                {t('models.custom.empty')}
               </div>
             ) : (
               (catalog?.customProviders ?? []).map((cp) => (
@@ -460,14 +602,14 @@ export function ModelsView() {
           style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
         >
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Subscription Pool &amp; Smart Selection</h3>
+            <h3 className="text-sm font-semibold">{t('models.subs.title')}</h3>
             <button
               type="button"
               onClick={() => void handleSelectBestSub(subProvider)}
               className="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px]"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              Test Best ({subProvider})
+              {t('models.subs.testBest')} ({subProvider})
             </button>
           </div>
           {selectedSub && (
@@ -520,7 +662,7 @@ export function ModelsView() {
             style={{ backgroundColor: 'var(--mo-accent-primary)' }}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Subscription
+            {t('models.subs.add')}
           </button>
 
           <div className="space-y-2">
@@ -529,7 +671,7 @@ export function ModelsView() {
                 className="rounded-lg border border-dashed px-3 py-4 text-center text-xs"
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
               >
-                No subscription accounts in pool yet. Add an OAuth/plan subscription above for quota-aware routing.
+                {t('models.subs.empty')}
               </div>
             ) : (
               subscriptions.map((s) => (

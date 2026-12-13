@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface DeviceItem {
   id: string;
@@ -45,6 +46,7 @@ interface CloudComputer {
 }
 
 export function DevicesView() {
+  const { t } = useI18n();
   const [tab, setTab] = useState<'devices' | 'ssh' | 'cloud'>('devices');
   const [devices, setDevices] = useState<DeviceItem[]>([]);
   const [sshHosts, setSshHosts] = useState<SshHostView[]>([]);
@@ -182,7 +184,7 @@ export function DevicesView() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Devices, DeviceLink, SSH &amp; Cloud Computers</h2>
+          <h2 className="text-lg font-semibold">{t('view.devices.title')}</h2>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             Manage linked devices, independent Remote Control / Remote Desktop permissions, vaulted SSH hosts, and cloud VMs
           </p>
@@ -194,7 +196,7 @@ export function DevicesView() {
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 

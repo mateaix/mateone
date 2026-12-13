@@ -79,6 +79,13 @@ public class ImController {
         return ApiResponse.ok(imService.sendOutboundMessage(AuthContext.requireAccountId(), id, cmd));
     }
 
+    @PostMapping("/bindings/{id}/test")
+    public ApiResponse<vip.mate.mateone.application.port.ImTransportPort.ConnectionTestResult> testBinding(
+            @PathVariable("id") String id
+    ) {
+        return ApiResponse.ok(imService.testBindingConnection(AuthContext.requireAccountId(), id));
+    }
+
     @GetMapping("/bindings/{id}/messages")
     public ApiResponse<List<ImMessage>> listMessages(@PathVariable("id") String id) {
         return ApiResponse.ok(imService.listMessages(AuthContext.requireAccountId(), id));

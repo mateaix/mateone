@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface SessionGoal {
   id: string;
@@ -43,6 +44,7 @@ function parseCheckpoints(raw: string | null): CheckpointItem[] {
 }
 
 export function GoalsView() {
+  const { t } = useI18n();
   const [goals, setGoals] = useState<SessionGoal[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -141,7 +143,7 @@ export function GoalsView() {
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2">
             <Target className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            Long-Running Goals & Verdict Timeline
+            {t('view.goals.title')}
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
             Autonomous session objectives, periodic checkpoints, acceptance criteria, and final goal verdicts.

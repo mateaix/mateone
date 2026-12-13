@@ -13,6 +13,7 @@ use tower_http::cors::CorsLayer;
 
 use crate::audit_trace::AuditTraceStore;
 use crate::change_set::{ChangeSetTracker, TurnChangeSet};
+use crate::exec::{detect_local_cli_harnesses, run_workspace_command, ShellExecRequest};
 use crate::file_browser::{
     fuzzy_find_files, list_workspace_tree, read_workspace_file, search_workspace_content,
     FileBrowserError,
@@ -243,6 +244,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/v1/harnesses", get(list_harnesses))
+        .route("/v1/harnesses/local-cli", get(list_local_cli_harnesses))
         .route("/v1/sessions", get(list_sessions).post(create_session))
         .route("/v1/sessions/{id}", get(get_session))
         .route("/v1/sessions/{id}/turns", post(execute_turn))
@@ -259,6 +261,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/files/read", post(files_read))
         .route("/v1/files/fuzzy", post(files_fuzzy))
         .route("/v1/files/search", post(files_search))
+        .route("/v1/workspace/exec", post(workspace_exec))
         .route("/v1/git/context", post(git_context))
         .route("/v1/git/diff", post(git_diff))
         .route("/v1/git/snapshot", post(git_snapshot))
@@ -289,6 +292,15 @@ async fn health(State(state): State<RuntimeAppState>) -> impl IntoResponse {
 
 async fn list_harnesses(State(state): State<RuntimeAppState>) -> impl IntoResponse {
     Json(state.registry.router().descriptors())
+}
+
+async fn list_local_cli_harnesses() -> impl IntoResponse {
+    Json(detect_local_cli_harnesses().await)
+}
+
+async fn workspace_exec(Json(req): Json<ShellExecRequest>) -> impl IntoResponse {
+    let result = run_workspace_command(&req.root, &req.command, req.timeout_secs.unwrap_or(15)).await;
+    Json(result)
 }
 
 async fn list_sessions(State(state): State<RuntimeAppState>) -> impl IntoResponse {

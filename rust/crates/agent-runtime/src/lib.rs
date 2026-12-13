@@ -1,5 +1,6 @@
 pub mod audit_trace;
 pub mod change_set;
+pub mod exec;
 pub mod file_browser;
 pub mod handoff;
 pub mod harness;

@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface OrcaTeam {
   id: string;
@@ -57,6 +58,7 @@ interface OrcaSavedTeam {
 const HARNESS_OPTIONS = ['claude-code', 'codex', 'pi', 'agentscope', 'opencode', 'mateone'];
 
 export function OrcaTeamsView() {
+  const { t } = useI18n();
   const [teams, setTeams] = useState<OrcaTeam[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [detail, setDetail] = useState<OrcaTeamDetailView | null>(null);
@@ -214,7 +216,7 @@ export function OrcaTeamsView() {
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2">
             <Users className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            Orca Multi-Agent Teams
+            {t('view.orca.title')}
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
             Lead decomposition, isolated git worktree workers, single-source-of-truth attention inbox, and mixed-harness presets.
@@ -227,7 +229,7 @@ export function OrcaTeamsView() {
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 

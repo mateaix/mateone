@@ -3,6 +3,7 @@ import {
   Archive,
   CheckCheck,
   Clock,
+  ExternalLink,
   Inbox,
   Plus,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 
 interface AgentSession {
@@ -76,7 +78,12 @@ const HARNESS_OPTIONS = [
   { id: 'agentscope', label: 'AgentScope Java' },
 ];
 
-export function InboxWorkspaceView() {
+export function InboxWorkspaceView({
+  onOpenInWorkspace,
+}: {
+  onOpenInWorkspace?: (sessionId: string) => void;
+}) {
+  const { t } = useI18n();
   const [grouped, setGrouped] = useState<InboxGroupedView | null>(null);
   const [activeTab, setActiveTab] = useState<'inbox' | 'working' | 'snoozed' | 'archived'>('inbox');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -149,11 +156,10 @@ export function InboxWorkspaceView() {
     if (!selectedId || !draft.trim()) return;
     setBusy(true);
     try {
-      await apiRequest(`/api/v1/sessions/${selectedId}/messages`, {
+      await apiRequest(`/api/v1/sessions/${selectedId}/turns`, {
         method: 'POST',
         body: JSON.stringify({
-          role: 'user',
-          contentText: draft.trim(),
+          prompt: draft.trim(),
         }),
       });
       setDraft('');
@@ -242,14 +248,14 @@ export function InboxWorkspaceView() {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Inbox className="h-4 w-4" />
-            Task Inbox
+            {t('inbox.title')}
           </h2>
           <button
             type="button"
             onClick={() => void loadInbox()}
             className="cursor-pointer rounded border p-1"
             style={{ borderColor: 'var(--mo-border-default)' }}
-            aria-label="Refresh inbox"
+            aria-label={t('common.refresh')}
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -260,7 +266,7 @@ export function InboxWorkspaceView() {
           <input
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
-            placeholder="New task title..."
+            placeholder={t('inbox.newTitlePlaceholder')}
             className="w-full rounded-lg border px-3 py-1.5 text-xs"
             style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
           />
@@ -285,7 +291,7 @@ export function InboxWorkspaceView() {
               style={{ backgroundColor: 'var(--mo-accent-primary)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              New
+              {t('common.new')}
             </button>
           </div>
         </div>
@@ -296,7 +302,7 @@ export function InboxWorkspaceView() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void handleSearch()}
-            placeholder="Search messages..."
+            placeholder={t('inbox.searchPlaceholder')}
             className="flex-1 rounded-lg border px-2.5 py-1 text-xs"
             style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
           />
@@ -320,13 +326,13 @@ export function InboxWorkspaceView() {
                 setActiveTab(tab);
                 setSearchHits(null);
               }}
-              className="cursor-pointer rounded-md px-2 py-1 text-center font-medium capitalize"
+              className="cursor-pointer rounded-md px-2 py-1 text-center font-medium"
               style={{
                 backgroundColor: activeTab === tab ? 'var(--mo-bg-elevated)' : 'transparent',
                 color: activeTab === tab ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
               }}
             >
-              {tab} ({grouped ? grouped[tab].length : 0})
+              {t(`inbox.tab.${tab}`)} ({grouped ? grouped[tab].length : 0})
             </button>
           ))}
         </div>
@@ -352,7 +358,7 @@ export function InboxWorkspaceView() {
             ))
           ) : currentList.length === 0 ? (
             <div className="py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-              No tasks in {activeTab}
+              {t('inbox.empty')} {t(`inbox.tab.${activeTab}`)}
             </div>
           ) : (
             currentList.map((item) => {
@@ -392,7 +398,7 @@ export function InboxWorkspaceView() {
       >
         {!detail ? (
           <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            Select or create a task to open the multi-harness workspace.
+            {t('inbox.selectPrompt')}
           </div>
         ) : (
           <>
@@ -418,6 +424,17 @@ export function InboxWorkspaceView() {
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                {onOpenInWorkspace && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenInWorkspace(detail.session.session.id)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-white"
+                    style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {t('inbox.openWorkspace')}
+                  </button>
+                )}
                 <div className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs" style={{ borderColor: 'var(--mo-border-default)' }}>
                   <Shuffle className="h-3.5 w-3.5 text-blue-400" />
                   <select
@@ -440,7 +457,7 @@ export function InboxWorkspaceView() {
                   style={{ borderColor: 'var(--mo-border-default)' }}
                 >
                   <CheckCheck className="h-3.5 w-3.5" />
-                  Done
+                  {t('inbox.done')}
                 </button>
                 <button
                   type="button"
@@ -449,7 +466,7 @@ export function InboxWorkspaceView() {
                   style={{ borderColor: 'var(--mo-border-default)' }}
                 >
                   <Clock className="h-3.5 w-3.5" />
-                  Snooze
+                  {t('inbox.snooze')}
                 </button>
                 <button
                   type="button"
@@ -458,7 +475,7 @@ export function InboxWorkspaceView() {
                   style={{ borderColor: 'var(--mo-border-default)' }}
                 >
                   <Archive className="h-3.5 w-3.5" />
-                  Archive
+                  {t('inbox.archive')}
                 </button>
                 <button
                   type="button"
@@ -467,7 +484,7 @@ export function InboxWorkspaceView() {
                   style={{ borderColor: 'var(--mo-border-default)' }}
                 >
                   <Share2 className="h-3.5 w-3.5" />
-                  Share
+                  {t('inbox.share')}
                 </button>
               </div>
             </div>
@@ -524,7 +541,7 @@ export function InboxWorkspaceView() {
                 style={{ backgroundColor: 'var(--mo-accent-primary)' }}
               >
                 <Send className="h-3.5 w-3.5" />
-                Send
+                {t('common.send')}
               </button>
             </div>
           </>

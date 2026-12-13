@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface SessionPrRef {
   id: string;
@@ -68,6 +69,7 @@ interface SessionSummary {
 }
 
 export function PrTrackerView() {
+  const { t } = useI18n();
   const [prs, setPrs] = useState<SessionPrRef[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selectedPrId, setSelectedPrId] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export function PrTrackerView() {
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2">
             <GitPullRequest className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            Pull Request Follow-up Tracker
+            {t('view.prs.title')}
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
             GitHub REST v3 & GitLab REST v4 metadata tracking, automated CI/conflict/review action plans, and auto-review status.
@@ -177,7 +179,7 @@ export function PrTrackerView() {
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 

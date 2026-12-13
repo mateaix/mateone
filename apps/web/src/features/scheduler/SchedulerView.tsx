@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface Schedule {
   id: string;
@@ -48,6 +49,7 @@ interface CapabilityDecision {
 }
 
 export function SchedulerView() {
+  const { t } = useI18n();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [runs, setRuns] = useState<ScheduleRun[]>([]);
@@ -163,7 +165,7 @@ export function SchedulerView() {
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2">
             <CalendarClock className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            Automations & Cron/Webhook Scheduler
+            {t('view.scheduler.title')}
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
             5-field UTC cron triggers, precheck & worktree hibernation defer fences, inbound webhooks, and capability sandboxing.
@@ -176,7 +178,7 @@ export function SchedulerView() {
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 

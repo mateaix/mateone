@@ -166,6 +166,10 @@ public class ModelAccessApplicationService {
         );
     }
 
+    public LlmBridgePort.LocalDiscoveryReport discoverLocalModels() {
+        return llmBridge.discoverLocalModels();
+    }
+
     public List<CustomProviderView> listProviders(String accountId) {
         return providerRepo.findByAccountId(accountId).stream()
                 .map(p -> toProviderView(p, true))

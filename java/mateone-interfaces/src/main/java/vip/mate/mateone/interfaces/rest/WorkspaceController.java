@@ -26,6 +26,12 @@ public class WorkspaceController {
     public record GitContextRequest(String repoDir) {
     }
 
+    public record GitDiffRequest(String repoDir, Boolean staged) {
+    }
+
+    public record ExecRequest(String root, String command, Integer timeoutSecs) {
+    }
+
     private final WorkspaceFilePort workspaceFiles;
 
     public WorkspaceController(WorkspaceFilePort workspaceFiles) {
@@ -57,5 +63,17 @@ public class WorkspaceController {
     public ApiResponse<WorkspaceFilePort.GitContextInfo> gitContext(@RequestBody GitContextRequest req) {
         AuthContext.requireAccountId();
         return ApiResponse.ok(workspaceFiles.gitContext(req.repoDir()));
+    }
+
+    @PostMapping("/git/diff")
+    public ApiResponse<WorkspaceFilePort.GitDiffResult> gitDiff(@RequestBody GitDiffRequest req) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(workspaceFiles.gitDiff(req.repoDir(), Boolean.TRUE.equals(req.staged())));
+    }
+
+    @PostMapping("/exec")
+    public ApiResponse<WorkspaceFilePort.ShellExecResult> execCommand(@RequestBody ExecRequest req) {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(workspaceFiles.execCommand(req.root(), req.command(), req.timeoutSecs()));
     }
 }

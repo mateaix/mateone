@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Building2, CheckCircle2, KeyRound, Network, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 
 interface Tenant {
   id: string;
@@ -55,6 +56,7 @@ interface MemoryEdge {
 }
 
 export function AdminConsoleView() {
+  const { t } = useI18n();
   const [tab, setTab] = useState<'rbac' | 'audit' | 'graph'>('rbac');
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [selectedTenantId, setSelectedTenantId] = useState('');
@@ -212,7 +214,7 @@ export function AdminConsoleView() {
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             <Shield className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            Enterprise Console (RBAC, Audit Chain & Memory Graph)
+            {t('view.admin.title')}
           </h2>
           <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             Multi-tenant workspace administration, scoped API keys, tamper-evident SHA-256 logs, and graph memory links.

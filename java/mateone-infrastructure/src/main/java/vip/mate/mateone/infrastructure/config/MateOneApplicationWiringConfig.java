@@ -121,9 +121,15 @@ public class MateOneApplicationWiringConfig {
             AgentHandoffRepository handoffRepo,
             TaskTagRepository tagRepo,
             SessionShareRepository shareRepo,
-            AgentHarnessPort harnessPort
+            AgentHarnessPort harnessPort,
+            CustomProviderRepository providerRepo,
+            SecretVaultPort secretVault,
+            LlmBridgePort llmBridge
     ) {
-        return new SessionApplicationService(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort);
+        return new SessionApplicationService(
+                sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort,
+                providerRepo, secretVault, llmBridge
+        );
     }
 
     @Bean

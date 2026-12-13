@@ -1,6 +1,10 @@
 package vip.mate.mateone.application.session;
 
 import vip.mate.mateone.application.port.AgentHarnessPort;
+import vip.mate.mateone.application.port.LlmBridgePort;
+import vip.mate.mateone.application.port.SecretVaultPort;
+import vip.mate.mateone.domain.modelaccess.CustomProvider;
+import vip.mate.mateone.domain.modelaccess.CustomProviderRepository;
 import vip.mate.mateone.domain.session.AgentHandoff;
 import vip.mate.mateone.domain.session.AgentHandoffRepository;
 import vip.mate.mateone.domain.session.AgentSession;
@@ -21,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 public class SessionApplicationService {
 
@@ -99,6 +104,9 @@ public class SessionApplicationService {
     private final TaskTagRepository tagRepo;
     private final SessionShareRepository shareRepo;
     private final AgentHarnessPort harnessPort;
+    private final CustomProviderRepository providerRepo;
+    private final SecretVaultPort secretVault;
+    private final LlmBridgePort llmBridge;
 
     public SessionApplicationService(
             AgentSessionRepository sessionRepo,
@@ -108,12 +116,29 @@ public class SessionApplicationService {
             SessionShareRepository shareRepo,
             AgentHarnessPort harnessPort
     ) {
+        this(sessionRepo, messageRepo, handoffRepo, tagRepo, shareRepo, harnessPort, null, null, null);
+    }
+
+    public SessionApplicationService(
+            AgentSessionRepository sessionRepo,
+            SessionMessageRepository messageRepo,
+            AgentHandoffRepository handoffRepo,
+            TaskTagRepository tagRepo,
+            SessionShareRepository shareRepo,
+            AgentHarnessPort harnessPort,
+            CustomProviderRepository providerRepo,
+            SecretVaultPort secretVault,
+            LlmBridgePort llmBridge
+    ) {
         this.sessionRepo = sessionRepo;
         this.messageRepo = messageRepo;
         this.handoffRepo = handoffRepo;
         this.tagRepo = tagRepo;
         this.shareRepo = shareRepo;
         this.harnessPort = harnessPort;
+        this.providerRepo = providerRepo;
+        this.secretVault = secretVault;
+        this.llmBridge = llmBridge;
     }
 
     public SessionView createSession(String accountId, CreateSessionCommand cmd) {
@@ -324,34 +349,184 @@ public class SessionApplicationService {
     }
 
     public ExecuteTurnResult executeTurn(String accountId, String sessionId, String prompt, String modelOverride) {
+        return executeTurnStream(accountId, sessionId, prompt, modelOverride, null, null);
+    }
+
+    public ExecuteTurnResult executeTurn(
+            String accountId,
+            String sessionId,
+            String prompt,
+            String modelOverride,
+            String providerIdOverride
+    ) {
+        return executeTurnStream(accountId, sessionId, prompt, modelOverride, providerIdOverride, null);
+    }
+
+    public ExecuteTurnResult executeTurnStream(
+            String accountId,
+            String sessionId,
+            String prompt,
+            String modelOverride,
+            String providerIdOverride,
+            Consumer<String> onDelta
+    ) {
         AgentSession session = requireOwned(accountId, sessionId);
         if (prompt == null || prompt.isBlank()) {
             throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Turn prompt is required");
         }
+        String trimmedPrompt = prompt.trim();
         String effectiveModel = (modelOverride != null && !modelOverride.isBlank())
                 ? modelOverride.trim()
                 : session.modelId();
 
+        List<SessionMessage> priorMessages = messageRepo.findBySessionId(sessionId);
         SessionMessage userMsg = appendMessage(accountId, sessionId, new AppendMessageCommand(
-                "user", session.harnessKind(), accountId, "User", prompt.trim(), null, null, null
+                "user", session.harnessKind(), accountId, "User", trimmedPrompt, null, null, null
         ));
 
-        AgentHarnessPort.TurnExecutionResult exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
-                sessionId,
-                session.harnessKind(),
-                effectiveModel,
-                prompt.trim(),
-                session.workingDir()
-        ));
+        AgentHarnessPort.TurnExecutionResult exec = null;
+        boolean liveExecution = false;
+        String liveNote = null;
 
+        ResolvedUpstream upstream = resolveUpstreamTarget(accountId, session, providerIdOverride, effectiveModel);
+        if (upstream != null && llmBridge != null) {
+            List<LlmBridgePort.ChatMessage> history = buildChatHistory(priorMessages, trimmedPrompt);
+            LlmBridgePort.ChatCompletionRequest chatReq = new LlmBridgePort.ChatCompletionRequest(
+                    upstream.protocol(),
+                    upstream.baseUrl(),
+                    upstream.apiKey(),
+                    upstream.modelId(),
+                    history
+            );
+            LlmBridgePort.ChatCompletionResult chatRes = (onDelta != null)
+                    ? llmBridge.streamChat(chatReq, onDelta)
+                    : llmBridge.completeChat(chatReq);
+            if (chatRes.live() && chatRes.content() != null && !chatRes.content().isBlank()) {
+                liveExecution = true;
+                exec = new AgentHarnessPort.TurnExecutionResult(
+                        "turn_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                        session.harnessKind(),
+                        chatRes.content(),
+                        chatRes.inputTokens(),
+                        chatRes.outputTokens(),
+                        chatRes.engine()
+                );
+            } else {
+                liveNote = chatRes.errorMessage();
+            }
+        }
+
+        if (exec == null) {
+            exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
+                    sessionId,
+                    session.harnessKind(),
+                    effectiveModel,
+                    trimmedPrompt,
+                    session.workingDir()
+            ));
+            if (onDelta != null && exec.replyText() != null && !exec.replyText().isEmpty()) {
+                onDelta.accept(exec.replyText());
+            }
+        }
+
+        String noteJson = liveNote == null ? "" : ",\"fallbackReason\":\"" + escapeJson(liveNote) + "\"";
         String usageJson = "{\"inputTokens\":" + exec.inputTokens()
                 + ",\"outputTokens\":" + exec.outputTokens()
-                + ",\"engine\":\"" + exec.engine() + "\"}";
+                + ",\"engine\":\"" + escapeJson(exec.engine()) + "\""
+                + ",\"live\":" + liveExecution
+                + noteJson + "}";
         SessionMessage assistantMsg = appendMessage(accountId, sessionId, new AppendMessageCommand(
                 "assistant", session.harnessKind(), exec.harnessKind(), exec.engine(), exec.replyText(), null, null, usageJson
         ));
 
         return new ExecuteTurnResult(userMsg, assistantMsg, exec);
+    }
+
+    private record ResolvedUpstream(String protocol, String baseUrl, String apiKey, String modelId) {
+    }
+
+    private ResolvedUpstream resolveUpstreamTarget(
+            String accountId,
+            AgentSession session,
+            String providerIdOverride,
+            String effectiveModel
+    ) {
+        if (llmBridge == null) {
+            return null;
+        }
+        String desiredProviderId = (providerIdOverride != null && !providerIdOverride.isBlank())
+                ? providerIdOverride.trim()
+                : session.providerId();
+
+        if (providerRepo != null && !"none".equalsIgnoreCase(desiredProviderId)) {
+            CustomProvider chosen = null;
+            if (desiredProviderId != null && !desiredProviderId.isBlank()) {
+                chosen = providerRepo.findById(desiredProviderId)
+                        .filter(p -> p.enabled() && (p.accountId().equals(accountId) || p.shareEnabled()))
+                        .orElse(null);
+            }
+            if (chosen == null && (desiredProviderId == null || desiredProviderId.isBlank())) {
+                chosen = providerRepo.findByAccountId(accountId).stream()
+                        .filter(CustomProvider::enabled)
+                        .findFirst()
+                        .orElse(null);
+            }
+            if (chosen != null) {
+                String apiKey = "";
+                if (secretVault != null && chosen.apiKeyEncrypted() != null && !chosen.apiKeyEncrypted().isEmpty()) {
+                    apiKey = secretVault.decrypt(chosen.apiKeyEncrypted());
+                }
+                String model = (effectiveModel != null && !effectiveModel.isBlank())
+                        ? effectiveModel
+                        : firstModelFromJson(chosen.modelsJson(), "gpt-4.1");
+                return new ResolvedUpstream(chosen.protocolType(), chosen.baseUrl(), apiKey, model);
+            }
+        }
+
+        if ("local-auto".equalsIgnoreCase(desiredProviderId) || desiredProviderId == null || desiredProviderId.isBlank()) {
+            LlmBridgePort.LocalDiscoveryReport local = llmBridge.discoverLocalModels();
+            if (local != null && local.models() != null && !local.models().isEmpty()) {
+                LlmBridgePort.DiscoveredLocalModel first = local.models().get(0);
+                String model = (effectiveModel != null && !effectiveModel.isBlank())
+                        ? effectiveModel
+                        : first.id();
+                return new ResolvedUpstream("openai-chat", first.baseUrl() + "/v1", "", model);
+            }
+        }
+        return null;
+    }
+
+    private static List<LlmBridgePort.ChatMessage> buildChatHistory(List<SessionMessage> prior, String latestPrompt) {
+        List<LlmBridgePort.ChatMessage> out = new ArrayList<>();
+        if (prior != null && !prior.isEmpty()) {
+            int start = Math.max(0, prior.size() - 16);
+            for (int i = start; i < prior.size(); i++) {
+                SessionMessage m = prior.get(i);
+                if (m.contentText() != null && !m.contentText().isBlank()) {
+                    String role = "assistant".equalsIgnoreCase(m.role()) ? "assistant" : "user";
+                    out.add(new LlmBridgePort.ChatMessage(role, m.contentText()));
+                }
+            }
+        }
+        out.add(new LlmBridgePort.ChatMessage("user", latestPrompt));
+        return out;
+    }
+
+    private static String firstModelFromJson(String modelsJson, String fallback) {
+        if (modelsJson == null || modelsJson.isBlank()) return fallback;
+        int q1 = modelsJson.indexOf('"');
+        if (q1 >= 0) {
+            int q2 = modelsJson.indexOf('"', q1 + 1);
+            if (q2 > q1 + 1) {
+                return modelsJson.substring(q1 + 1, q2);
+            }
+        }
+        return fallback;
+    }
+
+    private static String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
     }
 
     public AgentHandoff handoffHarness(String accountId, String sessionId, String targetHarness, String summaryText) {

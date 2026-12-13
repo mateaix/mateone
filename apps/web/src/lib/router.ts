@@ -20,8 +20,12 @@ export type NavSection = (typeof NAV_SECTIONS)[number];
 
 const NAV_SECTION_SET = new Set<string>(NAV_SECTIONS);
 
-export function sectionToPath(section: NavSection): string {
-  return `/${section}`;
+export function sectionToPath(section: NavSection, sessionId?: string | null): string {
+  const base = `/${section}`;
+  if (sessionId && section === 'chat') {
+    return `${base}?session=${encodeURIComponent(sessionId)}`;
+  }
+  return base;
 }
 
 export function parseSectionFromPath(pathname: string): NavSection {
@@ -30,4 +34,14 @@ export function parseSectionFromPath(pathname: string): NavSection {
     return firstSegment as NavSection;
   }
   return 'inbox';
+}
+
+export function parseSessionIdFromSearch(search: string): string | null {
+  try {
+    const params = new URLSearchParams(search);
+    const sid = params.get('session');
+    return sid && sid.trim() ? sid.trim() : null;
+  } catch {
+    return null;
+  }
 }

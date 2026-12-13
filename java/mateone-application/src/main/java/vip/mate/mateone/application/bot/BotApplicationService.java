@@ -44,10 +44,10 @@ public class BotApplicationService {
                 accountId,
                 cmd.name().trim(),
                 defaultString(cmd.avatarJson(), "{}"),
-                cmd.rolePrompt(),
-                cmd.systemInstructions(),
+                normalizeOptional(cmd.rolePrompt()),
+                normalizeOptional(cmd.systemInstructions()),
                 harness,
-                cmd.defaultModel(),
+                normalizeOptional(cmd.defaultModel()),
                 defaultString(cmd.skillsJson(), "[]"),
                 defaultString(cmd.toolsJson(), "[]"),
                 1,
@@ -75,12 +75,12 @@ public class BotApplicationService {
                 accountId,
                 cmd != null && cmd.name() != null && !cmd.name().isBlank() ? cmd.name().trim() : existing.name(),
                 cmd != null && cmd.avatarJson() != null ? cmd.avatarJson() : existing.avatarJson(),
-                cmd != null && cmd.rolePrompt() != null ? cmd.rolePrompt() : existing.rolePrompt(),
-                cmd != null && cmd.systemInstructions() != null ? cmd.systemInstructions() : existing.systemInstructions(),
+                cmd != null && cmd.rolePrompt() != null ? normalizeOptional(cmd.rolePrompt()) : existing.rolePrompt(),
+                cmd != null && cmd.systemInstructions() != null ? normalizeOptional(cmd.systemInstructions()) : existing.systemInstructions(),
                 cmd != null && cmd.defaultHarness() != null && !cmd.defaultHarness().isBlank()
                         ? cmd.defaultHarness().trim()
                         : existing.defaultHarness(),
-                cmd != null && cmd.defaultModel() != null ? cmd.defaultModel() : existing.defaultModel(),
+                cmd != null && cmd.defaultModel() != null ? normalizeOptional(cmd.defaultModel()) : existing.defaultModel(),
                 cmd != null && cmd.skillsJson() != null ? cmd.skillsJson() : existing.skillsJson(),
                 cmd != null && cmd.toolsJson() != null ? cmd.toolsJson() : existing.toolsJson(),
                 existing.version() + 1,
@@ -154,6 +154,10 @@ public class BotApplicationService {
                 "[]",
                 false
         ));
+    }
+
+    private static String normalizeOptional(String val) {
+        return (val == null || val.isBlank()) ? null : val.trim();
     }
 
     private static String defaultString(String val, String fallback) {

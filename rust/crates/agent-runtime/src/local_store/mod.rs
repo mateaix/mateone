@@ -414,7 +414,11 @@ impl LocalWorkspaceStore {
     pub fn create_bot(&self, req: UpsertLocalBotReq) -> Result<LocalBot, String> {
         let mut guard = self.data.write();
         let now = Utc::now().timestamp_millis();
-        let merged_instructions = req.system_instructions.or(req.system_prompt);
+        let norm_opt = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let merged_instructions = req
+            .system_instructions
+            .or(req.system_prompt)
+            .and_then(norm_opt);
         let bot = LocalBot {
             id: format!("lbot_{}", Uuid::new_v4().simple()),
             name: req.name.trim().to_string(),
@@ -422,14 +426,14 @@ impl LocalWorkspaceStore {
                 .avatar_json
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| "{}".to_string()),
-            role_prompt: req.role_prompt,
+            role_prompt: req.role_prompt.and_then(norm_opt),
             system_prompt: merged_instructions.clone(),
             system_instructions: merged_instructions,
             default_harness: req
                 .default_harness
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| "claude-code".to_string()),
-            default_model: req.default_model.filter(|v| !v.trim().is_empty()),
+            default_model: req.default_model.and_then(norm_opt),
             skills_json: req
                 .skills_json
                 .filter(|v| !v.trim().is_empty())
@@ -438,7 +442,7 @@ impl LocalWorkspaceStore {
                 .tools_json
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| "{}".to_string()),
-            avatar_emoji: req.avatar_emoji,
+            avatar_emoji: req.avatar_emoji.and_then(norm_opt),
             version: 1,
             is_cloud: req.is_cloud.unwrap_or(false),
             created_at: now,
@@ -453,6 +457,7 @@ impl LocalWorkspaceStore {
     pub fn update_bot(&self, id: &str, req: UpsertLocalBotReq) -> Result<Option<LocalBot>, String> {
         let mut guard = self.data.write();
         let now = Utc::now().timestamp_millis();
+        let norm_opt = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let Some(bot) = guard.bots.iter_mut().find(|b| b.id == id) else {
             return Ok(None);
         };
@@ -462,19 +467,19 @@ impl LocalWorkspaceStore {
         if let Some(av) = req.avatar_json.filter(|v| !v.trim().is_empty()) {
             bot.avatar_json = av;
         }
-        if req.role_prompt.is_some() {
-            bot.role_prompt = req.role_prompt;
+        if let Some(rp) = req.role_prompt {
+            bot.role_prompt = norm_opt(rp);
         }
-        let merged_instructions = req.system_instructions.or(req.system_prompt);
-        if merged_instructions.is_some() {
-            bot.system_prompt = merged_instructions.clone();
-            bot.system_instructions = merged_instructions;
+        if let Some(inst) = req.system_instructions.or(req.system_prompt) {
+            let normalized = norm_opt(inst);
+            bot.system_prompt = normalized.clone();
+            bot.system_instructions = normalized;
         }
         if let Some(h) = req.default_harness.filter(|v| !v.trim().is_empty()) {
             bot.default_harness = h;
         }
-        if req.default_model.is_some() {
-            bot.default_model = req.default_model.filter(|v| !v.trim().is_empty());
+        if let Some(dm) = req.default_model {
+            bot.default_model = norm_opt(dm);
         }
         if let Some(skills) = req.skills_json.filter(|v| !v.trim().is_empty()) {
             bot.skills_json = skills;
@@ -482,8 +487,8 @@ impl LocalWorkspaceStore {
         if let Some(tools) = req.tools_json.filter(|v| !v.trim().is_empty()) {
             bot.tools_json = tools;
         }
-        if req.avatar_emoji.is_some() {
-            bot.avatar_emoji = req.avatar_emoji;
+        if let Some(ae) = req.avatar_emoji {
+            bot.avatar_emoji = norm_opt(ae);
         }
         if let Some(cloud) = req.is_cloud {
             bot.is_cloud = cloud;
@@ -869,9 +874,10 @@ mod tests {
         let bot = store
             .create_bot(UpsertLocalBotReq {
                 name: "Offline Reviewer".into(),
-                role_prompt: Some("Review Rust code".into()),
-                system_instructions: Some("Inspect diffs carefully".into()),
+                role_prompt: Some(Some("Review Rust code".into())),
+                system_instructions: Some(Some("Inspect diffs carefully".into())),
                 default_harness: Some("codex".into()),
+                default_model: Some(Some("gpt-6.3".into())),
                 avatar_json: Some(r#"{"emoji":"🔍","color":"slate","status":"active"}"#.into()),
                 skills_json: Some(r#"["code-review"]"#.into()),
                 tools_json: Some(r#"{"permissionPolicy":"plan","memoryEnabled":true}"#.into()),
@@ -879,10 +885,36 @@ mod tests {
             })
             .unwrap();
         assert_eq!(bot.version, 1);
+        assert_eq!(bot.default_model.as_deref(), Some("gpt-6.3"));
         assert_eq!(
             bot.system_instructions.as_deref(),
             Some("Inspect diffs carefully")
         );
+
+        // Omitting defaultModel preserves existing value
+        let omitted_req: UpsertLocalBotReq =
+            serde_json::from_str(r#"{"name":"Offline Reviewer"}"#).unwrap();
+        let kept = store.update_bot(&bot.id, omitted_req).unwrap().unwrap();
+        assert_eq!(kept.default_model.as_deref(), Some("gpt-6.3"));
+
+        // Passing empty string clears defaultModel to None
+        let clear_empty_req: UpsertLocalBotReq =
+            serde_json::from_str(r#"{"name":"Offline Reviewer","defaultModel":""}"#).unwrap();
+        let cleared_empty = store.update_bot(&bot.id, clear_empty_req).unwrap().unwrap();
+        assert_eq!(cleared_empty.default_model, None);
+
+        // Re-set then clear via explicit JSON null
+        let set_again: UpsertLocalBotReq =
+            serde_json::from_str(r#"{"name":"Offline Reviewer","defaultModel":"gpt-5.4"}"#).unwrap();
+        assert_eq!(
+            store.update_bot(&bot.id, set_again).unwrap().unwrap().default_model.as_deref(),
+            Some("gpt-5.4")
+        );
+        let clear_null_req: UpsertLocalBotReq =
+            serde_json::from_str(r#"{"name":"Offline Reviewer","defaultModel":null}"#).unwrap();
+        let cleared_null = store.update_bot(&bot.id, clear_null_req).unwrap().unwrap();
+        assert_eq!(cleared_null.default_model, None);
+
         assert_eq!(store.list_bots().len(), 1);
         assert!(store.delete_bot(&bot.id).unwrap());
 

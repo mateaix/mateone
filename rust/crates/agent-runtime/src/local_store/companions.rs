@@ -349,7 +349,7 @@ mod tests {
         let bot = store
             .create_bot(UpsertLocalBotReq {
                 name: "Planner".into(),
-                system_instructions: Some("Break down complex engineering tasks.".into()),
+                system_instructions: Some(Some("Break down complex engineering tasks.".into())),
                 default_harness: Some("codex".into()),
                 ..Default::default()
             })

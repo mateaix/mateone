@@ -221,7 +221,7 @@ export function buildBotUpsertPayload(input: {
   memoryEnabled?: boolean;
   isCloud?: boolean;
 }): Record<string, unknown> {
-  const instructions = input.systemInstructions?.trim() || null;
+  const instructions = input.systemInstructions?.trim() ?? '';
   const emoji = input.emoji?.trim() || null;
   const avatarMeta: BotAvatarMeta = {
     emoji,
@@ -237,12 +237,12 @@ export function buildBotUpsertPayload(input: {
   };
   return {
     name: input.name.trim(),
-    rolePrompt: input.rolePrompt?.trim() || null,
+    rolePrompt: input.rolePrompt?.trim() ?? '',
     systemInstructions: instructions,
     systemPrompt: instructions,
     defaultHarness: input.defaultHarness.trim() || 'claude-code',
-    defaultModel: input.defaultModel?.trim() || null,
-    avatarEmoji: emoji,
+    defaultModel: input.defaultModel?.trim() ?? '',
+    avatarEmoji: emoji ?? '',
     avatarJson: JSON.stringify(avatarMeta),
     skillsJson: JSON.stringify(Array.from(new Set(input.skills ?? []))),
     toolsJson: JSON.stringify(toolsMeta),

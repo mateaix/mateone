@@ -590,22 +590,21 @@ async function dispatchLocalOfflineApiRequest(
           const now = Date.now();
           const bot = db.bots.find((b) => b.id === bid);
           if (!bot) throw new Error('Companion not found');
+          const normOpt = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
           if (typeof body.name === 'string' && body.name.trim()) bot.name = body.name.trim();
           if (typeof body.avatarJson === 'string') bot.avatarJson = body.avatarJson;
-          bot.rolePrompt = (body.rolePrompt as string | undefined) ?? bot.rolePrompt;
-          const nextInst =
-            (body.systemInstructions as string | undefined) ??
-            (body.systemPrompt as string | undefined);
-          if (nextInst !== undefined) {
+          if ('rolePrompt' in body) bot.rolePrompt = normOpt(body.rolePrompt);
+          if ('systemInstructions' in body || 'systemPrompt' in body) {
+            const nextInst = normOpt(body.systemInstructions ?? body.systemPrompt);
             bot.systemInstructions = nextInst;
             bot.systemPrompt = nextInst;
           }
           bot.defaultHarness = String(body.defaultHarness || bot.defaultHarness);
-          bot.defaultModel = (body.defaultModel as string | undefined) ?? bot.defaultModel;
+          if ('defaultModel' in body) bot.defaultModel = normOpt(body.defaultModel);
           if (typeof body.skillsJson === 'string') bot.skillsJson = body.skillsJson;
           if (typeof body.toolsJson === 'string') bot.toolsJson = body.toolsJson;
-          if (body.avatarEmoji !== undefined) {
-            bot.avatarEmoji = (body.avatarEmoji as string | null) ?? null;
+          if ('avatarEmoji' in body) {
+            bot.avatarEmoji = normOpt(body.avatarEmoji);
           }
           bot.version += 1;
           bot.updatedAt = now;

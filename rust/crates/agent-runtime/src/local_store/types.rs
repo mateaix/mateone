@@ -531,28 +531,37 @@ pub struct SnoozeLocalSessionReq {
     pub minutes: Option<i64>,
 }
 
+fn deserialize_nullable_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<String>::deserialize(deserializer)?))
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpsertLocalBotReq {
     pub name: String,
     #[serde(default)]
     pub avatar_json: Option<String>,
-    #[serde(default)]
-    pub role_prompt: Option<String>,
-    #[serde(default)]
-    pub system_prompt: Option<String>,
-    #[serde(default)]
-    pub system_instructions: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub role_prompt: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub system_prompt: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub system_instructions: Option<Option<String>>,
     #[serde(default)]
     pub default_harness: Option<String>,
-    #[serde(default)]
-    pub default_model: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub default_model: Option<Option<String>>,
     #[serde(default)]
     pub skills_json: Option<String>,
     #[serde(default)]
     pub tools_json: Option<String>,
-    #[serde(default)]
-    pub avatar_emoji: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub avatar_emoji: Option<Option<String>>,
     #[serde(default)]
     pub is_cloud: Option<bool>,
 }

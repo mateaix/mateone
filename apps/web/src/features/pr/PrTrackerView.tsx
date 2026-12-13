@@ -11,7 +11,13 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
-import { UiInput, UiSelect } from '../../components/ui';
+import {
+  UiEmptyState,
+  UiInput,
+  UiModal,
+  UiPageHeader,
+  UiSelect,
+} from '../../components/ui';
 
 interface SessionPrRef {
   id: string;
@@ -70,7 +76,9 @@ interface SessionSummary {
 }
 
 export function PrTrackerView() {
-  const { t } = useI18n();
+  const { locale } = useI18n();
+  const isZh = locale === 'zh-CN';
+
   const [prs, setPrs] = useState<SessionPrRef[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selectedPrId, setSelectedPrId] = useState<string | null>(null);
@@ -79,6 +87,7 @@ export function PrTrackerView() {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [attachOpen, setAttachOpen] = useState(false);
   const [sessionId, setSessionId] = useState('');
   const [prUrl, setPrUrl] = useState('');
   const [obsType, setObsType] = useState('review_comment');
@@ -132,6 +141,7 @@ export function PrTrackerView() {
       body: JSON.stringify({ sessionId: sessionId.trim(), prUrl: prUrl.trim() }),
     });
     setPrUrl('');
+    setAttachOpen(false);
     setSelectedPrId(created.id);
     setNotice(`Attached ${created.provider.toUpperCase()} #${created.prNumber} (${created.repoSlug}).`);
     await refresh();
@@ -162,43 +172,291 @@ export function PrTrackerView() {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold flex items-center gap-2">
-            <GitPullRequest className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            {t('view.prs.title')}
-          </h1>
-          <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
-            GitHub REST v3 & GitLab REST v4 metadata tracking, automated CI/conflict/review action plans, and auto-review status.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
-          style={{ borderColor: 'var(--mo-border-default)' }}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </button>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-5 p-6">
+      <UiPageHeader
+        icon={<GitPullRequest className="h-5 w-5 shrink-0" />}
+        title={isZh ? 'PR 跟踪' : 'Pull Requests'}
+        subtitle={
+          isZh
+            ? '自动跟踪 GitHub PR 与 GitLab MR 的 CI 构建状态、合并冲突、Review 意见与后续跟进动作。'
+            : 'Track GitHub PRs and GitLab MRs, CI gates, review observations, and merge readiness.'
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+              aria-label="Refresh"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setAttachOpen(true)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium leading-none transition-opacity hover:opacity-90"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span className="leading-none">{isZh ? '关联 PR / MR' : 'Track PR / MR'}</span>
+            </button>
+          </>
+        }
+      />
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
-          {notice}
+        <div
+          className="flex items-center justify-between rounded-xl border px-4 py-2 text-xs"
+          style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+        >
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="cursor-pointer opacity-60">✕</button>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-4">
-          <section
-            className="rounded-xl border p-4 space-y-3"
+      {prs.length === 0 && !loading ? (
+        <UiEmptyState
+          icon={<GitPullRequest className="h-6 w-6" />}
+          title={isZh ? '暂无关联追踪的 PR / MR' : 'No Pull Requests tracked yet'}
+          description={
+            isZh
+              ? '将任意 GitHub Pull Request 或 GitLab Merge Request 链接关联到对话，自动监测 CI、冲突与评审意见。'
+              : 'Attach a GitHub PR or GitLab MR to monitor CI checks, conflicts, and review comments.'
+          }
+          action={
+            <button
+              type="button"
+              onClick={() => setAttachOpen(true)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isZh ? '关联 PR / MR' : 'Track PR / MR'}</span>
+            </button>
+          }
+        />
+      ) : (
+        <div
+          className="grid min-h-[480px] overflow-hidden rounded-2xl border lg:grid-cols-[290px_1fr]"
+          style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
+        >
+          <aside
+            className="space-y-1.5 border-b p-3 lg:border-b-0 lg:border-r"
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
-            <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              Attach PR / MR
-            </h2>
+            <div className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
+              {isZh ? `已跟踪 (${prs.length})` : `Tracked PRs (${prs.length})`}
+            </div>
+            {prs.map((p) => {
+              const active = p.id === selectedPrId;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPrId(p.id);
+                    void loadDetail(p.id);
+                  }}
+                  className={`w-full cursor-pointer rounded-xl border p-3 text-left ${
+                    active ? 'shadow-2xs' : 'mo-hover border-transparent'
+                  }`}
+                  style={{
+                    backgroundColor: active ? 'var(--mo-composer-bg)' : 'transparent',
+                    borderColor: active ? 'var(--mo-border-default)' : 'transparent',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold">
+                      {p.repoSlug} #{p.prNumber}
+                    </span>
+                    <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>{p.provider}</span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    <span>{p.state}</span>
+                    <span>· CI: {p.ciStatus}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </aside>
+
+          <section className="p-6 space-y-4">
+            {detail && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <a
+                      href={detail.pr.prUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-base font-semibold hover:underline"
+                    >
+                      {detail.pr.repoSlug} #{detail.pr.prNumber}
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {detail.pr.provider} · {detail.pr.state} · CI: {detail.pr.ciStatus} · Mergeable:{' '}
+                      {detail.pr.mergeable === null ? 'unknown' : detail.pr.mergeable ? 'clean' : 'conflict'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleEvaluate()}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium"
+                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {isZh ? '评估跟进动作' : 'Evaluate Actions'}
+                  </button>
+                </div>
+
+                {evaluation && (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
+                    style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium">Priority: {evaluation.plan.priority}</span>
+                      {evaluation.plan.actions.map((action) => (
+                        <span
+                          key={action}
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            action === 'READY_TO_MERGE'
+                              ? 'bg-emerald-500/20 text-emerald-500'
+                              : 'bg-amber-500/20 text-amber-500'
+                          }`}
+                        >
+                          {action}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      Agent wakeup: {evaluation.plan.requiresAgentWakeup ? 'yes' : 'no'}
+                    </span>
+                  </div>
+                )}
+
+                {detail.autoReview && (
+                  <div
+                    className="rounded-xl border p-3.5 space-y-1"
+                    style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-medium">
+                      <ShieldCheck className="h-4 w-4 text-blue-500" />
+                      Auto-Review: {detail.autoReview.status}
+                    </div>
+                    {detail.autoReview.summary && (
+                      <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>{detail.autoReview.summary}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2.5 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <h3 className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
+                    Observations ({detail.observations.length})
+                  </h3>
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <UiSelect
+                      variant="field"
+                      ariaLabel="Observation Type"
+                      value={obsType}
+                      onChange={setObsType}
+                      options={[
+                        { value: 'review_comment', label: 'review_comment' },
+                        { value: 'ci_failure', label: 'ci_failure' },
+                        { value: 'merge_conflict', label: 'merge_conflict' },
+                        { value: 'changes_requested', label: 'changes_requested' },
+                      ]}
+                    />
+                    <UiInput
+                      value={obsPayload}
+                      onChange={(e) => setObsPayload(e.target.value)}
+                      className="font-mono sm:col-span-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleAddObservation()}
+                      className="mo-hover h-9 cursor-pointer rounded-lg border px-2.5 text-xs font-medium"
+                      style={{ borderColor: 'var(--mo-border-default)' }}
+                    >
+                      Record Observation
+                    </button>
+                  </div>
+
+                  {detail.observations.map((obs) => (
+                    <div
+                      key={obs.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border p-3"
+                      style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-xs font-medium">
+                          {obs.resolved ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                          ) : (
+                            <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                          )}
+                          <span>{obs.observationType}</span>
+                        </div>
+                        <div className="mt-0.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {obs.payloadJson}
+                        </div>
+                      </div>
+                      {!obs.resolved && (
+                        <button
+                          type="button"
+                          onClick={() => void handleResolveObservation(obs.id)}
+                          className="cursor-pointer rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-500"
+                        >
+                          Resolve
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Attach PR / MR Modal */}
+      <UiModal
+        open={attachOpen}
+        onClose={() => setAttachOpen(false)}
+        title={isZh ? '关联 GitHub PR / GitLab MR' : 'Attach PR / MR'}
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setAttachOpen(false)}
+              className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              {isZh ? '取消' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              disabled={!sessionId.trim() || !prUrl.trim()}
+              onClick={() => void handleAttach()}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isZh ? '开始追踪' : 'Track PR / MR'}</span>
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{isZh ? '关联对话 Session' : 'Target Session'}</span>
             <UiSelect
               variant="field"
               ariaLabel="Session"
@@ -213,226 +471,17 @@ export function PrTrackerView() {
                 })),
               ]}
             />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>PR / MR URL</span>
             <UiInput
               value={prUrl}
               onChange={(e) => setPrUrl(e.target.value)}
               placeholder="https://github.com/org/repo/pull/123"
             />
-            <button
-              type="button"
-              onClick={() => void handleAttach()}
-              className="w-full inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Track PR / MR
-            </button>
-          </section>
-
-          <section
-            className="rounded-xl border p-4 space-y-2"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              Tracked PRs ({prs.length})
-            </h2>
-            {prs.length === 0 ? (
-              <p className="text-xs py-4 text-center" style={{ color: 'var(--mo-fg-muted)' }}>
-                No PRs attached to sessions yet.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {prs.map((p) => {
-                  const active = p.id === selectedPrId;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPrId(p.id);
-                        void loadDetail(p.id);
-                      }}
-                      className="w-full text-left cursor-pointer rounded-lg border p-3"
-                      style={{
-                        backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                        borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold truncate">
-                          {p.repoSlug} #{p.prNumber}
-                        </span>
-                        <span className="text-[10px] rounded px-1.5 py-0.5 border" style={{ borderColor: 'var(--mo-border-default)' }}>
-                          {p.provider}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        <span>State: {p.state}</span>
-                        <span>· CI: {p.ciStatus}</span>
-                        <span>· Mergeable: {p.mergeable === null ? 'unknown' : p.mergeable ? 'yes' : 'conflict'}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          </label>
         </div>
-
-        <div className="lg:col-span-2 space-y-4">
-          {detail ? (
-            <section
-              className="rounded-xl border p-4 space-y-4"
-              style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <a
-                    href={detail.pr.prUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold hover:underline"
-                  >
-                    {detail.pr.repoSlug} #{detail.pr.prNumber}
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--mo-fg-muted)' }}>
-                    Provider: {detail.pr.provider} · State: {detail.pr.state} · CI: {detail.pr.ciStatus} · Mergeable:{' '}
-                    {detail.pr.mergeable === null ? 'unknown' : detail.pr.mergeable ? 'clean' : 'conflict'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleEvaluate()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
-                  style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  Evaluate Actions
-                </button>
-              </div>
-
-              {evaluation && (
-                <div
-                  className="rounded-lg border p-3 flex flex-wrap items-center justify-between gap-2"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium">Priority: {evaluation.plan.priority}</span>
-                    {evaluation.plan.actions.map((action) => (
-                      <span
-                        key={action}
-                        className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                          action === 'READY_TO_MERGE'
-                            ? 'bg-emerald-500/20 text-emerald-600'
-                            : 'bg-amber-500/20 text-amber-200'
-                        }`}
-                      >
-                        {action}
-                      </span>
-                    ))}
-                  </div>
-                  <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    Agent wakeup: {evaluation.plan.requiresAgentWakeup ? 'yes' : 'no'}
-                  </span>
-                </div>
-              )}
-
-              {detail.autoReview && (
-                <div
-                  className="rounded-lg border p-3 space-y-1"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                >
-                  <div className="text-xs font-medium flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-blue-400" />
-                    Auto-Review Status: {detail.autoReview.status}
-                  </div>
-                  {detail.autoReview.summary && (
-                    <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {detail.autoReview.summary}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                  Observations ({detail.observations.length})
-                </h3>
-                <div className="grid gap-2 sm:grid-cols-4">
-                  <UiSelect
-                    variant="field"
-                    ariaLabel="Observation Type"
-                    value={obsType}
-                    onChange={setObsType}
-                    options={[
-                      { value: 'review_comment', label: 'review_comment' },
-                      { value: 'ci_failure', label: 'ci_failure' },
-                      { value: 'merge_conflict', label: 'merge_conflict' },
-                      { value: 'changes_requested', label: 'changes_requested' },
-                    ]}
-                  />
-                  <UiInput
-                    value={obsPayload}
-                    onChange={(e) => setObsPayload(e.target.value)}
-                    className="font-mono sm:col-span-2"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleAddObservation()}
-                    className="mo-hover h-9 cursor-pointer rounded-lg border px-2.5 text-xs font-medium"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
-                  >
-                    Record Observation
-                  </button>
-                </div>
-
-                {detail.observations.map((obs) => (
-                  <div
-                    key={obs.id}
-                    className="rounded-lg border p-3 flex items-center justify-between gap-2"
-                    style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs font-medium">
-                        {obs.resolved ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                        ) : (
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-                        )}
-                        <span>{obs.observationType}</span>
-                      </div>
-                      <div className="text-[11px] font-mono truncate mt-0.5" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {obs.payloadJson}
-                      </div>
-                    </div>
-                    {!obs.resolved && (
-                      <button
-                        type="button"
-                        onClick={() => void handleResolveObservation(obs.id)}
-                        className="cursor-pointer rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] text-emerald-200"
-                      >
-                        Resolve
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          ) : (
-            <section
-              className="rounded-xl border p-8 text-center text-xs"
-              style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-muted)',
-              }}
-            >
-              Attach a GitHub PR or GitLab MR to inspect CI status, observations, and action plans.
-            </section>
-          )}
-        </div>
-      </div>
+      </UiModal>
     </div>
   );
 }

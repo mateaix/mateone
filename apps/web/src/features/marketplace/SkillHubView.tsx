@@ -1,8 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Plug, Plus, Puzzle, RefreshCw, Search, Server, Trash2 } from 'lucide-react';
+import {
+  Download,
+  Plug,
+  Plus,
+  Puzzle,
+  RefreshCw,
+  Search,
+  Server,
+  Trash2,
+} from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
-import { UiInput, UiSelect } from '../../components/ui';
+import {
+  UiEmptyState,
+  UiInput,
+  UiModal,
+  UiPageHeader,
+  UiSegmentedControl,
+  UiSelect,
+  UiTextarea,
+} from '../../components/ui';
 
 interface SkillRecord {
   id: string;
@@ -38,7 +55,9 @@ interface McpServerView {
 }
 
 export function SkillHubView() {
-  const { t } = useI18n();
+  const { locale } = useI18n();
+  const isZh = locale === 'zh-CN';
+
   const [tab, setTab] = useState<'skills' | 'plugins' | 'mcp'>('skills');
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   const [plugins, setPlugins] = useState<PluginRecord[]>([]);
@@ -46,6 +65,9 @@ export function SkillHubView() {
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // On-demand create modals
+  const [createOpen, setCreateOpen] = useState(false);
 
   // Skill publish form
   const [skillSlug, setSkillSlug] = useState('');
@@ -84,19 +106,19 @@ export function SkillHubView() {
   }, [query]);
 
   useEffect(() => {
-    loadAll();
+    void loadAll();
   }, [loadAll]);
 
-  async function publishSkill(e: React.FormEvent) {
-    e.preventDefault();
+  async function publishSkill() {
+    if (!skillSlug.trim() || !skillName.trim()) return;
     setError(null);
     try {
       await apiRequest<SkillRecord>('/api/v1/skills', {
         method: 'POST',
         body: JSON.stringify({
-          slug: skillSlug,
-          name: skillName,
-          summary: skillSummary,
+          slug: skillSlug.trim(),
+          name: skillName.trim(),
+          summary: skillSummary.trim(),
           contentMarkdown: skillMarkdown,
           tagsJson: '["workspace"]',
         }),
@@ -104,6 +126,7 @@ export function SkillHubView() {
       setSkillSlug('');
       setSkillName('');
       setSkillSummary('');
+      setCreateOpen(false);
       await loadAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish skill');
@@ -120,22 +143,22 @@ export function SkillHubView() {
     await loadAll();
   }
 
-  async function installPlugin(e: React.FormEvent) {
-    e.preventDefault();
+  async function installPlugin() {
+    if (!pluginId.trim() || !pluginName.trim()) return;
     setError(null);
     try {
       const manifestJson = JSON.stringify({
-        id: pluginId,
+        id: pluginId.trim(),
         schemaVersion: 3,
-        name: pluginName,
-        version: pluginVersion,
+        name: pluginName.trim(),
+        version: pluginVersion.trim() || '1.0.0',
       });
       await apiRequest<PluginRecord>('/api/v1/plugins', {
         method: 'POST',
         body: JSON.stringify({
-          pluginId,
-          name: pluginName,
-          version: pluginVersion,
+          pluginId: pluginId.trim(),
+          name: pluginName.trim(),
+          version: pluginVersion.trim() || '1.0.0',
           schemaVersion: 3,
           manifestJson,
           enabled: true,
@@ -143,9 +166,10 @@ export function SkillHubView() {
       });
       setPluginId('');
       setPluginName('');
+      setCreateOpen(false);
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to install Ghost plugin');
+      setError(e instanceof Error ? e.message : 'Failed to install plugin');
     }
   }
 
@@ -162,23 +186,24 @@ export function SkillHubView() {
     await loadAll();
   }
 
-  async function registerMcp(e: React.FormEvent) {
-    e.preventDefault();
+  async function registerMcp() {
+    if (!mcpName.trim() || !mcpEndpoint.trim()) return;
     setError(null);
     try {
       await apiRequest<McpServerView>('/api/v1/mcp/servers', {
         method: 'POST',
         body: JSON.stringify({
-          name: mcpName,
+          name: mcpName.trim(),
           transport: mcpTransport,
-          endpointOrCommand: mcpEndpoint,
-          envJson: mcpEnvJson || null,
+          endpointOrCommand: mcpEndpoint.trim(),
+          envJson: mcpEnvJson.trim() || null,
           enabled: true,
         }),
       });
       setMcpName('');
       setMcpEndpoint('');
       setMcpEnvJson('');
+      setCreateOpen(false);
       await loadAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to register MCP server');
@@ -198,436 +223,547 @@ export function SkillHubView() {
     await loadAll();
   }
 
+  const primaryCtaLabel =
+    tab === 'skills'
+      ? isZh
+        ? '新建技能'
+        : 'New Skill'
+      : tab === 'plugins'
+        ? isZh
+          ? '安装插件'
+          : 'Install Plugin'
+        : isZh
+          ? '添加 MCP'
+          : 'Add MCP Server';
+
+  const modalTitle =
+    tab === 'skills'
+      ? isZh
+        ? '发布 Markdown 技能'
+        : 'Publish Markdown Skill'
+      : tab === 'plugins'
+        ? isZh
+          ? '安装扩展插件 (v3)'
+          : 'Install Extension Plugin (v3)'
+        : isZh
+          ? '连接自定义 MCP 服务'
+          : 'Add Custom MCP Server';
+
+  const filteredPlugins = query.trim()
+    ? plugins.filter(
+        (p) =>
+          p.name.toLowerCase().includes(query.toLowerCase()) ||
+          p.pluginId.toLowerCase().includes(query.toLowerCase()),
+      )
+    : plugins;
+
+  const filteredServers = query.trim()
+    ? servers.filter(
+        (s) =>
+          s.name.toLowerCase().includes(query.toLowerCase()) ||
+          s.endpointOrCommand.toLowerCase().includes(query.toLowerCase()),
+      )
+    : servers;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            {t('view.skills.title')}
-          </h2>
-          <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            Manage Markdown skills, Ghost Manifest v3 extensions, and custom stdio/HTTP MCP servers.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {(['skills', 'plugins', 'mcp'] as const).map((t) => (
+    <div className="mx-auto max-w-6xl space-y-5 p-6">
+      <UiPageHeader
+        icon={<Plug className="h-5 w-5 shrink-0" />}
+        title={isZh ? '插件与技能' : 'Plugins & Skills'}
+        subtitle={
+          isZh
+            ? '为 MateOne 扩展斜杠技能、应用插件与自定义 stdio / HTTP MCP 工具能力。'
+            : 'Extend MateOne with reusable slash skills, extension plugins, and MCP servers.'
+        }
+        actions={
+          <>
             <button
-              key={t}
               type="button"
-              onClick={() => setTab(t)}
-              className="rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition"
+              onClick={() => void loadAll()}
+              disabled={loading}
+              className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
               style={{
-                backgroundColor: tab === t ? 'var(--mo-accent-primary)' : 'var(--mo-bg-surface)',
-                color: tab === t ? '#ffffff' : 'var(--mo-fg-primary)',
-                border: '1px solid var(--mo-border-default)',
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+              aria-label={isZh ? '刷新' : 'Refresh'}
+              title={isZh ? '刷新' : 'Refresh'}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium leading-none transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--mo-send-bg)',
+                color: 'var(--mo-send-fg)',
               }}
             >
-              {t === 'skills' ? `Skills (${skills.length})` : t === 'plugins' ? `Ghost Plugins (${plugins.length})` : `MCP Servers (${servers.length})`}
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span className="leading-none">{primaryCtaLabel}</span>
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={loadAll}
-            disabled={loading}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs"
-            style={{
-              backgroundColor: 'var(--mo-bg-surface)',
-              border: '1px solid var(--mo-border-default)',
-              color: 'var(--mo-fg-primary)',
-            }}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {error && (
-        <div
-          className="rounded-lg px-3 py-2 text-xs"
-          style={{
-            backgroundColor: 'rgba(239, 68, 68, 0.12)',
-            border: '1px solid rgba(239, 68, 68, 0.35)',
-            color: '#fca5a5',
-          }}
-        >
+        <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs text-red-500">
           {error}
         </div>
       )}
 
+      {/* Segmented Switcher + Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <UiSegmentedControl
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: 'skills', label: isZh ? '技能库' : 'Skills', count: skills.length },
+            { id: 'plugins', label: isZh ? '扩展插件' : 'Plugins', count: plugins.length },
+            { id: 'mcp', label: 'MCP', count: servers.length },
+          ]}
+        />
+
+        <div
+          className="flex h-8 w-full items-center gap-2 rounded-full border px-3 sm:w-72"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-border-default)',
+          }}
+        >
+          <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={isZh ? '搜索技能、插件或 MCP...' : 'Search skills, plugins, or MCP...'}
+            className="w-full min-w-0 bg-transparent text-xs outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Skills Tab */}
       {tab === 'skills' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-4 lg:col-span-2">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-2.5 h-4 w-4"
-                style={{ color: 'var(--mo-fg-muted)' }}
-              />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search Markdown skills by slug, name, or tag..."
-                className="w-full rounded-lg py-2 pl-9 pr-3 text-sm outline-none"
+        skills.length === 0 && !loading ? (
+          <UiEmptyState
+            icon={<Puzzle className="h-6 w-6" />}
+            title={isZh ? '暂无已发布技能' : 'No skills published yet'}
+            description={
+              isZh
+                ? '创建 Markdown 技能后，可在对话中直接输入 /技能名 调用执行。'
+                : 'Publish reusable Markdown skills and invoke them via /slug in any conversation.'
+            }
+            action={
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+                style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{primaryCtaLabel}</span>
+              </button>
+            }
+          />
+        ) : (
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {skills.map((skill) => (
+              <div
+                key={skill.id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
                 style={{
-                  backgroundColor: 'var(--mo-bg-surface)',
-                  border: '1px solid var(--mo-border-default)',
-                  color: 'var(--mo-fg-primary)',
+                  backgroundColor: 'var(--mo-composer-bg)',
+                  borderColor: 'var(--mo-border-default)',
                 }}
-              />
-            </div>
-
-            <div className="space-y-3">
-              {skills.map((skill) => (
-                <div
-                  key={skill.id}
-                  className="rounded-xl p-4"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-surface)',
-                    border: '1px solid var(--mo-border-default)',
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Puzzle className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-                        <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                          {skill.name}
-                        </span>
-                        <span className="text-xs font-mono" style={{ color: 'var(--mo-fg-muted)' }}>
-                          /{skill.slug}
-                        </span>
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                        style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                      >
+                        <Puzzle className="h-4 w-4" style={{ color: 'var(--mo-fg-primary)' }} />
                       </div>
-                      <p className="mt-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {skill.summary} • by {skill.author} • {skill.downloads} installs
-                      </p>
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-semibold">{skill.name}</div>
+                        <div className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          /{skill.slug}
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => installSkill(skill.id)}
-                        className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-white"
-                        style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Install
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteSkill(skill.id)}
-                        className="rounded-md p-1.5 text-xs"
-                        style={{ color: 'var(--mo-fg-muted)' }}
-                        title="Delete skill"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteSkill(skill.id)}
+                      className="cursor-pointer rounded-lg p-1 text-red-500/80 hover:bg-red-500/10"
+                      aria-label={`Delete ${skill.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                </div>
-              ))}
-              {skills.length === 0 && (
-                <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                  No skills published yet. Create one using the form on the right.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <form
-            onSubmit={publishSkill}
-            className="space-y-3 rounded-xl p-4"
-            style={{
-              backgroundColor: 'var(--mo-bg-surface)',
-              border: '1px solid var(--mo-border-default)',
-            }}
-          >
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-              Publish Skill
-            </h3>
-            <input
-              required
-              value={skillSlug}
-              onChange={(e) => setSkillSlug(e.target.value)}
-              placeholder="slug (e.g. rust-audit)"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
-            <input
-              required
-              value={skillName}
-              onChange={(e) => setSkillName(e.target.value)}
-              placeholder="Display Name"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
-            <input
-              value={skillSummary}
-              onChange={(e) => setSkillSummary(e.target.value)}
-              placeholder="Short summary"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
-            <textarea
-              required
-              rows={5}
-              value={skillMarkdown}
-              onChange={(e) => setSkillMarkdown(e.target.value)}
-              className="w-full rounded-lg px-3 py-2 font-mono text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
-            <button
-              type="submit"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Publish Markdown Skill
-            </button>
-          </form>
-        </div>
-      )}
-
-      {tab === 'plugins' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-3 lg:col-span-2">
-            {plugins.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between rounded-xl p-4"
-                style={{
-                  backgroundColor: 'var(--mo-bg-surface)',
-                  border: '1px solid var(--mo-border-default)',
-                }}
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Plug className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-                    <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                      {p.name}
-                    </span>
-                    <span className="text-xs font-mono" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {p.pluginId}@{p.version} (v{p.schemaVersion})
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => togglePlugin(p)}
-                    className="rounded-md px-2.5 py-1 text-xs font-medium"
-                    style={{
-                      backgroundColor: p.enabled ? 'rgba(34,197,94,0.16)' : 'var(--mo-bg-canvas)',
-                      color: p.enabled ? '#86efac' : 'var(--mo-fg-muted)',
-                      border: '1px solid var(--mo-border-default)',
-                    }}
-                  >
-                    {p.enabled ? 'Enabled' : 'Disabled'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => uninstallPlugin(p.id)}
-                    className="rounded-md p-1.5 text-xs"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-            {plugins.length === 0 && (
-              <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                No Ghost plugins installed yet.
-              </p>
-            )}
-          </div>
-
-          <form
-            onSubmit={installPlugin}
-            className="space-y-3 rounded-xl p-4"
-            style={{
-              backgroundColor: 'var(--mo-bg-surface)',
-              border: '1px solid var(--mo-border-default)',
-            }}
-          >
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-              Install Ghost Plugin (v3)
-            </h3>
-            <input
-              required
-              value={pluginId}
-              onChange={(e) => setPluginId(e.target.value)}
-              placeholder="plugin-id (kebab-case)"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
-            <input
-              required
-              value={pluginName}
-              onChange={(e) => setPluginName(e.target.value)}
-              placeholder="Plugin Name"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
-            <input
-              required
-              value={pluginVersion}
-              onChange={(e) => setPluginVersion(e.target.value)}
-              placeholder="1.0.0"
-              className="w-full rounded-lg px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
-            <button
-              type="submit"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Install Ghost Plugin
-            </button>
-          </form>
-        </div>
-      )}
-
-      {tab === 'mcp' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-3 lg:col-span-2">
-            {servers.map((s) => (
-              <div
-                key={s.id}
-                className="flex items-center justify-between rounded-xl p-4"
-                style={{
-                  backgroundColor: 'var(--mo-bg-surface)',
-                  border: '1px solid var(--mo-border-default)',
-                }}
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Server className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-                    <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                      {s.name}
-                    </span>
-                    <span className="rounded px-1.5 py-0.5 text-[10px] font-mono" style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-muted)' }}>
-                      {s.transport}
-                    </span>
-                  </div>
-                  <p className="mt-1 font-mono text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {s.endpointOrCommand} {s.hasEnvSecret ? '• encrypted env' : ''}
+                  <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
+                    {skill.summary || skill.contentMarkdown}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+
+                <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {skill.author} · {skill.downloads} {isZh ? '次安装' : 'installs'}
+                  </span>
                   <button
                     type="button"
-                    onClick={() => toggleMcp(s)}
-                    className="rounded-md px-2.5 py-1 text-xs font-medium"
-                    style={{
-                      backgroundColor: s.enabled ? 'rgba(34,197,94,0.16)' : 'var(--mo-bg-canvas)',
-                      color: s.enabled ? '#86efac' : 'var(--mo-fg-muted)',
-                      border: '1px solid var(--mo-border-default)',
-                    }}
+                    onClick={() => void installSkill(skill.id)}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                   >
-                    {s.enabled ? 'Enabled' : 'Disabled'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteMcp(s.id)}
-                    className="rounded-md p-1.5 text-xs"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Download className="h-3 w-3" />
+                    <span>{isZh ? '启用' : 'Install'}</span>
                   </button>
                 </div>
               </div>
             ))}
-            {servers.length === 0 && (
-              <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                No custom MCP servers registered yet.
-              </p>
-            )}
           </div>
+        )
+      )}
 
-          <form
-            onSubmit={registerMcp}
-            className="space-y-3 rounded-xl p-4"
-            style={{
-              backgroundColor: 'var(--mo-bg-surface)',
-              border: '1px solid var(--mo-border-default)',
-            }}
-          >
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-              Add Custom MCP Server
-            </h3>
-            <UiInput
-              required
-              value={mcpName}
-              onChange={(e) => setMcpName(e.target.value)}
-              placeholder="Server Name"
-            />
-            <UiSelect
-              variant="field"
-              ariaLabel="MCP Transport"
-              value={mcpTransport}
-              onChange={(next) => setMcpTransport(next as 'stdio' | 'streamable_http' | 'sse')}
-              options={[
-                { value: 'stdio', label: 'stdio' },
-                { value: 'streamable_http', label: 'streamable_http' },
-                { value: 'sse', label: 'sse' },
-              ]}
-            />
-            <UiInput
-              required
-              value={mcpEndpoint}
-              onChange={(e) => setMcpEndpoint(e.target.value)}
-              placeholder="Command or HTTP URL"
-            />
-            <input
-              value={mcpEnvJson}
-              onChange={(e) => setMcpEnvJson(e.target.value)}
-              placeholder='Optional encrypted env JSON (e.g. {"TOKEN":"..."})'
-              className="w-full rounded-lg px-3 py-2 font-mono text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                border: '1px solid var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            />
+      {/* Plugins Tab */}
+      {tab === 'plugins' && (
+        filteredPlugins.length === 0 && !loading ? (
+          <UiEmptyState
+            icon={<Plug className="h-6 w-6" />}
+            title={isZh ? '尚未安装扩展插件' : 'No plugins installed'}
+            description={
+              isZh
+                ? '安装 Ghost Manifest v3 插件包，一键增强工具链、面板与模型路由能力。'
+                : 'Install Ghost Manifest v3 bundles to extend workflows and custom tools.'
+            }
+            action={
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+                style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{primaryCtaLabel}</span>
+              </button>
+            }
+          />
+        ) : (
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredPlugins.map((p) => (
+              <div
+                key={p.id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
+                style={{
+                  backgroundColor: 'var(--mo-composer-bg)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                      style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                    >
+                      <Plug className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-[13px] font-semibold">{p.name}</div>
+                      <div className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {p.pluginId}@{p.version}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void uninstallPlugin(p.id)}
+                    className="cursor-pointer rounded-lg p-1 text-red-500/80 hover:bg-red-500/10"
+                    aria-label={`Uninstall ${p.name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    Schema v{p.schemaVersion}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void togglePlugin(p)}
+                    className={`h-7 cursor-pointer rounded-full px-3 text-[11px] font-medium ${
+                      p.enabled ? 'bg-emerald-500/15 text-emerald-500' : 'mo-hover border'
+                    }`}
+                    style={!p.enabled ? { borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' } : undefined}
+                  >
+                    {p.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+
+      {/* MCP Tab */}
+      {tab === 'mcp' && (
+        filteredServers.length === 0 && !loading ? (
+          <UiEmptyState
+            icon={<Server className="h-6 w-6" />}
+            title={isZh ? '尚未接入 MCP 服务' : 'No MCP servers connected'}
+            description={
+              isZh
+                ? '添加本地 stdio 或远程 HTTP/SSE MCP 服务，赋予智能体读取数据库、浏览器或业务接口的能力。'
+                : 'Connect stdio, streamable HTTP, or SSE MCP servers for live tool access.'
+            }
+            action={
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+                style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{primaryCtaLabel}</span>
+              </button>
+            }
+          />
+        ) : (
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredServers.map((s) => (
+              <div
+                key={s.id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
+                style={{
+                  backgroundColor: 'var(--mo-composer-bg)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                        style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                      >
+                        <Server className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-semibold">{s.name}</div>
+                        <span
+                          className="mt-0.5 inline-block rounded-full px-2 py-0.5 font-mono text-[10px]"
+                          style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                        >
+                          {s.transport}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteMcp(s.id)}
+                      className="cursor-pointer rounded-lg p-1 text-red-500/80 hover:bg-red-500/10"
+                      aria-label={`Delete ${s.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="mt-2.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }} title={s.endpointOrCommand}>
+                    {s.endpointOrCommand}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {s.hasEnvSecret ? (isZh ? '已加密密钥' : 'Encrypted env') : isZh ? '无环境变量' : 'Standard'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void toggleMcp(s)}
+                    className={`h-7 cursor-pointer rounded-full px-3 text-[11px] font-medium ${
+                      s.enabled ? 'bg-emerald-500/15 text-emerald-500' : 'mo-hover border'
+                    }`}
+                    style={!s.enabled ? { borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' } : undefined}
+                  >
+                    {s.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+
+      {/* Contextual Create Modal */}
+      <UiModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={modalTitle}
+        size="md"
+        footer={
+          <>
             <button
-              type="submit"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              {isZh ? '取消' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (tab === 'skills') void publishSkill();
+                else if (tab === 'plugins') void installPlugin();
+                else void registerMcp();
+              }}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              Register MCP Server
+              <span>{primaryCtaLabel}</span>
             </button>
-          </form>
-        </div>
-      )}
+          </>
+        }
+      >
+        {tab === 'skills' && (
+          <div className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>Slug</span>
+                <UiInput
+                  value={skillSlug}
+                  onChange={(e) => setSkillSlug(e.target.value)}
+                  placeholder="rust-audit"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {isZh ? '显示名称' : 'Display Name'}
+                </span>
+                <UiInput
+                  value={skillName}
+                  onChange={(e) => setSkillName(e.target.value)}
+                  placeholder="Rust Audit"
+                />
+              </label>
+            </div>
+            <label className="block space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {isZh ? '简介' : 'Summary'}
+              </span>
+              <UiInput
+                value={skillSummary}
+                onChange={(e) => setSkillSummary(e.target.value)}
+                placeholder={isZh ? '一句话说明这个技能做什么...' : 'Short summary'}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                Markdown Instructions
+              </span>
+              <UiTextarea
+                rows={5}
+                value={skillMarkdown}
+                onChange={(e) => setSkillMarkdown(e.target.value)}
+                className="font-mono"
+              />
+            </label>
+          </div>
+        )}
+
+        {tab === 'plugins' && (
+          <div className="space-y-3 text-xs">
+            <label className="block space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>Plugin ID</span>
+              <UiInput
+                value={pluginId}
+                onChange={(e) => setPluginId(e.target.value)}
+                placeholder="github-pr-helper"
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {isZh ? '插件名称' : 'Plugin Name'}
+                </span>
+                <UiInput
+                  value={pluginName}
+                  onChange={(e) => setPluginName(e.target.value)}
+                  placeholder="GitHub PR Helper"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {isZh ? '版本号' : 'Version'}
+                </span>
+                <UiInput
+                  value={pluginVersion}
+                  onChange={(e) => setPluginVersion(e.target.value)}
+                  placeholder="1.0.0"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {tab === 'mcp' && (
+          <div className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {isZh ? '服务名称' : 'Server Name'}
+                </span>
+                <UiInput
+                  value={mcpName}
+                  onChange={(e) => setMcpName(e.target.value)}
+                  placeholder="postgres-ro"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {isZh ? '传输协议' : 'Transport'}
+                </span>
+                <UiSelect
+                  variant="field"
+                  ariaLabel="MCP Transport"
+                  value={mcpTransport}
+                  onChange={(next) => setMcpTransport(next as 'stdio' | 'streamable_http' | 'sse')}
+                  options={[
+                    { value: 'stdio', label: 'stdio' },
+                    { value: 'streamable_http', label: 'streamable_http' },
+                    { value: 'sse', label: 'sse' },
+                  ]}
+                />
+              </label>
+            </div>
+            <label className="block space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {isZh ? '命令或端点 URL' : 'Command or HTTP URL'}
+              </span>
+              <UiInput
+                value={mcpEndpoint}
+                onChange={(e) => setMcpEndpoint(e.target.value)}
+                placeholder="npx -y @modelcontextprotocol/server-filesystem ."
+                className="font-mono"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {isZh ? '环境变量 JSON（加密存储，可选）' : 'Encrypted Env JSON (optional)'}
+              </span>
+              <UiTextarea
+                rows={3}
+                value={mcpEnvJson}
+                onChange={(e) => setMcpEnvJson(e.target.value)}
+                placeholder='{"API_KEY":"..."}'
+                className="font-mono"
+              />
+            </label>
+          </div>
+        )}
+      </UiModal>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { UiInput, UiSelect } from '../../components/ui';
 import {
   Brain,
   Download,
+  FileUp,
   Layers,
   Plus,
   RefreshCw,
@@ -12,6 +12,15 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import {
+  UiEmptyState,
+  UiInput,
+  UiModal,
+  UiPageHeader,
+  UiSegmentedControl,
+  UiSelect,
+  UiTextarea,
+} from '../../components/ui';
 
 interface MemoryEntry {
   id: string;
@@ -34,13 +43,18 @@ interface ScoredMemory {
 const SCOPES = ['all', 'user', 'companion', 'project', 'session'] as const;
 
 export function MemoryView() {
-  const { t } = useI18n();
+  const { locale } = useI18n();
+  const isZh = locale === 'zh-CN';
+
   const [scope, setScope] = useState<(typeof SCOPES)[number]>('all');
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [searchResults, setSearchResults] = useState<ScoredMemory[] | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [mdOpen, setMdOpen] = useState(false);
 
   const [newScope, setNewScope] = useState<'user' | 'companion' | 'project' | 'session'>('project');
   const [newScopeId, setNewScopeId] = useState('');
@@ -79,7 +93,8 @@ export function MemoryView() {
     });
     setNewTitle('');
     setNewContent('');
-    setNotice('Saved memory entry.');
+    setCreateOpen(false);
+    setNotice(isZh ? '已写入记忆条目' : 'Saved memory entry.');
     setSearchResults(null);
     await refresh();
   };
@@ -105,7 +120,7 @@ export function MemoryView() {
     const qs = scope === 'all' ? '' : `?scope=${scope}`;
     const md = await apiRequest<string>(`/api/v1/memory/export${qs}`);
     setMarkdownBuffer(md);
-    setNotice('Exported memories as Markdown below.');
+    setMdOpen(true);
   };
 
   const handleImport = async () => {
@@ -117,7 +132,8 @@ export function MemoryView() {
         markdown: markdownBuffer,
       }),
     });
-    setNotice(`Imported ${imported.length} memory entry(ies).`);
+    setMdOpen(false);
+    setNotice(isZh ? `成功导入 ${imported.length} 条记忆` : `Imported ${imported.length} memory entry(ies).`);
     setSearchResults(null);
     await refresh();
   };
@@ -128,7 +144,11 @@ export function MemoryView() {
       `/api/v1/memory/consolidate${qs}`,
       { method: 'POST' },
     );
-    setNotice(`Consolidated ${res.scanned} entries: merged ${res.mergedRemoved} duplicates, ${res.remaining} remaining.`);
+    setNotice(
+      isZh
+        ? `已扫描 ${res.scanned} 条记忆，去重合并 ${res.mergedRemoved} 条，剩余 ${res.remaining} 条。`
+        : `Consolidated ${res.scanned} entries: merged ${res.mergedRemoved} duplicates, ${res.remaining} remaining.`,
+    );
     setSearchResults(null);
     await refresh();
   };
@@ -137,247 +157,347 @@ export function MemoryView() {
     ? searchResults.map((s) => ({ entry: s.entry, score: s.score }))
     : entries.map((e) => ({ entry: e }));
 
+  const scopeLabel = (s: string) => {
+    if (!isZh) return s;
+    if (s === 'all') return '全部';
+    if (s === 'user') return '用户偏好';
+    if (s === 'companion') return '伙伴记忆';
+    if (s === 'project') return '项目规范';
+    if (s === 'session') return '会话摘要';
+    return s;
+  };
+
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold flex items-center gap-2">
-            <Brain className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            {t('view.memory.title')}
-          </h1>
-          <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
-            Scoped user/companion/project/session memory, cosine + keyword ranking, Markdown import/export, and deduplication.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleConsolidate()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            Consolidate
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExport()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export MD
-          </button>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-5 p-6">
+      <UiPageHeader
+        icon={<Brain className="h-5 w-5 shrink-0" />}
+        title={isZh ? '持久记忆' : 'Memory'}
+        subtitle={
+          isZh
+            ? '管理用户偏好、项目规范与会话摘要记忆，可在对话中通过 @ 随时精准引用。'
+            : 'Scoped user, companion, project, and session memory with hybrid search and deduplication.'
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => void handleConsolidate()}
+              className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium leading-none"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0" />
+              <span className="leading-none">{isZh ? '合并去重' : 'Consolidate'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExport()}
+              className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium leading-none"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="leading-none">{isZh ? '导入 / 导出' : 'Markdown'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+              aria-label={isZh ? '刷新' : 'Refresh'}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium leading-none transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--mo-send-bg)',
+                color: 'var(--mo-send-fg)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span className="leading-none">{isZh ? '添加记忆' : 'Add Memory'}</span>
+            </button>
+          </>
+        }
+      />
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
-          {notice}
+        <div
+          className="flex items-center justify-between rounded-xl border px-4 py-2 text-xs"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-primary)',
+          }}
+        >
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="cursor-pointer opacity-60">
+            ✕
+          </button>
         </div>
       )}
 
-      {/* Scope Tabs + Search */}
+      {/* Filter Bar + Hybrid Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {SCOPES.map((s) => {
-            const active = scope === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setScope(s);
-                  setSearchResults(null);
-                }}
-                className="cursor-pointer rounded-lg border px-3 py-1.5 text-xs capitalize"
-                style={{
-                  backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
-                  borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                }}
-              >
-                {s}
-              </button>
-            );
-          })}
-        </div>
+        <UiSegmentedControl
+          value={scope}
+          onChange={(next) => {
+            setScope(next);
+            setSearchResults(null);
+          }}
+          options={SCOPES.map((s) => ({ id: s, label: scopeLabel(s) }))}
+        />
 
-        <div className="flex gap-2">
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Hybrid vector + keyword search..."
-            className="w-64 rounded-lg border px-3 py-1.5 text-xs bg-transparent"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          />
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div
+            className="flex h-8 flex-1 items-center gap-2 rounded-full border px-3 sm:w-64"
+            style={{
+              backgroundColor: 'var(--mo-composer-bg)',
+              borderColor: 'var(--mo-border-default)',
+            }}
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && void handleSearch()}
+              placeholder={isZh ? '向量 + 关键词检索记忆...' : 'Search memories...'}
+              className="w-full min-w-0 bg-transparent text-xs outline-none"
+            />
+          </div>
           <button
             type="button"
             onClick={() => void handleSearch()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
-            style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+            className="mo-hover h-8 cursor-pointer rounded-full border px-3 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--mo-composer-bg)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-secondary)',
+            }}
           >
-            <Search className="h-3.5 w-3.5" />
-            Search
+            {isZh ? '检索' : 'Search'}
           </button>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left: Add Entry + Markdown Import/Export */}
-        <div className="space-y-4">
-          <section
-            className="rounded-xl border p-4 space-y-3"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              Add Memory Entry
-            </h2>
-            <div className="grid grid-cols-2 gap-2">
+      {/* Memory Cards List */}
+      {displayList.length === 0 && !loading ? (
+        <UiEmptyState
+          icon={<Brain className="h-6 w-6" />}
+          title={isZh ? '记忆库暂无记录' : 'No memories saved yet'}
+          description={
+            isZh
+              ? '保存项目架构约定、编码习惯或常见上下文后，MateOne 会在后续对话中自动按相关性召回。'
+              : 'Add long-term project conventions or preferences to be automatically recalled in conversations.'
+          }
+          action={
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isZh ? '添加第一条记忆' : 'Add Memory'}</span>
+            </button>
+          }
+        />
+      ) : (
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {displayList.map(({ entry, score }) => (
+            <div
+              key={entry.id}
+              className="flex flex-col justify-between gap-2.5 rounded-2xl border p-4"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+              }}
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-semibold">{entry.title}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span
+                        className="rounded-full px-2 py-0.5 font-medium"
+                        style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                      >
+                        {scopeLabel(entry.scope)}
+                      </span>
+                      <span style={{ color: 'var(--mo-fg-muted)' }}>
+                        {isZh ? `权重 ${entry.importance}/10` : `imp ${entry.importance}/10`}
+                      </span>
+                      {typeof score === 'number' && (
+                        <span className="font-mono text-emerald-500">{score.toFixed(2)}</span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(entry.id)}
+                    className="cursor-pointer rounded-lg p-1 text-red-500/80 hover:bg-red-500/10"
+                    aria-label={`Delete ${entry.title}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <p className="mt-2.5 line-clamp-4 whitespace-pre-wrap text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {entry.content}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Add Memory Modal */}
+      <UiModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={isZh ? '添加持久记忆' : 'Add Memory Entry'}
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              {isZh ? '取消' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              disabled={!newTitle.trim() || !newContent.trim()}
+              onClick={() => void handleCreate()}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isZh ? '保存记忆' : 'Save Memory'}</span>
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {isZh ? '记忆作用域' : 'Scope'}
+              </span>
               <UiSelect
                 variant="field"
                 ariaLabel="Memory Scope"
                 value={newScope}
                 onChange={(next) => setNewScope(next as typeof newScope)}
                 options={[
-                  { value: 'user', label: 'user' },
-                  { value: 'companion', label: 'companion' },
-                  { value: 'project', label: 'project' },
-                  { value: 'session', label: 'session' },
+                  { value: 'user', label: scopeLabel('user') },
+                  { value: 'companion', label: scopeLabel('companion') },
+                  { value: 'project', label: scopeLabel('project') },
+                  { value: 'session', label: scopeLabel('session') },
                 ]}
               />
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {isZh ? '关联标识（可选）' : 'Scope ID (optional)'}
+              </span>
               <UiInput
                 value={newScopeId}
                 onChange={(e) => setNewScopeId(e.target.value)}
-                placeholder="Scope ID (optional)"
+                placeholder="mateone"
               />
-            </div>
-            <input
+            </label>
+          </div>
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {isZh ? '记忆标题' : 'Title'}
+            </span>
+            <UiInput
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="Title"
-              className="w-full rounded-lg border px-3 py-2 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
+              placeholder={isZh ? '例如：Java 四层架构规范' : 'Memory title'}
             />
-            <textarea
-              rows={3}
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {isZh ? '记忆内容' : 'Content'}
+            </span>
+            <UiTextarea
+              rows={4}
               value={newContent}
               onChange={(e) => setNewContent(e.target.value)}
-              placeholder="Memory content..."
-              className="w-full rounded-lg border p-2.5 text-xs bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
+              placeholder={isZh ? '写下需要长期记住的规则、偏好或关键事实...' : 'Memory content...'}
             />
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span style={{ color: 'var(--mo-fg-muted)' }}>Importance (1-10): {newImportance}</span>
-              <input
-                type="range"
-                min={1}
-                max={10}
-                value={newImportance}
-                onChange={(e) => setNewImportance(Number(e.target.value))}
-              />
-            </div>
+          </label>
+          <label className="flex items-center justify-between gap-2 pt-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {isZh ? `优先级权重：${newImportance} / 10` : `Importance: ${newImportance} / 10`}
+            </span>
+            <input
+              type="range"
+              min={1}
+              max={10}
+              value={newImportance}
+              onChange={(e) => setNewImportance(Number(e.target.value))}
+              className="w-40"
+            />
+          </label>
+        </div>
+      </UiModal>
+
+      {/* Markdown Import / Export Modal */}
+      <UiModal
+        open={mdOpen}
+        onClose={() => setMdOpen(false)}
+        title={isZh ? 'Markdown 导入与导出' : 'Markdown Sync'}
+        subtitle={isZh ? '可编辑下方 Markdown 后直接导入写入记忆库。' : 'Copy exported Markdown or paste formatted entries to import.'}
+        size="lg"
+        footer={
+          <>
             <button
               type="button"
-              onClick={() => void handleCreate()}
-              className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+              onClick={() => setMdOpen(false)}
+              className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
-              <Plus className="h-3.5 w-3.5" />
-              Save Memory
+              {isZh ? '关闭' : 'Close'}
             </button>
-          </section>
-
-          <section
-            className="rounded-xl border p-4 space-y-2"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                Markdown Buffer
-              </h2>
-              <button
-                type="button"
-                onClick={() => void handleImport()}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border px-2.5 py-1 text-xs"
-                style={{ borderColor: 'var(--mo-border-default)' }}
-              >
-                <Upload className="h-3 w-3" />
-                Import MD
-              </button>
-            </div>
-            <textarea
-              rows={6}
-              value={markdownBuffer}
-              onChange={(e) => setMarkdownBuffer(e.target.value)}
-              placeholder="## [project] Title&#10;importance: 8&#10;&#10;Body..."
-              className="w-full rounded-lg border p-2 font-mono text-[11px] bg-transparent"
-              style={{ borderColor: 'var(--mo-border-default)' }}
-            />
-          </section>
-        </div>
-
-        {/* Right: Results */}
-        <div className="lg:col-span-2 space-y-3">
-          {displayList.length === 0 ? (
-            <section
-              className="rounded-xl border p-8 text-center text-xs"
-              style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-muted)',
-              }}
+            <button
+              type="button"
+              disabled={!markdownBuffer.trim()}
+              onClick={() => void handleImport()}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
-              No memory entries found in this scope.
-            </section>
-          ) : (
-            displayList.map(({ entry, score }) => (
-              <div
-                key={entry.id}
-                className="rounded-xl border p-4 space-y-2"
-                style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-semibold truncate">{entry.title}</span>
-                    <span className="text-[10px] rounded px-1.5 py-0.5 bg-blue-500/15 text-blue-500">
-                      {entry.scope}
-                    </span>
-                    <span className="text-[10px] rounded px-1.5 py-0.5 border" style={{ borderColor: 'var(--mo-border-default)' }}>
-                      imp: {entry.importance}
-                    </span>
-                    {score !== undefined && (
-                      <span className="text-[10px] rounded px-1.5 py-0.5 bg-emerald-500/15 text-emerald-600">
-                        score: {score.toFixed(3)}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(entry.id)}
-                    className="cursor-pointer rounded border p-1 text-red-400"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
-                    aria-label="Delete memory"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <p className="text-xs whitespace-pre-wrap" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {entry.content}
-                </p>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+              <Upload className="h-3.5 w-3.5" />
+              <span>{isZh ? '从文本导入' : 'Import Markdown'}</span>
+            </button>
+          </>
+        }
+      >
+        <UiTextarea
+          rows={10}
+          value={markdownBuffer}
+          onChange={(e) => setMarkdownBuffer(e.target.value)}
+          placeholder={'## [project] Title\nimportance: 8\n\nBody...'}
+          className="font-mono"
+        />
+      </UiModal>
     </div>
   );
 }

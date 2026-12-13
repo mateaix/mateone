@@ -13,7 +13,14 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
-import { UiInput, UiSelect } from '../../components/ui';
+import {
+  UiEmptyState,
+  UiInput,
+  UiModal,
+  UiPageHeader,
+  UiSelect,
+  UiTextarea,
+} from '../../components/ui';
 
 interface OrcaTeam {
   id: string;
@@ -58,14 +65,38 @@ interface OrcaSavedTeam {
 
 const HARNESS_OPTIONS = ['claude-code', 'codex', 'pi', 'agentscope', 'opencode', 'mateone'];
 
+const ORCA_STARTERS = [
+  {
+    id: 'pr-squad',
+    titleZh: 'PR 审查与修复小队',
+    titleEn: 'PR Audit & Fix Squad',
+    lead: 'claude-code',
+    descZh: '主控分解审查任务，由 Codex 与 AgentScope 分别并行补全修复与测试。',
+    descEn: 'Lead coordinates code review, fix patchers, and test verification workers.',
+  },
+  {
+    id: 'fullstack',
+    titleZh: 'Rust + Java 全栈开发组',
+    titleEn: 'Full-Stack Feature Team',
+    lead: 'claude-code',
+    descZh: '按目录 worktree 隔离分工：Rust 网关、Java 领域与前端 UI 并行推进。',
+    descEn: 'Parallel isolated worktrees across Rust runtime, Java DDD, and React UI.',
+  },
+];
+
 export function OrcaTeamsView() {
-  const { t } = useI18n();
+  const { locale } = useI18n();
+  const isZh = locale === 'zh-CN';
+
   const [teams, setTeams] = useState<OrcaTeam[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [detail, setDetail] = useState<OrcaTeamDetailView | null>(null);
   const [savedTeams, setSavedTeams] = useState<OrcaSavedTeam[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [presetsOpen, setPresetsOpen] = useState(false);
 
   const [teamTitle, setTeamTitle] = useState('');
   const [teamLeadHarness, setTeamLeadHarness] = useState('claude-code');
@@ -108,7 +139,7 @@ export function OrcaTeamsView() {
       setTeams(teamList);
       setSavedTeams(presetList);
       const nextId =
-        selectedTeamId && teamList.some((t) => t.id === selectedTeamId)
+        selectedTeamId && teamList.some((item) => item.id === selectedTeamId)
           ? selectedTeamId
           : (teamList[0]?.id ?? null);
       setSelectedTeamId(nextId);
@@ -137,8 +168,9 @@ export function OrcaTeamsView() {
       }),
     });
     setTeamTitle('');
+    setCreateOpen(false);
     setSelectedTeamId(created.id);
-    setNotice(`Created Orca team "${created.title}".`);
+    setNotice(isZh ? `已组建 Orca 团队「${created.title}」` : `Created Orca team "${created.title}".`);
     await refresh();
   };
 
@@ -189,7 +221,7 @@ export function OrcaTeamsView() {
       }),
     });
     setPresetName('');
-    setNotice('Saved Orca team preset.');
+    setNotice(isZh ? '已保存团队拓扑预设' : 'Saved Orca team preset.');
     await refresh();
   };
 
@@ -200,6 +232,7 @@ export function OrcaTeamsView() {
     });
     setSelectedTeamId(launched.team.id);
     setDetail(launched);
+    setPresetsOpen(false);
     setNotice(`Launched mixed-harness team "${launched.team.title}" (${launched.workers.length} workers).`);
     await refresh();
   };
@@ -212,309 +245,392 @@ export function OrcaTeamsView() {
   const attentionCount = detail?.workers.filter((w) => w.needsAttention).length ?? 0;
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold flex items-center gap-2">
-            <Users className="h-5 w-5" style={{ color: 'var(--mo-accent-primary)' }} />
-            {t('view.orca.title')}
-          </h1>
-          <p className="text-xs mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
-            Lead decomposition, isolated git worktree workers, single-source-of-truth attention inbox, and mixed-harness presets.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs"
-          style={{ borderColor: 'var(--mo-border-default)' }}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </button>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-5 p-6">
+      <UiPageHeader
+        icon={<Users className="h-5 w-5 shrink-0" />}
+        title={isZh ? 'Orca 多智能体团队' : 'Orca Teams'}
+        subtitle={
+          isZh
+            ? '多引擎协作分工、独立 Git Worktree 隔离执行与统一 Worker 汇报确认流。'
+            : 'Lead decomposition, isolated git worktree workers, and mixed-harness presets.'
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setPresetsOpen(true)}
+              className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium leading-none"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0" />
+              <span className="leading-none">{isZh ? `团队预设 (${savedTeams.length})` : `Presets (${savedTeams.length})`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
+              style={{
+                backgroundColor: 'var(--mo-composer-bg)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+              aria-label="Refresh"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTeamTitle('');
+                setCreateOpen(true);
+              }}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium leading-none transition-opacity hover:opacity-90"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span className="leading-none">{isZh ? '新建团队' : 'New Team'}</span>
+            </button>
+          </>
+        }
+      />
 
       {notice && (
-        <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs text-blue-500">
-          {notice}
+        <div
+          className="flex items-center justify-between rounded-xl border px-4 py-2 text-xs"
+          style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+        >
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="cursor-pointer opacity-60">✕</button>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left column: Create Team + Team Roster */}
-        <div className="space-y-4">
-          <section
-            className="rounded-xl border p-4 space-y-3"
+      {teams.length === 0 && !loading ? (
+        <UiEmptyState
+          icon={<Users className="h-6 w-6" />}
+          title={isZh ? '组建第一个 Orca 协作团队' : 'Create your first Orca Team'}
+          description={
+            isZh
+              ? '让多个异构智能体在独立 Git Worktree 中并行编写代码、互审并与你同步进度。'
+              : 'Orchestrate multiple agent workers in parallel isolated worktrees.'
+          }
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setTeamTitle('');
+                setCreateOpen(true);
+              }}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isZh ? '新建团队' : 'New Team'}</span>
+            </button>
+          }
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            {ORCA_STARTERS.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => {
+                  setTeamTitle(isZh ? tpl.titleZh : tpl.titleEn);
+                  setTeamLeadHarness(tpl.lead);
+                  setCreateOpen(true);
+                }}
+                className="mo-hover flex cursor-pointer flex-col justify-between gap-2 rounded-2xl border p-4 text-left"
+                style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold">{isZh ? tpl.titleZh : tpl.titleEn}</span>
+                  <span
+                    className="rounded-full px-2 py-0.5 font-mono text-[10px]"
+                    style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                  >
+                    Lead: {tpl.lead}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {isZh ? tpl.descZh : tpl.descEn}
+                </p>
+              </button>
+            ))}
+          </div>
+        </UiEmptyState>
+      ) : (
+        <div
+          className="grid min-h-[520px] overflow-hidden rounded-2xl border lg:grid-cols-[280px_1fr]"
+          style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
+        >
+          <aside
+            className="space-y-1.5 border-b p-3 lg:border-b-0 lg:border-r"
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
-            <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              New Orca Team
-            </h2>
+            <div className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
+              {isZh ? `活跃团队 (${teams.length})` : `Active Teams (${teams.length})`}
+            </div>
+            {teams.map((tm) => {
+              const active = tm.id === selectedTeamId;
+              return (
+                <button
+                  key={tm.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedTeamId(tm.id);
+                    void loadDetail(tm.id);
+                  }}
+                  className={`w-full cursor-pointer rounded-xl border p-3 text-left ${
+                    active ? 'shadow-2xs' : 'mo-hover border-transparent'
+                  }`}
+                  style={{
+                    backgroundColor: active ? 'var(--mo-composer-bg)' : 'transparent',
+                    borderColor: active ? 'var(--mo-border-default)' : 'transparent',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold">{tm.title}</span>
+                    <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>{tm.leadHarness}</span>
+                  </div>
+                  <div className="mt-1 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {tm.sessionId} · {tm.status}
+                  </div>
+                </button>
+              );
+            })}
+          </aside>
+
+          <section className="p-6 space-y-4">
+            {detail && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold">{detail.team.title}</h2>
+                    <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                      Lead: {detail.team.leadHarness} · Workers: {detail.workers.length}
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
+                      attentionCount > 0 ? 'bg-amber-500/20 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'
+                    }`}
+                  >
+                    {attentionCount > 0 ? (
+                      <>
+                        <AlertCircle className="h-3.5 w-3.5" />
+                        {attentionCount} Needs Attention
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Inbox Clear
+                      </>
+                    )}
+                  </span>
+                </div>
+
+                <div className="grid gap-2 border-t pt-3 sm:grid-cols-5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <UiInput
+                    value={workerName}
+                    onChange={(e) => setWorkerName(e.target.value)}
+                    placeholder="Worker name"
+                  />
+                  <UiSelect
+                    variant="field"
+                    ariaLabel="Worker Role"
+                    value={workerRole}
+                    onChange={setWorkerRole}
+                    options={[
+                      { value: 'implementer', label: 'implementer' },
+                      { value: 'reviewer', label: 'reviewer' },
+                      { value: 'researcher', label: 'researcher' },
+                      { value: 'architect', label: 'architect' },
+                    ]}
+                  />
+                  <UiSelect
+                    variant="field"
+                    ariaLabel="Worker Harness"
+                    value={workerHarness}
+                    onChange={setWorkerHarness}
+                    options={HARNESS_OPTIONS.map((h) => ({ value: h, label: h }))}
+                  />
+                  <UiInput
+                    value={workerWorktree}
+                    onChange={(e) => setWorkerWorktree(e.target.value)}
+                    placeholder="Worktree path (optional)"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSpawnWorker()}
+                    className="inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium"
+                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Spawn
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {detail.workers.map((w) => (
+                    <div
+                      key={w.id}
+                      className="space-y-2 rounded-xl border p-3.5"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-surface)',
+                        borderColor: w.needsAttention ? '#f59e0b' : 'var(--mo-border-default)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold">{w.name}</span>
+                          <span className="rounded-full px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)' }}>
+                            {w.role}
+                          </span>
+                          <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] text-blue-500">
+                            {w.harnessKind}
+                          </span>
+                          {w.worktreePath && (
+                            <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                              <FolderGit2 className="h-3 w-3" />
+                              {w.worktreePath}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {w.status}
+                          </span>
+                          {w.needsAttention && (
+                            <button
+                              type="button"
+                              onClick={() => void handleAcknowledge(w.id)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-500"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Acknowledge
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {w.lastReportText && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs" style={{ backgroundColor: 'var(--mo-composer-bg)' }}>
+                          {w.lastReportText}
+                        </div>
+                      )}
+
+                      <div className="flex gap-2">
+                        <UiInput
+                          value={reportDrafts[w.id] ?? ''}
+                          onChange={(e) => setReportDrafts((prev) => ({ ...prev, [w.id]: e.target.value }))}
+                          placeholder="Dispatch worker report..."
+                          className="min-w-0 flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSubmitReport(w.id)}
+                          className="mo-hover inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-3 text-xs font-medium"
+                          style={{ borderColor: 'var(--mo-border-default)' }}
+                        >
+                          <Send className="h-3 w-3" />
+                          Report
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* New Orca Team Modal */}
+      <UiModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={isZh ? '新建 Orca 协作团队' : 'New Orca Team'}
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              {isZh ? '取消' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              disabled={!teamTitle.trim()}
+              onClick={() => void handleCreateTeam()}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isZh ? '创建团队' : 'Create Team'}</span>
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <label className="block space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{isZh ? '团队名称' : 'Team Title'}</span>
             <UiInput
               value={teamTitle}
               onChange={(e) => setTeamTitle(e.target.value)}
-              placeholder="Team title (e.g. PR Audit & Fix)"
+              placeholder="PR Audit & Fix"
             />
-            <div className="grid grid-cols-2 gap-2">
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{isZh ? '主控引擎' : 'Lead Harness'}</span>
               <UiSelect
                 variant="field"
                 ariaLabel="Team Lead Harness"
                 value={teamLeadHarness}
                 onChange={setTeamLeadHarness}
-                options={HARNESS_OPTIONS.map((h) => ({ value: h, label: `Lead: ${h}` }))}
+                options={HARNESS_OPTIONS.map((h) => ({ value: h, label: h }))}
               />
-              <UiInput
-                value={teamSessionId}
-                onChange={(e) => setTeamSessionId(e.target.value)}
-                placeholder="Session ID"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCreateTeam()}
-              className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white"
-              style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Create Team
-            </button>
-          </section>
-
-          <section
-            className="rounded-xl border p-4 space-y-2"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              Active Teams ({teams.length})
-            </h2>
-            {teams.length === 0 ? (
-              <p className="text-xs py-4 text-center" style={{ color: 'var(--mo-fg-muted)' }}>
-                No Orca teams yet.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {teams.map((t) => {
-                  const active = t.id === selectedTeamId;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedTeamId(t.id);
-                        void loadDetail(t.id);
-                      }}
-                      className="w-full text-left cursor-pointer rounded-lg border p-3 transition-colors"
-                      style={{
-                        backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                        borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium truncate">{t.title}</span>
-                        <span className="text-[10px] rounded px-1.5 py-0.5 border" style={{ borderColor: 'var(--mo-border-default)' }}>
-                          {t.leadHarness}
-                        </span>
-                      </div>
-                      <div className="text-[11px] mt-1" style={{ color: 'var(--mo-fg-muted)' }}>
-                        Session: {t.sessionId} · {t.status}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+            </label>
+            <label className="space-y-1">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>Session ID</span>
+              <UiInput value={teamSessionId} onChange={(e) => setTeamSessionId(e.target.value)} />
+            </label>
+          </div>
         </div>
+      </UiModal>
 
-        {/* Middle + Right: Selected Team Workers, Attention Inbox & Saved Presets */}
-        <div className="lg:col-span-2 space-y-4">
-          {detail ? (
-            <section
-              className="rounded-xl border p-4 space-y-4"
-              style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-semibold">{detail.team.title}</h2>
-                  <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                    Lead Harness: {detail.team.leadHarness} · Workers: {detail.workers.length}
-                  </p>
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
-                    attentionCount > 0 ? 'bg-amber-500/20 text-amber-600' : 'bg-emerald-500/15 text-emerald-600'
-                  }`}
-                >
-                  {attentionCount > 0 ? (
-                    <>
-                      <AlertCircle className="h-3.5 w-3.5" />
-                      {attentionCount} Needs Attention
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Inbox Clear
-                    </>
-                  )}
-                </span>
-              </div>
-
-              {/* Spawn Worker */}
-              <div className="grid gap-2 sm:grid-cols-5 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <UiInput
-                  value={workerName}
-                  onChange={(e) => setWorkerName(e.target.value)}
-                  placeholder="Worker name"
-                />
-                <UiSelect
-                  variant="field"
-                  ariaLabel="Worker Role"
-                  value={workerRole}
-                  onChange={setWorkerRole}
-                  options={[
-                    { value: 'implementer', label: 'implementer' },
-                    { value: 'reviewer', label: 'reviewer' },
-                    { value: 'researcher', label: 'researcher' },
-                    { value: 'architect', label: 'architect' },
-                  ]}
-                />
-                <UiSelect
-                  variant="field"
-                  ariaLabel="Worker Harness"
-                  value={workerHarness}
-                  onChange={setWorkerHarness}
-                  options={HARNESS_OPTIONS.map((h) => ({ value: h, label: h }))}
-                />
-                <UiInput
-                  value={workerWorktree}
-                  onChange={(e) => setWorkerWorktree(e.target.value)}
-                  placeholder="Worktree path (optional)"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleSpawnWorker()}
-                  className="inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium text-white"
-                  style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Spawn
-                </button>
-              </div>
-
-              {/* Worker List */}
-              <div className="space-y-2">
-                {detail.workers.map((w) => (
-                  <div
-                    key={w.id}
-                    className="rounded-lg border p-3 space-y-2"
-                    style={{
-                      backgroundColor: 'var(--mo-bg-canvas)',
-                      borderColor: w.needsAttention ? '#f59e0b' : 'var(--mo-border-default)',
-                    }}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold">{w.name}</span>
-                        <span className="text-[10px] rounded px-1.5 py-0.5 border" style={{ borderColor: 'var(--mo-border-default)' }}>
-                          {w.role}
-                        </span>
-                        <span className="text-[10px] rounded px-1.5 py-0.5 bg-blue-500/15 text-blue-500">
-                          {w.harnessKind}
-                        </span>
-                        {w.worktreePath && (
-                          <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                            <FolderGit2 className="h-3 w-3" />
-                            {w.worktreePath}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {w.status}
-                        </span>
-                        {w.needsAttention && (
-                          <button
-                            type="button"
-                            onClick={() => void handleAcknowledge(w.id)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30"
-                          >
-                            <CheckCircle2 className="h-3 w-3" />
-                            Acknowledge
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {w.lastReportText && (
-                      <div className="rounded px-2.5 py-1.5 text-xs" style={{ backgroundColor: 'var(--mo-bg-surface)' }}>
-                        {w.lastReportText}
-                      </div>
-                    )}
-
-                    <div className="flex gap-2">
-                      <input
-                        value={reportDrafts[w.id] ?? ''}
-                        onChange={(e) => setReportDrafts((prev) => ({ ...prev, [w.id]: e.target.value }))}
-                        placeholder="Dispatch worker report (marks attention until acknowledged)..."
-                        className="flex-1 rounded border px-2.5 py-1 text-xs bg-transparent"
-                        style={{ borderColor: 'var(--mo-border-default)' }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleSubmitReport(w.id)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded border px-2.5 py-1 text-xs"
-                        style={{ borderColor: 'var(--mo-border-default)' }}
-                      >
-                        <Send className="h-3 w-3" />
-                        Report
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ) : (
-            <section
-              className="rounded-xl border p-8 text-center text-xs"
-              style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-muted)',
-              }}
-            >
-              Create an Orca team or launch a saved preset below to inspect workers and attention status.
-            </section>
-          )}
-
-          {/* Saved Team Presets */}
-          <section
-            className="rounded-xl border p-4 space-y-3"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <h2 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--mo-fg-muted)' }}>
-              <Layers className="h-3.5 w-3.5" />
-              Saved Mixed-Harness Presets ({savedTeams.length})
-            </h2>
-
-            <div className="grid gap-2 sm:grid-cols-2">
+      {/* Saved Presets Modal */}
+      <UiModal
+        open={presetsOpen}
+        onClose={() => setPresetsOpen(false)}
+        title={isZh ? '混合引擎团队预设' : 'Saved Mixed-Harness Presets'}
+        size="lg"
+      >
+        <div className="space-y-4 text-xs">
+          {savedTeams.length > 0 && (
+            <div className="grid gap-2.5 sm:grid-cols-2">
               {savedTeams.map((preset) => (
                 <div
                   key={preset.id}
-                  className="rounded-lg border p-3 flex items-center justify-between gap-2"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
+                  className="flex items-center justify-between gap-2 rounded-xl border p-3"
+                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-medium truncate">{preset.name}</div>
-                    <div className="text-[11px] truncate" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {preset.topologyJson}
-                    </div>
+                    <div className="truncate font-semibold">{preset.name}</div>
+                    <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>{preset.topologyJson}</div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void handleLaunchPreset(preset.id)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded px-2.5 py-1 text-xs text-white"
-                      style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium"
+                      style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                     >
                       <Play className="h-3 w-3" />
                       Launch
@@ -522,9 +638,7 @@ export function OrcaTeamsView() {
                     <button
                       type="button"
                       onClick={() => void handleDeletePreset(preset.id)}
-                      className="cursor-pointer rounded border p-1 text-red-400"
-                      style={{ borderColor: 'var(--mo-border-default)' }}
-                      aria-label="Delete preset"
+                      className="cursor-pointer rounded p-1 text-red-500 hover:bg-red-500/10"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -532,37 +646,35 @@ export function OrcaTeamsView() {
                 </div>
               ))}
             </div>
+          )}
 
-            <div className="grid gap-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <div className="flex gap-2">
-                <input
-                  value={presetName}
-                  onChange={(e) => setPresetName(e.target.value)}
-                  placeholder="Preset name (e.g. Claude+Codex+AgentScope)"
-                  className="flex-1 rounded-lg border px-3 py-1.5 text-xs bg-transparent"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleSavePreset()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Save Preset
-                </button>
-              </div>
-              <textarea
-                rows={4}
-                value={presetTopology}
-                onChange={(e) => setPresetTopology(e.target.value)}
-                className="w-full rounded-lg border p-2.5 font-mono text-[11px] bg-transparent"
-                style={{ borderColor: 'var(--mo-border-default)' }}
+          <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
+            <div className="flex gap-2">
+              <UiInput
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                placeholder="Preset name (e.g. Claude+Codex+AgentScope)"
+                className="flex-1"
               />
+              <button
+                type="button"
+                onClick={() => void handleSavePreset()}
+                className="mo-hover inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-3 text-xs font-medium"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Save Preset
+              </button>
             </div>
-          </section>
+            <UiTextarea
+              rows={5}
+              value={presetTopology}
+              onChange={(e) => setPresetTopology(e.target.value)}
+              className="font-mono text-[11px]"
+            />
+          </div>
         </div>
-      </div>
+      </UiModal>
     </div>
   );
 }

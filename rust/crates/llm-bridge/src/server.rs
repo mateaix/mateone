@@ -617,6 +617,7 @@ async fn handle_responses(
         Ok(u) => u,
         Err(err) => return err,
     };
+    sanitize_deepseek_v4_custom_tools(&mut outgoing_body);
     optimize_local_ollama_payload(&url, &mut outgoing_body);
 
     let upstream_resp = match send_upstream_with_retry(
@@ -1244,6 +1245,7 @@ async fn proxy_json_or_stream_with_base(
         },
     };
     if suffix == "/v1/chat/completions" {
+        sanitize_deepseek_v4_custom_tools(&mut payload);
         optimize_local_ollama_payload(&url, &mut payload);
     }
     let expects_stream = payload.get("stream").and_then(Value::as_bool) == Some(true);

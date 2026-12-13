@@ -8,7 +8,7 @@ import {
   probeLocalServices,
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
-import { memoryApi } from '../../lib/localMemoryStore';
+import { memoryApi, prependStartupMemoryContext } from '../../lib/localMemoryStore';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -801,7 +801,7 @@ export function WorkspaceIdeView({
         : composedPrompt;
       const cliExecPrompt = singleCompanionExec
         ? buildCliCompanionPrompt(singleCompanionExec.systemPrompt, cleanExecPrompt)
-        : composedPrompt;
+        : prependStartupMemoryContext(composedPrompt, priorMessages.length, memories);
       const companionMeta = singleCompanionExec
         ? {
             name: singleCompanionExec.companion.name,

@@ -203,6 +203,12 @@ use super::*;
         assert_eq!(res.merged_removed, 1);
         assert_eq!(res.remaining, 1);
 
+        let tag_hits = store
+            .search_memories("java", Some("project"), None, 10)
+            .expect("merged tag searchable via FTS5");
+        assert_eq!(tag_hits.len(), 1);
+        assert_eq!(tag_hits[0].entry.importance, 9);
+
         let exported = store.export_markdown(Some("project")).expect("export");
         assert!(exported.contains("## [project] API Envelope"));
         assert!(exported.contains("importance: 9"));

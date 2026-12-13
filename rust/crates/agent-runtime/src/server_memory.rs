@@ -7,6 +7,7 @@ use axum::{
 };
 use serde::Deserialize;
 
+use crate::local_store::UpsertLocalMemoryReq;
 use crate::memory_sqlite::{
     CreateMemoryInput, LinkMemoryInput, MemoryOpError, UpdateMemoryInput,
 };
@@ -94,6 +95,11 @@ pub fn memory_routes() -> Router<RuntimeAppState> {
             "/v1/memory/{id}",
             get(get_memory).put(update_memory).delete(delete_memory),
         )
+        .route(
+            "/v1/local-store/memories",
+            get(legacy_list_memories).post(legacy_create_memory),
+        )
+        .route("/v1/local-store/memories/{id}", delete(legacy_delete_memory))
 }
 
 fn map_mem_err(err: MemoryOpError) -> (StatusCode, Json<serde_json::Value>) {
@@ -291,4 +297,39 @@ async fn delete_edge(
 async fn resolve_scope(Json(req): Json<ResolveScopeReq>) -> impl IntoResponse {
     let resolved = crate::memory_sqlite::resolve_project_scope(&req.path);
     (StatusCode::OK, Json(serde_json::to_value(resolved).unwrap()))
+}
+
+async fn legacy_list_memories(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    match state.memory_store.list_memories(None, None, None, None) {
+        Ok(list) => (StatusCode::OK, Json(serde_json::to_value(list).unwrap())).into_response(),
+        Err(_) => Json(state.local_store.list_memories()).into_response(),
+    }
+}
+
+async fn legacy_create_memory(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpsertLocalMemoryReq>,
+) -> impl IntoResponse {
+    let input = CreateMemoryInput {
+        scope: req.scope,
+        title: req.title,
+        content: req.content,
+        tags: Some(req.tags),
+        ..Default::default()
+    };
+    match state.memory_store.create_memory(input) {
+        Ok(res) => (StatusCode::CREATED, Json(serde_json::to_value(res.entry).unwrap())),
+        Err(e) => map_mem_err(e),
+    }
+}
+
+async fn legacy_delete_memory(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let _ = state.local_store.delete_memory(&id);
+    match state.memory_store.delete_memory(&id) {
+        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Err(e) => map_mem_err(e),
+    }
 }

@@ -33,7 +33,7 @@ use crate::local_store::{
     AppendLocalMessageReq, CreateLocalImBindingReq, CreateLocalSessionReq, HandoffLocalSessionReq,
     LocalWorkspaceStore, PatchLocalImBindingReq, PatchLocalSessionReq, SnoozeLocalSessionReq,
     ToggleLocalFavoriteReq, UpdateLocalImDefaultsReq, UpsertLocalBotReq, UpsertLocalGoalReq,
-    UpsertLocalMemoryReq, UpsertLocalProviderReq,
+    UpsertLocalProviderReq,
 };
 use crate::orca::{OrcaOrchestrator, WorkerStatus};
 use crate::policy::{SandboxPolicyEngine, ToolPolicyRule};
@@ -365,11 +365,6 @@ pub fn build_router(state: RuntimeAppState) -> Router {
                 .post(local_store_add_favorite)
                 .delete(local_store_remove_favorite),
         )
-        .route(
-            "/v1/local-store/memories",
-            get(local_store_list_memories).post(local_store_create_memory),
-        )
-        .route("/v1/local-store/memories/{id}", delete(local_store_delete_memory))
         .route(
             "/v1/local-store/goals",
             get(local_store_list_goals).post(local_store_create_goal),
@@ -940,7 +935,11 @@ fn store_not_found(entity: &str) -> (StatusCode, Json<serde_json::Value>) {
 }
 
 async fn local_store_health(State(state): State<RuntimeAppState>) -> impl IntoResponse {
-    Json(state.local_store.stats())
+    let mut stats = state.local_store.stats();
+    if let Ok(ms) = state.memory_store.stats() {
+        stats.memories_count = ms.total_entries;
+    }
+    Json(stats)
 }
 
 async fn local_store_inbox(State(state): State<RuntimeAppState>) -> impl IntoResponse {
@@ -1231,30 +1230,6 @@ async fn local_store_remove_favorite(
         .remove_favorite(&q.provider_id, &q.model_id)
     {
         Ok(removed) => (StatusCode::OK, Json(serde_json::json!({ "removed": removed }))),
-        Err(e) => store_err(e),
-    }
-}
-
-async fn local_store_list_memories(State(state): State<RuntimeAppState>) -> impl IntoResponse {
-    Json(state.local_store.list_memories())
-}
-
-async fn local_store_create_memory(
-    State(state): State<RuntimeAppState>,
-    Json(req): Json<UpsertLocalMemoryReq>,
-) -> impl IntoResponse {
-    match state.local_store.create_memory(req) {
-        Ok(m) => (StatusCode::CREATED, Json(serde_json::to_value(m).unwrap())),
-        Err(e) => store_err(e),
-    }
-}
-
-async fn local_store_delete_memory(
-    State(state): State<RuntimeAppState>,
-    Path(id): Path<String>,
-) -> impl IntoResponse {
-    match state.local_store.delete_memory(&id) {
-        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
         Err(e) => store_err(e),
     }
 }

@@ -560,3 +560,52 @@ export async function handleLocalMemoryApiRequest(
   }
   return [];
 }
+
+export interface StartupMemoryItem {
+  scope?: string;
+  title: string;
+  summary?: string;
+  content: string;
+  pinned?: boolean;
+  importance?: number;
+  updatedAt?: number;
+}
+
+export function buildStartupMemoryContextBlock(memories: StartupMemoryItem[]): string | null {
+  if (!memories || memories.length === 0) return null;
+  const scoped = memories
+    .filter((m) => (m.scope ?? 'project') === 'user' || (m.scope ?? 'project') === 'project')
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
+        (b.importance ?? 6) - (a.importance ?? 6) ||
+        (b.updatedAt ?? 0) - (a.updatedAt ?? 0),
+    )
+    .slice(0, 16);
+  if (scoped.length === 0) return null;
+
+  const lines: string[] = [];
+  let bytes = 0;
+  for (const m of scoped) {
+    const excerpt = (m.summary?.trim() || m.content.replace(/\s+/g, ' ').trim()).slice(0, 140);
+    const day = m.updatedAt ? new Date(m.updatedAt).toISOString().slice(0, 10) : '';
+    const line = `- [${m.scope ?? 'project'}] **${m.title}**: ${excerpt}${day ? ` (${day})` : ''}`;
+    if (bytes + line.length > 3600) break;
+    lines.push(line);
+    bytes += line.length + 1;
+  }
+  if (lines.length === 0) return null;
+  return `<mateone_memory_index>\n${lines.join('\n')}\n</mateone_memory_index>`;
+}
+
+export function prependStartupMemoryContext(
+  prompt: string,
+  priorMessagesCount: number,
+  memories: StartupMemoryItem[],
+): string {
+  if (priorMessagesCount > 0 || !memories.length || prompt.includes('<mateone_memory_index>')) {
+    return prompt;
+  }
+  const block = buildStartupMemoryContextBlock(memories);
+  return block ? `${block}\n\n${prompt}` : prompt;
+}

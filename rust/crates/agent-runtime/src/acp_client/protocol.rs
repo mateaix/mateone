@@ -150,6 +150,20 @@ pub(super) enum ModelConfigAction {
     SetModel(String),
 }
 
+fn model_id_matches(candidate: &str, requested: &str) -> bool {
+    let cand = candidate.trim();
+    let req = requested.trim();
+    if cand.is_empty() || req.is_empty() {
+        return false;
+    }
+    if cand.eq_ignore_ascii_case(req) {
+        return true;
+    }
+    let cand_bare = cand.rsplit('/').next().unwrap_or(cand);
+    let req_bare = req.rsplit('/').next().unwrap_or(req);
+    !cand_bare.is_empty() && cand_bare.eq_ignore_ascii_case(req_bare)
+}
+
 pub(super) fn find_model_config_action(
     session_val: &Value,
     requested_model: &str,
@@ -161,7 +175,9 @@ pub(super) fn find_model_config_action(
                     for opt in opts {
                         let value = opt.get("value").and_then(Value::as_str).unwrap_or("");
                         let name = opt.get("name").and_then(Value::as_str).unwrap_or("");
-                        if value == requested_model || (!value.is_empty() && name == requested_model)
+                        if !value.is_empty()
+                            && (model_id_matches(value, requested_model)
+                                || model_id_matches(name, requested_model))
                         {
                             return Some(ModelConfigAction::SetConfigOption(value.to_string()));
                         }
@@ -178,7 +194,9 @@ pub(super) fn find_model_config_action(
         for m in models {
             let id = m.get("modelId").and_then(Value::as_str).unwrap_or("");
             let name = m.get("name").and_then(Value::as_str).unwrap_or("");
-            if id == requested_model || (!id.is_empty() && name == requested_model) {
+            if !id.is_empty()
+                && (model_id_matches(id, requested_model) || model_id_matches(name, requested_model))
+            {
                 return Some(ModelConfigAction::SetModel(id.to_string()));
             }
         }

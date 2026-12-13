@@ -78,6 +78,7 @@ export function MemoryView() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<MemoryEntry | null>(null);
@@ -218,6 +219,7 @@ export function MemoryView() {
 
   const handleDelete = async (id: string) => {
     await memoryApi.remove(id);
+    setConfirmDeleteId(null);
     setSearchResults((prev) => (prev ? prev.filter((h) => h.entry.id !== id) : null));
     await refresh();
   };
@@ -589,15 +591,39 @@ export function MemoryView() {
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(entry.id)}
-                      className="mo-hover cursor-pointer rounded-lg p-1 opacity-70 hover:opacity-100"
-                      style={{ color: 'var(--mo-fg-muted)' }}
-                      aria-label={`Delete ${entry.title}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {confirmDeleteId === entry.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(entry.id)}
+                          className="cursor-pointer rounded-md border px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{
+                            borderColor: 'var(--mo-status-error)',
+                            color: 'var(--mo-status-error)',
+                          }}
+                        >
+                          {isZh ? '确认' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="mo-hover cursor-pointer rounded-md px-1.5 py-0.5 text-[10px]"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                        >
+                          {isZh ? '取消' : 'Cancel'}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(entry.id)}
+                        className="mo-hover cursor-pointer rounded-lg p-1 opacity-70 hover:opacity-100"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                        aria-label={`Delete ${entry.title}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 

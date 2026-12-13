@@ -714,6 +714,18 @@ impl SqliteMemoryStore {
                     params![survivor.id, tags_json],
                 )
                 .map_err(|e| MemoryOpError::Internal(format!("merge tags: {e}")))?;
+                sync_fts_delete(&tx, &survivor.id).map_err(MemoryOpError::Internal)?;
+                sync_fts_insert(
+                    &tx,
+                    &survivor.id,
+                    &survivor.scope,
+                    survivor.scope_id.as_deref().unwrap_or(""),
+                    &survivor.title,
+                    &survivor.summary,
+                    &survivor.content,
+                    &tag_set.join(" "),
+                )
+                .map_err(MemoryOpError::Internal)?;
             }
         }
         tx.commit()

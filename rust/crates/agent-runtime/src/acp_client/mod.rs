@@ -76,7 +76,27 @@ pub async fn run_acp_turn(
         Some(p) => p,
         None => match AcpProcess::spawn(profile, &resolved_bin, canonical_cwd, &child_env).await {
             Ok(p) => p,
-            Err(reason) => return AcpRunOutcome::FallbackToExec(reason),
+            Err(reason) => {
+                let lower = reason.to_ascii_lowercase();
+                if lower.contains("no such file or directory")
+                    || lower.contains("not found")
+                    || lower.contains("os error 2")
+                {
+                    active_turns.remove(turn_id);
+                    let _ = tx
+                        .send(to_sse_event(&CliStreamEvent::Error {
+                            message: format!(
+                                "Failed to launch CLI '{}' ({}). Ensure it is installed and on PATH.",
+                                resolved_bin, reason
+                            ),
+                            exit_code: 127,
+                            stderr: reason,
+                        }))
+                        .await;
+                    return AcpRunOutcome::Finished;
+                }
+                return AcpRunOutcome::FallbackToExec(reason);
+            }
         },
     };
 
@@ -202,7 +222,9 @@ pub async fn run_acp_turn(
         None => {}
     }
 
-    if req.credential_mode == CliCredentialMode::Native {
+    if req.credential_mode == CliCredentialMode::Native
+        || profile.canonical_kind == "deepseek-harness"
+    {
         if let Some(m) = model {
             match find_model_config_action(&session_val, m) {
                 Some(ModelConfigAction::SetConfigOption(val)) => {
@@ -697,6 +719,19 @@ mod tests {
         );
         assert!(acp_profile_for_harness("codex").is_none());
         assert!(acp_profile_for_harness("cursor-agent").is_none());
+
+        let dsh_session = json!({
+            "models": {
+                "availableModels": [
+                    { "modelId": "deepseek/deepseek-v4-pro", "name": "DeepSeek V4 Pro" },
+                    { "modelId": "deepseek/deepseek-v4-flash", "name": "DeepSeek V4 Flash" }
+                ]
+            }
+        });
+        assert!(matches!(
+            protocol::find_model_config_action(&dsh_session, "deepseek-v4-pro"),
+            Some(ModelConfigAction::SetModel(ref id)) if id == "deepseek/deepseek-v4-pro"
+        ));
     }
 
     #[test]

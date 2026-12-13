@@ -169,7 +169,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         <div
           className={`mx-auto flex min-h-full flex-col px-4 py-6 ${arenaState ? 'max-w-5xl' : 'max-w-3xl'}`}
         >
-          <div className="space-y-6 pb-4">
+          <div className="space-y-6 pb-6">
             {persistedMessages.map((m, msgIdx) => {
               if (m.role === 'user') {
                 const parsedUser = parseUserDisplayParts(m.contentText ?? '');
@@ -471,9 +471,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       </div>
 
       <div
-        className="relative shrink-0 px-4 pb-4 pt-2"
+        className="relative shrink-0 px-4 pb-4 pt-3"
         style={{
-          background: 'linear-gradient(to top, var(--mo-bg-canvas) 75%, transparent)',
+          background: 'linear-gradient(to top, var(--mo-bg-canvas) 84%, transparent)',
         }}
       >
         {showScrollBottom && (

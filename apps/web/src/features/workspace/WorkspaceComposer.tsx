@@ -462,45 +462,47 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           </div>
         )}
 
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onInsertComposerChar('@')}
-              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              title={t('chat.atHint')}
-              aria-label={t('chat.atHint')}
-            >
-              <AtSign className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onInsertComposerChar('/')}
-              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              title={t('chat.slashHint')}
-              aria-label={t('chat.slashHint')}
-            >
-              <Slash className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              title={t('chat.attachFile')}
-              aria-label={t('chat.attachFile')}
-            >
-              <Paperclip className="h-3.5 w-3.5" />
-            </button>
+        <div className="mt-2 flex min-w-0 flex-nowrap items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => onInsertComposerChar('@')}
+                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                style={{ color: 'var(--mo-fg-muted)' }}
+                title={t('chat.atHint')}
+                aria-label={t('chat.atHint')}
+              >
+                <AtSign className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onInsertComposerChar('/')}
+                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                style={{ color: 'var(--mo-fg-muted)' }}
+                title={t('chat.slashHint')}
+                aria-label={t('chat.slashHint')}
+              >
+                <Slash className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                style={{ color: 'var(--mo-fg-muted)' }}
+                title={t('chat.attachFile')}
+                aria-label={t('chat.attachFile')}
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
             {!compareMode && (
               <UiSelect
                 variant="pill"
                 placement="auto"
                 minMenuWidth={270}
-                className="ml-0.5 max-w-[200px]"
+                className="ml-0.5 min-w-0 max-w-[88px] shrink @[420px]:max-w-[132px] @[540px]:max-w-[152px] @[640px]:max-w-[172px]"
                 ariaLabel="Model Source"
                 value={modelSelection}
                 onChange={onModelSelectionChange}
@@ -510,11 +512,12 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
             <button
               type="button"
+              data-testid="composer-pk-toggle"
               onClick={onTogglePkMode}
-              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none transition-colors"
+              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-colors"
               style={{
                 backgroundColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
-                borderColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                borderColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'transparent',
                 color: compareMode && !debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
               }}
               title={
@@ -524,17 +527,17 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               }
             >
               <Columns2 className="h-3 w-3 shrink-0" />
-              <span>{isZh ? '对比 PK' : 'Arena'}</span>
+              <span className="hidden @[460px]:inline">{isZh ? 'PK' : 'Arena'}</span>
             </button>
 
             <button
               type="button"
               data-testid="composer-debate-toggle"
               onClick={onToggleDebateMode}
-              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none transition-colors"
+              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-colors"
               style={{
                 backgroundColor: debateMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
-                borderColor: debateMode ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                borderColor: debateMode ? 'var(--mo-send-bg)' : 'transparent',
                 color: debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
               }}
               title={
@@ -544,12 +547,13 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               }
             >
               <Scale className="h-3 w-3 shrink-0" />
-              <span>{isZh ? '共识辩论' : 'Debate'}</span>
+              <span className="hidden @[460px]:inline">{isZh ? '辩论' : 'Debate'}</span>
             </button>
 
             {hasCliSelection && (
               <button
                 type="button"
+                data-testid="composer-cli-options-toggle"
                 onClick={() => {
                   onSetShowCliOptions((v) => {
                     const next = !v;
@@ -557,17 +561,17 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                     return next;
                   });
                 }}
-                className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none transition-colors"
+                className="mo-hover inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-colors"
                 style={{
                   backgroundColor: showCliOptions ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
-                  borderColor: showCliOptions ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                  borderColor: showCliOptions ? 'var(--mo-send-bg)' : 'transparent',
                   color: showCliOptions ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
                 }}
-                title={isZh ? 'CLI 权限与凭证路由设置' : 'CLI Permission & Credential'}
+                title={`${isZh ? 'CLI 权限与凭证路由设置' : 'CLI Permission & Credential'} · ${permShort} · ${credShort}`}
                 aria-expanded={showCliOptions}
               >
                 <SlidersHorizontal className="h-3 w-3 shrink-0" />
-                <span>
+                <span className="hidden truncate @[560px]:inline">
                   {permShort} · {credShort}
                 </span>
               </button>
@@ -575,6 +579,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
             <button
               type="button"
+              data-testid="composer-cwd-toggle"
               onClick={() => {
                 onSetShowCwdEditor((v) => {
                   const next = !v;
@@ -582,7 +587,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   return next;
                 });
               }}
-              className="inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 font-mono text-[11px] leading-none transition-opacity hover:opacity-85"
+              className="mo-hover inline-flex h-7 max-w-[104px] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2 font-mono text-[11px] leading-none whitespace-nowrap transition-colors"
               style={{
                 backgroundColor: 'var(--mo-pill-bg)',
                 color: 'var(--mo-fg-secondary)',
@@ -590,19 +595,19 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               title={workspaceRoot}
             >
               <Folder className="h-3 w-3 shrink-0" />
-              <span className="truncate leading-none">
+              <span className="hidden truncate leading-none @[520px]:inline">
                 {workspaceRoot.split('/').pop() || workspaceRoot}
               </span>
             </button>
           </div>
 
           {streaming ? (
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               {onQueueWhileStreaming && (draft.trim() || attachedChips.length > 0) && (
                 <button
                   type="button"
                   onClick={onQueueWhileStreaming}
-                  className="mo-hover inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                  className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none whitespace-nowrap"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
@@ -610,8 +615,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   }}
                   title={isZh ? '加入待发送队列（当前轮完成后自动发送）' : 'Queue follow-up turn'}
                 >
-                  <ListPlus className="h-3.5 w-3.5" />
-                  <span>{isZh ? '排队' : 'Queue'}</span>
+                  <ListPlus className="h-3 w-3 shrink-0" />
+                  <span className="hidden @[440px]:inline">{isZh ? '排队' : 'Queue'}</span>
                 </button>
               )}
               <button
@@ -622,13 +627,13 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   }
                   abortRef.current?.abort();
                 }}
-                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-opacity hover:opacity-90"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-90"
                 style={{
                   backgroundColor: 'var(--mo-send-bg)',
                   color: 'var(--mo-send-fg)',
                 }}
               >
-                <Square className="h-3 w-3 fill-current" />
+                <Square className="h-2.5 w-2.5 shrink-0 fill-current" />
                 <span>{t('common.stop')}</span>
               </button>
             </div>
@@ -637,10 +642,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               type="button"
               disabled={!draft.trim() && attachedChips.length === 0}
               onClick={onSend}
-              className="mo-send-btn inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full"
+              className="mo-send-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full"
               aria-label={t('common.send')}
             >
-              <ArrowUp className="h-4 w-4" />
+              <ArrowUp className="h-3.5 w-3.5" />
             </button>
           )}
         </div>

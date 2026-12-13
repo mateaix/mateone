@@ -106,6 +106,7 @@ body,
 }
 
 .mo-composer-card {
+  container-type: inline-size;
   background-color: var(--mo-composer-bg);
   border: 1px solid var(--mo-composer-border);
   box-shadow: var(--mo-composer-shadow);

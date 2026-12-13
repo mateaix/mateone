@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 public class ImGatewayApplicationService {
 
     public static final List<String> SUPPORTED_PLATFORMS = List.of(
-            "feishu", "dingtalk", "wecom", "wechat", "slack", "telegram", "discord"
+            "feishu", "dingtalk", "wecom", "wechat", "slack", "telegram", "discord", "imessage"
     );
 
     private static final Set<String> PLATFORM_SET = Set.copyOf(SUPPORTED_PLATFORMS);

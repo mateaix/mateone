@@ -8,11 +8,13 @@ description = "High-performance multi-harness agent runtime (Zed-inspired RopeBu
 
 [dependencies]
 axum.workspace = true
+base64.workspace = true
 chrono.workspace = true
 futures.workspace = true
 mateone-collections.workspace = true
 mateone-core.workspace = true
 memchr.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -45,7 +45,7 @@ class ImControllerTest {
         mockMvc.perform(get("/api/v1/im/platforms")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(7))
+                .andExpect(jsonPath("$.data.length()").value(8))
                 .andExpect(jsonPath("$.data[?(@.adapterRegistered==false)]").isEmpty());
 
         var bindRes = mockMvc.perform(post("/api/v1/im/bindings")

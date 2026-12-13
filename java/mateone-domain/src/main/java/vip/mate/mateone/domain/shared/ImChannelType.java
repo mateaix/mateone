@@ -7,7 +7,8 @@ public enum ImChannelType {
     WECOM("wecom"),
     SLACK("slack"),
     TELEGRAM("telegram"),
-    DISCORD("discord");
+    DISCORD("discord"),
+    IMESSAGE("imessage");
 
     private final String wireValue;
 

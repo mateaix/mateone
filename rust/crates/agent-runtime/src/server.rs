@@ -8,7 +8,7 @@ use axum::{
         sse::{KeepAlive, Sse},
         IntoResponse,
     },
-    routing::{delete, get, post, put},
+    routing::{delete, get, patch, post, put},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -25,10 +25,15 @@ use crate::file_browser::{
     FileBrowserError,
 };
 use crate::harness::{HarnessKind, TurnRequest};
+use crate::im_gateway::{
+    chunk_im_message, deliver_im_outbound, max_chars_for_platform, supported_im_platforms,
+    test_im_connection,
+};
 use crate::local_store::{
-    AppendLocalMessageReq, CreateLocalSessionReq, HandoffLocalSessionReq, LocalWorkspaceStore,
-    PatchLocalSessionReq, SnoozeLocalSessionReq, ToggleLocalFavoriteReq, UpsertLocalBotReq,
-    UpsertLocalGoalReq, UpsertLocalMemoryReq, UpsertLocalProviderReq,
+    AppendLocalMessageReq, CreateLocalImBindingReq, CreateLocalSessionReq, HandoffLocalSessionReq,
+    LocalWorkspaceStore, PatchLocalImBindingReq, PatchLocalSessionReq, SnoozeLocalSessionReq,
+    ToggleLocalFavoriteReq, UpdateLocalImDefaultsReq, UpsertLocalBotReq, UpsertLocalGoalReq,
+    UpsertLocalMemoryReq, UpsertLocalProviderReq,
 };
 use crate::orca::{OrcaOrchestrator, WorkerStatus};
 use crate::policy::{SandboxPolicyEngine, ToolPolicyRule};
@@ -51,6 +56,7 @@ pub struct RuntimeAppState {
     pub audit_traces: Arc<AuditTraceStore>,
     pub active_cli_turns: Arc<ActiveCliTurns>,
     pub local_store: Arc<LocalWorkspaceStore>,
+    pub http: reqwest::Client,
 }
 
 impl RuntimeAppState {
@@ -59,6 +65,10 @@ impl RuntimeAppState {
     }
 
     pub fn with_local_store(local_store: Arc<LocalWorkspaceStore>) -> Self {
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(12))
+            .build()
+            .unwrap_or_default();
         Self {
             registry: Arc::new(SessionRegistry::new()),
             orca: Arc::new(OrcaOrchestrator::new()),
@@ -68,6 +78,7 @@ impl RuntimeAppState {
             audit_traces: Arc::new(AuditTraceStore::new()),
             active_cli_turns: Arc::new(ActiveCliTurns::new()),
             local_store,
+            http,
         }
     }
 }
@@ -358,6 +369,32 @@ pub fn build_router(state: RuntimeAppState) -> Router {
             get(local_store_list_goals).post(local_store_create_goal),
         )
         .route("/v1/local-store/goals/{id}", delete(local_store_delete_goal))
+        .route("/v1/local-store/im/platforms", get(local_store_im_platforms))
+        .route(
+            "/v1/local-store/im/defaults",
+            get(local_store_get_im_defaults).put(local_store_update_im_defaults),
+        )
+        .route(
+            "/v1/local-store/im/bindings",
+            get(local_store_list_im_bindings).post(local_store_create_im_binding),
+        )
+        .route(
+            "/v1/local-store/im/bindings/{id}",
+            patch(local_store_patch_im_binding).delete(local_store_delete_im_binding),
+        )
+        .route("/v1/local-store/im/bindings/{id}/test", post(local_store_test_im_binding))
+        .route(
+            "/v1/local-store/im/bindings/{id}/outbound",
+            post(local_store_im_outbound),
+        )
+        .route(
+            "/v1/local-store/im/bindings/{id}/inbound",
+            post(local_store_im_inbound),
+        )
+        .route(
+            "/v1/local-store/im/bindings/{id}/messages",
+            get(local_store_im_messages),
+        )
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -1231,4 +1268,207 @@ async fn local_store_delete_goal(
         Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
         Err(e) => store_err(e),
     }
+}
+
+async fn local_store_im_platforms() -> impl IntoResponse {
+    Json(supported_im_platforms())
+}
+
+async fn local_store_get_im_defaults(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.get_im_defaults())
+}
+
+async fn local_store_update_im_defaults(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpdateLocalImDefaultsReq>,
+) -> impl IntoResponse {
+    match state.local_store.update_im_defaults(req) {
+        Ok(d) => (StatusCode::OK, Json(serde_json::to_value(d).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_list_im_bindings(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.list_im_bindings())
+}
+
+async fn local_store_create_im_binding(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<CreateLocalImBindingReq>,
+) -> impl IntoResponse {
+    match state.local_store.create_im_binding(req) {
+        Ok(b) => (StatusCode::CREATED, Json(serde_json::to_value(b).unwrap())),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_patch_im_binding(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<PatchLocalImBindingReq>,
+) -> impl IntoResponse {
+    match state.local_store.patch_im_binding(&id, req) {
+        Ok(Some(b)) => (StatusCode::OK, Json(serde_json::to_value(b).unwrap())),
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "im binding not found" })),
+        ),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_delete_im_binding(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.local_store.delete_im_binding(&id) {
+        Ok(deleted) => (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_test_im_binding(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let Some((binding, secret)) = state.local_store.get_im_binding_with_secret(&id) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "im binding not found" })),
+        );
+    };
+    let result = test_im_connection(
+        &state.http,
+        &binding.platform,
+        &binding.external_channel_id,
+        secret.as_deref(),
+    )
+    .await;
+    (StatusCode::OK, Json(serde_json::to_value(result).unwrap()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalImOutboundReq {
+    text: String,
+    #[serde(default)]
+    sender_id: Option<String>,
+}
+
+async fn local_store_im_outbound(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<LocalImOutboundReq>,
+) -> impl IntoResponse {
+    let Some((binding, secret)) = state.local_store.get_im_binding_with_secret(&id) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "im binding not found" })),
+        );
+    };
+    let defaults = state.local_store.get_im_defaults();
+    let chunks = if defaults.auto_chunk {
+        chunk_im_message(&req.text, max_chars_for_platform(&binding.platform))
+    } else {
+        vec![req.text.clone()]
+    };
+    let sender = req
+        .sender_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "mateone".to_string());
+    let mut stored = Vec::with_capacity(chunks.len());
+    for chunk in chunks {
+        let delivery = deliver_im_outbound(
+            &state.http,
+            &binding.platform,
+            &binding.external_channel_id,
+            secret.as_deref(),
+            &chunk,
+        )
+        .await;
+        match state.local_store.append_im_message(
+            &binding.id,
+            "outbound",
+            delivery.external_message_id,
+            sender.clone(),
+            chunk,
+            delivery.status,
+            None,
+        ) {
+            Ok(Some(msg)) => stored.push(msg),
+            Ok(None) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(serde_json::json!({ "error": "im binding not found" })),
+                );
+            }
+            Err(e) => return store_err(e),
+        }
+    }
+    (StatusCode::OK, Json(serde_json::to_value(stored).unwrap()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalImInboundReq {
+    #[serde(default)]
+    sender_id: Option<String>,
+    #[serde(default)]
+    external_message_id: Option<String>,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    content_text: Option<String>,
+    #[serde(default)]
+    sync_cursor: Option<String>,
+}
+
+async fn local_store_im_inbound(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(req): Json<LocalImInboundReq>,
+) -> impl IntoResponse {
+    let text = req
+        .text
+        .or(req.content_text)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if text.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Inbound text must not be empty" })),
+        );
+    }
+    let sender = req
+        .sender_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "im-user".to_string());
+    let ext_id = req
+        .external_message_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("in_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]));
+    match state.local_store.append_im_message(
+        &id,
+        "inbound",
+        ext_id,
+        sender,
+        text,
+        "received".to_string(),
+        req.sync_cursor,
+    ) {
+        Ok(Some(msg)) => (StatusCode::OK, Json(serde_json::to_value(msg).unwrap())),
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "im binding not found" })),
+        ),
+        Err(e) => store_err(e),
+    }
+}
+
+async fn local_store_im_messages(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    Json(state.local_store.list_im_messages(&id))
 }

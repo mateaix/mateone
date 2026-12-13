@@ -25,6 +25,7 @@ class ImAdaptersTest {
     private final SlackAdapter slack = new SlackAdapter(mapper);
     private final TelegramAdapter telegram = new TelegramAdapter(mapper);
     private final DiscordAdapter discord = new DiscordAdapter(mapper);
+    private final IMessageAdapter imessage = new IMessageAdapter(mapper);
 
     @Test
     void feishuNormalizesEventV2AndChallengeAndBuildsCard() {
@@ -99,6 +100,7 @@ class ImAdaptersTest {
         var binding = new ImBinding("b1", "a1", "wechat", "ch1", "s1", null, null, "cur_888", true, 1L, 1L);
         var sent = wechat.sendMessage(binding, "Done", null);
         assertTrue(sent.delivered());
+        assertEquals("simulated", sent.status());
         assertTrue(sent.detailJson().contains("wechat-ilink-v1"));
     }
 
@@ -188,6 +190,116 @@ class ImAdaptersTest {
             assertTrue(liveTg.delivered());
             assertEquals("delivered", liveTg.status());
             assertEquals("555", liveTg.externalMessageId());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void dingTalkWeComSlackDiscordWeChatLiveHttpAndIMessageContract() throws Exception {
+        AtomicReference<String> dingQuery = new AtomicReference<>("");
+        AtomicReference<String> slackAuthHeader = new AtomicReference<>("");
+        AtomicReference<String> discordWebhookBody = new AtomicReference<>("");
+        AtomicReference<String> wechatToken = new AtomicReference<>("");
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/ding-hook", ex -> {
+            dingQuery.set(ex.getRequestURI().getQuery() == null ? "" : ex.getRequestURI().getQuery());
+            byte[] resp = "{\"errcode\":0,\"errmsg\":\"ok\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/wecom-hook", ex -> {
+            byte[] resp = "{\"errcode\":0,\"errmsg\":\"ok\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/api/auth.test", ex -> {
+            slackAuthHeader.set(ex.getRequestHeaders().getFirst("Authorization"));
+            byte[] resp = "{\"ok\":true,\"team\":\"MateOne\",\"user\":\"mateone_bot\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/api/chat.postMessage", ex -> {
+            byte[] resp = "{\"ok\":true,\"ts\":\"170000.99\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/users/@me", ex -> {
+            byte[] resp = "{\"id\":\"99\",\"username\":\"MateDiscord\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/discord-hook", ex -> {
+            discordWebhookBody.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] resp = "{\"id\":\"dc_live_88\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/ilink-gw", ex -> {
+            wechatToken.set(ex.getRequestHeaders().getFirst("Authorization"));
+            byte[] resp = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+
+        server.start();
+        try {
+            var dtBinding = new ImBinding("b_dt", "a1", "dingtalk", "Alerts", "s1", null, null, null, true, 1L, 1L);
+            String dtCreds = "{\"webhookUrl\":\"http://127.0.0.1:" + port + "/ding-hook\",\"secret\":\"SECdemo\"}";
+            assertTrue(dingtalk.testConnection(dtBinding, dtCreds).ok());
+            var dtRes = dingtalk.sendMessage(dtBinding, dtCreds, "Alert", null);
+            assertEquals("delivered", dtRes.status());
+            assertTrue(dingQuery.get().contains("timestamp="));
+            assertTrue(dingQuery.get().contains("sign="));
+
+            var wcBinding = new ImBinding("b_wc", "a1", "wecom", "Team", "s1", null, null, null, true, 1L, 1L);
+            var wcRes = wecom.sendMessage(wcBinding, "http://127.0.0.1:" + port + "/wecom-hook", "WeCom OK", null);
+            assertEquals("delivered", wcRes.status());
+
+            var slBinding = new ImBinding("b_sl", "a1", "slack", "C123", "s1", null, null, null, true, 1L, 1L);
+            String slCreds = "{\"botToken\":\"xoxb-demo\",\"apiBase\":\"http://127.0.0.1:" + port + "\"}";
+            var slConn = slack.testConnection(slBinding, slCreds);
+            assertTrue(slConn.ok());
+            assertTrue(slConn.detail().contains("MateOne"));
+            assertEquals("Bearer xoxb-demo", slackAuthHeader.get());
+            var slSent = slack.sendMessage(slBinding, slCreds, "Slack OK", null);
+            assertEquals("delivered", slSent.status());
+
+            var dcBinding = new ImBinding("b_dc", "a1", "discord", "1234", "s1", null, null, null, true, 1L, 1L);
+            String dcTokCreds = "{\"botToken\":\"a.b.c\",\"apiBase\":\"http://127.0.0.1:" + port + "\"}";
+            var dcConn = discord.testConnection(dcBinding, dcTokCreds);
+            assertTrue(dcConn.ok());
+            assertTrue(dcConn.detail().contains("@MateDiscord"));
+            var dcSent = discord.sendMessage(dcBinding, "http://127.0.0.1:" + port + "/discord-hook", "Discord OK", null);
+            assertEquals("delivered", dcSent.status());
+            assertTrue(discordWebhookBody.get().contains("Discord OK"));
+
+            var wxBinding = new ImBinding("b_wx", "a1", "wechat", "wx_room", "s1", null, null, "c1", true, 1L, 1L);
+            String wxCreds = "{\"gatewayUrl\":\"http://127.0.0.1:" + port + "/ilink-gw\",\"token\":\"ilk_tok\"}";
+            var wxSent = wechat.sendMessage(wxBinding, wxCreds, "WeChat iLink OK", null);
+            assertEquals("delivered", wxSent.status());
+            assertEquals("Bearer ilk_tok", wechatToken.get());
+
+            var imBinding = new ImBinding("b_im", "a1", "imessage", "+8613800138000", "s1", null, null, null, true, 1L, 1L);
+            assertEquals("imessage", imessage.platform());
+            assertEquals("simulated", imessage.sendMessage(imBinding, "", "iMessage Sim", null).status());
+            assertTrue(imessage.testConnection(imBinding, "").ok());
         } finally {
             server.stop(0);
         }

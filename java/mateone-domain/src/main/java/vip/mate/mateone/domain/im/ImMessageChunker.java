@@ -19,7 +19,7 @@ public final class ImMessageChunker {
         return switch (platform.trim().toLowerCase(Locale.ROOT)) {
             case "discord" -> 2000;
             case "telegram" -> 4096;
-            case "slack", "feishu", "dingtalk", "wecom", "wechat" -> 4000;
+            case "slack", "feishu", "dingtalk", "wecom", "wechat", "imessage" -> 4000;
             default -> 4000;
         };
     }

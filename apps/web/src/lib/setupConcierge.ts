@@ -401,7 +401,10 @@ function detectImPlatform(lower: string, raw: string): string | null {
     return 'discord';
   }
   if (/个人微信|微信|ilink|wechat/i.test(raw)) {
-    return 'ilink';
+    return 'wechat';
+  }
+  if (/imessage|messages\.app|applescript|\+\d{7,}/i.test(raw)) {
+    return 'imessage';
   }
   return null;
 }
@@ -649,7 +652,7 @@ export function isConversationalSetupPrompt(raw: string): boolean {
   if (hasCompanionOrTaskTarget) return true;
 
   const hasConcreteInfraTarget =
-    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
+    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|imessage|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
       text,
     );
 
@@ -1157,7 +1160,8 @@ export async function executeSetupPlan(
   const merged = { ...plan.payload, ...editedValues };
 
   if (plan.kind === 'im_bind') {
-    const platform = (merged.platform || 'feishu').trim().toLowerCase();
+    const rawPlatform = (merged.platform || 'feishu').trim().toLowerCase();
+    const platform = rawPlatform === 'ilink' ? 'wechat' : rawPlatform;
     const externalChannelId = (merged.externalChannelId || `${platform}-bot`).trim();
     const credentials = (merged.credentials || '').trim();
 

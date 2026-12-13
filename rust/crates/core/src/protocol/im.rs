@@ -13,6 +13,7 @@ pub enum ImPlatform {
     Slack,
     Telegram,
     Discord,
+    Imessage,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -68,6 +68,29 @@ function Modal({ close, label, children, type }) {
     </dialog>
   );
 }
+// The opening example uses two paragraphs per option, so it also reads as plain Markdown.
+function Comparison({ children }) {
+  const [selected, select] = useState(0);
+  const choices = React.Children.toArray(children)
+    .filter(React.isValidElement)
+    .map((item) => React.Children.toArray(item.props.children).filter(React.isValidElement));
+  if (!choices.length || choices.some((parts) => parts.length !== 2)) return <ul>{children}</ul>;
+  return (
+    <div className="comparison">
+      {choices.map(([option], i) => (
+        <button key={i} type="button" aria-pressed={selected === i} onClick={() => select(i)}>
+          <b>{String.fromCharCode(65 + i)}</b>
+          <span>{option.props.children}</span>
+        </button>
+      ))}
+      <div role="status">
+        <span>00:09</span>
+        {choices[selected][1]}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [[route, id, anchor], navigate] = useState(hashParts);
   const saved = localStorage.getItem('docs.language');
@@ -198,6 +221,7 @@ function App() {
       </button>
     ),
   };
+  const product = page.id === 'product';
   const nav = (
     <nav>
       {sectionOrder.map((group) => (
@@ -301,7 +325,8 @@ function App() {
       </header>
       <aside>{nav}</aside>
       <main>
-        <article key={lang + page.id}>
+        <article key={lang + page.id} className={product ? 'product' : undefined}>
+          {product && <div className="wordmark"><img alt="" src="./logo.svg" />MateOne</div>}
           <h1>{page.title}</h1>
           <div className="lead">
             <Markdown components={md}>{page.lead}</Markdown>
@@ -311,7 +336,7 @@ function App() {
               <h2 id={'part-' + i}>
                 <a href={link(page, i)}>{heading}</a>
               </h2>
-              <Markdown components={md}>{body}</Markdown>
+              <Markdown components={product && i === 0 ? { ...md, ul: Comparison } : md}>{body}</Markdown>
             </section>
           ))}
           <footer>

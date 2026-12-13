@@ -1,78 +1,104 @@
-<p align="center">
-  <a href="docs/public/logo.svg"><img src="docs/public/logo.png" width="96" height="96" alt="MateOne" /></a>
-</p>
+[![MateOne · Many agents. One workspace.](docs/public/readme/en-cover.png)](docs/public/readme/en-cover.svg)
 
-<h1 align="center">MateOne</h1>
+**English** · [简体中文](README.zh-CN.md)　｜　[Meet MateOne](docs/content/en/start/product.md) · [Quick start](#quick-start) · [Desktop app](docs/content/en/start/desktop.md) · [Dual-plane architecture](#dual-plane-architecture)
 
-<p align="center"><strong>Many agents. One workspace.</strong></p>
+**MateOne is an open-source workspace for AI agents.** Compare two models on the same brief, ask coding agents to check the decision against your repository, and give a teammate the final say before release.
 
-**English** · [简体中文](README.zh-CN.md)
+Imagine a civilization that can listen across a galaxy (**L3**), coordinate work across galaxies (**L4**), and agree on rules across independent worlds (**L5**). Here’s that science-fiction metaphor on the scale of a single product decision.
 
-**MateOne is an open-source workspace for AI agents.** Give two models the same product brief, compare the gaps they find, then ask a coding agent to turn the decision into a plan using your project files.
+> “Give users ten seconds to undo deleting a note.”
 
-[Quick start](#quick-start) · [Try a design review](#try-a-design-review) · [Choose a connection mode](#choose-a-connection-mode) · [Desktop app](docs/content/en/start/desktop.md) · [User guide (Chinese)](docs/USER_GUIDE.md)
+## L3 · Compare ideas
 
-## What do you want to do?
+**Delete Report at 0 seconds, then Budget at 6. At 9 seconds, press Undo. Which note can you get back?**
 
-| Task | How to do it in MateOne |
+Open **Arena** and ask both models to describe the screen at 6, 9 and 10 seconds. Look for the moment the first button disappears.
+
+| Possible design | What happens after you restore Budget at 9 seconds? |
 | --- | --- |
-| Review a design | Open **Arena**, send the same brief to two models, compare their answers side by side and adopt the more useful one. |
-| Invoke AI Companions (`@`) | Type `@Companion` in chat to route directly through the companion's bound CLI harness with its system persona; attach `@CompanionA @CompanionB` in one message to race both side by side and adopt the winner. |
-| Approve edits & roll back safely | Approve or deny CLI tool/command gates inline (`Allow Once` / `Allow Always` / `Deny`), inspect per-turn file ChangeSet diffs, spin up an isolated Git worktree, or revert any turn in one click. |
-| Monitor runtime & token spend | Click the header telemetry pill or open the **Monitor** tab in the workspace drawer to inspect live tokens, cost, context utilization, active CLI processes, and evict idle pools. |
-| Set up or create via chat | Type `/connect` to link model providers, local engines or IM bots; `/hire` to create an AI companion; `/task` to create a tracked task or schedule. |
-| Explore an unfamiliar project | Type `@` in the composer, select key files and ask how a user action travels from the interface to the backend. |
-| Check changes before a commit | Select a working directory, inspect your changes with `/diff`, then run `/review` to ask an agent to review the Git diff. |
-| Divide work among agents | In **Orca**, assign implementation, testing and review to separate agents and follow their progress. |
-| Repeat a team process | Connect tasks in **Workflows** and add approval steps where someone needs to make a decision. Use **Automations** for recurring tasks. |
+| The latest notification replaces the previous one | Report lost its Undo button at 6 seconds, four seconds early. |
+| Each note has its own timer | You have one second left to recover Report. Restoring Budget leaves that deadline intact. |
+
+[![Arena · Choose two models for the same question](docs/public/readme/en-arena.png)](docs/public/screens/en-arena.png)
+
+Choose the second design and you have a testable rule. **Deleting a second note must leave the first Undo button available until its original deadline.** Copy anything worth saving from the other answer before accepting one. Each model receives its own request and may charge separately.
+
+[Try a design review](docs/content/en/start/intro.md) · [Compare models](docs/content/en/workspace/arena.md)
+
+## L4 · Build together
+
+Open the repository in the desktop app. Give a coding agent the rule and ask a question the code can settle.
+
+```text
+Find the delete handler, the Undo notification and the timer cleanup code.
+List the files and functions. Does a second deletion cancel the first timer?
+Show the evidence and write a failing test. Wait for my approval before changing the implementation.
+```
+
+Use `@` to add relevant files or assign implementation, testing and review to separate agents in Orca. Give agents editing the same repository separate file scopes or independent Git worktrees.
+
+[![Git Diff · Inspect the changes beside the conversation](docs/public/readme/en-diff.png)](docs/public/screens/en-diff.png)
+
+Use `/diff` to see whether each note has its own timer and whether the test covers both deletions. **`/review` immediately sends unstaged changes.** Check staged edits separately. Confirm what you can share before sending code to a cloud model.
+
+[Local tools](docs/content/en/models/local.md) · [Code review](docs/content/en/workspace/review.md)
+
+## L5 · Deliver as a team
+
+**The tests pass. Should Undo survive a page refresh?** Put that decision in the release workflow so the team sees it every time the feature changes.
+
+1. Run a copy review and regression checks in parallel. Compare what the interface promises with the actual expiration times.
+2. Bring both results to an approval step. Ask the product owner to confirm what happens after a refresh.
+3. Continue with the configured next step. Deployment needs its own action and verification. Schedule recurring checks separately.
+
+[![Workflow · Two checks converge on a human approval step](docs/public/readme/en-approval.png)](docs/public/screens/en-approval.png)
+
+[Workflow approvals](docs/content/en/workspace/workflow.md) · [Scheduled tasks](docs/content/en/workspace/agents.md)
 
 ## Quick start
 
-Already have a team workspace? Open the URL your team gave you, sign in and start at step 2.
+Have a team workspace? Sign in, select a model and try the question above. Already using Codex or another coding CLI? Follow the [desktop guide](docs/content/en/start/desktop.md) to work with a local repository.
 
-To try a self-hosted workspace, install Docker with Compose and run this from the repository root:
+For a self-hosted workspace, install Docker with Compose and run this from the repository root.
 
 ```bash
 docker compose up --build -d
 ```
 
-1. Once the services are ready, open [MateOne](http://127.0.0.1:3000) and register, sign in, or click **Continue Locally (Skip Login)**.
-2. Open **Settings → Model Providers** (or the bottom-left **Model Providers** icon) and check for an available model. If the list is empty, add a provider and configure its API key, or [connect a local model service (Chinese)](docs/CLI_AND_BRIDGE.md).
-3. Click **New**, choose a model near the message box and try the example below.
+Open [MateOne](http://127.0.0.1:3000), register or sign in, and [connect a model](docs/content/en/models/models.md) under **Settings → Model Providers**. Start a new chat. One model is enough to try the prompt.
 
-Docker starts the workspace and its supporting services (`postgres`, `mateone-rust`, `mateone-java`, `mateone-web`), without installing model weights or mounting your host project directory automatically. In Docker-only mode (when no local Rust daemon is running on `127.0.0.1:8081–8084`), switch **Settings → Backend & Local Runtime** to **Remote Backend Only**. To work directly with files, Git or coding CLIs on your computer, follow the [local and desktop setup guide (Chinese)](docs/DEPLOYMENT.md).
+Compose starts the web app, Java, Rust and PostgreSQL. Supply model weights and mount host projects separately if needed. Choose **Remote Backend Only** when using just the container services.
 
-## Try a design review
+<details>
+<summary>Workspace shortcuts and monitoring</summary>
 
-Imagine you’re designing a notes app. Paste this into a new conversation:
+- Use `/connect` for providers, local engines or messaging bots, `/hire` for companions and `/task` for tasks.
+- Mention a companion with `@` or mention two to compare their answers.
+- Approve or deny tool requests in chat. Check each turn’s changes and look for later edits before reverting.
+- Open Monitor to inspect tokens, costs, context usage and local processes, or release idle engines.
+- Switch among English, Simplified Chinese, Japanese, Spanish and Korean in Settings.
 
-> Users have 10 seconds to undo deleting a note. What happens if someone deletes two notes in a row and refreshes the page before the countdown ends? Identify the missing decisions, recommend how the interface should behave and write three testable acceptance criteria.
-
-If you have two models available, enable **Arena** and choose a model for each side before sending. With one model, send the prompt directly.
-
-<p align="center">
-  <img src="docs/public/screens/en-arena.png" alt="MateOne Arena side-by-side comparison" width="840" />
-</p>
-
-Check whether each answer explains **which note gets restored, whether the timers run independently and what survives a refresh**. Adopt the clearer answer, then ask for a state transition table with the user action, visible feedback and resulting data state.
+</details>
 
 ## Choose a connection mode
 
-In **Settings → Backend & Local Runtime**, choose a mode based on where you want tasks to run. You can also switch UI language (`English`, `简体中文`, `日本語`, `Español`, `한국어`) under **Settings → Appearance & Language**.
-
-| Mode | When to use it | Where requests go |
+| Setup | Mode | Where work happens |
 | --- | --- | --- |
-| **Hybrid (Remote + Local)** *(default)* | Your team shares a backend and you code on your computer. | The Java backend manages sessions and workflows. The workspace also connects directly to your local Rust engine (`8081–8084`). |
-| **Remote Backend Only** | You want browser access to models and tools your team provides (or Docker all-in-one without a local host daemon). | Requests go through the configured backend and its linked services. |
-| **Local Offline** | You want to run strictly with models or coding CLIs installed on your computer. | The workspace talks only to your local Rust runtime. Available features depend on your local setup. |
+| Team account and a local checkout | Hybrid | Java manages team sessions and workflows. The local Rust engine handles files and Git. |
+| Browser access or Compose alone | Remote Backend Only | The backend uses the services and directories it can reach. |
+| Chats stored on your computer | Local Offline | Supported chat operations use local storage. Offline availability depends on the model and CLI. |
 
-**Check the context before sending.** Attached files and Git diffs may travel with your prompt to the selected model. A CLI running locally can still contact a cloud service. Check the model endpoint and CLI configuration before sharing private code.
+[Connection settings](docs/content/en/start/settings.md) · [Local data and backups](docs/content/en/engineering/storage.md)
 
-## Dual-Plane Architecture
+## Dual-plane architecture
 
-Java manages accounts, permissions, sessions and workflows. Rust handles model routing, CLI execution, device connections and tool calls. In hybrid mode, the workspace can reach both directly. The dashed arrow shows how Java can also call configured Rust services.
+**Why can you see team chats but not your local repository?** The two requests take different paths. In hybrid mode, the workspace asks Java for team data and can reach the local Rust engine directly. The dashed arrow shows an optional connection from Java to Rust services configured on the server.
 
-[![MateOne request paths from web and desktop clients to Java, Rust, storage and tools](docs/public/architecture.png)](docs/public/architecture.svg)
+[![Workspace, Java control plane, Rust execution plane and storage](docs/public/architecture.png)](docs/public/architecture.svg)
+
+The diagram shows desktop ports `8081–8084`. Compose uses `4900–4903`. If `/diff` fails, locate the checkout first and check the corresponding `agent-runtime`. Even a locally installed CLI may contact a cloud model.
+
+[Trace a request](docs/content/en/engineering/architecture.md) · [Build an installer](docs/content/en/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 
 ## Learn more
 

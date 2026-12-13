@@ -1,4 +1,5 @@
 import {
+  Layers,
   Users,
   Compass,
   Download,
@@ -34,7 +35,9 @@ export const labels = {
   es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Pantalla de ejemplo|Copia el texto manualmente|Configurar modelos|Acceso público no disponible|Guía técnica',
   ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|화면 예시|직접 복사하세요|모델 설정|현재 공개 접속 불가|개발 가이드',
 };
+const productMenus = { en: 'Meet MateOne', ja: '製品紹介', es: 'Conoce MateOne', ko: '제품 소개' };
 const topics = [
+  ['product', Layers, 'start', '产品介绍'],
   ['intro', Compass, 'start', '初次使用'],
   ['install', Download, 'start', '安装启动'],
   ['desktop', Monitor, 'start', '桌面应用'],
@@ -74,7 +77,7 @@ function parsePage(lang, [id, Icon, folder, label]) {
     path,
     group: groups[folder],
     title,
-    menu: lang === 'zh-CN' ? label : title,
+    menu: lang === 'zh-CN' ? label : id === 'product' ? productMenus[lang] : title,
     lead: lead.join('\n').trim(),
     sections,
   };

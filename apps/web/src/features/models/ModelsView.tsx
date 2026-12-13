@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   CreditCard,
   ExternalLink,
   GripVertical,
@@ -25,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import {
   discoverLocalModelsDualPlane,
   probeLocalServices,
@@ -47,6 +49,7 @@ import {
 import { SubscriptionModal } from './SubscriptionModal';
 import {
   applyModelOverride,
+  CLI_PREFS_EVENT,
   PREF_ADDED_MODELS_KEY,
   PREF_EFFORT_KEY,
   PREF_FAST_KEY,
@@ -55,7 +58,10 @@ import {
   PREF_OVERRIDES_KEY,
   PREF_REMOTE_KEY,
   readJsonMap,
+  readLocalCliPrefs,
+  saveLocalCliPref,
   writeJsonMap,
+  type LocalCliPeerPref,
   type ManualModelEntry,
   type ModelOverride,
 } from './modelPrefs';
@@ -182,6 +188,11 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const [ledger, setLedger] = useState<CreditLedgerEntryView[]>([]);
   const [managedModels, setManagedModels] = useState<ManagedCloudModelView[]>([]);
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
+  const [cliPrefs, setCliPrefs] = useState<Record<string, LocalCliPeerPref>>(() =>
+    readLocalCliPrefs(),
+  );
+  const [cliRegionFilter, setCliRegionFilter] = useState<'all' | 'installed' | 'domestic' | 'global'>('all');
+  const [copiedInstallKind, setCopiedInstallKind] = useState<string | null>(null);
   const [recharging, setRecharging] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [scanningCli, setScanningCli] = useState(false);
@@ -955,6 +966,35 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     }
   };
 
+  useEffect(() => {
+    const syncCli = () => setCliPrefs(readLocalCliPrefs());
+    window.addEventListener(CLI_PREFS_EVENT, syncCli);
+    window.addEventListener('storage', syncCli);
+    return () => {
+      window.removeEventListener(CLI_PREFS_EVENT, syncCli);
+      window.removeEventListener('storage', syncCli);
+    };
+  }, []);
+
+  const filteredCliHarnesses = useMemo(() => {
+    const base = [...cliHarnesses].sort((a, b) => {
+      const aReady = a.available || Boolean(cliPrefs[a.kind]?.customBinaryPath?.trim());
+      const bReady = b.available || Boolean(cliPrefs[b.kind]?.customBinaryPath?.trim());
+      if (aReady !== bReady) return aReady ? -1 : 1;
+      return 0;
+    });
+    if (cliRegionFilter === 'installed') {
+      return base.filter((h) => h.available || Boolean(cliPrefs[h.kind]?.customBinaryPath?.trim()));
+    }
+    if (cliRegionFilter === 'domestic') {
+      return base.filter((h) => h.region === 'domestic');
+    }
+    if (cliRegionFilter === 'global') {
+      return base.filter((h) => h.region !== 'domestic');
+    }
+    return base;
+  }, [cliHarnesses, cliPrefs, cliRegionFilter]);
+
   const handleRescanCliPeers = async () => {
     setScanningCli(true);
     try {
@@ -1095,7 +1135,8 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 <span className="truncate">{isZh ? '本机 CLI 对端' : 'Local CLI Peers'}</span>
               </span>
               <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                {cliHarnesses.filter((h) => h.available).length}/{cliHarnesses.length || 5}
+                {cliHarnesses.filter((h) => h.available || Boolean(cliPrefs[h.kind]?.customBinaryPath?.trim())).length}/
+                {cliHarnesses.length || 12}
               </span>
             </button>
           </div>
@@ -1311,12 +1352,12 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                    {isZh ? '本机 CLI 引擎对端 (Cindy Parity)' : 'Local CLI Engine Peers (Cindy Parity)'}
+                    {isZh ? '本机 CLI 引擎对端 (国内 & 全球 12 款 CLI)' : 'Local CLI Engine Peers (Domestic & Global)'}
                   </h2>
                   <p className="mt-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
                     {isZh
-                      ? '对标 Cindy 驱动本地安装的 Claude Code / Codex / Pi / Gemini CLI / OpenCode，支持原生订阅认证与环境变量安全隔离。'
-                      : 'Drive locally installed Claude Code, Codex, Pi, Gemini CLI, and OpenCode peers directly via Rust runtime with Cindy-parity env isolation.'}
+                      ? '支持国内 Kimi Code / Qoder / Qwen Code / CodeBuddy / iFlow / Trae 及全球 Claude Code / Codex / Gemini / Cursor / OpenCode / Pi，可配置默认模型、凭证模式与自定义二进制路径并直接接入对话。'
+                      : 'Drive domestic (Kimi Code, Qoder, Qwen Code, CodeBuddy, iFlow, Trae) & global CLIs directly via Rust runtime with configurable models and custom binary paths.'}
                   </p>
                 </div>
                 <button
@@ -1331,9 +1372,50 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 </button>
               </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <UiSegmentedControl
+                  value={cliRegionFilter}
+                  onChange={setCliRegionFilter}
+                  options={[
+                    { id: 'all', label: isZh ? '全部' : 'All', count: cliHarnesses.length },
+                    {
+                      id: 'installed',
+                      label: isZh ? '已就绪' : 'Ready',
+                      count: cliHarnesses.filter((h) => h.available || Boolean(cliPrefs[h.kind]?.customBinaryPath?.trim())).length,
+                    },
+                    {
+                      id: 'domestic',
+                      label: isZh ? '国内 CLI' : 'Domestic',
+                      count: cliHarnesses.filter((h) => h.region === 'domestic').length,
+                    },
+                    {
+                      id: 'global',
+                      label: isZh ? '海外 CLI' : 'Global',
+                      count: cliHarnesses.filter((h) => h.region !== 'domestic').length,
+                    },
+                  ]}
+                />
+              </div>
+
               <div className="space-y-2.5">
-                {cliHarnesses.map((peer) => {
+                {filteredCliHarnesses.map((peer) => {
                   const caps = peer.capabilities;
+                  const pref = cliPrefs[peer.kind] ?? {};
+                  const hasCustomPath = Boolean(pref.customBinaryPath?.trim());
+                  const isReady = peer.available || hasCustomPath;
+                  const chatEnabled = isReady && pref.enabled !== false;
+                  const modelList = peer.defaultModels ?? [];
+                  const modelOptions = [
+                    {
+                      value: '',
+                      label: isZh ? '自动 (CLI 默认模型)' : 'Auto (CLI Default)',
+                    },
+                    ...modelList.map((m) => ({ value: m, label: m })),
+                  ];
+                  if (pref.defaultModel && !modelOptions.some((o) => o.value === pref.defaultModel)) {
+                    modelOptions.push({ value: pref.defaultModel, label: pref.defaultModel });
+                  }
+
                   return (
                     <div
                       key={peer.kind}
@@ -1343,36 +1425,59 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                         borderColor: 'var(--mo-border-default)',
                       }}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
                           <span
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
                             style={{
                               borderColor: 'var(--mo-border-default)',
                               backgroundColor: 'var(--mo-composer-bg)',
                             }}
                           >
-                            <Terminal className="h-4 w-4" style={{ color: 'var(--mo-fg-primary)' }} />
+                            <ProviderLogo
+                              brand={peer.brandKey || peer.kind}
+                              label={peer.displayName || peer.kind}
+                              size={18}
+                            />
                           </span>
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                                 {peer.displayName || peer.kind}
                               </span>
                               <span
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                  peer.available
+                                  peer.region === 'domestic'
+                                    ? 'bg-violet-500/15 text-violet-400'
+                                    : 'bg-sky-500/15 text-sky-400'
+                                }`}
+                              >
+                                {peer.region === 'domestic'
+                                  ? isZh
+                                    ? '国内'
+                                    : 'Domestic'
+                                  : isZh
+                                    ? '海外'
+                                    : 'Global'}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                  isReady
                                     ? 'bg-emerald-500/15 text-emerald-500'
                                     : 'bg-zinc-500/15 text-zinc-400'
                                 }`}
                               >
                                 {peer.available
                                   ? peer.version || (isZh ? '已安装' : 'Installed')
-                                  : isZh
-                                    ? '未检测到二进制'
-                                    : 'Not installed'}
+                                  : hasCustomPath
+                                    ? isZh
+                                      ? '自定义路径'
+                                      : 'Custom Path'
+                                    : isZh
+                                      ? '未检测到二进制'
+                                      : 'Not installed'}
                               </span>
-                              {peer.available && (
+                              {isReady && (
                                 <span
                                   className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                                     peer.loggedIn
@@ -1383,20 +1488,141 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                                   {peer.loggedIn
                                     ? peer.authSummary || (isZh ? '已登录认证' : 'Authenticated')
                                     : isZh
-                                      ? '未登录 (可走 Bridge 代理)'
-                                      : 'Not logged in (can route via Bridge)'}
+                                      ? '可走 Bridge 代理'
+                                      : 'Route via Bridge'}
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                              {peer.resolvedPath || `binary: ${peer.binary}`} · protocol: {peer.protocol || 'stdio'}
+                            <div className="mt-0.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                              {peer.vendor ? `${peer.vendor} · ` : ''}
+                              {pref.customBinaryPath?.trim() || peer.resolvedPath || `binary: ${peer.binary}`} ·{' '}
+                              {peer.protocol || 'stdio'}
                             </div>
                           </div>
                         </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {isZh ? '对话接入' : 'In Chat'}
+                          </span>
+                          <CindySwitch
+                            checked={chatEnabled}
+                            disabled={!isReady}
+                            ariaLabel={`Enable ${peer.displayName || peer.kind} in chat`}
+                            onChange={(next) => {
+                              setCliPrefs(saveLocalCliPref(peer.kind, { enabled: next }));
+                            }}
+                          />
+                        </div>
                       </div>
 
+                      {/* Configuration row: default model, credential mode, custom binary path */}
+                      <div
+                        className="mt-3 grid gap-2 rounded-lg border p-2.5 sm:grid-cols-3"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          backgroundColor: 'var(--mo-bg-canvas)',
+                        }}
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="text-[10px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {isZh ? '默认模型' : 'Default Model'}
+                          </div>
+                          <UiSelect
+                            variant="field"
+                            value={pref.defaultModel ?? ''}
+                            onChange={(val) => {
+                              setCliPrefs(saveLocalCliPref(peer.kind, { defaultModel: val }));
+                            }}
+                            options={modelOptions}
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="text-[10px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {isZh ? '凭证与路由' : 'Credential Mode'}
+                          </div>
+                          <UiSelect
+                            variant="field"
+                            value={pref.credentialMode ?? 'native'}
+                            onChange={(val) => {
+                              setCliPrefs(
+                                saveLocalCliPref(peer.kind, {
+                                  credentialMode: val === 'bridge' ? 'bridge' : 'native',
+                                }),
+                              );
+                            }}
+                            options={[
+                              {
+                                value: 'native',
+                                label: isZh ? '原生 CLI 认证' : 'Native CLI Auth',
+                              },
+                              {
+                                value: 'bridge',
+                                label: isZh ? 'Bridge 代理转发' : 'MateOne Bridge',
+                              },
+                            ]}
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="text-[10px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {isZh ? '自定义二进制路径 (可选)' : 'Custom Binary Path'}
+                          </div>
+                          <UiInput
+                            value={pref.customBinaryPath ?? ''}
+                            onChange={(e) => {
+                              setCliPrefs(
+                                saveLocalCliPref(peer.kind, {
+                                  customBinaryPath: e.target.value,
+                                }),
+                              );
+                            }}
+                            placeholder={peer.resolvedPath || `/usr/local/bin/${peer.binary}`}
+                            className="h-7 text-[11px] font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      {!peer.available && peer.installHint && (
+                        <div
+                          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-composer-bg)',
+                          }}
+                        >
+                          <code className="truncate font-mono" style={{ color: 'var(--mo-fg-secondary)' }}>
+                            {peer.installHint}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void copyTextToClipboard(peer.installHint ?? '');
+                              setCopiedInstallKind(peer.kind);
+                              setTimeout(() => setCopiedInstallKind((cur) => (cur === peer.kind ? null : cur)), 1500);
+                            }}
+                            className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium"
+                            style={{ color: 'var(--mo-accent-primary)' }}
+                          >
+                            {copiedInstallKind === peer.kind ? (
+                              <Check className="h-3 w-3 text-emerald-500" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            <span>
+                              {copiedInstallKind === peer.kind
+                                ? isZh
+                                  ? '已复制安装命令'
+                                  : 'Copied'
+                                : isZh
+                                  ? '复制安装命令'
+                                  : 'Copy Install'}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+
                       {caps && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
                           {caps.streaming && (
                             <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>
                               Stream

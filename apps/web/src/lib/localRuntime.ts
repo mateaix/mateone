@@ -36,12 +36,17 @@ export interface LocalCliHarnessInfo {
   kind: string;
   binary: string;
   displayName?: string;
+  region?: 'domestic' | 'global' | string;
+  vendor?: string;
+  brandKey?: string;
   available: boolean;
   version?: string | null;
   resolvedPath?: string | null;
   loggedIn?: boolean;
   authSummary?: string | null;
   protocol?: string;
+  installHint?: string | null;
+  defaultModels?: string[];
   capabilities?: LocalCliCapabilities;
 }
 
@@ -605,6 +610,7 @@ export async function streamLocalCliTurn(
     credentialMode?: 'native' | 'bridge' | 'custom';
     baseUrl?: string;
     apiKey?: string;
+    binaryPath?: string;
     signal?: AbortSignal;
   },
   callbacks: LocalStreamTurnCallbacks = {},
@@ -626,6 +632,7 @@ export async function streamLocalCliTurn(
       credentialMode: params.credentialMode ?? 'native',
       baseUrl: params.baseUrl,
       apiKey: params.apiKey,
+      binaryPath: params.binaryPath?.trim() || undefined,
     }),
     signal: params.signal,
   });

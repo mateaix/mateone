@@ -63,9 +63,12 @@ import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiButton, UiInput, UiSelect, type UiSelectOption } from '../../components/ui';
 import {
+  CLI_PREFS_EVENT,
   MODELS_PREFS_EVENT,
   PREF_HIDDEN_KEY,
   readJsonMap,
+  readLocalCliPrefs,
+  type LocalCliPeerPref,
 } from '../models/modelPrefs';
 import {
   parseModelsJsonArray,
@@ -185,6 +188,13 @@ interface ShellExecResult {
 const HARNESS_OPTIONS = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'codex', label: 'Codex' },
+  { id: 'kimi-code', label: 'Kimi Code CLI' },
+  { id: 'qoder', label: 'Qoder CLI' },
+  { id: 'qwen-code', label: 'Qwen Code CLI' },
+  { id: 'codebuddy', label: 'CodeBuddy CLI' },
+  { id: 'iflow', label: 'iFlow CLI' },
+  { id: 'trae', label: 'Trae CLI' },
+  { id: 'cursor-agent', label: 'Cursor Agent' },
   { id: 'pi', label: 'Pi' },
   { id: 'gemini-cli', label: 'Gemini CLI' },
   { id: 'opencode', label: 'OpenCode / ACP' },
@@ -303,16 +313,22 @@ export function WorkspaceIdeView({
   const [hiddenModelMap, setHiddenModelMap] = useState<Record<string, boolean>>(() =>
     readJsonMap<Record<string, boolean>>(PREF_HIDDEN_KEY, {}),
   );
+  const [cliPrefsMap, setCliPrefsMap] = useState<Record<string, LocalCliPeerPref>>(() =>
+    readLocalCliPrefs(),
+  );
 
   useEffect(() => {
-    const syncHidden = () => {
+    const syncPrefs = () => {
       setHiddenModelMap(readJsonMap<Record<string, boolean>>(PREF_HIDDEN_KEY, {}));
+      setCliPrefsMap(readLocalCliPrefs());
     };
-    window.addEventListener(MODELS_PREFS_EVENT, syncHidden);
-    window.addEventListener('storage', syncHidden);
+    window.addEventListener(MODELS_PREFS_EVENT, syncPrefs);
+    window.addEventListener(CLI_PREFS_EVENT, syncPrefs);
+    window.addEventListener('storage', syncPrefs);
     return () => {
-      window.removeEventListener(MODELS_PREFS_EVENT, syncHidden);
-      window.removeEventListener('storage', syncHidden);
+      window.removeEventListener(MODELS_PREFS_EVENT, syncPrefs);
+      window.removeEventListener(CLI_PREFS_EVENT, syncPrefs);
+      window.removeEventListener('storage', syncPrefs);
     };
   }, []);
 
@@ -726,15 +742,23 @@ export function WorkspaceIdeView({
         }),
       ),
       ...cliHarnesses
-        .filter((h) => h.available)
-        .map(
-          (h): UiSelectOption => ({
+        .filter((h) => {
+          const pref = cliPrefsMap[h.kind];
+          const isReady = h.available || Boolean(pref?.customBinaryPath?.trim());
+          return isReady && pref?.enabled !== false;
+        })
+        .map((h): UiSelectOption => {
+          const pref = cliPrefsMap[h.kind];
+          const regionTag = h.region === 'domestic' ? (isZh ? '国内' : 'CN') : '';
+          const statusPart = h.loggedIn ? (isZh ? '已认证' : 'Signed in') : 'Native CLI';
+          const modelPart = pref?.defaultModel ? `${pref.defaultModel} · ` : '';
+          return {
             value: `cli::${h.kind}`,
             label: `${h.displayName || h.kind} (CLI)`,
-            description: h.loggedIn ? (isZh ? '已认证' : 'Signed in') : 'Native CLI',
+            description: [regionTag, `${modelPart}${statusPart}`].filter(Boolean).join(' · '),
             group: isZh ? '本机 CLI 原生执行' : 'Local CLI Peers',
-          }),
-        ),
+          };
+        }),
       ...localModels
         .filter((m) => !hiddenModelMap[`${m.runtime}::${m.id}`])
         .map(
@@ -918,14 +942,18 @@ export function WorkspaceIdeView({
     try {
       if (overrides.route === 'cli' && overrides.cliHarnessKind) {
         const cliKind = overrides.cliHarnessKind;
+        const pref = cliPrefsMap[cliKind];
+        const effCredentialMode = pref?.credentialMode ?? cliCredentialMode;
         const summary = await streamLocalCliTurn(
           {
             harnessKind: cliKind,
             cwd: workspaceRoot.trim() || '.',
             prompt: composedPrompt,
+            model: pref?.defaultModel || undefined,
+            binaryPath: pref?.customBinaryPath?.trim() || undefined,
             permissionMode: cliPermissionMode,
-            credentialMode: cliCredentialMode,
-            baseUrl: cliCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
+            credentialMode: effCredentialMode,
+            baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
             signal,
           },
           {
@@ -1245,6 +1273,8 @@ export function WorkspaceIdeView({
       // Plane 2A: Cindy-parity Local CLI Native / Bridge Peer execution via Rust :8082
       if (overrides.route === 'cli' && overrides.cliHarnessKind) {
         const cliKind = overrides.cliHarnessKind;
+        const pref = cliPrefsMap[cliKind];
+        const effCredentialMode = pref?.credentialMode ?? cliCredentialMode;
         const resumeKey = `${targetSessionId}::${cliKind}`;
         await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
@@ -1261,10 +1291,12 @@ export function WorkspaceIdeView({
             harnessKind: cliKind,
             cwd: workspaceRoot.trim() || '.',
             prompt: composedPrompt,
+            model: pref?.defaultModel || undefined,
+            binaryPath: pref?.customBinaryPath?.trim() || undefined,
             permissionMode: cliPermissionMode,
             resumeSessionId: externalCliSessionRef.current[resumeKey] ?? null,
-            credentialMode: cliCredentialMode,
-            baseUrl: cliCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
+            credentialMode: effCredentialMode,
+            baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
             signal: controller.signal,
           },
           {

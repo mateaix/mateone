@@ -53,12 +53,17 @@ pub struct CliPeerDescriptor {
     pub kind: String,
     pub binary: String,
     pub display_name: String,
+    pub region: String,
+    pub vendor: String,
+    pub brand_key: String,
     pub available: bool,
     pub version: Option<String>,
     pub resolved_path: Option<String>,
     pub logged_in: bool,
     pub auth_summary: Option<String>,
     pub protocol: String,
+    pub install_hint: Option<String>,
+    pub default_models: Vec<String>,
     pub capabilities: CliCapabilities,
 }
 
@@ -94,6 +99,8 @@ pub struct CliTurnStreamRequest {
     pub base_url: Option<String>,
     #[serde(default)]
     pub api_key: Option<String>,
+    #[serde(default)]
+    pub binary_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -176,28 +183,56 @@ impl ActiveCliTurns {
     }
 }
 
-fn find_binary_on_path(binary: &str) -> Option<String> {
-    let path_var = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path_var) {
-        let candidate = dir.join(binary);
-        if candidate.is_file() {
-            return Some(candidate.to_string_lossy().into_owned());
-        }
-        #[cfg(target_os = "windows")]
-        {
-            let exe = dir.join(format!("{binary}.exe"));
-            if exe.is_file() {
-                return Some(exe.to_string_lossy().into_owned());
-            }
-        }
-    }
-    None
-}
-
 fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
+}
+
+fn candidate_search_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(path_var) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path_var));
+    }
+    if let Some(home) = home_dir() {
+        for rel in [
+            ".kimi-code/bin",
+            ".local/bin",
+            ".opencode/bin",
+            ".qoder/bin",
+            ".qoder-cn/bin",
+            ".qwen/bin",
+            ".codebuddy/bin",
+            ".iflow/bin",
+            ".trae/bin",
+        ] {
+            dirs.push(home.join(rel));
+        }
+    }
+    for sys_dir in ["/opt/homebrew/bin", "/usr/local/bin"] {
+        dirs.push(PathBuf::from(sys_dir));
+    }
+    dirs
+}
+
+pub(crate) fn find_binary_candidates(binaries: &[&str]) -> Option<String> {
+    let dirs = candidate_search_dirs();
+    for bin in binaries {
+        for dir in &dirs {
+            let candidate = dir.join(bin);
+            if candidate.is_file() {
+                return Some(candidate.to_string_lossy().into_owned());
+            }
+            #[cfg(target_os = "windows")]
+            {
+                let exe = dir.join(format!("{bin}.exe"));
+                if exe.is_file() {
+                    return Some(exe.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    None
 }
 
 async fn probe_claude_login() -> (bool, Option<String>) {
@@ -255,6 +290,22 @@ fn probe_codex_login() -> (bool, Option<String>) {
     (false, None)
 }
 
+fn has_nonempty_env<'a>(keys: &[&'a str]) -> Option<&'a str> {
+    for k in keys {
+        if std::env::var(k).is_ok_and(|v| !v.trim().is_empty()) {
+            return Some(*k);
+        }
+    }
+    None
+}
+
+fn dir_has_entries(path: &Path) -> bool {
+    std::fs::read_dir(path)
+        .ok()
+        .and_then(|mut it| it.next())
+        .is_some()
+}
+
 fn probe_gemini_login() -> (bool, Option<String>) {
     if let Some(home) = home_dir() {
         let gemini_dir = home.join(".gemini");
@@ -264,6 +315,71 @@ fn probe_gemini_login() -> (bool, Option<String>) {
     }
     if std::env::var("GEMINI_API_KEY").is_ok_and(|v| !v.trim().is_empty()) {
         return (true, Some("GEMINI_API_KEY env".to_string()));
+    }
+    (false, None)
+}
+
+fn probe_kimi_login() -> (bool, Option<String>) {
+    if let Some(home) = home_dir() {
+        let kc = home.join(".kimi-code");
+        if dir_has_entries(&kc.join("oauth"))
+            || dir_has_entries(&kc.join("credentials"))
+            || kc.join("config.toml").is_file()
+        {
+            return (true, Some("~/.kimi-code".to_string()));
+        }
+        let legacy = home.join(".kimi");
+        if dir_has_entries(&legacy.join("credentials")) || legacy.join("kimi.json").is_file() {
+            return (true, Some("~/.kimi".to_string()));
+        }
+    }
+    if let Some(k) = has_nonempty_env(&["KIMI_API_KEY", "MOONSHOT_API_KEY"]) {
+        return (true, Some(format!("{k} env")));
+    }
+    (false, None)
+}
+
+fn probe_qoder_login() -> (bool, Option<String>) {
+    if let Some(home) = home_dir() {
+        for d in [".qoder", ".qoder-cn"] {
+            let p = home.join(d);
+            if p.is_dir() && dir_has_entries(&p) {
+                return (true, Some(format!("~/{d}")));
+            }
+        }
+    }
+    if let Some(k) = has_nonempty_env(&["QODER_PERSONAL_ACCESS_TOKEN", "QODER_API_KEY", "DASHSCOPE_API_KEY"]) {
+        return (true, Some(format!("{k} env")));
+    }
+    (false, None)
+}
+
+fn probe_qwen_login() -> (bool, Option<String>) {
+    if let Some(home) = home_dir() {
+        for d in [".qwen", ".qwenworkcn"] {
+            let p = home.join(d);
+            if p.is_dir() && dir_has_entries(&p) {
+                return (true, Some(format!("~/{d}")));
+            }
+        }
+    }
+    if let Some(k) = has_nonempty_env(&["DASHSCOPE_API_KEY", "QWEN_API_KEY", "OPENAI_API_KEY"]) {
+        return (true, Some(format!("{k} env")));
+    }
+    (false, None)
+}
+
+fn probe_dotdir_or_env_login(dotdirs: &[&str], env_keys: &[&str]) -> (bool, Option<String>) {
+    if let Some(home) = home_dir() {
+        for d in dotdirs {
+            let p = home.join(d);
+            if p.is_dir() && dir_has_entries(&p) {
+                return (true, Some(format!("~/{d}")));
+            }
+        }
+    }
+    if let Some(k) = has_nonempty_env(env_keys) {
+        return (true, Some(format!("{k} env")));
     }
     (false, None)
 }
@@ -296,14 +412,22 @@ async fn probe_cli_version(binary: &str) -> (bool, Option<String>) {
     }
 }
 
-async fn probe_single_peer(
-    kind: &str,
-    binary: &str,
-    display_name: &str,
-    protocol: &str,
+struct PeerProbeSpec<'a> {
+    kind: &'a str,
+    binaries: &'a [&'a str],
+    display_name: &'a str,
+    region: &'a str,
+    vendor: &'a str,
+    brand_key: &'a str,
+    protocol: &'a str,
+    install_hint: Option<&'a str>,
+    default_models: &'a [&'a str],
     capabilities: CliCapabilities,
-) -> CliPeerDescriptor {
-    let resolved_path = find_binary_on_path(binary);
+}
+
+async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
+    let resolved_path = find_binary_candidates(spec.binaries);
+    let primary_binary = spec.binaries.first().copied().unwrap_or(spec.kind);
     let (available, version) = if let Some(ref full_path) = resolved_path {
         let (ok, ver) = probe_cli_version(full_path).await;
         if ok {
@@ -316,10 +440,17 @@ async fn probe_single_peer(
     };
 
     let (logged_in, auth_summary) = if available {
-        match kind {
+        match spec.kind {
             "claude-code" => probe_claude_login().await,
             "codex" => probe_codex_login(),
             "gemini-cli" => probe_gemini_login(),
+            "kimi-code" => probe_kimi_login(),
+            "qoder" => probe_qoder_login(),
+            "qwen-code" => probe_qwen_login(),
+            "codebuddy" => probe_dotdir_or_env_login(&[".codebuddy"], &["CODEBUDDY_API_KEY"]),
+            "iflow" => probe_dotdir_or_env_login(&[".iflow"], &["IFLOW_API_KEY"]),
+            "trae" => probe_dotdir_or_env_login(&[".trae"], &["TRAE_API_KEY", "ARK_API_KEY"]),
+            "cursor-agent" => probe_dotdir_or_env_login(&[".cursor"], &["CURSOR_API_KEY"]),
             "pi" | "opencode" => (true, Some("ready via CLI config / custom bridge".to_string())),
             _ => (false, None),
         }
@@ -328,94 +459,231 @@ async fn probe_single_peer(
     };
 
     CliPeerDescriptor {
-        kind: kind.to_string(),
-        binary: binary.to_string(),
-        display_name: display_name.to_string(),
+        kind: spec.kind.to_string(),
+        binary: primary_binary.to_string(),
+        display_name: spec.display_name.to_string(),
+        region: spec.region.to_string(),
+        vendor: spec.vendor.to_string(),
+        brand_key: spec.brand_key.to_string(),
         available,
         version,
         resolved_path,
         logged_in,
         auth_summary,
-        protocol: protocol.to_string(),
-        capabilities,
+        protocol: spec.protocol.to_string(),
+        install_hint: spec.install_hint.map(ToString::to_string),
+        default_models: spec.default_models.iter().map(|s| (*s).to_string()).collect(),
+        capabilities: spec.capabilities,
+    }
+}
+
+fn default_stream_caps(resume: bool, plan_mode: bool, effort: bool) -> CliCapabilities {
+    let mut permission_modes = vec!["default".to_string()];
+    if plan_mode {
+        permission_modes.push("plan".to_string());
+    }
+    permission_modes.push("acceptEdits".to_string());
+    permission_modes.push("bypassPermissions".to_string());
+    CliCapabilities {
+        streaming: true,
+        tools: true,
+        resume,
+        worktrees: true,
+        plan_mode,
+        effort,
+        custom_base_url: true,
+        cancel: true,
+        permission_modes,
     }
 }
 
 pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
-    let claude_caps = CliCapabilities {
+    let claude_caps = default_stream_caps(true, true, true);
+    let codex_caps = default_stream_caps(true, true, true);
+    let kimi_caps = default_stream_caps(true, false, true);
+    let qoder_caps = default_stream_caps(true, false, false);
+    let qwen_caps = default_stream_caps(true, false, false);
+    let codebuddy_caps = default_stream_caps(true, false, false);
+    let cursor_caps = default_stream_caps(true, true, false);
+    let simple_caps = CliCapabilities {
         streaming: true,
         tools: true,
-        resume: true,
+        resume: false,
         worktrees: true,
-        plan_mode: true,
-        effort: true,
+        plan_mode: false,
+        effort: false,
         custom_base_url: true,
         cancel: true,
-        permission_modes: vec![
-            "default".into(),
-            "plan".into(),
-            "acceptEdits".into(),
-            "bypassPermissions".into(),
-        ],
-    };
-    let codex_caps = CliCapabilities {
-        streaming: true,
-        tools: true,
-        resume: true,
-        worktrees: true,
-        plan_mode: true,
-        effort: true,
-        custom_base_url: true,
-        cancel: true,
-        permission_modes: vec![
-            "default".into(),
-            "plan".into(),
-            "acceptEdits".into(),
-            "bypassPermissions".into(),
-        ],
+        permission_modes: vec!["default".into()],
     };
     let pi_caps = CliCapabilities {
-        streaming: true,
-        tools: true,
         resume: true,
-        worktrees: true,
-        plan_mode: false,
-        effort: false,
-        custom_base_url: true,
-        cancel: true,
-        permission_modes: vec!["default".into()],
-    };
-    let gemini_caps = CliCapabilities {
-        streaming: true,
-        tools: true,
-        resume: false,
-        worktrees: true,
-        plan_mode: false,
-        effort: false,
-        custom_base_url: true,
-        cancel: true,
-        permission_modes: vec!["default".into()],
-    };
-    let opencode_caps = CliCapabilities {
-        streaming: true,
-        tools: true,
-        resume: false,
-        worktrees: true,
-        plan_mode: false,
-        effort: false,
-        custom_base_url: true,
-        cancel: true,
-        permission_modes: vec!["default".into()],
+        ..simple_caps.clone()
     };
 
-    let (claude, codex, pi, gemini, opencode) = tokio::join!(
-        probe_single_peer("claude-code", "claude", "Claude Code", "stream-json", claude_caps),
-        probe_single_peer("codex", "codex", "Codex CLI", "codex-jsonl", codex_caps),
-        probe_single_peer("pi", "pi", "Pi Coding Agent", "pi-json", pi_caps),
-        probe_single_peer("gemini-cli", "gemini", "Gemini CLI", "stream-json", gemini_caps),
-        probe_single_peer("opencode", "opencode", "OpenCode / ACP", "acp-jsonrpc", opencode_caps),
+    let (
+        kimi,
+        qoder,
+        qwen,
+        codebuddy,
+        iflow,
+        trae,
+        claude,
+        codex,
+        gemini,
+        cursor,
+        opencode,
+        pi,
+    ) = tokio::join!(
+        probe_single_peer(PeerProbeSpec {
+            kind: "kimi-code",
+            binaries: &["kimi"],
+            display_name: "Kimi Code CLI",
+            region: "domestic",
+            vendor: "Moonshot AI",
+            brand_key: "moonshot",
+            protocol: "stream-json / acp",
+            install_hint: Some("curl -fsSL https://code.kimi.com/install.sh | bash"),
+            default_models: &["kimi-k2.5", "kimi-k2-thinking", "kimi-k2-0905-preview"],
+            capabilities: kimi_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "qoder",
+            binaries: &["qodercli", "qoder"],
+            display_name: "Qoder CLI",
+            region: "domestic",
+            vendor: "Alibaba / Qoder",
+            brand_key: "alibaba",
+            protocol: "stream-json / acp",
+            install_hint: Some("npm i -g @qoder-ai/qodercli"),
+            default_models: &["auto", "qwen3-coder-plus", "qwen3.5-plus"],
+            capabilities: qoder_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "qwen-code",
+            binaries: &["qwen"],
+            display_name: "Qwen Code CLI",
+            region: "domestic",
+            vendor: "Alibaba / Qwen",
+            brand_key: "alibaba",
+            protocol: "stream-json",
+            install_hint: Some("npm i -g @qwen-code/qwen-code"),
+            default_models: &["qwen3-coder-plus", "qwen3-coder-flash", "qwen3.5-plus"],
+            capabilities: qwen_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "codebuddy",
+            binaries: &["codebuddy"],
+            display_name: "CodeBuddy CLI",
+            region: "domestic",
+            vendor: "Tencent",
+            brand_key: "tencentcloud",
+            protocol: "stream-json",
+            install_hint: Some("npm i -g @tencent-ai/codebuddy-code"),
+            default_models: &["hunyuan-code", "deepseek-v3.2", "glm-5"],
+            capabilities: codebuddy_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "iflow",
+            binaries: &["iflow"],
+            display_name: "iFlow CLI",
+            region: "domestic",
+            vendor: "Alibaba / iFlow",
+            brand_key: "alibaba",
+            protocol: "stdio",
+            install_hint: Some("npm i -g @iflow-ai/iflow-cli"),
+            default_models: &["qwen3-coder-plus", "deepseek-r1"],
+            capabilities: simple_caps.clone(),
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "trae",
+            binaries: &["trae"],
+            display_name: "Trae CLI",
+            region: "domestic",
+            vendor: "ByteDance",
+            brand_key: "volcengine",
+            protocol: "stdio",
+            install_hint: Some("npm i -g @trae-ai/cli"),
+            default_models: &["doubao-seed-code", "doubao-1.5-pro"],
+            capabilities: simple_caps.clone(),
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "claude-code",
+            binaries: &["claude"],
+            display_name: "Claude Code",
+            region: "global",
+            vendor: "Anthropic",
+            brand_key: "anthropic",
+            protocol: "stream-json",
+            install_hint: Some("npm i -g @anthropic-ai/claude-code"),
+            default_models: &["claude-sonnet-4-6", "claude-opus-4-6"],
+            capabilities: claude_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "codex",
+            binaries: &["codex"],
+            display_name: "Codex CLI",
+            region: "global",
+            vendor: "OpenAI",
+            brand_key: "openai",
+            protocol: "codex-app-server",
+            install_hint: Some("npm i -g @openai/codex"),
+            default_models: &["gpt-5.4", "gpt-5.3-codex", "gpt-5.4-mini"],
+            capabilities: codex_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "gemini-cli",
+            binaries: &["gemini"],
+            display_name: "Gemini CLI",
+            region: "global",
+            vendor: "Google",
+            brand_key: "google",
+            protocol: "stream-json",
+            install_hint: Some("npm i -g @google/gemini-cli"),
+            default_models: &["gemini-2.5-pro", "gemini-2.5-flash"],
+            capabilities: simple_caps.clone(),
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "cursor-agent",
+            binaries: &["cursor-agent"],
+            display_name: "Cursor Agent CLI",
+            region: "global",
+            vendor: "Cursor",
+            brand_key: "cursor",
+            protocol: "stream-json",
+            install_hint: Some("curl https://cursor.com/install -fsS | bash"),
+            default_models: &["auto", "sonnet-4", "gpt-5"],
+            capabilities: cursor_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "opencode",
+            binaries: &["opencode"],
+            display_name: "OpenCode / ACP",
+            region: "global",
+            vendor: "OpenCode",
+            brand_key: "opencode",
+            protocol: "acp-jsonrpc",
+            install_hint: Some("curl -fsSL https://opencode.ai/install | bash"),
+            default_models: &["auto"],
+            capabilities: simple_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "pi",
+            binaries: &["pi"],
+            display_name: "Pi Coding Agent",
+            region: "global",
+            vendor: "Pi Agent",
+            brand_key: "pi",
+            protocol: "pi-json",
+            install_hint: None,
+            default_models: &["auto"],
+            capabilities: pi_caps,
+        }),
     );
-    vec![claude, codex, pi, gemini, opencode]
+
+    vec![
+        kimi, qoder, qwen, codebuddy, iflow, trae, claude, codex, gemini, cursor, opencode, pi,
+    ]
 }
 
 pub fn normalize_harness_kind(raw: &str) -> &'static str {
@@ -425,6 +693,13 @@ pub fn normalize_harness_kind(raw: &str) -> &'static str {
         "pi" => "pi",
         "gemini-cli" | "gemini" => "gemini-cli",
         "opencode" | "acp" => "opencode",
+        "kimi-code" | "kimi" | "kimi-cli" => "kimi-code",
+        "qoder" | "qodercli" | "qoder-cli" => "qoder",
+        "qwen-code" | "qwen" | "qwen-cli" => "qwen-code",
+        "codebuddy" | "codebuddy-cli" => "codebuddy",
+        "iflow" | "iflow-cli" => "iflow",
+        "trae" | "trae-cli" => "trae",
+        "cursor-agent" | "cursor" => "cursor-agent",
         _ => "claude-code",
     }
 }
@@ -474,6 +749,30 @@ pub fn build_cli_env(
                 if let Some(key) = api_key.map(str::trim).filter(|s| !s.is_empty()) {
                     env.insert("GEMINI_API_KEY".to_string(), key.to_string());
                 }
+            }
+            "kimi-code" => {
+                if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                    env.insert("KIMI_BASE_URL".to_string(), url.to_string());
+                    env.insert("OPENAI_BASE_URL".to_string(), url.to_string());
+                }
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("KIMI_API_KEY".to_string(), effective_key.to_string());
+                env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+            }
+            "qoder" | "qwen-code" => {
+                if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                    env.insert("OPENAI_BASE_URL".to_string(), url.to_string());
+                    env.insert("DASHSCOPE_BASE_URL".to_string(), url.to_string());
+                }
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("DASHSCOPE_API_KEY".to_string(), effective_key.to_string());
+                env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
             }
             _ => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
@@ -642,6 +941,138 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 args,
             }
         }
+        "kimi-code" => {
+            // Note: `kimi` rejects combining --prompt with --plan, so use -p + --output-format stream-json cleanly
+            let mut args = vec![
+                "-p".to_string(),
+                req.prompt.clone(),
+                "--output-format".to_string(),
+                "stream-json".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("-m".to_string());
+                args.push(m.to_string());
+            }
+            if let Some(sid) = resume {
+                args.push("-S".to_string());
+                args.push(sid.to_string());
+            }
+            match perm {
+                "acceptEdits" => args.push("-y".to_string()),
+                "bypassPermissions" => args.push("--auto".to_string()),
+                _ => {}
+            }
+            CliCommandSpec {
+                binary: "kimi".to_string(),
+                args,
+            }
+        }
+        "qoder" => {
+            let mut args = vec![
+                "-p".to_string(),
+                req.prompt.clone(),
+                "-f".to_string(),
+                "stream-json".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            if let Some(sid) = resume {
+                args.push("-r".to_string());
+                args.push(sid.to_string());
+            }
+            if perm == "bypassPermissions" {
+                args.push("--yolo".to_string());
+            }
+            CliCommandSpec {
+                binary: "qodercli".to_string(),
+                args,
+            }
+        }
+        "qwen-code" => {
+            let mut args = vec![
+                "-p".to_string(),
+                req.prompt.clone(),
+                "--output-format".to_string(),
+                "stream-json".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("-m".to_string());
+                args.push(m.to_string());
+            }
+            if let Some(sid) = resume {
+                args.push("--resume".to_string());
+                args.push(sid.to_string());
+            }
+            if perm == "bypassPermissions" {
+                args.push("--yolo".to_string());
+            }
+            CliCommandSpec {
+                binary: "qwen".to_string(),
+                args,
+            }
+        }
+        "codebuddy" => {
+            let mut args = vec![
+                "-p".to_string(),
+                req.prompt.clone(),
+                "--output-format".to_string(),
+                "stream-json".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            if let Some(sid) = resume {
+                args.push("--resume".to_string());
+                args.push(sid.to_string());
+            }
+            if perm == "bypassPermissions" {
+                args.push("-y".to_string());
+            }
+            CliCommandSpec {
+                binary: "codebuddy".to_string(),
+                args,
+            }
+        }
+        "cursor-agent" => {
+            let mut args = vec![
+                "-p".to_string(),
+                req.prompt.clone(),
+                "--output-format".to_string(),
+                "stream-json".to_string(),
+                "--stream-partial-output".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            if let Some(sid) = resume {
+                args.push("--resume".to_string());
+                args.push(sid.to_string());
+            }
+            match perm {
+                "plan" => args.push("--plan".to_string()),
+                "bypassPermissions" => args.push("-f".to_string()),
+                _ => {}
+            }
+            CliCommandSpec {
+                binary: "cursor-agent".to_string(),
+                args,
+            }
+        }
+        "iflow" | "trae" => {
+            let mut args = vec!["-p".to_string(), req.prompt.clone()];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            CliCommandSpec {
+                binary: canonical.to_string(),
+                args,
+            }
+        }
         _ => {
             let mut args = vec!["run".to_string()];
             if let Some(m) = model {
@@ -701,6 +1132,12 @@ pub fn parse_cli_output_line(
     let mut meta = ParsedLineMeta::default();
     let canonical = normalize_harness_kind(harness_kind);
     let ev_type = val.get("type").and_then(Value::as_str).unwrap_or("");
+    let top_role = val.get("role").and_then(Value::as_str).unwrap_or("");
+
+    // Skip Kimi CLI metadata banner lines such as {"role":"meta","type":"system.version",...}
+    if top_role == "meta" || ev_type == "system.version" {
+        return (events, meta);
+    }
 
     if let Some(sid) = val
         .get("session_id")
@@ -989,7 +1426,28 @@ pub fn parse_cli_output_line(
             }
         }
         _ => {
-            if canonical == "gemini-cli" && ev_type == "error" {
+            if top_role == "assistant" {
+                if let Some(text) = val.get("content").and_then(Value::as_str) {
+                    if !text.is_empty() {
+                        events.push(CliStreamEvent::Delta {
+                            delta: text.to_string(),
+                        });
+                    }
+                } else if let Some(arr) = val.get("content").and_then(Value::as_array) {
+                    for part in arr {
+                        if let Some(t) = part.get("text").and_then(Value::as_str) {
+                            if !t.is_empty() {
+                                events.push(CliStreamEvent::Delta {
+                                    delta: t.to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            if (canonical == "gemini-cli" || canonical == "kimi-code" || canonical == "qoder")
+                && ev_type == "error"
+            {
                 let msg = val
                     .get("message")
                     .and_then(Value::as_str)
@@ -1066,6 +1524,20 @@ pub fn spawn_cli_turn_stream(
         }
 
         let spec = build_cli_command_spec(&req);
+        let resolved_bin = req
+            .binary_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| {
+                if canonical == "qoder" {
+                    find_binary_candidates(&["qodercli", "qoder"])
+                        .unwrap_or_else(|| spec.binary.clone())
+                } else {
+                    find_binary_candidates(&[&spec.binary]).unwrap_or_else(|| spec.binary.clone())
+                }
+            });
         let base_env: BTreeMap<String, String> = std::env::vars().collect();
         let child_env = build_cli_env(
             &canonical,
@@ -1075,7 +1547,7 @@ pub fn spawn_cli_turn_stream(
             &base_env,
         );
 
-        let mut cmd = Command::new(&spec.binary);
+        let mut cmd = Command::new(&resolved_bin);
         cmd.args(&spec.args)
             .current_dir(&canonical_cwd)
             .env_clear()
@@ -1092,7 +1564,7 @@ pub fn spawn_cli_turn_stream(
                     .send(to_sse_event(&CliStreamEvent::Error {
                         message: format!(
                             "Failed to launch CLI '{}' ({}). Ensure it is installed and on PATH.",
-                            spec.binary, err
+                            resolved_bin, err
                         ),
                         exit_code: 127,
                         stderr: err.to_string(),
@@ -1302,6 +1774,7 @@ mod tests {
             credential_mode: CliCredentialMode::Native,
             base_url: None,
             api_key: None,
+            binary_path: None,
         });
         assert_eq!(cc.binary, "claude");
         assert!(cc.args.contains(&"--output-format".into()));
@@ -1320,11 +1793,61 @@ mod tests {
             credential_mode: CliCredentialMode::Native,
             base_url: None,
             api_key: None,
+            binary_path: None,
         });
         assert_eq!(codex.binary, "codex");
         assert_eq!(codex.args[0], "exec");
         assert!(codex.args.contains(&"--json".into()));
         assert!(codex.args.contains(&"workspace-write".into()));
+
+        let kimi = build_cli_command_spec(&CliTurnStreamRequest {
+            harness_kind: "kimi".into(),
+            cwd: "/tmp".into(),
+            prompt: "你好".into(),
+            model: Some("kimi-k2.5".into()),
+            permission_mode: Some("plan".into()),
+            resume_session_id: Some("ks_1".into()),
+            credential_mode: CliCredentialMode::Native,
+            base_url: None,
+            api_key: None,
+            binary_path: None,
+        });
+        assert_eq!(kimi.binary, "kimi");
+        assert!(!kimi.args.contains(&"--plan".into()));
+        assert!(kimi.args.contains(&"stream-json".into()));
+        assert!(kimi.args.contains(&"-S".into()));
+
+        let qoder = build_cli_command_spec(&CliTurnStreamRequest {
+            harness_kind: "qoder".into(),
+            cwd: "/tmp".into(),
+            prompt: "Analyze".into(),
+            model: Some("qwen3-coder-plus".into()),
+            permission_mode: Some("bypassPermissions".into()),
+            resume_session_id: None,
+            credential_mode: CliCredentialMode::Native,
+            base_url: None,
+            api_key: None,
+            binary_path: None,
+        });
+        assert_eq!(qoder.binary, "qodercli");
+        assert!(qoder.args.contains(&"-f".into()));
+        assert!(qoder.args.contains(&"--yolo".into()));
+
+        let cursor = build_cli_command_spec(&CliTurnStreamRequest {
+            harness_kind: "cursor".into(),
+            cwd: "/tmp".into(),
+            prompt: "Fix bug".into(),
+            model: None,
+            permission_mode: Some("plan".into()),
+            resume_session_id: None,
+            credential_mode: CliCredentialMode::Native,
+            base_url: None,
+            api_key: None,
+            binary_path: None,
+        });
+        assert_eq!(cursor.binary, "cursor-agent");
+        assert!(cursor.args.contains(&"--stream-partial-output".into()));
+        assert!(cursor.args.contains(&"--plan".into()));
     }
 
     #[test]
@@ -1356,6 +1879,14 @@ mod tests {
         let (pevs, _) = parse_cli_output_line("pi", pi_line);
         assert_eq!(pevs.len(), 1);
         assert!(matches!(pevs[0], CliStreamEvent::Delta { ref delta } if delta == "Pi chunk"));
+
+        let kimi_meta = r#"{"role":"meta","type":"system.version","version":"2.4.1"}"#;
+        let (mevs, _) = parse_cli_output_line("kimi-code", kimi_meta);
+        assert!(mevs.is_empty());
+
+        let kimi_msg = r#"{"role":"assistant","content":"Kimi reply"}"#;
+        let (kevs, _) = parse_cli_output_line("kimi-code", kimi_msg);
+        assert_eq!(kevs, vec![CliStreamEvent::Delta { delta: "Kimi reply".into() }]);
     }
 
     #[tokio::test]

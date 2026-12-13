@@ -504,7 +504,7 @@ export function isConversationalSetupPrompt(raw: string): boolean {
   if (!hasActionVerb) return false;
 
   const hasConcreteTarget =
-    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
+    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
       text,
     );
   const isConceptualQuestion = /(怎么|如何|什么是|解释|原理|对比|why|how does|explain)/i.test(text);
@@ -523,7 +523,7 @@ export function parseSetupIntent(
 
   // 1. Diagnostics / Local Scan
   if (
-    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本地模型|scan|probe|diagnose|health\s*check)/i.test(
+    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本机\s*cli|cli\s*对端|本地模型|qoder|qwen\s*code|codebuddy|iflow|trae|kimi\s*cli|scan|probe|diagnose|health\s*check)/i.test(
       text,
     ) &&
     !/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(text) &&
@@ -533,9 +533,9 @@ export function parseSetupIntent(
       id,
       kind: 'local_scan',
       title: 'Inspect Runtime & Local Engines',
-      titleZh: '一键扫描控制面、Rust 引擎与本机模型',
-      summary: 'Probe Java Control Plane, 4 local Rust services, installed CLIs, and local LLMs.',
-      summaryZh: '将实时探测远程后端、Rust 4 端口引擎、本机 CLI（Codex/Gemini/OpenCode）与 Ollama/Magpie。',
+      titleZh: '一键扫描控制面、Rust 引擎与 12 款本机 CLI',
+      summary: 'Probe Java Control Plane, 4 local Rust services, domestic & global CLIs, and local LLMs.',
+      summaryZh: '将实时探测远程后端、Rust 4 端口引擎、本机 CLI（Kimi/Qoder/Qwen/Codex/Gemini/Cursor/OpenCode）与 Ollama/Magpie。',
       fields: [],
       payload: {},
       autoExecutable: true,

@@ -7,7 +7,39 @@ export const PREF_EFFORT_KEY = 'mateone.models.modelEfforts.v1';
 export const PREF_REMOTE_KEY = 'mateone.models.builtinRemote.v1';
 export const PREF_OVERRIDES_KEY = 'mateone.models.modelOverrides.v1';
 export const PREF_ADDED_MODELS_KEY = 'mateone.models.addedModels.v1';
+export const CLI_PREFS_STORAGE_KEY = 'mateone.localCliPrefs.v1';
 export const MODELS_PREFS_EVENT = 'mateone:models-prefs-changed';
+export const CLI_PREFS_EVENT = 'mateone:cli-prefs-updated';
+
+export interface LocalCliPeerPref {
+  enabled?: boolean;
+  defaultModel?: string;
+  credentialMode?: 'native' | 'bridge';
+  customBinaryPath?: string;
+}
+
+export function readLocalCliPrefs(): Record<string, LocalCliPeerPref> {
+  return readJsonMap<Record<string, LocalCliPeerPref>>(CLI_PREFS_STORAGE_KEY, {});
+}
+
+export function saveLocalCliPref(kind: string, patch: Partial<LocalCliPeerPref>): Record<string, LocalCliPeerPref> {
+  const cur = readLocalCliPrefs();
+  const next = {
+    ...cur,
+    [kind]: {
+      ...(cur[kind] ?? {}),
+      ...patch,
+    },
+  };
+  try {
+    localStorage.setItem(CLI_PREFS_STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event(CLI_PREFS_EVENT));
+    window.dispatchEvent(new Event(MODELS_PREFS_EVENT));
+  } catch {
+    // ignore storage failures
+  }
+  return next;
+}
 
 export interface ModelPriceOverride {
   currency: 'USD' | 'CNY';

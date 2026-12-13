@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**MateOne** is an open-source (Apache-2.0) **Rust + DDD Java + React 19** multi-platform AI Agent backend and workspace engineered for **1:1 functional parity with Cindy**, followed by enterprise-grade secondary upgrades.
+**MateOne** is an open-source (Apache-2.0) **Rust + DDD Java + React 19** multi-platform AI Agent backend and desktop workspace engineered for local-first performance and enterprise-grade orchestration.
 
 ## Tech Stack & Architecture
 

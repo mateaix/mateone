@@ -294,7 +294,7 @@ export function InboxWorkspaceView({
             </UiButton>
           </div>
 
-          {/* 4 Cindy Inbox Sections */}
+          {/* 4 Inbox Sections */}
           <div className="mb-3 overflow-x-auto">
             <UiSegmentedControl
               value={activeTab}

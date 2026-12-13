@@ -120,7 +120,7 @@ impl CodexAppServerProcess {
             stderr_tail,
         };
 
-        // JSON-RPC initialize handshake (mirrors Cindy's initialize params)
+        // JSON-RPC initialize handshake
         let init_params = json!({
             "clientInfo": {
                 "name": "mateone",

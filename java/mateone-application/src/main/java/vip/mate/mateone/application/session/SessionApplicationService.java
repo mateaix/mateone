@@ -301,7 +301,7 @@ public class SessionApplicationService {
     }
 
     /**
-     * Cindy-parity atomic conditional inbox completion: refuses to mark handled if a newer
+     * Atomic conditional inbox completion: refuses to mark handled if a newer
      * message arrived after `expectedLastActivityAt`.
      */
     public MarkHandledResult markInboxHandled(String accountId, String sessionId, String expectedLastActivityAt) {

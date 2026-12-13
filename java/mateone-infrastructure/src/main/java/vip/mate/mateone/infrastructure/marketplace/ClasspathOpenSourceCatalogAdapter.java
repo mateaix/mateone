@@ -25,7 +25,7 @@ public class ClasspathOpenSourceCatalogAdapter implements OpenSourceCatalogPort 
             return cachedCatalog;
         }
         try (InputStream is = ClasspathOpenSourceCatalogAdapter.class
-                .getResourceAsStream("/catalog/cindy_opensource_marketplace.json")) {
+                .getResourceAsStream("/catalog/opensource_marketplace.json")) {
             if (is == null) {
                 return new OpenSourceCatalogView(List.of(), List.of(), List.of());
             }
@@ -41,7 +41,7 @@ public class ClasspathOpenSourceCatalogAdapter implements OpenSourceCatalogPort 
                         p.path("category").asText("runtime"),
                         p.path("description").asText(""),
                         p.path("descriptionZh").asText(""),
-                        p.path("cindySource").asText(""),
+                        p.path("sourceModule").asText(""),
                         p.path("license").asText("Apache-2.0"),
                         readStringArray(p.path("tools")),
                         readStringArray(p.path("permissions")),
@@ -59,7 +59,7 @@ public class ClasspathOpenSourceCatalogAdapter implements OpenSourceCatalogPort 
                         s.path("category").asText("system"),
                         s.path("summary").asText(""),
                         s.path("summaryZh").asText(""),
-                        s.path("cindySource").asText(""),
+                        s.path("sourceModule").asText(""),
                         s.path("license").asText("Apache-2.0"),
                         readStringArray(s.path("tags")),
                         s.path("author").asText("mateone-opensource"),

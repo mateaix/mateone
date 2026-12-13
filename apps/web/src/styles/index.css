@@ -132,7 +132,7 @@ body,
   cursor: not-allowed;
 }
 
-/* Cindy-parity Markdown typography */
+/* Markdown typography */
 .mo-markdown {
   font-size: 14px;
   line-height: 1.7;
@@ -346,7 +346,7 @@ body,
   color: #0550ae;
 }
 
-/* Cindy-parity streaming reveal, caret & working indicator */
+/* Streaming reveal, caret & working indicator */
 @keyframes mo-stream-fade {
   from {
     opacity: 0.65;

@@ -1,4 +1,4 @@
--- MateOne V1 Schema: 1:1 Cindy Parity + Multi-Language (en primary) & Dark Mode Preferences
+-- MateOne V1 Core Schema: Multi-Language (en primary) & Dark Mode Preferences
 -- Compatible with H2 (MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE) and PostgreSQL 15+
 
 CREATE TABLE accounts (

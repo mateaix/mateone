@@ -3,7 +3,7 @@ package vip.mate.mateone.application.port;
 import java.util.List;
 
 /**
- * Loads the bundled Cindy-adapted open-source plugins, Markdown skills, and MCP server templates.
+ * Loads the bundled open-source plugins, Markdown skills, and MCP server templates.
  */
 public interface OpenSourceCatalogPort {
 
@@ -16,7 +16,7 @@ public interface OpenSourceCatalogPort {
             String category,
             String description,
             String descriptionZh,
-            String cindySource,
+            String sourceModule,
             String license,
             List<String> tools,
             List<String> permissions,
@@ -32,7 +32,7 @@ public interface OpenSourceCatalogPort {
             String category,
             String summary,
             String summaryZh,
-            String cindySource,
+            String sourceModule,
             String license,
             List<String> tags,
             String author,

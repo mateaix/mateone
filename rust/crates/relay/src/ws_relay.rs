@@ -94,7 +94,7 @@ impl RelayRouter {
         }
     }
 
-    /// Processes any of the 14 Cindy DeviceLink `EnvelopeKind`s, enforcing version, frame size,
+    /// Processes any of the 14 DeviceLink `EnvelopeKind`s, enforcing version, frame size,
     /// rate limits, online presence, and independent `remote_control_enabled` gates.
     pub fn handle_envelope(
         &self,

@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-/// 1:1 parity with Cindy's `@cindy/anthropic-compat-proxy`:
+/// Anthropic compatibility proxy normalizer:
 /// Strips Anthropic-only request fields (`cache_control`, `thinking`, `betas`, `context_management`)
 /// when routing Anthropic-formatted SDK requests to non-Anthropic gateways.
 pub fn strip_anthropic_only_fields(payload: &mut Value, target_is_anthropic: bool, supports_thinking: bool) {

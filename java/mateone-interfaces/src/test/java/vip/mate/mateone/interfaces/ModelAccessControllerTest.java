@@ -44,7 +44,7 @@ class ModelAccessControllerTest {
     void customProviderFavoritesSubscriptionsAndUsageFlow() throws Exception {
         String token = issueLocalToken();
 
-        // 1. Catalog returns full Cindy presets + Magpie and harnesses
+        // 1. Catalog returns full built-in presets + Magpie and harnesses
         mockMvc.perform(get("/api/v1/models/catalog")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())

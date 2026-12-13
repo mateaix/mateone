@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Pure domain hybrid vector cosine + keyword FTS ranker (Cindy sqliteVec / embedding-client parity).
+ * Pure domain hybrid vector cosine + keyword FTS ranker.
  */
 public final class HybridMemoryRanker {
 

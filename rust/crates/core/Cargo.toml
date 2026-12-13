@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Platform-neutral core domain, PlatformAdapter trait, i18n, dark/light themes, and Cindy-parity wire protocols"
+description = "Platform-neutral core domain, PlatformAdapter trait, i18n, dark/light themes, and wire protocols"
 
 [dependencies]
 chrono.workspace = true

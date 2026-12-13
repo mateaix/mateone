@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Slack Events API & Cindy `slack-hook-protocol` duplex adapter.
+ * Slack Events API & Socket/Webhook duplex adapter.
  */
 @Component
 public class SlackAdapter implements ImTransportPort {

@@ -785,7 +785,7 @@ pub fn build_cli_env(
         }
     }
 
-    // Cindy parity plain-text terminal & loopback NO_PROXY guards
+    // Plain-text terminal & loopback NO_PROXY guards
     env.entry("PYTHONUTF8".to_string()).or_insert_with(|| "1".to_string());
     env.entry("PYTHONIOENCODING".to_string()).or_insert_with(|| "utf-8".to_string());
     env.insert("TERM".to_string(), "dumb".to_string());
@@ -1763,7 +1763,7 @@ mod tests {
     }
 
     #[test]
-    fn builds_cindy_parity_command_specs_for_all_cli_peers() {
+    fn builds_command_specs_for_all_cli_peers() {
         let cc = build_cli_command_spec(&CliTurnStreamRequest {
             harness_kind: "claude-code".into(),
             cwd: "/tmp".into(),

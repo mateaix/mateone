@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Cindy `packages/wechat-ilink` parity adapter supporting syncCursor pull/push and attachments.
+ * WeChat iLink duplex adapter supporting syncCursor pull/push and attachments.
  */
 @Component
 public class WeChatILinkAdapter implements ImTransportPort {

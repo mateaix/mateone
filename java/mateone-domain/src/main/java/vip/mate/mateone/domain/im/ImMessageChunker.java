@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Pure domain message chunker respecting Cindy per-platform length caps while preserving newline boundaries.
+ * Pure domain message chunker respecting per-platform length caps while preserving newline boundaries.
  */
 public final class ImMessageChunker {
 

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Cindy parity capability allowlist for sandboxed scheduler scripts.
+ * Capability allowlist for sandboxed scheduler scripts.
  */
 public final class ScriptCapabilityPolicy {
 

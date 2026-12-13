@@ -1,7 +1,7 @@
 package vip.mate.mateone.domain.orca;
 
 /**
- * Cindy-parity single source of truth for Orca worker attention state.
+ * Single source of truth for Orca worker attention state.
  * A worker needs attention only when an unacknowledged report/block/error exists
  * (NEVER OR-ed with `status == "done"` once acknowledged via `attentionAckAt`).
  */

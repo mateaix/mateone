@@ -1,5 +1,5 @@
 /**
- * Cindy-parity streaming Markdown utilities:
+ * Streaming Markdown utilities:
  * 1. repairStreamingMarkdown: auto-closes open fences, display math, inline code,
  *    emphasis markers, and partial trailing links so incomplete tokens never flicker.
  * 2. splitStreamingMarkdownChunks: freezes completed top-level Markdown blocks into

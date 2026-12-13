@@ -1,6 +1,6 @@
 # MateOne System Architecture
 
-MateOne adopts a **Dual-Plane Cindy-Parity Architecture**: a **Remote-Deployable Java 21 DDD Control Plane** (Spring Boot 4.2 + Spring AI 2.1 + AgentScope 2.0.3 + MyBatis-Plus 4) paired with a **Local-First Multi-Platform Rust Engine** and **React 19 + Tauri v2 Desktop Client**.
+MateOne adopts a **Dual-Plane Architecture**: a **Remote-Deployable Java 21 DDD Control Plane** (Spring Boot 4.2 + Spring AI 2.1 + AgentScope 2.0.3 + MyBatis-Plus 4) paired with a **Local-First Multi-Platform Rust Engine** and **React 19 + Tauri v2 Desktop Client**.
 
 ```text
 +-----------------------------------------------------------------------------+
@@ -22,7 +22,7 @@ MateOne adopts a **Dual-Plane Cindy-Parity Architecture**: a **Remote-Deployable
                                                  +----------------------------+
 ```
 
-## Dual-Plane Responsibility Split (Cindy Parity)
+## Dual-Plane Responsibility Split
 
 1. **Remote Backend Plane (`java/` + `docker-compose.backend.yml`)**:
    - Auth/JWT (`CorsConfig` + `JwtAuthFilter`), Multi-Tenant Orgs & Audit Logs, Subscriptions & Provider Catalog metadata, Conversations/Inbox history, Automations Scheduler, Long-Term Memory, IM Bots & Webhooks, and Team Relay Registry.

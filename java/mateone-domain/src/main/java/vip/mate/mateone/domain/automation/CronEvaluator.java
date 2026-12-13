@@ -11,7 +11,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.BitSet;
 
 /**
- * Pure 5-field UTC cron expression parser & next-run evaluator (Cindy maker-scheduler parity).
+ * Pure 5-field UTC cron expression parser & next-run evaluator.
  * Format: {@code <minute 0-59> <hour 0-23> <dom 1-31> <month 1-12> <dow 0-6, 0=Sunday>}.
  */
 public final class CronEvaluator {

@@ -1,6 +1,6 @@
-# MateOne 100-Round Evolutionary Development & Item-by-Item Cindy Parity Ledger
+# MateOne 100-Round Evolutionary Development Roadmap
 
-> Reference benchmark: `/Users/mate/Codes/Open-Source/ai/cindy`  
+> Status ledger tracking Rust, Java 21 DDD, and React 19 / Tauri v2 milestones.  
 > Rust multi-platform structure: `/Users/mate/Codes/Open-Source/ai/agent-desktop`  
 > Rust high-performance patterns: `/Users/mate/Codes/Open-Source/ai/zed`  
 > Java DDD stack: JDK 21 + Spring Boot 4.2.0 + Spring AI 2.1.0 + AgentScope Java 2.0.3 + MyBatis-Plus 4 (`3.5.19`) + Flyway  
@@ -11,7 +11,7 @@
 
 ## Phase I — Foundation, Multi-Platform Core, DDD Control Plane & Model Bridge (Rounds 001–015)
 
-| Round | Focus | Cindy Reference Target | MateOne Target (Rust / Java DDD / React 19) | Status |
+| Round | Focus | Reference Architecture | MateOne Target (Rust / Java DDD / React 19) | Status |
 | --- | --- | --- | --- | --- |
 | R001 | Monorepo bootstrap, Rust multi-platform `collections`/`core`/`macos`/`windows`/`linux`/`mobile`/`ffi`/`wasm`, Java 4-layer DDD (`domain`/`application`/`infrastructure`/`interfaces`), Flyway V1 schema, Auth + Skip-Login, `en`-primary i18n, Dark Mode, React 19 shell | `packages/*-protocol`, `localDb/schema.ts`, `auth-client`, `design-tokens`, `appearance` | All Round 1 crates, DDD modules, `apps/web`, `scripts/check_architecture.py` | [x] (`51bfc5a`) |
 | R002 | LLM Protocol Bridge (Anthropic ↔ OpenAI Responses ↔ Chat Completions JSON + SSE), Compat Proxy, 12-Provider Catalog, Subscription Pool, Java Model Access & Usage APIs, React 19 Models Dashboard | `anthropic-compat-proxy`, `anthropic-responses-bridge`, `responses-anthropic-bridge`, `responses-chat-bridge`, `model-providers`, `subscriptionSelection`, `dailyModelUsage` | `rust/crates/llm-bridge`, `ModelAccessApplicationService`, `ModelAccessController`, `ModelsView.tsx` | [x] |
@@ -33,7 +33,7 @@
 
 ## Phase II — Cross-Device Interconnection, DeviceLink Relay, AgentNet, SSH & Cloud Computers (Rounds 016–030)
 
-| Round | Focus | Cindy Reference Target | MateOne Target | Status |
+| Round | Focus | Reference Target | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
 | R016 | Rust `mateone-relay` Core: Sharded Device Registry, Presence Broadcast, Pairing Tokens & Rate Limiter | `device-link-relay`, `device-link-protocol` | `rust/crates/relay` (`registry.rs`) | [x] |
 | R017 | Rust `mateone-relay` WebSocket Engine (`GET /ws/device-link`) handling all 14 `EnvelopeKind`s + `relay-error` codes | `device-link-relay` WS router | `rust/crates/relay` (`ws_relay.rs`, `tests/relay_integration.rs`) | [x] |
@@ -55,7 +55,7 @@
 
 ## Phase III — Orca Parallel Multi-Agent Teams & GitHub/GitLab PR Follow-up (Rounds 031–045)
 
-| Round | Focus | Cindy Reference Target | MateOne Target | Status |
+| Round | Focus | Reference Target | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
 | R031 | Rust Orca Orchestrator Core: Lead Decomposition, Worker Spawning, Worktree Assignment & Report Dispatch | `orca-workflow`, `orca-bridge-mcp.ts` | `rust/crates/agent-runtime/src/orca.rs` | [x] |
 | R032 | Orca Worker Attention State Machine (Single Source of Truth `attentionAckAt`, never OR-ed with `done`) | `workerAttentionStore.ts`, `orcaWorkerIndexCore.ts` | `mateone-domain::orca` + `rust/crates/agent-runtime` | [x] |
@@ -77,7 +77,7 @@
 
 ## Phase IV — Automation Scheduler, Long-Running Goals & Persistent Memory (Rounds 046–060)
 
-| Round | Focus | Cindy Reference Target | MateOne Target | Status |
+| Round | Focus | Reference Target | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
 | R046 | Cron Expression Parser & Next-Run Evaluator + Concurrency Slot Manager | `packages/maker-scheduler/src/engine` | `mateone-domain::automation::CronEvaluator` | [x] |
 | R047 | Java DDD Schedules & Schedule Runs Service (Precheck Phase, Worktree Hibernation Defer Fence, Group Delivery) | `schedules`, `scheduleRuns`, `scheduler-host` | `SchedulerApplicationService`, `SchedulerController` (`/api/v1/schedules/**`) | [x] |
@@ -87,7 +87,7 @@
 | R051 | Autonomous Goal Progress Loop & Periodic Checkpoint Evaluation | `goal-host` loop | `GoalSchedulerWorker` | [x] |
 | R052 | Java DDD Persistent Memory Service (`memory_entries`, Scopes: User / Companion / Project / Session) | `makerMemory`, `makerMemoryEntries`, `makerMemorySettings` | `MemoryApplicationService`, `MemoryController` (`/api/v1/memory/**`) | [x] |
 | R053 | Hybrid Vector Cosine Similarity + Keyword/FTS Memory Search & Embedding Job Queue | `embeddingJobs`, `embedding-client`, `sqliteVecLoader` | `MemoryApplicationService` + Rust embedding client | [x] |
-| R054 | Memory Markdown Export/Import & AgentScope Memory Consolidation Hook | `MemoryConsolidator`, `cindy-native-memory` | `MemoryApplicationService` | [x] |
+| R054 | Memory Markdown Export/Import & AgentScope Memory Consolidation Hook | `MemoryConsolidator`, `native-memory` | `MemoryApplicationService` | [x] |
 | R055 | Project Automation Consents & Workspace Routine Event Admission | `projectAutomationConsents`, `routine-event-admission.ts` | `SchedulerApplicationService` | [x] |
 | R056 | React 19 Automations & Cron/Webhook Scheduler Dashboard | `features/scheduler` | `apps/web/src/features/scheduler/SchedulerView.tsx` | [x] |
 | R057 | React 19 Long-Running Goals Tracker & Verdict Timeline | `goalCommand.ts` | `apps/web/src/features/goals/GoalsView.tsx` | [x] |
@@ -99,7 +99,7 @@
 
 ## Phase V — 7-Platform IM Gateway Hub, MCP Gateway, Ghost Plugins, SkillHub, Media/Voice & CLI (Rounds 061–078)
 
-| Round | Focus | Cindy Reference Target | MateOne Target | Status |
+| Round | Focus | Reference Target | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
 | R061 | Unified IM Gateway Framework (`ImTransportPort`, Bindings, Inbound/Outbound Routing, Chunking, Conflict Detection) | `packages/lizi-im/src/BaseIM.ts`, `imBindings` | `mateone-domain::im`, `ImGatewayApplicationService`, `ImController` | [x] |
 | R062 | Feishu / Lark & DingTalk Bidirectional Adapters (WebSocket/Webhook Events & Interactive Cards) | `lizi-im/feishu`, `lizi-im/dingtalk`, `feishuCards.ts` | `mateone-infrastructure::im::{FeishuAdapter, DingTalkAdapter}` | [x] |
@@ -107,24 +107,24 @@
 | R064 | Slack (Duplex Hook Protocol), Telegram & Discord Adapters | `slack-hook-protocol`, `lizi-im/telegram`, `lizi-im/discord` | `mateone-infrastructure::im::{SlackAdapter, TelegramAdapter, DiscordAdapter}` | [x] |
 | R065 | React 19 7-Platform IM Hub & Channel Binding Manager | `botImSettings`, `imBindings` | `apps/web/src/features/im/ImHubView.tsx` | [x] |
 | R066 | Rust `mateone-mcp-gateway`: JSON-RPC 2.0 MCP Server & Client Host (stdio + Streamable HTTP/SSE) | `packages/lizi-mcps`, `mcp-integrations` | `rust/crates/mcp-gateway` (`jsonrpc.rs`, `host.rs`) | [x] |
-| R067 | Rust Ghost Switchboard Internal MCP Tools (`ghost_list`, `ghost_info`, `ghost_manual`, `ghost_call`) | `packages/cindy-tools` | `rust/crates/mcp-gateway` (`ghost_tools.rs`) | [x] |
+| R067 | Rust Ghost Switchboard Internal MCP Tools (`ghost_list`, `ghost_info`, `ghost_manual`, `ghost_call`) | Internal MCP Switchboard | `rust/crates/mcp-gateway` (`ghost_tools.rs`) | [x] |
 | R068 | MCP Apps View State, Sandboxed HTML CSP Validator & Rich Answer Sanitizer | `mcp-apps`, `htmlPreviewCsp.ts`, `richAnswer.ts` | `rust/crates/mcp-gateway` (`mcp_apps.rs`) + Java API | [x] |
 | R069 | Browser Control Runtime Adapter (CDP Session/Tab/DOM Bridge) & Doc/Office Hooks | `browser-control-runtime`, `doc-tools` | `rust/crates/mcp-gateway` (`browser.rs`, `docs.rs`) | [x] |
 | R070 | Voice Input Dictation State Machine, Refinement Guards & Voice Call Pricing | `voice-input-core`, `voice-conversation`, `realtimeVoicePricing.ts` | `rust/crates/mcp-gateway` (`voice.rs`) + Java `/api/v1/voice/**` | [x] |
 | R071 | Java DDD SkillHub Registry (Publish, Search, Install, Markdown Skills, Usage Telemetry) | `skillhub`, `skillUsageSources` | `MarketplaceApplicationService`, `/api/v1/skills/**` | [x] |
 | R072 | Java DDD Ghost Plugin Marketplace (Manifest v3 Validation, Reviews, Install/Enable, Custom MCP Registry) | `plugin-protocol`, `plugin-market`, `customMcpServers` | `MarketplaceApplicationService`, `/api/v1/plugins/**`, `/api/v1/mcp/**` | [x] |
 | R073 | Ghost Interactive Cards & MCP App View State Persistence | `ghostCards`, `mcpAppViewStates`, `ghostCardAction.ts` | `MarketplaceController` (`/api/v1/ghost-cards/**`) | [x] |
-| R074 | Media Blobs, Media Refs & Image/Video/Doc Generation Invocation Tracking | `cindy-media`, `mediaBlobs`, `mediaRefs`, `mediaInvocations` | `MediaController` (`/api/v1/media/**`) | [x] |
+| R074 | Media Blobs, Media Refs & Image/Video/Doc Generation Invocation Tracking | `media-runtime`, `mediaBlobs`, `mediaRefs`, `mediaInvocations` | `MediaController` (`/api/v1/media/**`) | [x] |
 | R075 | React 19 SkillHub, Ghost Plugin Marketplace & Custom MCP Servers View | `features/skillhub`, `features/plugin` | `apps/web/src/features/marketplace/SkillHubView.tsx` | [x] |
 | R076 | React 19 Rich Answer Renderer (Charts, Tables, Interactive HTML/Mermaid/Code/Diff Cards) | `richAnswer.ts`, `markdownCarousel.ts` | `apps/web/src/components/RichAnswerCard.tsx` | [x] |
-| R077 | Rust Unified Multi-Mode Daemon & CLI Binary (`mateone daemon/bridge/runtime/relay/mcp/headless/probe`) | `apps/cindy-headless`, `apps/host`, `apps/remote-daemon`, `agent-desktop` CLI | `rust/crates/cli` (`mateone` binary wiring host OS `PlatformAdapter`) | [x] |
-| R078 | **100% 1:1 Cindy Parity Milestone Audit** (Complete verification across all 41 Cindy packages & server endpoints) | Complete Cindy Parity | Full matrix sign-off (`FEATURE_PARITY_MATRIX.md`) | [x] |
+| R077 | Rust Unified Multi-Mode Daemon & CLI Binary (`mateone daemon/bridge/runtime/relay/mcp/headless/probe`) | Headless Daemon, Host Runtime, Remote Daemon | `rust/crates/cli` (`mateone` binary wiring host OS `PlatformAdapter`) | [x] |
+| R078 | **100% Core Platform Milestone Audit** (Complete verification across all runtime packages & server endpoints) | Full Core Suite | Full matrix sign-off (`FEATURE_PARITY_MATRIX.md`) | [x] |
 
 ---
 
 ## Phase VI — Secondary Upgrades (二次升级): Enterprise Architecture, Smart AI Routing, Workflow DAG & Graph Memory (Rounds 079–100)
 
-| Round | Focus | Upgrade Beyond Cindy | MateOne Target | Status |
+| Round | Focus | Enterprise Upgrade Direction | MateOne Target | Status |
 | --- | --- | --- | --- | --- |
 | R079 | Smart Cost- & Latency-Aware LLM Router with Circuit Breaker (EWMA latency, error-rate trip, automatic fallback) | Enterprise LLM resilience | `rust/crates/llm-bridge` (`router.rs`) | [x] |
 | R080 | Semantic Request Deduplication & LRU Response Cache + Prompt Caching Hints | Cut token cost & tail latency | `rust/crates/llm-bridge` (`cache.rs`) | [x] |

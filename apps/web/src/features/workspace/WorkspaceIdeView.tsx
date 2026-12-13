@@ -1270,7 +1270,7 @@ export function WorkspaceIdeView({
         return;
       }
 
-      // Plane 2A: Cindy-parity Local CLI Native / Bridge Peer execution via Rust :8082
+      // Plane 2A: Local CLI Native / Bridge Peer execution via Rust :8082
       if (overrides.route === 'cli' && overrides.cliHarnessKind) {
         const cliKind = overrides.cliHarnessKind;
         const pref = cliPrefsMap[cliKind];
@@ -2151,7 +2151,7 @@ export function WorkspaceIdeView({
         </header>
 
         {showWelcome ? (
-          /* Cindy × ChatGPT Centered New Task Canvas */
+          /* Centered New Task Canvas */
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10 pt-6">
             <div className="flex w-full max-w-[740px] flex-col items-center">
               <h1
@@ -2719,7 +2719,7 @@ export function WorkspaceIdeView({
               </div>
             </div>
 
-            {/* Bottom Floating Rounded Composer (Cindy / ChatGPT style) */}
+            {/* Bottom Floating Rounded Composer */}
             <div
               className="relative shrink-0 px-4 pb-4 pt-2"
               style={{
@@ -2753,7 +2753,7 @@ export function WorkspaceIdeView({
         )}
       </section>
 
-      {/* Right Slide-Over Cindy Workspace Drawer (Files / Git Diff / Terminal) */}
+      {/* Right Slide-Over Workspace Drawer (Files / Git Diff / Terminal) */}
       {inspectorOpen && (
         <aside
           className="flex w-96 shrink-0 flex-col border-l"

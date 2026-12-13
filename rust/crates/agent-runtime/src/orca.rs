@@ -166,7 +166,7 @@ impl OrcaOrchestrator {
         Some((worker.clone(), report))
     }
 
-    /// Cindy-parity single source of truth for worker attention:
+    /// Single source of truth for worker attention state:
     /// Never OR `status == Done` after `attention_ack_at_ms` has acknowledged the report.
     pub fn needs_attention(worker: &OrcaWorker) -> bool {
         if matches!(worker.status, WorkerStatus::Blocked | WorkerStatus::Error) {

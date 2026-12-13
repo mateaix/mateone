@@ -224,7 +224,7 @@ class MarketplaceControllerTest {
     }
 
     @Test
-    void openSourceCindyCatalogListsAndInstallsCleanly() throws Exception {
+    void openSourceCatalogListsAndInstallsCleanly() throws Exception {
         String token = issueLocalToken();
 
         var catRes = mockMvc.perform(get("/api/v1/marketplace/catalog")

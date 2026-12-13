@@ -1,7 +1,7 @@
 package vip.mate.mateone.domain.automation;
 
 /**
- * Cindy parity workspace trust, automation consent, and cooldown admission gate.
+ * Workspace trust, automation consent, and cooldown admission gate.
  */
 public final class RoutineEventAdmission {
 

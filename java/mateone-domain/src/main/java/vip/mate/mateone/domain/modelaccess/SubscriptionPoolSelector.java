@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 1:1 parity with Cindy's subscriptionSelection.ts & quotaPoolMath.ts:
+ * Subscription pool selector with remaining quota and cooldown filtering:
  * selects the highest-priority enabled subscription account that has remaining quota
  * and is not currently in cooldown.
  */

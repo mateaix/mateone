@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * Integrates AgentScope Java 2.0.3 (agentscope-harness) and Spring AI 2.1 ChatClient
- * alongside Cindy's Claude Code, Codex, Pi, and ACP harnesses.
+ * alongside Claude Code, Codex, Kimi, Pi, and ACP harnesses.
  */
 @Component
 public class AgentScopeHarnessAdapter implements AgentHarnessPort {

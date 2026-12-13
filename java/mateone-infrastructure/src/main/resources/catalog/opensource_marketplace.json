@@ -9,7 +9,7 @@
       "category": "runtime",
       "description": "headless Playwright & Chromium WebView control with page snapshots, forms, and visual DOM inspection.",
       "descriptionZh": "无头 Playwright 与内置 WebView 浏览器控制：网页快照、点击输入、表单提交与实时视觉状态采集。",
-      "cindySource": "lizi-mcps/browser",
+      "sourceModule": "lizi-mcps/browser",
       "license": "Apache-2.0",
       "tools": [
         "browser_open",
@@ -24,7 +24,7 @@
         "network:outbound"
       ],
       "defaultSeed": true,
-      "manifestJson": "{\"id\": \"mateone-browser\", \"schemaVersion\": 3, \"name\": \"MateOne Browser Automation\", \"version\": \"1.0.0\", \"description\": \"headless Playwright & Chromium WebView control with page snapshots, forms, and visual DOM inspection.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/browser\", \"category\": \"runtime\", \"tools\": [\"browser_open\", \"browser_click\", \"browser_type\", \"browser_snapshot\", \"browser_screenshot\"], \"permissions\": [\"browser:read\", \"browser:interact\", \"network:outbound\"]}"
+      "manifestJson": "{\"id\": \"mateone-browser\", \"schemaVersion\": 3, \"name\": \"MateOne Browser Automation\", \"version\": \"1.0.0\", \"description\": \"headless Playwright & Chromium WebView control with page snapshots, forms, and visual DOM inspection.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/browser\", \"category\": \"runtime\", \"tools\": [\"browser_open\", \"browser_click\", \"browser_type\", \"browser_snapshot\", \"browser_screenshot\"], \"permissions\": [\"browser:read\", \"browser:interact\", \"network:outbound\"]}"
     },
     {
       "pluginId": "mateone-docs",
@@ -35,7 +35,7 @@
       "category": "runtime",
       "description": "Parse Markdown, PDFs, Office docs, extract structured outlines, and sanitize rich answers.",
       "descriptionZh": "解析 Markdown、PDF 与文档结构，自动抽取章节目录与结构化引用信息。",
-      "cindySource": "lizi-mcps/cindy-docs",
+      "sourceModule": "builtin/docs",
       "license": "Apache-2.0",
       "tools": [
         "docs_outline",
@@ -46,7 +46,7 @@
         "workspace:read"
       ],
       "defaultSeed": true,
-      "manifestJson": "{\"id\": \"mateone-docs\", \"schemaVersion\": 3, \"name\": \"MateOne Docs & Outline\", \"version\": \"1.0.0\", \"description\": \"Parse Markdown, PDFs, Office docs, extract structured outlines, and sanitize rich answers.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/cindy-docs\", \"category\": \"runtime\", \"tools\": [\"docs_outline\", \"docs_extract_sections\", \"docs_search_chunks\"], \"permissions\": [\"workspace:read\"]}"
+      "manifestJson": "{\"id\": \"mateone-docs\", \"schemaVersion\": 3, \"name\": \"MateOne Docs & Outline\", \"version\": \"1.0.0\", \"description\": \"Parse Markdown, PDFs, Office docs, extract structured outlines, and sanitize rich answers.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/docs\", \"category\": \"runtime\", \"tools\": [\"docs_outline\", \"docs_extract_sections\", \"docs_search_chunks\"], \"permissions\": [\"workspace:read\"]}"
     },
     {
       "pluginId": "mateone-lsp",
@@ -57,7 +57,7 @@
       "category": "coding",
       "description": "TypeScript, Rust, Java, and Python language-server diagnostics, go-to-definition, and symbol lookup.",
       "descriptionZh": "接入语言服务器提供代码诊断、符号跳转、类型提示与重构上下文。",
-      "cindySource": "lizi-mcps/lsp",
+      "sourceModule": "lizi-mcps/lsp",
       "license": "Apache-2.0",
       "tools": [
         "lsp_diagnostics",
@@ -70,7 +70,7 @@
         "process:lsp"
       ],
       "defaultSeed": true,
-      "manifestJson": "{\"id\": \"mateone-lsp\", \"schemaVersion\": 3, \"name\": \"MateOne LSP Code Intelligence\", \"version\": \"1.0.0\", \"description\": \"TypeScript, Rust, Java, and Python language-server diagnostics, go-to-definition, and symbol lookup.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/lsp\", \"category\": \"coding\", \"tools\": [\"lsp_diagnostics\", \"lsp_definition\", \"lsp_references\", \"lsp_symbols\"], \"permissions\": [\"workspace:read\", \"process:lsp\"]}"
+      "manifestJson": "{\"id\": \"mateone-lsp\", \"schemaVersion\": 3, \"name\": \"MateOne LSP Code Intelligence\", \"version\": \"1.0.0\", \"description\": \"TypeScript, Rust, Java, and Python language-server diagnostics, go-to-definition, and symbol lookup.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/lsp\", \"category\": \"coding\", \"tools\": [\"lsp_diagnostics\", \"lsp_definition\", \"lsp_references\", \"lsp_symbols\"], \"permissions\": [\"workspace:read\", \"process:lsp\"]}"
     },
     {
       "pluginId": "mateone-memory",
@@ -81,7 +81,7 @@
       "category": "runtime",
       "description": "Scoped long-term knowledge retrieval, consolidation, and project rule persistence across sessions.",
       "descriptionZh": "跨会话项目规范、历史决策与领域知识持久化检索与归档能力。",
-      "cindySource": "lizi-mcps/memory",
+      "sourceModule": "lizi-mcps/memory",
       "license": "Apache-2.0",
       "tools": [
         "memory_search",
@@ -93,7 +93,7 @@
         "memory:write"
       ],
       "defaultSeed": true,
-      "manifestJson": "{\"id\": \"mateone-memory\", \"schemaVersion\": 3, \"name\": \"MateOne Persistent Memory\", \"version\": \"1.0.0\", \"description\": \"Scoped long-term knowledge retrieval, consolidation, and project rule persistence across sessions.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/memory\", \"category\": \"runtime\", \"tools\": [\"memory_search\", \"memory_save\", \"memory_consolidate\"], \"permissions\": [\"memory:read\", \"memory:write\"]}"
+      "manifestJson": "{\"id\": \"mateone-memory\", \"schemaVersion\": 3, \"name\": \"MateOne Persistent Memory\", \"version\": \"1.0.0\", \"description\": \"Scoped long-term knowledge retrieval, consolidation, and project rule persistence across sessions.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/memory\", \"category\": \"runtime\", \"tools\": [\"memory_search\", \"memory_save\", \"memory_consolidate\"], \"permissions\": [\"memory:read\", \"memory:write\"]}"
     },
     {
       "pluginId": "mateone-scheduler",
@@ -104,7 +104,7 @@
       "category": "automation",
       "description": "5-field cron automation, precheck defer fences, webhook triggers, and run history auditing.",
       "descriptionZh": "支持 5 段 Cron 表达式、防冲突预检与 Webhook 唤醒的自动化巡检执行器。",
-      "cindySource": "lizi-mcps/scheduler",
+      "sourceModule": "lizi-mcps/scheduler",
       "license": "Apache-2.0",
       "tools": [
         "schedule_create",
@@ -117,7 +117,7 @@
         "workspace:exec"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-scheduler\", \"schemaVersion\": 3, \"name\": \"MateOne Autonomous Scheduler\", \"version\": \"1.0.0\", \"description\": \"5-field cron automation, precheck defer fences, webhook triggers, and run history auditing.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/scheduler\", \"category\": \"automation\", \"tools\": [\"schedule_create\", \"schedule_trigger\", \"schedule_list\", \"schedule_audit\"], \"permissions\": [\"scheduler:write\", \"workspace:exec\"]}"
+      "manifestJson": "{\"id\": \"mateone-scheduler\", \"schemaVersion\": 3, \"name\": \"MateOne Autonomous Scheduler\", \"version\": \"1.0.0\", \"description\": \"5-field cron automation, precheck defer fences, webhook triggers, and run history auditing.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/scheduler\", \"category\": \"automation\", \"tools\": [\"schedule_create\", \"schedule_trigger\", \"schedule_list\", \"schedule_audit\"], \"permissions\": [\"scheduler:write\", \"workspace:exec\"]}"
     },
     {
       "pluginId": "mateone-orca",
@@ -128,7 +128,7 @@
       "category": "automation",
       "description": "Parallel DAG node execution, worker handoff, and multi-agent fan-out/fan-in pipelines.",
       "descriptionZh": "多智能体并行 DAG 节点调度、产物传递与工作流编排器。",
-      "cindySource": "lizi-mcps/orca",
+      "sourceModule": "lizi-mcps/orca",
       "license": "Apache-2.0",
       "tools": [
         "orca_run_dag",
@@ -139,7 +139,7 @@
         "agents:orchestrate"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-orca\", \"schemaVersion\": 3, \"name\": \"MateOne Orca Workflow Orchestrator\", \"version\": \"1.0.0\", \"description\": \"Parallel DAG node execution, worker handoff, and multi-agent fan-out/fan-in pipelines.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/orca\", \"category\": \"automation\", \"tools\": [\"orca_run_dag\", \"orca_spawn_worker\", \"orca_collect_outputs\"], \"permissions\": [\"agents:orchestrate\"]}"
+      "manifestJson": "{\"id\": \"mateone-orca\", \"schemaVersion\": 3, \"name\": \"MateOne Orca Workflow Orchestrator\", \"version\": \"1.0.0\", \"description\": \"Parallel DAG node execution, worker handoff, and multi-agent fan-out/fan-in pipelines.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/orca\", \"category\": \"automation\", \"tools\": [\"orca_run_dag\", \"orca_spawn_worker\", \"orca_collect_outputs\"], \"permissions\": [\"agents:orchestrate\"]}"
     },
     {
       "pluginId": "mateone-ssh",
@@ -150,7 +150,7 @@
       "category": "device",
       "description": "Execute guarded remote shell diagnostics, log tailing, and deployment checks over SSH hosts.",
       "descriptionZh": "对已授权的远程 Linux/macOS 主机安全执行只读巡检、日志查看与部署探活。",
-      "cindySource": "lizi-mcps/ssh",
+      "sourceModule": "lizi-mcps/ssh",
       "license": "Apache-2.0",
       "tools": [
         "ssh_connect",
@@ -161,7 +161,7 @@
         "ssh:exec"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-ssh\", \"schemaVersion\": 3, \"name\": \"MateOne Remote SSH Exec\", \"version\": \"1.0.0\", \"description\": \"Execute guarded remote shell diagnostics, log tailing, and deployment checks over SSH hosts.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/ssh\", \"category\": \"device\", \"tools\": [\"ssh_connect\", \"ssh_exec_guarded\", \"ssh_fetch_logs\"], \"permissions\": [\"ssh:exec\"]}"
+      "manifestJson": "{\"id\": \"mateone-ssh\", \"schemaVersion\": 3, \"name\": \"MateOne Remote SSH Exec\", \"version\": \"1.0.0\", \"description\": \"Execute guarded remote shell diagnostics, log tailing, and deployment checks over SSH hosts.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/ssh\", \"category\": \"device\", \"tools\": [\"ssh_connect\", \"ssh_exec_guarded\", \"ssh_fetch_logs\"], \"permissions\": [\"ssh:exec\"]}"
     },
     {
       "pluginId": "mateone-computer",
@@ -172,7 +172,7 @@
       "category": "device",
       "description": "Sandboxed screen capture, mouse/keyboard actuation, and visual UI verification on local desktop.",
       "descriptionZh": "本地桌面端屏幕截图、窗口操控与 GUI 自动化交互能力（受审批与权限护栏保护）。",
-      "cindySource": "lizi-mcps/computer",
+      "sourceModule": "lizi-mcps/computer",
       "license": "Apache-2.0",
       "tools": [
         "computer_screenshot",
@@ -185,7 +185,7 @@
         "desktop:input"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-computer\", \"schemaVersion\": 3, \"name\": \"MateOne Desktop Computer Use\", \"version\": \"1.0.0\", \"description\": \"Sandboxed screen capture, mouse/keyboard actuation, and visual UI verification on local desktop.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/computer\", \"category\": \"device\", \"tools\": [\"computer_screenshot\", \"computer_click\", \"computer_type\", \"computer_scroll\"], \"permissions\": [\"desktop:screen\", \"desktop:input\"]}"
+      "manifestJson": "{\"id\": \"mateone-computer\", \"schemaVersion\": 3, \"name\": \"MateOne Desktop Computer Use\", \"version\": \"1.0.0\", \"description\": \"Sandboxed screen capture, mouse/keyboard actuation, and visual UI verification on local desktop.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/computer\", \"category\": \"device\", \"tools\": [\"computer_screenshot\", \"computer_click\", \"computer_type\", \"computer_scroll\"], \"permissions\": [\"desktop:screen\", \"desktop:input\"]}"
     },
     {
       "pluginId": "mateone-github-pr",
@@ -196,7 +196,7 @@
       "category": "coding",
       "description": "Inspect pull requests, diff hunks, CI checks, review comments, and automate release notes.",
       "descriptionZh": "自动拉取 GitHub Pull Request 变更、CI 检查结果、评审意见并生成提交摘要。",
-      "cindySource": "packages/github-client",
+      "sourceModule": "packages/github-client",
       "license": "Apache-2.0",
       "tools": [
         "github_get_pr",
@@ -208,7 +208,7 @@
         "github:write"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-github-pr\", \"schemaVersion\": 3, \"name\": \"GitHub PR & Issue Tracker\", \"version\": \"1.0.0\", \"description\": \"Inspect pull requests, diff hunks, CI checks, review comments, and automate release notes.\", \"license\": \"Apache-2.0\", \"cindySource\": \"packages/github-client\", \"category\": \"coding\", \"tools\": [\"github_get_pr\", \"github_list_checks\", \"github_post_review_comment\"], \"permissions\": [\"github:read\", \"github:write\"]}"
+      "manifestJson": "{\"id\": \"mateone-github-pr\", \"schemaVersion\": 3, \"name\": \"GitHub PR & Issue Tracker\", \"version\": \"1.0.0\", \"description\": \"Inspect pull requests, diff hunks, CI checks, review comments, and automate release notes.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"packages/github-client\", \"category\": \"coding\", \"tools\": [\"github_get_pr\", \"github_list_checks\", \"github_post_review_comment\"], \"permissions\": [\"github:read\", \"github:write\"]}"
     },
     {
       "pluginId": "mateone-gitlab-mr",
@@ -219,7 +219,7 @@
       "category": "coding",
       "description": "Connect self-hosted GitLab instances to review merge requests and inspect CI/CD pipeline jobs.",
       "descriptionZh": "连接自建或云端 GitLab 实例，评审 Merge Request 并追踪 CI/CD 构建流水线状态。",
-      "cindySource": "packages/gitlab-client",
+      "sourceModule": "packages/gitlab-client",
       "license": "Apache-2.0",
       "tools": [
         "gitlab_get_mr",
@@ -231,7 +231,7 @@
         "gitlab:write"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-gitlab-mr\", \"schemaVersion\": 3, \"name\": \"GitLab MR & Pipeline Client\", \"version\": \"1.0.0\", \"description\": \"Connect self-hosted GitLab instances to review merge requests and inspect CI/CD pipeline jobs.\", \"license\": \"Apache-2.0\", \"cindySource\": \"packages/gitlab-client\", \"category\": \"coding\", \"tools\": [\"gitlab_get_mr\", \"gitlab_pipeline_status\", \"gitlab_comment_mr\"], \"permissions\": [\"gitlab:read\", \"gitlab:write\"]}"
+      "manifestJson": "{\"id\": \"mateone-gitlab-mr\", \"schemaVersion\": 3, \"name\": \"GitLab MR & Pipeline Client\", \"version\": \"1.0.0\", \"description\": \"Connect self-hosted GitLab instances to review merge requests and inspect CI/CD pipeline jobs.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"packages/gitlab-client\", \"category\": \"coding\", \"tools\": [\"gitlab_get_mr\", \"gitlab_pipeline_status\", \"gitlab_comment_mr\"], \"permissions\": [\"gitlab:read\", \"gitlab:write\"]}"
     },
     {
       "pluginId": "mateone-im-feishu",
@@ -242,7 +242,7 @@
       "category": "collaboration",
       "description": "Send rich interactive Feishu cards, thread replies, and webhook notifications from agent tasks.",
       "descriptionZh": "在任务完成或异常告警时向飞书群发送富文本交互卡片、线程回复与审批通知。",
-      "cindySource": "lizi-mcps/feishuBot",
+      "sourceModule": "lizi-mcps/feishuBot",
       "license": "Apache-2.0",
       "tools": [
         "feishu_send_card",
@@ -253,7 +253,7 @@
         "im:send"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-im-feishu\", \"schemaVersion\": 3, \"name\": \"Feishu / Lark Bot Suite\", \"version\": \"1.0.0\", \"description\": \"Send rich interactive Feishu cards, thread replies, and webhook notifications from agent tasks.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/feishuBot\", \"category\": \"collaboration\", \"tools\": [\"feishu_send_card\", \"feishu_reply_thread\", \"feishu_list_chats\"], \"permissions\": [\"im:send\"]}"
+      "manifestJson": "{\"id\": \"mateone-im-feishu\", \"schemaVersion\": 3, \"name\": \"Feishu / Lark Bot Suite\", \"version\": \"1.0.0\", \"description\": \"Send rich interactive Feishu cards, thread replies, and webhook notifications from agent tasks.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/feishuBot\", \"category\": \"collaboration\", \"tools\": [\"feishu_send_card\", \"feishu_reply_thread\", \"feishu_list_chats\"], \"permissions\": [\"im:send\"]}"
     },
     {
       "pluginId": "mateone-im-slack",
@@ -264,7 +264,7 @@
       "category": "collaboration",
       "description": "Post markdown updates, thread alerts, and code snippet uploads into connected Slack channels.",
       "descriptionZh": "向已绑定的 Slack 频道推送 Markdown 任务报告、线程通知与附件。",
-      "cindySource": "lizi-mcps/slack",
+      "sourceModule": "lizi-mcps/slack",
       "license": "Apache-2.0",
       "tools": [
         "slack_post_message",
@@ -275,7 +275,7 @@
         "im:send"
       ],
       "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-im-slack\", \"schemaVersion\": 3, \"name\": \"Slack Workspace Relay\", \"version\": \"1.0.0\", \"description\": \"Post markdown updates, thread alerts, and code snippet uploads into connected Slack channels.\", \"license\": \"Apache-2.0\", \"cindySource\": \"lizi-mcps/slack\", \"category\": \"collaboration\", \"tools\": [\"slack_post_message\", \"slack_upload_snippet\", \"slack_react\"], \"permissions\": [\"im:send\"]}"
+      "manifestJson": "{\"id\": \"mateone-im-slack\", \"schemaVersion\": 3, \"name\": \"Slack Workspace Relay\", \"version\": \"1.0.0\", \"description\": \"Post markdown updates, thread alerts, and code snippet uploads into connected Slack channels.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"lizi-mcps/slack\", \"category\": \"collaboration\", \"tools\": [\"slack_post_message\", \"slack_upload_snippet\", \"slack_react\"], \"permissions\": [\"im:send\"]}"
     }
   ],
   "skills": [
@@ -286,7 +286,7 @@
       "category": "system",
       "summary": "Author, debug, and validate MateOne Ghost Manifest v3 extension plugins and MCP tool contracts.",
       "summaryZh": "指导创建、调试和校验符合 Ghost Manifest v3 规范的 MateOne 扩展插件与 MCP 工具契约。",
-      "cindySource": "system-skills/cindy-plugin-creator",
+      "sourceModule": "system-skills/plugin-creator",
       "license": "Apache-2.0",
       "tags": [
         "system",
@@ -304,7 +304,7 @@
       "category": "system",
       "summary": "Design focused Markdown slash skills (/slug) with clear triggers, verification rules, and minimal bloat.",
       "summaryZh": "设计结构清晰、触发明确的 Markdown 斜杠技能（/slug），避免冗余指令并确保可验证。",
-      "cindySource": "system-skills/cindy-skill-creator",
+      "sourceModule": "system-skills/skill-creator",
       "license": "Apache-2.0",
       "tags": [
         "system",
@@ -322,7 +322,7 @@
       "category": "system",
       "summary": "Generate accessible light/dark MateOne design token presets, contrast checks, and preview packages.",
       "summaryZh": "生成符合对比度规范的 MateOne 浅色/深色主题配色包与预览验证方案。",
-      "cindySource": "system-skills/cindy-theme-creator",
+      "sourceModule": "system-skills/theme-creator",
       "license": "Apache-2.0",
       "tags": [
         "system",
@@ -340,7 +340,7 @@
       "category": "system",
       "summary": "Distill reusable troubleshooting runbooks and project skills from completed task evidence.",
       "summaryZh": "从当前已解决的复杂问题或排障过程中提炼可复用的 Markdown 技能沉淀到团队技能库。",
-      "cindySource": "system-skills/learn",
+      "sourceModule": "system-skills/learn",
       "license": "Apache-2.0",
       "tags": [
         "system",
@@ -358,7 +358,7 @@
       "category": "engineering",
       "summary": "Drive software tasks from scoped design and incremental implementation through tested, reviewable PR delivery.",
       "summaryZh": "从需求拆解、增量编码实现到单元测试与 Diff 自检，端到端推进可评审工程交付。",
-      "cindySource": "bot-packages/engineer-bot",
+      "sourceModule": "bot-packages/engineer-bot",
       "license": "Apache-2.0",
       "tags": [
         "engineering",
@@ -376,7 +376,7 @@
       "category": "engineering",
       "summary": "Perform scoped repository audits covering architecture boundaries, error handling, and security regressions with evidence.",
       "summaryZh": "按目录范围执行夜间静态与代码质量审计，追踪问题根因、去重记录与风险等级。",
-      "cindySource": "bot-packages/nightly-audit-engineer",
+      "sourceModule": "bot-packages/nightly-audit-engineer",
       "license": "Apache-2.0",
       "tags": [
         "engineering",
@@ -394,7 +394,7 @@
       "category": "product",
       "summary": "Inspect existing app architecture and build clickable, design-token aligned UI prototypes with visual proof.",
       "summaryZh": "复用既有组件与设计规范快速构建高保真、可交互前端原型并附带可视化验证截图。",
-      "cindySource": "bot-packages/proto-bot",
+      "sourceModule": "bot-packages/proto-bot",
       "license": "Apache-2.0",
       "tags": [
         "product",
@@ -412,7 +412,7 @@
       "category": "engineering",
       "summary": "Walk through web flows in isolated environments, track console/network failures, and maintain regression checklists.",
       "summaryZh": "在隔离环境下巡检核心页面交互流，捕获控制台与网络异常并维护回归检查清单。",
-      "cindySource": "bot-packages/startup-qa-bot",
+      "sourceModule": "bot-packages/startup-qa-bot",
       "license": "Apache-2.0",
       "tags": [
         "qa",
@@ -430,7 +430,7 @@
       "category": "research",
       "summary": "Synthesize curated technical sources, changelogs, and release notes into concise deduplicated intelligence briefs.",
       "summaryZh": "追踪公开技术动态、版本更新日志与选定主题来源，输出去重后的结构化研报与告警简报。",
-      "cindySource": "bot-packages/cooper",
+      "sourceModule": "bot-packages/cooper",
       "license": "Apache-2.0",
       "tags": [
         "research",
@@ -448,7 +448,7 @@
       "category": "product",
       "summary": "Turn search topics, user questions, and product docs into prioritized topic boards, writer briefs, and page refresh plans.",
       "summaryZh": "将关键词、高频用户问题与文档资料整理成选题规划板、写作任务书与内容刷新建议。",
-      "cindySource": "bot-packages/seo-aeo-desk",
+      "sourceModule": "bot-packages/seo-aeo-desk",
       "license": "Apache-2.0",
       "tags": [
         "content",

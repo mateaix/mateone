@@ -69,7 +69,7 @@ interface CatalogPluginItem {
   category: string;
   description: string;
   descriptionZh: string;
-  cindySource: string;
+  sourceModule: string;
   license: string;
   tools: string[];
   permissions: string[];
@@ -84,7 +84,7 @@ interface CatalogSkillItem {
   category: string;
   summary: string;
   summaryZh: string;
-  cindySource: string;
+  sourceModule: string;
   license: string;
   tags: string[];
   author: string;
@@ -121,7 +121,7 @@ function parseManifestMeta(raw: string): {
   description?: string;
   category?: string;
   license?: string;
-  cindySource?: string;
+  sourceModule?: string;
   tools?: string[];
 } {
   try {
@@ -130,7 +130,7 @@ function parseManifestMeta(raw: string): {
       description: typeof obj.description === 'string' ? obj.description : undefined,
       category: typeof obj.category === 'string' ? obj.category : undefined,
       license: typeof obj.license === 'string' ? obj.license : undefined,
-      cindySource: typeof obj.cindySource === 'string' ? obj.cindySource : undefined,
+      sourceModule: typeof obj.sourceModule === 'string' ? obj.sourceModule : undefined,
       tools: Array.isArray(obj.tools) ? obj.tools.map(String) : undefined,
     };
   } catch {
@@ -548,8 +548,8 @@ export function SkillHubView() {
         title={isZh ? '插件与技能市场' : 'Plugins, Skills & MCP'}
         subtitle={
           isZh
-            ? '内置 Cindy 开源插件包、系统/工程 Markdown 斜杠技能与即插即用 MCP 工具链（Apache-2.0）。'
-            : 'Bundled open-source Cindy Ghost v3 plugins, Markdown slash skills, and plug-and-play MCP tools.'
+            ? '内置 MateOne 开源插件包、系统/工程 Markdown 斜杠技能与即插即用 MCP 工具链（Apache-2.0）。'
+            : 'Bundled open-source Ghost v3 plugins, Markdown slash skills, and plug-and-play MCP tools.'
         }
         actions={
           <>
@@ -679,7 +679,7 @@ export function SkillHubView() {
                   const title = isZh && catItem ? catItem.nameZh : p.name;
                   const desc = isZh && catItem ? catItem.descriptionZh : catItem?.description ?? meta.description;
                   const tools = catItem?.tools ?? meta.tools ?? [];
-                  const sourceTag = catItem?.cindySource ?? meta.cindySource;
+                  const sourceTag = catItem?.sourceModule ?? meta.sourceModule;
 
                   return (
                     <div
@@ -744,7 +744,7 @@ export function SkillHubView() {
 
                       <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                         <span className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {sourceTag ? `Cindy · ${sourceTag}` : `Ghost v${p.schemaVersion}`}
+                          {sourceTag ? `Builtin · ${sourceTag}` : `Ghost v${p.schemaVersion}`}
                         </span>
                         <button
                           type="button"
@@ -770,8 +770,8 @@ export function SkillHubView() {
                 <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
                 <span>
                   {isZh
-                    ? `Cindy 开源精选插件库 (${availableCatalogPlugins.length})`
-                    : `Cindy Open-Source Plugin Catalog (${availableCatalogPlugins.length})`}
+                    ? `MateOne 开源精选插件库 (${availableCatalogPlugins.length})`
+                    : `Open-Source Plugin Catalog (${availableCatalogPlugins.length})`}
                 </span>
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -821,7 +821,7 @@ export function SkillHubView() {
 
                     <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                       <span className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {item.cindySource}
+                        {item.sourceModule}
                       </span>
                       <button
                         type="button"
@@ -942,8 +942,8 @@ export function SkillHubView() {
                 <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
                 <span>
                   {isZh
-                    ? `Cindy 开源技能模板库 (${availableCatalogSkills.length})`
-                    : `Cindy Open-Source Skills Catalog (${availableCatalogSkills.length})`}
+                    ? `MateOne 开源技能模板库 (${availableCatalogSkills.length})`
+                    : `Open-Source Skills Catalog (${availableCatalogSkills.length})`}
                 </span>
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -963,7 +963,7 @@ export function SkillHubView() {
                             {isZh ? item.nameZh : item.name}
                           </div>
                           <div className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                            /{item.slug} · {item.cindySource}
+                            /{item.slug} · {item.sourceModule}
                           </div>
                         </div>
                         <span
@@ -984,7 +984,7 @@ export function SkillHubView() {
                         onClick={() =>
                           setPreviewSkill({
                             title: isZh ? item.nameZh : item.name,
-                            subtitle: `/${item.slug} · ${item.cindySource} (${item.license})`,
+                            subtitle: `/${item.slug} · ${item.sourceModule} (${item.license})`,
                             markdown: item.contentMarkdown,
                           })
                         }

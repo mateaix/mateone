@@ -98,9 +98,9 @@ static BUNDLED_CATALOG: OnceLock<Vec<ProviderPreset>> = OnceLock::new();
 pub fn builtin_providers() -> Vec<ProviderPreset> {
     BUNDLED_CATALOG
         .get_or_init(|| {
-            let raw = include_str!("../catalog/cindy_providers.json");
+            let raw = include_str!("../catalog/providers_catalog.json");
             serde_json::from_str::<Vec<ProviderPreset>>(raw)
-                .expect("bundled Cindy provider catalog JSON must remain valid")
+                .expect("bundled built-in provider catalog JSON must remain valid")
         })
         .clone()
 }
@@ -117,9 +117,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_contains_cindy_presets_and_magpie() {
+    fn catalog_contains_builtin_presets_and_magpie() {
         let providers = builtin_providers();
-        assert!(providers.len() >= 70, "expected full 70-provider Cindy catalog, got {}", providers.len());
+        assert!(providers.len() >= 70, "expected full 70-provider catalog, got {}", providers.len());
         let total_models: usize = providers.iter().map(|p| p.models.len()).sum();
         assert!(total_models >= 1900, "expected >= 1900 catalog models, got {total_models}");
 

@@ -11,7 +11,7 @@ import vip.mate.mateone.domain.marketplace.PluginRepository;
 import vip.mate.mateone.domain.marketplace.SkillRepository;
 
 /**
- * Seeds open-source Cindy system skills and default runtime Ghost v3 plugins idempotently on non-test boot.
+ * Seeds open-source system skills and default runtime Ghost v3 plugins idempotently on non-test boot.
  */
 @Component
 @Profile("!test")

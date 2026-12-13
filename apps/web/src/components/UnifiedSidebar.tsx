@@ -299,7 +299,7 @@ export function UnifiedSidebar({
     onCloseMobile?.();
   };
 
-  // ==================== MODE B: CINDY SETTINGS SIDEBAR ====================
+  // ==================== MODE B: SETTINGS SIDEBAR ====================
   if (inSettingsMode) {
     return (
       <div className="flex h-full flex-col">
@@ -393,7 +393,7 @@ export function UnifiedSidebar({
     );
   }
 
-  // ==================== MODE A: CINDY UNIFIED WORKSPACE SIDEBAR ====================
+  // ==================== MODE A: UNIFIED WORKSPACE SIDEBAR ====================
   const isNewTaskActive = activeSection === 'chat' && !activeSessionId;
   const avatarInitial = (profile.displayName || profile.username || 'M').slice(0, 1).toUpperCase();
   const displayName =
@@ -447,7 +447,7 @@ export function UnifiedSidebar({
 
       {/* Scrollable Middle: Top 5 Pill Actions + Companions + Unified Conversations */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2">
-        {/* Top 5 Cindy Pill Actions */}
+        {/* Top 5 Pill Actions */}
         <nav className="space-y-0.5" aria-label="Primary Navigation">
           <button
             type="button"

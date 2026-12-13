@@ -36,7 +36,7 @@ pub struct CompactedToolResult {
     pub marker: Option<ToolResultCompactionMarker>,
 }
 
-/// Extracts structured diagnostics from a tool result payload (Cindy `extractToolResultDiagnostics` parity).
+/// Extracts structured diagnostics from a tool result payload.
 pub fn extract_tool_result_diagnostics(raw: &str) -> Option<ToolResultDiagnostics> {
     let trimmed = raw.trim();
     let (inner, is_tag_error) = if let Some(stripped) = trimmed

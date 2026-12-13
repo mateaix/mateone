@@ -67,7 +67,7 @@ pub struct DrainedTurnBatch {
     pub item_count: usize,
 }
 
-/// Computes the Cindy-compatible batch source key for a queued turn item.
+/// Computes the batch source key for a queued turn item.
 /// Returns `None` when the item must never be coalesced with neighbors.
 pub fn queued_turn_batch_source(item: &QueuedTurnItem) -> Option<String> {
     if item.origin_kind != QueueOriginKind::Orca && item.origin_kind != QueueOriginKind::Session {
@@ -179,7 +179,7 @@ impl TurnQueue {
         self.items.is_empty()
     }
 
-    /// Drains the next eligible batch preserving Cindy's strict invariants:
+    /// Drains the next eligible batch preserving strict queuing invariants:
     /// - Non-batchable items drain solo
     /// - Batchable items coalesce only consecutive items with identical `source` and `dispatch`
     /// - Bounded by `QUEUE_BATCH_MAX_ITEMS` (8) and `QUEUE_BATCH_MAX_CHARS` (32,000)

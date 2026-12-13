@@ -45,7 +45,7 @@ impl RemoteDesktopRelay {
     }
 
     /// Starts a Remote Desktop signaling session ONLY when `host.remote_desktop_enabled` is true.
-    /// Cindy parity invariant: `remote_control_enabled` alone MUST NOT grant remote desktop access!
+    /// Security invariant: `remote_control_enabled` alone MUST NOT grant remote desktop access!
     pub fn open_session(
         &self,
         registry: &DeviceRegistry,

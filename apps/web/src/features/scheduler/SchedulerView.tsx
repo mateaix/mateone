@@ -455,7 +455,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
             boxShadow: 'var(--mo-composer-shadow)',
           }}
         >
-          {/* Left Task List Pane (Cindy Master-Detail Style) */}
+          {/* Left Task List Pane (Master-Detail Style) */}
           <aside
             className="flex min-h-0 flex-col border-b lg:border-b-0 lg:border-r"
             style={{

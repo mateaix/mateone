@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-**MateOne** 是一个开源（Apache-2.0）的 **Rust + DDD Java + React 19** 多端高性能 AI Agent 平台，面向 **Cindy** 进行 **1:1 全功能对标复刻**，并在此基础上完成企业级二次升级。
+**MateOne** 是一个开源（Apache-2.0）的 **Rust + DDD Java + React 19** 多端高性能 AI Agent 平台与桌面工作区，融合本地极速执行引擎与企业级控制面升级能力。
 
 ## 技术栈与架构
 

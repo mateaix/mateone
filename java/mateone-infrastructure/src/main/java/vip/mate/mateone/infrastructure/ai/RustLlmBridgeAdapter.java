@@ -72,7 +72,7 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
                 }
             }
         } catch (Exception ignored) {
-            // Rust bridge daemon offline: use bundled Cindy catalog resource
+            // Rust bridge daemon offline: use bundled provider catalog resource
         }
         return fallbackProviders();
     }
@@ -551,7 +551,7 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
         if (cachedFallbackCatalog != null) {
             return cachedFallbackCatalog;
         }
-        try (InputStream is = RustLlmBridgeAdapter.class.getResourceAsStream("/catalog/cindy_providers.json")) {
+        try (InputStream is = RustLlmBridgeAdapter.class.getResourceAsStream("/catalog/providers_catalog.json")) {
             if (is != null) {
                 JsonNode arr = objectMapper.readTree(is);
                 if (arr != null && arr.isArray()) {

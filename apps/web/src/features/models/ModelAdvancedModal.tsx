@@ -430,7 +430,7 @@ export function ModelAdvancedModal({
           </div>
         </div>
 
-        {/* Price Override Section (Cindy ModelPriceOverrideDialog parity) */}
+        {/* Price Override Section */}
         <div
           className="space-y-3 rounded-xl border p-3.5"
           style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}

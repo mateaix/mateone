@@ -202,7 +202,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn priority_rank_matches_cindy_contract() {
+    fn priority_rank_matches_inbox_contract() {
         assert_eq!(
             live_task_priority_rank(LiveTaskPrioritySignals {
                 waiting: true,

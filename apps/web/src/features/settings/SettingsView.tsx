@@ -274,7 +274,7 @@ export function SettingsView() {
         </div>
       )}
 
-      {/* 0. Appearance & Language Card (moved out of top-right chrome, Cindy style) */}
+      {/* 0. Appearance & Language Card (moved out of top-right chrome) */}
       <section
         className="space-y-4 rounded-2xl border p-5"
         style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}

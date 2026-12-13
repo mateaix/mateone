@@ -13,7 +13,7 @@ public interface AgentSessionRepository {
     void deleteByIdAndAccountId(String id, String accountId);
 
     /**
-     * Cindy-parity atomic conditional update: marks `inbox_handled_at` ONLY when
+     * Atomic conditional update: marks `inbox_handled_at` ONLY when
      * `last_activity_at` matches `expectedLastActivityAt` (preventing stale UI completion
      * from swallowing a newer incoming turn).
      */

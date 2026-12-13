@@ -1,11 +1,11 @@
-# Cindy → MateOne Feature Parity Matrix
+# MateOne Architecture & Capability Matrix
 
-| Cindy Subsystem / Package | MateOne Rust Crate | MateOne Java DDD / React 19 Module | Target Round | Status |
+| Subsystem / Capability | MateOne Rust Crate | MateOne Java DDD / React 19 Module | Target Round | Status |
 | --- | --- | --- | --- | --- |
 | Multi-platform OS/Mobile abstraction (`agent-desktop` style) | `mateone-core::platform`, `macos`, `windows`, `linux`, `mobile`, `ffi`, `wasm` | `apps/web` (React 19) | R1 | [x] |
 | High-performance collections (`zed` style) | `mateone-collections` (`FxHash`, `RingBuf`, `StringInterner`, `Bytes`) | — | R1 | [x] |
 | `design-tokens` / `appearance` / Dark Mode + `en`-primary i18n | `mateone-core::theme`, `mateone-core::i18n`, `ffi`, `wasm` | `mateone-domain::shared`, `AppearanceController`, `I18nController`, `apps/web` | R1 | [x] |
-| `device-link-protocol` & `agent-net-protocol` | `mateone-core::protocol::{device_link, agent_net}` | `V1__init_cindy_parity_schema.sql` (`devices`) | R1 | [x] |
+| `device-link-protocol` & `agent-net-protocol` | `mateone-core::protocol::{device_link, agent_net}` | `V1__init_core_schema.sql` (`devices`) | R1 | [x] |
 | `maker-shared/liveTaskPriority` | `mateone-core::protocol::inbox` | `mateone-domain::session::LiveTaskPriority` | R1 | [x] |
 | `maker-scheduler` types | `mateone-core::protocol::scheduler` | `mateone-domain` + `schedules` | R1 | [x] |
 | `plugin-protocol` Ghost v3 manifest | `mateone-core::protocol::plugin` | `plugins`, `ghost_cards` | R1 | [x] |
@@ -27,7 +27,7 @@
 | `maker-scheduler` engine & Webhooks | — | `CronEvaluator`, `SchedulerApplicationService`, `WebhookController`, `RoutineEventAdmission`, `SchedulerView` | R46-R49, R55-R56 | [x] |
 | `sessionGoals` & `makerMemory` | — | `GoalApplicationService`, `GoalSchedulerWorker`, `MemoryApplicationService`, `HybridMemoryRanker`, `GoalsView`, `MemoryView` | R50-R54, R57-R60 | [x] |
 | `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [x] |
-| `lizi-mcps` / `cindy-tools` / `browser-control-runtime` / `voice-input-core` | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [x] |
-| `cindy-headless` / CLI daemon | `mateone-cli` | — | R6 | [x] |
+| Internal MCP Tools / Browser Runtime / Voice Input | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [x] |
+| Headless Daemon / CLI | `mateone-cli` | — | R6 | [x] |
 | Smart LLM Router, Sandbox Policy, RBAC/Audit, SSE Bus | `mateone-llm-bridge`, `mateone-agent-runtime` | `mateone-control-plane` + `apps/web` | R7 | [x] |
 | Visual Workflow DAG, Graph+Vector Memory, E2E & Docker | Full workspace | Full DDD modules + `apps/web` | R8 | [x] |

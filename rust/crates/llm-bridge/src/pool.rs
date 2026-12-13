@@ -13,7 +13,7 @@ pub struct PoolAccount {
     pub created_at_ms: i64,
 }
 
-/// 1:1 parity with Cindy's subscriptionSelection.ts & quotaPoolMath.ts.
+/// Selects the best active account using subscription priority and remaining quota math.
 pub fn select_best_account<'a>(
     accounts: &'a [PoolAccount],
     provider_type: Option<&str>,

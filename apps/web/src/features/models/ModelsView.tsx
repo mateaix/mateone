@@ -86,7 +86,7 @@ import {
   type UsageSummaryView,
 } from './types';
 
-function CindySwitch({
+function ToggleSwitch({
   checked,
   disabled = false,
   onChange,
@@ -383,7 +383,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     [addedModelsMap, localReport, locale, probedModelsByKey, remoteBuiltinMap, subscriptions],
   );
 
-  // Build unified provider list matching Cindy's rail items + user's saved custom/shared providers
+  // Build unified provider list for rail items + user's saved custom/shared providers
   const providerEntries = useMemo<UnifiedProviderEntry[]>(() => {
     const builtins = catalog?.builtinProviders ?? [];
     const byId = new Map(builtins.map((p) => [p.id, p]));
@@ -459,7 +459,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
       models: appendManualModels('mateone-personal', personalModels),
     });
 
-    // 2. Curated flagship Cindy lineup
+    // 2. Curated flagship lineup
     const curatedBuiltinIds = [
       'openai',
       'magpie',
@@ -1012,7 +1012,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      {/* Top Page Header matching Cindy 模型供应商 */}
+      {/* Top Page Header for Model Providers */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--mo-fg-primary)' }}>
@@ -1075,7 +1075,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
         </div>
       )}
 
-      {/* Cindy Two-Card Floating Layout */}
+      {/* Two-Card Floating Layout */}
       <div className="flex min-h-[620px] flex-col gap-3.5 md:flex-row md:items-stretch">
         {/* Left Navigation Rail Card (236px) */}
         <aside
@@ -1215,7 +1215,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 </div>
               );
             })}
-            {/* Expandable / Searchable More Cindy Catalog Providers (full 70 parity) */}
+            {/* Expandable / Searchable More Built-in Catalog Providers (full 70 presets) */}
             {filteredCatalogExtra.length > 0 && (
               <div className="pt-2">
                 <button
@@ -1226,8 +1226,8 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 >
                   <span>
                     {isZh
-                      ? `更多 Cindy 供应商 (${filteredCatalogExtra.length})`
-                      : `More Cindy Providers (${filteredCatalogExtra.length})`}
+                      ? `更多内置供应商 (${filteredCatalogExtra.length})`
+                      : `More Built-in Providers (${filteredCatalogExtra.length})`}
                   </span>
                   {showAllCatalogInRail || providerSearch.trim().length > 0 ? (
                     <ChevronDown className="h-3.5 w-3.5" />
@@ -1505,7 +1505,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                           <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                             {isZh ? '对话接入' : 'In Chat'}
                           </span>
-                          <CindySwitch
+                          <ToggleSwitch
                             checked={chatEnabled}
                             disabled={!isReady}
                             ariaLabel={`Enable ${peer.displayName || peer.kind} in chat`}
@@ -1731,7 +1731,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
-                  {/* Cindy-style N 个任务在用 > pill */}
+                  {/* Active tasks count pill */}
                   {tasksForSelected.length > 0 && (
                     <button
                       type="button"
@@ -1988,7 +1988,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                       {t('models.allowFastDesc')}
                     </div>
                   </div>
-                  <CindySwitch
+                  <ToggleSwitch
                     checked={Boolean(fastModeMap[selectedEntry.key])}
                     ariaLabel={t('models.allowFastTitle')}
                     onChange={(next) => {
@@ -2169,7 +2169,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                     <span>{t('models.remoteAndShare')}</span>
                     <ChevronRight className="h-3 w-3" />
                   </button>
-                  <CindySwitch
+                  <ToggleSwitch
                     checked={selectedEntry.shareEnabled}
                     ariaLabel={t('models.allowRemoteCall')}
                     onChange={(next) => void handleToggleShare(selectedEntry, next)}
@@ -2177,7 +2177,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                 </div>
               </div>
 
-              {/* 5. Models List Section (matching Cindy UnifiedModelList) */}
+              {/* 5. Models List Section */}
               <div className="border-t px-5 py-4" style={{ borderColor: 'var(--mo-border-default)' }}>
                 {/* Header & Manage Row */}
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
@@ -2469,7 +2469,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                                         <Settings2 className="h-3.5 w-3.5" />
                                       </button>
 
-                                      <CindySwitch
+                                      <ToggleSwitch
                                         checked={rowVisible}
                                         ariaLabel={`Toggle ${effective.displayName || raw.id}`}
                                         onChange={(next) =>

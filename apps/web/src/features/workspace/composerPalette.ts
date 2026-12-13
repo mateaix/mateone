@@ -26,6 +26,7 @@ export interface BotSummary {
   name: string;
   rolePrompt: string | null;
   defaultHarness: string;
+  avatarEmoji?: string | null;
 }
 
 export interface MemorySummary {

@@ -287,6 +287,101 @@ function parseUserDisplayParts(raw: string): {
   return { quoteText, attachments, bodyText: body || withoutQuote.trim() || raw };
 }
 
+interface ResolvedCompanionAvatar {
+  name: string;
+  avatarEmoji?: string | null;
+}
+
+function findLastCompanionName(messages: SessionMessage[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const pm = messages[i];
+    if (pm.role !== 'user' || !pm.contentText) continue;
+    const parsed = parseUserDisplayParts(pm.contentText);
+    const comp = parsed.attachments.find((a) => a.kind === 'companion');
+    if (comp?.label) return comp.label;
+  }
+  return null;
+}
+
+function resolveCompanionForTurn(
+  prevUserContent: string | null | undefined,
+  senderName: string | null | undefined,
+  sessionCompanionName: string | null,
+  bots: BotSummary[],
+  selectedCompanion?: SidebarBotSummary | null,
+): ResolvedCompanionAvatar | null {
+  let targetName: string | null = null;
+
+  if (prevUserContent) {
+    const parsed = parseUserDisplayParts(prevUserContent);
+    const comp = parsed.attachments.find((a) => a.kind === 'companion');
+    if (comp?.label) targetName = comp.label;
+  }
+
+  if (!targetName && senderName) {
+    const cleanSender = senderName.trim().toLowerCase();
+    const matchedSenderBot = bots.find((b) => b.name.trim().toLowerCase() === cleanSender);
+    if (matchedSenderBot) targetName = matchedSenderBot.name;
+  }
+
+  if (!targetName && sessionCompanionName) {
+    targetName = sessionCompanionName;
+  }
+
+  if (!targetName) return null;
+
+  const cleanTarget = targetName.trim().toLowerCase();
+  const matchedBot = bots.find((b) => b.name.trim().toLowerCase() === cleanTarget);
+  const emoji =
+    matchedBot?.avatarEmoji ??
+    (selectedCompanion && selectedCompanion.name.trim().toLowerCase() === cleanTarget
+      ? (selectedCompanion as SidebarBotSummary & { avatarEmoji?: string | null }).avatarEmoji
+      : null) ??
+    null;
+
+  return {
+    name: matchedBot?.name ?? targetName,
+    avatarEmoji: emoji,
+  };
+}
+
+function AssistantAvatar({
+  companion,
+  pulsing = false,
+}: {
+  companion: ResolvedCompanionAvatar | null;
+  pulsing?: boolean;
+}) {
+  if (companion) {
+    const glyph = companion.avatarEmoji?.trim() || companion.name.trim().slice(0, 1).toUpperCase() || 'A';
+    return (
+      <div
+        data-avatar-kind="companion"
+        title={companion.name}
+        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold select-none ${
+          pulsing ? 'animate-pulse' : ''
+        }`}
+        style={{
+          backgroundColor: 'var(--mo-bg-elevated)',
+          borderColor: pulsing ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
+          color: 'var(--mo-fg-primary)',
+        }}
+      >
+        {glyph}
+      </div>
+    );
+  }
+  return (
+    <img
+      src="/logo.svg"
+      alt="MateOne"
+      title="MateOne"
+      data-avatar-kind="mateone"
+      className={`mt-0.5 h-7 w-7 shrink-0 rounded-lg select-none ${pulsing ? 'animate-pulse' : ''}`}
+    />
+  );
+}
+
 function UserQuoteCard({ quoteText, isZh }: { quoteText: string; isZh: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const canCollapse = quoteText.split(/\r?\n/).length > 3 || quoteText.length > 180;
@@ -659,6 +754,7 @@ export function WorkspaceIdeView({
   const [memories, setMemories] = useState<MemorySummary[]>([]);
   const [paletteFiles, setPaletteFiles] = useState<FileEntry[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [streamingCompanionName, setStreamingCompanionName] = useState<string | null>(null);
   const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
   const [streamBuffer, setStreamBuffer] = useState('');
   const [streamElapsedSec, setStreamElapsedSec] = useState(0);
@@ -1746,6 +1842,10 @@ export function WorkspaceIdeView({
     pendingDeltaRef.current = '';
     pendingThinkingRef.current = '';
     setOptimisticUserText(skipUserPersistence ? null : displayPrompt);
+    const activeBotChipName = activeChips.find((c) => c.type === 'bot')?.label ?? null;
+    setStreamingCompanionName(
+      activeBotChipName ?? selectedCompanion?.name ?? findLastCompanionName(detail?.messages ?? []),
+    );
     setStreaming(true);
     setStreamBuffer('');
     setCliThinking('');
@@ -2112,6 +2212,7 @@ export function WorkspaceIdeView({
     } finally {
       abortRef.current = null;
       activeCliTurnIdRef.current = null;
+      setStreamingCompanionName(null);
       resetStreamingState();
     }
   };
@@ -3427,21 +3528,20 @@ export function WorkspaceIdeView({
                     );
                   }
                   const badge = parseUsageBadge(m.usageJson);
-                  const prevUser = persistedMessages
-                    .slice(0, msgIdx)
+                  const priorSlice = persistedMessages.slice(0, msgIdx);
+                  const prevUser = [...priorSlice]
                     .reverse()
                     .find((pm) => pm.role === 'user' && pm.contentText);
+                  const turnCompanion = resolveCompanionForTurn(
+                    prevUser?.contentText,
+                    m.senderName,
+                    findLastCompanionName(priorSlice),
+                    bots,
+                    selectedCompanion,
+                  );
                   return (
                     <div key={m.id} className="flex items-start gap-3">
-                      <div
-                        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border"
-                        style={{
-                          backgroundColor: 'var(--mo-bg-surface)',
-                          borderColor: 'var(--mo-border-default)',
-                        }}
-                      >
-                        <Bot className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
-                      </div>
+                      <AssistantAvatar companion={turnCompanion} />
                       <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                         <RichAnswerCard content={m.contentText ?? ''} />
                         {badge?.cloudUnconfigured && (
@@ -3918,15 +4018,19 @@ export function WorkspaceIdeView({
 
                 {streaming && !arenaState && (
                   <div className="flex items-start gap-3">
-                    <div
-                      className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border"
-                      style={{
-                        backgroundColor: 'var(--mo-bg-surface)',
-                        borderColor: 'var(--mo-composer-border-focus)',
-                      }}
-                    >
-                      <Bot className="h-3.5 w-3.5 animate-pulse" style={{ color: 'var(--mo-fg-primary)' }} />
-                    </div>
+                    <AssistantAvatar
+                      companion={resolveCompanionForTurn(
+                        null,
+                        null,
+                        streamingCompanionName ??
+                          attachedChips.find((c) => c.type === 'bot')?.label ??
+                          selectedCompanion?.name ??
+                          findLastCompanionName(persistedMessages),
+                        bots,
+                        selectedCompanion,
+                      )}
+                      pulsing
+                    />
                     <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                       {cliTools.length > 0 && <LiveToolTimeline tools={cliTools} isZh={isZh} />}
                       {cliThinking && (

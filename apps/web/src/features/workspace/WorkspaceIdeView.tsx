@@ -57,6 +57,7 @@ import { useStreamBuffer } from './useStreamBuffer';
 import { useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
+import { useWorkspaceArena } from './useWorkspaceArena';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
 import {
   buildModelSourceOptions,
@@ -65,13 +66,10 @@ import {
   resolveRouteForSelectionPure,
 } from './workspaceRouting';
 import {
-  adoptArenaWinnerPure,
   executeCliTurnAndPersist,
   executeCloudTurnAndPersist,
   executeCustomBridgeTurnAndPersist,
-  executeDualArenaDispatchPure,
   executeLocalModelTurnAndPersist,
-  retryArenaSlotsPure,
 } from './workspaceTurnExecutor';
 import {
   DEFAULT_CWD,
@@ -91,7 +89,6 @@ import {
   writeModelSelectionStorage,
   writeSavedHarness,
   writeSavedPermissionMode,
-  type ArenaState,
   type CatalogSummary,
   type CustomProviderOption,
   type DiscoveredLocalModel,
@@ -222,9 +219,8 @@ export function WorkspaceIdeView({
       setCliCredentialMode(resolveEffectiveCliCredentialMode(cliKind));
     }
   }, [modelSelection, resolveEffectiveCliCredentialMode]);
-  const [compareMode, setCompareMode] = useState(false);
-  const [compareSelection, setCompareSelection] = useState('auto');
-  const [arenaState, setArenaState] = useState<ArenaState<LiveToolItem> | null>(null);
+  const resetArenaRef = useRef<() => void>(() => {});
+  const clearArenaOnlyRef = useRef<() => void>(() => {});
   const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
   const [showCwdEditor, setShowCwdEditor] = useState(false);
   const [showCliOptions, setShowCliOptions] = useState(false);
@@ -331,12 +327,11 @@ export function WorkspaceIdeView({
     setDraft(readDraftStorage(null));
     setQuotedText(null);
     setAttachedChips([]);
-    setArenaState(null);
+    resetArenaRef.current();
     setInlineSetupCards([]);
     setOptimisticUserText(null);
     setShowCliOptions(false);
     setShowCwdEditor(false);
-    setCompareMode(false);
     setModelSelection(readModelSelectionStorage(null));
     setActiveHarness(readSavedHarness());
   }, []);
@@ -354,7 +349,7 @@ export function WorkspaceIdeView({
     setModelSelection(readModelSelectionStorage(nextId));
     setQuotedText(null);
     setAttachedChips([]);
-    setArenaState(null);
+    clearArenaOnlyRef.current();
     setInlineSetupCards([]);
     setShowCliOptions(false);
   }, [initialSessionId, resetToFreshChat]);
@@ -538,7 +533,7 @@ export function WorkspaceIdeView({
       setModelSelection(readModelSelectionStorage(sid));
       setQuotedText(null);
       setAttachedChips([]);
-      setArenaState(null);
+      clearArenaOnlyRef.current();
       setInlineSetupCards([]);
       if (!sid) {
         setDetail(null);
@@ -635,63 +630,55 @@ export function WorkspaceIdeView({
     return modelSourceOptions.find((o) => o.value === sel)?.label ?? sel;
   };
 
-  useEffect(() => {
-    if (!compareMode) return;
-    if (
-      compareSelection === modelSelection ||
-      !modelSourceOptions.some((o) => o.value === compareSelection)
-    ) {
-      const alt = modelSourceOptions.find(
-        (o) => o.value !== modelSelection && o.value !== 'auto' && o.value !== 'none',
-      );
-      if (alt) setCompareSelection(alt.value);
-    }
-  }, [compareMode, compareSelection, modelSelection, modelSourceOptions]);
+  const {
+    compareMode,
+    setCompareMode,
+    debateMode,
+    compareSelection,
+    setCompareSelection,
+    judgeSelection,
+    setJudgeSelection,
+    arenaState,
+    setArenaState,
+    togglePkMode,
+    toggleDebateMode,
+    resetArena,
+    handleAdoptArenaWinner,
+    handleAdoptConsensus,
+    handleRetryArenaSlots,
+    handleStartDebate,
+    dispatchDualOrDebate,
+  } = useWorkspaceArena({
+    modelSelection,
+    modelSourceOptions,
+    describeSelectionLabel,
+    activeHarness,
+    cliPermissionMode,
+    workspaceRoot,
+    providers,
+    cliPrefsMap,
+    resolveRouteForSelection,
+    resolveEffectiveCliCredentialMode,
+    isZh,
+    priorMessages: detail?.messages ?? [],
+    abortRef,
+    setStreaming,
+    resetStreamingState,
+    upsertToolCall,
+    completeToolCall,
+    fetchSessionDetail,
+    applySessionDetail,
+    setOptimisticUserText,
+    loadDetail,
+    setWallet,
+    onSessionsMutated,
+  });
+
+  resetArenaRef.current = resetArena;
+  clearArenaOnlyRef.current = () => setArenaState(null);
 
   const resolveAttachedContext = (chips: AttachedContextChip[]): Promise<string> =>
     resolveAttachedContextPure(workspaceRoot, chips);
-
-  const handleAdoptArenaWinner = async (side: 'left' | 'right') => {
-    if (!arenaState) return;
-    await adoptArenaWinnerPure({
-      arenaState,
-      side,
-      activeHarness,
-      setArenaState,
-      loadDetail,
-      setWallet,
-      onSessionsMutated,
-    });
-  };
-
-  const handleRetryArenaSlots = async (sides: Array<'left' | 'right'>) => {
-    if (!arenaState || sides.length === 0) return;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setStreaming(true);
-    try {
-      await retryArenaSlotsPure<LiveToolItem>({
-        snapshot: arenaState,
-        sides,
-        priorMessages: detail?.messages ?? [],
-        signal: controller.signal,
-        resolveRoute: resolveRouteForSelection,
-        cliPrefsMap,
-        resolveEffectiveCliCredentialMode,
-        cliPermissionMode,
-        workspaceRoot,
-        activeHarness,
-        providers,
-        isZh,
-        upsertTool: upsertToolCall,
-        completeTool: completeToolCall,
-        setArenaState,
-      });
-    } finally {
-      abortRef.current = null;
-      resetStreamingState();
-    }
-  };
 
   const {
     inlineSetupCards,
@@ -877,29 +864,13 @@ export function WorkspaceIdeView({
                 label: describeSelectionLabel(sel),
                 selection: sel,
               }));
-        await executeDualArenaDispatchPure<LiveToolItem>({
+        await dispatchDualOrDebate({
           targetSessionId,
-          activeHarness,
           displayPrompt,
           composedPrompt,
-          priorMessages,
           signal: controller.signal,
           leftSpec: dualSpecs[0],
           rightSpec: dualSpecs[1],
-          resolveRoute: resolveRouteForSelection,
-          cliPrefsMap,
-          resolveEffectiveCliCredentialMode,
-          cliPermissionMode,
-          workspaceRoot,
-          providers,
-          isZh,
-          upsertTool: upsertToolCall,
-          completeTool: completeToolCall,
-          fetchSessionDetail,
-          applySessionDetail,
-          setOptimisticUserText,
-          setArenaState,
-          setWallet,
         });
         return;
       }
@@ -1235,6 +1206,11 @@ export function WorkspaceIdeView({
       onCompareModeChange={setCompareMode}
       compareSelection={compareSelection}
       onCompareSelectionChange={setCompareSelection}
+      debateMode={debateMode}
+      onTogglePkMode={togglePkMode}
+      onToggleDebateMode={toggleDebateMode}
+      judgeSelection={judgeSelection}
+      onJudgeSelectionChange={setJudgeSelection}
       cliPermissionMode={cliPermissionMode}
       onSetCliPermissionMode={setCliPermissionMode}
       cliCredentialMode={cliCredentialMode}
@@ -1412,6 +1388,9 @@ export function WorkspaceIdeView({
             onRetryArenaSlots={(sides) => void handleRetryArenaSlots(sides)}
             onDismissArena={() => setArenaState(null)}
             onAdoptArenaWinner={(side) => void handleAdoptArenaWinner(side)}
+            onStartDebate={(jSel) => void handleStartDebate(undefined, jSel)}
+            onAdoptConsensus={() => void handleAdoptConsensus()}
+            judgeSelection={judgeSelection}
             onDismissSetupCard={(cardId) =>
               setInlineSetupCards((prev) => prev.filter((c) => c.id !== cardId))
             }

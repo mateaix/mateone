@@ -1,0 +1,257 @@
+import { useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Gavel,
+  Loader2,
+  MessageSquareMore,
+  RefreshCw,
+} from 'lucide-react';
+import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
+import type { ConsensusDebateState, DebateSlotResult } from './consensusDebate';
+
+export interface WorkspaceDebateSectionProps {
+  debate: ConsensusDebateState;
+  isZh: boolean;
+  streamElapsedSec: number;
+  onRetryDebate: () => void;
+  onAdoptConsensus: () => void;
+}
+
+function renderSlotBody(
+  slot: DebateSlotResult,
+  isZh: boolean,
+  streamElapsedSec: number,
+  emptyLabel: string,
+) {
+  if (slot.error) {
+    return (
+      <div
+        className="rounded-lg border px-2.5 py-2 text-xs break-words"
+        style={{
+          borderColor: 'color-mix(in srgb, var(--mo-status-error) 32%, var(--mo-border-default))',
+          backgroundColor: 'var(--mo-bg-canvas)',
+          color: 'var(--mo-status-error)',
+        }}
+      >
+        {slot.error}
+      </div>
+    );
+  }
+  if (!slot.buffer) {
+    return (
+      <div className="space-y-2 py-1" aria-busy="true">
+        <div className="mo-skeleton-line w-10/12" />
+        <div className="mo-skeleton-line w-3/4" />
+        <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>{emptyLabel}</span>
+          <span className="font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {slot.thinking && (
+        <ThinkingBlockCard
+          text={slot.thinking}
+          closed={Boolean(slot.buffer)}
+          isStreaming={slot.streaming && !slot.buffer}
+          elapsedSec={streamElapsedSec}
+        />
+      )}
+      <RichAnswerCard content={slot.buffer} isStreaming={slot.streaming} />
+      {!slot.streaming && slot.latencyMs != null && (
+        <div
+          className="flex items-center justify-end gap-1 font-mono text-[10px] tabular-nums"
+          style={{ color: 'var(--mo-fg-muted)' }}
+        >
+          <CheckCircle2 className="h-3 w-3" />
+          <span>{slot.latencyMs} ms</span>
+        </div>
+      )}
+      {isZh ? null : null}
+    </div>
+  );
+}
+
+export function WorkspaceDebateSection({
+  debate,
+  isZh,
+  streamElapsedSec,
+  onRetryDebate,
+  onAdoptConsensus,
+}: WorkspaceDebateSectionProps) {
+  const [critiqueExpanded, setCritiqueExpanded] = useState(true);
+  const critiqueBusy = debate.critiqueA.streaming || debate.critiqueB.streaming;
+  const critiqueDone = !critiqueBusy;
+
+  return (
+    <div className="space-y-3 pt-1">
+      {/* Round 2: Adversarial Cross-Critique */}
+      <div
+        data-testid="debate-critique-section"
+        className="rounded-xl border"
+        style={{
+          backgroundColor: 'var(--mo-bg-canvas)',
+          borderColor: critiqueBusy
+            ? 'var(--mo-composer-border-focus)'
+            : 'var(--mo-border-default)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setCritiqueExpanded((v) => !v)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+            {critiqueExpanded ? (
+              <ChevronDown className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
+            )}
+            <MessageSquareMore className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+            <span>{isZh ? '第 2 轮 · 交叉质询互审' : 'Round 2 · Cross-Critique'}</span>
+          </div>
+          <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+            {critiqueBusy ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>{isZh ? '双方互审中...' : 'Peer reviewing...'}</span>
+              </span>
+            ) : critiqueDone ? (
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 className="h-3 w-3" style={{ color: 'var(--mo-accent-primary)' }} />
+                <span>{isZh ? '交叉质询完成' : 'Critiques complete'}</span>
+              </span>
+            ) : null}
+          </span>
+        </button>
+
+        {critiqueExpanded && (
+          <div className="grid gap-3 border-t p-3.5 md:grid-cols-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+            {[
+              { key: 'a', tag: isZh ? 'A 质询 B' : 'A critiques B', slot: debate.critiqueA },
+              { key: 'b', tag: isZh ? 'B 质询 A' : 'B critiques A', slot: debate.critiqueB },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="min-w-0 space-y-2 rounded-xl border p-3"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 border-b pb-1.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                  <span
+                    className="truncate rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--mo-pill-bg)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    {item.tag} · {item.slot.label}
+                  </span>
+                </div>
+                {renderSlotBody(
+                  item.slot,
+                  isZh,
+                  streamElapsedSec,
+                  isZh ? '正在审查对方提案...' : 'Reviewing peer proposal...',
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Round 3: Arbiter Consensus Verdict */}
+      {debate.verdict && (
+        <div
+          data-testid="debate-verdict-card"
+          className="relative space-y-3 overflow-hidden rounded-xl border p-4"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: debate.verdict.streaming
+              ? 'var(--mo-composer-border-focus)'
+              : 'var(--mo-accent-primary)',
+          }}
+        >
+          {debate.verdict.streaming && (
+            <div className="mo-arena-progress-track" aria-hidden="true">
+              <div className="mo-arena-progress-bar" />
+            </div>
+          )}
+
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5"
+            style={{ borderColor: 'var(--mo-border-default)' }}
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              <Gavel className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+              <span>{isZh ? '第 3 轮 · 共识裁决综合答案' : 'Round 3 · Consensus Council Verdict'}</span>
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                {isZh ? '裁判' : 'Judge'} · {debate.judgeLabel}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {debate.verdict.streaming ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>{isZh ? '裁判汇总中...' : 'Synthesizing verdict...'}</span>
+                </span>
+              ) : debate.verdict.error ? (
+                <button
+                  type="button"
+                  onClick={onRetryDebate}
+                  className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>{isZh ? '重跑共识裁决' : 'Retry Verdict'}</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {renderSlotBody(
+            debate.verdict,
+            isZh,
+            streamElapsedSec,
+            isZh ? '裁判正在汇总共识与消弭分歧...' : 'Synthesizing final consensus verdict...',
+          )}
+
+          {!debate.verdict.streaming && debate.verdict.buffer.trim() && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                data-testid="debate-adopt-consensus-btn"
+                onClick={onAdoptConsensus}
+                className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>{isZh ? '采纳共识裁决' : 'Adopt Consensus'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

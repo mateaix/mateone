@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { Check, CheckCircle2, Columns2, Loader2, RefreshCw } from 'lucide-react';
+import { Check, CheckCircle2, Columns2, Loader2, RefreshCw, Scale } from 'lucide-react';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
+import type { UiSelectOption } from '../../components/ui';
+import { WorkspaceDebateSection } from './WorkspaceDebateSection';
 import type { ArenaState } from './workspaceTypes';
 
 export interface WorkspaceArenaCardProps<TTool extends { status: string; name: string }> {
@@ -10,6 +12,10 @@ export interface WorkspaceArenaCardProps<TTool extends { status: string; name: s
   onRetryArenaSlots: (sides: Array<'left' | 'right'>) => void;
   onDismiss: () => void;
   onAdoptWinner: (side: 'left' | 'right') => void;
+  onStartDebate?: (judgeSel?: string) => void;
+  onAdoptConsensus?: () => void;
+  modelSourceOptions?: UiSelectOption[];
+  judgeSelection?: string;
   renderSlotTools: (tools: TTool[]) => ReactNode;
 }
 
@@ -20,8 +26,28 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
   onRetryArenaSlots,
   onDismiss,
   onAdoptWinner,
+  onStartDebate,
+  onAdoptConsensus,
   renderSlotTools,
 }: WorkspaceArenaCardProps<TTool>) {
+  const isDebateActive = arenaState.mode === 'debate' || Boolean(arenaState.debate);
+  const proposalsReady =
+    !arenaState.left.streaming &&
+    !arenaState.right.streaming &&
+    Boolean(arenaState.left.buffer.trim()) &&
+    Boolean(arenaState.right.buffer.trim());
+  const anyDebateStreaming =
+    arenaState.left.streaming ||
+    arenaState.right.streaming ||
+    Boolean(arenaState.debate?.critiqueA.streaming) ||
+    Boolean(arenaState.debate?.critiqueB.streaming) ||
+    Boolean(arenaState.debate?.verdict?.streaming);
+
+  const activeStage = arenaState.debate?.phase === 'synthesis' || arenaState.debate?.phase === 'complete'
+    ? 3
+    : arenaState.debate?.phase === 'critique'
+      ? 2
+      : 1;
   return (
     <div className="space-y-3">
       {!arenaState.userMessagePersisted && (
@@ -47,12 +73,24 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
-            className="flex items-center gap-2 text-xs font-semibold"
+            className="flex flex-wrap items-center gap-2 text-xs font-semibold"
             style={{ color: 'var(--mo-fg-primary)' }}
           >
-            <Columns2 className="h-4 w-4" style={{ color: 'var(--mo-fg-secondary)' }} />
-            <span>{isZh ? '多模型 / 多 CLI 实时对比 PK' : 'Side-by-Side Model / CLI Arena'}</span>
-            {(arenaState.left.streaming || arenaState.right.streaming) && (
+            {isDebateActive ? (
+              <Scale className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+            ) : (
+              <Columns2 className="h-4 w-4" style={{ color: 'var(--mo-fg-secondary)' }} />
+            )}
+            <span>
+              {isDebateActive
+                ? isZh
+                  ? '跨 Agent 共识辩论 · 3 轮裁决'
+                  : 'Cross-Agent Consensus Debate'
+                : isZh
+                  ? '多模型 / 多 CLI 实时对比 PK'
+                  : 'Side-by-Side Model / CLI Arena'}
+            </span>
+            {anyDebateStreaming && (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium"
                 style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-primary)' }}
@@ -62,7 +100,22 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {proposalsReady && !arenaState.debate && onStartDebate && (
+              <button
+                type="button"
+                data-testid="arena-start-debate-btn"
+                onClick={() => onStartDebate()}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+              >
+                <Scale className="h-3 w-3" />
+                <span>{isZh ? '发起共识辩论' : 'Start Consensus Debate'}</span>
+              </button>
+            )}
             {(arenaState.left.error || arenaState.right.error) &&
               !arenaState.left.streaming &&
               !arenaState.right.streaming && (
@@ -94,6 +147,31 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
             </button>
           </div>
         </div>
+
+        {isDebateActive && (
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { step: 1, label: isZh ? '1. 独立提案' : '1. Proposals' },
+              { step: 2, label: isZh ? '2. 交叉质询' : '2. Cross-Critique' },
+              { step: 3, label: isZh ? '3. 共识裁决' : '3. Verdict' },
+            ].map((item) => {
+              const active = activeStage >= item.step;
+              return (
+                <div
+                  key={item.step}
+                  className="rounded-lg border px-2.5 py-1 text-center text-[11px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--mo-bg-surface)' : 'transparent',
+                    borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                    color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                  }}
+                >
+                  {item.label}
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="grid gap-3 md:grid-cols-2">
           {(['left', 'right'] as const).map((side) => {
@@ -251,6 +329,16 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
             );
           })}
         </div>
+
+        {arenaState.debate && onStartDebate && onAdoptConsensus && (
+          <WorkspaceDebateSection
+            debate={arenaState.debate}
+            isZh={isZh}
+            streamElapsedSec={streamElapsedSec}
+            onRetryDebate={() => onStartDebate()}
+            onAdoptConsensus={onAdoptConsensus}
+          />
+        )}
       </div>
     </div>
   );

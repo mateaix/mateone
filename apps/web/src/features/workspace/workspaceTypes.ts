@@ -3,6 +3,7 @@ import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { SetupDraftPlan, SetupExecutionResult } from '../../lib/setupConcierge';
 import type { BotSummary } from './composerPalette';
+import type { ConsensusDebateState } from './consensusDebate';
 
 export interface AgentSession {
   id: string;
@@ -326,8 +327,10 @@ export interface ArenaState<TTool = LiveToolItem> {
   displayPrompt: string;
   composedPrompt: string;
   userMessagePersisted?: boolean;
+  mode?: 'pk' | 'debate';
   left: ArenaSlotState<TTool>;
   right: ArenaSlotState<TTool>;
+  debate?: ConsensusDebateState | null;
 }
 
 export interface InlineSetupCardItem {

@@ -66,7 +66,9 @@ export interface ArenaSlotRunnerParams<TTool> {
   setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
 }
 
-export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TTool>): Promise<void> {
+export async function runArenaSlotPure<TTool>(
+  params: ArenaSlotRunnerParams<TTool>,
+): Promise<ArenaSlotState<TTool>> {
   const {
     side,
     sel,
@@ -95,9 +97,28 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
   const overrides = routeOverride ?? resolveRoute(sel);
   const cleanExecPrompt =
     executionPromptOverride ?? (stripCompanionXmlTags(composedPrompt) || composedPrompt);
+  let snapshotSlot: ArenaSlotState<TTool> = {
+    label: sel,
+    selection: sel,
+    buffer: '',
+    thinking: '',
+    tools: [],
+    streaming: true,
+    latencyMs: null,
+    error: null,
+    engine: sel,
+    inputTokens: 0,
+    outputTokens: 0,
+    routeOverride,
+    systemPrompt,
+    executionPromptOverride,
+    modelOverride,
+    permissionOverride,
+  };
   const updateSlot = (
     updater: (prev: ArenaSlotState<TTool>) => ArenaSlotState<TTool>,
   ) => {
+    snapshotSlot = updater(snapshotSlot);
     setArenaState((cur) => {
       if (!cur) return cur;
       return side === 'left'
@@ -152,7 +173,7 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
         inputTokens: summary.inputTokens,
         outputTokens: summary.outputTokens,
       }));
-      return;
+      return snapshotSlot;
     }
 
     if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
@@ -185,7 +206,7 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
         inputTokens: localRes.inputTokens,
         outputTokens: localRes.outputTokens,
       }));
-      return;
+      return snapshotSlot;
     }
 
     if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
@@ -211,7 +232,7 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
         inputTokens: customRes.inputTokens,
         outputTokens: customRes.outputTokens,
       }));
-      return;
+      return snapshotSlot;
     }
 
     if (shouldUseLocalWorkspaceStore()) {
@@ -272,6 +293,7 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
       error: err instanceof Error ? err.message : 'Execution failed',
     }));
   }
+  return snapshotSlot;
 }
 
 export async function adoptArenaWinnerPure<TTool>(params: {
@@ -349,6 +371,7 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
   activeHarness: string;
   displayPrompt: string;
   composedPrompt: string;
+  mode?: 'pk' | 'debate';
   priorMessages: SessionMessage[];
   signal: AbortSignal;
   leftSpec: DualArenaSlotSpec;
@@ -367,12 +390,13 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
   setOptimisticUserText: (val: string | null) => void;
   setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
   setWallet: (w: AccountWalletView) => void;
-}): Promise<void> {
+}): Promise<ArenaState<TTool>> {
   const {
     targetSessionId,
     activeHarness,
     displayPrompt,
     composedPrompt,
+    mode = 'pk',
     priorMessages,
     signal,
     leftSpec,
@@ -429,16 +453,20 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
     const seededDetail = await fetchSessionDetail(targetSessionId).catch(() => null);
     if (seededDetail) applySessionDetail(seededDetail);
   }
+  const initialLeft = toSlot(leftSpec);
+  const initialRight = toSlot(rightSpec);
   setOptimisticUserText(null);
   setArenaState({
     sessionId: targetSessionId,
     displayPrompt,
     composedPrompt,
     userMessagePersisted: userPersisted,
-    left: toSlot(leftSpec),
-    right: toSlot(rightSpec),
+    mode,
+    left: initialLeft,
+    right: initialRight,
+    debate: null,
   });
-  await Promise.all([
+  const [finalLeft, finalRight] = await Promise.all([
     runArenaSlotPure<TTool>({
       side: 'left',
       sel: leftSpec.selection,
@@ -490,6 +518,16 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
   void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
     .then(setWallet)
     .catch(() => {});
+  return {
+    sessionId: targetSessionId,
+    displayPrompt,
+    composedPrompt,
+    userMessagePersisted: userPersisted,
+    mode,
+    left: { ...initialLeft, ...finalLeft, label: initialLeft.label, routeOverride: initialLeft.routeOverride, systemPrompt: initialLeft.systemPrompt, executionPromptOverride: initialLeft.executionPromptOverride, modelOverride: initialLeft.modelOverride, permissionOverride: initialLeft.permissionOverride, companionName: initialLeft.companionName, companionHarness: initialLeft.companionHarness },
+    right: { ...initialRight, ...finalRight, label: initialRight.label, routeOverride: initialRight.routeOverride, systemPrompt: initialRight.systemPrompt, executionPromptOverride: initialRight.executionPromptOverride, modelOverride: initialRight.modelOverride, permissionOverride: initialRight.permissionOverride, companionName: initialRight.companionName, companionHarness: initialRight.companionHarness },
+    debate: null,
+  };
 }
 
 export async function retryArenaSlotsPure<TTool>(params: {

@@ -7,6 +7,7 @@ import {
   ListPlus,
   Paperclip,
   Quote,
+  Scale,
   Slash,
   SlidersHorizontal,
   Square,
@@ -57,6 +58,11 @@ export interface WorkspaceComposerProps {
   onCompareModeChange: React.Dispatch<React.SetStateAction<boolean>>;
   compareSelection: string;
   onCompareSelectionChange: (val: string) => void;
+  debateMode: boolean;
+  onTogglePkMode: () => void;
+  onToggleDebateMode: () => void;
+  judgeSelection: string;
+  onJudgeSelectionChange: (val: string) => void;
   cliPermissionMode: 'default' | 'plan' | 'acceptEdits';
   onSetCliPermissionMode: (mode: 'default' | 'plan' | 'acceptEdits') => void;
   cliCredentialMode: 'native' | 'bridge';
@@ -109,6 +115,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     onCompareModeChange,
     compareSelection,
     onCompareSelectionChange,
+    debateMode,
+    onTogglePkMode,
+    onToggleDebateMode,
+    judgeSelection,
+    onJudgeSelectionChange,
     cliPermissionMode,
     onSetCliPermissionMode,
     cliCredentialMode,
@@ -339,70 +350,115 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
         {compareMode && (
           <div
-            className="mt-2 grid grid-cols-1 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]"
+            className="mt-2 space-y-1.5 rounded-xl border px-2.5 py-1.5"
             style={{
               backgroundColor: 'var(--mo-bg-canvas)',
               borderColor: 'var(--mo-border-default)',
             }}
           >
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className="inline-flex h-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--mo-pill-bg)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  A
+                </span>
+                <UiSelect
+                  variant="pill"
+                  placement="auto"
+                  minMenuWidth={260}
+                  className="min-w-0 flex-1 shrink justify-between"
+                  ariaLabel="Compare Model A"
+                  value={modelSelection}
+                  onChange={onModelSelectionChange}
+                  options={modelSourceOptions}
+                />
+              </div>
               <span
-                className="inline-flex h-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[10px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--mo-pill-bg)',
-                  color: 'var(--mo-fg-primary)',
-                }}
+                className="px-1 text-center text-[10px] font-semibold tracking-wider"
+                style={{ color: 'var(--mo-fg-muted)' }}
               >
-                A
+                VS
               </span>
-              <UiSelect
-                variant="pill"
-                placement="auto"
-                minMenuWidth={260}
-                className="min-w-0 flex-1 shrink justify-between"
-                ariaLabel="Compare Model A"
-                value={modelSelection}
-                onChange={onModelSelectionChange}
-                options={modelSourceOptions}
-              />
-            </div>
-            <span
-              className="px-1 text-center text-[10px] font-semibold tracking-wider"
-              style={{ color: 'var(--mo-fg-muted)' }}
-            >
-              VS
-            </span>
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span
-                className="inline-flex h-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[10px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--mo-pill-bg)',
-                  color: 'var(--mo-fg-primary)',
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className="inline-flex h-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--mo-pill-bg)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  B
+                </span>
+                <UiSelect
+                  variant="pill"
+                  placement="auto"
+                  minMenuWidth={260}
+                  className="min-w-0 flex-1 shrink justify-between"
+                  ariaLabel="Compare Model B"
+                  value={compareSelection}
+                  onChange={onCompareSelectionChange}
+                  options={modelSourceOptions.filter((o) => o.value !== modelSelection)}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onCompareModeChange(false);
+                  if (debateMode) onToggleDebateMode();
                 }}
+                className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center justify-self-end rounded-md"
+                style={{ color: 'var(--mo-fg-muted)' }}
+                aria-label={isZh ? '关闭对比 PK' : 'Close Arena PK'}
+                title={isZh ? '关闭对比 PK' : 'Close Arena PK'}
               >
-                B
-              </span>
-              <UiSelect
-                variant="pill"
-                placement="auto"
-                minMenuWidth={260}
-                className="min-w-0 flex-1 shrink justify-between"
-                ariaLabel="Compare Model B"
-                value={compareSelection}
-                onChange={onCompareSelectionChange}
-                options={modelSourceOptions.filter((o) => o.value !== modelSelection)}
-              />
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onCompareModeChange(false)}
-              className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center justify-self-end rounded-md"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              aria-label={isZh ? '关闭对比 PK' : 'Close Arena PK'}
-              title={isZh ? '关闭对比 PK' : 'Close Arena PK'}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            {debateMode && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 border-t pt-1.5"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--mo-pill-bg)',
+                      color: 'var(--mo-accent-primary)',
+                    }}
+                  >
+                    <Scale className="h-3 w-3" />
+                    <span>{isZh ? '裁判' : 'Judge'}</span>
+                  </span>
+                  <UiSelect
+                    variant="pill"
+                    placement="auto"
+                    minMenuWidth={240}
+                    className="min-w-0 max-w-[240px]"
+                    ariaLabel="Debate Judge"
+                    value={judgeSelection}
+                    onChange={onJudgeSelectionChange}
+                    options={[
+                      {
+                        value: 'same-as-left',
+                        label: isZh ? '自动 (同模型 A)' : 'Auto (Same as A)',
+                      },
+                      ...modelSourceOptions,
+                    ]}
+                  />
+                </div>
+                <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {isZh
+                    ? '1. 独立提案 → 2. 交叉质询 → 3. 共识裁决'
+                    : '1. Proposals → 2. Cross-Critique → 3. Consensus Verdict'}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -454,12 +510,12 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
             <button
               type="button"
-              onClick={() => onCompareModeChange((v) => !v)}
+              onClick={onTogglePkMode}
               className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none transition-colors"
               style={{
-                backgroundColor: compareMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
-                borderColor: compareMode ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
-                color: compareMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                backgroundColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
+                borderColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                color: compareMode && !debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
               }}
               title={
                 isZh
@@ -469,6 +525,26 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             >
               <Columns2 className="h-3 w-3 shrink-0" />
               <span>{isZh ? '对比 PK' : 'Arena'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="composer-debate-toggle"
+              onClick={onToggleDebateMode}
+              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none transition-colors"
+              style={{
+                backgroundColor: debateMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
+                borderColor: debateMode ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                color: debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+              }}
+              title={
+                isZh
+                  ? '开启 3 轮跨 Agent 共识辩论（提案 → 交叉质询 → 裁判共识裁决）'
+                  : '3-stage Cross-Agent Consensus Debate (Proposals → Cross-Critique → Verdict)'
+              }
+            >
+              <Scale className="h-3 w-3 shrink-0" />
+              <span>{isZh ? '共识辩论' : 'Debate'}</span>
             </button>
 
             {hasCliSelection && (

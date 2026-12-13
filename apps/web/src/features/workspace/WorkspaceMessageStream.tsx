@@ -68,6 +68,9 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onRetryArenaSlots: (sides: Array<'left' | 'right'>) => void;
   onDismissArena: () => void;
   onAdoptArenaWinner: (side: 'left' | 'right') => void;
+  onStartDebate?: (judgeSel?: string) => void;
+  onAdoptConsensus?: () => void;
+  judgeSelection?: string;
   onDismissSetupCard: (cardId: string) => void;
   onEditSetupField: (cardId: string, fieldKey: string, val: string) => void;
   onExecuteSetupCard: (cardId: string) => void;
@@ -124,6 +127,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onRetryArenaSlots,
     onDismissArena,
     onAdoptArenaWinner,
+    onStartDebate,
+    onAdoptConsensus,
+    judgeSelection,
     onDismissSetupCard,
     onEditSetupField,
     onExecuteSetupCard,
@@ -349,6 +355,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 onRetryArenaSlots={onRetryArenaSlots}
                 onDismiss={onDismissArena}
                 onAdoptWinner={onAdoptArenaWinner}
+                onStartDebate={onStartDebate}
+                onAdoptConsensus={onAdoptConsensus}
+                modelSourceOptions={modelSourceOptions}
+                judgeSelection={judgeSelection}
                 renderSlotTools={renderArenaToolTimeline}
               />
             )}

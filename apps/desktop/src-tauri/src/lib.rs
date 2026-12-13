@@ -55,29 +55,31 @@ fn find_mateone_cli_binary() -> Option<PathBuf> {
         }
     }
 
+    let bin_names: &[&str] = if cfg!(windows) {
+        &["mateone.exe", "mateone-cli.exe"]
+    } else {
+        &["mateone", "mateone-cli"]
+    };
+
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let sibling = dir.join(if cfg!(windows) {
-                "mateone-cli.exe"
-            } else {
-                "mateone-cli"
-            });
-            if sibling.exists() {
-                return Some(sibling);
+            for name in bin_names {
+                let sibling = dir.join(name);
+                if sibling.exists() {
+                    return Some(sibling);
+                }
             }
         }
     }
 
-    let workspace_debug = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../rust/target/debug/mateone-cli");
-    if workspace_debug.exists() {
-        return Some(workspace_debug);
-    }
-
-    let workspace_release = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../rust/target/release/mateone-cli");
-    if workspace_release.exists() {
-        return Some(workspace_release);
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    for rel_dir in ["../../../rust/target/release", "../../../rust/target/debug"] {
+        for name in bin_names {
+            let candidate = manifest_dir.join(rel_dir).join(name);
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        }
     }
 
     None
@@ -98,9 +100,9 @@ fn spawn_local_daemon(state: &DaemonSupervisorState) {
         Command::new(bin)
     } else {
         Command::new(if cfg!(windows) {
-            "mateone-cli.exe"
+            "mateone.exe"
         } else {
-            "mateone-cli"
+            "mateone"
         })
     };
 
@@ -117,6 +119,13 @@ fn spawn_local_daemon(state: &DaemonSupervisorState) {
     ])
     .stdout(Stdio::null())
     .stderr(Stdio::null());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
 
     if let Ok(child) = cmd.spawn() {
         *guard = Some(child);

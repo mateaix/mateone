@@ -532,6 +532,8 @@ export function WorkspaceIdeView({
     setDraft(readDraftStorage(nextId));
     setQuotedText(null);
     setAttachedChips([]);
+    setArenaState(null);
+    setInlineSetupCards([]);
     if (!nextId) {
       setDetail(null);
       setChatError(null);
@@ -656,6 +658,7 @@ export function WorkspaceIdeView({
       setDraft(readDraftStorage(sid));
       setQuotedText(null);
       setAttachedChips([]);
+      setArenaState(null);
       setInlineSetupCards([]);
       if (!sid) {
         setDetail(null);
@@ -1925,8 +1928,8 @@ export function WorkspaceIdeView({
           }}
         />
 
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+        <div className="mt-2 flex items-end justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => insertComposerChar('@')}
@@ -2390,6 +2393,15 @@ export function WorkspaceIdeView({
                         <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                           <Columns2 className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
                           <span>{isZh ? '多模型 / 多 CLI 实时对比 PK' : 'Side-by-Side Model / CLI Arena'}</span>
+                          {(arenaState.left.streaming || arenaState.right.streaming) && (
+                            <span
+                              className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-accent-primary)' }}
+                            >
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              <span className="font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
+                            </span>
+                          )}
                         </div>
                         <button
                           type="button"
@@ -2404,15 +2416,37 @@ export function WorkspaceIdeView({
                       <div className="grid gap-3 md:grid-cols-2">
                         {(['left', 'right'] as const).map((side) => {
                           const slot = side === 'left' ? arenaState.left : arenaState.right;
+                          const slotPhase = slot.tools.some((item) => item.status === 'running')
+                            ? isZh
+                              ? '执行工具'
+                              : 'Tools'
+                            : slot.thinking && !slot.buffer
+                              ? isZh
+                                ? '思考中'
+                                : 'Reasoning'
+                              : slot.buffer
+                                ? isZh
+                                  ? '生成中'
+                                  : 'Generating'
+                                : isZh
+                                  ? '连接中'
+                                  : 'Connecting';
                           return (
                             <div
                               key={side}
-                              className="flex min-w-0 flex-col justify-between rounded-xl border p-3.5 space-y-3"
+                              className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border p-3.5 space-y-3"
                               style={{
                                 backgroundColor: 'var(--mo-bg-surface)',
-                                borderColor: 'var(--mo-border-default)',
+                                borderColor: slot.streaming
+                                  ? 'color-mix(in srgb, var(--mo-accent-primary) 45%, var(--mo-border-default))'
+                                  : 'var(--mo-border-default)',
                               }}
                             >
+                              {slot.streaming && (
+                                <div className="mo-arena-progress-track" aria-hidden="true">
+                                  <div className="mo-arena-progress-bar" />
+                                </div>
+                              )}
                               <div className="space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--mo-border-default)' }}>
                                   <div className="flex min-w-0 items-center gap-1.5">
@@ -2423,15 +2457,21 @@ export function WorkspaceIdeView({
                                       {side === 'left' ? 'A' : 'B'} · {slot.label}
                                     </span>
                                   </div>
-                                  <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                                    {slot.streaming
-                                      ? isZh
-                                        ? '生成中...'
-                                        : 'Streaming...'
-                                      : slot.latencyMs != null
-                                        ? `${slot.latencyMs} ms`
-                                        : ''}
-                                  </span>
+                                  {slot.streaming ? (
+                                    <span
+                                      className="inline-flex items-center gap-1.5 text-[10px] font-medium"
+                                      style={{ color: 'var(--mo-accent-primary)' }}
+                                    >
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                      <span>{slotPhase}</span>
+                                      <span className="font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
+                                    </span>
+                                  ) : slot.latencyMs != null ? (
+                                    <span className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                                      <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                                      <span>{slot.latencyMs} ms</span>
+                                    </span>
+                                  ) : null}
                                 </div>
 
                                 {slot.tools.length > 0 && (
@@ -2448,6 +2488,15 @@ export function WorkspaceIdeView({
                                   </div>
                                 )}
 
+                                {slot.thinking && (
+                                  <ThinkingBlockCard
+                                    text={slot.thinking}
+                                    closed={Boolean(slot.buffer)}
+                                    isStreaming={slot.streaming && !slot.buffer}
+                                    elapsedSec={streamElapsedSec}
+                                  />
+                                )}
+
                                 {slot.error ? (
                                   <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-2 text-xs text-red-400">
                                     {slot.error}
@@ -2455,8 +2504,18 @@ export function WorkspaceIdeView({
                                 ) : slot.buffer ? (
                                   <RichAnswerCard content={slot.buffer} isStreaming={slot.streaming} />
                                 ) : (
-                                  <div className="py-4 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                                    ● ● ●
+                                  <div className="space-y-2.5 py-2" aria-busy="true">
+                                    <div className="mo-skeleton-line w-11/12" />
+                                    <div className="mo-skeleton-line w-4/5" />
+                                    <div className="mo-skeleton-line w-3/5" />
+                                    <div className="flex items-center gap-2 pt-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                                      <span className="mo-bounce-dots" aria-hidden="true">
+                                        <span />
+                                        <span />
+                                        <span />
+                                      </span>
+                                      <span>{isZh ? '等待首字响应...' : 'Waiting for first token...'}</span>
+                                    </div>
                                   </div>
                                 )}
                               </div>
@@ -2640,7 +2699,7 @@ export function WorkspaceIdeView({
                   </div>
                 )}
 
-                {streaming && (
+                {streaming && !arenaState && (
                   <div className="flex items-start gap-3">
                     <div
                       className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border"
@@ -2682,10 +2741,11 @@ export function WorkspaceIdeView({
                       )}
                       {streamBuffer && <RichAnswerCard content={streamBuffer} isStreaming />}
                       <div className="flex items-center gap-2 pt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        <span
-                          className="inline-block h-2 w-2 animate-pulse rounded-full"
-                          style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-                        />
+                        <span className="mo-bounce-dots" aria-hidden="true">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
                         <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                           {cliTools.some((item) => item.status === 'running')
                             ? isZh

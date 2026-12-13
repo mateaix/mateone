@@ -1,120 +1,75 @@
-<h1 align="center">
-  <img src="docs/public/logo.svg" width="88" height="88" alt="" /><br />
-  MateOne
-</h1>
+<p align="center">
+  <a href="docs/public/logo.svg"><img src="docs/public/logo.png" width="96" height="96" alt="MateOne" /></a>
+</p>
+
+<h1 align="center">MateOne</h1>
 
 <p align="center"><strong>Many agents. One workspace.</strong></p>
 
 **English** · [简体中文](README.zh-CN.md)
 
-> **Open-Source (Apache-2.0) · Rust + Java 21 (4-Layer DDD) + React 19 + Tauri v2**
+**MateOne is an open-source workspace for AI agents.** Give two models the same product brief, compare the gaps they find, then ask a coding agent to turn the decision into a plan using your project files.
 
-As artificial intelligence crosses from **L1 isolated chatbots** and **L3 single-turn coding assistants** into **L5 Human-AI Symbiotic Civilization**, human leverage is no longer defined by how fast an individual types—it is defined by the **orchestration bandwidth, institutional memory, sovereignty, and constitutional safety** of the digital civilization working alongside them.
+[Quick start](#quick-start) · [Try a design review](#try-a-design-review) · [Choose a connection mode](#choose-a-connection-mode) · [User guide](docs/USER_GUIDE.md)
 
-**MateOne** is built for that inflection point. It unifies a **local-first, ultra-fast Rust execution engine**, an **enterprise-grade Java 21 4-layer DDD control plane**, and a **calm, distraction-free React 19 + Tauri v2 studio** so one creator, one engineering team, or one sovereign enterprise can command heterogeneous frontier clouds, local open-weight models, and **12 local coding CLIs** inside a single, verifiable, compounding workspace.
+## What do you want to do?
 
----
+| Task | How to do it in MateOne |
+| --- | --- |
+| Review a design | Open Arena, send the same brief to two models, compare their answers side by side and adopt the more useful one. |
+| Explore an unfamiliar project | Type `@` in the composer, select key files and ask how a user action travels from the interface to the backend. |
+| Check changes before a commit | Select a working directory, inspect your changes with `/diff`, then run `/review` to ask an agent to review the Git diff. |
+| Divide work among agents | In Orca, assign implementation, testing and review to separate agents and follow their progress. |
+| Repeat a team process | Connect tasks in a workflow and add approval steps where someone needs to make a decision. Use the scheduler for recurring tasks. |
 
-## Why MateOne? Five Defining Breakthroughs
+## Quick start
 
-### 1. Dual-Plane Intelligence Sovereignty (Cloud Orchestration × Local Execution)
-- **Zero lock-in, zero forced exposure**: MateOne separates **Orchestration & Governance** (Java 21 Spring Boot 4.2 + Spring AI 2.1 + AgentScope 2.0.3 + MyBatis-Plus 4 + Flyway PostgreSQL/H2) from **Compute, Code & Credential Execution** (13-crate Rust engine + Tauri v2 desktop).
-- **Three seamless operating topologies**:
-  - **Hybrid Mode**: Cloud SaaS account, multi-tenant collaboration, scheduler & IM relays run remotely while your files, Git diffs, local LLMs (`Ollama` / `Magpie` / `LM Studio`), and CLI agents execute on your own machine.
-  - **Remote Backend Only**: Headless cloud SaaS with managed model credits, RBAC, and Web/mobile access.
-  - **Local Offline Mode**: Zero external telemetry—run completely air-gapped on local weights and local storage.
+Already have a team workspace? Open the URL your team gave you, sign in and start at step 2.
 
-### 2. Universal Protocol Singularity (70+ Providers · 1,971 Models · 12 CLIs)
-- **Every model, every protocol, one router**: Built-in catalog of **70 model providers and 1,971 models**, auto-discovered local engines (`Ollama :11434`, `Magpie :3425`, `LM Studio :1234`), subscription failover pools, and an EWMA + circuit-breaking **Smart LLM Router** with trigram semantic cache.
-- **12 Local Coding CLIs, Unified**:
-  - **6 ACP v1 stdio CLIs with 180s warm process pooling**: `kimi-code`, `opencode`, `gemini-cli`, `qoder`, `qwen-code`, `iflow` (reuse running processes in tens of milliseconds; real-time thinking & tool timelines).
-  - **Persistent `app-server` JSON-RPC**: `codex`.
-  - **Structured streaming CLIs**: `claude-code`, `cursor-agent`, `codebuddy`, `trae`, `pi`.
-- **Rust Multi-Protocol `llm-bridge` (`:8081` / `:4900`)**: Live protocol translation across **OpenAI (`/v1/chat/completions`, `/v1/responses`)**, **Anthropic (`/v1/messages`)**, and **Google Gemini (`/v1beta/models/{*rest}`)**—enabling even unauthenticated CLIs (`gemini-cli`, `kimi-code`, `opencode`, `claude-code`) to route straight to your local Ollama/Magpie or managed Bridge keys cleanly.
-
-### 3. Collective Swarm Intelligence & Real-Time Adversarial Arena
-- **Side-by-Side Arena PK (`对比 PK`)**: Pit any two models, local engines, or CLI agents against each other on the exact same prompt with synchronized streaming, latency badges, and side-by-side comparison.
-- **Orca Parallel Agent Fleets (`/orca`)**: Spawn multi-agent developer teams with role prompts, saved topologies, attention escalation, Git worktree isolation, and live subagent transcripts.
-- **Visual Workflow DAG (`/workflows`)**: Kahn-validated acyclic execution graphs with parallel wave scheduling and human-in-the-loop `WAITING_APPROVAL` checkpoints.
-
-### 4. Compounding Institutional Memory & 24/7 Autonomous Operations
-- **Hybrid Graph + Vector + Temporal-Decay Memory (`/memory`)**: Cross-session insight distillation builds `FOLLOWS` knowledge edges and blends 64-dim vector similarity, FTS, and time-decay scoring so intelligence compounds instead of resetting every chat.
-- **Always-On Digital Workforce**: Cron/interval & webhook-triggered **Automations (`/scheduler`)**, **Long-Horizon Session Goals (`/goals`)**, **GitHub/GitLab PR Auto-Review (`/prs`)**, **7-Platform IM Hub (`/im`**: Feishu, DingTalk, WeCom, WeChat iLink, Slack, Telegram, Discord), and **Device Link / SSH Relay (`/devices`)**.
-- **Built-in `/connect` Setup Concierge**: Connect IM bots, API keys, remote backends, or scan local runtimes directly through natural conversation.
-
-### 5. Constitutional Zero-Trust Governance & `.harness` Engineering Law
-- **Runtime Sandboxing & Cryptographic Traceability**: Lexical path/shell/domain policies (`SandboxPolicyEngine`), FNV-1a tool execution traces, SHA-256 hash-chained security audit logs (`/api/v1/audit/verify`), multi-tenant RBAC (`OWNER` / `ADMIN` / `MEMBER` / `BOT` / `VIEWER`), scoped `mo_live_*` API keys, token-bucket rate limiting, and AES-256-GCM secret vaults.
-- **Automated `.harness/` Enforcement**: Eight continuous gates verify Rust dependency inversion, Java 4-layer DDD isolation, zero native `<select>` regressions, provider catalog byte-parity, Flyway monotonicity, clean-room hygiene, SSE no-buffering headers, and live latency SLOs.
-
----
-
-## Who MateOne Empowers
-
-| Horizon | Core Empowerment | Key Capabilities Used |
-| --- | --- | --- |
-| **L5 Super-Individual** | Turn 1 human mind into a multi-CLI, multi-model research & engineering battalion running 24/7 with zero vendor tax. | `/chat` Arena PK, 12 Local CLIs + Warm ACP Pool, `Rust Bridge` -> Ollama/Magpie, `@` File/Diff/Memory context, `/connect` Concierge, Session Goals |
-| **High-Velocity Team** | Eliminate fragmented context and manual PR/ops toil; turn every commit, PR, and IM thread into shared graph memory. | Orca Agent Teams, Git Worktree Isolation, GitHub/GitLab PR Auto-Review, 7-Platform IM Hub, Visual Workflow DAGs, Cron/Webhook Automations |
-| **Sovereign Enterprise / SaaS Operator** | Deploy a multi-tenant AI control plane with managed credits while letting staff keep code, keys, and local inference inside private networks. | Split `docker-compose.backend.yml` SaaS Plane, Hybrid Routing, RBAC + Scoped API Keys, SHA-256 Audit Chain, AES-256-GCM Vault, EWMA Router + Circuit Breakers |
-
----
-
-## Dual-Plane Architecture
-
-[![MateOne clients access Java over REST and SSE or connect directly to local Rust services. Java can also call configured Rust endpoints.](docs/public/architecture.png)](docs/public/architecture.svg)
-
----
-
-## Quick Start
-
-### 1. Local Development (Zero-Config H2 + Loopback Rust Engine)
-
-```bash
-# 1. Verify architecture, static hygiene gates, Rust & Java suites, and React 19 build
-make test
-
-# 2. Terminal 1 — Rust Unified Daemon (Bridge :8081, Runtime :8082, Relay :8083, MCP :8084)
-cd rust && cargo run -p mateone-cli -- daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084
-
-# 3. Terminal 2 — Java 21 DDD Control Plane (zero-config H2)
-cd java && mvn -DskipTests install && SERVER_PORT=18080 MATEONE_DEPLOYMENT_MODE=backend mvn -pl mateone-interfaces spring-boot:run
-
-# 4. Terminal 3 — React 19 Web UI (:5173 -> proxies /api to Java backend)
-VITE_API_TARGET=http://127.0.0.1:18080 npm --prefix apps/web run dev -- --host 127.0.0.1 --port 5173
-```
-
-### 2. Full-Stack Docker Compose (PostgreSQL + Rust + Java + Web)
+To try a self-hosted workspace, install Docker with Compose and run this from the repository root:
 
 ```bash
 docker compose up --build -d
-# Web UI: http://127.0.0.1:3000 | Java Control Plane: :8080 | Rust Engine: :4900-4903
 ```
 
-### 3. Split SaaS Backend Deployment (Remote Control Plane + Desktop/Local Clients)
+1. Once the services are ready, open [MateOne](http://127.0.0.1:3000) and register or sign in.
+2. Open **Model Providers** and check for an available model. If the list is empty, add a provider and configure its API key, or [connect a local model service](docs/CLI_AND_BRIDGE.md).
+3. Click **New**, choose a model near the message box and try the example below.
 
-```bash
-docker compose -f docker-compose.backend.yml up --build -d
-# Optional cloud Rust worker profile:
-docker compose -f docker-compose.backend.yml --profile cloud-rust up --build -d
-```
+Docker starts the workspace and its supporting services. It does not install model weights or mount your project directory automatically. To work with files, Git or coding CLIs on your computer, follow the [local and desktop setup guide](docs/DEPLOYMENT.md).
 
----
+## Try a design review
 
-## Documentation Hub (`docs/` & `.harness/`)
+Imagine you’re designing a notes app. Paste this into a new conversation:
 
-| Document | Audience | Purpose |
+> Users have 10 seconds to undo deleting a note. What happens if someone deletes two notes in a row and refreshes the page before the countdown ends? Identify the missing decisions, recommend how the interface should behave and write three testable acceptance criteria.
+
+If you have two models available, enable **Arena** and choose a model for each side before sending. With one model, send the prompt directly.
+
+Check whether each answer explains **which note gets restored, whether the timers run independently and what survives a refresh**. Adopt the clearer answer, then ask for a state transition table with the user action, visible feedback and resulting data state.
+
+## Choose a connection mode
+
+In Settings, choose a mode based on where you want tasks to run.
+
+| Mode | When to use it | Where requests go |
 | --- | --- | --- |
-| [**Documentation Center**](docs/README.md) | All Users | Complete map of vision, user guides, CLI/Bridge internals, and engineering specs |
-| [**L5 Civilization Vision & Value**](docs/VISION_L5.md) | Founders, Architects, Users | Why L5 Symbiotic Intelligence changes human leverage & MateOne's 5 core pillars |
-| [**Capability Retrospective**](docs/RETROSPECTIVE.md) | Engineers, Contributors | Comprehensive retrospective of 100+ evolution rounds, architecture, and verified benchmarks |
-| [**User Guide**](docs/USER_GUIDE.md) | End Users & Teams | Step-by-step handbook for `/chat`, Arena PK, `/`, `@`, `/connect`, Models, Orca, Workflows, Goals, Memory & IM |
-| [**CLI & Rust Bridge Guide**](docs/CLI_AND_BRIDGE.md) | Power Users & Developers | Deep dive into all 12 local CLIs, warm ACP pooling, deep auth probes & local Bridge routing |
-| [**Deployment & Operations**](docs/DEPLOYMENT.md) | DevOps & SaaS Operators | Local dev, Tauri desktop, Docker full-stack, split SaaS backend & `.harness` gates |
-| [**System Architecture**](ARCHITECTURE.md) | Architects | Dual-plane boundaries & enforced dependency rules |
-| [**API & CLI Reference**](docs/API.md) | Integrators | REST endpoints, SSE streams, and `mateone` CLI commands |
-| [**Enterprise Upgrades**](docs/UPGRADES.md) | Architects | Phase VI enterprise router, semantic cache, audit chain, DAG & graph memory |
-| [**Feature Matrix**](FEATURE_PARITY_MATRIX.md) | Evaluators | Crate-by-crate and bounded-context capability matrix |
-| [**Engineering Harness**](.harness/README.md) | Contributors & Agents | Automated quality gates (`make harness`, `make harness-bench`, `make harness-full`) |
+| Hybrid (default) | Your team shares a backend and you code on your computer. | The backend manages sessions and workflows. The workspace can also call local Rust services directly. |
+| Backend only | You want browser access to models your team provides. | The workspace uses the configured backend and its available services. |
+| Local | You want to use models or CLIs installed on your computer. | The workspace connects to the local runtime. Available features depend on your setup. |
 
-## License
+**Check the context before sending.** Attached files and Git diffs may travel with your prompt to the selected model. A CLI running locally can still contact a cloud service. Check the model endpoint and CLI configuration before sharing private code.
 
-Apache-2.0 — see [LICENSE](LICENSE).
+## Dual-Plane Architecture
+
+Java manages accounts, permissions, sessions and workflows. Rust handles model routing, CLI execution, device connections and tool calls. In hybrid mode, the workspace can reach both directly. The dashed arrow shows how Java can also call configured Rust services.
+
+[![MateOne request paths from web and desktop clients to Java, Rust, storage and tools](docs/public/architecture.png)](docs/public/architecture.svg)
+
+## Learn more
+
+- **Use the workspace** · [User guide](docs/USER_GUIDE.md) · [Local CLIs and model bridge](docs/CLI_AND_BRIDGE.md)
+- **Deploy and integrate** · [Local development, desktop and team deployment](docs/DEPLOYMENT.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
+- **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
+
+MateOne is licensed under [Apache 2.0](LICENSE).

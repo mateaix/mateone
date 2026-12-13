@@ -32,8 +32,12 @@ class DomainCoreTest {
     void i18nEnglishPrimaryAndThemeResolution() {
         assertEquals(LocaleCode.EN, LocaleCode.fromAcceptLanguage("fr-FR;q=0.9"));
         assertEquals(LocaleCode.ZH_CN, LocaleCode.fromAcceptLanguage("zh-CN,en;q=0.8"));
+        assertEquals(LocaleCode.KO, LocaleCode.fromAcceptLanguage("ko-KR,ko;q=0.9,en;q=0.8"));
+        assertEquals(LocaleCode.KO, LocaleCode.fromCode("ko"));
         assertEquals("Welcome back, Mate",
                 I18nCatalog.translate(LocaleCode.EN, "auth.welcome", Map.of("name", "Mate")));
+        assertEquals("다시 오신 것을 환영합니다, Mate님",
+                I18nCatalog.translate(LocaleCode.KO, "auth.welcome", Map.of("name", "Mate")));
 
         var oled = ThemeCatalog.resolve("mateone-midnight-oled", ThemeMode.DARK, "light");
         assertEquals("dark", oled.appearance());

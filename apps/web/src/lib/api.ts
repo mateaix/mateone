@@ -49,7 +49,7 @@ export interface BackendHealthProbe {
   error?: string;
 }
 
-export type LocaleCode = 'en' | 'zh-CN' | 'ja' | 'es';
+export type LocaleCode = 'en' | 'zh-CN' | 'ja' | 'es' | 'ko';
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 let currentLocale: LocaleCode = 'en';

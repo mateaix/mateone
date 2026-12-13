@@ -13,10 +13,18 @@ pub enum Locale {
     Ja,
     #[serde(rename = "es")]
     Es,
+    #[serde(rename = "ko")]
+    Ko,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 4] = [Locale::En, Locale::ZhCn, Locale::Ja, Locale::Es];
+    pub const ALL: [Locale; 5] = [
+        Locale::En,
+        Locale::ZhCn,
+        Locale::Ja,
+        Locale::Es,
+        Locale::Ko,
+    ];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -24,6 +32,7 @@ impl Locale {
             Locale::ZhCn => "zh-CN",
             Locale::Ja => "ja",
             Locale::Es => "es",
+            Locale::Ko => "ko",
         }
     }
 
@@ -33,6 +42,7 @@ impl Locale {
             Locale::ZhCn => "简体中文",
             Locale::Ja => "日本語",
             Locale::Es => "Español",
+            Locale::Ko => "한국어",
         }
     }
 
@@ -44,6 +54,8 @@ impl Locale {
             Locale::Ja
         } else if norm.starts_with("es") {
             Locale::Es
+        } else if norm.starts_with("ko") {
+            Locale::Ko
         } else {
             Locale::En
         }
@@ -76,6 +88,8 @@ impl Locale {
                 Some(Locale::Ja)
             } else if norm.starts_with("es") {
                 Some(Locale::Es)
+            } else if norm.starts_with("ko") {
+                Some(Locale::Ko)
             } else {
                 None
             };
@@ -100,7 +114,7 @@ pub struct LocaleDescriptor {
 }
 
 pub struct I18nCatalog {
-    entries: FxHashMap<&'static str, [&'static str; 4]>,
+    entries: FxHashMap<&'static str, [&'static str; 5]>,
 }
 
 impl Default for I18nCatalog {
@@ -112,7 +126,7 @@ impl Default for I18nCatalog {
 impl I18nCatalog {
     pub fn new() -> Self {
         let mut entries = FxHashMap::default();
-        // Order: [en (primary), zh-CN, ja, es]
+        // Order: [en (primary), zh-CN, ja, es, ko]
         entries.insert(
             "app.tagline",
             [
@@ -120,6 +134,7 @@ impl I18nCatalog {
                 "MateOne —— 多端 AI Agent 工作空间",
                 "MateOne — マルチプラットフォーム AI エージェントワークスペース",
                 "MateOne — Espacio de trabajo de agentes IA multiplataforma",
+                "MateOne — 멀티 플랫폼 AI 에이전트 워크스페이스",
             ],
         );
         entries.insert(
@@ -129,6 +144,7 @@ impl I18nCatalog {
                 "欢迎回来，{name}",
                 "おかえりなさい、{name}",
                 "Bienvenido de nuevo, {name}",
+                "다시 오신 것을 환영합니다, {name}님",
             ],
         );
         entries.insert(
@@ -138,6 +154,7 @@ impl I18nCatalog {
                 "用户名或密码错误",
                 "ユーザー名またはパスワードが正しくありません",
                 "Usuario o contraseña inválidos",
+                "사용자 이름 또는 비밀번호가 올바르지 않습니다",
             ],
         );
         entries.insert(
@@ -147,6 +164,7 @@ impl I18nCatalog {
                 "需要登录认证",
                 "認証が必要です",
                 "Se requiere autenticación",
+                "로그인이 필요합니다",
             ],
         );
         entries.insert(
@@ -156,6 +174,7 @@ impl I18nCatalog {
                 "跳过登录（使用本机模式）",
                 "ログインをスキップ（ローカルモード）",
                 "Continuar localmente sin cuenta (Omitir inicio)",
+                "로그인 건너뛰기 (로컬 모드)",
             ],
         );
         entries.insert(
@@ -165,6 +184,7 @@ impl I18nCatalog {
                 "暗黑模式",
                 "ダークモード",
                 "Modo oscuro",
+                "다크 모드",
             ],
         );
         entries.insert(
@@ -174,6 +194,7 @@ impl I18nCatalog {
                 "浅色模式",
                 "ライトモード",
                 "Modo claro",
+                "라이트 모드",
             ],
         );
         entries.insert(
@@ -183,23 +204,24 @@ impl I18nCatalog {
                 "跟随系统",
                 "システムに合わせる",
                 "Seguir al sistema",
+                "시스템 설정 따름",
             ],
         );
         entries.insert(
             "inbox.section.inbox",
-            ["Inbox", "待处理", "受信トレイ", "Bandeja"],
+            ["Inbox", "待处理", "受信トレイ", "Bandeja", "받은함"],
         );
         entries.insert(
             "inbox.section.working",
-            ["Working", "进行中", "作業中", "En curso"],
+            ["Working", "进行中", "作業中", "En curso", "진행 중"],
         );
         entries.insert(
             "inbox.section.snoozed",
-            ["Snoozed", "稍后处理", "スヌーズ中", "Pospuesto"],
+            ["Snoozed", "稍后处理", "スヌーズ中", "Pospuesto", "다시 알림"],
         );
         entries.insert(
             "inbox.section.archived",
-            ["Archived", "已归档", "アーカイブ済み", "Archivado"],
+            ["Archived", "已归档", "アーカイブ済み", "Archivado", "보관됨"],
         );
         entries.insert(
             "error.not_found",
@@ -208,6 +230,7 @@ impl I18nCatalog {
                 "请求的资源不存在",
                 "指定されたリソースが見つかりません",
                 "No se encontró el recurso solicitado",
+                "요청한 리소스를 찾을 수 없습니다",
             ],
         );
         entries.insert(
@@ -217,6 +240,7 @@ impl I18nCatalog {
                 "请求参数无效",
                 "リクエストの形式が無効です",
                 "Solicitud no válida",
+                "잘못된 요청 형식입니다",
             ],
         );
         entries.insert(
@@ -226,6 +250,7 @@ impl I18nCatalog {
                 "模型供应商与订阅池",
                 "モデルプロバイダーとプール",
                 "Proveedores de modelos y pool",
+                "모델 공급자 및 구독 풀",
             ],
         );
         Self { entries }
@@ -248,6 +273,7 @@ impl I18nCatalog {
             Locale::ZhCn => 1,
             Locale::Ja => 2,
             Locale::Es => 3,
+            Locale::Ko => 4,
         };
         let template = self
             .entries
@@ -296,6 +322,16 @@ mod tests {
             Locale::from_accept_language("en-US;q=0.6,ja;q=0.95"),
             Locale::Ja
         );
+        assert_eq!(Locale::from_code("ko"), Locale::Ko);
+        assert_eq!(Locale::from_code("ko-KR"), Locale::Ko);
+        assert_eq!(
+            Locale::from_accept_language("ko-KR,ko;q=0.9,en;q=0.8"),
+            Locale::Ko
+        );
+        let supported = I18nCatalog::supported_locales();
+        assert!(supported
+            .iter()
+            .any(|l| l.code == "ko" && l.display_name == "한국어"));
     }
 
     #[test]
@@ -308,6 +344,14 @@ mod tests {
         assert_eq!(
             catalog.translate(Locale::ZhCn, "auth.welcome", &[("name", "Alex")]),
             "欢迎回来，Alex"
+        );
+        assert_eq!(
+            catalog.translate(Locale::Ko, "auth.welcome", &[("name", "Alex")]),
+            "다시 오신 것을 환영합니다, Alex님"
+        );
+        assert_eq!(
+            catalog.translate(Locale::Ko, "theme.dark_mode", &[]),
+            "다크 모드"
         );
         assert_eq!(
             catalog.translate(Locale::En, "missing.key", &[]),

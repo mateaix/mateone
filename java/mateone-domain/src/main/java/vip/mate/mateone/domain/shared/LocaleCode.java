@@ -6,7 +6,8 @@ public enum LocaleCode {
     EN("en", "English", true),
     ZH_CN("zh-CN", "简体中文", false),
     JA("ja", "日本語", false),
-    ES("es", "Español", false);
+    ES("es", "Español", false),
+    KO("ko", "한국어", false);
 
     private final String code;
     private final String displayName;
@@ -38,6 +39,7 @@ public enum LocaleCode {
         if (norm.startsWith("zh")) return ZH_CN;
         if (norm.startsWith("ja")) return JA;
         if (norm.startsWith("es")) return ES;
+        if (norm.startsWith("ko")) return KO;
         return EN;
     }
 
@@ -67,6 +69,7 @@ public enum LocaleCode {
             else if (tag.startsWith("zh")) candidate = ZH_CN;
             else if (tag.startsWith("ja")) candidate = JA;
             else if (tag.startsWith("es")) candidate = ES;
+            else if (tag.startsWith("ko")) candidate = KO;
 
             if (candidate != null && q > bestQ) {
                 bestQ = q;

@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -35,7 +36,9 @@ class I18nAndAppearanceControllerTest {
         mockMvc.perform(get("/api/v1/i18n/locales"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].code").value("en"))
-                .andExpect(jsonPath("$.data[0].primary").value(true));
+                .andExpect(jsonPath("$.data[0].primary").value(true))
+                .andExpect(jsonPath("$.data[*].code", hasItem("ko")))
+                .andExpect(jsonPath("$.data[*].displayName", hasItem("한국어")));
 
         mockMvc.perform(get("/api/v1/i18n/messages"))
                 .andExpect(status().isOk())
@@ -47,6 +50,11 @@ class I18nAndAppearanceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Language", "zh-CN"))
                 .andExpect(jsonPath("$.data.messages['theme.dark_mode']").value("暗黑模式"));
+
+        mockMvc.perform(get("/api/v1/i18n/messages").header("Accept-Language", "ko-KR,en;q=0.8"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Language", "ko"))
+                .andExpect(jsonPath("$.data.messages['theme.dark_mode']").value("다크 모드"));
     }
 
     @Test
@@ -73,5 +81,12 @@ class I18nAndAppearanceControllerTest {
                 .andExpect(jsonPath("$.data.locale").value("ja"))
                 .andExpect(jsonPath("$.data.resolvedTheme.id").value("mateone-midnight-oled"))
                 .andExpect(jsonPath("$.data.resolvedTheme.appearance").value("dark"));
+
+        mockMvc.perform(put("/api/v1/appearance/preferences")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"locale\":\"ko\",\"themeMode\":\"dark\",\"themeId\":\"mateone-dark\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.locale").value("ko"));
     }
 }

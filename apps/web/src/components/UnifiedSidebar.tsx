@@ -38,7 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { apiRequest, resolveApiUrl, type AccountProfile } from '../lib/api';
+import { apiRequest, resolveApiUrl, type AccountProfile, type LocaleCode } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
   CONNECTION_CHANGED_EVENT,
@@ -114,18 +114,26 @@ function readSidebarDensity(): SidebarDensity {
 
 const MORE_MENU_SECTIONS: NavSection[] = ['inbox', 'goals', 'orca', 'prs', 'workflows'];
 
-function formatRelativeTime(timestampMs: number, isZh: boolean): string {
-  if (!timestampMs || timestampMs <= 0) return isZh ? '刚刚' : 'now';
+function formatRelativeTime(timestampMs: number, locale: LocaleCode): string {
+  const isZh = locale === 'zh-CN';
+  const isKo = locale === 'ko';
+  if (!timestampMs || timestampMs <= 0) return isZh ? '刚刚' : isKo ? '방금' : 'now';
   const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
-  if (diffSec < 60) return isZh ? '刚刚' : 'now';
+  if (diffSec < 60) return isZh ? '刚刚' : isKo ? '방금' : 'now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return isZh ? `${diffMin} 分钟` : `${diffMin}m`;
+  if (diffMin < 60) return isZh ? `${diffMin} 分钟` : isKo ? `${diffMin}분` : `${diffMin}m`;
   const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return isZh ? `${diffHours} 小时` : `${diffHours}h`;
+  if (diffHours < 24) return isZh ? `${diffHours} 小时` : isKo ? `${diffHours}시간` : `${diffHours}h`;
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return isZh ? `${diffDays} 天` : `${diffDays}d`;
+  if (diffDays < 30) return isZh ? `${diffDays} 天` : isKo ? `${diffDays}일` : `${diffDays}d`;
   const diffMonths = Math.floor(diffDays / 30);
-  return isZh ? `${diffMonths} 个月` : `${diffMonths}mo`;
+  return isZh ? `${diffMonths} 个月` : isKo ? `${diffMonths}개월` : `${diffMonths}mo`;
+}
+
+function localizedText(locale: LocaleCode, en: string, zh: string, ko: string): string {
+  if (locale === 'zh-CN') return zh;
+  if (locale === 'ko') return ko;
+  return en;
 }
 
 export interface UnifiedSidebarProps {
@@ -162,7 +170,10 @@ export function UnifiedSidebar({
   onSignOut,
 }: UnifiedSidebarProps) {
   const { t, locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const lx = useCallback(
+    (en: string, zh: string, ko: string) => localizedText(locale, en, zh, ko),
+    [locale],
+  );
   const inSettingsMode = isSettingsSection(activeSection);
 
   const [bots, setBots] = useState<SidebarBotSummary[]>([]);
@@ -462,7 +473,7 @@ export function UnifiedSidebar({
     all: t('sidebar.allTasks'),
     inbox: t('sidebar.filterInbox'),
     working: t('sidebar.filterWorking'),
-    snoozed: isZh ? '稍后处理' : 'Snoozed',
+    snoozed: lx('Snoozed', '稍后处理', '다시 알림'),
     archived: t('sidebar.filterArchived'),
   };
 
@@ -692,7 +703,7 @@ export function UnifiedSidebar({
                 }`}
                 style={{ color: 'var(--mo-fg-muted)' }}
               >
-                {formatRelativeTime(item.session.updatedAt, isZh)}
+                {formatRelativeTime(item.session.updatedAt, locale)}
               </span>
               <div
                 className={`items-center gap-0.5 ${
@@ -709,21 +720,13 @@ export function UnifiedSidebar({
                   style={{ color: 'var(--mo-fg-muted)' }}
                   aria-label={
                     item.session.status === 'archived'
-                      ? isZh
-                        ? '恢复归档'
-                        : 'Restore'
-                      : isZh
-                        ? '归档'
-                        : 'Archive'
+                      ? lx('Restore', '恢复归档', '보관 복원')
+                      : lx('Archive', '归档', '보관')
                   }
                   title={
                     item.session.status === 'archived'
-                      ? isZh
-                        ? '恢复归档'
-                        : 'Restore'
-                      : isZh
-                        ? '归档'
-                        : 'Archive'
+                      ? lx('Restore', '恢复归档', '보관 복원')
+                      : lx('Archive', '归档', '보관')
                   }
                 >
                   {item.session.status === 'archived' ? (
@@ -745,8 +748,8 @@ export function UnifiedSidebar({
                   }}
                   className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full"
                   style={{ color: 'var(--mo-fg-muted)' }}
-                  aria-label={isZh ? '更多任务操作' : 'Task actions'}
-                  title={isZh ? '更多任务操作' : 'Task actions'}
+                  aria-label={lx('Task actions', '更多任务操作', '작업 옵션')}
+                  title={lx('Task actions', '更多任务操作', '작업 옵션')}
                 >
                   <EllipsisVertical className="h-3 w-3" />
                 </button>
@@ -1018,7 +1021,7 @@ export function UnifiedSidebar({
                           {bot.name}
                         </span>
                         <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {formatRelativeTime(bot.updatedAt, isZh)}
+                          {formatRelativeTime(bot.updatedAt, locale)}
                         </span>
                       </div>
                     </div>
@@ -1030,7 +1033,7 @@ export function UnifiedSidebar({
                   className="mo-hover flex w-full cursor-pointer items-center justify-between rounded-full px-2.5 py-1 text-[11px]"
                   style={{ color: 'var(--mo-fg-muted)' }}
                 >
-                  <span>{isZh ? '管理伙伴 / 对话招聘' : 'Manage companions'}</span>
+                  <span>{lx('Manage companions', '管理伙伴 / 对话招聘', '컴패니언 관리 / 대화 채용')}</span>
                   <span className="tabular-nums">{bots.length}</span>
                 </button>
               </>
@@ -1089,8 +1092,8 @@ export function UnifiedSidebar({
                   color: inlineSearchOpen || inlineSearchQuery ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
                   backgroundColor: inlineSearchOpen ? 'var(--mo-bg-elevated)' : 'transparent',
                 }}
-                title={isZh ? '搜索会话' : 'Filter conversations'}
-                aria-label={isZh ? '搜索会话' : 'Filter conversations'}
+                title={lx('Filter conversations', '搜索会话', '대화 필터')}
+                aria-label={lx('Filter conversations', '搜索会话', '대화 필터')}
               >
                 <Search className="h-3.5 w-3.5" />
               </button>
@@ -1102,14 +1105,10 @@ export function UnifiedSidebar({
                 style={{ color: 'var(--mo-fg-muted)' }}
                 title={
                   sidebarDensity === 'compact'
-                    ? isZh
-                      ? '切换为详情双行视图'
-                      : 'Switch to Detailed rows'
-                    : isZh
-                      ? '切换为紧凑单行视图'
-                      : 'Switch to Compact rows'
+                    ? lx('Switch to Detailed rows', '切换为详情双行视图', '상세 두 줄 보기로 전환')
+                    : lx('Switch to Compact rows', '切换为紧凑单行视图', '컴팩트 한 줄 보기로 전환')
                 }
-                aria-label={isZh ? '切换列表密度' : 'Toggle row density'}
+                aria-label={lx('Toggle row density', '切换列表密度', '목록 밀도 전환')}
               >
                 {sidebarDensity === 'compact' ? (
                   <AlignJustify className="h-3.5 w-3.5" />
@@ -1127,8 +1126,8 @@ export function UnifiedSidebar({
                   }}
                   className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
                   style={{ color: 'var(--mo-fg-muted)' }}
-                  title={isZh ? '通过对话新建任务 (/task)' : 'New task via chat (/task)'}
-                  aria-label={isZh ? '通过对话新建任务' : 'New task via chat'}
+                  title={lx('New task via chat (/task)', '通过对话新建任务 (/task)', '대화로 새 작업 만들기 (/task)')}
+                  aria-label={lx('New task via chat', '通过对话新建任务', '대화로 새 작업 만들기')}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -1181,7 +1180,7 @@ export function UnifiedSidebar({
                       setInlineSearchOpen(false);
                     }
                   }}
-                  placeholder={isZh ? '筛选标题、模型或引擎...' : 'Filter by title, model...'}
+                  placeholder={lx('Filter by title, model...', '筛选标题、模型或引擎...', '제목, 모델, 엔진 검색...')}
                   className="min-w-0 flex-1 bg-transparent text-xs outline-none"
                   style={{ color: 'var(--mo-fg-primary)' }}
                 />
@@ -1191,7 +1190,7 @@ export function UnifiedSidebar({
                     onClick={() => setInlineSearchQuery('')}
                     className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full"
                     style={{ color: 'var(--mo-fg-muted)' }}
-                    aria-label={isZh ? '清空筛选' : 'Clear filter'}
+                    aria-label={lx('Clear filter', '清空筛选', '필터 지우기')}
                   >
                     <X className="h-2.5 w-2.5" />
                   </button>
@@ -1207,7 +1206,7 @@ export function UnifiedSidebar({
                 style={{ color: 'var(--mo-fg-muted)' }}
               >
                 <Pin className="h-3 w-3 shrink-0" />
-                <span>{isZh ? '置顶' : 'Pinned'}</span>
+                <span>{lx('Pinned', '置顶', '고정됨')}</span>
               </div>
               {pinnedSessions.map((item) => renderSessionRow(item, true))}
             </div>
@@ -1225,9 +1224,7 @@ export function UnifiedSidebar({
             {regularSessions.length === 0 && pinnedSessions.length === 0 ? (
               <div className="px-3 py-4 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {inlineSearchQuery
-                  ? isZh
-                    ? '没有匹配的会话'
-                    : 'No matching conversations'
+                  ? lx('No matching conversations', '没有匹配的会话', '일치하는 대화가 없습니다')
                   : t('sidebar.noConversations')}
               </div>
             ) : (
@@ -1263,7 +1260,11 @@ export function UnifiedSidebar({
                   className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
                 >
                   {isPinned ? <PinOff className="h-3.5 w-3.5 opacity-75" /> : <Pin className="h-3.5 w-3.5 opacity-75" />}
-                  <span>{isPinned ? (isZh ? '取消置顶' : 'Unpin') : (isZh ? '置顶任务' : 'Pin task')}</span>
+                  <span>
+                    {isPinned
+                      ? lx('Unpin', '取消置顶', '고정 해제')
+                      : lx('Pin task', '置顶任务', '작업 고정')}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1275,7 +1276,7 @@ export function UnifiedSidebar({
                   className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
                 >
                   <Clock className="h-3.5 w-3.5 opacity-75" />
-                  <span>{isZh ? '稍后处理 (+2h)' : 'Snooze (+2h)'}</span>
+                  <span>{lx('Snooze (+2h)', '稍后处理 (+2h)', '다시 알림 (+2h)')}</span>
                 </button>
                 <button
                   type="button"
@@ -1288,7 +1289,7 @@ export function UnifiedSidebar({
                   className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
                 >
                   <Pencil className="h-3.5 w-3.5 opacity-75" />
-                  <span>{isZh ? '重命名' : 'Rename'}</span>
+                  <span>{lx('Rename', '重命名', '이름 변경')}</span>
                 </button>
                 <button
                   type="button"
@@ -1306,12 +1307,8 @@ export function UnifiedSidebar({
                   )}
                   <span>
                     {copiedShareId === sid
-                      ? isZh
-                        ? '已复制链接'
-                        : 'Link copied'
-                      : isZh
-                        ? '复制分享链接'
-                        : 'Copy share link'}
+                      ? lx('Link copied', '已复制链接', '링크 복사됨')
+                      : lx('Copy share link', '复制分享链接', '공유 링크 복사')}
                   </span>
                 </button>
                 <div className="my-1 border-t" style={{ borderColor: 'var(--mo-border-default)' }} />
@@ -1329,7 +1326,11 @@ export function UnifiedSidebar({
                   ) : (
                     <Archive className="h-3.5 w-3.5 opacity-75" />
                   )}
-                  <span>{isArchived ? (isZh ? '恢复归档' : 'Restore') : (isZh ? '归档任务' : 'Archive')}</span>
+                  <span>
+                    {isArchived
+                      ? lx('Restore', '恢复归档', '보관 복원')
+                      : lx('Archive', '归档任务', '작업 보관')}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1342,7 +1343,7 @@ export function UnifiedSidebar({
                   style={{ color: 'var(--mo-status-error)' }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>{isZh ? '删除任务' : 'Delete'}</span>
+                  <span>{lx('Delete', '删除任务', '삭제')}</span>
                 </button>
               </div>
             );
@@ -1380,10 +1381,10 @@ export function UnifiedSidebar({
               </div>
               <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {connMode === 'local'
-                  ? (isZh ? '纯本地引擎' : 'Local Only')
+                  ? lx('Local Only', '纯本地引擎', '로컬 전용')
                   : connMode === 'backend'
-                    ? (isZh ? '远程后端' : 'Remote Backend')
-                    : (isZh ? '混合 · 远程+本地' : 'Hybrid · Cloud+Local')}{' '}
+                    ? lx('Remote Backend', '远程后端', '원격 백엔드')
+                    : lx('Hybrid · Cloud+Local', '混合 · 远程+本地', '하이브리드 · 원격+로컬')}{' '}
                 · {t('auth.deviceCount').replace('{count}', String(profile.devices.length))}
               </div>
             </div>
@@ -1400,11 +1401,11 @@ export function UnifiedSidebar({
                   backgroundColor: 'var(--mo-bg-surface)',
                   color: 'var(--mo-fg-secondary)',
                 }}
-                title={
-                  isZh
-                    ? `MateOne AI 云端余额 (${walletPlanTier.toUpperCase()}) · 点击充值或管理模型`
-                    : `MateOne Cloud Credits (${walletPlanTier.toUpperCase()})`
-                }
+                title={lx(
+                  `MateOne Cloud Credits (${walletPlanTier.toUpperCase()})`,
+                  `MateOne AI 云端余额 (${walletPlanTier.toUpperCase()}) · 点击充值或管理模型`,
+                  `MateOne 클라우드 크레딧 (${walletPlanTier.toUpperCase()}) · 클릭하여 모델 관리`,
+                )}
               >
                 <span>${(walletBalanceMicros / 1_000_000).toFixed(2)}</span>
               </button>

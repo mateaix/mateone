@@ -97,6 +97,8 @@ pub struct GhostManifestLocales {
     pub ja: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub es: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ko: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -245,6 +247,7 @@ mod tests {
                 zh_cn: None,
                 ja: None,
                 es: None,
+                ko: None,
             }),
             panel: None,
             main_view: None,

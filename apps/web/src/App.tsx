@@ -144,7 +144,16 @@ function WorkspaceRoot() {
     ) : section === 'settings' ? (
       <SettingsView />
     ) : section === 'chat' ? (
-      <WorkspaceIdeView initialSessionId={activeSessionId} />
+      <WorkspaceIdeView
+        initialSessionId={activeSessionId}
+        onSessionChange={(sid) => {
+          setActiveSessionId(sid);
+          const path = sectionToPath('chat', sid);
+          if (window.location.pathname + window.location.search !== path) {
+            window.history.replaceState({ section: 'chat', sessionId: sid }, '', path);
+          }
+        }}
+      />
     ) : section === 'inbox' ? (
       <InboxWorkspaceView onOpenInWorkspace={(sid) => navigateSection('chat', sid)} />
     ) : undefined;
@@ -153,7 +162,9 @@ function WorkspaceRoot() {
     <AppShell
       profile={profile}
       activeSection={section}
-      onSelectSection={navigateSection}
+      onSelectSection={(next) => navigateSection(next)}
+      onNewChat={() => navigateSection('chat', null)}
+      fullBleed={section === 'chat'}
       onSignOut={() => {
         setStoredToken(null);
         setProfile(null);

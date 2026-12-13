@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Plus,
   Puzzle,
   Settings,
   Shield,
@@ -45,6 +46,8 @@ interface AppShellProps {
   profile: AccountProfile;
   activeSection: NavSection;
   onSelectSection: (section: NavSection) => void;
+  onNewChat?: () => void;
+  fullBleed?: boolean;
   onSignOut: () => void;
   children?: ReactNode;
 }
@@ -53,6 +56,8 @@ export function AppShell({
   profile,
   activeSection,
   onSelectSection,
+  onNewChat,
+  fullBleed = false,
   onSignOut,
   children,
 }: AppShellProps) {
@@ -119,6 +124,23 @@ export function AppShell({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (onNewChat) {
+              onNewChat();
+            } else {
+              onSelectSection('chat');
+            }
+            setMobileMenuOpen(false);
+          }}
+          className="mb-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+          style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>{t('chat.newChat')}</span>
+        </button>
 
         <nav className="space-y-1">
           {navItems.map((item) => {
@@ -232,7 +254,7 @@ export function AppShell({
           <ThemeLanguageControls />
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className={fullBleed ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1 overflow-y-auto p-6'}>
           {children ?? (
             <div className="mx-auto max-w-4xl space-y-6">
               <div

@@ -1,5 +1,6 @@
 package vip.mate.mateone.application.marketplace;
 
+import vip.mate.mateone.application.port.OpenSourceCatalogPort;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.domain.marketplace.CustomMcpServer;
 import vip.mate.mateone.domain.marketplace.CustomMcpServerRepository;
@@ -88,6 +89,7 @@ public class MarketplaceApplicationService {
     private final GhostCardRepository ghostCardRepository;
     private final McpAppViewStateRepository viewStateRepository;
     private final SecretVaultPort secretVault;
+    private final OpenSourceCatalogPort openSourceCatalog;
 
     public MarketplaceApplicationService(
             SkillRepository skillRepository,
@@ -95,7 +97,8 @@ public class MarketplaceApplicationService {
             CustomMcpServerRepository mcpServerRepository,
             GhostCardRepository ghostCardRepository,
             McpAppViewStateRepository viewStateRepository,
-            SecretVaultPort secretVault
+            SecretVaultPort secretVault,
+            OpenSourceCatalogPort openSourceCatalog
     ) {
         this.skillRepository = skillRepository;
         this.pluginRepository = pluginRepository;
@@ -103,6 +106,11 @@ public class MarketplaceApplicationService {
         this.ghostCardRepository = ghostCardRepository;
         this.viewStateRepository = viewStateRepository;
         this.secretVault = secretVault;
+        this.openSourceCatalog = openSourceCatalog;
+    }
+
+    public OpenSourceCatalogPort.OpenSourceCatalogView getOpenSourceCatalog() {
+        return openSourceCatalog.loadCatalog();
     }
 
     public SkillRecord publishSkill(String fallbackAuthor, PublishSkillCommand cmd) {

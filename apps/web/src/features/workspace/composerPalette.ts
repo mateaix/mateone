@@ -200,7 +200,7 @@ export function mergeAndFilterSlashCommands(
 
   const merged = [...BUILTIN_SLASH_COMMANDS, ...skillItems];
   const q = query.trim().toLowerCase();
-  if (!q) return merged.slice(0, 12);
+  if (!q) return merged.slice(0, 24);
 
   return merged
     .filter(
@@ -209,7 +209,7 @@ export function mergeAndFilterSlashCommands(
         item.description.toLowerCase().includes(q) ||
         item.descriptionZh.toLowerCase().includes(q),
     )
-    .slice(0, 12);
+    .slice(0, 24);
 }
 
 function scoreAtItem(item: AtResourceItem, q: string): number {

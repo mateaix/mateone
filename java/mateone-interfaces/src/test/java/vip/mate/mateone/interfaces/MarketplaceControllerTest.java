@@ -222,4 +222,51 @@ class MarketplaceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1));
     }
+
+    @Test
+    void openSourceCindyCatalogListsAndInstallsCleanly() throws Exception {
+        String token = issueLocalToken();
+
+        var catRes = mockMvc.perform(get("/api/v1/marketplace/catalog")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plugins.length()").value(12))
+                .andExpect(jsonPath("$.data.skills.length()").value(10))
+                .andExpect(jsonPath("$.data.mcpTemplates.length()").value(8))
+                .andReturn();
+
+        JsonNode catalog = objectMapper.readTree(catRes.getResponse().getContentAsString()).path("data");
+        JsonNode githubPlugin = null;
+        for (JsonNode p : catalog.path("plugins")) {
+            if ("mateone-github-pr".equals(p.path("pluginId").asText())) {
+                githubPlugin = p;
+                break;
+            }
+        }
+        assert githubPlugin != null;
+        final JsonNode targetPlugin = githubPlugin;
+
+        String pluginBody = objectMapper.writeValueAsString(java.util.Map.of(
+                "pluginId", targetPlugin.path("pluginId").asText(),
+                "name", targetPlugin.path("name").asText(),
+                "version", targetPlugin.path("version").asText(),
+                "schemaVersion", targetPlugin.path("schemaVersion").asInt(),
+                "manifestJson", targetPlugin.path("manifestJson").asText(),
+                "enabled", true
+        ));
+
+        var installedRes = mockMvc.perform(post("/api/v1/plugins")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(pluginBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pluginId").value("mateone-github-pr"))
+                .andReturn();
+
+        String installedRowId = objectMapper.readTree(installedRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+        mockMvc.perform(delete("/api/v1/plugins/" + installedRowId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
 }

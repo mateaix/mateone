@@ -45,6 +45,9 @@ export function sectionToPath(section: NavSection, sessionId?: string | null): s
 
 export function parseSectionFromPath(pathname: string): NavSection {
   const firstSegment = pathname.replace(/^\/+|\/+$/g, '').split('/')[0] ?? '';
+  if (firstSegment === 'plugins') {
+    return 'skills';
+  }
   if (NAV_SECTION_SET.has(firstSegment)) {
     return firstSegment as NavSection;
   }

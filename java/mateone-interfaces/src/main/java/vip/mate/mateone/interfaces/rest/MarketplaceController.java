@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.marketplace.MarketplaceApplicationService;
+import vip.mate.mateone.application.port.OpenSourceCatalogPort;
 import vip.mate.mateone.domain.marketplace.GhostCard;
 import vip.mate.mateone.domain.marketplace.McpAppViewState;
 import vip.mate.mateone.domain.marketplace.PluginRecord;
@@ -29,6 +30,12 @@ public class MarketplaceController {
 
     public MarketplaceController(MarketplaceApplicationService marketplaceService) {
         this.marketplaceService = marketplaceService;
+    }
+
+    @GetMapping("/api/v1/marketplace/catalog")
+    public ApiResponse<OpenSourceCatalogPort.OpenSourceCatalogView> getOpenSourceCatalog() {
+        AuthContext.requireAccountId();
+        return ApiResponse.ok(marketplaceService.getOpenSourceCatalog());
     }
 
     @GetMapping("/api/v1/skills")

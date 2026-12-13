@@ -245,7 +245,8 @@ public class MateOneApplicationWiringConfig {
             CustomMcpServerRepository mcpServerRepository,
             GhostCardRepository ghostCardRepository,
             McpAppViewStateRepository viewStateRepository,
-            SecretVaultPort secretVault
+            SecretVaultPort secretVault,
+            vip.mate.mateone.application.port.OpenSourceCatalogPort openSourceCatalogPort
     ) {
         return new MarketplaceApplicationService(
                 skillRepository,
@@ -253,7 +254,8 @@ public class MateOneApplicationWiringConfig {
                 mcpServerRepository,
                 ghostCardRepository,
                 viewStateRepository,
-                secretVault
+                secretVault,
+                openSourceCatalogPort
         );
     }
 

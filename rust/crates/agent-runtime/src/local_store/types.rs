@@ -1,0 +1,511 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSession {
+    pub id: String,
+    pub account_id: String,
+    pub title: String,
+    pub harness_kind: String,
+    pub provider_id: Option<String>,
+    pub model_id: Option<String>,
+    pub working_dir: String,
+    pub status: String,
+    pub snoozed_until: Option<i64>,
+    pub archived_at: Option<i64>,
+    pub last_user_message_at: Option<i64>,
+    pub last_assistant_message_at: Option<i64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub source: String,
+    pub im_inbox_bound: bool,
+    #[serde(default)]
+    pub synced_remote_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSessionView {
+    pub session: LocalSession,
+    pub inbox_section: String,
+    pub priority_rank: i32,
+    pub message_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalMessage {
+    pub id: String,
+    pub session_id: String,
+    pub seq: i64,
+    pub role: String,
+    pub harness_kind: Option<String>,
+    pub sender_name: Option<String>,
+    pub content_text: String,
+    pub usage_json: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSessionDetailView {
+    pub session: LocalSessionView,
+    pub messages: Vec<LocalMessage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalInboxGrouped {
+    pub inbox: Vec<LocalSessionView>,
+    pub working: Vec<LocalSessionView>,
+    pub snoozed: Vec<LocalSessionView>,
+    pub archived: Vec<LocalSessionView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBot {
+    pub id: String,
+    pub name: String,
+    pub role_prompt: Option<String>,
+    pub system_prompt: Option<String>,
+    pub default_harness: String,
+    pub default_model: Option<String>,
+    pub avatar_emoji: Option<String>,
+    pub version: i32,
+    pub created_at: i64,
+    pub updated_at: i64,
+    #[serde(default)]
+    pub synced_remote_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCustomProvider {
+    pub id: String,
+    pub name: String,
+    pub protocol_type: String,
+    pub base_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<String>,
+    pub api_key_masked: String,
+    pub models_json: String,
+    pub share_enabled: bool,
+    pub enabled: bool,
+    pub owned_by_caller: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCustomProviderPublic {
+    pub id: String,
+    pub name: String,
+    pub protocol_type: String,
+    pub base_url: String,
+    pub api_key_masked: String,
+    pub models_json: String,
+    pub share_enabled: bool,
+    pub enabled: bool,
+    pub owned_by_caller: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalFavorite {
+    pub id: String,
+    pub provider_id: String,
+    pub model_id: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalMemory {
+    pub id: String,
+    pub scope: String,
+    pub title: String,
+    pub content: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalGoal {
+    pub id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub progress_pct: i32,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalImBinding {
+    pub id: String,
+    pub account_id: String,
+    pub platform: String,
+    pub external_channel_id: String,
+    pub session_id: String,
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    #[serde(default)]
+    pub working_dir: Option<String>,
+    #[serde(default = "default_group_policy")]
+    pub group_policy: String,
+    #[serde(default)]
+    pub credentials_masked: String,
+    #[serde(default)]
+    pub(super) credentials_secret: Option<String>,
+    #[serde(default)]
+    pub sync_cursor: Option<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalImBindingPublic {
+    pub id: String,
+    pub account_id: String,
+    pub platform: String,
+    pub external_channel_id: String,
+    pub session_id: String,
+    pub bot_id: Option<String>,
+    pub working_dir: Option<String>,
+    pub group_policy: String,
+    pub credentials_masked: String,
+    pub sync_cursor: Option<String>,
+    pub enabled: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalImMessage {
+    pub id: String,
+    pub binding_id: String,
+    pub direction: String,
+    pub external_message_id: String,
+    pub sender_id: String,
+    pub content_text: String,
+    pub status: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalImDefaults {
+    #[serde(default)]
+    pub default_bot_id: Option<String>,
+    #[serde(default)]
+    pub default_working_dir: Option<String>,
+    #[serde(default = "default_group_policy")]
+    pub group_policy: String,
+    #[serde(default = "default_true")]
+    pub auto_chunk: bool,
+}
+
+impl Default for LocalImDefaults {
+    fn default() -> Self {
+        Self {
+            default_bot_id: None,
+            default_working_dir: None,
+            group_policy: default_group_policy(),
+            auto_chunk: true,
+        }
+    }
+}
+
+fn default_group_policy() -> String {
+    "mention_only".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PersistedWorkspaceData {
+    #[serde(default = "default_schema_version")]
+    pub(super) schema_version: u32,
+    #[serde(default)]
+    pub(super) sessions: Vec<LocalSession>,
+    #[serde(default)]
+    pub(super) messages: BTreeMap<String, Vec<LocalMessage>>,
+    #[serde(default)]
+    pub(super) bots: Vec<LocalBot>,
+    #[serde(default)]
+    pub(super) providers: Vec<LocalCustomProvider>,
+    #[serde(default)]
+    pub(super) favorites: Vec<LocalFavorite>,
+    #[serde(default)]
+    pub(super) memories: Vec<LocalMemory>,
+    #[serde(default)]
+    pub(super) goals: Vec<LocalGoal>,
+    #[serde(default)]
+    pub(super) im_bindings: Vec<LocalImBinding>,
+    #[serde(default)]
+    pub(super) im_messages: BTreeMap<String, Vec<LocalImMessage>>,
+    #[serde(default)]
+    pub(super) im_defaults: LocalImDefaults,
+}
+
+fn default_schema_version() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateLocalSessionReq {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub harness_kind: Option<String>,
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub working_dir: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub im_inbox_bound: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchLocalSessionReq {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub working_dir: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppendLocalMessageReq {
+    pub role: String,
+    #[serde(default)]
+    pub harness_kind: Option<String>,
+    #[serde(default)]
+    pub sender_name: Option<String>,
+    pub content_text: String,
+    #[serde(default)]
+    pub usage_json: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffLocalSessionReq {
+    pub target_harness: String,
+    #[serde(default)]
+    pub summary_text: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnoozeLocalSessionReq {
+    #[serde(default)]
+    pub snooze_until: Option<i64>,
+    #[serde(default)]
+    pub snoozed_until: Option<i64>,
+    #[serde(default)]
+    pub minutes: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertLocalBotReq {
+    pub name: String,
+    #[serde(default)]
+    pub role_prompt: Option<String>,
+    #[serde(default)]
+    pub system_prompt: Option<String>,
+    #[serde(default)]
+    pub default_harness: Option<String>,
+    #[serde(default)]
+    pub default_model: Option<String>,
+    #[serde(default)]
+    pub avatar_emoji: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertLocalProviderReq {
+    pub name: String,
+    #[serde(default)]
+    pub protocol_type: Option<String>,
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub models_json: Option<String>,
+    #[serde(default)]
+    pub share_enabled: Option<bool>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToggleLocalFavoriteReq {
+    pub provider_id: String,
+    pub model_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertLocalMemoryReq {
+    #[serde(default)]
+    pub scope: Option<String>,
+    pub title: String,
+    pub content: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertLocalGoalReq {
+    pub title: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub progress_pct: Option<i32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateLocalImBindingReq {
+    pub platform: String,
+    pub external_channel_id: String,
+    #[serde(default)]
+    pub session_id: Option<String>,
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    #[serde(default)]
+    pub working_dir: Option<String>,
+    #[serde(default)]
+    pub group_policy: Option<String>,
+    #[serde(default)]
+    pub credentials: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchLocalImBindingReq {
+    #[serde(default)]
+    pub session_id: Option<String>,
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    #[serde(default)]
+    pub working_dir: Option<String>,
+    #[serde(default)]
+    pub group_policy: Option<String>,
+    #[serde(default)]
+    pub credentials: Option<String>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateLocalImDefaultsReq {
+    #[serde(default)]
+    pub default_bot_id: Option<String>,
+    #[serde(default)]
+    pub default_working_dir: Option<String>,
+    #[serde(default)]
+    pub group_policy: Option<String>,
+    #[serde(default)]
+    pub auto_chunk: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalStoreStats {
+    pub db_path: String,
+    pub sessions_count: usize,
+    pub unsynced_sessions_count: usize,
+    pub messages_count: usize,
+    pub bots_count: usize,
+    pub providers_count: usize,
+    pub favorites_count: usize,
+    pub memories_count: usize,
+    pub goals_count: usize,
+}
+
+impl LocalImBinding {
+    pub fn to_public(&self) -> LocalImBindingPublic {
+        LocalImBindingPublic {
+            id: self.id.clone(),
+            account_id: self.account_id.clone(),
+            platform: self.platform.clone(),
+            external_channel_id: self.external_channel_id.clone(),
+            session_id: self.session_id.clone(),
+            bot_id: self.bot_id.clone(),
+            working_dir: self.working_dir.clone(),
+            group_policy: self.group_policy.clone(),
+            credentials_masked: self.credentials_masked.clone(),
+            sync_cursor: self.sync_cursor.clone(),
+            enabled: self.enabled,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+impl LocalCustomProvider {
+    pub fn to_public(&self) -> LocalCustomProviderPublic {
+        LocalCustomProviderPublic {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            protocol_type: self.protocol_type.clone(),
+            base_url: self.base_url.clone(),
+            api_key_masked: self.api_key_masked.clone(),
+            models_json: self.models_json.clone(),
+            share_enabled: self.share_enabled,
+            enabled: self.enabled,
+            owned_by_caller: self.owned_by_caller,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+pub(super) fn mask_api_key(key: Option<&str>) -> String {
+    let Some(k) = key.map(str::trim).filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    let chars: Vec<char> = k.chars().collect();
+    if chars.len() <= 8 {
+        return "****".to_string();
+    }
+    let head: String = chars[..4].iter().collect();
+    let tail: String = chars[chars.len() - 4..].iter().collect();
+    format!("{head}••••{tail}")
+}

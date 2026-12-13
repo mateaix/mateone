@@ -1,0 +1,478 @@
+use std::convert::Infallible;
+
+use axum::response::sse::Event;
+use serde_json::Value;
+
+use super::command::{classify_cli_error, normalize_harness_kind};
+use super::types::CliStreamEvent;
+
+#[derive(Debug, Default)]
+pub struct ParsedLineMeta {
+    pub external_session_id: Option<String>,
+    pub result_text: Option<String>,
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    pub is_partial_stream_delta: bool,
+}
+
+pub(crate) fn preview_json(val: &Value, max_len: usize) -> String {
+    let raw = match val {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    if raw.chars().count() <= max_len {
+        raw
+    } else {
+        let truncated: String = raw.chars().take(max_len).collect();
+        format!("{truncated}...")
+    }
+}
+
+pub fn parse_cli_output_line(
+    harness_kind: &str,
+    line: &str,
+) -> (Vec<CliStreamEvent>, ParsedLineMeta) {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return (Vec::new(), ParsedLineMeta::default());
+    }
+
+    let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+        return (
+            vec![CliStreamEvent::Delta {
+                delta: format!("{line}\n"),
+            }],
+            ParsedLineMeta::default(),
+        );
+    };
+
+    let mut events = Vec::new();
+    let mut meta = ParsedLineMeta::default();
+    let canonical = normalize_harness_kind(harness_kind);
+    let ev_type = val.get("type").and_then(Value::as_str).unwrap_or("");
+    let top_role = val.get("role").and_then(Value::as_str).unwrap_or("");
+
+    // Skip Kimi CLI metadata banner lines while extracting session_id from session.resume_hint
+    if top_role == "meta" || ev_type == "system.version" {
+        if ev_type == "session.resume_hint" {
+            if let Some(sid) = val.get("session_id").and_then(Value::as_str) {
+                if !sid.is_empty() {
+                    meta.external_session_id = Some(sid.to_string());
+                }
+            }
+        }
+        return (events, meta);
+    }
+
+    if let Some(sid) = val
+        .get("session_id")
+        .or_else(|| val.get("thread_id"))
+        .and_then(Value::as_str)
+    {
+        if !sid.is_empty() {
+            meta.external_session_id = Some(sid.to_string());
+        }
+    }
+
+    match ev_type {
+        // Claude Code --include-partial-messages streaming token events
+        "stream_event" => {
+            if let Some(inner) = val.get("event") {
+                let inner_type = inner.get("type").and_then(Value::as_str).unwrap_or("");
+                if inner_type == "content_block_start" {
+                    if let Some(cb) = inner.get("content_block") {
+                        if cb.get("type").and_then(Value::as_str) == Some("tool_use") {
+                            let id = cb
+                                .get("id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("tool")
+                                .to_string();
+                            let name = cb
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or("tool")
+                                .to_string();
+                            events.push(CliStreamEvent::ToolCall {
+                                tool_call_id: id,
+                                tool_name: name,
+                                input_preview: String::new(),
+                            });
+                        }
+                    }
+                } else if inner_type == "content_block_delta" {
+                    if let Some(delta_obj) = inner.get("delta") {
+                        let d_type = delta_obj.get("type").and_then(Value::as_str).unwrap_or("");
+                        match d_type {
+                            "text_delta" => {
+                                if let Some(text) = delta_obj.get("text").and_then(Value::as_str) {
+                                    if !text.is_empty() {
+                                        meta.is_partial_stream_delta = true;
+                                        events.push(CliStreamEvent::Delta {
+                                            delta: text.to_string(),
+                                        });
+                                    }
+                                }
+                            }
+                            "thinking_delta" => {
+                                if let Some(t) = delta_obj.get("thinking").and_then(Value::as_str) {
+                                    if !t.is_empty() {
+                                        meta.is_partial_stream_delta = true;
+                                        events.push(CliStreamEvent::Thinking {
+                                            delta: t.to_string(),
+                                        });
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        // Claude Code / Gemini stream-json assistant blocks
+        "assistant" => {
+            if let Some(blocks) = val
+                .get("message")
+                .and_then(|m| m.get("content"))
+                .and_then(Value::as_array)
+            {
+                for b in blocks {
+                    let b_type = b.get("type").and_then(Value::as_str).unwrap_or("");
+                    match b_type {
+                        "text" => {
+                            if let Some(t) = b.get("text").and_then(Value::as_str) {
+                                if !t.is_empty() {
+                                    events.push(CliStreamEvent::Delta {
+                                        delta: t.to_string(),
+                                    });
+                                }
+                            }
+                        }
+                        "thinking" => {
+                            if let Some(t) = b.get("thinking").and_then(Value::as_str) {
+                                if !t.is_empty() {
+                                    events.push(CliStreamEvent::Thinking {
+                                        delta: t.to_string(),
+                                    });
+                                }
+                            }
+                        }
+                        "tool_use" => {
+                            let id = b
+                                .get("id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("tool")
+                                .to_string();
+                            let name = b
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or("tool")
+                                .to_string();
+                            let input_preview = b
+                                .get("input")
+                                .map(|v| preview_json(v, 180))
+                                .unwrap_or_default();
+                            events.push(CliStreamEvent::ToolCall {
+                                tool_call_id: id,
+                                tool_name: name,
+                                input_preview,
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        "user" => {
+            if let Some(blocks) = val
+                .get("message")
+                .and_then(|m| m.get("content"))
+                .and_then(Value::as_array)
+            {
+                for b in blocks {
+                    if b.get("type").and_then(Value::as_str) == Some("tool_result") {
+                        let id = b
+                            .get("tool_use_id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("tool")
+                            .to_string();
+                        let output_preview = b
+                            .get("content")
+                            .map(|v| preview_json(v, 180))
+                            .unwrap_or_default();
+                        let is_error = b.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+                        events.push(CliStreamEvent::ToolResult {
+                            tool_call_id: id,
+                            tool_name: "tool".to_string(),
+                            output_preview,
+                            is_error,
+                        });
+                    }
+                }
+            }
+        }
+        "result" => {
+            if let Some(r) = val.get("result").and_then(Value::as_str) {
+                if !r.is_empty() {
+                    meta.result_text = Some(r.to_string());
+                }
+            }
+            if let Some(u) = val.get("usage") {
+                meta.input_tokens = u.get("input_tokens").and_then(Value::as_u64);
+                meta.output_tokens = u.get("output_tokens").and_then(Value::as_u64);
+            }
+        }
+        // Codex JSONL events
+        "thread.started" => {
+            if let Some(tid) = val.get("thread_id").and_then(Value::as_str) {
+                meta.external_session_id = Some(tid.to_string());
+            }
+        }
+        "item.started" | "item.completed" => {
+            if let Some(item) = val.get("item") {
+                let itype = item.get("type").and_then(Value::as_str).unwrap_or("");
+                let iid = item
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("codex_item")
+                    .to_string();
+                match itype {
+                    "agent_message" => {
+                        if ev_type == "item.completed" {
+                            if let Some(text) = item.get("text").and_then(Value::as_str) {
+                                if !text.is_empty() {
+                                    events.push(CliStreamEvent::Delta {
+                                        delta: text.to_string(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    "reasoning" => {
+                        if ev_type == "item.completed" {
+                            if let Some(text) = item.get("text").and_then(Value::as_str) {
+                                if !text.is_empty() {
+                                    events.push(CliStreamEvent::Thinking {
+                                        delta: text.to_string(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    "command_execution" | "mcp_tool_call" | "file_change" => {
+                        let name = item
+                            .get("command")
+                            .or_else(|| item.get("tool"))
+                            .and_then(Value::as_str)
+                            .unwrap_or(itype)
+                            .to_string();
+                        if ev_type == "item.started" {
+                            events.push(CliStreamEvent::ToolCall {
+                                tool_call_id: iid,
+                                tool_name: name,
+                                input_preview: preview_json(item, 140),
+                            });
+                        } else {
+                            let is_error = item
+                                .get("exit_code")
+                                .and_then(Value::as_i64)
+                                .is_some_and(|c| c != 0);
+                            let out = item
+                                .get("aggregated_output")
+                                .map(|v| preview_json(v, 180))
+                                .unwrap_or_default();
+                            events.push(CliStreamEvent::ToolResult {
+                                tool_call_id: iid,
+                                tool_name: name,
+                                output_preview: out,
+                                is_error,
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        "turn.completed" => {
+            if let Some(u) = val.get("usage") {
+                meta.input_tokens = u.get("input_tokens").and_then(Value::as_u64);
+                meta.output_tokens = u.get("output_tokens").and_then(Value::as_u64);
+            }
+        }
+        // Pi JSON mode events
+        "message_update" => {
+            if let Some(ae) = val.get("assistantMessageEvent") {
+                let ae_type = ae.get("type").and_then(Value::as_str).unwrap_or("");
+                if let Some(delta) = ae.get("delta").and_then(Value::as_str) {
+                    if !delta.is_empty() {
+                        match ae_type {
+                            "text_delta" => events.push(CliStreamEvent::Delta {
+                                delta: delta.to_string(),
+                            }),
+                            "thinking_delta" => events.push(CliStreamEvent::Thinking {
+                                delta: delta.to_string(),
+                            }),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        // Cursor Agent stream-json events
+        "thinking" => {
+            let subtype = val.get("subtype").and_then(Value::as_str).unwrap_or("");
+            if subtype != "completed" {
+                if let Some(delta) = val.get("text").and_then(Value::as_str) {
+                    if !delta.is_empty() {
+                        events.push(CliStreamEvent::Thinking {
+                            delta: delta.to_string(),
+                        });
+                    }
+                }
+            }
+        }
+        "tool_call" => {
+            let subtype = val.get("subtype").and_then(Value::as_str).unwrap_or("started");
+            let id = val
+                .get("call_id")
+                .or_else(|| val.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("cursor_tool")
+                .to_string();
+            let tc_obj = val.get("tool_call").and_then(Value::as_object);
+            let (name, args_val) = tc_obj
+                .and_then(|map| {
+                    map.iter().next().map(|(k, v)| {
+                        (
+                            k.trim_end_matches("ToolCall").to_string(),
+                            v.get("args").or_else(|| v.get("result")).unwrap_or(v),
+                        )
+                    })
+                })
+                .unwrap_or_else(|| ("tool".to_string(), &Value::Null));
+            if subtype == "completed" {
+                events.push(CliStreamEvent::ToolResult {
+                    tool_call_id: id,
+                    tool_name: name,
+                    output_preview: preview_json(args_val, 180),
+                    is_error: false,
+                });
+            } else {
+                events.push(CliStreamEvent::ToolCall {
+                    tool_call_id: id,
+                    tool_name: name,
+                    input_preview: preview_json(args_val, 180),
+                });
+            }
+        }
+        "tool_execution_start" => {
+            let id = val
+                .get("toolCallId")
+                .and_then(Value::as_str)
+                .unwrap_or("pi_tool")
+                .to_string();
+            let name = val
+                .get("toolName")
+                .and_then(Value::as_str)
+                .unwrap_or("tool")
+                .to_string();
+            let input_preview = val
+                .get("args")
+                .map(|v| preview_json(v, 180))
+                .unwrap_or_default();
+            events.push(CliStreamEvent::ToolCall {
+                tool_call_id: id,
+                tool_name: name,
+                input_preview,
+            });
+        }
+        "tool_execution_end" => {
+            let id = val
+                .get("toolCallId")
+                .and_then(Value::as_str)
+                .unwrap_or("pi_tool")
+                .to_string();
+            let name = val
+                .get("toolName")
+                .and_then(Value::as_str)
+                .unwrap_or("tool")
+                .to_string();
+            let is_error = val.get("isError").and_then(Value::as_bool).unwrap_or(false);
+            let out = val
+                .get("result")
+                .map(|v| preview_json(v, 180))
+                .unwrap_or_default();
+            events.push(CliStreamEvent::ToolResult {
+                tool_call_id: id,
+                tool_name: name,
+                output_preview: out,
+                is_error,
+            });
+        }
+        // Generic streaming text fallback (e.g. Gemini stream-json message/delta)
+        "message" | "content_block_delta" => {
+            let delta = val
+                .get("content")
+                .or_else(|| val.get("delta").and_then(|d| d.get("text")))
+                .or_else(|| val.get("text"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let role = val.get("role").and_then(Value::as_str).unwrap_or("assistant");
+            if !delta.is_empty() && role != "user" {
+                events.push(CliStreamEvent::Delta {
+                    delta: delta.to_string(),
+                });
+            }
+        }
+        _ => {
+            if top_role == "assistant" {
+                if let Some(text) = val.get("content").and_then(Value::as_str) {
+                    if !text.is_empty() {
+                        events.push(CliStreamEvent::Delta {
+                            delta: text.to_string(),
+                        });
+                    }
+                } else if let Some(arr) = val.get("content").and_then(Value::as_array) {
+                    for part in arr {
+                        if let Some(t) = part.get("text").and_then(Value::as_str) {
+                            if !t.is_empty() {
+                                events.push(CliStreamEvent::Delta {
+                                    delta: t.to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            if (canonical == "gemini-cli" || canonical == "kimi-code" || canonical == "qoder")
+                && ev_type == "error"
+            {
+                let msg = val
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("CLI error");
+                events.push(CliStreamEvent::Error {
+                    message: classify_cli_error(canonical, msg, 1),
+                    exit_code: 1,
+                    stderr: String::new(),
+                });
+            }
+        }
+    }
+
+    (events, meta)
+}
+
+pub(crate) fn to_sse_event(ev: &CliStreamEvent) -> Result<Event, Infallible> {
+    let name = match ev {
+        CliStreamEvent::Start { .. } => "start",
+        CliStreamEvent::Thinking { .. } => "thinking",
+        CliStreamEvent::ToolCall { .. } => "tool_call",
+        CliStreamEvent::ToolResult { .. } => "tool_result",
+        CliStreamEvent::Delta { .. } => "delta",
+        CliStreamEvent::Done { .. } => "done",
+        CliStreamEvent::Error { .. } => "error",
+    };
+    let data = serde_json::to_string(ev).unwrap_or_else(|_| "{}".to_string());
+    Ok(Event::default().event(name).data(data))
+}

@@ -5,7 +5,7 @@
 - **Zero compiler or Clippy warnings**: `cargo clippy --workspace --all-targets -- -D warnings` must stay clean.
 - **No panics in request paths**: Avoid `unwrap()` / `expect()` on untrusted network, stdio, JSON-RPC, SSE, or filesystem inputs; return typed errors or structured fallback events.
 - **Bounded memory**: Transcripts, ring buffers, process pools, and stderr collectors must enforce hard size caps (e.g., max buffered bytes, max pooled idle workers).
-- **Child process isolation**: Local CLI runners (`agent-runtime/src/cli_adapter.rs`, `codex_app_server.rs`) must build child environments via `env_clear().envs(child_env)`, preserve loopback `NO_PROXY`, kill lingering processes on cancel/drop, and never block tokio worker threads with synchronous waits.
+- **Child process isolation**: Local CLI runners (`agent-runtime/src/cli_adapter/`, `acp_client/`, `codex_app_server.rs`) must build child environments via `env_clear().envs(child_env)`, preserve loopback `NO_PROXY`, kill lingering processes on cancel/drop, and never block tokio worker threads with synchronous waits.
 - **SSE no-buffering**: Streaming handlers must emit `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`.
 
 ## 2. Java 21 (`java/**`)
@@ -29,3 +29,7 @@
 
 - Never commit API keys, private keys, JWT secrets, or `.mv.db` local database files.
 - Keep all filenames, code identifiers, API payloads, UI copy, comments, and documentation 100% original to MateOne with zero external benchmark brand strings.
+
+## 5. File Size & Modularity
+
+- Keep source files (`*.ts`, `*.tsx`, `*.rs`, `*.java`, `*.css`) under **1500 lines**. Split larger UI screens into focused feature components/hooks and larger Rust/Java modules into cohesive directory submodules (`mod.rs` + domain submodules).

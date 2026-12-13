@@ -24,69 +24,21 @@ import {
   UiButton,
   UiEmptyState,
   UiInput,
-  UiModal,
   UiPageHeader,
   UiSegmentedControl,
   UiSelect,
 } from '../../components/ui';
-
-interface Tenant {
-  id: string;
-  slug: string;
-  name: string;
-  plan: string;
-  status: string;
-}
-
-interface WorkspaceMember {
-  id: string;
-  tenantId: string;
-  accountId: string;
-  role: string;
-}
-
-interface ApiKeyView {
-  id: string;
-  name: string;
-  keyPrefix: string;
-  scopesJson: string;
-  revoked: boolean;
-}
-
-interface AuditLog {
-  id: string;
-  action: string;
-  resourceType: string;
-  outcome: string;
-  entryHash: string;
-  createdAt: number;
-}
-
-interface AuditVerificationResult {
-  tenantId: string;
-  entryCount: number;
-  chainValid: boolean;
-}
-
-interface MemoryNode {
-  id: string;
-  title: string;
-  scope: string;
-}
-
-interface MemoryEdge {
-  id: string;
-  sourceMemoryId: string;
-  targetMemoryId: string;
-  relation: string;
-  weight: number;
-}
-
-const SCOPE_PRESETS = [
-  '["sessions:*","workflows:read"]',
-  '["sessions:*","models:use","memory:read"]',
-  '["*"]',
-] as const;
+import { AdminGraphTab } from './AdminGraphTab';
+import { AdminModals } from './AdminModals';
+import type {
+  ApiKeyView,
+  AuditLog,
+  AuditVerificationResult,
+  MemoryEdge,
+  MemoryNode,
+  Tenant,
+  WorkspaceMember,
+} from './adminTypes';
 
 export function AdminConsoleView() {
   const { t, locale } = useI18n();
@@ -1024,497 +976,87 @@ export function AdminConsoleView() {
 
       {/* TAB 3: KNOWLEDGE GRAPH */}
       {tab === 'graph' && (
-        <section
-          className="space-y-4 rounded-2xl border p-5"
-          style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                <Network className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-                <span>
-                  {t('admin.graphTitle')} ({graphNodes.length} {isZh ? '节点' : 'nodes'} · {graphEdges.length}{' '}
-                  {isZh ? '连边' : 'edges'})
-                </span>
-              </h3>
-              <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                {t('admin.graphDesc')}
-              </p>
-            </div>
-            <UiButton variant="secondary" size="sm" onClick={() => setEdgeModalOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('admin.linkGraphBtn')}</span>
-            </UiButton>
-          </div>
-
-          {graphNodes.length === 0 ? (
-            <UiEmptyState
-              icon={<Network className="h-6 w-6" />}
-              title={t('admin.emptyGraphTitle')}
-              description={t('admin.emptyGraphDesc')}
-              action={
-                <UiButton variant="primary" size="sm" onClick={() => setEdgeModalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{t('admin.linkGraphBtn')}</span>
-                </UiButton>
-              }
-            />
-          ) : (
-            <div
-              className="overflow-x-auto rounded-xl border p-3"
-              style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-            >
-              <svg viewBox="0 0 640 260" className="min-w-[520px] w-full">
-                {graphEdges.map((edge) => {
-                  const sIdx = graphNodes.findIndex((n) => n.id === edge.sourceMemoryId);
-                  const tIdx = graphNodes.findIndex((n) => n.id === edge.targetMemoryId);
-                  if (sIdx < 0 || tIdx < 0) return null;
-                  const sx = 65 + (sIdx % 4) * 145;
-                  const sy = 40 + Math.floor(sIdx / 4) * 75;
-                  const tx = 65 + (tIdx % 4) * 145;
-                  const ty = 40 + Math.floor(tIdx / 4) * 75;
-                  return (
-                    <line
-                      key={edge.id}
-                      x1={sx + 58}
-                      y1={sy + 15}
-                      x2={tx + 58}
-                      y2={ty + 15}
-                      stroke="var(--mo-accent-primary)"
-                      strokeWidth={1.5}
-                      strokeDasharray="4 2"
-                    />
-                  );
-                })}
-                {graphNodes.slice(0, 12).map((node, idx) => {
-                  const x = 65 + (idx % 4) * 145;
-                  const y = 40 + Math.floor(idx / 4) * 75;
-                  return (
-                    <g key={node.id} transform={`translate(${x}, ${y})`}>
-                      <rect
-                        width={116}
-                        height={30}
-                        rx={8}
-                        fill="var(--mo-composer-bg)"
-                        stroke="var(--mo-border-default)"
-                      />
-                      <text x={8} y={13} fill="var(--mo-fg-primary)" fontSize="9.5" fontWeight="600">
-                        {node.title.slice(0, 17)}
-                      </text>
-                      <text x={8} y={24} fill="var(--mo-fg-muted)" fontSize="8">
-                        {node.scope} · {node.id.slice(0, 8)}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          )}
-        </section>
+        <AdminGraphTab
+          graphNodes={graphNodes}
+          graphEdges={graphEdges}
+          isZh={isZh}
+          t={t}
+          onOpenEdgeModal={() => setEdgeModalOpen(true)}
+        />
       )}
 
       {/* MODALS */}
-      <UiModal
-        open={tenantModalOpen}
-        onClose={() => setTenantModalOpen(false)}
-        size="md"
-        title={t('admin.newTenantBtn')}
-        subtitle={t('admin.createTenantDesc')}
-        footer={
-          <>
-            <UiButton variant="secondary" size="sm" onClick={() => setTenantModalOpen(false)}>
-              {t('common.cancel')}
-            </UiButton>
-            <UiButton
-              variant="primary"
-              size="sm"
-              disabled={submitting || !slug.trim() || !tenantName.trim()}
-              onClick={() => void handleCreateTenant()}
-            >
-              {t('common.save')}
-            </UiButton>
-          </>
-        }
-      >
-        <form onSubmit={(e) => void handleCreateTenant(e)} className="space-y-3 text-xs">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Slug
-              </span>
-              <UiInput autoFocus value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="acme-ai" className="font-mono" />
-            </label>
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {t('admin.planLabel')}
-              </span>
-              <UiSelect
-                variant="field"
-                ariaLabel={t('admin.planLabel')}
-                value={tenantPlan}
-                onChange={setTenantPlan}
-                options={[
-                  { value: 'enterprise', label: 'Enterprise' },
-                  { value: 'team', label: 'Team' },
-                  { value: 'pro', label: 'Pro' },
-                ]}
-              />
-            </label>
-          </div>
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {t('admin.orgNameLabel')}
-            </span>
-            <UiInput value={tenantName} onChange={(e) => setTenantName(e.target.value)} placeholder="Acme Engineering" />
-          </label>
-        </form>
-      </UiModal>
-
-      <UiModal
-        open={memberModalOpen}
-        onClose={() => setMemberModalOpen(false)}
-        size="md"
-        title={t('admin.addMemberBtn')}
-        subtitle={selectedTenant?.name}
-        footer={
-          <>
-            <UiButton variant="secondary" size="sm" onClick={() => setMemberModalOpen(false)}>
-              {t('common.cancel')}
-            </UiButton>
-            <UiButton
-              variant="primary"
-              size="sm"
-              disabled={submitting || !memberAccountId.trim()}
-              onClick={() => void handleAddMember()}
-            >
-              {t('common.save')}
-            </UiButton>
-          </>
-        }
-      >
-        <form onSubmit={(e) => void handleAddMember(e)} className="space-y-3 text-xs">
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Account ID
-            </span>
-            <UiInput
-              autoFocus
-              value={memberAccountId}
-              onChange={(e) => setMemberAccountId(e.target.value)}
-              placeholder="acct_..."
-              className="font-mono"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              RBAC Role
-            </span>
-            <UiSelect
-              variant="field"
-              ariaLabel="RBAC Role"
-              value={memberRole}
-              onChange={setMemberRole}
-              options={[
-                { value: 'ADMIN', label: 'ADMIN' },
-                { value: 'MEMBER', label: 'MEMBER' },
-                { value: 'VIEWER', label: 'VIEWER' },
-                { value: 'BOT', label: 'BOT' },
-              ]}
-            />
-          </label>
-        </form>
-      </UiModal>
-
-      <UiModal
-        open={keyModalOpen}
-        onClose={() => setKeyModalOpen(false)}
-        size="md"
-        title={t('admin.issueKeyBtn')}
-        subtitle={selectedTenant?.name}
-        footer={
-          <>
-            <UiButton variant="secondary" size="sm" onClick={() => setKeyModalOpen(false)}>
-              {t('common.cancel')}
-            </UiButton>
-            <UiButton
-              variant="primary"
-              size="sm"
-              disabled={submitting || !keyName.trim()}
-              onClick={() => void handleIssueApiKey()}
-            >
-              {t('common.save')}
-            </UiButton>
-          </>
-        }
-      >
-        <form onSubmit={(e) => void handleIssueApiKey(e)} className="space-y-3 text-xs">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {t('admin.keyNameLabel')}
-              </span>
-              <UiInput autoFocus value={keyName} onChange={(e) => setKeyName(e.target.value)} placeholder="GitHub CI Runner" />
-            </label>
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {t('admin.expiryLabel')}
-              </span>
-              <UiSelect
-                variant="field"
-                ariaLabel={t('admin.expiryLabel')}
-                value={keyExpiryDays}
-                onChange={setKeyExpiryDays}
-                options={[
-                  { value: '30', label: '30 days' },
-                  { value: '90', label: '90 days' },
-                  { value: '365', label: '365 days' },
-                ]}
-              />
-            </label>
-          </div>
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Scopes JSON
-            </span>
-            <UiInput value={keyScopes} onChange={(e) => setKeyScopes(e.target.value)} className="font-mono" />
-          </label>
-          <div className="flex flex-wrap gap-1.5">
-            {SCOPE_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setKeyScopes(preset)}
-                className="mo-hover cursor-pointer rounded-full border px-2 py-0.5 font-mono text-[10px]"
-                style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-        </form>
-      </UiModal>
-
-      <UiModal
-        open={auditModalOpen}
-        onClose={() => setAuditModalOpen(false)}
-        size="md"
-        title={t('admin.recordAuditBtn')}
-        subtitle={selectedTenant?.name}
-        footer={
-          <>
-            <UiButton variant="secondary" size="sm" onClick={() => setAuditModalOpen(false)}>
-              {t('common.cancel')}
-            </UiButton>
-            <UiButton
-              variant="primary"
-              size="sm"
-              disabled={submitting || !auditAction.trim()}
-              onClick={() => void handleAppendAuditEvent()}
-            >
-              {t('common.save')}
-            </UiButton>
-          </>
-        }
-      >
-        <form onSubmit={(e) => void handleAppendAuditEvent(e)} className="space-y-3 text-xs">
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Action
-            </span>
-            <UiInput autoFocus value={auditAction} onChange={(e) => setAuditAction(e.target.value)} className="font-mono" />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Resource Type
-              </span>
-              <UiInput value={auditResource} onChange={(e) => setAuditResource(e.target.value)} />
-            </label>
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Outcome
-              </span>
-              <UiSelect
-                variant="field"
-                ariaLabel="Outcome"
-                value={auditOutcome}
-                onChange={setAuditOutcome}
-                options={[
-                  { value: 'success', label: 'success' },
-                  { value: 'denied', label: 'denied' },
-                ]}
-              />
-            </label>
-          </div>
-        </form>
-      </UiModal>
-
-      <UiModal
-        open={edgeModalOpen}
-        onClose={() => setEdgeModalOpen(false)}
-        size="md"
-        title={t('admin.linkGraphBtn')}
-        subtitle={t('admin.graphDesc')}
-        footer={
-          <>
-            <UiButton variant="secondary" size="sm" onClick={() => setEdgeModalOpen(false)}>
-              {t('common.cancel')}
-            </UiButton>
-            <UiButton
-              variant="primary"
-              size="sm"
-              disabled={submitting || !edgeSource.trim() || !edgeTarget.trim()}
-              onClick={() => void handleLinkMemoryEdge()}
-            >
-              {t('common.save')}
-            </UiButton>
-          </>
-        }
-      >
-        <form onSubmit={(e) => void handleLinkMemoryEdge(e)} className="space-y-3 text-xs">
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Source Memory ID
-            </span>
-            <UiInput
-              autoFocus
-              value={edgeSource}
-              onChange={(e) => setEdgeSource(e.target.value)}
-              placeholder="mem_..."
-              className="font-mono"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Target Memory ID
-            </span>
-            <UiInput
-              value={edgeTarget}
-              onChange={(e) => setEdgeTarget(e.target.value)}
-              placeholder="mem_..."
-              className="font-mono"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Relation
-            </span>
-            <UiSelect
-              variant="field"
-              ariaLabel="Relation"
-              value={edgeRelation}
-              onChange={setEdgeRelation}
-              options={[
-                { value: 'RELATES_TO', label: 'RELATES_TO' },
-                { value: 'DEPENDS_ON', label: 'DEPENDS_ON' },
-                { value: 'SUPERSEDES', label: 'SUPERSEDES' },
-                { value: 'CONTRADICTS', label: 'CONTRADICTS' },
-              ]}
-            />
-          </label>
-        </form>
-      </UiModal>
-      <UiModal
-        open={saasModalOpen}
-        onClose={() => setSaasModalOpen(false)}
-        size="lg"
-        title={editingCloudModel ? (isZh ? '配置托管云端模型与密钥' : 'Configure Cloud Model') : isZh ? '新增托管云端模型' : 'Add Managed Cloud Model'}
-        subtitle={isZh ? 'API Key 将由 Boot 端 AES-GCM 加密保存，绝不会下发到客户端。' : 'Upstream API keys are encrypted at rest with AES-GCM on Boot and never exposed to browsers.'}
-        footer={
-          <>
-            <UiButton variant="secondary" size="sm" onClick={() => setSaasModalOpen(false)}>
-              {t('common.cancel')}
-            </UiButton>
-            <UiButton
-              variant="primary"
-              size="sm"
-              disabled={submitting || !cmModelId.trim() || !cmBaseUrl.trim()}
-              onClick={() => void handleSaveCloudModel()}
-            >
-              {t('common.save')}
-            </UiButton>
-          </>
-        }
-      >
-        <form onSubmit={(e) => void handleSaveCloudModel(e)} className="space-y-3 text-xs">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Model ID
-              </span>
-              <UiInput value={cmModelId} onChange={(e) => setCmModelId(e.target.value)} placeholder="gpt-5.4" className="font-mono" />
-            </label>
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '展示名称' : 'Display Name'}
-              </span>
-              <UiInput value={cmDisplayName} onChange={(e) => setCmDisplayName(e.target.value)} placeholder="GPT-5.4" />
-            </label>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Vendor
-              </span>
-              <UiInput value={cmVendor} onChange={(e) => setCmVendor(e.target.value)} placeholder="openai" />
-            </label>
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Wire Protocol
-              </span>
-              <UiSelect
-                variant="field"
-                ariaLabel="Wire Protocol"
-                value={cmProtocol}
-                onChange={setCmProtocol}
-                options={[
-                  { value: 'openai-responses', label: 'openai-responses' },
-                  { value: 'openai-chat', label: 'openai-chat' },
-                  { value: 'anthropic', label: 'anthropic' },
-                ]}
-              />
-            </label>
-          </div>
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Upstream Base URL
-            </span>
-            <UiInput value={cmBaseUrl} onChange={(e) => setCmBaseUrl(e.target.value)} placeholder="https://api.openai.com/v1" className="font-mono" />
-          </label>
-          <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Upstream API Key {editingCloudModel ? (isZh ? '(留空则保留现有密钥)' : '(leave blank to keep existing)') : ''}
-            </span>
-            <UiInput
-              type="password"
-              value={cmApiKey}
-              onChange={(e) => setCmApiKey(e.target.value)}
-              placeholder="sk-..."
-              className="font-mono"
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Input $/1M
-              </span>
-              <UiInput value={cmInRate} onChange={(e) => setCmInRate(e.target.value)} className="font-mono" />
-            </label>
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Output $/1M
-              </span>
-              <UiInput value={cmOutRate} onChange={(e) => setCmOutRate(e.target.value)} className="font-mono" />
-            </label>
-            <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Context Window
-              </span>
-              <UiInput value={cmContext} onChange={(e) => setCmContext(e.target.value)} className="font-mono" />
-            </label>
-          </div>
-        </form>
-      </UiModal>
+      <AdminModals
+        t={t}
+        isZh={isZh}
+        selectedTenant={selectedTenant}
+        submitting={submitting}
+        tenantModalOpen={tenantModalOpen}
+        setTenantModalOpen={setTenantModalOpen}
+        slug={slug}
+        setSlug={setSlug}
+        tenantName={tenantName}
+        setTenantName={setTenantName}
+        tenantPlan={tenantPlan}
+        setTenantPlan={setTenantPlan}
+        handleCreateTenant={handleCreateTenant}
+        memberModalOpen={memberModalOpen}
+        setMemberModalOpen={setMemberModalOpen}
+        memberAccountId={memberAccountId}
+        setMemberAccountId={setMemberAccountId}
+        memberRole={memberRole}
+        setMemberRole={setMemberRole}
+        handleAddMember={handleAddMember}
+        keyModalOpen={keyModalOpen}
+        setKeyModalOpen={setKeyModalOpen}
+        keyName={keyName}
+        setKeyName={setKeyName}
+        keyScopes={keyScopes}
+        setKeyScopes={setKeyScopes}
+        keyExpiryDays={keyExpiryDays}
+        setKeyExpiryDays={setKeyExpiryDays}
+        handleIssueApiKey={handleIssueApiKey}
+        auditModalOpen={auditModalOpen}
+        setAuditModalOpen={setAuditModalOpen}
+        auditAction={auditAction}
+        setAuditAction={setAuditAction}
+        auditResource={auditResource}
+        setAuditResource={setAuditResource}
+        auditOutcome={auditOutcome}
+        setAuditOutcome={setAuditOutcome}
+        handleAppendAuditEvent={handleAppendAuditEvent}
+        edgeModalOpen={edgeModalOpen}
+        setEdgeModalOpen={setEdgeModalOpen}
+        edgeSource={edgeSource}
+        setEdgeSource={setEdgeSource}
+        edgeTarget={edgeTarget}
+        setEdgeTarget={setEdgeTarget}
+        edgeRelation={edgeRelation}
+        setEdgeRelation={setEdgeRelation}
+        handleLinkMemoryEdge={handleLinkMemoryEdge}
+        saasModalOpen={saasModalOpen}
+        setSaasModalOpen={setSaasModalOpen}
+        editingCloudModel={editingCloudModel}
+        cmModelId={cmModelId}
+        setCmModelId={setCmModelId}
+        cmDisplayName={cmDisplayName}
+        setCmDisplayName={setCmDisplayName}
+        cmVendor={cmVendor}
+        setCmVendor={setCmVendor}
+        cmProtocol={cmProtocol}
+        setCmProtocol={setCmProtocol}
+        cmBaseUrl={cmBaseUrl}
+        setCmBaseUrl={setCmBaseUrl}
+        cmApiKey={cmApiKey}
+        setCmApiKey={setCmApiKey}
+        cmInRate={cmInRate}
+        setCmInRate={setCmInRate}
+        cmOutRate={cmOutRate}
+        setCmOutRate={setCmOutRate}
+        cmContext={cmContext}
+        setCmContext={setCmContext}
+        handleSaveCloudModel={handleSaveCloudModel}
+      />
     </div>
   );
 }

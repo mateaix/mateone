@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  FolderGit2,
   Globe,
   KeyRound,
   Laptop,
@@ -15,7 +13,6 @@ import {
   RefreshCw,
   Save,
   Send,
-  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
@@ -25,265 +22,28 @@ import {
   UiButton,
   UiEmptyState,
   UiInput,
-  UiModal,
   UiPageHeader,
   UiSegmentedControl,
   UiSelect,
   type UiSelectOption,
 } from '../../components/ui';
-
-interface PlatformDescriptor {
-  platform: string;
-  maxMessageChars: number;
-  adapterRegistered: boolean;
-}
-
-interface ImBindingView {
-  id: string;
-  accountId: string;
-  platform: string;
-  externalChannelId: string;
-  sessionId: string;
-  botId: string | null;
-  workingDir: string | null;
-  groupPolicy: string;
-  credentialsMasked: string;
-  syncCursor: string | null;
-  enabled: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-interface ImMessage {
-  id: string;
-  bindingId: string;
-  direction: string;
-  externalMessageId: string;
-  senderId: string;
-  contentText: string;
-  status: string;
-  createdAt: number;
-}
-
-interface ConnectionTestResult {
-  ok: boolean;
-  mode: string;
-  detail: string;
-}
-
-interface ImDefaultsConfig {
-  defaultBotId: string | null;
-  defaultWorkingDir: string | null;
-  groupPolicy: string;
-  autoChunk: boolean;
-}
-
-interface BotOptionDto {
-  id: string;
-  name: string;
-  defaultHarness?: string;
-}
-
-type PlatformGroup = 'china' | 'global' | 'local';
-type GroupPolicy = 'mention_only' | 'always' | 'dm_only';
-type WizardAuthMode = 'webhook' | 'openapi' | 'corp' | 'bot' | 'ilink' | 'imessage_live' | 'imessage_sim';
-
-interface PlatformCatalogEntry {
-  id: string;
-  group: PlatformGroup;
-  maxChars: number;
-  labelEn: string;
-  labelZh: string;
-  labelKo: string;
-  transportEn: string;
-  transportZh: string;
-  transportKo: string;
-  channelPlaceholder: string;
-  defaultMode: WizardAuthMode;
-  modes: { id: WizardAuthMode; labelEn: string; labelZh: string; labelKo: string }[];
-}
-
-const PLATFORM_CATALOG: PlatformCatalogEntry[] = [
-  {
-    id: 'feishu',
-    group: 'china',
-    maxChars: 4000,
-    labelEn: 'Feishu / Lark',
-    labelZh: '飞书 / Lark',
-    labelKo: '페이수 / Lark',
-    transportEn: 'Webhook HMAC · OpenAPI App',
-    transportZh: 'Webhook 加签 · OpenAPI 应用',
-    transportKo: 'Webhook HMAC · OpenAPI 앱',
-    channelPlaceholder: 'oc_group_12345 / dev-ops',
-    defaultMode: 'webhook',
-    modes: [
-      { id: 'webhook', labelEn: 'Webhook', labelZh: '群机器人 Webhook', labelKo: '웹훅' },
-      { id: 'openapi', labelEn: 'OpenAPI App', labelZh: '自建应用 OpenAPI', labelKo: 'OpenAPI 앱' },
-    ],
-  },
-  {
-    id: 'dingtalk',
-    group: 'china',
-    maxChars: 4000,
-    labelEn: 'DingTalk',
-    labelZh: '钉钉',
-    labelKo: '딩톡 (DingTalk)',
-    transportEn: 'Signed Webhook · Corp App',
-    transportZh: '加签 Webhook · 企业应用',
-    transportKo: '서명 Webhook · 기업 앱',
-    channelPlaceholder: 'duty-alerts / cid_xxx',
-    defaultMode: 'webhook',
-    modes: [
-      { id: 'webhook', labelEn: 'Webhook + HMAC', labelZh: 'Webhook 加签', labelKo: '웹훅 + HMAC' },
-      { id: 'corp', labelEn: 'Corp App', labelZh: '企业内部应用', labelKo: '기업 앱' },
-    ],
-  },
-  {
-    id: 'wecom',
-    group: 'china',
-    maxChars: 4000,
-    labelEn: 'WeCom',
-    labelZh: '企业微信',
-    labelKo: '위컴 (WeCom)',
-    transportEn: 'Group Webhook · Corp API',
-    transportZh: '群机器人 Webhook · 企业自建应用',
-    transportKo: '그룹 웹훅 · 기업 API',
-    channelPlaceholder: 'eng-ops / @all',
-    defaultMode: 'webhook',
-    modes: [
-      { id: 'webhook', labelEn: 'Webhook', labelZh: '群机器人 Webhook', labelKo: '웹훅' },
-      { id: 'corp', labelEn: 'Corp API', labelZh: '企业微信应用 API', labelKo: '기업 API' },
-    ],
-  },
-  {
-    id: 'wechat',
-    group: 'china',
-    maxChars: 4000,
-    labelEn: 'Personal WeChat (iLink)',
-    labelZh: '个人微信 (iLink)',
-    labelKo: '개인 위챗 (iLink)',
-    transportEn: 'iLink Sidecar Gateway · Bearer Token',
-    transportZh: 'iLink 协议网关 · Bearer Token',
-    transportKo: 'iLink 게이트웨이 · Bearer 토큰',
-    channelPlaceholder: 'wxid_channel / direct-contact',
-    defaultMode: 'ilink',
-    modes: [
-      { id: 'ilink', labelEn: 'iLink Gateway', labelZh: 'iLink 网关接入', labelKo: 'iLink 게이트웨이' },
-    ],
-  },
-  {
-    id: 'slack',
-    group: 'global',
-    maxChars: 4000,
-    labelEn: 'Slack',
-    labelZh: 'Slack',
-    labelKo: 'Slack',
-    transportEn: 'Incoming Webhook · Bot Token',
-    transportZh: 'Incoming Webhook · Bot Token',
-    transportKo: '웹훅 · Bot 토큰',
-    channelPlaceholder: '#eng-ops / C01234567',
-    defaultMode: 'webhook',
-    modes: [
-      { id: 'webhook', labelEn: 'Webhook', labelZh: 'Webhook URL', labelKo: '웹훅' },
-      { id: 'bot', labelEn: 'Bot Token', labelZh: 'Bot Token (xoxb)', labelKo: 'Bot 토큰' },
-    ],
-  },
-  {
-    id: 'telegram',
-    group: 'global',
-    maxChars: 4096,
-    labelEn: 'Telegram',
-    labelZh: 'Telegram',
-    labelKo: 'Telegram',
-    transportEn: 'Bot API · Auto-Chunk 4096',
-    transportZh: 'Bot API · 4096 字符自动分段',
-    transportKo: 'Bot API · 4096자 자동 분할',
-    channelPlaceholder: '@ops_channel or -1001234567890',
-    defaultMode: 'bot',
-    modes: [
-      { id: 'bot', labelEn: 'Bot Token', labelZh: 'Bot API Token', labelKo: 'Bot 토큰' },
-    ],
-  },
-  {
-    id: 'discord',
-    group: 'global',
-    maxChars: 2000,
-    labelEn: 'Discord',
-    labelZh: 'Discord',
-    labelKo: 'Discord',
-    transportEn: 'Webhook · Bot Token (2000-char chunk)',
-    transportZh: 'Webhook · Bot Token (2000 字符分段)',
-    transportKo: '웹훅 · Bot 토큰 (2000자 분할)',
-    channelPlaceholder: '123456789012345678 / #dev',
-    defaultMode: 'webhook',
-    modes: [
-      { id: 'webhook', labelEn: 'Webhook', labelZh: '频道 Webhook', labelKo: '웹훅' },
-      { id: 'bot', labelEn: 'Bot Token', labelZh: 'Discord Bot Token', labelKo: 'Bot 토큰' },
-    ],
-  },
-  {
-    id: 'imessage',
-    group: 'local',
-    maxChars: 4000,
-    labelEn: 'iMessage (macOS)',
-    labelZh: 'iMessage (macOS 本地)',
-    labelKo: 'iMessage (macOS 로컬)',
-    transportEn: 'macOS Messages.app AppleScript · Local Bridge',
-    transportZh: 'macOS 信息 App AppleScript 本地桥接',
-    transportKo: 'macOS 메시지 AppleScript 로컬 브리지',
-    channelPlaceholder: '+15550102030 or apple@icloud.com',
-    defaultMode: 'imessage_live',
-    modes: [
-      { id: 'imessage_live', labelEn: 'macOS Messages.app', labelZh: 'macOS 实机发送', labelKo: 'macOS 실시간' },
-      { id: 'imessage_sim', labelEn: 'Sandbox Simulated', labelZh: '沙盒模拟模式', labelKo: '샌드박스 시뮬레이션' },
-    ],
-  },
-];
-
-const DEFAULT_IM_CONFIG: ImDefaultsConfig = {
-  defaultBotId: null,
-  defaultWorkingDir: null,
-  groupPolicy: 'mention_only',
-  autoChunk: true,
-};
-
-const IM_DEFAULTS_LS_KEY = 'mateone.im.defaults.v1';
-
-function normalizePlatformId(platform: string): string {
-  const clean = platform.trim().toLowerCase();
-  return clean === 'ilink' ? 'wechat' : clean;
-}
-
-function getCatalogEntry(platform: string): PlatformCatalogEntry {
-  const norm = normalizePlatformId(platform);
-  return PLATFORM_CATALOG.find((p) => p.id === norm) ?? PLATFORM_CATALOG[0];
-}
-
-function readCachedDefaults(): ImDefaultsConfig {
-  try {
-    const raw = localStorage.getItem(IM_DEFAULTS_LS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<ImDefaultsConfig>;
-      return {
-        defaultBotId: parsed.defaultBotId ?? null,
-        defaultWorkingDir: parsed.defaultWorkingDir ?? null,
-        groupPolicy: parsed.groupPolicy ?? 'mention_only',
-        autoChunk: parsed.autoChunk ?? true,
-      };
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return DEFAULT_IM_CONFIG;
-}
-
-function writeCachedDefaults(cfg: ImDefaultsConfig): void {
-  try {
-    localStorage.setItem(IM_DEFAULTS_LS_KEY, JSON.stringify(cfg));
-  } catch {
-    // ignore storage errors
-  }
-}
+import {
+  getCatalogEntry,
+  normalizePlatformId,
+  PLATFORM_CATALOG,
+  readCachedDefaults,
+  writeCachedDefaults,
+  type BotOptionDto,
+  type ConnectionTestResult,
+  type GroupPolicy,
+  type ImBindingView,
+  type ImDefaultsConfig,
+  type ImMessage,
+  type PlatformCatalogEntry,
+  type PlatformDescriptor,
+} from './imCatalog';
+import { ImDefaultsCard } from './ImDefaultsCard';
+import { ImConnectWizardModal, type ImWizardSubmitPayload } from './ImConnectWizardModal';
 
 export function ImHubView() {
   const { locale } = useI18n();
@@ -332,28 +92,10 @@ export function ImHubView() {
   const [detailPolicy, setDetailPolicy] = useState<GroupPolicy>('mention_only');
   const [savingRouting, setSavingRouting] = useState(false);
 
-  // Structured credential wizard modal (create or edit)
+  // Structured credential wizard modal state
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [wizardTargetId, setWizardTargetId] = useState<string | null>(null);
   const [wizardPlatform, setWizardPlatform] = useState('feishu');
-  const [wizardChannel, setWizardChannel] = useState('');
-  const [wizardMode, setWizardMode] = useState<WizardAuthMode>('webhook');
-  const [wizardWebhookUrl, setWizardWebhookUrl] = useState('');
-  const [wizardSecret, setWizardSecret] = useState('');
-  const [wizardAppId, setWizardAppId] = useState('');
-  const [wizardAppSecret, setWizardAppSecret] = useState('');
-  const [wizardCorpId, setWizardCorpId] = useState('');
-  const [wizardAgentId, setWizardAgentId] = useState('');
-  const [wizardToParty, setWizardToParty] = useState('');
-  const [wizardBotToken, setWizardBotToken] = useState('');
-  const [wizardAppToken, setWizardAppToken] = useState('');
-  const [wizardApiBase, setWizardApiBase] = useState('');
-  const [wizardGuildId, setWizardGuildId] = useState('');
-  const [wizardAccountId, setWizardAccountId] = useState('');
-  const [wizardRawJson, setWizardRawJson] = useState('');
-  const [wizardBotId, setWizardBotId] = useState('');
-  const [wizardWorkingDir, setWizardWorkingDir] = useState('');
-  const [wizardGroupPolicy, setWizardGroupPolicy] = useState<GroupPolicy>('mention_only');
+  const [wizardEditingBinding, setWizardEditingBinding] = useState<ImBindingView | null>(null);
   const [wizardSaving, setWizardSaving] = useState(false);
 
   // Outbound & inbound test state
@@ -471,131 +213,37 @@ export function ImHubView() {
   );
 
   const openWizardForPlatform = (platformId: string, existingBinding?: ImBindingView | null) => {
-    const entry = getCatalogEntry(platformId);
-    setWizardTargetId(existingBinding?.id ?? null);
-    setWizardPlatform(entry.id);
-    setWizardChannel(existingBinding?.externalChannelId ?? '');
-    setWizardMode(entry.defaultMode);
-    setWizardWebhookUrl('');
-    setWizardSecret('');
-    setWizardAppId('');
-    setWizardAppSecret('');
-    setWizardCorpId('');
-    setWizardAgentId('');
-    setWizardToParty('');
-    setWizardBotToken('');
-    setWizardAppToken('');
-    setWizardApiBase('');
-    setWizardGuildId('');
-    setWizardAccountId('');
-    setWizardRawJson('');
-    setWizardBotId(existingBinding?.botId ?? defaultsCfg.defaultBotId ?? '');
-    setWizardWorkingDir(existingBinding?.workingDir ?? defaultsCfg.defaultWorkingDir ?? '');
-    const gp = (existingBinding?.groupPolicy ?? defaultsCfg.groupPolicy) as GroupPolicy;
-    setWizardGroupPolicy(gp === 'always' || gp === 'dm_only' ? gp : 'mention_only');
+    setWizardPlatform(getCatalogEntry(platformId).id);
+    setWizardEditingBinding(existingBinding ?? null);
     setWizardOpen(true);
   };
 
-  const buildSerializedCredentials = (): string | undefined => {
-    if (wizardRawJson.trim()) {
-      return wizardRawJson.trim();
-    }
-    const hook = wizardWebhookUrl.trim();
-    const secret = wizardSecret.trim();
-    switch (wizardPlatform) {
-      case 'feishu':
-      case 'dingtalk': {
-        if (wizardMode === 'webhook') {
-          if (!hook) return undefined;
-          return secret ? JSON.stringify({ webhookUrl: hook, secret }) : hook;
-        }
-        if (!wizardAppId.trim() || !wizardAppSecret.trim()) return undefined;
-        return JSON.stringify({
-          appId: wizardAppId.trim(),
-          appSecret: wizardAppSecret.trim(),
-        });
-      }
-      case 'wecom': {
-        if (wizardMode === 'webhook') {
-          return hook || undefined;
-        }
-        if (!wizardCorpId.trim() || !wizardAppSecret.trim()) return undefined;
-        return JSON.stringify({
-          corpId: wizardCorpId.trim(),
-          corpSecret: wizardAppSecret.trim(),
-          ...(wizardAgentId.trim() ? { agentId: wizardAgentId.trim() } : {}),
-          ...(wizardToParty.trim() ? { toParty: wizardToParty.trim() } : {}),
-        });
-      }
-      case 'wechat': {
-        if (!hook) return undefined;
-        if (!wizardBotToken.trim() && !wizardAccountId.trim()) {
-          return hook;
-        }
-        return JSON.stringify({
-          gatewayUrl: hook,
-          ...(wizardBotToken.trim() ? { token: wizardBotToken.trim() } : {}),
-          ...(wizardAccountId.trim() ? { accountId: wizardAccountId.trim() } : {}),
-        });
-      }
-      case 'slack': {
-        if (wizardMode === 'webhook') return hook || undefined;
-        if (!wizardBotToken.trim()) return undefined;
-        return wizardAppToken.trim()
-          ? JSON.stringify({ botToken: wizardBotToken.trim(), appToken: wizardAppToken.trim() })
-          : wizardBotToken.trim();
-      }
-      case 'telegram': {
-        if (!wizardBotToken.trim()) return undefined;
-        return wizardApiBase.trim()
-          ? JSON.stringify({ botToken: wizardBotToken.trim(), apiBase: wizardApiBase.trim() })
-          : wizardBotToken.trim();
-      }
-      case 'discord': {
-        if (wizardMode === 'webhook') return hook || undefined;
-        if (!wizardBotToken.trim()) return undefined;
-        return wizardGuildId.trim()
-          ? JSON.stringify({ botToken: wizardBotToken.trim(), guildId: wizardGuildId.trim() })
-          : wizardBotToken.trim();
-      }
-      case 'imessage':
-        return JSON.stringify({
-          mode: wizardMode === 'imessage_sim' ? 'simulated' : 'live',
-        });
-      default:
-        return hook || wizardBotToken.trim() || undefined;
-    }
-  };
-
-  const handleSaveWizard = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!wizardChannel.trim() && !wizardTargetId) return;
+  const handleSaveWizard = async (payload: ImWizardSubmitPayload) => {
     setWizardSaving(true);
     setError(null);
-    const credentials = buildSerializedCredentials();
     try {
-      if (wizardTargetId) {
-        await apiRequest(`/api/v1/im/bindings/${encodeURIComponent(wizardTargetId)}`, {
+      if (payload.targetId) {
+        await apiRequest(`/api/v1/im/bindings/${encodeURIComponent(payload.targetId)}`, {
           method: 'PATCH',
           body: JSON.stringify({
-            botId: wizardBotId.trim() || '',
-            workingDir: wizardWorkingDir.trim() || '',
-            groupPolicy: wizardGroupPolicy,
-            ...(credentials !== undefined ? { credentials } : {}),
+            botId: payload.botId,
+            workingDir: payload.workingDir,
+            groupPolicy: payload.groupPolicy,
+            ...(payload.credentials !== undefined ? { credentials: payload.credentials } : {}),
           }),
         });
         setWizardOpen(false);
-        await refresh(wizardTargetId);
+        await refresh(payload.targetId);
       } else {
         const created = await apiRequest<ImBindingView>('/api/v1/im/bindings', {
           method: 'POST',
           body: JSON.stringify({
-            platform: wizardPlatform,
-            externalChannelId: wizardChannel.trim(),
-            botId: wizardBotId.trim() || undefined,
-            workingDir: wizardWorkingDir.trim() || undefined,
-            groupPolicy: wizardGroupPolicy,
-            credentials,
+            platform: payload.platform,
+            externalChannelId: payload.externalChannelId,
+            botId: payload.botId || undefined,
+            workingDir: payload.workingDir || undefined,
+            groupPolicy: payload.groupPolicy,
+            credentials: payload.credentials,
           }),
         });
         setWizardOpen(false);
@@ -764,8 +412,6 @@ export function ImHubView() {
     [tr],
   );
 
-  const selectedEntry = getCatalogEntry(wizardPlatform);
-
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
@@ -916,119 +562,15 @@ export function ImHubView() {
       </section>
 
       {/* Default IM Routing Settings */}
-      <section
-        data-testid="im-defaults-card"
-        className="rounded-2xl border p-4"
-        style={{
-          backgroundColor: 'var(--mo-bg-elevated)',
-          borderColor: 'var(--mo-border-default)',
-        }}
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4" style={{ color: 'var(--mo-fg-secondary)' }} />
-            <div>
-              <h3 className="text-sm font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                {tr('Default Routing & Session Policy', 'IM 默认路由与会话策略', '기본 라우팅 및 세션 정책')}
-              </h3>
-              <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {tr(
-                  'Applied automatically when new IM channels are bound.',
-                  '新接入 IM 渠道时默认继承此伙伴、工作区目录与群聊响应策略。',
-                  '새 IM 채널을 연결할 때 기본 동반자·작업 폴더·그룹 정책으로 적용됩니다.',
-                )}
-              </p>
-            </div>
-          </div>
-          <UiButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void handleSaveDefaults()}
-            disabled={defaultsSaving}
-            className="gap-1.5"
-          >
-            {defaultsSavedAt && !defaultsSaving ? (
-              <Check className="h-3.5 w-3.5" />
-            ) : (
-              <Save className="h-3.5 w-3.5" />
-            )}
-            {defaultsSaving
-              ? tr('Saving...', '保存中...', '저장 중...')
-              : defaultsSavedAt
-                ? tr('Saved', '已保存', '저장됨')
-                : tr('Save Defaults', '保存默认配置', '기본값 저장')}
-          </UiButton>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block space-y-1 text-xs">
-            <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Default Companion', '默认响应伙伴', '기본 동반자')}
-            </span>
-            <UiSelect
-              variant="field"
-              value={defaultsCfg.defaultBotId ?? ''}
-              onChange={(val) =>
-                setDefaultsCfg((prev) => ({ ...prev, defaultBotId: val || null }))
-              }
-              options={botSelectOptions}
-              ariaLabel={tr('Default Companion', '默认响应伙伴', '기본 동반자')}
-            />
-          </label>
-
-          <label className="block space-y-1 text-xs">
-            <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Default Working Directory', '默认工作目录', '기본 작업 디렉토리')}
-            </span>
-            <UiInput
-              value={defaultsCfg.defaultWorkingDir ?? ''}
-              onChange={(e) =>
-                setDefaultsCfg((prev) => ({
-                  ...prev,
-                  defaultWorkingDir: e.target.value || null,
-                }))
-              }
-              placeholder="/path/to/workspace"
-            />
-          </label>
-
-          <div className="space-y-1 text-xs">
-            <span className="block" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Group Reply Policy', '群聊触发策略', '그룹 응답 정책')}
-            </span>
-            <UiSegmentedControl<GroupPolicy>
-              value={
-                defaultsCfg.groupPolicy === 'always' || defaultsCfg.groupPolicy === 'dm_only'
-                  ? defaultsCfg.groupPolicy
-                  : 'mention_only'
-              }
-              onChange={(val) => setDefaultsCfg((prev) => ({ ...prev, groupPolicy: val }))}
-              options={[
-                { id: 'mention_only', label: tr('@Mention', '@触发', '@멘션') },
-                { id: 'always', label: tr('Always', '全量', '항상') },
-                { id: 'dm_only', label: tr('DM Only', '仅私聊', 'DM만') },
-              ]}
-            />
-          </div>
-
-          <div className="space-y-1 text-xs">
-            <span className="block" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Auto-Chunk Long Replies', '超长消息自动分段', '긴 응답 자동 분할')}
-            </span>
-            <UiSegmentedControl<'on' | 'off'>
-              value={defaultsCfg.autoChunk ? 'on' : 'off'}
-              onChange={(val) =>
-                setDefaultsCfg((prev) => ({ ...prev, autoChunk: val === 'on' }))
-              }
-              options={[
-                { id: 'on', label: tr('Enabled', '开启', '활성') },
-                { id: 'off', label: tr('Off', '关闭', '끔') },
-              ]}
-            />
-          </div>
-        </div>
-      </section>
+      <ImDefaultsCard
+        defaultsCfg={defaultsCfg}
+        setDefaultsCfg={setDefaultsCfg}
+        defaultsSaving={defaultsSaving}
+        defaultsSavedAt={defaultsSavedAt}
+        botSelectOptions={botSelectOptions}
+        onSave={() => void handleSaveDefaults()}
+        tr={tr}
+      />
 
       {/* Bound Channels Master-Detail View */}
       <div className="grid gap-4 lg:grid-cols-[310px_1fr]">
@@ -1429,391 +971,22 @@ export function ImHubView() {
       </div>
 
       {/* Structured Per-Platform Credential Wizard Modal */}
-      <UiModal
+      <ImConnectWizardModal
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
-        title={
-          wizardTargetId
-            ? tr(`Configure ${platformLabel(wizardPlatform)}`, `配置 ${platformLabel(wizardPlatform)} 凭证`, `${platformLabel(wizardPlatform)} 설정`)
-            : tr('Connect IM Channel', '接入 IM 渠道', 'IM 채널 연결')
-        }
-        subtitle={platformTransport(selectedEntry)}
-        size="lg"
-      >
-        <form onSubmit={(e) => void handleSaveWizard(e)} className="space-y-3.5">
-          {!wizardTargetId && (
-            <label className="block space-y-1 text-xs">
-              <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Platform', 'IM 平台', '플랫폼')}
-              </span>
-              <UiSelect
-                variant="field"
-                value={wizardPlatform}
-                onChange={(val) => {
-                  const next = getCatalogEntry(val);
-                  setWizardPlatform(next.id);
-                  setWizardMode(next.defaultMode);
-                }}
-                options={platformSelectOptions}
-                ariaLabel={tr('Platform', 'IM 平台', '플랫폼')}
-              />
-            </label>
-          )}
-
-          <label className="block space-y-1 text-xs">
-            <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Channel / Group / Recipient ID', '外部群聊 / 频道 / 接收账号 ID', '채널 / 그룹 / 수신자 ID')}
-            </span>
-            <UiInput
-              value={wizardChannel}
-              onChange={(e) => setWizardChannel(e.target.value)}
-              placeholder={selectedEntry.channelPlaceholder}
-              disabled={Boolean(wizardTargetId)}
-              required={!wizardTargetId}
-            />
-          </label>
-
-          {selectedEntry.modes.length > 1 && (
-            <div className="space-y-1 text-xs">
-              <span className="block" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Authentication Mode', '认证接入方式', '인증 방식')}
-              </span>
-              <UiSegmentedControl<WizardAuthMode>
-                value={
-                  selectedEntry.modes.some((m) => m.id === wizardMode)
-                    ? wizardMode
-                    : selectedEntry.defaultMode
-                }
-                onChange={setWizardMode}
-                options={selectedEntry.modes.map((m) => ({
-                  id: m.id,
-                  label: isZh ? m.labelZh : isKo ? m.labelKo : m.labelEn,
-                }))}
-              />
-            </div>
-          )}
-
-          {/* Platform-specific credential inputs */}
-          {(wizardPlatform === 'feishu' || wizardPlatform === 'dingtalk') &&
-            wizardMode === 'webhook' && (
-              <div className="space-y-2.5">
-                <label className="block space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                    {tr('Webhook URL (optional for sandbox)', 'Webhook 地址（留空则为沙盒模拟）', 'Webhook URL (비우면 시뮬레이션)')}
-                  </span>
-                  <UiInput
-                    value={wizardWebhookUrl}
-                    onChange={(e) => setWizardWebhookUrl(e.target.value)}
-                    placeholder={
-                      wizardPlatform === 'feishu'
-                        ? 'https://open.feishu.cn/open-apis/bot/v2/hook/...'
-                        : 'https://oapi.dingtalk.com/robot/send?access_token=...'
-                    }
-                  />
-                </label>
-                <label className="block space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                    {tr('HMAC Signing Secret (optional)', '加签密钥 Secret（可选）', 'HMAC 서명 시크릿 (선택)')}
-                  </span>
-                  <UiInput
-                    type="password"
-                    value={wizardSecret}
-                    onChange={(e) => setWizardSecret(e.target.value)}
-                    placeholder="SEC... / signing secret"
-                  />
-                </label>
-              </div>
-            )}
-
-          {(wizardPlatform === 'feishu' || wizardPlatform === 'dingtalk') &&
-            (wizardMode === 'openapi' || wizardMode === 'corp') && (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <label className="block space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-secondary)' }}>App ID</span>
-                  <UiInput
-                    value={wizardAppId}
-                    onChange={(e) => setWizardAppId(e.target.value)}
-                    placeholder="cli_xxx / ding_xxx"
-                  />
-                </label>
-                <label className="block space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-secondary)' }}>App Secret</span>
-                  <UiInput
-                    type="password"
-                    value={wizardAppSecret}
-                    onChange={(e) => setWizardAppSecret(e.target.value)}
-                    placeholder="app secret"
-                  />
-                </label>
-              </div>
-            )}
-
-          {wizardPlatform === 'wecom' && wizardMode === 'webhook' && (
-            <label className="block space-y-1 text-xs">
-              <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('WeCom Webhook URL', '企业微信群机器人 Webhook 地址', 'WeCom Webhook URL')}
-              </span>
-              <UiInput
-                value={wizardWebhookUrl}
-                onChange={(e) => setWizardWebhookUrl(e.target.value)}
-                placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."
-              />
-            </label>
-          )}
-
-          {wizardPlatform === 'wecom' && wizardMode === 'corp' && (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Corp ID</span>
-                <UiInput
-                  value={wizardCorpId}
-                  onChange={(e) => setWizardCorpId(e.target.value)}
-                  placeholder="ww..."
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Corp Secret</span>
-                <UiInput
-                  type="password"
-                  value={wizardAppSecret}
-                  onChange={(e) => setWizardAppSecret(e.target.value)}
-                  placeholder="corp secret"
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Agent ID</span>
-                <UiInput
-                  value={wizardAgentId}
-                  onChange={(e) => setWizardAgentId(e.target.value)}
-                  placeholder="1000002"
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {tr('Department ID (optional)', '部门 ID toParty（可选）', '부서 ID (선택)')}
-                </span>
-                <UiInput
-                  value={wizardToParty}
-                  onChange={(e) => setWizardToParty(e.target.value)}
-                  placeholder="1"
-                />
-              </label>
-            </div>
-          )}
-
-          {wizardPlatform === 'wechat' && (
-            <div className="space-y-2.5">
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {tr('iLink Sidecar Gateway URL', 'iLink 协议网关地址', 'iLink 게이트웨이 URL')}
-                </span>
-                <UiInput
-                  value={wizardWebhookUrl}
-                  onChange={(e) => setWizardWebhookUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:8099/ilink/send"
-                />
-              </label>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <label className="block space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-secondary)' }}>Bearer Token</span>
-                  <UiInput
-                    type="password"
-                    value={wizardBotToken}
-                    onChange={(e) => setWizardBotToken(e.target.value)}
-                    placeholder="optional gateway token"
-                  />
-                </label>
-                <label className="block space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-secondary)' }}>Account ID</span>
-                  <UiInput
-                    value={wizardAccountId}
-                    onChange={(e) => setWizardAccountId(e.target.value)}
-                    placeholder="wx_account_1"
-                  />
-                </label>
-              </div>
-            </div>
-          )}
-
-          {(wizardPlatform === 'slack' || wizardPlatform === 'discord') &&
-            wizardMode === 'webhook' && (
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Webhook URL</span>
-                <UiInput
-                  value={wizardWebhookUrl}
-                  onChange={(e) => setWizardWebhookUrl(e.target.value)}
-                  placeholder={
-                    wizardPlatform === 'slack'
-                      ? 'https://hooks.slack.com/services/...'
-                      : 'https://discord.com/api/webhooks/...'
-                  }
-                />
-              </label>
-            )}
-
-          {wizardPlatform === 'slack' && wizardMode === 'bot' && (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Bot Token (xoxb-)</span>
-                <UiInput
-                  type="password"
-                  value={wizardBotToken}
-                  onChange={(e) => setWizardBotToken(e.target.value)}
-                  placeholder="xoxb-..."
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>App Token (optional)</span>
-                <UiInput
-                  type="password"
-                  value={wizardAppToken}
-                  onChange={(e) => setWizardAppToken(e.target.value)}
-                  placeholder="xapp-..."
-                />
-              </label>
-            </div>
-          )}
-
-          {wizardPlatform === 'telegram' && (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Bot Token</span>
-                <UiInput
-                  type="password"
-                  value={wizardBotToken}
-                  onChange={(e) => setWizardBotToken(e.target.value)}
-                  placeholder="123456:ABC-DEF..."
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {tr('Custom API Base (optional)', '自定义代理 API（可选）', '커스텀 API Base (선택)')}
-                </span>
-                <UiInput
-                  value={wizardApiBase}
-                  onChange={(e) => setWizardApiBase(e.target.value)}
-                  placeholder="https://api.telegram.org"
-                />
-              </label>
-            </div>
-          )}
-
-          {wizardPlatform === 'discord' && wizardMode === 'bot' && (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Bot Token</span>
-                <UiInput
-                  type="password"
-                  value={wizardBotToken}
-                  onChange={(e) => setWizardBotToken(e.target.value)}
-                  placeholder="discord bot token"
-                />
-              </label>
-              <label className="block space-y-1 text-xs">
-                <span style={{ color: 'var(--mo-fg-secondary)' }}>Guild ID (optional)</span>
-                <UiInput
-                  value={wizardGuildId}
-                  onChange={(e) => setWizardGuildId(e.target.value)}
-                  placeholder="guild id"
-                />
-              </label>
-            </div>
-          )}
-
-          {wizardPlatform === 'imessage' && (
-            <div
-              className="rounded-xl border p-3 text-xs"
-              style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-            >
-              {wizardMode === 'imessage_live'
-                ? tr(
-                    'Delivers directly through macOS Messages.app via AppleScript using the recipient phone number or Apple ID above.',
-                    '通过本机 macOS 信息 App (Messages.app) AppleScript 直发，请确保系统「辅助功能/自动化」授权并填入对方手机号或 Apple ID。',
-                    '위의 전화번호 또는 Apple ID로 macOS 메시지 앱 AppleScript를 통해 직접 전송합니다.',
-                  )
-                : tr(
-                    'Runs in sandbox simulation without invoking macOS Messages.app.',
-                    '以沙盒模拟模式运行，仅持久化聊天记录而不触发真实短信/iMessage 发送。',
-                    '실제 메시지 전송 없이 샌드박스 시뮬레이션으로 동작합니다.',
-                  )}
-            </div>
-          )}
-
-          {/* Optional Routing Overrides in Modal */}
-          <div
-            className="grid gap-2.5 rounded-xl border p-3 sm:grid-cols-2"
-            style={{
-              backgroundColor: 'var(--mo-bg-surface)',
-              borderColor: 'var(--mo-border-default)',
-            }}
-          >
-            <label className="block space-y-1 text-xs">
-              <span className="flex items-center gap-1" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Route to Companion', '绑定处理伙伴', '연결 동반자')}
-              </span>
-              <UiSelect
-                variant="field"
-                value={wizardBotId}
-                onChange={setWizardBotId}
-                options={botSelectOptions}
-                ariaLabel={tr('Route to Companion', '绑定处理伙伴', '연결 동반자')}
-              />
-            </label>
-            <label className="block space-y-1 text-xs">
-              <span className="flex items-center gap-1" style={{ color: 'var(--mo-fg-secondary)' }}>
-                <FolderGit2 className="h-3 w-3" />
-                {tr('Working Directory', '绑定工作区路径', '작업 폴더')}
-              </span>
-              <UiInput
-                value={wizardWorkingDir}
-                onChange={(e) => setWizardWorkingDir(e.target.value)}
-                placeholder="/path/to/workspace"
-              />
-            </label>
-            <div className="space-y-1 text-xs sm:col-span-2">
-              <span className="block" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Group Policy', '群聊回复策略', '그룹 정책')}
-              </span>
-              <UiSegmentedControl<GroupPolicy>
-                value={wizardGroupPolicy}
-                onChange={setWizardGroupPolicy}
-                options={[
-                  { id: 'mention_only', label: tr('@Mention Only', '仅 @ 触发', '@멘션만') },
-                  { id: 'always', label: tr('All Messages', '全部响应', '모든 메시지') },
-                  { id: 'dm_only', label: tr('Direct Only', '仅私聊', '1:1만') },
-                ]}
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <UiButton
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => setWizardOpen(false)}
-            >
-              {tr('Cancel', '取消', '취소')}
-            </UiButton>
-            <UiButton
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={wizardSaving || (!wizardTargetId && !wizardChannel.trim())}
-            >
-              {wizardSaving
-                ? tr('Saving...', '保存中...', '저장 중...')
-                : wizardTargetId
-                  ? tr('Save Changes', '保存修改', '변경 저장')
-                  : tr('Bind & Activate', '绑定并启用', '연결 및 활성화')}
-            </UiButton>
-          </div>
-        </form>
-      </UiModal>
+        initialPlatform={wizardPlatform}
+        editingBinding={wizardEditingBinding}
+        defaultsCfg={defaultsCfg}
+        platformSelectOptions={platformSelectOptions}
+        botSelectOptions={botSelectOptions}
+        saving={wizardSaving}
+        isZh={isZh}
+        isKo={isKo}
+        tr={tr}
+        platformLabel={platformLabel}
+        platformTransport={platformTransport}
+        onSubmit={handleSaveWizard}
+      />
     </div>
   );
 }

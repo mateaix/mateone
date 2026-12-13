@@ -1,0 +1,461 @@
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::probe::{
+    probe_cursor_login_in_dir, probe_gemini_login_in_dir, probe_kimi_login_in_dir,
+    probe_opencode_login_in_dir, read_kimi_configured_models_in_dir,
+};
+use super::*;
+
+#[test]
+fn claude_bridge_env_strips_oauth_conflicts_and_sets_bridge_target() {
+    let mut base = BTreeMap::new();
+    base.insert("CLAUDE_CODE_OAUTH_TOKEN".into(), "oauth_secret".into());
+    base.insert("ANTHROPIC_AUTH_TOKEN".into(), "legacy_auth".into());
+    base.insert("PATH".into(), "/usr/bin".into());
+
+    let out = build_cli_env(
+        "claude-code",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        &base,
+    );
+    assert!(!out.contains_key("CLAUDE_CODE_OAUTH_TOKEN"));
+    assert!(!out.contains_key("ANTHROPIC_AUTH_TOKEN"));
+    assert_eq!(
+        out.get("ANTHROPIC_BASE_URL").map(String::as_str),
+        Some("http://127.0.0.1:8081")
+    );
+    assert_eq!(
+        out.get("ANTHROPIC_API_KEY").map(String::as_str),
+        Some("mateone-local-bridge")
+    );
+    assert!(out.get("NO_PROXY").unwrap().contains("127.0.0.1"));
+    assert_eq!(out.get("TERM").map(String::as_str), Some("dumb"));
+}
+
+#[test]
+fn builds_command_specs_for_all_cli_peers() {
+    let cc = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "claude-code".into(),
+        cwd: "/tmp".into(),
+        prompt: "Explain main.rs".into(),
+        model: Some("claude-sonnet-4-6".into()),
+        permission_mode: Some("plan".into()),
+        resume_session_id: Some("sess_abc".into()),
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(cc.binary, "claude");
+    assert!(cc.args.contains(&"--output-format".into()));
+    assert!(cc.args.contains(&"stream-json".into()));
+    assert!(cc.args.contains(&"--include-partial-messages".into()));
+    assert!(cc.args.contains(&"--resume".into()));
+    assert!(cc.args.contains(&"plan".into()));
+
+    let codex = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "codex".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Run tests".into(),
+        model: Some("gpt-5.4".into()),
+        permission_mode: Some("acceptEdits".into()),
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(codex.binary, "codex");
+    assert_eq!(codex.args[0], "exec");
+    assert!(codex.args.contains(&"--json".into()));
+    assert!(codex.args.contains(&"workspace-write".into()));
+
+    let kimi = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "kimi".into(),
+        cwd: "/tmp".into(),
+        prompt: "你好".into(),
+        model: Some("kimi-k2.5".into()),
+        permission_mode: Some("plan".into()),
+        resume_session_id: Some("ks_1".into()),
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(kimi.binary, "kimi");
+    assert!(!kimi.args.contains(&"--plan".into()));
+    assert!(!kimi.args.contains(&"--auto".into()));
+    assert!(kimi.args.contains(&"stream-json".into()));
+    assert!(kimi.args.contains(&"-S".into()));
+
+    let kimi_bypass = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "kimi".into(),
+        cwd: "/tmp".into(),
+        prompt: "Run".into(),
+        model: None,
+        permission_mode: Some("bypassPermissions".into()),
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert!(!kimi_bypass.args.contains(&"--auto".into()));
+    assert!(kimi_bypass.args.contains(&"-y".into()));
+
+    let qoder = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "qoder".into(),
+        cwd: "/tmp".into(),
+        prompt: "Analyze".into(),
+        model: Some("qwen3-coder-plus".into()),
+        permission_mode: Some("bypassPermissions".into()),
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(qoder.binary, "qodercli");
+    assert!(qoder.args.contains(&"-f".into()));
+    assert!(qoder.args.contains(&"--yolo".into()));
+
+    let cursor = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "cursor".into(),
+        cwd: "/tmp".into(),
+        prompt: "Fix bug".into(),
+        model: None,
+        permission_mode: Some("plan".into()),
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(cursor.binary, "cursor-agent");
+    assert!(cursor.args.contains(&"--stream-partial-output".into()));
+    assert!(cursor.args.contains(&"--plan".into()));
+}
+
+#[test]
+fn parses_claude_codex_and_pi_ndjson_lines() {
+    let cc_partial = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Token"}}}"#;
+    let (pevs_cc, pmeta_cc) = parse_cli_output_line("claude-code", cc_partial);
+    assert!(pmeta_cc.is_partial_stream_delta);
+    assert_eq!(pevs_cc, vec![CliStreamEvent::Delta { delta: "Token".into() }]);
+
+    let cc_think_partial = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Plan step"}}}"#;
+    let (tevs_cc, tmeta_cc) = parse_cli_output_line("claude-code", cc_think_partial);
+    assert!(tmeta_cc.is_partial_stream_delta);
+    assert_eq!(
+        tevs_cc,
+        vec![CliStreamEvent::Thinking {
+            delta: "Plan step".into()
+        }]
+    );
+
+    let cc_line = r#"{"type":"assistant","session_id":"cc_123","message":{"content":[{"type":"thinking","thinking":"Inspecting tree"},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}},{"type":"text","text":"Hello world"}]}}"#;
+    let (evs, meta) = parse_cli_output_line("claude-code", cc_line);
+    assert_eq!(meta.external_session_id.as_deref(), Some("cc_123"));
+    assert_eq!(evs.len(), 3);
+    assert!(matches!(evs[0], CliStreamEvent::Thinking { .. }));
+    assert!(matches!(evs[1], CliStreamEvent::ToolCall { .. }));
+    assert!(matches!(evs[2], CliStreamEvent::Delta { .. }));
+
+    let codex_line =
+        r#"{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"Codex reply"}}"#;
+    let (cevs, _) = parse_cli_output_line("codex", codex_line);
+    assert_eq!(cevs.len(), 1);
+    assert!(matches!(cevs[0], CliStreamEvent::Delta { ref delta } if delta == "Codex reply"));
+
+    let pi_line =
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"Pi chunk"}}"#;
+    let (pevs, _) = parse_cli_output_line("pi", pi_line);
+    assert_eq!(pevs.len(), 1);
+    assert!(matches!(pevs[0], CliStreamEvent::Delta { ref delta } if delta == "Pi chunk"));
+
+    let kimi_meta = r#"{"role":"meta","type":"system.version","version":"2.4.1"}"#;
+    let (mevs, _) = parse_cli_output_line("kimi-code", kimi_meta);
+    assert!(mevs.is_empty());
+
+    let kimi_msg = r#"{"role":"assistant","content":"Kimi reply"}"#;
+    let (kevs, _) = parse_cli_output_line("kimi-code", kimi_msg);
+    assert_eq!(
+        kevs,
+        vec![CliStreamEvent::Delta {
+            delta: "Kimi reply".into()
+        }]
+    );
+}
+
+#[tokio::test]
+async fn active_cli_turns_cancels_registered_turn() {
+    let reg = ActiveCliTurns::new();
+    let rx = reg.register("turn_test_1");
+    assert!(reg.cancel("turn_test_1"));
+    assert!(!reg.cancel("turn_test_1"));
+    assert!(rx.await.is_ok());
+}
+
+#[test]
+fn kimi_login_probe_distinguishes_empty_from_valid_credentials() {
+    let dir = std::env::temp_dir().join(format!("mateone_kimi_probe_{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(dir.join("credentials")).unwrap();
+    std::fs::create_dir_all(dir.join("oauth")).unwrap();
+
+    // Empty OAuth json + 0-byte oauth marker + empty api_key in config.toml -> not logged in
+    std::fs::write(
+        dir.join("credentials/kimi-code.json"),
+        r#"{"access_token":"","refresh_token":"","expires_at":0,"scope":"kimi-code","token_type":"Bearer","expires_in":0}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("oauth/kimi-code"), b"").unwrap();
+    std::fs::write(
+        dir.join("config.toml"),
+        "default_model = \"kimi-code/k3\"\n[providers.\"managed:kimi-code\"]\ntype = \"kimi\"\napi_key = \"\"\n[models.\"kimi-code/k3\"]\nprovider = \"managed:kimi-code\"\n[models.\"kimi-code/kimi-for-coding\"]\nprovider = \"managed:kimi-code\"\n",
+    )
+    .unwrap();
+
+    let (logged, summary) = probe_kimi_login_in_dir(Some(&dir), |_| None);
+    assert!(!logged);
+    assert!(summary.unwrap_or_default().contains("kimi login"));
+
+    let models = read_kimi_configured_models_in_dir(Some(&dir));
+    assert_eq!(models, vec!["kimi-code/k3", "kimi-code/kimi-for-coding"]);
+
+    // Non-empty access_token -> logged in
+    std::fs::write(
+        dir.join("credentials/kimi-code.json"),
+        r#"{"access_token":"tok_abc123","refresh_token":"ref_xyz","expires_at":0}"#,
+    )
+    .unwrap();
+    let (logged2, _) = probe_kimi_login_in_dir(Some(&dir), |_| None);
+    assert!(logged2);
+
+    // Fallback to config.toml api_key when credentials json is cleared
+    std::fs::write(dir.join("credentials/kimi-code.json"), r#"{"access_token":""}"#).unwrap();
+    std::fs::write(
+        dir.join("config.toml"),
+        "default_model = \"kimi-code/k3\"\n[providers.\"managed:kimi-code\"]\napi_key = \"sk-kimi-123\"\n",
+    )
+    .unwrap();
+    let (logged3, src3) = probe_kimi_login_in_dir(Some(&dir), |_| None);
+    assert!(logged3);
+    assert_eq!(src3.as_deref(), Some("~/.kimi-code/config.toml"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn kimi_bridge_env_and_command_spec_and_error_classification() {
+    let mut base = BTreeMap::new();
+    base.insert("PATH".into(), "/usr/bin".into());
+
+    let env = build_cli_env_for_request(
+        "kimi-code",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        Some("kimi-code/k3"),
+        &base,
+    );
+    assert_eq!(
+        env.get("KIMI_MODEL_PROVIDER_TYPE").map(String::as_str),
+        Some("kimi")
+    );
+    assert_eq!(
+        env.get("KIMI_MODEL_BASE_URL").map(String::as_str),
+        Some("http://127.0.0.1:8081/v1")
+    );
+    assert_eq!(
+        env.get("KIMI_MODEL_API_KEY").map(String::as_str),
+        Some("mateone-local-bridge")
+    );
+    assert_eq!(
+        env.get("KIMI_MODEL_NAME").map(String::as_str),
+        Some("kimi-code/k3")
+    );
+    assert!(env
+        .get("KIMI_CODE_HOME")
+        .is_some_and(|v| v.contains("kimi-bridge-home")));
+
+    let (hint_evs, hint_meta) = parse_cli_output_line(
+        "kimi-code",
+        r#"{"role":"meta","type":"session.resume_hint","session_id":"session_123"}"#,
+    );
+    assert!(hint_evs.is_empty());
+    assert_eq!(hint_meta.external_session_id.as_deref(), Some("session_123"));
+
+    let bridge_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "kimi-code".into(),
+        cwd: "/tmp".into(),
+        prompt: "hi".into(),
+        model: Some("kimi-code/k3".into()),
+        permission_mode: None,
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Bridge,
+        base_url: Some("http://127.0.0.1:8081".into()),
+        api_key: None,
+        binary_path: None,
+    });
+    assert!(!bridge_spec.args.contains(&"-m".into()));
+
+    let err_msg = classify_cli_error(
+        "kimi-code",
+        "error: failed to run prompt: provider managed:kimi-code has no credential configured",
+        1,
+    );
+    assert!(err_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
+    assert!(err_msg.contains("kimi login"));
+}
+
+#[test]
+fn gemini_and_cursor_login_probes_reject_empty_settings_and_accept_real_tokens() {
+    let gdir = std::env::temp_dir().join(format!("mateone_gemini_probe_{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&gdir).unwrap();
+    std::fs::write(gdir.join("settings.json"), r#"{"security":{"auth":{}}}"#).unwrap();
+    let (g_logged, _) = probe_gemini_login_in_dir(Some(&gdir), |_| None);
+    assert!(!g_logged);
+
+    std::fs::write(gdir.join("oauth_creds.json"), r#"{"access_token":"ya29.real"}"#).unwrap();
+    let (g_logged2, g_src2) = probe_gemini_login_in_dir(Some(&gdir), |_| None);
+    assert!(g_logged2);
+    assert_eq!(g_src2.as_deref(), Some("~/.gemini/oauth_creds.json"));
+    let _ = std::fs::remove_dir_all(&gdir);
+
+    let cdir = std::env::temp_dir().join(format!("mateone_cursor_probe_{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&cdir).unwrap();
+    std::fs::write(cdir.join("cli-config.json"), r#"{"version":1}"#).unwrap();
+    std::fs::write(cdir.join("agent-cli-state.json"), r#"{"version":1}"#).unwrap();
+    let (c_logged, _) = probe_cursor_login_in_dir(Some(&cdir), |_| None);
+    assert!(!c_logged);
+
+    std::fs::write(cdir.join("auth.json"), r#"{"accessToken":"cur_tok_123"}"#).unwrap();
+    let (c_logged2, c_src2) = probe_cursor_login_in_dir(Some(&cdir), |_| None);
+    assert!(c_logged2);
+    assert_eq!(c_src2.as_deref(), Some("~/.cursor/auth.json"));
+    let _ = std::fs::remove_dir_all(&cdir);
+}
+
+#[test]
+fn classify_cli_error_detects_gemini_cursor_and_empty_output() {
+    let gem_msg = classify_cli_error(
+        "gemini-cli",
+        "Please set an Auth method in your /Users/mate/.gemini/settings.json",
+        1,
+    );
+    assert!(gem_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
+    assert!(gem_msg.contains("gemini"));
+
+    let cur_msg = classify_cli_error(
+        "cursor-agent",
+        "Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY.",
+        1,
+    );
+    assert!(cur_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
+    assert!(cur_msg.contains("cursor-agent login"));
+
+    let empty_msg = format_empty_cli_output_error("opencode", "", 0);
+    assert!(empty_msg.contains("without producing any output"));
+}
+
+#[test]
+fn opencode_and_gemini_bridge_env_and_deep_probes_work() {
+    let mut base = BTreeMap::new();
+    base.insert("PATH".into(), "/usr/bin".into());
+
+    let oc_env = build_cli_env_for_request(
+        "opencode",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        Some("gemma4:latest"),
+        &base,
+    );
+    let cfg_raw = oc_env.get("OPENCODE_CONFIG_CONTENT").expect("opencode config");
+    let cfg_val: Value = serde_json::from_str(cfg_raw).unwrap();
+    assert_eq!(cfg_val["model"], "mateone/gemma4:latest");
+    assert_eq!(
+        cfg_val["provider"]["mateone"]["options"]["baseURL"],
+        "http://127.0.0.1:8081/v1"
+    );
+
+    let gem_env = build_cli_env_for_request(
+        "gemini-cli",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        None,
+        &base,
+    );
+    assert_eq!(
+        gem_env.get("GOOGLE_GEMINI_BASE_URL").map(String::as_str),
+        Some("http://127.0.0.1:8081")
+    );
+    assert_eq!(
+        gem_env.get("GEMINI_API_KEY").map(String::as_str),
+        Some("mateone-local-bridge")
+    );
+
+    let dir = std::env::temp_dir().join(format!("mateone_oc_probe_{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("auth.json"), "{}").unwrap();
+    let (oc_ok1, _) = probe_opencode_login_in_dir(Some(&dir), None, |_| None);
+    assert!(!oc_ok1);
+
+    std::fs::write(dir.join("auth.json"), r#"{"openai":{"key":"sk-123"}}"#).unwrap();
+    let (oc_ok2, _) = probe_opencode_login_in_dir(Some(&dir), None, |_| None);
+    assert!(oc_ok2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn parses_claude_live_tool_start_cursor_tool_and_pi_thinking_events() {
+    let (c_evs, _) = parse_cli_output_line(
+        "claude-code",
+        r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"tu_1","name":"Bash"}}}"#,
+    );
+    assert_eq!(
+        c_evs,
+        vec![CliStreamEvent::ToolCall {
+            tool_call_id: "tu_1".into(),
+            tool_name: "Bash".into(),
+            input_preview: String::new(),
+        }]
+    );
+
+    let (cur_t, _) = parse_cli_output_line(
+        "cursor-agent",
+        r#"{"type":"thinking","subtype":"delta","text":"Checking repo"}"#,
+    );
+    assert_eq!(
+        cur_t,
+        vec![CliStreamEvent::Thinking {
+            delta: "Checking repo".into()
+        }]
+    );
+
+    let (cur_tc, _) = parse_cli_output_line(
+        "cursor-agent",
+        r#"{"type":"tool_call","subtype":"started","call_id":"cur_1","tool_call":{"readToolCall":{"args":{"path":"README.md"}}}}"#,
+    );
+    assert!(matches!(
+        cur_tc.first(),
+        Some(CliStreamEvent::ToolCall { tool_call_id, tool_name, .. }) if tool_call_id == "cur_1" && tool_name == "read"
+    ));
+
+    let (pi_th, _) = parse_cli_output_line(
+        "pi",
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Step by step"}}"#,
+    );
+    assert_eq!(
+        pi_th,
+        vec![CliStreamEvent::Thinking {
+            delta: "Step by step".into()
+        }]
+    );
+}

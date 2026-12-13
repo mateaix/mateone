@@ -25,7 +25,8 @@
     "maxLocalCliProbeMs": 3500,
     "maxHealthLatencyMs": 250,
     "maxViteBuildMs": 15000,
-    "maxWarmAppServerStartMs": 250
+    "maxWarmAppServerStartMs": 250,
+    "maxFileLines": 1500
   },
   "requiredCliPeers": [
     "kimi-code",
@@ -49,6 +50,7 @@
     "monotonicFlywayMigrations": true,
     "cleanRoomBrandHygiene": true,
     "zeroHardcodedSecrets": true,
-    "sseNoBufferingHeaders": true
+    "sseNoBufferingHeaders": true,
+    "maxFileLineLimit": true
   }
 }

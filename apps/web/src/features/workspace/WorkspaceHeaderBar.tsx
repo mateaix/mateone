@@ -1,0 +1,208 @@
+import type { ReactNode } from 'react';
+import { Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
+import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import { UiSelect } from '../../components/ui';
+import { HARNESS_OPTIONS, buildSuggestionSets } from './workspaceTypes';
+
+export interface WorkspaceHeaderBarProps {
+  t: (key: string) => string;
+  onOpenMobileMenu?: () => void;
+  desktopSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
+  sessionTitle?: string | null;
+  activeHarness: string;
+  onHandoff: (harness: string) => void;
+  inspectorOpen: boolean;
+  onToggleInspector: () => void;
+}
+
+export function WorkspaceHeaderBar({
+  t,
+  onOpenMobileMenu,
+  desktopSidebarCollapsed,
+  onToggleDesktopSidebar,
+  sessionTitle,
+  activeHarness,
+  onHandoff,
+  inspectorOpen,
+  onToggleInspector,
+}: WorkspaceHeaderBarProps) {
+  return (
+    <header
+      className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
+      style={{
+        backgroundColor: 'var(--mo-bg-canvas)',
+        borderColor: 'var(--mo-border-default)',
+      }}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:hidden"
+            style={{ borderColor: 'var(--mo-border-default)' }}
+            aria-label="Open navigation"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+        )}
+        {desktopSidebarCollapsed && onToggleDesktopSidebar && (
+          <button
+            type="button"
+            onClick={onToggleDesktopSidebar}
+            className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:inline-flex"
+            style={{
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-secondary)',
+            }}
+            title={t('sidebar.expand')}
+            aria-label={t('sidebar.expand')}
+          >
+            <PanelLeft className="h-4 w-4" />
+          </button>
+        )}
+        <span className="truncate text-sm font-medium">
+          {sessionTitle || t('nav.newTask')}
+        </span>
+        <UiSelect
+          variant="outline-pill"
+          ariaLabel="Agent Harness"
+          minMenuWidth={156}
+          value={activeHarness}
+          onChange={onHandoff}
+          options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+        />
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={onToggleInspector}
+          className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-medium leading-none whitespace-nowrap transition-colors"
+          style={{
+            backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+            color: inspectorOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+          }}
+          title={t('chat.toggleInspector')}
+        >
+          <PanelRight className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden leading-none sm:inline">{t('chat.toggleInspector')}</span>
+        </button>
+        <ThemeLanguageControls variant="icon" />
+      </div>
+    </header>
+  );
+}
+
+export interface WorkspaceWelcomeHeroProps {
+  t: (key: string) => string;
+  isZh: boolean;
+  composerNode: ReactNode;
+  chatError: string | null;
+  errorBannerNode: ReactNode;
+  visibleSuggestions: ReturnType<typeof buildSuggestionSets>[number];
+  onPickSuggestion: (prompt: string) => void;
+  onFocusConnectCommand: () => void;
+  onShuffleSuggestions: () => void;
+}
+
+export function WorkspaceWelcomeHero({
+  t,
+  isZh,
+  composerNode,
+  chatError,
+  errorBannerNode,
+  visibleSuggestions,
+  onPickSuggestion,
+  onFocusConnectCommand,
+  onShuffleSuggestions,
+}: WorkspaceWelcomeHeroProps) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10 pt-6">
+      <div className="flex w-full max-w-[740px] flex-col items-center">
+        <h1
+          className="mb-6 text-center text-[26px] font-medium tracking-tight sm:text-[28px]"
+          style={{ color: 'var(--mo-fg-primary)' }}
+        >
+          {t('newChat.greeting')}
+        </h1>
+
+        <div className="w-full">{composerNode}</div>
+
+        {chatError && <div className="mt-3 w-full">{errorBannerNode}</div>}
+
+        <div className="mt-5 w-full">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {visibleSuggestions.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onPickSuggestion(item.prompt)}
+                  className="mo-hover flex w-full cursor-pointer items-start gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                  }}
+                >
+                  <Icon
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={{ color: 'var(--mo-fg-secondary)' }}
+                  />
+                  <div className="min-w-0">
+                    <div
+                      className="text-xs font-medium"
+                      style={{ color: 'var(--mo-fg-primary)' }}
+                    >
+                      {item.title}
+                    </div>
+                    <div
+                      className="mt-0.5 line-clamp-1 text-[11px]"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                    >
+                      {item.desc}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onFocusConnectCommand}
+              className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px]"
+              style={{
+                backgroundColor: 'var(--mo-bg-surface)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <Sparkles
+                className="h-3 w-3"
+                style={{ color: 'var(--mo-fg-secondary)' }}
+              />
+              <span>
+                {isZh
+                  ? '/connect · /hire 创建伙伴 · /task 新建任务'
+                  : '/connect · /hire Companion · /task New Task'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onShuffleSuggestions}
+              className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]"
+              style={{ color: 'var(--mo-fg-muted)' }}
+            >
+              <Shuffle className="h-3 w-3" />
+              <span>{t('newChat.shuffle')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

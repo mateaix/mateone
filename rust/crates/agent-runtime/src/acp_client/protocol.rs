@@ -1,0 +1,389 @@
+use mateone_collections::FxHashMap;
+use serde_json::Value;
+
+use crate::cli_adapter::{preview_json, CliStreamEvent};
+
+pub(crate) fn select_permission_option(params: &Value, perm_mode: &str) -> String {
+    let options = params
+        .get("options")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+
+    let find_by_kind = |targets: &[&str]| -> Option<String> {
+        for kind in targets {
+            for opt in options {
+                if opt.get("kind").and_then(Value::as_str) == Some(*kind) {
+                    if let Some(id) = opt.get("optionId").and_then(Value::as_str) {
+                        if !id.is_empty() {
+                            return Some(id.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        None
+    };
+
+    let first_id = options
+        .iter()
+        .find_map(|o| o.get("optionId").and_then(Value::as_str))
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    match perm_mode {
+        "plan" => find_by_kind(&["reject_once", "reject_always"])
+            .or_else(|| {
+                options.iter().find_map(|o| {
+                    let id = o.get("optionId").and_then(Value::as_str)?;
+                    id.contains("reject").then(|| id.to_string())
+                })
+            })
+            .unwrap_or_else(|| "reject".to_string()),
+        "bypassPermissions" => find_by_kind(&["allow_always", "allow_once"])
+            .or(first_id)
+            .unwrap_or_else(|| "approve_once".to_string()),
+        _ => find_by_kind(&["allow_once", "allow_always"])
+            .or(first_id)
+            .unwrap_or_else(|| "approve_once".to_string()),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ResolvedModeAction {
+    SetConfigOption(String),
+    SetMode(String),
+}
+
+pub(crate) fn resolve_acp_mode_action(
+    session_val: &Value,
+    perm_mode: &str,
+) -> Option<ResolvedModeAction> {
+    let preferred_candidates: &[&str] = match perm_mode {
+        "plan" => &["plan"],
+        "acceptEdits" => &["autoEdit", "auto_edit", "auto"],
+        "bypassPermissions" => &["yolo", "auto"],
+        _ => return None,
+    };
+
+    if let Some(configs) = session_val.get("configOptions").and_then(Value::as_array) {
+        for cfg in configs {
+            if cfg.get("id").and_then(Value::as_str) == Some("mode") {
+                if let Some(opts) = cfg.get("options").and_then(Value::as_array) {
+                    for cand in preferred_candidates {
+                        if opts.iter().any(|o| o.get("value").and_then(Value::as_str) == Some(*cand))
+                        {
+                            return Some(ResolvedModeAction::SetConfigOption((*cand).to_string()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(modes) = session_val
+        .pointer("/modes/availableModes")
+        .and_then(Value::as_array)
+    {
+        for cand in preferred_candidates {
+            if modes.iter().any(|m| m.get("id").and_then(Value::as_str) == Some(*cand)) {
+                return Some(ResolvedModeAction::SetMode((*cand).to_string()));
+            }
+        }
+    }
+
+    None
+}
+
+pub(super) enum ModelConfigAction {
+    SetConfigOption(String),
+    SetModel(String),
+}
+
+pub(super) fn find_model_config_action(
+    session_val: &Value,
+    requested_model: &str,
+) -> Option<ModelConfigAction> {
+    if let Some(configs) = session_val.get("configOptions").and_then(Value::as_array) {
+        for cfg in configs {
+            if cfg.get("id").and_then(Value::as_str) == Some("model") {
+                if let Some(opts) = cfg.get("options").and_then(Value::as_array) {
+                    for opt in opts {
+                        let value = opt.get("value").and_then(Value::as_str).unwrap_or("");
+                        let name = opt.get("name").and_then(Value::as_str).unwrap_or("");
+                        if value == requested_model || (!value.is_empty() && name == requested_model)
+                        {
+                            return Some(ModelConfigAction::SetConfigOption(value.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(models) = session_val
+        .pointer("/models/availableModels")
+        .and_then(Value::as_array)
+    {
+        for m in models {
+            let id = m.get("modelId").and_then(Value::as_str).unwrap_or("");
+            let name = m.get("name").and_then(Value::as_str).unwrap_or("");
+            if id == requested_model || (!id.is_empty() && name == requested_model) {
+                return Some(ModelConfigAction::SetModel(id.to_string()));
+            }
+        }
+    }
+
+    None
+}
+
+fn format_raw_value_preview(val: &Value) -> String {
+    if let Some(obj) = val.as_object() {
+        for key in ["command", "path", "file_path", "pattern", "query", "url"] {
+            if let Some(s) = obj.get(key).and_then(Value::as_str) {
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    return preview_json(&Value::String(trimmed.to_string()), 180);
+                }
+            }
+        }
+    }
+    if let Some(s) = val.as_str() {
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            return String::new();
+        }
+        if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
+            if parsed.is_object() {
+                return format_raw_value_preview(&parsed);
+            }
+        }
+        return preview_json(&Value::String(trimmed.to_string()), 180);
+    }
+    preview_json(val, 180)
+}
+
+fn extract_acp_content_array(update: &Value) -> String {
+    let Some(items) = update.get("content").and_then(Value::as_array) else {
+        return String::new();
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for item in items {
+        let txt = item
+            .get("content")
+            .and_then(|c| c.get("text"))
+            .and_then(Value::as_str)
+            .or_else(|| item.get("text").and_then(Value::as_str));
+        if let Some(t) = txt {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() {
+                parts.push(trimmed.to_string());
+            }
+        }
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format_raw_value_preview(&Value::String(parts.join("\n")))
+    }
+}
+
+fn extract_acp_locations_preview(update: &Value) -> String {
+    let Some(locs) = update.get("locations").and_then(Value::as_array) else {
+        return String::new();
+    };
+    let paths: Vec<&str> = locs
+        .iter()
+        .filter_map(|l| l.get("path").and_then(Value::as_str))
+        .filter(|s| !s.is_empty())
+        .take(3)
+        .collect();
+    if paths.is_empty() {
+        String::new()
+    } else {
+        preview_json(&Value::String(paths.join(", ")), 180)
+    }
+}
+
+pub(crate) fn extract_acp_content_preview(update: &Value, prefer_output: bool) -> String {
+    let primary = if prefer_output {
+        update.get("rawOutput")
+    } else {
+        update.get("rawInput")
+    };
+    if let Some(val) = primary {
+        if !val.is_null() {
+            let p = format_raw_value_preview(val);
+            if !p.is_empty() {
+                return p;
+            }
+        }
+    }
+    let content_preview = extract_acp_content_array(update);
+    if !content_preview.is_empty() {
+        return content_preview;
+    }
+    if !prefer_output {
+        return extract_acp_locations_preview(update);
+    }
+    String::new()
+}
+
+#[derive(Debug, Default)]
+pub struct AcpTurnTrackState {
+    pub external_session_id: Option<String>,
+    pub tool_names: FxHashMap<String, String>,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+pub fn translate_acp_session_update(
+    params: &Value,
+    state: &mut AcpTurnTrackState,
+) -> Vec<CliStreamEvent> {
+    let mut out = Vec::new();
+    if let Some(sid) = params.get("sessionId").and_then(Value::as_str) {
+        if !sid.is_empty() {
+            state.external_session_id = Some(sid.to_string());
+        }
+    }
+
+    let Some(update) = params.get("update") else {
+        return out;
+    };
+    let kind = update
+        .get("sessionUpdate")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+
+    match kind {
+        "agent_thought_chunk" => {
+            if let Some(text) = update
+                .get("content")
+                .and_then(|c| c.get("text"))
+                .and_then(Value::as_str)
+            {
+                if !text.is_empty() {
+                    out.push(CliStreamEvent::Thinking {
+                        delta: text.to_string(),
+                    });
+                }
+            }
+        }
+        "agent_message_chunk" => {
+            if let Some(text) = update
+                .get("content")
+                .and_then(|c| c.get("text"))
+                .and_then(Value::as_str)
+            {
+                if !text.is_empty() {
+                    out.push(CliStreamEvent::Delta {
+                        delta: text.to_string(),
+                    });
+                }
+            }
+        }
+        "tool_call" => {
+            let id = update
+                .get("toolCallId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("acp_tool")
+                .to_string();
+            let title = update
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("tool")
+                .to_string();
+            state.tool_names.insert(id.clone(), title.clone());
+            let input_preview = extract_acp_content_preview(update, false);
+            out.push(CliStreamEvent::ToolCall {
+                tool_call_id: id,
+                tool_name: title,
+                input_preview,
+            });
+        }
+        "tool_call_update" => {
+            let id = update
+                .get("toolCallId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("acp_tool")
+                .to_string();
+            let raw_title = update
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            if let Some(ref t) = raw_title {
+                state.tool_names.insert(id.clone(), t.clone());
+            }
+            let tool_name = state
+                .tool_names
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(|| "tool".to_string());
+            let status = update
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if status == "completed" || status == "failed" {
+                let output_preview = extract_acp_content_preview(update, true);
+                out.push(CliStreamEvent::ToolResult {
+                    tool_call_id: id,
+                    tool_name,
+                    output_preview,
+                    is_error: status == "failed",
+                });
+            } else {
+                let input_preview = extract_acp_content_preview(update, false);
+                if raw_title.is_some() || !input_preview.is_empty() {
+                    out.push(CliStreamEvent::ToolCall {
+                        tool_call_id: id,
+                        tool_name,
+                        input_preview,
+                    });
+                }
+            }
+        }
+        "plan" => {
+            if let Some(entries) = update.get("entries").and_then(Value::as_array) {
+                let items: Vec<String> = entries
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, e)| {
+                        let content = e
+                            .get("content")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())?;
+                        Some(format!("{}. {}", idx + 1, content))
+                    })
+                    .take(6)
+                    .collect();
+                if !items.is_empty() {
+                    out.push(CliStreamEvent::Thinking {
+                        delta: format!("\n[Plan] {}\n", items.join(" | ")),
+                    });
+                }
+            }
+        }
+        "usage_update" => {
+            if let Some(used) = update.get("used").and_then(Value::as_u64) {
+                if used > 0 && state.input_tokens == 0 {
+                    state.input_tokens = used;
+                }
+            }
+        }
+        "available_commands_update"
+        | "session_info_update"
+        | "current_mode_update"
+        | "config_option_update" => {}
+        _ => {}
+    }
+
+    out
+}

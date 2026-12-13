@@ -1,0 +1,440 @@
+import { Bot, Code2, FileCode2, FileText, Folder, GitCompare, Search, Timer } from 'lucide-react';
+import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
+import type { SetupDraftPlan, SetupExecutionResult } from '../../lib/setupConcierge';
+import type { BotSummary } from './composerPalette';
+
+export interface AgentSession {
+  id: string;
+  title: string;
+  harnessKind: string;
+  modelId: string | null;
+  providerId: string | null;
+  workingDir: string | null;
+  status: string;
+  updatedAt: number;
+}
+
+export interface SessionView {
+  session: AgentSession;
+  inboxSection: string;
+  priorityRank: number;
+}
+
+export interface SessionMessage {
+  id: string;
+  sessionId: string;
+  seq: number;
+  role: string;
+  harnessKind: string | null;
+  senderName: string | null;
+  contentText: string | null;
+  usageJson: string | null;
+  createdAt: number;
+}
+
+export interface SessionDetailView {
+  session: SessionView;
+  messages: SessionMessage[];
+}
+
+export interface CustomProviderOption {
+  id: string;
+  name: string;
+  protocolType: string;
+  modelsJson?: string;
+  enabled: boolean;
+}
+
+export interface CatalogSummary {
+  customProviders: CustomProviderOption[];
+}
+
+export interface DiscoveredLocalModel {
+  id: string;
+  displayName: string;
+  runtime: string;
+  baseUrl: string;
+  parameterSize?: string | null;
+}
+
+export interface LocalDiscoveryReport {
+  models: DiscoveredLocalModel[];
+}
+
+export interface FileEntry {
+  relativePath: string;
+  name: string;
+  isDir: boolean;
+  sizeBytes: number;
+}
+
+export interface FileReadResult {
+  relativePath: string;
+  content: string;
+  sizeBytes: number;
+  truncated: boolean;
+}
+
+export interface GitContextInfo {
+  repoRoot: string;
+  branch: string;
+  headCommit: string;
+  dirty: boolean;
+  changedFiles: string[];
+}
+
+export interface GitDiffResult {
+  repoRoot: string;
+  staged: boolean;
+  diffText: string;
+}
+
+export interface ShellExecResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+  blocked: boolean;
+  blockedReason: string | null;
+}
+
+export interface LiveToolItem {
+  id: string;
+  name: string;
+  status: 'running' | 'done' | 'error';
+  preview?: string;
+}
+
+export function upsertToolCall(
+  list: LiveToolItem[],
+  ev: { toolCallId: string; toolName: string; inputPreview: string },
+): LiveToolItem[] {
+  const idx = list.findIndex((item) => item.id === ev.toolCallId);
+  const nextName = ev.toolName?.trim() || 'tool';
+  const nextPreview = ev.inputPreview?.trim() || undefined;
+  if (idx === -1) {
+    return [...list, { id: ev.toolCallId, name: nextName, status: 'running', preview: nextPreview }];
+  }
+  return list.map((item, i) =>
+    i === idx
+      ? {
+          ...item,
+          name: nextName !== 'tool' ? nextName : item.name,
+          status: 'running',
+          preview: nextPreview ?? item.preview,
+        }
+      : item,
+  );
+}
+
+export function completeToolCall(
+  list: LiveToolItem[],
+  ev: { toolCallId: string; toolName: string; outputPreview: string; isError: boolean },
+): LiveToolItem[] {
+  const idx = list.findIndex((item) => item.id === ev.toolCallId);
+  const resolvedName = ev.toolName?.trim();
+  const nextStatus: LiveToolItem['status'] = ev.isError ? 'error' : 'done';
+  const nextPreview = ev.outputPreview?.trim() || undefined;
+  if (idx === -1) {
+    return [
+      ...list,
+      {
+        id: ev.toolCallId,
+        name: resolvedName && resolvedName !== 'tool' ? resolvedName : 'tool',
+        status: nextStatus,
+        preview: nextPreview,
+      },
+    ];
+  }
+  return list.map((item, i) =>
+    i === idx
+      ? {
+          ...item,
+          name: resolvedName && resolvedName !== 'tool' ? resolvedName : item.name,
+          status: nextStatus,
+          preview: nextPreview ?? item.preview,
+        }
+      : item,
+  );
+}
+
+export function readDraftStorage(sessionId: string | null): string {
+  try {
+    const raw = localStorage.getItem(`mateone.draft.${sessionId ?? 'new'}`) ?? '';
+    return raw.trim() ? raw : '';
+  } catch {
+    return '';
+  }
+}
+
+export function writeDraftStorage(sessionId: string | null, text: string): void {
+  try {
+    const key = `mateone.draft.${sessionId ?? 'new'}`;
+    if (text.trim()) {
+      localStorage.setItem(key, text);
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface ArenaSlotState<TTool = LiveToolItem> {
+  label: string;
+  selection: string;
+  buffer: string;
+  thinking: string;
+  tools: TTool[];
+  streaming: boolean;
+  latencyMs: number | null;
+  error: string | null;
+  engine: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface ArenaState<TTool = LiveToolItem> {
+  sessionId: string;
+  displayPrompt: string;
+  composedPrompt: string;
+  userMessagePersisted?: boolean;
+  left: ArenaSlotState<TTool>;
+  right: ArenaSlotState<TTool>;
+}
+
+export interface InlineSetupCardItem {
+  id: string;
+  userPrompt: string;
+  plan: SetupDraftPlan;
+  editedValues: Record<string, string>;
+  executing: boolean;
+  result: SetupExecutionResult | null;
+  error: string | null;
+}
+
+export interface ResolvedRoute {
+  route: 'cloud' | 'cli' | 'local' | 'custom' | 'auto' | 'none';
+  providerId?: string;
+  modelId?: string;
+  cliHarnessKind?: string;
+  localBaseUrl?: string;
+}
+
+export interface ResolvedCompanionAvatar {
+  name: string;
+  avatarEmoji?: string | null;
+}
+
+export const HARNESS_OPTIONS = [
+  { id: 'claude-code', label: 'Claude Code' },
+  { id: 'codex', label: 'Codex' },
+  { id: 'kimi-code', label: 'Kimi Code CLI' },
+  { id: 'qoder', label: 'Qoder CLI' },
+  { id: 'qwen-code', label: 'Qwen Code CLI' },
+  { id: 'codebuddy', label: 'CodeBuddy CLI' },
+  { id: 'iflow', label: 'iFlow CLI' },
+  { id: 'trae', label: 'Trae CLI' },
+  { id: 'cursor-agent', label: 'Cursor Agent' },
+  { id: 'pi', label: 'Pi' },
+  { id: 'gemini-cli', label: 'Gemini CLI' },
+  { id: 'opencode', label: 'OpenCode / ACP' },
+  { id: 'agentscope', label: 'AgentScope' },
+];
+
+export const DEFAULT_CWD = '/Users/mate/Codes/mate/mateone';
+
+export function parseUsageBadge(
+  usageJson: string | null,
+): { live: boolean; engine: string; fallbackReason?: string; cloudUnconfigured?: boolean } | null {
+  if (!usageJson) return null;
+  try {
+    const parsed = JSON.parse(usageJson) as {
+      live?: boolean;
+      engine?: string;
+      costUsdMicros?: number;
+      billingSource?: string;
+      fallbackReason?: string;
+    };
+    const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
+    const costLabel =
+      typeof parsed.costUsdMicros === 'number' && parsed.costUsdMicros > 0
+        ? ` · -$${(parsed.costUsdMicros / 1_000_000).toFixed(4)}`
+        : '';
+    const fallbackReason =
+      typeof parsed.fallbackReason === 'string' && parsed.fallbackReason.trim()
+        ? parsed.fallbackReason.trim()
+        : undefined;
+    return {
+      live: Boolean(parsed.live),
+      engine: `${baseEngine}${costLabel}`,
+      fallbackReason,
+      cloudUnconfigured: baseEngine === 'cloud-unconfigured',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function mergeThinkingIntoContent(thinking: string, content: string): string {
+  const cleanThinking = thinking.trim();
+  if (!cleanThinking || content.includes('<think>')) {
+    return content;
+  }
+  return `<think>\n${cleanThinking}\n</think>\n\n${content}`;
+}
+
+export function stripThinkingTags(raw: string): string {
+  return raw.replace(/<think>[\s\S]*?<\/think>\s*/g, '').trim();
+}
+
+export function deriveSessionTitle(prompt: string): string {
+  const oneLine = prompt.replace(/\s+/g, ' ').trim();
+  if (oneLine.length <= 36) return oneLine || 'New Chat';
+  return `${oneLine.slice(0, 36)}...`;
+}
+
+export function parseUserDisplayParts(raw: string): {
+  quoteText: string | null;
+  attachments: Array<{ kind: string; label: string }>;
+  bodyText: string;
+} {
+  let quoteText: string | null = null;
+  const withoutQuote = raw.replace(/<quote>([\s\S]*?)<\/quote>\s*/g, (_full, inner: string) => {
+    const trimmed = inner.trim();
+    if (trimmed) {
+      quoteText = quoteText ? `${quoteText}\n${trimmed}` : trimmed;
+    }
+    return '';
+  });
+  const attachments: Array<{ kind: string; label: string }> = [];
+  const tagPattern =
+    /<(file|git-diff|attached-file|companion|memory)\b([^>]*)>[\s\S]*?<\/\1>\s*/g;
+  const body = withoutQuote
+    .replace(tagPattern, (_full, tag: string, attrs: string) => {
+      const attrMatch = /(?:path|name|title)="([^"]*)"/.exec(attrs);
+      const label = attrMatch?.[1] || tag;
+      attachments.push({ kind: tag, label });
+      return '';
+    })
+    .trim();
+  return { quoteText, attachments, bodyText: body || withoutQuote.trim() || raw };
+}
+
+export function findLastCompanionName(messages: SessionMessage[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const pm = messages[i];
+    if (pm.role !== 'user' || !pm.contentText) continue;
+    const parsed = parseUserDisplayParts(pm.contentText);
+    const comp = parsed.attachments.find((a) => a.kind === 'companion');
+    if (comp?.label) return comp.label;
+  }
+  return null;
+}
+
+export function resolveCompanionForTurn(
+  prevUserContent: string | null | undefined,
+  senderName: string | null | undefined,
+  sessionCompanionName: string | null,
+  bots: BotSummary[],
+  selectedCompanion?: SidebarBotSummary | null,
+): ResolvedCompanionAvatar | null {
+  let targetName: string | null = null;
+
+  if (prevUserContent) {
+    const parsed = parseUserDisplayParts(prevUserContent);
+    const comp = parsed.attachments.find((a) => a.kind === 'companion');
+    if (comp?.label) targetName = comp.label;
+  }
+
+  if (!targetName && senderName) {
+    const cleanSender = senderName.trim().toLowerCase();
+    const matchedSenderBot = bots.find((b) => b.name.trim().toLowerCase() === cleanSender);
+    if (matchedSenderBot) targetName = matchedSenderBot.name;
+  }
+
+  if (!targetName && sessionCompanionName) {
+    targetName = sessionCompanionName;
+  }
+
+  if (!targetName) return null;
+
+  const cleanTarget = targetName.trim().toLowerCase();
+  const matchedBot = bots.find((b) => b.name.trim().toLowerCase() === cleanTarget);
+  const emoji =
+    matchedBot?.avatarEmoji ??
+    (selectedCompanion && selectedCompanion.name.trim().toLowerCase() === cleanTarget
+      ? (selectedCompanion as SidebarBotSummary & { avatarEmoji?: string | null }).avatarEmoji
+      : null) ??
+    null;
+
+  return {
+    name: matchedBot?.name ?? targetName,
+    avatarEmoji: emoji,
+  };
+}
+
+export function buildSuggestionSets(t: (key: string) => string) {
+  return [
+    [
+      {
+        id: 'code',
+        icon: Code2,
+        title: t('newChat.hint1Title'),
+        desc: t('newChat.hint1Desc'),
+        prompt: t('newChat.hint1Prompt'),
+      },
+      {
+        id: 'research',
+        icon: Search,
+        title: t('newChat.hint2Title'),
+        desc: t('newChat.hint2Desc'),
+        prompt: t('newChat.hint2Prompt'),
+      },
+      {
+        id: 'docs',
+        icon: FileText,
+        title: t('newChat.hint3Title'),
+        desc: t('newChat.hint3Desc'),
+        prompt: t('newChat.hint3Prompt'),
+      },
+      {
+        id: 'auto',
+        icon: Timer,
+        title: t('newChat.hint4Title'),
+        desc: t('newChat.hint4Desc'),
+        prompt: t('newChat.hint4Prompt'),
+      },
+    ],
+    [
+      {
+        id: 'git',
+        icon: GitCompare,
+        title: t('newChat.hint5Title'),
+        desc: t('newChat.hint5Desc'),
+        prompt: t('newChat.hint5Prompt'),
+      },
+      {
+        id: 'arch',
+        icon: Folder,
+        title: t('newChat.hint6Title'),
+        desc: t('newChat.hint6Desc'),
+        prompt: t('newChat.hint6Prompt'),
+      },
+      {
+        id: 'proto',
+        icon: Bot,
+        title: t('newChat.hint7Title'),
+        desc: t('newChat.hint7Desc'),
+        prompt: t('newChat.hint7Prompt'),
+      },
+      {
+        id: 'checklist',
+        icon: FileCode2,
+        title: t('newChat.hint8Title'),
+        desc: t('newChat.hint8Desc'),
+        prompt: t('newChat.hint8Prompt'),
+      },
+    ],
+  ];
+}

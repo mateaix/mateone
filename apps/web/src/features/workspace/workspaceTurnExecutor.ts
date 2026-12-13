@@ -1,0 +1,413 @@
+import { apiRequest } from '../../lib/api';
+import { getConnectionConfig } from '../../lib/connection';
+import {
+  streamLocalCliTurn,
+  streamLocalModelChat,
+} from '../../lib/localRuntime';
+import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
+import type { LocalCliPeerPref } from '../models/modelPrefs';
+import type { AccountWalletView } from '../models/types';
+import {
+  buildPromptWithHistoryPure,
+  runCustomProviderViaLocalBridgePure,
+  streamBootEndpoint,
+} from './workspaceRouting';
+import {
+  mergeThinkingIntoContent,
+  type ArenaSlotState,
+  type ArenaState,
+  type CustomProviderOption,
+  type ResolvedRoute,
+  type SessionDetailView,
+  type SessionMessage,
+  type SessionView,
+} from './workspaceTypes';
+
+export interface CliToolCallEvent {
+  toolCallId: string;
+  toolName: string;
+  inputPreview: string;
+}
+
+export interface CliToolResultEvent {
+  toolCallId: string;
+  toolName: string;
+  outputPreview: string;
+  isError: boolean;
+}
+
+export interface ArenaSlotRunnerParams<TTool> {
+  side: 'left' | 'right';
+  sel: string;
+  composedPrompt: string;
+  signal: AbortSignal;
+  priorMessages: SessionMessage[];
+  resolveRoute: (sel: string) => ResolvedRoute;
+  cliPrefsMap: Record<string, LocalCliPeerPref>;
+  resolveEffectiveCliCredentialMode: (cliKind: string) => 'native' | 'bridge';
+  cliPermissionMode: 'default' | 'plan' | 'acceptEdits';
+  workspaceRoot: string;
+  activeHarness: string;
+  providers: CustomProviderOption[];
+  isZh: boolean;
+  upsertTool: (list: TTool[], ev: CliToolCallEvent) => TTool[];
+  completeTool: (list: TTool[], ev: CliToolResultEvent) => TTool[];
+  setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
+}
+
+export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TTool>): Promise<void> {
+  const {
+    side,
+    sel,
+    composedPrompt,
+    signal,
+    priorMessages,
+    resolveRoute,
+    cliPrefsMap,
+    resolveEffectiveCliCredentialMode,
+    cliPermissionMode,
+    workspaceRoot,
+    activeHarness,
+    providers,
+    isZh,
+    upsertTool,
+    completeTool,
+    setArenaState,
+  } = params;
+
+  const startedAt = performance.now();
+  const overrides = resolveRoute(sel);
+  const updateSlot = (
+    updater: (prev: ArenaSlotState<TTool>) => ArenaSlotState<TTool>,
+  ) => {
+    setArenaState((cur) => {
+      if (!cur) return cur;
+      return side === 'left'
+        ? { ...cur, left: updater(cur.left) }
+        : { ...cur, right: updater(cur.right) };
+    });
+  };
+
+  try {
+    if (overrides.route === 'cli' && overrides.cliHarnessKind) {
+      const cliKind = overrides.cliHarnessKind;
+      const pref = cliPrefsMap[cliKind];
+      const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
+      const cliSummaryPrompt = buildPromptWithHistoryPure(priorMessages, composedPrompt);
+      const summary = await streamLocalCliTurn(
+        {
+          harnessKind: cliKind,
+          cwd: workspaceRoot.trim() || '.',
+          prompt: cliSummaryPrompt,
+          model: pref?.defaultModel || undefined,
+          binaryPath: pref?.customBinaryPath?.trim() || undefined,
+          permissionMode: cliPermissionMode,
+          credentialMode: effCredentialMode,
+          baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
+          signal,
+        },
+        {
+          onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
+          onToolCall: (ev) =>
+            updateSlot((s) => ({
+              ...s,
+              tools: upsertTool(s.tools, ev),
+            })),
+          onToolResult: (ev) =>
+            updateSlot((s) => ({
+              ...s,
+              tools: completeTool(s.tools, ev),
+            })),
+          onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
+        },
+      );
+      updateSlot((s) => ({
+        ...s,
+        buffer: s.buffer || summary.finalText,
+        streaming: false,
+        latencyMs: Math.round(performance.now() - startedAt),
+        engine: `local-cli/${cliKind}`,
+        inputTokens: summary.inputTokens,
+        outputTokens: summary.outputTokens,
+      }));
+      return;
+    }
+
+    if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
+      const history = priorMessages
+        .filter((m) => m.contentText?.trim())
+        .slice(-12)
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: m.contentText ?? '',
+        }));
+      const localRes = await streamLocalModelChat({
+        baseUrl: overrides.localBaseUrl,
+        model: overrides.modelId,
+        messages: [...history, { role: 'user', content: composedPrompt }],
+        signal,
+        onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
+        onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
+      });
+      updateSlot((s) => ({
+        ...s,
+        buffer: s.buffer || localRes.content,
+        streaming: false,
+        latencyMs: Math.round(performance.now() - startedAt),
+        engine: localRes.engine,
+        inputTokens: localRes.inputTokens,
+        outputTokens: localRes.outputTokens,
+      }));
+      return;
+    }
+
+    if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
+      const customRes = await runCustomProviderViaLocalBridgePure({
+        providerId: overrides.providerId,
+        providers,
+        explicitModelId: overrides.modelId,
+        priorMessages,
+        composedPrompt,
+        signal,
+        callbacks: {
+          onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
+          onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
+        },
+      });
+      updateSlot((s) => ({
+        ...s,
+        buffer: s.buffer || customRes.content,
+        streaming: false,
+        latencyMs: Math.round(performance.now() - startedAt),
+        engine: `rust-bridge/${customRes.modelId}`,
+        inputTokens: customRes.inputTokens,
+        outputTokens: customRes.outputTokens,
+      }));
+      return;
+    }
+
+    if (shouldUseLocalWorkspaceStore()) {
+      throw new Error(
+        isZh
+          ? '当前处于纯本地离线模式：请启动 Ollama / Magpie、授权本地 CLI，或在「模型供应商」中添加自定义 BYOK API。'
+          : 'Offline Local Mode: start Ollama/Magpie, sign in to a local CLI, or add a BYOK API provider in Model Providers.',
+      );
+    }
+
+    const scratch = await apiRequest<SessionView>('/api/v1/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Arena ${side}: ${overrides.modelId || overrides.route}`,
+        harnessKind: activeHarness,
+        workingDir: workspaceRoot.trim() || '.',
+        providerId:
+          overrides.providerId && overrides.providerId !== 'local-auto' && overrides.providerId !== 'none'
+            ? overrides.providerId
+            : undefined,
+        modelId: overrides.modelId,
+        source: 'arena',
+        imInboxBound: false,
+      }),
+    });
+    try {
+      let collected = '';
+      const bootPrompt = buildPromptWithHistoryPure(priorMessages, composedPrompt);
+      await streamBootEndpoint(scratch.session.id, bootPrompt, overrides, signal, (delta) => {
+        collected += delta;
+        updateSlot((s) => ({ ...s, buffer: s.buffer + delta }));
+      });
+      updateSlot((s) => ({
+        ...s,
+        buffer: s.buffer || collected,
+        streaming: false,
+        latencyMs: Math.round(performance.now() - startedAt),
+        engine: overrides.providerId || overrides.route,
+        inputTokens: Math.max(1, Math.round(composedPrompt.length / 4)),
+        outputTokens: Math.max(1, Math.round((s.buffer || collected).length / 4)),
+      }));
+    } finally {
+      void apiRequest(`/api/v1/sessions/${scratch.session.id}`, { method: 'DELETE' }).catch(() => {});
+    }
+  } catch (err) {
+    updateSlot((s) => ({
+      ...s,
+      streaming: false,
+      latencyMs: Math.round(performance.now() - startedAt),
+      error: err instanceof Error ? err.message : 'Execution failed',
+    }));
+  }
+}
+
+export async function executeCliTurnAndPersist(params: {
+  targetSessionId: string;
+  cliKind: string;
+  composedPrompt: string;
+  priorMessages: SessionMessage[];
+  skipUserPersistence: boolean;
+  workspaceRoot: string;
+  cliPermissionMode: 'default' | 'plan' | 'acceptEdits';
+  effCredentialMode: 'native' | 'bridge';
+  pref?: LocalCliPeerPref;
+  signal: AbortSignal;
+  externalCliSessionRef: React.MutableRefObject<Record<string, string>>;
+  activeCliTurnIdRef: React.MutableRefObject<string | null>;
+  cliThinkingRef: React.MutableRefObject<string>;
+  onThinking: (delta: string) => void;
+  onToolCall: (ev: CliToolCallEvent) => void;
+  onToolResult: (ev: CliToolResultEvent) => void;
+  onDelta: (delta: string) => void;
+  flushPendingStream: () => void;
+  fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
+  applySessionDetail: (d: SessionDetailView) => void;
+  resetStreamingState: () => void;
+  onSessionsMutated?: () => void;
+}): Promise<void> {
+  const {
+    targetSessionId,
+    cliKind,
+    composedPrompt,
+    priorMessages,
+    skipUserPersistence,
+    workspaceRoot,
+    cliPermissionMode,
+    effCredentialMode,
+    pref,
+    signal,
+    externalCliSessionRef,
+    activeCliTurnIdRef,
+    cliThinkingRef,
+    onThinking,
+    onToolCall,
+    onToolResult,
+    onDelta,
+    flushPendingStream,
+    fetchSessionDetail,
+    applySessionDetail,
+    resetStreamingState,
+    onSessionsMutated,
+  } = params;
+
+  const resumeKey = `${targetSessionId}::${cliKind}`;
+  const existingResumeId = externalCliSessionRef.current[resumeKey] ?? null;
+  const cliPrompt = existingResumeId
+    ? composedPrompt
+    : buildPromptWithHistoryPure(priorMessages, composedPrompt);
+
+  const userPersistPromise = skipUserPersistence
+    ? Promise.resolve(null)
+    : apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'user',
+          harnessKind: cliKind,
+          senderName: 'User',
+          contentText: composedPrompt,
+        }),
+      }).catch(() => null);
+
+  const cliSummary = await streamLocalCliTurn(
+    {
+      harnessKind: cliKind,
+      cwd: workspaceRoot.trim() || '.',
+      prompt: cliPrompt,
+      model: pref?.defaultModel || undefined,
+      binaryPath: pref?.customBinaryPath?.trim() || undefined,
+      permissionMode: cliPermissionMode,
+      resumeSessionId: existingResumeId,
+      credentialMode: effCredentialMode,
+      baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
+      signal,
+    },
+    {
+      onStart: (meta) => {
+        activeCliTurnIdRef.current = meta.turnId;
+      },
+      onThinking,
+      onToolCall,
+      onToolResult,
+      onDelta,
+    },
+  );
+
+  flushPendingStream();
+  activeCliTurnIdRef.current = null;
+  if (cliSummary.externalSessionId) {
+    externalCliSessionRef.current[resumeKey] = cliSummary.externalSessionId;
+  }
+  await userPersistPromise;
+  if (!cliSummary.finalText?.trim()) {
+    throw new Error(
+      `${cliKind} completed without returning any text output. Check CLI login or model configuration.`,
+    );
+  }
+  await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({
+      role: 'assistant',
+      harnessKind: cliKind,
+      senderName: cliKind,
+      contentText: mergeThinkingIntoContent(cliThinkingRef.current, cliSummary.finalText),
+      usageJson: JSON.stringify({
+        inputTokens: cliSummary.inputTokens,
+        outputTokens: cliSummary.outputTokens,
+        engine: `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
+        live: true,
+        externalSessionId: cliSummary.externalSessionId,
+      }),
+    }),
+  });
+
+  const freshDetail = await fetchSessionDetail(targetSessionId);
+  applySessionDetail(freshDetail);
+  resetStreamingState();
+  onSessionsMutated?.();
+}
+
+export async function executeCloudTurnAndPersist(params: {
+  targetSessionId: string;
+  composedPrompt: string;
+  overrides: ResolvedRoute;
+  signal: AbortSignal;
+  onDelta: (delta: string) => void;
+  skipUserPersistence: boolean;
+  flushPendingStream: () => void;
+  fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
+  applySessionDetail: (d: SessionDetailView) => void;
+  resetStreamingState: () => void;
+  setWallet: (w: AccountWalletView) => void;
+  onSessionsMutated?: () => void;
+}): Promise<void> {
+  const {
+    targetSessionId,
+    composedPrompt,
+    overrides,
+    signal,
+    onDelta,
+    skipUserPersistence,
+    flushPendingStream,
+    fetchSessionDetail,
+    applySessionDetail,
+    resetStreamingState,
+    setWallet,
+    onSessionsMutated,
+  } = params;
+
+  await streamBootEndpoint(
+    targetSessionId,
+    composedPrompt,
+    overrides,
+    signal,
+    onDelta,
+    skipUserPersistence,
+  );
+  flushPendingStream();
+
+  const freshDetail = await fetchSessionDetail(targetSessionId);
+  applySessionDetail(freshDetail);
+  resetStreamingState();
+  window.dispatchEvent(new Event('mateone:wallet-updated'));
+  void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
+    .then(setWallet)
+    .catch(() => {});
+  onSessionsMutated?.();
+}

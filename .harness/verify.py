@@ -183,12 +183,57 @@ def check_flyway_migrations() -> CheckResult:
 
 def check_required_cli_peers() -> CheckResult:
     cli_rs = ROOT / "rust" / "crates" / "agent-runtime" / "src" / "cli_adapter.rs"
-    text = cli_rs.read_text(encoding="utf-8")
+    cli_dir = ROOT / "rust" / "crates" / "agent-runtime" / "src" / "cli_adapter"
+    if cli_rs.is_file():
+        text = cli_rs.read_text(encoding="utf-8")
+    elif cli_dir.is_dir():
+        text = "\n".join(
+            p.read_text(encoding="utf-8") for p in sorted(cli_dir.rglob("*.rs"))
+        )
+    else:
+        return CheckResult("local-cli-peers-registry", False, "cli_adapter module not found")
     required = CONFIG["requiredCliPeers"]
     missing = [k for k in required if f'"{k}"' not in text]
     if missing:
         return CheckResult("local-cli-peers-registry", False, f"missing CLI peers: {', '.join(missing)}")
     return CheckResult("local-cli-peers-registry", True, f"all {len(required)} required CLI peers registered")
+
+
+def check_max_file_lines() -> CheckResult:
+    limit = int(CONFIG["thresholds"].get("maxFileLines", 1500))
+    roots = [
+        ROOT / "apps" / "web" / "src",
+        ROOT / "rust" / "crates",
+        ROOT / "java",
+        ROOT / "apps" / "desktop" / "src-tauri" / "src",
+    ]
+    exts = {".ts", ".tsx", ".rs", ".java", ".css"}
+    skip_parts = {"node_modules", "target", "dist", ".git", "build"}
+    offenders: list[str] = []
+    checked = 0
+    for base in roots:
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*")):
+            if not p.is_file() or p.suffix not in exts:
+                continue
+            if any(part in skip_parts for part in p.parts):
+                continue
+            checked += 1
+            line_count = len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+            if line_count > limit:
+                offenders.append(f"{p.relative_to(ROOT)} ({line_count})")
+    if offenders:
+        return CheckResult(
+            "max-file-line-limit",
+            False,
+            f"{len(offenders)} files exceed {limit} lines: {', '.join(offenders)}",
+        )
+    return CheckResult(
+        "max-file-line-limit",
+        True,
+        f"all {checked} source files <= {limit} lines",
+    )
 
 
 def check_sse_no_buffering_headers() -> CheckResult:
@@ -315,6 +360,7 @@ def main() -> int:
         check_flyway_migrations(),
         check_required_cli_peers(),
         check_sse_no_buffering_headers(),
+        check_max_file_lines(),
     ]
 
     if args.bench:

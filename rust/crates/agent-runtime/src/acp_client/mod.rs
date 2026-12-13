@@ -1,0 +1,748 @@
+mod pool;
+mod protocol;
+
+use std::collections::BTreeMap;
+use std::convert::Infallible;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use axum::response::sse::Event;
+use serde_json::{json, Value};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::cli_adapter::{
+    build_cli_env_for_request, classify_cli_error, find_binary_candidates,
+    format_empty_cli_output_error, to_sse_event, ActiveCliTurns, CliCredentialMode,
+    CliStreamEvent, CliTurnStreamRequest,
+};
+use crate::turn_guard::{
+    format_tool_loop_error, format_turn_stall_error, ToolLoopDetector, TurnGuardConfig,
+};
+
+pub use pool::{
+    acp_profile_for_harness, AcpPeerProfile, AcpPoolKey, AcpProcess, AcpProcessPool, RpcError,
+};
+pub use protocol::{translate_acp_session_update, AcpTurnTrackState};
+
+use protocol::{
+    find_model_config_action, resolve_acp_mode_action, ModelConfigAction, ResolvedModeAction,
+};
+
+pub enum AcpRunOutcome {
+    Finished,
+    FallbackToExec(String),
+}
+
+pub async fn run_acp_turn(
+    profile: AcpPeerProfile,
+    req: &CliTurnStreamRequest,
+    canonical_cwd: &Path,
+    turn_id: &str,
+    active_turns: &Arc<ActiveCliTurns>,
+    cancel_rx: &mut oneshot::Receiver<()>,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+    started: Instant,
+) -> AcpRunOutcome {
+    let resolved_bin = req
+        .binary_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| {
+            find_binary_candidates(profile.binary_candidates)
+                .unwrap_or_else(|| profile.binary_candidates[0].to_string())
+        });
+
+    let base_env: BTreeMap<String, String> = std::env::vars().collect();
+    let child_env = build_cli_env_for_request(
+        profile.canonical_kind,
+        req.credential_mode,
+        req.base_url.as_deref(),
+        req.api_key.as_deref(),
+        req.model.as_deref(),
+        &base_env,
+    );
+    let pool_key = AcpPoolKey::from_req(profile.canonical_kind, canonical_cwd, &resolved_bin, req);
+
+    let mut proc = match active_turns.acp_pool.take_warm(&pool_key) {
+        Some(p) => p,
+        None => match AcpProcess::spawn(profile, &resolved_bin, canonical_cwd, &child_env).await {
+            Ok(p) => p,
+            Err(reason) => return AcpRunOutcome::FallbackToExec(reason),
+        },
+    };
+
+    let perm = req
+        .permission_mode
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("default");
+    let cwd_str = canonical_cwd.to_string_lossy().into_owned();
+    let model = req
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let resume = req
+        .resume_session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let session_res = if let Some(sid) = resume {
+        match proc
+            .send_rpc_and_wait(
+                "session/resume",
+                json!({
+                    "sessionId": sid,
+                    "cwd": cwd_str,
+                    "mcpServers": []
+                }),
+                perm,
+            )
+            .await
+        {
+            Ok(v) => Ok(v),
+            Err(e) if e.is_auth_required() => Err(e),
+            Err(_) => {
+                proc.send_rpc_and_wait(
+                    "session/new",
+                    json!({
+                        "cwd": cwd_str,
+                        "mcpServers": []
+                    }),
+                    perm,
+                )
+                .await
+            }
+        }
+    } else {
+        proc.send_rpc_and_wait(
+            "session/new",
+            json!({
+                "cwd": cwd_str,
+                "mcpServers": []
+            }),
+            perm,
+        )
+        .await
+    };
+
+    let session_val = match session_res {
+        Ok(v) => v,
+        Err(rpc_err) => {
+            let stderr_text = proc.stderr_tail.lock().clone();
+            proc.kill().await;
+            if rpc_err.is_auth_required() {
+                active_turns.remove(turn_id);
+                let _ = tx
+                    .send(to_sse_event(&CliStreamEvent::Error {
+                        message: classify_cli_error(profile.canonical_kind, &rpc_err.message, 1),
+                        exit_code: 1,
+                        stderr: stderr_text,
+                    }))
+                    .await;
+                return AcpRunOutcome::Finished;
+            }
+            return AcpRunOutcome::FallbackToExec(format!(
+                "{} session start failed: {}",
+                profile.binary_label, rpc_err.message
+            ));
+        }
+    };
+
+    let session_id = session_val
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| resume.map(str::to_string));
+
+    let Some(session_id) = session_id else {
+        proc.kill().await;
+        return AcpRunOutcome::FallbackToExec(format!(
+            "{} session/new did not return sessionId",
+            profile.binary_label
+        ));
+    };
+
+    match resolve_acp_mode_action(&session_val, perm) {
+        Some(ResolvedModeAction::SetConfigOption(val)) => {
+            let _ = proc
+                .send_rpc_and_wait(
+                    "session/set_config_option",
+                    json!({
+                        "sessionId": session_id,
+                        "configId": "mode",
+                        "value": val
+                    }),
+                    perm,
+                )
+                .await;
+        }
+        Some(ResolvedModeAction::SetMode(mode_id)) => {
+            let _ = proc
+                .send_rpc_and_wait(
+                    "session/set_mode",
+                    json!({
+                        "sessionId": session_id,
+                        "modeId": mode_id
+                    }),
+                    perm,
+                )
+                .await;
+        }
+        None => {}
+    }
+
+    if req.credential_mode == CliCredentialMode::Native {
+        if let Some(m) = model {
+            match find_model_config_action(&session_val, m) {
+                Some(ModelConfigAction::SetConfigOption(val)) => {
+                    let _ = proc
+                        .send_rpc_and_wait(
+                            "session/set_config_option",
+                            json!({
+                                "sessionId": session_id,
+                                "configId": "model",
+                                "value": val
+                            }),
+                            perm,
+                        )
+                        .await;
+                }
+                Some(ModelConfigAction::SetModel(model_id)) => {
+                    let _ = proc
+                        .send_rpc_and_wait(
+                            "session/set_model",
+                            json!({
+                                "sessionId": session_id,
+                                "modelId": model_id
+                            }),
+                            perm,
+                        )
+                        .await;
+                }
+                None => {}
+            }
+        }
+    }
+
+    if tx
+        .send(to_sse_event(&CliStreamEvent::Start {
+            turn_id: turn_id.to_string(),
+            harness: profile.canonical_kind.to_string(),
+            binary: profile.binary_label.to_string(),
+            cwd: cwd_str,
+            pid: proc.pid,
+        }))
+        .await
+        .is_err()
+    {
+        let _ = proc
+            .write_json(&json!({
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": { "sessionId": session_id }
+            }))
+            .await;
+        proc.kill().await;
+        active_turns.remove(turn_id);
+        return AcpRunOutcome::Finished;
+    }
+
+    let prompt_req_id = proc.next_id;
+    proc.next_id += 1;
+    if let Err(err) = proc
+        .write_json(&json!({
+            "jsonrpc": "2.0",
+            "id": prompt_req_id,
+            "method": "session/prompt",
+            "params": {
+                "sessionId": session_id,
+                "prompt": [{ "type": "text", "text": req.prompt }]
+            }
+        }))
+        .await
+    {
+        proc.kill().await;
+        active_turns.remove(turn_id);
+        let _ = tx
+            .send(to_sse_event(&CliStreamEvent::Error {
+                message: err,
+                exit_code: 1,
+                stderr: String::new(),
+            }))
+            .await;
+        return AcpRunOutcome::Finished;
+    }
+
+    let mut track = AcpTurnTrackState {
+        external_session_id: Some(session_id.clone()),
+        ..Default::default()
+    };
+    let mut accumulated_text = String::new();
+    let mut cancelled = false;
+    let mut clean_finish = false;
+    let mut turn_error: Option<String> = None;
+
+    let guard_cfg = TurnGuardConfig::from_env();
+    let mut stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+    let mut loop_detector = ToolLoopDetector::new(guard_cfg.max_identical_tool_calls);
+
+    loop {
+        tokio::select! {
+            _ = &mut *cancel_rx => {
+                cancelled = true;
+                let _ = proc
+                    .write_json(&json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/cancel",
+                        "params": { "sessionId": session_id }
+                    }))
+                    .await;
+                break;
+            }
+            _ = tokio::time::sleep_until(stall_deadline) => {
+                turn_error = Some(format_turn_stall_error(
+                    profile.canonical_kind,
+                    guard_cfg.stall_timeout.as_secs(),
+                ));
+                let _ = proc
+                    .write_json(&json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/cancel",
+                        "params": { "sessionId": session_id }
+                    }))
+                    .await;
+                break;
+            }
+            line_res = proc.stdout_lines.next_line() => {
+                match line_res {
+                    Ok(Some(line)) => {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+                        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+                            continue;
+                        };
+
+                        if val.get("id").and_then(Value::as_u64) == Some(prompt_req_id)
+                            && val.get("method").is_none()
+                        {
+                            if let Some(err) = val.get("error") {
+                                let msg = err
+                                    .get("message")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("ACP prompt error");
+                                turn_error = Some(classify_cli_error(profile.canonical_kind, msg, 1));
+                            } else {
+                                if let Some(u) = val.pointer("/result/usage") {
+                                    if let Some(it) = u.get("inputTokens").and_then(Value::as_u64) {
+                                        if it > 0 {
+                                            track.input_tokens = it;
+                                        }
+                                    }
+                                    if let Some(ot) = u.get("outputTokens").and_then(Value::as_u64) {
+                                        if ot > 0 {
+                                            track.output_tokens = ot;
+                                        }
+                                    }
+                                }
+                                clean_finish = true;
+                            }
+                            break;
+                        }
+
+                        if let (Some(srv_id), Some(srv_method)) =
+                            (val.get("id"), val.get("method").and_then(Value::as_str))
+                        {
+                            let srv_params = val.get("params").unwrap_or(&Value::Null);
+                            if proc
+                                .reply_server_request(srv_id, srv_method, srv_params, perm)
+                                .await
+                                .is_err()
+                            {
+                                break;
+                            }
+                            continue;
+                        }
+
+                        if val.get("method").and_then(Value::as_str) == Some("session/update") {
+                            let params = val.get("params").unwrap_or(&Value::Null);
+                            for ev in translate_acp_session_update(params, &mut track) {
+                                if let Some(tripped) = loop_detector.observe(&ev) {
+                                    turn_error = Some(format_tool_loop_error(profile.canonical_kind, &tripped));
+                                    let _ = proc
+                                        .write_json(&json!({
+                                            "jsonrpc": "2.0",
+                                            "method": "session/cancel",
+                                            "params": { "sessionId": session_id }
+                                        }))
+                                        .await;
+                                    break;
+                                }
+                                if let CliStreamEvent::Delta { ref delta } = ev {
+                                    accumulated_text.push_str(delta);
+                                }
+                                if tx.send(to_sse_event(&ev)).await.is_err() {
+                                    cancelled = true;
+                                    let _ = proc
+                                        .write_json(&json!({
+                                            "jsonrpc": "2.0",
+                                            "method": "session/cancel",
+                                            "params": { "sessionId": session_id }
+                                        }))
+                                        .await;
+                                    break;
+                                }
+                            }
+                            if cancelled || turn_error.is_some() {
+                                break;
+                            }
+                        }
+                    }
+                    Ok(None) | Err(_) => {
+                        if !clean_finish && turn_error.is_none() {
+                            turn_error = Some(format!(
+                                "{} exited unexpectedly before completing the turn",
+                                profile.binary_label
+                            ));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    active_turns.remove(turn_id);
+    let stderr_text = proc.stderr_tail.lock().clone();
+
+    if clean_finish && !cancelled && turn_error.is_none() {
+        active_turns.acp_pool.return_warm(pool_key, proc);
+    } else {
+        proc.kill().await;
+    }
+
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let mut input_tokens = track.input_tokens;
+    let mut output_tokens = track.output_tokens;
+    if input_tokens == 0 {
+        input_tokens = (req.prompt.len() / 4).max(1) as u64;
+    }
+    if output_tokens == 0 && !accumulated_text.is_empty() {
+        output_tokens = (accumulated_text.len() / 4).max(1) as u64;
+    }
+
+    if cancelled {
+        let _ = tx
+            .send(to_sse_event(&CliStreamEvent::Done {
+                turn_id: turn_id.to_string(),
+                harness: profile.canonical_kind.to_string(),
+                final_text: if accumulated_text.is_empty() {
+                    "[CLI turn cancelled]".to_string()
+                } else {
+                    accumulated_text
+                },
+                external_session_id: track.external_session_id,
+                input_tokens,
+                output_tokens,
+                duration_ms,
+                exit_code: 0,
+            }))
+            .await;
+        return AcpRunOutcome::Finished;
+    }
+
+    if let Some(err_msg) = turn_error {
+        if accumulated_text.trim().is_empty()
+            || err_msg.starts_with("[CLI_TURN_STALLED]")
+            || err_msg.starts_with("[CLI_TOOL_LOOP_DETECTED]")
+        {
+            let _ = tx
+                .send(to_sse_event(&CliStreamEvent::Error {
+                    message: err_msg,
+                    exit_code: 1,
+                    stderr: stderr_text,
+                }))
+                .await;
+            return AcpRunOutcome::Finished;
+        }
+    }
+
+    if accumulated_text.trim().is_empty() {
+        let msg = format_empty_cli_output_error(profile.canonical_kind, &stderr_text, 0);
+        let _ = tx
+            .send(to_sse_event(&CliStreamEvent::Error {
+                message: msg,
+                exit_code: 0,
+                stderr: stderr_text,
+            }))
+            .await;
+        return AcpRunOutcome::Finished;
+    }
+
+    let _ = tx
+        .send(to_sse_event(&CliStreamEvent::Done {
+            turn_id: turn_id.to_string(),
+            harness: profile.canonical_kind.to_string(),
+            final_text: accumulated_text,
+            external_session_id: track.external_session_id,
+            input_tokens,
+            output_tokens,
+            duration_ms,
+            exit_code: 0,
+        }))
+        .await;
+    AcpRunOutcome::Finished
+}
+
+#[cfg(test)]
+mod tests {
+    use super::protocol::{select_permission_option, ResolvedModeAction, resolve_acp_mode_action};
+    use super::*;
+
+    #[test]
+    fn acp_profile_maps_all_six_acp_cli_peers() {
+        assert_eq!(acp_profile_for_harness("kimi-code").unwrap().acp_args, &["acp"]);
+        assert_eq!(acp_profile_for_harness("opencode").unwrap().acp_args, &["acp"]);
+        assert_eq!(
+            acp_profile_for_harness("gemini-cli").unwrap().acp_args,
+            &["--acp", "--skip-trust"]
+        );
+        assert_eq!(acp_profile_for_harness("qoder").unwrap().acp_args, &["--acp"]);
+        assert_eq!(acp_profile_for_harness("qwen-code").unwrap().acp_args, &["--acp"]);
+        assert_eq!(
+            acp_profile_for_harness("iflow").unwrap().acp_args,
+            &["--experimental-acp"]
+        );
+        assert!(acp_profile_for_harness("codex").is_none());
+        assert!(acp_profile_for_harness("cursor-agent").is_none());
+    }
+
+    #[test]
+    fn resolves_mode_ids_for_kimi_and_gemini_modes() {
+        let kimi_session = json!({
+            "configOptions": [{
+                "id": "mode",
+                "options": [
+                    { "value": "default" },
+                    { "value": "plan" },
+                    { "value": "auto" },
+                    { "value": "yolo" }
+                ]
+            }]
+        });
+        assert_eq!(
+            resolve_acp_mode_action(&kimi_session, "plan"),
+            Some(ResolvedModeAction::SetConfigOption("plan".into()))
+        );
+        assert_eq!(
+            resolve_acp_mode_action(&kimi_session, "acceptEdits"),
+            Some(ResolvedModeAction::SetConfigOption("auto".into()))
+        );
+        assert_eq!(
+            resolve_acp_mode_action(&kimi_session, "bypassPermissions"),
+            Some(ResolvedModeAction::SetConfigOption("yolo".into()))
+        );
+        assert_eq!(resolve_acp_mode_action(&kimi_session, "default"), None);
+
+        let gemini_session = json!({
+            "modes": {
+                "availableModes": [
+                    { "id": "default" },
+                    { "id": "autoEdit" },
+                    { "id": "yolo" },
+                    { "id": "plan" }
+                ]
+            }
+        });
+        assert_eq!(
+            resolve_acp_mode_action(&gemini_session, "acceptEdits"),
+            Some(ResolvedModeAction::SetMode("autoEdit".into()))
+        );
+        assert_eq!(
+            resolve_acp_mode_action(&gemini_session, "plan"),
+            Some(ResolvedModeAction::SetMode("plan".into()))
+        );
+    }
+
+    #[test]
+    fn translates_acp_streaming_thought_tools_plan_and_chunks() {
+        let mut st = AcpTurnTrackState::default();
+
+        assert!(translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": { "sessionUpdate": "available_commands_update", "availableCommands": [] }
+            }),
+            &mut st
+        )
+        .is_empty());
+        assert_eq!(st.external_session_id.as_deref(), Some("session_1"));
+
+        let th = translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "agent_thought_chunk",
+                    "content": { "type": "text", "text": "Let me inspect files." }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            th,
+            vec![CliStreamEvent::Thinking {
+                delta: "Let me inspect files.".into()
+            }]
+        );
+
+        let pl = translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "plan",
+                    "entries": [
+                        { "content": "List directory" },
+                        { "content": "Summarize modules" }
+                    ]
+                }
+            }),
+            &mut st,
+        );
+        assert!(matches!(
+            pl.first(),
+            Some(CliStreamEvent::Thinking { delta }) if delta.contains("1. List directory")
+        ));
+
+        let tc1 = translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "0:call_1",
+                    "title": "Bash",
+                    "kind": "execute",
+                    "status": "pending",
+                    "content": [{"type": "content", "content": {"type": "text", "text": "{\"command\":\"ls -A\"}"}}]
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tc1,
+            vec![CliStreamEvent::ToolCall {
+                tool_call_id: "0:call_1".into(),
+                tool_name: "Bash".into(),
+                input_preview: "ls -A".into(),
+            }]
+        );
+
+        let tc2 = translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "0:call_1",
+                    "title": "Running: ls -A",
+                    "status": "in_progress",
+                    "rawInput": { "command": "ls -A" }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tc2,
+            vec![CliStreamEvent::ToolCall {
+                tool_call_id: "0:call_1".into(),
+                tool_name: "Running: ls -A".into(),
+                input_preview: "ls -A".into(),
+            }]
+        );
+
+        let tr_ok = translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "0:call_1",
+                    "status": "completed",
+                    "content": [{"type": "content", "content": {"type": "text", "text": "Cargo.toml\nsrc"}}]
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tr_ok,
+            vec![CliStreamEvent::ToolResult {
+                tool_call_id: "0:call_1".into(),
+                tool_name: "Running: ls -A".into(),
+                output_preview: "Cargo.toml\nsrc".into(),
+                is_error: false,
+            }]
+        );
+
+        let tr_err = translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "0:call_2",
+                    "title": "ReadFile",
+                    "status": "failed",
+                    "rawOutput": "No such file"
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tr_err,
+            vec![CliStreamEvent::ToolResult {
+                tool_call_id: "0:call_2".into(),
+                tool_name: "ReadFile".into(),
+                output_preview: "No such file".into(),
+                is_error: true,
+            }]
+        );
+
+        let msg = translate_acp_session_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": { "type": "text", "text": "Done!" }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            msg,
+            vec![CliStreamEvent::Delta {
+                delta: "Done!".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn selects_permission_options_by_mode() {
+        let params = json!({
+            "options": [
+                { "optionId": "approve_once", "name": "Approve once", "kind": "allow_once" },
+                { "optionId": "approve_always", "name": "Approve always", "kind": "allow_always" },
+                { "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+            ]
+        });
+        assert_eq!(select_permission_option(&params, "default"), "approve_once");
+        assert_eq!(select_permission_option(&params, "acceptEdits"), "approve_once");
+        assert_eq!(
+            select_permission_option(&params, "bypassPermissions"),
+            "approve_always"
+        );
+        assert_eq!(select_permission_option(&params, "plan"), "reject");
+    }
+}

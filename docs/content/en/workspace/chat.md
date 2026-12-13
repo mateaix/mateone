@@ -21,3 +21,9 @@ If two files share a name, check their paths. Use `/clear` to remove a draft and
 ## Ask for evidence
 
 Try “Use only the two attached files. Where does the login error message come from? Name the function and tell me what evidence is missing.”
+
+## Invoke AI Companions (`@`) and Engineering Guardrails
+
+- **Real Companion Execution**: Attaching a Companion with `@` displays its resolved execution route (e.g. `→ Codex CLI`) on the chip, injects the companion's role prompt as true system instructions, and auto-routes to its bound local CLI so it inspects real files rather than guessing. Mentioning two companions (`@A @B`) runs both side-by-side in comparison mode for one-click adoption.
+- **Permission Gates, Worktrees & Rollback**: Approve or deny pending CLI tool calls directly in the stream (`Allow Once` / `Allow Always` / `Deny`), review per-turn Git ChangeSets, revert a turn cleanly in one click, or spin up an isolated Git worktree from the **Diff** drawer tab.
+- **Live Telemetry & Monitor**: Your selected model persists across reloads and tabs, while the header telemetry pill links straight to the **Monitor** drawer tab for live token, cost, and runtime process metrics.

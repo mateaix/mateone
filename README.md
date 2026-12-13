@@ -17,6 +17,9 @@
 | Task | How to do it in MateOne |
 | --- | --- |
 | Review a design | Open **Arena**, send the same brief to two models, compare their answers side by side and adopt the more useful one. |
+| Invoke AI Companions (`@`) | Type `@Companion` in chat to route directly through the companion's bound CLI harness with its system persona; attach `@CompanionA @CompanionB` in one message to race both side by side and adopt the winner. |
+| Approve edits & roll back safely | Approve or deny CLI tool/command gates inline (`Allow Once` / `Allow Always` / `Deny`), inspect per-turn file ChangeSet diffs, spin up an isolated Git worktree, or revert any turn in one click. |
+| Monitor runtime & token spend | Click the header telemetry pill or open the **Monitor** tab in the workspace drawer to inspect live tokens, cost, context utilization, active CLI processes, and evict idle pools. |
 | Set up or create via chat | Type `/connect` to link model providers, local engines or IM bots; `/hire` to create an AI companion; `/task` to create a tracked task or schedule. |
 | Explore an unfamiliar project | Type `@` in the composer, select key files and ask how a user action travels from the interface to the backend. |
 | Check changes before a commit | Select a working directory, inspect your changes with `/diff`, then run `/review` to ask an agent to review the Git diff. |

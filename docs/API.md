@@ -44,3 +44,17 @@ All authenticated APIs require `Authorization: Bearer <jwt>` (or `/api/v1/auth/l
 - `/api/v1/events/stream`, `/api/v1/events/publish`, `/api/v1/events/recent`: real-time SSE hub
 - `/api/v1/workflows/**`: Workflow DAG creation (Kahn cycle rejection), parallel wave execution, `APPROVAL` checkpoint pause/resume
 - `/actuator/health`, `/actuator/info`, `/actuator/metrics`: Spring Boot Actuator health & Micrometer metrics
+
+## 3. Rust Agent Runtime Engineering Endpoints (`--runtime-port`, daemon default `:8082`)
+
+- **Interactive Permission Gate**
+  - `GET /v1/cli/permissions/pending?session_id=<id>`: List pending tool/command authorization requests awaiting user approval.
+  - `POST /v1/cli/permissions/{request_id}/resolve`: Resolve a gate with `{ "decision": "allow_once" | "allow_always" | "deny", "option_id": ... }`.
+- **Per-Turn Git ChangeSet & Rollback**
+  - `GET /v1/sessions/{session_id}/change-sets/summary`: Retrieve tracked turn-by-turn file ChangeSets (`files`, `insertions`, `deletions`, `reverted`).
+  - `POST /v1/sessions/{session_id}/change-sets/{turn_id}/revert`: Safely revert edits introduced in `turn_id` back to their pre-turn Git snapshot (path-traversal guarded).
+- **Isolated Session Worktrees**
+  - `POST /v1/git/worktrees/isolate`: Provision or reuse an isolated Git worktree branch for a session under `.mateone-worktrees/`.
+- **Runtime Process & Resource Monitor**
+  - `GET /v1/runtime/resources`: Report host CPU/memory telemetry, active CLI turns, and warm daemon process pools.
+  - `POST /v1/runtime/pools/evict`: Evict idle runtime/CLI worker pools to reclaim host memory.

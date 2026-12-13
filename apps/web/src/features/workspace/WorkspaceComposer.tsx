@@ -40,6 +40,7 @@ export interface WorkspaceComposerProps {
   quotedText: string | null;
   onClearQuote: () => void;
   attachedChips: AttachedContextChip[];
+  companionRouteLabels?: Record<string, string>;
   onRemoveChip: (key: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   draft: string;
@@ -89,6 +90,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     quotedText,
     onClearQuote,
     attachedChips,
+    companionRouteLabels,
     onRemoveChip,
     textareaRef,
     draft,
@@ -209,28 +211,49 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
         {attachedChips.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
-            {attachedChips.map((chip) => (
-              <span
-                key={chip.key}
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
-                style={{
-                  backgroundColor: 'var(--mo-bg-elevated)',
-                  borderColor: 'var(--mo-border-default)',
-                  color: 'var(--mo-fg-primary)',
-                }}
-              >
-                <span className="font-mono">@{chip.label}</span>
-                <button
-                  type="button"
-                  onClick={() => onRemoveChip(chip.key)}
-                  className="mo-hover cursor-pointer rounded-full p-0.5"
-                  style={{ color: 'var(--mo-fg-muted)' }}
-                  aria-label={`Remove ${chip.label}`}
+            {attachedChips.map((chip) => {
+              const routeLabel = chip.type === 'bot' ? companionRouteLabels?.[chip.key] : undefined;
+              return (
+                <span
+                  key={chip.key}
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-elevated)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                  title={
+                    routeLabel
+                      ? isZh
+                        ? `将直接通过 ${routeLabel} 并注入伙伴角色人设执行`
+                        : `Executes via ${routeLabel} with Companion role instructions`
+                      : undefined
+                  }
                 >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
+                  <span className="font-mono">@{chip.label}</span>
+                  {routeLabel && (
+                    <span
+                      className="rounded px-1 py-px text-[10px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--mo-pill-bg)',
+                        color: 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      → {routeLabel}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onRemoveChip(chip.key)}
+                    className="mo-hover cursor-pointer rounded-full p-0.5"
+                    style={{ color: 'var(--mo-fg-muted)' }}
+                    aria-label={`Remove ${chip.label}`}
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              );
+            })}
           </div>
         )}
 

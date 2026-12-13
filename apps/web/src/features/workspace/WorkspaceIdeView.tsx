@@ -36,6 +36,13 @@ import {
   type MemorySummary,
   type SkillSummary,
 } from './composerPalette';
+import {
+  buildCliCompanionPrompt,
+  describeCompanionChipRoute,
+  resolveActiveCompanions,
+  resolveCompanionExecution,
+  stripCompanionXmlTags,
+} from './companionExecution';
 import { WorkspaceComposer } from './WorkspaceComposer';
 import { WorkspaceErrorBanner } from './WorkspaceErrorBanner';
 import { WorkspaceHeaderBar, WorkspaceWelcomeHero } from './WorkspaceHeaderBar';
@@ -44,6 +51,7 @@ import { LiveToolTimeline } from './WorkspaceMessageComponents';
 import { WorkspaceMessageStream } from './WorkspaceMessageStream';
 import { computeSessionTelemetry } from './sessionTelemetry';
 import { TurnPermissionCard } from './TurnPermissionCard';
+import { useStreamBuffer } from './useStreamBuffer';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
@@ -54,11 +62,13 @@ import {
   resolveRouteForSelectionPure,
 } from './workspaceRouting';
 import {
+  adoptArenaWinnerPure,
   executeCliTurnAndPersist,
   executeCloudTurnAndPersist,
   executeCustomBridgeTurnAndPersist,
+  executeDualArenaDispatchPure,
   executeLocalModelTurnAndPersist,
-  runArenaSlotPure,
+  retryArenaSlotsPure,
 } from './workspaceTurnExecutor';
 import {
   DEFAULT_CWD,
@@ -67,7 +77,6 @@ import {
   deriveSessionTitle,
   findLastCompanionName,
   isModelSelectionStorageKey,
-  mergeThinkingIntoContent,
   readCachedModelLabel,
   readDraftStorage,
   readModelSelectionStorage,
@@ -211,8 +220,6 @@ export function WorkspaceIdeView({
   }, [modelSelection, resolveEffectiveCliCredentialMode]);
   const [compareMode, setCompareMode] = useState(false);
   const [compareSelection, setCompareSelection] = useState('auto');
-  const [cliThinking, setCliThinking] = useState('');
-  const [cliTools, setCliTools] = useState<LiveToolItem[]>([]);
   const [arenaState, setArenaState] = useState<ArenaState<LiveToolItem> | null>(null);
   const [inlineSetupCards, setInlineSetupCards] = useState<InlineSetupCardItem[]>([]);
   const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
@@ -226,13 +233,28 @@ export function WorkspaceIdeView({
   const [bots, setBots] = useState<BotSummary[]>([]);
   const [memories, setMemories] = useState<MemorySummary[]>([]);
   const [paletteFiles, setPaletteFiles] = useState<FileEntry[]>([]);
-  const [streaming, setStreaming] = useState(false);
-  const [streamingCompanionName, setStreamingCompanionName] = useState<string | null>(null);
-  const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
-  const [streamBuffer, setStreamBuffer] = useState('');
-  const [streamElapsedSec, setStreamElapsedSec] = useState(0);
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedLoginCmd, setCopiedLoginCmd] = useState(false);
+
+  const {
+    streaming,
+    setStreaming,
+    streamingCompanionName,
+    setStreamingCompanionName,
+    optimisticUserText,
+    setOptimisticUserText,
+    streamBuffer,
+    cliThinking,
+    cliTools,
+    setCliTools,
+    streamElapsedSec,
+    cliThinkingRef,
+    flushPendingStream,
+    appendStreamDelta,
+    appendThinkingDelta,
+    resetStreamingState,
+    beginStreamTurn,
+  } = useStreamBuffer();
 
   const abortRef = useRef<AbortController | null>(null);
   const activeCliTurnIdRef = useRef<string | null>(null);
@@ -243,88 +265,8 @@ export function WorkspaceIdeView({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const userPinnedBottomRef = useRef(true);
-  const streamRafRef = useRef<number | null>(null);
-  const pendingDeltaRef = useRef('');
-  const pendingThinkingRef = useRef('');
-  const streamBufferRef = useRef('');
-  const cliThinkingRef = useRef('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const flushPendingStream = useCallback(() => {
-    streamRafRef.current = null;
-    if (pendingDeltaRef.current) {
-      streamBufferRef.current += pendingDeltaRef.current;
-      pendingDeltaRef.current = '';
-      setStreamBuffer(streamBufferRef.current);
-    }
-    if (pendingThinkingRef.current) {
-      cliThinkingRef.current += pendingThinkingRef.current;
-      pendingThinkingRef.current = '';
-      setCliThinking(cliThinkingRef.current);
-    }
-  }, []);
-
-  const scheduleStreamFlush = useCallback(() => {
-    if (streamRafRef.current != null) return;
-    streamRafRef.current = window.requestAnimationFrame(flushPendingStream);
-  }, [flushPendingStream]);
-
-  const appendStreamDelta = useCallback(
-    (delta: string) => {
-      if (!delta) return;
-      pendingDeltaRef.current += delta;
-      scheduleStreamFlush();
-    },
-    [scheduleStreamFlush],
-  );
-
-  const appendThinkingDelta = useCallback(
-    (delta: string) => {
-      if (!delta) return;
-      pendingThinkingRef.current += delta;
-      scheduleStreamFlush();
-    },
-    [scheduleStreamFlush],
-  );
-
-  const resetStreamingState = useCallback(() => {
-    if (streamRafRef.current != null) {
-      window.cancelAnimationFrame(streamRafRef.current);
-      streamRafRef.current = null;
-    }
-    pendingDeltaRef.current = '';
-    pendingThinkingRef.current = '';
-    streamBufferRef.current = '';
-    cliThinkingRef.current = '';
-    setStreaming(false);
-    setOptimisticUserText(null);
-    setStreamBuffer('');
-    setCliThinking('');
-    setCliTools([]);
-    setStreamElapsedSec(0);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (streamRafRef.current != null) {
-        window.cancelAnimationFrame(streamRafRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!streaming) {
-      setStreamElapsedSec(0);
-      return;
-    }
-    const startedAt = performance.now();
-    setStreamElapsedSec(0);
-    const timer = window.setInterval(() => {
-      setStreamElapsedSec((performance.now() - startedAt) / 1000);
-    }, 200);
-    return () => window.clearInterval(timer);
-  }, [streaming]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -702,108 +644,42 @@ export function WorkspaceIdeView({
   const resolveAttachedContext = (chips: AttachedContextChip[]): Promise<string> =>
     resolveAttachedContextPure(workspaceRoot, chips);
 
-  const runArenaSlot = (
-    side: 'left' | 'right',
-    sel: string,
-    composedPrompt: string,
-    signal: AbortSignal,
-    priorMessages: SessionMessage[] = [],
-  ) =>
-    runArenaSlotPure<LiveToolItem>({
-      side,
-      sel,
-      composedPrompt,
-      signal,
-      priorMessages,
-      resolveRoute: resolveRouteForSelection,
-      cliPrefsMap,
-      resolveEffectiveCliCredentialMode,
-      cliPermissionMode,
-      workspaceRoot,
-      activeHarness,
-      providers,
-      isZh,
-      upsertTool: upsertToolCall,
-      completeTool: completeToolCall,
-      setArenaState,
-    });
-
   const handleAdoptArenaWinner = async (side: 'left' | 'right') => {
     if (!arenaState) return;
-    const winner = side === 'left' ? arenaState.left : arenaState.right;
-    if (!winner.buffer.trim()) return;
-    if (!arenaState.userMessagePersisted) {
-      await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({
-          role: 'user',
-          harnessKind: activeHarness,
-          senderName: 'User',
-          contentText: arenaState.composedPrompt,
-        }),
-      });
-    }
-    await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
-      method: 'POST',
-      body: JSON.stringify({
-        role: 'assistant',
-        harnessKind: activeHarness,
-        senderName: winner.label,
-        contentText: mergeThinkingIntoContent(winner.thinking, winner.buffer),
-        usageJson: JSON.stringify({
-          inputTokens: winner.inputTokens,
-          outputTokens: winner.outputTokens,
-          engine: `${winner.engine} (Arena)`,
-          live: true,
-        }),
-      }),
+    await adoptArenaWinnerPure({
+      arenaState,
+      side,
+      activeHarness,
+      setArenaState,
+      loadDetail,
+      setWallet,
+      onSessionsMutated,
     });
-    const sid = arenaState.sessionId;
-    setArenaState(null);
-    await loadDetail(sid);
-    window.dispatchEvent(new Event('mateone:wallet-updated'));
-    void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
-      .then(setWallet)
-      .catch(() => {});
-    onSessionsMutated?.();
   };
 
   const handleRetryArenaSlots = async (sides: Array<'left' | 'right'>) => {
     if (!arenaState || sides.length === 0) return;
-    const snapshot = arenaState;
     const controller = new AbortController();
     abortRef.current = controller;
     setStreaming(true);
-    setArenaState((cur) => {
-      if (!cur) return cur;
-      const resetSlot = (slot: typeof cur.left) => ({
-        ...slot,
-        buffer: '',
-        thinking: '',
-        tools: [],
-        streaming: true,
-        latencyMs: null,
-        error: null,
-      });
-      return {
-        ...cur,
-        left: sides.includes('left') ? resetSlot(cur.left) : cur.left,
-        right: sides.includes('right') ? resetSlot(cur.right) : cur.right,
-      };
-    });
     try {
-      const priorMessages = detail?.messages ?? [];
-      await Promise.all(
-        sides.map((s) =>
-          runArenaSlot(
-            s,
-            s === 'left' ? snapshot.left.selection : snapshot.right.selection,
-            snapshot.composedPrompt,
-            controller.signal,
-            priorMessages,
-          ),
-        ),
-      );
+      await retryArenaSlotsPure<LiveToolItem>({
+        snapshot: arenaState,
+        sides,
+        priorMessages: detail?.messages ?? [],
+        signal: controller.signal,
+        resolveRoute: resolveRouteForSelection,
+        cliPrefsMap,
+        resolveEffectiveCliCredentialMode,
+        cliPermissionMode,
+        workspaceRoot,
+        activeHarness,
+        providers,
+        isZh,
+        upsertTool: upsertToolCall,
+        completeTool: completeToolCall,
+        setArenaState,
+      });
     } finally {
       abortRef.current = null;
       resetStreamingState();
@@ -909,19 +785,11 @@ export function WorkspaceIdeView({
 
     userPinnedBottomRef.current = true;
     setShowScrollBottom(false);
-    streamBufferRef.current = '';
-    cliThinkingRef.current = '';
-    pendingDeltaRef.current = '';
-    pendingThinkingRef.current = '';
-    setOptimisticUserText(skipUserPersistence ? null : displayPrompt);
     const activeBotChipName = activeChips.find((c) => c.type === 'bot')?.label ?? null;
-    setStreamingCompanionName(
+    beginStreamTurn(
+      skipUserPersistence ? null : displayPrompt,
       activeBotChipName ?? selectedCompanion?.name ?? findLastCompanionName(detail?.messages ?? []),
     );
-    setStreaming(true);
-    setStreamBuffer('');
-    setCliThinking('');
-    setCliTools([]);
     eng.resetLiveEngineering();
 
     const controller = new AbortController();
@@ -948,7 +816,45 @@ export function WorkspaceIdeView({
         .filter(Boolean)
         .join('\n\n');
 
-      const overrides = resolveRouteForSelection(modelSelection);
+      const baseRoute = resolveRouteForSelection(modelSelection);
+      const companionRes = resolveActiveCompanions({
+        activeChips,
+        bots,
+        selectedCompanion,
+        priorMessages,
+      });
+      const singleCompanionExec =
+        companionRes.companions.length === 1
+          ? resolveCompanionExecution({
+              bot: companionRes.companions[0],
+              explicit: companionRes.explicit,
+              baseRoute,
+              baseSelection: modelSelection,
+              cliHarnesses,
+              cliPrefsMap,
+              workspaceRoot,
+              memories,
+              resolveRoute: resolveRouteForSelection,
+              describeSelectionLabel,
+              isZh,
+            })
+          : null;
+      const overrides = singleCompanionExec?.effectiveRoute ?? baseRoute;
+      const cleanExecPrompt = singleCompanionExec
+        ? stripCompanionXmlTags(composedPrompt) || displayPrompt
+        : composedPrompt;
+      const cliExecPrompt = singleCompanionExec
+        ? buildCliCompanionPrompt(singleCompanionExec.systemPrompt, cleanExecPrompt)
+        : composedPrompt;
+      const companionMeta = singleCompanionExec
+        ? {
+            name: singleCompanionExec.companion.name,
+            harness: singleCompanionExec.effectiveSelection,
+          }
+        : undefined;
+      if (singleCompanionExec) {
+        setStreamingCompanionName(singleCompanionExec.companion.name);
+      }
       let targetSessionId = selectedId;
 
       if (!targetSessionId) {
@@ -969,9 +875,9 @@ export function WorkspaceIdeView({
         activeTargetSessionId = targetSessionId;
         selectedIdRef.current = targetSessionId;
         writeModelSelectionStorage(
-          modelSelection,
+          singleCompanionExec?.effectiveSelection ?? modelSelection,
           targetSessionId,
-          describeSelectionLabel(modelSelection),
+          describeSelectionLabel(singleCompanionExec?.effectiveSelection ?? modelSelection),
         );
         skipNextDetailLoadRef.current = true;
         setSelectedId(targetSessionId);
@@ -980,53 +886,62 @@ export function WorkspaceIdeView({
         onSessionsMutated?.();
       }
 
-      // Arena PK Concurrent Dual-Route Execution
-      if (compareMode && compareSelection !== modelSelection) {
-        const makeInitialSlot = (sel: string) => ({
-          label: describeSelectionLabel(sel),
-          selection: sel,
-          buffer: '',
-          thinking: '',
-          tools: [],
-          streaming: true,
-          latencyMs: null,
-          error: null,
-          engine: sel,
-          inputTokens: 0,
-          outputTokens: 0,
-        });
-        let userPersisted = false;
-        const savedUser = await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-          method: 'POST',
-          body: JSON.stringify({
-            role: 'user',
-            harnessKind: activeHarness,
-            senderName: 'User',
-            contentText: composedPrompt,
-          }),
-        }).catch(() => null);
-        if (savedUser) {
-          userPersisted = true;
-          const seededDetail = await fetchSessionDetail(targetSessionId).catch(() => null);
-          if (seededDetail) applySessionDetail(seededDetail);
-        }
-        setOptimisticUserText(null);
-        setArenaState({
-          sessionId: targetSessionId,
+      // Multi-Companion @A @B or Arena PK Concurrent Dual-Route Execution
+      if (companionRes.companions.length >= 2 || (compareMode && compareSelection !== modelSelection)) {
+        const dualSpecs =
+          companionRes.companions.length >= 2
+            ? companionRes.companions.slice(0, 2).map((bot) => {
+                const ex = resolveCompanionExecution({
+                  bot,
+                  explicit: true,
+                  baseRoute,
+                  baseSelection: modelSelection,
+                  cliHarnesses,
+                  cliPrefsMap,
+                  workspaceRoot,
+                  memories,
+                  resolveRoute: resolveRouteForSelection,
+                  describeSelectionLabel,
+                  isZh,
+                });
+                return {
+                  label: `${bot.name} · ${ex.routeBadge}`,
+                  selection: ex.effectiveSelection,
+                  routeOverride: ex.effectiveRoute,
+                  systemPrompt: ex.systemPrompt,
+                  executionPromptOverride: stripCompanionXmlTags(composedPrompt) || displayPrompt,
+                  companionName: bot.name,
+                  companionHarness: ex.effectiveSelection,
+                };
+              })
+            : [modelSelection, compareSelection].map((sel) => ({
+                label: describeSelectionLabel(sel),
+                selection: sel,
+              }));
+        await executeDualArenaDispatchPure<LiveToolItem>({
+          targetSessionId,
+          activeHarness,
           displayPrompt,
           composedPrompt,
-          userMessagePersisted: userPersisted,
-          left: makeInitialSlot(modelSelection),
-          right: makeInitialSlot(compareSelection),
+          priorMessages,
+          signal: controller.signal,
+          leftSpec: dualSpecs[0],
+          rightSpec: dualSpecs[1],
+          resolveRoute: resolveRouteForSelection,
+          cliPrefsMap,
+          resolveEffectiveCliCredentialMode,
+          cliPermissionMode,
+          workspaceRoot,
+          providers,
+          isZh,
+          upsertTool: upsertToolCall,
+          completeTool: completeToolCall,
+          fetchSessionDetail,
+          applySessionDetail,
+          setOptimisticUserText,
+          setArenaState,
+          setWallet,
         });
-        await Promise.all([
-          runArenaSlot('left', modelSelection, composedPrompt, controller.signal, priorMessages),
-          runArenaSlot('right', compareSelection, composedPrompt, controller.signal, priorMessages),
-        ]);
-        window.dispatchEvent(new Event('mateone:wallet-updated'));
-        void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
-          .then(setWallet)
-          .catch(() => {});
         return;
       }
 
@@ -1037,6 +952,8 @@ export function WorkspaceIdeView({
           targetSessionId,
           cliKind,
           composedPrompt,
+          executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
+          companionMeta,
           priorMessages,
           skipUserPersistence,
           workspaceRoot,
@@ -1072,6 +989,9 @@ export function WorkspaceIdeView({
           localBaseUrl: overrides.localBaseUrl,
           modelId: overrides.modelId,
           composedPrompt,
+          executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined,
+          systemPrompt: singleCompanionExec?.systemPrompt,
+          companionMeta,
           priorMessages,
           skipUserPersistence,
           signal: controller.signal,
@@ -1096,6 +1016,9 @@ export function WorkspaceIdeView({
           providers,
           explicitModelId: overrides.modelId,
           composedPrompt,
+          executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined,
+          systemPrompt: singleCompanionExec?.systemPrompt,
+          companionMeta,
           priorMessages,
           skipUserPersistence,
           signal: controller.signal,
@@ -1123,6 +1046,7 @@ export function WorkspaceIdeView({
       await executeCloudTurnAndPersist({
         targetSessionId,
         composedPrompt,
+        systemPrompt: singleCompanionExec?.systemPrompt,
         overrides,
         signal: controller.signal,
         onDelta: (delta) => appendStreamDelta(delta),
@@ -1249,6 +1173,35 @@ export function WorkspaceIdeView({
     !arenaState &&
     inlineSetupCards.length === 0;
 
+  const companionRouteLabels = useMemo(() => {
+    const botChips = attachedChips.filter((c) => c.type === 'bot');
+    if (botChips.length === 0) return undefined;
+    const baseRoute = resolveRouteForSelection(modelSelection);
+    const map: Record<string, string> = {};
+    for (const chip of botChips) {
+      const label = describeCompanionChipRoute({
+        chip,
+        bots,
+        baseRoute,
+        baseSelection: modelSelection,
+        cliHarnesses,
+        cliPrefsMap,
+        resolveRoute: resolveRouteForSelection,
+        describeSelectionLabel,
+      });
+      if (label) map[chip.key] = label;
+    }
+    return map;
+  }, [
+    attachedChips,
+    bots,
+    modelSelection,
+    cliHarnesses,
+    cliPrefsMap,
+    resolveRouteForSelection,
+    describeSelectionLabel,
+  ]);
+
   const suggestionSets = useMemo(() => buildSuggestionSets(t), [t]);
   const visibleSuggestions = suggestionSets[suggestionBatch % suggestionSets.length];
 
@@ -1270,6 +1223,7 @@ export function WorkspaceIdeView({
       quotedText={quotedText}
       onClearQuote={() => setQuotedText(null)}
       attachedChips={attachedChips}
+      companionRouteLabels={companionRouteLabels}
       onRemoveChip={(key) => setAttachedChips((prev) => prev.filter((c) => c.key !== key))}
       textareaRef={textareaRef}
       draft={draft}

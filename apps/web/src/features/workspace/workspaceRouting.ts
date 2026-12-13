@@ -13,6 +13,7 @@ import {
   type AccountWalletView,
   type ManagedCloudModelView,
 } from '../models/types';
+import { buildCliCompanionPrompt, stripCompanionXmlTags } from './companionExecution';
 import type { AttachedContextChip } from './composerPalette';
 import {
   formatFallbackSelectionLabel,
@@ -299,6 +300,7 @@ export async function streamBootEndpoint(
   signal: AbortSignal,
   onDelta: (d: string) => void,
   skipUserAppend = false,
+  systemPrompt?: string,
 ): Promise<void> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
@@ -309,11 +311,15 @@ export async function streamBootEndpoint(
     headers.Authorization = `Bearer ${token}`;
   }
 
+  const effectivePrompt = systemPrompt?.trim()
+    ? buildCliCompanionPrompt(systemPrompt, stripCompanionXmlTags(prompt))
+    : prompt;
+
   const res = await fetch(resolveApiUrl(`/api/v1/sessions/${targetSessionId}/turns/stream`), {
     method: 'POST',
     headers,
     body: JSON.stringify({
-      prompt,
+      prompt: effectivePrompt,
       modelId: overrides.modelId,
       providerId: overrides.providerId,
       skipUserAppend,
@@ -396,14 +402,23 @@ export async function runCustomProviderViaLocalBridgePure(params: {
   explicitModelId: string | undefined;
   priorMessages: SessionMessage[];
   composedPrompt: string;
+  systemPrompt?: string;
   signal: AbortSignal;
   callbacks: {
     onThinking?: (delta: string) => void;
     onDelta?: (delta: string) => void;
   };
 }) {
-  const { providerId, providers, explicitModelId, priorMessages, composedPrompt, signal, callbacks } =
-    params;
+  const {
+    providerId,
+    providers,
+    explicitModelId,
+    priorMessages,
+    composedPrompt,
+    systemPrompt,
+    signal,
+    callbacks,
+  } = params;
   const provMeta = providers.find((p) => p.id === providerId);
   const runtime = await getLocalCustomProviderRuntime(providerId);
   if (!runtime || !runtime.baseUrl) {
@@ -419,12 +434,20 @@ export async function runCustomProviderViaLocalBridgePure(params: {
     .slice(-16)
     .map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
-      content: stripThinkingTags(m.contentText ?? ''),
+      content: stripCompanionXmlTags(stripThinkingTags(m.contentText ?? '')),
     }));
+  const cleanUserContent = systemPrompt?.trim()
+    ? stripCompanionXmlTags(composedPrompt) || composedPrompt
+    : composedPrompt;
+  const messages = [
+    ...(systemPrompt?.trim() ? [{ role: 'system', content: systemPrompt.trim() }] : []),
+    ...history,
+    { role: 'user', content: cleanUserContent },
+  ];
   const res = await streamLocalModelChat({
     baseUrl: runtime.baseUrl,
     model: targetModel,
-    messages: [...history, { role: 'user', content: composedPrompt }],
+    messages,
     apiKey: runtime.apiKey,
     protocol: runtime.protocolType,
     signal,

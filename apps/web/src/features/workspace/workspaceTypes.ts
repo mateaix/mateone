@@ -312,6 +312,11 @@ export interface ArenaSlotState<TTool = LiveToolItem> {
   engine: string;
   inputTokens: number;
   outputTokens: number;
+  routeOverride?: ResolvedRoute;
+  systemPrompt?: string;
+  executionPromptOverride?: string;
+  companionName?: string;
+  companionHarness?: string;
 }
 
 export interface ArenaState<TTool = LiveToolItem> {
@@ -373,6 +378,7 @@ export function parseUsageBadge(usageJson: string | null): {
   outputTokens?: number;
   turnId?: string;
   changeSet?: TurnChangeSetItem | null;
+  companionName?: string;
 } | null {
   if (!usageJson) return null;
   try {
@@ -386,25 +392,32 @@ export function parseUsageBadge(usageJson: string | null): {
       outputTokens?: number;
       turnId?: string;
       changeSet?: TurnChangeSetItem | null;
+      companionName?: string;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
+    const companionName =
+      typeof parsed.companionName === 'string' && parsed.companionName.trim()
+        ? parsed.companionName.trim()
+        : undefined;
     const costLabel =
       typeof parsed.costUsdMicros === 'number' && parsed.costUsdMicros > 0
         ? ` · -$${(parsed.costUsdMicros / 1_000_000).toFixed(4)}`
         : '';
+    const companionPrefix = companionName ? `@${companionName} · ` : '';
     const fallbackReason =
       typeof parsed.fallbackReason === 'string' && parsed.fallbackReason.trim()
         ? parsed.fallbackReason.trim()
         : undefined;
     return {
       live: Boolean(parsed.live),
-      engine: `${baseEngine}${costLabel}`,
+      engine: `${companionPrefix}${baseEngine}${costLabel}`,
       fallbackReason,
       cloudUnconfigured: baseEngine === 'cloud-unconfigured',
       inputTokens: typeof parsed.inputTokens === 'number' ? parsed.inputTokens : undefined,
       outputTokens: typeof parsed.outputTokens === 'number' ? parsed.outputTokens : undefined,
       turnId: typeof parsed.turnId === 'string' ? parsed.turnId : undefined,
       changeSet: parsed.changeSet ?? null,
+      companionName,
     };
   } catch {
     return null;

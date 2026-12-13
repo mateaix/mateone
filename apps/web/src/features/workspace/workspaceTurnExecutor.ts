@@ -9,6 +9,10 @@ import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
 import type { AccountWalletView } from '../models/types';
 import {
+  buildCliCompanionPrompt,
+  stripCompanionXmlTags,
+} from './companionExecution';
+import {
   buildPromptWithHistoryPure,
   runCustomProviderViaLocalBridgePure,
   streamBootEndpoint,
@@ -42,6 +46,9 @@ export interface ArenaSlotRunnerParams<TTool> {
   side: 'left' | 'right';
   sel: string;
   composedPrompt: string;
+  routeOverride?: ResolvedRoute;
+  systemPrompt?: string;
+  executionPromptOverride?: string;
   signal: AbortSignal;
   priorMessages: SessionMessage[];
   resolveRoute: (sel: string) => ResolvedRoute;
@@ -62,6 +69,9 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
     side,
     sel,
     composedPrompt,
+    routeOverride,
+    systemPrompt,
+    executionPromptOverride,
     signal,
     priorMessages,
     resolveRoute,
@@ -78,7 +88,9 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
   } = params;
 
   const startedAt = performance.now();
-  const overrides = resolveRoute(sel);
+  const overrides = routeOverride ?? resolveRoute(sel);
+  const cleanExecPrompt =
+    executionPromptOverride ?? (stripCompanionXmlTags(composedPrompt) || composedPrompt);
   const updateSlot = (
     updater: (prev: ArenaSlotState<TTool>) => ArenaSlotState<TTool>,
   ) => {
@@ -95,7 +107,10 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
       const cliKind = overrides.cliHarnessKind;
       const pref = cliPrefsMap[cliKind];
       const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
-      const cliSummaryPrompt = buildPromptWithHistoryPure(priorMessages, composedPrompt);
+      const cliPromptBody = systemPrompt?.trim()
+        ? buildCliCompanionPrompt(systemPrompt, cleanExecPrompt)
+        : cleanExecPrompt;
+      const cliSummaryPrompt = buildPromptWithHistoryPure(priorMessages, cliPromptBody);
       const summary = await streamLocalCliTurn(
         {
           harnessKind: cliKind,
@@ -142,12 +157,17 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
         .slice(-12)
         .map((m) => ({
           role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: m.contentText ?? '',
+          content: stripCompanionXmlTags(stripThinkingTags(m.contentText ?? '')),
         }));
+      const messages = [
+        ...(systemPrompt?.trim() ? [{ role: 'system', content: systemPrompt.trim() }] : []),
+        ...history,
+        { role: 'user', content: cleanExecPrompt },
+      ];
       const localRes = await streamLocalModelChat({
         baseUrl: overrides.localBaseUrl,
         model: overrides.modelId,
-        messages: [...history, { role: 'user', content: composedPrompt }],
+        messages,
         signal,
         onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
         onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
@@ -170,7 +190,8 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
         providers,
         explicitModelId: overrides.modelId,
         priorMessages,
-        composedPrompt,
+        composedPrompt: cleanExecPrompt,
+        systemPrompt,
         signal,
         callbacks: {
           onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
@@ -214,11 +235,19 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
     });
     try {
       let collected = '';
-      const bootPrompt = buildPromptWithHistoryPure(priorMessages, composedPrompt);
-      await streamBootEndpoint(scratch.session.id, bootPrompt, overrides, signal, (delta) => {
-        collected += delta;
-        updateSlot((s) => ({ ...s, buffer: s.buffer + delta }));
-      });
+      const bootPrompt = buildPromptWithHistoryPure(priorMessages, cleanExecPrompt);
+      await streamBootEndpoint(
+        scratch.session.id,
+        bootPrompt,
+        overrides,
+        signal,
+        (delta) => {
+          collected += delta;
+          updateSlot((s) => ({ ...s, buffer: s.buffer + delta }));
+        },
+        false,
+        systemPrompt,
+      );
       updateSlot((s) => ({
         ...s,
         buffer: s.buffer || collected,
@@ -241,10 +270,276 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
   }
 }
 
+export async function adoptArenaWinnerPure<TTool>(params: {
+  arenaState: ArenaState<TTool>;
+  side: 'left' | 'right';
+  activeHarness: string;
+  setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
+  loadDetail: (id: string) => Promise<void>;
+  setWallet: (w: AccountWalletView) => void;
+  onSessionsMutated?: () => void;
+}): Promise<void> {
+  const {
+    arenaState,
+    side,
+    activeHarness,
+    setArenaState,
+    loadDetail,
+    setWallet,
+    onSessionsMutated,
+  } = params;
+  const winner = side === 'left' ? arenaState.left : arenaState.right;
+  if (!winner.buffer.trim()) return;
+  if (!arenaState.userMessagePersisted) {
+    await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        role: 'user',
+        harnessKind: activeHarness,
+        senderName: 'User',
+        contentText: arenaState.composedPrompt,
+      }),
+    });
+  }
+  await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({
+      role: 'assistant',
+      harnessKind: winner.routeOverride?.cliHarnessKind ?? activeHarness,
+      senderName: winner.companionName ?? winner.label,
+      contentText: mergeThinkingIntoContent(winner.thinking, winner.buffer),
+      usageJson: JSON.stringify({
+        inputTokens: winner.inputTokens,
+        outputTokens: winner.outputTokens,
+        engine: `${winner.engine} (Arena)`,
+        companionName: winner.companionName,
+        companionHarness: winner.companionHarness,
+        live: true,
+      }),
+    }),
+  });
+  const sid = arenaState.sessionId;
+  setArenaState(null);
+  await loadDetail(sid);
+  window.dispatchEvent(new Event('mateone:wallet-updated'));
+  void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
+    .then(setWallet)
+    .catch(() => {});
+  onSessionsMutated?.();
+}
+
+export interface DualArenaSlotSpec {
+  label: string;
+  selection: string;
+  routeOverride?: ResolvedRoute;
+  systemPrompt?: string;
+  executionPromptOverride?: string;
+  companionName?: string;
+  companionHarness?: string;
+}
+
+export async function executeDualArenaDispatchPure<TTool>(params: {
+  targetSessionId: string;
+  activeHarness: string;
+  displayPrompt: string;
+  composedPrompt: string;
+  priorMessages: SessionMessage[];
+  signal: AbortSignal;
+  leftSpec: DualArenaSlotSpec;
+  rightSpec: DualArenaSlotSpec;
+  resolveRoute: (sel: string) => ResolvedRoute;
+  cliPrefsMap: Record<string, LocalCliPeerPref>;
+  resolveEffectiveCliCredentialMode: (cliKind: string) => 'native' | 'bridge';
+  cliPermissionMode: 'default' | 'plan' | 'acceptEdits';
+  workspaceRoot: string;
+  providers: CustomProviderOption[];
+  isZh: boolean;
+  upsertTool: (list: TTool[], ev: CliToolCallEvent) => TTool[];
+  completeTool: (list: TTool[], ev: CliToolResultEvent) => TTool[];
+  fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
+  applySessionDetail: (d: SessionDetailView) => void;
+  setOptimisticUserText: (val: string | null) => void;
+  setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
+  setWallet: (w: AccountWalletView) => void;
+}): Promise<void> {
+  const {
+    targetSessionId,
+    activeHarness,
+    displayPrompt,
+    composedPrompt,
+    priorMessages,
+    signal,
+    leftSpec,
+    rightSpec,
+    resolveRoute,
+    cliPrefsMap,
+    resolveEffectiveCliCredentialMode,
+    cliPermissionMode,
+    workspaceRoot,
+    providers,
+    isZh,
+    upsertTool,
+    completeTool,
+    fetchSessionDetail,
+    applySessionDetail,
+    setOptimisticUserText,
+    setArenaState,
+    setWallet,
+  } = params;
+
+  const toSlot = (spec: DualArenaSlotSpec): ArenaSlotState<TTool> => ({
+    label: spec.label,
+    selection: spec.selection,
+    buffer: '',
+    thinking: '',
+    tools: [],
+    streaming: true,
+    latencyMs: null,
+    error: null,
+    engine: spec.selection,
+    inputTokens: 0,
+    outputTokens: 0,
+    routeOverride: spec.routeOverride,
+    systemPrompt: spec.systemPrompt,
+    executionPromptOverride: spec.executionPromptOverride,
+    companionName: spec.companionName,
+    companionHarness: spec.companionHarness,
+  });
+
+  let userPersisted = false;
+  const savedUser = await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({
+      role: 'user',
+      harnessKind: leftSpec.routeOverride?.cliHarnessKind ?? activeHarness,
+      senderName: 'User',
+      contentText: composedPrompt,
+    }),
+  }).catch(() => null);
+  if (savedUser) {
+    userPersisted = true;
+    const seededDetail = await fetchSessionDetail(targetSessionId).catch(() => null);
+    if (seededDetail) applySessionDetail(seededDetail);
+  }
+  setOptimisticUserText(null);
+  setArenaState({
+    sessionId: targetSessionId,
+    displayPrompt,
+    composedPrompt,
+    userMessagePersisted: userPersisted,
+    left: toSlot(leftSpec),
+    right: toSlot(rightSpec),
+  });
+  await Promise.all([
+    runArenaSlotPure<TTool>({
+      side: 'left',
+      sel: leftSpec.selection,
+      composedPrompt,
+      routeOverride: leftSpec.routeOverride,
+      systemPrompt: leftSpec.systemPrompt,
+      executionPromptOverride: leftSpec.executionPromptOverride,
+      signal,
+      priorMessages,
+      resolveRoute,
+      cliPrefsMap,
+      resolveEffectiveCliCredentialMode,
+      cliPermissionMode,
+      workspaceRoot,
+      activeHarness,
+      providers,
+      isZh,
+      upsertTool,
+      completeTool,
+      setArenaState,
+    }),
+    runArenaSlotPure<TTool>({
+      side: 'right',
+      sel: rightSpec.selection,
+      composedPrompt,
+      routeOverride: rightSpec.routeOverride,
+      systemPrompt: rightSpec.systemPrompt,
+      executionPromptOverride: rightSpec.executionPromptOverride,
+      signal,
+      priorMessages,
+      resolveRoute,
+      cliPrefsMap,
+      resolveEffectiveCliCredentialMode,
+      cliPermissionMode,
+      workspaceRoot,
+      activeHarness,
+      providers,
+      isZh,
+      upsertTool,
+      completeTool,
+      setArenaState,
+    }),
+  ]);
+  window.dispatchEvent(new Event('mateone:wallet-updated'));
+  void apiRequest<AccountWalletView>('/api/v1/billing/wallet')
+    .then(setWallet)
+    .catch(() => {});
+}
+
+export async function retryArenaSlotsPure<TTool>(params: {
+  snapshot: ArenaState<TTool>;
+  sides: Array<'left' | 'right'>;
+  priorMessages: SessionMessage[];
+  signal: AbortSignal;
+  resolveRoute: (sel: string) => ResolvedRoute;
+  cliPrefsMap: Record<string, LocalCliPeerPref>;
+  resolveEffectiveCliCredentialMode: (cliKind: string) => 'native' | 'bridge';
+  cliPermissionMode: 'default' | 'plan' | 'acceptEdits';
+  workspaceRoot: string;
+  activeHarness: string;
+  providers: CustomProviderOption[];
+  isZh: boolean;
+  upsertTool: (list: TTool[], ev: CliToolCallEvent) => TTool[];
+  completeTool: (list: TTool[], ev: CliToolResultEvent) => TTool[];
+  setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
+}): Promise<void> {
+  const { snapshot, sides, priorMessages, signal, setArenaState, ...rest } = params;
+  setArenaState((cur) => {
+    if (!cur) return cur;
+    const resetSlot = (slot: ArenaSlotState<TTool>): ArenaSlotState<TTool> => ({
+      ...slot,
+      buffer: '',
+      thinking: '',
+      tools: [],
+      streaming: true,
+      latencyMs: null,
+      error: null,
+    });
+    return {
+      ...cur,
+      left: sides.includes('left') ? resetSlot(cur.left) : cur.left,
+      right: sides.includes('right') ? resetSlot(cur.right) : cur.right,
+    };
+  });
+  await Promise.all(
+    sides.map((s) => {
+      const slot = s === 'left' ? snapshot.left : snapshot.right;
+      return runArenaSlotPure<TTool>({
+        side: s,
+        sel: slot.selection,
+        composedPrompt: snapshot.composedPrompt,
+        routeOverride: slot.routeOverride,
+        systemPrompt: slot.systemPrompt,
+        executionPromptOverride: slot.executionPromptOverride,
+        signal,
+        priorMessages,
+        setArenaState,
+        ...rest,
+      });
+    }),
+  );
+}
+
 export async function executeCliTurnAndPersist(params: {
   targetSessionId: string;
   cliKind: string;
   composedPrompt: string;
+  executionPromptOverride?: string;
+  companionMeta?: { name: string; harness: string };
   priorMessages: SessionMessage[];
   skipUserPersistence: boolean;
   workspaceRoot: string;
@@ -273,6 +568,8 @@ export async function executeCliTurnAndPersist(params: {
     targetSessionId,
     cliKind,
     composedPrompt,
+    executionPromptOverride,
+    companionMeta,
     priorMessages,
     skipUserPersistence,
     workspaceRoot,
@@ -300,9 +597,10 @@ export async function executeCliTurnAndPersist(params: {
 
   const resumeKey = `${targetSessionId}::${cliKind}`;
   const existingResumeId = externalCliSessionRef.current[resumeKey] ?? null;
+  const execBody = executionPromptOverride ?? composedPrompt;
   const cliPrompt = existingResumeId
-    ? composedPrompt
-    : buildPromptWithHistoryPure(priorMessages, composedPrompt);
+    ? execBody
+    : buildPromptWithHistoryPure(priorMessages, execBody);
 
   const userPersistPromise = skipUserPersistence
     ? Promise.resolve(null)
@@ -366,13 +664,15 @@ export async function executeCliTurnAndPersist(params: {
     body: JSON.stringify({
       role: 'assistant',
       harnessKind: cliKind,
-      senderName: cliKind,
+      senderName: companionMeta?.name ?? cliKind,
       contentText: mergeThinkingIntoContent(cliThinkingRef.current, cliSummary.finalText),
       usageJson: JSON.stringify({
         turnId: cliSummary.turnId,
         inputTokens: cliSummary.inputTokens,
         outputTokens: cliSummary.outputTokens,
         engine: `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
+        companionName: companionMeta?.name,
+        companionHarness: companionMeta?.harness,
         live: true,
         externalSessionId: cliSummary.externalSessionId,
         changeSet: capturedChangeSet,
@@ -389,6 +689,7 @@ export async function executeCliTurnAndPersist(params: {
 export async function executeCloudTurnAndPersist(params: {
   targetSessionId: string;
   composedPrompt: string;
+  systemPrompt?: string;
   overrides: ResolvedRoute;
   signal: AbortSignal;
   onDelta: (delta: string) => void;
@@ -403,6 +704,7 @@ export async function executeCloudTurnAndPersist(params: {
   const {
     targetSessionId,
     composedPrompt,
+    systemPrompt,
     overrides,
     signal,
     onDelta,
@@ -422,6 +724,7 @@ export async function executeCloudTurnAndPersist(params: {
     signal,
     onDelta,
     skipUserPersistence,
+    systemPrompt,
   );
   flushPendingStream();
 
@@ -481,6 +784,9 @@ export async function executeLocalModelTurnAndPersist(params: {
   localBaseUrl: string;
   modelId: string;
   composedPrompt: string;
+  executionPromptOverride?: string;
+  systemPrompt?: string;
+  companionMeta?: { name: string; harness: string };
   priorMessages: SessionMessage[];
   skipUserPersistence: boolean;
   signal: AbortSignal;
@@ -499,12 +805,22 @@ export async function executeLocalModelTurnAndPersist(params: {
       .slice(-16)
       .map((m) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: stripThinkingTags(m.contentText ?? ''),
+        content: stripCompanionXmlTags(stripThinkingTags(m.contentText ?? '')),
       }));
+    const finalUserContent =
+      params.executionPromptOverride ??
+      (params.systemPrompt?.trim()
+        ? stripCompanionXmlTags(params.composedPrompt) || params.composedPrompt
+        : params.composedPrompt);
+    const messages = [
+      ...(params.systemPrompt?.trim() ? [{ role: 'system', content: params.systemPrompt.trim() }] : []),
+      ...history,
+      { role: 'user', content: finalUserContent },
+    ];
     const localRes = await streamLocalModelChat({
       baseUrl: params.localBaseUrl,
       model: params.modelId,
-      messages: [...history, { role: 'user', content: params.composedPrompt }],
+      messages,
       signal: params.signal,
       onThinking: params.onThinking,
       onDelta: params.onDelta,
@@ -514,7 +830,7 @@ export async function executeLocalModelTurnAndPersist(params: {
     await persistUserAndAssistantTurn({
       targetSessionId: params.targetSessionId,
       harnessKind: params.activeHarness,
-      senderName: params.modelId,
+      senderName: params.companionMeta?.name ?? params.modelId,
       composedPrompt: params.composedPrompt,
       skipUserPersistence: params.skipUserPersistence,
       assistantContent: mergeThinkingIntoContent(params.cliThinkingRef.current, localRes.content),
@@ -522,6 +838,8 @@ export async function executeLocalModelTurnAndPersist(params: {
         inputTokens: localRes.inputTokens,
         outputTokens: localRes.outputTokens,
         engine: localRes.engine,
+        companionName: params.companionMeta?.name,
+        companionHarness: params.companionMeta?.harness,
         live: true,
       }),
       fetchSessionDetail: params.fetchSessionDetail,
@@ -558,6 +876,9 @@ export async function executeCustomBridgeTurnAndPersist(params: {
   providers: CustomProviderOption[];
   explicitModelId?: string;
   composedPrompt: string;
+  executionPromptOverride?: string;
+  systemPrompt?: string;
+  companionMeta?: { name: string; harness: string };
   priorMessages: SessionMessage[];
   skipUserPersistence: boolean;
   signal: AbortSignal;
@@ -575,7 +896,8 @@ export async function executeCustomBridgeTurnAndPersist(params: {
     providers: params.providers,
     explicitModelId: params.explicitModelId,
     priorMessages: params.priorMessages,
-    composedPrompt: params.composedPrompt,
+    composedPrompt: params.executionPromptOverride ?? params.composedPrompt,
+    systemPrompt: params.systemPrompt,
     signal: params.signal,
     callbacks: {
       onThinking: params.onThinking,
@@ -587,7 +909,7 @@ export async function executeCustomBridgeTurnAndPersist(params: {
   await persistUserAndAssistantTurn({
     targetSessionId: params.targetSessionId,
     harnessKind: params.activeHarness,
-    senderName: customRes.modelId,
+    senderName: params.companionMeta?.name ?? customRes.modelId,
     composedPrompt: params.composedPrompt,
     skipUserPersistence: params.skipUserPersistence,
     assistantContent: mergeThinkingIntoContent(params.cliThinkingRef.current, customRes.content),
@@ -595,6 +917,8 @@ export async function executeCustomBridgeTurnAndPersist(params: {
       inputTokens: customRes.inputTokens,
       outputTokens: customRes.outputTokens,
       engine: customRes.engine,
+      companionName: params.companionMeta?.name,
+      companionHarness: params.companionMeta?.harness,
       live: true,
     }),
     fetchSessionDetail: params.fetchSessionDetail,

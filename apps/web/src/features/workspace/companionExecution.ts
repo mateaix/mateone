@@ -1,0 +1,330 @@
+import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
+import type { LocalCliPeerPref } from '../models/modelPrefs';
+import type { AttachedContextChip, BotSummary, MemorySummary } from './composerPalette';
+import {
+  HARNESS_OPTIONS,
+  findLastCompanionName,
+  type ResolvedRoute,
+  type SessionMessage,
+} from './workspaceTypes';
+
+export interface ResolvedCompanionExecution {
+  companion: BotSummary;
+  effectiveRoute: ResolvedRoute;
+  effectiveSelection: string;
+  systemPrompt: string;
+  routeSource: 'companion-harness' | 'user-cli' | 'fallback-cli' | 'base-route';
+  routeBadge: string;
+}
+
+const CLI_FALLBACK_ORDER = [
+  'codex',
+  'claude-code',
+  'kimi-code',
+  'gemini-cli',
+  'opencode',
+  'qwen-code',
+  'qoder',
+  'codebuddy',
+  'iflow',
+  'trae',
+  'cursor-agent',
+  'pi',
+];
+
+function normalizeHarnessKind(raw?: string | null): string {
+  const clean = (raw ?? '').trim().toLowerCase();
+  if (!clean) return 'claude-code';
+  if (clean === 'claude' || clean === 'claude_code') return 'claude-code';
+  if (clean === 'kimi' || clean === 'kimi_code') return 'kimi-code';
+  if (clean === 'gemini' || clean === 'gemini_cli') return 'gemini-cli';
+  if (clean === 'qwen' || clean === 'qwen_code') return 'qwen-code';
+  if (clean === 'cursor') return 'cursor-agent';
+  return clean;
+}
+
+export function formatCliBadgeLabel(kind: string, cliHarnesses: LocalCliHarnessInfo[] = []): string {
+  const matched =
+    HARNESS_OPTIONS.find((item) => item.id === kind)?.label ??
+    cliHarnesses.find((item) => item.kind === kind)?.displayName ??
+    kind;
+  return /cli|agent|code|pi/i.test(matched) ? matched : `${matched} CLI`;
+}
+
+export function stripCompanionXmlTags(text: string): string {
+  return text
+    .replace(/<companion\b[^>]*>[\s\S]*?<\/companion>\s*/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function resolveActiveCompanions(params: {
+  activeChips: AttachedContextChip[];
+  bots: BotSummary[];
+  selectedCompanion: BotSummary | null;
+  priorMessages: SessionMessage[];
+}): { companions: BotSummary[]; explicit: boolean } {
+  const { activeChips, bots, selectedCompanion, priorMessages } = params;
+  const botChips = activeChips.filter((chip) => chip.type === 'bot');
+
+  if (botChips.length > 0) {
+    const resolved: BotSummary[] = [];
+    const seen = new Set<string>();
+    for (const chip of botChips) {
+      const idFromKey = chip.key.startsWith('bot:') ? chip.key.slice(4) : chip.key;
+      const found =
+        bots.find((b) => b.id === idFromKey || b.id === chip.key) ??
+        bots.find((b) => b.name.trim().toLowerCase() === chip.label.trim().toLowerCase());
+      const item: BotSummary = found ?? {
+        id: idFromKey,
+        name: chip.label,
+        rolePrompt: chip.content ?? null,
+        defaultHarness: 'claude-code',
+      };
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        resolved.push(item);
+      }
+    }
+    return { companions: resolved, explicit: true };
+  }
+
+  if (selectedCompanion) {
+    return { companions: [selectedCompanion], explicit: true };
+  }
+
+  const lastName = findLastCompanionName(priorMessages);
+  if (lastName) {
+    const found = bots.find(
+      (b) => b.name.trim().toLowerCase() === lastName.trim().toLowerCase(),
+    );
+    if (found) {
+      return { companions: [found], explicit: false };
+    }
+  }
+
+  return { companions: [], explicit: false };
+}
+
+export function buildCompanionSystemPrompt(params: {
+  bot: BotSummary;
+  workspaceRoot: string;
+  memories?: Array<Pick<MemorySummary, 'title' | 'content'>>;
+  isZh: boolean;
+}): string {
+  const { bot, workspaceRoot, memories = [], isZh } = params;
+  const roleDesc = bot.rolePrompt?.trim();
+  const rootPath = workspaceRoot.trim() || '.';
+
+  const lines: string[] = isZh
+    ? [
+        `你现在担任 MateOne 智能体伙伴「${bot.name}」（AI Companion）。`,
+        roleDesc
+          ? `你的角色定义与核心职责：\n${roleDesc}`
+          : `你的默认专长引擎为 ${bot.defaultHarness}，请以专业数字伙伴的身份直接完成任务。`,
+        `当前工作区路径：${rootPath}`,
+        `执行准则：
+1. 直接以「${bot.name}」本人第一人称视角作答与执行，切勿将「${bot.name}」误认为外部工具或第三人称对象。
+2. 当用户要求评估、分析、审查、排查或修改当前项目时，优先结合真实仓库文件、目录结构与代码内容作答；绝不凭空编造评分表或泛化套话。`,
+      ]
+    : [
+        `You are acting directly as MateOne AI Companion "${bot.name}".`,
+        roleDesc
+          ? `Role Definition & Core Instructions:\n${roleDesc}`
+          : `Your bound default harness is ${bot.defaultHarness}. Fulfill the request as a dedicated specialist collaborator.`,
+        `Active Workspace Root: ${rootPath}`,
+        `Execution Rules:
+1. Respond and execute in first-person AS "${bot.name}". Never refer to "${bot.name}" as an external tool or third-party product.
+2. Whenever the user asks to inspect, evaluate, review, debug, or edit this project, ground every finding in actual files, symbols, and workspace structure rather than generic fabricated prose.`,
+      ];
+
+  const cleanMemories = memories
+    .filter((m) => m.content?.trim())
+    .slice(0, 3)
+    .map((m) => `- ${m.title ? `${m.title}: ` : ''}${m.content.trim().slice(0, 300)}`);
+
+  if (cleanMemories.length > 0) {
+    lines.push(
+      isZh
+        ? `相关长期记忆参考：\n${cleanMemories.join('\n')}`
+        : `Relevant Workspace Memories:\n${cleanMemories.join('\n')}`,
+    );
+  }
+
+  return lines.join('\n\n');
+}
+
+export function buildCliCompanionPrompt(systemPrompt: string, cleanUserPrompt: string): string {
+  const body = cleanUserPrompt.trim() || 'Follow the system instructions and inspect the active workspace.';
+  return [
+    '[COMPANION ROLE & SYSTEM INSTRUCTIONS]',
+    systemPrompt.trim(),
+    '[/COMPANION ROLE & SYSTEM INSTRUCTIONS]',
+    '',
+    '[USER REQUEST]',
+    body,
+  ].join('\n');
+}
+
+function pickCompanionCliSelection(params: {
+  bot: BotSummary;
+  explicit: boolean;
+  baseRoute: ResolvedRoute;
+  baseSelection: string;
+  cliHarnesses: LocalCliHarnessInfo[];
+  cliPrefsMap: Record<string, LocalCliPeerPref>;
+}): { selection: string; source: ResolvedCompanionExecution['routeSource'] } {
+  const { bot, explicit, baseRoute, baseSelection, cliHarnesses, cliPrefsMap } = params;
+
+  const isEnabled = (h: LocalCliHarnessInfo) =>
+    h.available && cliPrefsMap[h.kind]?.enabled !== false;
+  const isReady = (h: LocalCliHarnessInfo) =>
+    isEnabled(h) && (h.loggedIn || cliPrefsMap[h.kind]?.credentialMode === 'bridge');
+
+  if (!explicit) {
+    return {
+      selection: baseSelection,
+      source: baseRoute.route === 'cli' ? 'user-cli' : 'base-route',
+    };
+  }
+
+  const preferredKind = normalizeHarnessKind(bot.defaultHarness);
+  const preferred = cliHarnesses.find((h) => h.kind.toLowerCase() === preferredKind);
+
+  if (preferred && isReady(preferred)) {
+    return { selection: `cli::${preferred.kind}`, source: 'companion-harness' };
+  }
+
+  if (baseRoute.route === 'cli' && baseRoute.cliHarnessKind) {
+    return { selection: baseSelection, source: 'user-cli' };
+  }
+
+  if (preferred && isEnabled(preferred)) {
+    return { selection: `cli::${preferred.kind}`, source: 'companion-harness' };
+  }
+
+  const orderedReady =
+    CLI_FALLBACK_ORDER.map((kind) => cliHarnesses.find((h) => h.kind === kind && isReady(h))).find(
+      Boolean,
+    ) ?? cliHarnesses.find((h) => isReady(h));
+
+  if (orderedReady) {
+    return { selection: `cli::${orderedReady.kind}`, source: 'fallback-cli' };
+  }
+
+  const orderedAvailable =
+    CLI_FALLBACK_ORDER.map((kind) => cliHarnesses.find((h) => h.kind === kind && isEnabled(h))).find(
+      Boolean,
+    ) ?? cliHarnesses.find((h) => isEnabled(h));
+
+  if (orderedAvailable && (baseSelection === 'auto' || baseSelection === 'none' || baseRoute.route !== 'local')) {
+    return { selection: `cli::${orderedAvailable.kind}`, source: 'fallback-cli' };
+  }
+
+  return { selection: baseSelection, source: 'base-route' };
+}
+
+export function resolveCompanionExecution(params: {
+  bot: BotSummary;
+  explicit: boolean;
+  baseRoute: ResolvedRoute;
+  baseSelection: string;
+  cliHarnesses: LocalCliHarnessInfo[];
+  cliPrefsMap: Record<string, LocalCliPeerPref>;
+  workspaceRoot: string;
+  memories?: Array<Pick<MemorySummary, 'title' | 'content'>>;
+  resolveRoute: (sel: string) => ResolvedRoute;
+  describeSelectionLabel: (sel: string) => string;
+  isZh: boolean;
+}): ResolvedCompanionExecution {
+  const {
+    bot,
+    explicit,
+    baseRoute,
+    baseSelection,
+    cliHarnesses,
+    cliPrefsMap,
+    workspaceRoot,
+    memories,
+    resolveRoute,
+    describeSelectionLabel,
+    isZh,
+  } = params;
+
+  const picked = pickCompanionCliSelection({
+    bot,
+    explicit,
+    baseRoute,
+    baseSelection,
+    cliHarnesses,
+    cliPrefsMap,
+  });
+
+  const effectiveRoute =
+    picked.selection === baseSelection ? baseRoute : resolveRoute(picked.selection);
+
+  const routeBadge = effectiveRoute.cliHarnessKind
+    ? formatCliBadgeLabel(effectiveRoute.cliHarnessKind, cliHarnesses)
+    : describeSelectionLabel(picked.selection);
+
+  const systemPrompt = buildCompanionSystemPrompt({
+    bot,
+    workspaceRoot,
+    memories,
+    isZh,
+  });
+
+  return {
+    companion: bot,
+    effectiveRoute,
+    effectiveSelection: picked.selection,
+    systemPrompt,
+    routeSource: picked.source,
+    routeBadge,
+  };
+}
+
+export function describeCompanionChipRoute(params: {
+  chip: AttachedContextChip;
+  bots: BotSummary[];
+  baseRoute: ResolvedRoute;
+  baseSelection: string;
+  cliHarnesses: LocalCliHarnessInfo[];
+  cliPrefsMap: Record<string, LocalCliPeerPref>;
+  resolveRoute: (sel: string) => ResolvedRoute;
+  describeSelectionLabel: (sel: string) => string;
+}): string | null {
+  const {
+    chip,
+    bots,
+    baseRoute,
+    baseSelection,
+    cliHarnesses,
+    cliPrefsMap,
+    resolveRoute,
+    describeSelectionLabel,
+  } = params;
+  if (chip.type !== 'bot') return null;
+
+  const idFromKey = chip.key.startsWith('bot:') ? chip.key.slice(4) : chip.key;
+  const bot: BotSummary = bots.find((b) => b.id === idFromKey || b.name === chip.label) ?? {
+    id: idFromKey,
+    name: chip.label,
+    rolePrompt: chip.content ?? null,
+    defaultHarness: 'claude-code',
+  };
+
+  const picked = pickCompanionCliSelection({
+    bot,
+    explicit: true,
+    baseRoute,
+    baseSelection,
+    cliHarnesses,
+    cliPrefsMap,
+  });
+
+  const route = picked.selection === baseSelection ? baseRoute : resolveRoute(picked.selection);
+  return route.cliHarnessKind
+    ? formatCliBadgeLabel(route.cliHarnessKind, cliHarnesses)
+    : describeSelectionLabel(picked.selection);
+}

@@ -1,0 +1,54 @@
+{
+  "version": "1.0.0",
+  "project": "mateone",
+  "architecture": {
+    "model": "dual-plane",
+    "planes": [
+      "java-ddd-control-plane",
+      "rust-multiplatform-engine",
+      "react19-tauri-ui"
+    ],
+    "javaLayers": [
+      "mateone-domain",
+      "mateone-application",
+      "mateone-infrastructure",
+      "mateone-interfaces"
+    ]
+  },
+  "thresholds": {
+    "minProvidersCatalog": 70,
+    "minCatalogModels": 1900,
+    "minMarketplacePlugins": 12,
+    "minMarketplaceSkills": 10,
+    "minMarketplaceMcp": 8,
+    "minLocalCliPeers": 12,
+    "maxLocalCliProbeMs": 3500,
+    "maxHealthLatencyMs": 250,
+    "maxViteBuildMs": 15000,
+    "maxWarmAppServerStartMs": 250
+  },
+  "requiredCliPeers": [
+    "kimi-code",
+    "qoder",
+    "qwen-code",
+    "codebuddy",
+    "iflow",
+    "trae",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "cursor-agent",
+    "opencode",
+    "pi"
+  ],
+  "rules": {
+    "rustDependencyInversion": true,
+    "javaDddLayerIsolation": true,
+    "zeroNativeSelectElements": true,
+    "byteIdenticalProviderCatalogs": true,
+    "monotonicFlywayMigrations": true,
+    "cleanRoomBrandHygiene": true,
+    "zeroHardcodedSecrets": true,
+    "sseNoBufferingHeaders": true
+  }
+}

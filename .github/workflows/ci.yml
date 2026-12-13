@@ -14,8 +14,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run Architecture & Security Hygiene Checks
-        run: python3 scripts/check_architecture.py
+      - name: Run Harness, Architecture & Hygiene Checks
+        run: python3 .harness/verify.py --static
 
   rust-workspace:
     runs-on: ubuntu-latest

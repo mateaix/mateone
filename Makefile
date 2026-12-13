@@ -1,9 +1,18 @@
-.PHONY: all build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge dev-web clean
+.PHONY: all harness harness-bench harness-full build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge dev-web clean
 
 all: check-arch build test
 
+harness:
+	python3 .harness/verify.py --static
+
+harness-bench:
+	python3 .harness/verify.py --bench
+
+harness-full:
+	python3 .harness/verify.py --full
+
 check-arch:
-	python3 scripts/check_architecture.py
+	python3 .harness/verify.py --static
 
 build: build-rust build-java build-web
 

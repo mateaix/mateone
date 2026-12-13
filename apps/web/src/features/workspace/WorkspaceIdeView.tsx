@@ -1337,25 +1337,21 @@ export function WorkspaceIdeView({
             />
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => setInspectorOpen((v) => !v)}
-              className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium leading-none whitespace-nowrap ${
-                inspectorOpen ? '' : 'mo-hover'
-              }`}
+              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-medium leading-none whitespace-nowrap transition-colors"
               style={{
-                backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
-                borderColor: inspectorOpen ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                color: inspectorOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                backgroundColor: inspectorOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+                color: inspectorOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
               }}
+              title={t('chat.toggleInspector')}
             >
               <PanelRight className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{t('chat.toggleInspector')}</span>
+              <span className="hidden leading-none sm:inline">{t('chat.toggleInspector')}</span>
             </button>
-            <div className="hidden sm:block">
-              <ThemeLanguageControls />
-            </div>
+            <ThemeLanguageControls variant="icon" />
           </div>
         </header>
 

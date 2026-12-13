@@ -6,6 +6,7 @@ import {
   Cpu,
   Globe,
   HardDrive,
+  Palette,
   Plus,
   RefreshCw,
   Save,
@@ -15,7 +16,8 @@ import {
   Trash2,
   Wifi,
 } from 'lucide-react';
-import { apiRequest, probeBackendHealth, type BackendHealthProbe } from '../../lib/api';
+import { apiRequest, probeBackendHealth, type BackendHealthProbe, type LocaleCode, type ThemeMode } from '../../lib/api';
+import { useTheme } from '../../theme';
 import {
   DEFAULT_CONNECTION_CONFIG,
   getConnectionConfig,
@@ -33,7 +35,7 @@ import {
   type LocalEngineProbeReport,
 } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
-import { UiButton, UiInput, UiModal, UiPageHeader, UiSegmentedControl } from '../../components/ui';
+import { UiButton, UiInput, UiModal, UiPageHeader, UiSegmentedControl, UiSelect } from '../../components/ui';
 import type { LocalDiscoveryReport } from '../models/types';
 
 interface RegionEndpoint {
@@ -64,7 +66,8 @@ const DAEMON_CLI_CMD =
   'mateone-cli daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084';
 
 export function SettingsView() {
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale, locales } = useI18n();
+  const { mode, setMode, themeId, setThemeId, presets } = useTheme();
   const isZh = locale.startsWith('zh');
 
   // Dual-plane connection state
@@ -264,6 +267,96 @@ export function SettingsView() {
           </button>
         </div>
       )}
+
+      {/* 0. Appearance & Language Card (moved out of top-right chrome, Cindy style) */}
+      <section
+        className="space-y-4 rounded-2xl border p-5"
+        style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
+      >
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+            <Palette className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+            <span>{t('settings.appearanceTitle')}</span>
+          </h3>
+          <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+            {t('settings.appearanceSubtitle')}
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 text-xs">
+            <div className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {t('settings.appearanceModeLabel')}
+            </div>
+            <UiSegmentedControl
+              value={mode}
+              onChange={(next) => setMode(next as ThemeMode)}
+              options={[
+                { id: 'light', label: t('theme.light') },
+                { id: 'dark', label: t('theme.dark') },
+                { id: 'system', label: t('theme.system') },
+              ]}
+            />
+          </div>
+
+          <label className="space-y-1.5 text-xs">
+            <span className="block font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {t('settings.languageLabel')}
+            </span>
+            <UiSelect
+              variant="field"
+              ariaLabel={t('settings.languageLabel')}
+              value={locale}
+              onChange={(next) => setLocale(next as LocaleCode)}
+              options={locales.map((l) => ({ value: l.code, label: l.displayName }))}
+            />
+          </label>
+        </div>
+
+        <div className="space-y-1.5 text-xs">
+          <div className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+            {t('settings.themePresetLabel')}
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {presets.map((preset) => {
+              const selected = themeId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setThemeId(preset.id)}
+                  className="mo-hover flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors"
+                  style={{
+                    backgroundColor: selected ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                    borderColor: selected ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[11px] font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                      {preset.name}
+                    </div>
+                    <div className="mt-1 flex items-center gap-1">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border"
+                        style={{ backgroundColor: preset.tokens.bgCanvas, borderColor: 'var(--mo-border-default)' }}
+                      />
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border"
+                        style={{ backgroundColor: preset.tokens.bgSurface, borderColor: 'var(--mo-border-default)' }}
+                      />
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: preset.tokens.accentPrimary }}
+                      />
+                    </div>
+                  </div>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-blue-500" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* 1. Dual-Plane Architecture & Mode Switcher */}
       <section

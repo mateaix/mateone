@@ -131,7 +131,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
       style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-primary)' }}
     >
       <div className="mb-6 flex w-full max-w-md justify-end">
-        <ThemeLanguageControls />
+        <ThemeLanguageControls variant="auth" />
       </div>
 
       <div

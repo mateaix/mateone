@@ -239,23 +239,20 @@ export function AppShell({
               )}
               <span className="truncate text-sm font-semibold">{activeNavLabel}</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
-                className="mo-hover hidden h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs leading-none sm:inline-flex"
-                style={{
-                  borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-bg-surface)',
-                  color: 'var(--mo-fg-muted)',
-                }}
-                title="⌘K"
+                className={`mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg ${
+                  desktopSidebarCollapsed ? 'inline-flex' : 'inline-flex lg:hidden'
+                }`}
+                style={{ color: 'var(--mo-fg-muted)' }}
+                title={`${t('cmd.openPalette')} (⌘K)`}
+                aria-label={t('cmd.openPalette')}
               >
-                <Search className="h-3 w-3 shrink-0" />
-                <span className="leading-none">{t('cmd.openPalette')}</span>
-                <kbd className="rounded px-1 text-[10px] leading-none opacity-80">⌘K</kbd>
+                <Search className="h-3.5 w-3.5" />
               </button>
-              <ThemeLanguageControls />
+              <ThemeLanguageControls variant="icon" />
             </div>
           </header>
         )}

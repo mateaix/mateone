@@ -325,7 +325,7 @@ function App() {
       </header>
       <aside>{nav}</aside>
       <main>
-        <article key={lang + page.id} className={product ? 'product' : undefined}>
+        <article key={lang + page.id} className={product ? 'product' : page.id === 'compare' ? 'tool-guide' : undefined}>
           {product && <div className="wordmark"><img alt="" src="./logo.svg" />MateOne</div>}
           <h1>{page.title}</h1>
           <div className="lead">

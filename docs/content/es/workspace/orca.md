@@ -19,3 +19,5 @@ El resumen puede incluir solo parte de los informes. Revisa la cronología, repi
 ## Antes de integrar
 
 Crea árboles de trabajo separados antes de editar en paralelo. Orca usa una ruta predefinida que puede diferir del chat. Comprueba la ruta, la rama, los cambios, los commits y las pruebas. Merge solicita la integración real y la limpieza del árbol de trabajo. [Aprobaciones](workflow.md)
+
+Se crea un commit con los cambios pendientes, incluidos los archivos nuevos no ignorados, y se integra en la rama activa del repositorio original. [Elegir herramienta](../start/compare.md)

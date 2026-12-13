@@ -97,8 +97,8 @@ export const ORCA_STARTERS = [
     titleZh: 'Rust + Java 全栈开发组',
     titleEn: 'Full-Stack Feature Team',
     lead: 'claude-code',
-    descZh: '按独立 Git Worktree 隔离分工：并行修改多模块代码、预览 Diff 并一键合并回主分支。',
-    descEn: 'Parallel isolated worktrees across backend & UI with live diff review & one-click merge.',
+    descZh: '先为成员分配独立工作树，再并行修改各模块。检查差异后合入原仓库当前分支。',
+    descEn: 'Assign separate worktrees, review each change and merge into the active branch.',
   },
 ];
 

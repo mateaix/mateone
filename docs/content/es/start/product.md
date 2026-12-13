@@ -2,7 +2,7 @@
 
 MateOne es un espacio de trabajo de IA de código abierto. Compara propuestas de dos modelos, pide a un agente que revise el código y deja la decisión de publicar en manos del equipo.
 
-[Primeros pasos](intro.md) [Conectar modelos](../models/models.md)
+[Primeros pasos](intro.md) [Conectar modelos](../models/models.md) [Elegir herramienta](compare.md)
 
 ## Borras dos notas. ¿Cuántas puedes recuperar?
 

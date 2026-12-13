@@ -1,4 +1,5 @@
 import {
+  Scale,
   Layers,
   Users,
   Compass,
@@ -39,6 +40,7 @@ const productMenus = { en: 'Meet MateOne', ja: '製品紹介', es: 'Conoce MateO
 const topics = [
   ['product', Layers, 'start', '产品介绍'],
   ['intro', Compass, 'start', '初次使用'],
+  ['compare', Scale, 'start', '工具选型'],
   ['install', Download, 'start', '安装启动'],
   ['desktop', Monitor, 'start', '桌面应用'],
   ['settings', SlidersHorizontal, 'start', '连接设置'],

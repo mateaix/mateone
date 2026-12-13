@@ -19,7 +19,7 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 
 ## 中文手册
 
-- 快速入门 · [产品介绍](content/zh-CN/start/product.md) · [初次使用](content/zh-CN/start/intro.md) · [安装启动](content/zh-CN/start/install.md) · [桌面应用](content/zh-CN/start/desktop.md) · [连接设置](content/zh-CN/start/settings.md)
+- 快速入门 · [产品介绍](content/zh-CN/start/product.md) · [初次使用](content/zh-CN/start/intro.md) · [工具选型](content/zh-CN/start/compare.md) · [安装启动](content/zh-CN/start/install.md) · [桌面应用](content/zh-CN/start/desktop.md) · [连接设置](content/zh-CN/start/settings.md)
 - 模型配置 · [模型接入](content/zh-CN/models/models.md) · [接口配置](content/zh-CN/models/provider.md) · [本机工具](content/zh-CN/models/local.md) · [模型管理](content/zh-CN/models/manage.md) · [账号管理](content/zh-CN/models/accounts.md)
 - 日常使用 · [对话技巧](content/zh-CN/workspace/chat.md) · [模型对比](content/zh-CN/workspace/arena.md) · [代码审查](content/zh-CN/workspace/review.md) · [团队分工](content/zh-CN/workspace/orca.md) · [定时任务](content/zh-CN/workspace/agents.md) · [流程审批](content/zh-CN/workspace/workflow.md)
 - 工程指南 · [桌面打包](content/zh-CN/engineering/packaging.md) · [技术架构](content/zh-CN/engineering/architecture.md) · [本地数据](content/zh-CN/engineering/storage.md)

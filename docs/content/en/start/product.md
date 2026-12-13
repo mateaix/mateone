@@ -2,7 +2,7 @@
 
 MateOne is an open-source AI workspace. Start with a bug report, compare two explanations and ask a coding agent to check the repository. Here’s how a ten-second promise can turn into a six-second window.
 
-[Get started](intro.md) [Connect a model](../models/models.md)
+[Get started](intro.md) [Connect a model](../models/models.md) [Choose a tool](compare.md)
 
 ## Two deletions. What does Undo bring back?
 

@@ -21,3 +21,5 @@ A summary can appear with only some reports in. Compare the timeline with the as
 ## Review before merging
 
 Assign separate worktrees before concurrent edits. Verify the actual repository and branch. Orca uses a preset root that may differ from your chat folder. Check Diff and any commits. Merge requests a real merge and cleanup of the worktree. Check the target branch and tests first. See [workflow approvals](workflow.md).
+
+Merge commits pending changes, including new non-ignored files, into the worker branch first. It then merges into the original checkout’s active branch. [Choose a tool](../start/compare.md)

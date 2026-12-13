@@ -132,11 +132,12 @@ export function OrcaWorkerCard({
               <button
                 type="button"
                 onClick={onMergeWorktree}
+                title={isZh ? '提交工作树中的改动，合入原仓库当前分支并清理工作树' : 'Commit pending edits, merge into the active branch and clean up the worktree'}
                 className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px]"
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
               >
                 <GitMerge className="h-3 w-3" />
-                <span>{isZh ? '合并回主分支' : 'Merge'}</span>
+                <span>{isZh ? '合并并清理' : 'Merge & Cleanup'}</span>
               </button>
             </>
           )}

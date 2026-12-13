@@ -381,7 +381,7 @@ export function OrcaTeamsView({
       const json = (await res.json()) as { diff?: string; error?: string };
       setDiffModal({
         worker: w,
-        diffText: json.diff?.trim() || (isZh ? '当前 Worktree 暂无未提交改动（可能为空或已提交）。' : 'No unstaged changes in this worktree.'),
+        diffText: json.diff?.trim() || (isZh ? '没有未暂存的差异。请另查暂存区、新文件和提交记录。' : 'No unstaged changes in this worktree.'),
         loading: false,
         merging: false,
       });
@@ -414,7 +414,7 @@ export function OrcaTeamsView({
       }).catch(() => null);
       setDiffModal(null);
       await loadDetail(selectedTeamId);
-      setNotice(res.summary || (isZh ? 'Worktree 已合并回主分支并清理' : 'Merged worktree and cleaned up'));
+      setNotice(res.summary || (isZh ? '已合入原仓库当前分支并清理工作树' : 'Merged worktree and cleaned up'));
     } catch (e) {
       setDiffModal((prev) => (prev ? { ...prev, merging: false } : prev));
       setNotice(e instanceof Error ? e.message : 'Failed to merge worktree');
@@ -1121,7 +1121,7 @@ export function OrcaTeamsView({
         size="lg"
         title={
           diffModal
-            ? `${isZh ? 'Worktree 变更审查' : 'Worktree Diff'} · ${diffModal.worker.name}`
+            ? `${isZh ? '未暂存差异' : 'Unstaged changes'} · ${diffModal.worker.name}`
             : ''
         }
         subtitle={diffModal?.worker.worktreePath ?? undefined}
@@ -1150,7 +1150,7 @@ export function OrcaTeamsView({
                       ? '正在合并...'
                       : 'Merging...'
                     : isZh
-                      ? '合并回主分支并清理'
+                      ? '合并并清理'
                       : 'Merge & Cleanup'}
                 </span>
               </button>
@@ -1158,6 +1158,11 @@ export function OrcaTeamsView({
           )
         }
       >
+        <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
+          {isZh
+            ? '这里仅显示未暂存差异。合并会提交工作树中的待提交改动，包括未忽略的新文件，合入原仓库当前分支后清理工作树。'
+            : 'Only unstaged changes are shown. Merge commits pending changes, including new non-ignored files, merges into the original checkout’s active branch and cleans up the worktree.'}
+        </p>
         {diffModal && (
           <div
             className="max-h-[420px] overflow-auto rounded-xl border p-3 font-mono text-[11px] leading-relaxed"

@@ -4,7 +4,9 @@
 
 **MateOne is an open-source AI workspace.** Compare two reviews of a product brief in the browser. On desktop, ask a companion to inspect a local checkout, review the diff or split implementation and testing across a team.
 
-The three orbits on the cover follow one feature from a bug report to a release decision.
+When two models disagree about what a user should see, ask each to challenge the other’s assumptions. Once the rule is clear, have one companion trace the timer and another write a regression test. Review the patch against the steps that exposed the bug.
+
+[One bug, four workflows with Orca, Open WebUI, Aider and MateOne](docs/content/en/start/compare.md)
 
 > “The spec says I have ten seconds to undo a deletion. My button vanished after six.”
 

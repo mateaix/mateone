@@ -412,8 +412,11 @@ export function UnifiedSidebar({
           className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
         >
           <div
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-white"
-            style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
+            style={{
+              backgroundColor: 'var(--mo-send-bg)',
+              color: 'var(--mo-send-fg)',
+            }}
           >
             <Bot className="h-3.5 w-3.5" />
           </div>
@@ -548,7 +551,7 @@ export function UnifiedSidebar({
               {isMoreSectionActive && (
                 <span
                   className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                  style={{ backgroundColor: 'var(--mo-fg-secondary)' }}
                 />
               )}
             </button>
@@ -684,8 +687,11 @@ export function UnifiedSidebar({
                 }}
               >
                 <div
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-                  style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'var(--mo-send-bg)',
+                    color: 'var(--mo-send-fg)',
+                  }}
                 >
                   M
                 </div>
@@ -850,7 +856,8 @@ export function UnifiedSidebar({
                             e.stopPropagation();
                             void handleDeleteSession(item.session.id);
                           }}
-                          className="cursor-pointer rounded p-0.5 text-red-500 hover:bg-red-500/10"
+                          className="mo-hover cursor-pointer rounded p-0.5"
+                          style={{ color: 'var(--mo-fg-muted)' }}
                           aria-label={`Delete ${item.session.title}`}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -909,11 +916,11 @@ export function UnifiedSidebar({
               <button
                 type="button"
                 onClick={() => navigateAndCloseMobile('models')}
-                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px] font-semibold tabular-nums"
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px] font-medium tabular-nums"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: 'var(--mo-bg-surface)',
-                  color: '#16a34a',
+                  color: 'var(--mo-fg-secondary)',
                 }}
                 title={
                   isZh

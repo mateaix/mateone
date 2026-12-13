@@ -84,7 +84,11 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
       className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
       style={{ color: 'var(--mo-fg-muted)' }}
     >
-      {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+      {copied ? (
+        <Check className="h-3 w-3" style={{ color: 'var(--mo-fg-primary)' }} />
+      ) : (
+        <Copy className="h-3 w-3" />
+      )}
       <span>{copied ? t('chat.copied') : (label ?? t('chat.copy'))}</span>
     </button>
   );
@@ -170,7 +174,10 @@ export function ThinkingBlockCard({
         className="mo-hover flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs"
       >
         <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-          <Sparkles className={`h-3.5 w-3.5 ${activeThinking ? 'animate-pulse text-blue-400' : 'text-violet-400'}`} />
+          <Sparkles
+            className={`h-3.5 w-3.5 ${activeThinking ? 'animate-pulse' : ''}`}
+            style={{ color: activeThinking ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)' }}
+          />
           <span>{title}</span>
           {elapsedSec != null && activeThinking && (
             <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -187,7 +194,7 @@ export function ThinkingBlockCard({
         <div
           className="mx-3 mb-2.5 border-l-2 pl-3 text-xs leading-relaxed whitespace-pre-wrap"
           style={{
-            borderColor: 'var(--mo-accent-primary)',
+            borderColor: 'var(--mo-composer-border-focus)',
             color: 'var(--mo-fg-muted)',
           }}
         >
@@ -252,7 +259,7 @@ function MermaidDiagramBlock({ code, isStreaming }: { code: string; isStreaming:
         }}
       >
         <span className="inline-flex items-center gap-1.5 font-medium">
-          <Network className="h-3.5 w-3.5 text-violet-400" />
+          <Network className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
           <span>Mermaid</span>
         </span>
         <div className="flex items-center gap-1">
@@ -295,7 +302,7 @@ function UnifiedDiffBlock({ code }: { code: string }) {
         }}
       >
         <span className="inline-flex items-center gap-1.5 font-medium">
-          <GitCompare className="h-3.5 w-3.5 text-amber-400" />
+          <GitCompare className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
           <span>Unified Diff</span>
         </span>
         <CopyButton text={code} />
@@ -338,7 +345,7 @@ function BarChartBlock({ title, data }: { title?: string; data: Array<{ label: s
       style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
     >
       <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
-        <BarChart3 className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+        <BarChart3 className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
         <span>{title ?? 'Chart'}</span>
       </div>
       <svg
@@ -361,7 +368,7 @@ function BarChartBlock({ title, data }: { title?: string; data: Array<{ label: s
                 width={barWidth}
                 height={12}
                 rx={3}
-                fill="var(--mo-accent-primary)"
+                fill="var(--mo-fg-secondary)"
               />
               <text x={116 + barWidth} y={y + 13} fill="currentColor" fontSize="10">
                 {item.value}

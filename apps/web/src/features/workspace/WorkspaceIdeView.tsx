@@ -1820,7 +1820,7 @@ export function WorkspaceIdeView({
             }}
           >
             <div className="flex min-w-0 items-start gap-1.5">
-              <Quote className="mt-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+              <Quote className="mt-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-secondary)' }} />
               <span className="line-clamp-2 text-[11px]">
                 <strong className="mr-1 font-medium">{t('chat.quoting')}:</strong>
                 {quotedText}
@@ -1855,7 +1855,8 @@ export function WorkspaceIdeView({
                   onClick={() =>
                     setAttachedChips((prev) => prev.filter((c) => c.key !== chip.key))
                   }
-                  className="cursor-pointer rounded-full p-0.5 hover:text-red-400"
+                  className="mo-hover cursor-pointer rounded-full p-0.5"
+                  style={{ color: 'var(--mo-fg-muted)' }}
                   aria-label={`Remove ${chip.label}`}
                 >
                   <X className="h-2.5 w-2.5" />
@@ -2051,7 +2052,11 @@ export function WorkspaceIdeView({
                 }
                 abortRef.current?.abort();
               }}
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--mo-send-bg)',
+                color: 'var(--mo-send-fg)',
+              }}
             >
               <Square className="h-3 w-3 fill-current" />
               <span>{t('common.stop')}</span>
@@ -2225,7 +2230,7 @@ export function WorkspaceIdeView({
                       color: 'var(--mo-fg-secondary)',
                     }}
                   >
-                    <Sparkles className="h-3 w-3" style={{ color: 'var(--mo-accent-primary)' }} />
+                    <Sparkles className="h-3 w-3" style={{ color: 'var(--mo-fg-secondary)' }} />
                     <span>
                       {isZh
                         ? '/connect 用对话接入飞书 / DeepSeek / 本机引擎'
@@ -2287,7 +2292,7 @@ export function WorkspaceIdeView({
                                         color: 'var(--mo-fg-secondary)',
                                       }}
                                     >
-                                      <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                                      <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-secondary)' }} />
                                       <span>{att.label}</span>
                                     </span>
                                   );
@@ -2312,7 +2317,7 @@ export function WorkspaceIdeView({
                                       color: 'var(--mo-fg-secondary)',
                                     }}
                                   >
-                                    <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                                    <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-secondary)' }} />
                                     <span>{att.label}</span>
                                   </button>
                                 );
@@ -2346,7 +2351,7 @@ export function WorkspaceIdeView({
                           borderColor: 'var(--mo-border-default)',
                         }}
                       >
-                        <Bot className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+                        <Bot className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                         <RichAnswerCard content={m.contentText ?? ''} />
@@ -2391,12 +2396,12 @@ export function WorkspaceIdeView({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                          <Columns2 className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+                          <Columns2 className="h-4 w-4" style={{ color: 'var(--mo-fg-secondary)' }} />
                           <span>{isZh ? '多模型 / 多 CLI 实时对比 PK' : 'Side-by-Side Model / CLI Arena'}</span>
                           {(arenaState.left.streaming || arenaState.right.streaming) && (
                             <span
                               className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium"
-                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-accent-primary)' }}
+                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-primary)' }}
                             >
                               <Loader2 className="h-3 w-3 animate-spin" />
                               <span className="font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
@@ -2438,7 +2443,7 @@ export function WorkspaceIdeView({
                               style={{
                                 backgroundColor: 'var(--mo-bg-surface)',
                                 borderColor: slot.streaming
-                                  ? 'color-mix(in srgb, var(--mo-accent-primary) 45%, var(--mo-border-default))'
+                                  ? 'var(--mo-composer-border-focus)'
                                   : 'var(--mo-border-default)',
                               }}
                             >
@@ -2460,7 +2465,7 @@ export function WorkspaceIdeView({
                                   {slot.streaming ? (
                                     <span
                                       className="inline-flex items-center gap-1.5 text-[10px] font-medium"
-                                      style={{ color: 'var(--mo-accent-primary)' }}
+                                      style={{ color: 'var(--mo-fg-secondary)' }}
                                     >
                                       <Loader2 className="h-3 w-3 animate-spin" />
                                       <span>{slotPhase}</span>
@@ -2468,7 +2473,7 @@ export function WorkspaceIdeView({
                                     </span>
                                   ) : slot.latencyMs != null ? (
                                     <span className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                                      <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                                      <CheckCircle2 className="h-3 w-3" style={{ color: 'var(--mo-fg-secondary)' }} />
                                       <span>{slot.latencyMs} ms</span>
                                     </span>
                                   ) : null}
@@ -2563,10 +2568,10 @@ export function WorkspaceIdeView({
                         className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border"
                         style={{
                           backgroundColor: 'var(--mo-bg-surface)',
-                          borderColor: 'var(--mo-accent-primary)',
+                          borderColor: 'var(--mo-border-default)',
                         }}
                       >
-                        <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+                        <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                       </div>
                       <div
                         className="min-w-0 flex-1 space-y-3 rounded-2xl border p-4 text-xs"
@@ -2705,10 +2710,10 @@ export function WorkspaceIdeView({
                       className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border"
                       style={{
                         backgroundColor: 'var(--mo-bg-surface)',
-                        borderColor: 'var(--mo-accent-primary)',
+                        borderColor: 'var(--mo-composer-border-focus)',
                       }}
                     >
-                      <Bot className="h-3.5 w-3.5 animate-pulse" style={{ color: 'var(--mo-accent-primary)' }} />
+                      <Bot className="h-3.5 w-3.5 animate-pulse" style={{ color: 'var(--mo-fg-primary)' }} />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                       {cliTools.length > 0 && (
@@ -2717,12 +2722,25 @@ export function WorkspaceIdeView({
                             <span
                               key={`${tool.id}-${tIdx}`}
                               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
-                                tool.status === 'running'
-                                  ? 'border-blue-500/40 bg-blue-500/10 text-blue-500'
-                                  : tool.status === 'error'
-                                    ? 'border-red-500/40 bg-red-500/10 text-red-500'
-                                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                                tool.status === 'error'
+                                  ? 'border-red-500/40 bg-red-500/10 text-red-500'
+                                  : ''
                               }`}
+                              style={
+                                tool.status === 'error'
+                                  ? undefined
+                                  : {
+                                      backgroundColor: 'var(--mo-pill-bg)',
+                                      borderColor:
+                                        tool.status === 'running'
+                                          ? 'var(--mo-composer-border-focus)'
+                                          : 'var(--mo-border-default)',
+                                      color:
+                                        tool.status === 'running'
+                                          ? 'var(--mo-fg-primary)'
+                                          : 'var(--mo-fg-secondary)',
+                                    }
+                              }
                             >
                               <Terminal className="h-2.5 w-2.5" />
                               <span>{tool.name}</span>
@@ -2840,7 +2858,7 @@ export function WorkspaceIdeView({
                   }`}
                   style={{
                     backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                    borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                    borderColor: active ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
                     color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
                   }}
                 >
@@ -2858,11 +2876,17 @@ export function WorkspaceIdeView({
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: 'var(--mo-composer-bg)',
-                  color: execPlane === 'local' ? '#16a34a' : 'var(--mo-accent-primary)',
+                  color: 'var(--mo-fg-secondary)',
                 }}
                 title={execPlane === 'local' ? 'Local Rust Engine (:8082)' : 'Remote Java Backend'}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${execPlane === 'local' ? 'bg-emerald-500' : 'bg-blue-500'}`} />
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor:
+                      execPlane === 'local' ? 'var(--mo-fg-secondary)' : 'var(--mo-fg-muted)',
+                  }}
+                />
                 <span>{execPlane === 'local' ? (isZh ? '本地 Rust' : 'Local Rust') : (isZh ? '远程后端' : 'Remote')}</span>
               </span>
               <input
@@ -2911,7 +2935,7 @@ export function WorkspaceIdeView({
                     onClick={() => void handleOpenFile(f.relativePath)}
                     className="mo-hover flex w-full cursor-pointer items-center justify-between rounded px-2 py-1 text-left font-mono text-[11px]"
                     style={{
-                      color: selectedFile?.relativePath === f.relativePath ? 'var(--mo-accent-primary)' : 'var(--mo-fg-primary)',
+                      color: selectedFile?.relativePath === f.relativePath ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
                     }}
                   >
                     <span className="inline-flex items-center gap-1.5 truncate">
@@ -2959,7 +2983,7 @@ export function WorkspaceIdeView({
               )}
               <div className="flex items-center justify-between text-xs">
                 <div className="inline-flex items-center gap-1.5 font-mono text-[11px]">
-                  <GitBranch className="h-3.5 w-3.5 text-emerald-400" />
+                  <GitBranch className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                   <span>{gitContext?.branch ?? 'main'}</span>
                   <span style={{ color: 'var(--mo-fg-muted)' }}>
                     ({gitContext?.headCommit?.slice(0, 7) ?? 'HEAD'})
@@ -2971,7 +2995,7 @@ export function WorkspaceIdeView({
                     onClick={() => setDiffStaged(false)}
                     className="cursor-pointer rounded border px-2 py-0.5 text-[11px]"
                     style={{
-                      borderColor: !diffStaged ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                      borderColor: !diffStaged ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
                     }}
                   >
                     {t('workspace.diffUnstaged')}
@@ -2981,7 +3005,7 @@ export function WorkspaceIdeView({
                     onClick={() => setDiffStaged(true)}
                     className="cursor-pointer rounded border px-2 py-0.5 text-[11px]"
                     style={{
-                      borderColor: diffStaged ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                      borderColor: diffStaged ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
                     }}
                   >
                     {t('workspace.diffStaged')}
@@ -3045,7 +3069,10 @@ export function WorkspaceIdeView({
                   disabled={termRunning}
                   onClick={() => void handleRunCommand()}
                   className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
-                  style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                  style={{
+                    backgroundColor: 'var(--mo-send-bg)',
+                    color: 'var(--mo-send-fg)',
+                  }}
                 >
                   <Play className="h-3.5 w-3.5" />
                   {t('workspace.terminalRun')}

@@ -58,7 +58,11 @@ export function MessageActionBar({
         className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5"
         title={t('chat.copy')}
       >
-        {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+          {copied ? (
+            <Check className="h-3 w-3" style={{ color: 'var(--mo-fg-primary)' }} />
+          ) : (
+            <Copy className="h-3 w-3" />
+          )}
         <span>{copied ? t('chat.copied') : t('chat.copy')}</span>
       </button>
 
@@ -103,7 +107,11 @@ export function MessageActionBar({
           className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5"
           title={t('chat.shareLink')}
         >
-          {shared ? <Check className="h-3 w-3 text-emerald-500" /> : <Link2 className="h-3 w-3" />}
+          {shared ? (
+            <Check className="h-3 w-3" style={{ color: 'var(--mo-fg-primary)' }} />
+          ) : (
+            <Link2 className="h-3 w-3" />
+          )}
           <span>{shared ? t('chat.linkCopied') : t('chat.shareLink')}</span>
         </button>
       )}
@@ -114,7 +122,10 @@ export function MessageActionBar({
           style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
         >
           <span
-            className={`h-1.5 w-1.5 rounded-full ${badge.live ? 'bg-emerald-500' : 'bg-blue-500'}`}
+            className="h-1.5 w-1.5 rounded-full"
+            style={{
+              backgroundColor: badge.live ? 'var(--mo-fg-secondary)' : 'var(--mo-fg-muted)',
+            }}
           />
           {badge.live ? t('workspace.liveBadge') : t('workspace.fallbackBadge')} · {badge.engine}
         </span>

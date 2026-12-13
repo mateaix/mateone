@@ -23,10 +23,10 @@
   --mo-border-focus: #d4d4d0;
   --mo-accent-primary: #3b82f6;
   --mo-accent-hover: #60a5fa;
-  --mo-status-success: #2ea043;
-  --mo-status-warning: #d29922;
-  --mo-status-error: #f85149;
-  --mo-status-info: #58a6ff;
+  --mo-status-success: #5f6660;
+  --mo-status-warning: #8f7b5b;
+  --mo-status-error: #b4534e;
+  --mo-status-info: #6d737a;
   --mo-code-bg: #131312;
   --mo-composer-bg: #252523;
   --mo-composer-border: #3a3a37;
@@ -384,7 +384,7 @@ body,
   margin-left: 3px;
   vertical-align: -0.18em;
   border-radius: 9999px;
-  background-color: var(--mo-accent-primary);
+  background-color: var(--mo-fg-primary);
   animation: mo-caret-blink 0.9s infinite;
 }
 
@@ -434,7 +434,7 @@ body,
   width: 35%;
   height: 100%;
   border-radius: 9999px;
-  background-color: var(--mo-accent-primary);
+  background-color: var(--mo-fg-primary);
   animation: mo-indeterminate-bar 1.35s ease-in-out infinite;
 }
 
@@ -462,7 +462,7 @@ body,
   width: 5px;
   height: 5px;
   border-radius: 9999px;
-  background-color: var(--mo-accent-primary);
+  background-color: var(--mo-fg-secondary);
   animation: mo-dot-bounce 1.2s ease-in-out infinite;
 }
 

@@ -1,0 +1,23 @@
+# Chat y contexto
+
+Adjunta solo los archivos, cambios o recuerdos necesarios para responder a tu pregunta.
+
+## Adjunta un archivo
+
+Elige el proyecto con el botón de carpeta y busca el archivo con `@`. Revisa su etiqueta y excluye claves y archivos de entorno.
+
+## Usa comandos
+
+Escribe `/` y lee la descripción antes de elegir. Algunos comandos se ejecutan al instante y otros preparan un borrador.
+
+![Menú de comandos · Comprueba el tipo de acción](../../../public/screens/es-palette.png)
+
+- `/files` abre el explorador y `/diff` muestra cambios de Git.
+- `/plan` prepara un plan y `/test` ayuda a definir pruebas.
+- `/new` abre otra conversación.
+
+Si hay archivos con el mismo nombre, revisa la ruta. Con `/clear` borras el borrador y los adjuntos. Con `/new` inicias otro hilo. Antes de usar `/review`, consulta [qué se envía](review.md).
+
+## Pide pruebas
+
+Prueba con «Usa solo los dos archivos adjuntos. ¿Qué función genera el error de inicio de sesión? Indica qué información falta».

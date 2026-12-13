@@ -167,7 +167,7 @@ function App() {
   }, [lang, page, anchor]);
   const term = query.trim().toLowerCase();
   const results = pages.flatMap((p) => {
-    if (!term || (p.title + ' ' + p.lead).toLowerCase().includes(term))
+    if (!term || (p.menu + ' ' + p.title + ' ' + p.lead).toLowerCase().includes(term))
       return [{ p, i: '', text: p.lead }];
     return p.sections.flatMap(({ heading, body }, i) =>
       (heading + ' ' + body).toLowerCase().includes(term) ? [{ p, i, text: heading }] : [],
@@ -205,7 +205,7 @@ function App() {
                 onClick={close}
               >
                 <p.Icon />
-                {p.title}
+                {p.menu}
               </a>
             ))}
         </div>
@@ -305,7 +305,7 @@ function App() {
                     {t[6 + i]}
                     {!!i && <ArrowRight />}
                   </span>
-                  {pages[n].title}
+                  {pages[n].menu}
                 </a>
               ) : (
                 <div key={n} />

@@ -1,0 +1,17 @@
+# Agents and schedules
+
+Save recurring instructions as a companion. Use automation to run work on a schedule.
+
+## Create a companion
+
+Type `/hire` and describe a role such as a documentation reviewer who flags missing prerequisites and broken links. Check its profile and model in the sidebar, then test a short paragraph.
+
+## Schedule a task
+
+Use `/task` with a time, source and outcome, such as a Monday summary of unresolved issues. Check the saved schedule, time zone and permissions in Automations.
+
+## Try one run
+
+Select Run Now and inspect the run history. Pause the schedule before changing its instructions or data source.
+
+A scheduled task needs its own instructions. Include the file name, checks and output format. For example, “Read README.md and quote each step missing a working directory. If you cannot open the file, report the path.” Check the run history for an actual result, not just a start time.

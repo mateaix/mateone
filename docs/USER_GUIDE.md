@@ -1,6 +1,6 @@
 # MateOne 工作台速查
 
-第一次使用？从[图文用户手册](content/zh-CN.md)开始，或按照[文档站启动说明](README.md)打开可搜索的交互版。
+第一次使用？从[图文用户手册](content/zh-CN/start/intro.md)开始，或按照[文档站启动说明](README.md)打开可搜索的交互版。
 
 ## 常用入口
 

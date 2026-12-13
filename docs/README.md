@@ -1,6 +1,6 @@
 # MateOne Docs
 
-[简体中文](content/zh-CN.md) · [English](content/en.md) · [日本語](content/ja.md) · [Español](content/es.md) · [한국어](content/ko.md)
+[简体中文](content/zh-CN/start/intro.md) · [English](content/en/start/intro.md) · [日本語](content/ja/start/intro.md) · [Español](content/es/start/intro.md) · [한국어](content/ko/start/intro.md)
 
 ## 打开文档站
 
@@ -13,6 +13,12 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 
 打开 [中文首页](http://127.0.0.1:5174/#zh-CN/intro)，按 Ctrl / ⌘ + K 搜索。右上角切换语言和外观。点击操作截图可以放大。
 
+## 中文手册
+
+- 快速入门 · [初次使用](content/zh-CN/start/intro.md) · [安装启动](content/zh-CN/start/install.md) · [连接设置](content/zh-CN/start/settings.md)
+- 日常使用 · [模型接入](content/zh-CN/workspace/models.md) · [对话技巧](content/zh-CN/workspace/chat.md) · [模型对比](content/zh-CN/workspace/arena.md) · [代码审查](content/zh-CN/workspace/review.md) · [定时任务](content/zh-CN/workspace/agents.md) · [流程审批](content/zh-CN/workspace/workflow.md)
+- 使用帮助 · [常见问题](content/zh-CN/support/help.md)
+
 ## 参考资料
 
 - [工作台入口和快捷键](USER_GUIDE.md) · [本机 CLI 与模型桥接](CLI_AND_BRIDGE.md)
@@ -20,7 +26,15 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 
 ## 维护与构建
 
-React + Vite 从 `content/` 加载五份 Markdown。每个一级标题对应一页，二级标题生成页内目录。新增页面时，同步更新五种语言及 `src/catalog.js` 的主题顺序。截图放在 `public/screens/`，使用独立本地配置，避免截入真实账号和项目内容。
+每篇文章独立存放在 `content/<语言>/<栏目>/<主题>.md` 中。例如，中文版的[代码审查](content/zh-CN/workspace/review.md)与[英文版](content/en/workspace/review.md)使用相同的文件名。
+
+- `start/` 包括初次使用、安装启动和连接设置。
+- `workspace/` 包括模型、对话、对比、审查、定时任务和审批。
+- `support/` 收录故障排查。
+
+每篇用一个一级标题，二级标题生成页内目录。跨文章链接使用相对路径，例如从入门文章链接到 `../workspace/review.md`。截图放在 `public/screens/`，文章用 `../../../public/screens/` 引用，避免截入私人账号和项目内容。
+
+新增页面时，在五种语言的对应栏目中创建同名文件，在 `src/catalog.js` 登记主题、图标、栏目和四字中文菜单。各语言的二级标题按相同顺序组织，切换语言时才能落到同一步骤。主题文件名决定站内地址，修改文章标题不会改变页面地址。
 
 ```bash
 npm --prefix docs run build

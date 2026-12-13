@@ -1,0 +1,17 @@
+# Agentes y horarios
+
+Guarda instrucciones en un asistente y programa tareas periódicas.
+
+## Crea un asistente
+
+Escribe `/hire` y pide un revisor que detecte requisitos omitidos y enlaces rotos. Revisa su perfil y modelo en la barra lateral y prueba un párrafo.
+
+## Programa una tarea
+
+Con `/task`, indica cuándo, qué fuente usar y qué entregar. Por ejemplo, resume los asuntos pendientes cada lunes. Comprueba el horario, la zona y los permisos en Automatizaciones.
+
+## Prueba una ejecución
+
+Ejecuta ahora y revisa el historial. Pausa la programación antes de modificar las instrucciones o la fuente.
+
+Especifica archivo, comprobaciones y formato en la tarea. Por ejemplo, «Cita los pasos de README.md que no indican el directorio. Si no puedes leerlo, indica la ruta». Comprueba el resultado en el historial además de la hora de inicio.

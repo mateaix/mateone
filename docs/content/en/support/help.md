@@ -1,0 +1,28 @@
+# Troubleshooting
+
+First identify which part failed. A missing local file and a model that cannot respond have different causes.
+
+## The site won’t open
+
+Run `docker compose ps` and check the web port mapping for 3000. If the page loads but sign-in fails, inspect `docker compose logs --tail=60 mateone-java`.
+
+## The model list is empty
+
+Check the connection mode, provider, visibility and quota. Test local models in their own app before [checking the connection](../workspace/models.md).
+
+## Local files are missing
+
+Verify the folder and engine ports. These commands check the default local bridge and runtime.
+
+```bash
+curl http://127.0.0.1:8081/health
+curl http://127.0.0.1:8082/health
+```
+
+If 8082 is unavailable, [start the engine](../start/install.md#connect-a-local-project). If both checks pass, confirm the folder is local and the app has read permission.
+
+When chat works but files do not, remember that 8081 serves the model bridge and 8082 serves files and Git. If both respond, check the selected folder. A blank diff can simply mean all edits are staged.
+
+## Report an issue
+
+Include your OS, mode, steps and expected result. Remove tokens, emails, private paths and project content from screenshots and logs.

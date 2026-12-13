@@ -1,0 +1,17 @@
+# Review changes
+
+Check the files an agent will see before asking it to review your work. You need a local engine and a Git repository with changes.
+
+## Check the folder
+
+Choose the repository root and run `/diff`. Compare the file list with `git status --short`. Untracked files may be missing from the diff.
+
+## Request a review
+
+> Selecting `/review` immediately sends **unstaged changes** even if the Staged tab is open. Compare `git diff --stat` with `git diff --cached --stat`. To review staged work, inspect `git diff --cached` and paste only the relevant, sanitized lines into a normal message.
+
+Check for credentials or private data before using `/review` to attach the diff. To focus on one file, select it with `@` and ask for analysis without edits.
+
+## Verify findings
+
+Ask for the file, trigger and reproduction steps for each issue. Read the referenced code, run the existing tests and check `/diff` again before committing.

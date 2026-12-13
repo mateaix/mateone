@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Bot, ChevronDown, ChevronRight, Laptop, Server, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronRight, Laptop, Server, Sparkles } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
   apiRequest,
@@ -46,7 +46,7 @@ export function buildLocalOfflineProfile(): AccountProfile {
 }
 
 export function AuthView({ onAuthenticated }: AuthViewProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -142,16 +142,11 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
         }}
       >
         <div className="mb-6 flex items-center gap-3">
-          <div
-            className="flex h-11 w-11 items-center justify-center rounded-xl"
-            style={{ backgroundColor: 'var(--mo-accent-primary)', color: '#ffffff' }}
-          >
-            <Bot className="h-6 w-6" />
-          </div>
+          <img src="/logo.svg" alt="" className="h-11 w-11 shrink-0" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight">{t('app.title')}</h1>
             <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-              {t('app.tagline')} · {locale.toUpperCase()}
+              {t('app.tagline')}
             </p>
           </div>
         </div>

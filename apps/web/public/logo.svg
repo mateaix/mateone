@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="title">
+  <title id="title">MateOne</title>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="17" fill="#f5f5f2" stroke="#141413" stroke-opacity=".14"/>
+  <path fill="#141413" transform="translate(6 0) skewX(-10)" d="M10 50V29a13 13 0 0 1 22-9.38A13 13 0 0 1 54 29v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5Z"/>
+</svg>

@@ -19,7 +19,7 @@ type Dictionary = Record<string, string>;
 const FALLBACK_MESSAGES: Record<LocaleCode, Dictionary> = {
   en: {
     'app.title': 'MateOne',
-    'app.tagline': 'Multi-platform AI Agent Workspace',
+    'app.tagline': 'Many agents. One workspace.',
     'auth.signIn': 'Sign In',
     'auth.register': 'Create Account',
     'auth.skipLogin': 'Continue Locally (Skip Login)',
@@ -438,7 +438,7 @@ const FALLBACK_MESSAGES: Record<LocaleCode, Dictionary> = {
   },
   'zh-CN': {
     'app.title': 'MateOne',
-    'app.tagline': '多端 AI Agent 工作空间',
+    'app.tagline': '多个智能体，一个工作台。',
     'auth.signIn': '登录',
     'auth.register': '注册账号',
     'auth.skipLogin': '跳过登录（本机模式）',
@@ -857,7 +857,7 @@ const FALLBACK_MESSAGES: Record<LocaleCode, Dictionary> = {
   },
   ja: {
     'app.title': 'MateOne',
-    'app.tagline': 'マルチプラットフォーム AI エージェント',
+    'app.tagline': '複数のエージェント、ひとつのワークスペース。',
     'auth.signIn': 'サインイン',
     'auth.register': 'アカウント作成',
     'auth.skipLogin': 'ログインをスキップ（ローカル）',
@@ -932,7 +932,7 @@ const FALLBACK_MESSAGES: Record<LocaleCode, Dictionary> = {
   },
   es: {
     'app.title': 'MateOne',
-    'app.tagline': 'Espacio de trabajo IA multiplataforma',
+    'app.tagline': 'Muchos agentes. Un solo espacio de trabajo.',
     'auth.signIn': 'Iniciar sesión',
     'auth.register': 'Crear cuenta',
     'auth.skipLogin': 'Continuar localmente (Omitir)',

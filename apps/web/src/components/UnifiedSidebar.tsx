@@ -770,15 +770,7 @@ export function UnifiedSidebar({
           }}
           className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
         >
-          <div
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
-            style={{
-              backgroundColor: 'var(--mo-send-bg)',
-              color: 'var(--mo-send-fg)',
-            }}
-          >
-            <Bot className="h-3.5 w-3.5" />
-          </div>
+          <img src="/logo.svg" alt="" className="h-6 w-6 shrink-0" />
           <span className="truncate text-[13px] font-semibold tracking-tight">{t('app.title')}</span>
         </button>
 
@@ -1053,15 +1045,7 @@ export function UnifiedSidebar({
                   backgroundColor: activeSection === 'bots' ? 'var(--mo-composer-bg)' : 'transparent',
                 }}
               >
-                <div
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                  style={{
-                    backgroundColor: 'var(--mo-send-bg)',
-                    color: 'var(--mo-send-fg)',
-                  }}
-                >
-                  M
-                </div>
+                <img src="/logo.svg" alt="" className="h-7 w-7 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
                     MateOne

@@ -1,9 +1,12 @@
-# MateOne
+<h1 align="center">
+  <img src="docs/public/logo.svg" width="88" height="88" alt="" /><br />
+  MateOne
+</h1>
+
+<p align="center"><strong>Many agents. One workspace.</strong></p>
 
 **English** · [简体中文](README.zh-CN.md)
 
-> **Operating System for L5 Human-AI Symbiotic Civilization**
->
 > **Open-Source (Apache-2.0) · Rust + Java 21 (4-Layer DDD) + React 19 + Tauri v2**
 
 As artificial intelligence crosses from **L1 isolated chatbots** and **L3 single-turn coding assistants** into **L5 Human-AI Symbiotic Civilization**, human leverage is no longer defined by how fast an individual types—it is defined by the **orchestration bandwidth, institutional memory, sovereignty, and constitutional safety** of the digital civilization working alongside them.
@@ -57,25 +60,7 @@ As artificial intelligence crosses from **L1 isolated chatbots** and **L3 single
 
 ## Dual-Plane Architecture
 
-```text
-+-----------------------------------------------------------------------------------+
-|         Client Surface: Tauri v2 Desktop (apps/desktop/) + React 19 (apps/web/)   |
-|         60fps rAF Streaming · KaTeX · Mermaid · Diff/Terminal Drawer · Dual-Plane |
-+-----------------------------+-----------------------------------+-----------------+
-                              | Control Plane REST / SSE          | Local Loopback
-                              v                                   v
-+----------------------------------------------+   +--------------------------------+
-| Java 21 Control Plane (:8080 / :18080)       |   | Rust Execution Engine          |
-| (4-Layer Strict DDD: Domain -> App -> Infra  |   | (:8081-8084 dev / :4900-4903)  |
-|  -> Interfaces, Flyway V1..V5, Spring AI 2.1)|   | - llm-bridge   (:8081 / :4900) |
-| - Auth, Tenants, RBAC, SaaS Credits Wallet   |   |   OpenAI/Anthropic/Gemini proxy|
-| - 70 Providers / Vault, Smart Subscriptions  |   | - agent-runtime(:8082 / :4901) |
-| - Sessions, Orca, PRs, Scheduler, Goals      |   |   12 CLIs, ACP Pool, Git, Exec |
-| - Graph+Vector Memory, Workflow DAG, IM Hub  |   | - relay        (:8083 / :4902) |
-| - SHA-256 Audit Chain, SSE Event Bus         |   | - mcp-gateway  (:8084 / :4903) |
-+----------------------------------------------+   | - core/collections/ffi/wasm    |
-                                                   +--------------------------------+
-```
+[![MateOne clients access Java over REST and SSE or connect directly to local Rust services. Java can also call configured Rust endpoints.](docs/public/architecture.png)](docs/public/architecture.svg)
 
 ---
 

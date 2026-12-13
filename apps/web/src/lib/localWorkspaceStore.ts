@@ -436,32 +436,58 @@ async function dispatchLocalOfflineApiRequest(
   }
 
   const sessionActionMatch = path.match(
-    /^\/api\/v1\/sessions\/([^/]+)\/(handoff|snooze|archive|unarchive|complete)$/,
+    /^\/api\/v1\/sessions\/([^/]+)\/(handoff|snooze|archive|unarchive|complete|inbox-handled)$/,
   );
   if (sessionActionMatch && method === 'POST') {
     const sid = decodeURIComponent(sessionActionMatch[1]);
-    const action = sessionActionMatch[2];
+    const rawAction = sessionActionMatch[2];
+    const resolvedAction =
+      rawAction === 'inbox-handled'
+        ? 'complete'
+        : rawAction === 'archive' && body.archived === false
+          ? 'unarchive'
+          : rawAction;
+
+    const normalizedBody: Record<string, unknown> = { ...body };
+    if (resolvedAction === 'snooze') {
+      const rawUntil = body.snoozedUntil ?? body.snoozeUntil;
+      let numericUntil: number | undefined;
+      if (typeof rawUntil === 'number' && Number.isFinite(rawUntil)) {
+        numericUntil = rawUntil;
+      } else if (typeof rawUntil === 'string' && rawUntil.trim()) {
+        const parsed = Date.parse(rawUntil);
+        if (Number.isFinite(parsed)) numericUntil = parsed;
+      }
+      const mins =
+        typeof body.minutes === 'number' && Number.isFinite(body.minutes)
+          ? body.minutes
+          : 120;
+      delete normalizedBody.snoozedUntil;
+      normalizedBody.snoozeUntil = numericUntil ?? Date.now() + mins * 60_000;
+      normalizedBody.minutes = mins;
+    }
+
     return (await withRuntimeOrBrowserFallback<unknown>(
       () =>
-        runtimeStoreFetch(`/v1/local-store/sessions/${encodeURIComponent(sid)}/${action}`, {
+        runtimeStoreFetch(`/v1/local-store/sessions/${encodeURIComponent(sid)}/${resolvedAction}`, {
           method: 'POST',
-          body: JSON.stringify(body),
+          body: JSON.stringify(normalizedBody),
         }),
       () => {
         const db = readBrowserFallback();
         const now = Date.now();
         const s = db.sessions.find((item) => item.id === sid);
         if (!s) throw new Error('Session not found');
-        if (action === 'handoff') {
+        if (resolvedAction === 'handoff') {
           s.harnessKind = String(body.targetHarness || s.harnessKind);
-        } else if (action === 'snooze') {
-          const mins = Number(body.minutes ?? 120);
-          s.snoozedUntil = Number(body.snoozeUntil ?? body.snoozedUntil ?? now + mins * 60_000);
-        } else if (action === 'archive' || action === 'complete') {
+        } else if (resolvedAction === 'snooze') {
+          const mins = Number(normalizedBody.minutes ?? 120);
+          s.snoozedUntil = Number(normalizedBody.snoozeUntil ?? now + mins * 60_000);
+        } else if (resolvedAction === 'archive' || resolvedAction === 'complete') {
           s.status = 'archived';
           s.archivedAt = now;
           s.snoozedUntil = null;
-        } else if (action === 'unarchive') {
+        } else if (resolvedAction === 'unarchive') {
           s.status = 'active';
           s.archivedAt = null;
           s.snoozedUntil = null;
@@ -471,6 +497,89 @@ async function dispatchLocalOfflineApiRequest(
         return makeSessionView(s, (db.messages[sid] ?? []).length, now);
       },
     )) as unknown;
+  }
+
+  if (path === '/api/v1/sessions/search' && method === 'GET') {
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+    const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? '20') || 20));
+    if (!q) return [];
+    return (await withRuntimeOrBrowserFallback<unknown>(
+      async () => {
+        const sessions = (await runtimeStoreFetch('/v1/local-store/sessions')) as Array<{
+          session: StoredSessionRecord;
+        }>;
+        const details = await Promise.all(
+          sessions.slice(0, 30).map((sv) =>
+            runtimeStoreFetch<{ session: { session: StoredSessionRecord }; messages: StoredMessageRecord[] }>(
+              `/v1/local-store/sessions/${encodeURIComponent(sv.session.id)}`,
+            ).catch(() => null),
+          ),
+        );
+        const hits: StoredMessageRecord[] = [];
+        for (const d of details) {
+          if (!d) continue;
+          const sid = d.session.session.id;
+          let matchedMsg = false;
+          for (const msg of d.messages) {
+            if ((msg.contentText ?? '').toLowerCase().includes(q)) {
+              hits.push(msg);
+              matchedMsg = true;
+              if (hits.length >= limit) return hits;
+            }
+          }
+          if (!matchedMsg && d.session.session.title.toLowerCase().includes(q)) {
+            hits.push({
+              id: `title_${sid}`,
+              sessionId: sid,
+              seq: 0,
+              role: 'session',
+              harnessKind: d.session.session.harnessKind,
+              senderName: null,
+              contentText: d.session.session.title,
+              usageJson: null,
+              createdAt: d.session.session.updatedAt,
+            });
+            if (hits.length >= limit) return hits;
+          }
+        }
+        return hits;
+      },
+      () => {
+        const db = readBrowserFallback();
+        const hits: StoredMessageRecord[] = [];
+        for (const s of db.sessions) {
+          const msgs = db.messages[s.id] ?? [];
+          let matchedMsg = false;
+          for (const msg of msgs) {
+            if ((msg.contentText ?? '').toLowerCase().includes(q)) {
+              hits.push(msg);
+              matchedMsg = true;
+              if (hits.length >= limit) return hits;
+            }
+          }
+          if (!matchedMsg && s.title.toLowerCase().includes(q)) {
+            hits.push({
+              id: `title_${s.id}`,
+              sessionId: s.id,
+              seq: 0,
+              role: 'session',
+              harnessKind: s.harnessKind,
+              senderName: null,
+              contentText: s.title,
+              usageJson: null,
+              createdAt: s.updatedAt,
+            });
+            if (hits.length >= limit) return hits;
+          }
+        }
+        return hits;
+      },
+    )) as unknown;
+  }
+
+  const sessionTagsMatch = path.match(/^\/api\/v1\/sessions\/([^/]+)\/tags$/);
+  if (sessionTagsMatch && method === 'GET') {
+    return [];
   }
 
   const sessionIdMatch = path.match(/^\/api\/v1\/sessions\/([^/]+)$/);

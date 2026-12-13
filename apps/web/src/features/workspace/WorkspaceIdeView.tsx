@@ -812,7 +812,13 @@ export function WorkspaceIdeView({
                       <Bot className="h-3.5 w-3.5 animate-pulse" style={{ color: 'var(--mo-accent-primary)' }} />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-                      <RichAnswerCard content={streamBuffer || '● ● ●'} />
+                      {streamBuffer ? (
+                        <RichAnswerCard content={streamBuffer} isStreaming />
+                      ) : (
+                        <div className="py-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                          ● ● ●
+                        </div>
+                      )}
                       <div className="text-[11px] text-blue-400">{t('workspace.streaming')}</div>
                     </div>
                   </div>

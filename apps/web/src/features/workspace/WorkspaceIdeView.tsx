@@ -253,6 +253,168 @@ function parseUserDisplayParts(raw: string): {
   return { attachments, bodyText: body || raw };
 }
 
+type LiveToolItem = {
+  id: string;
+  name: string;
+  status: 'running' | 'done' | 'error';
+  preview?: string;
+};
+
+function upsertToolCall(
+  list: LiveToolItem[],
+  ev: { toolCallId: string; toolName: string; inputPreview: string },
+): LiveToolItem[] {
+  const idx = list.findIndex((item) => item.id === ev.toolCallId);
+  const nextName = ev.toolName?.trim() || 'tool';
+  const nextPreview = ev.inputPreview?.trim() || undefined;
+  if (idx === -1) {
+    return [...list, { id: ev.toolCallId, name: nextName, status: 'running', preview: nextPreview }];
+  }
+  return list.map((item, i) =>
+    i === idx
+      ? {
+          ...item,
+          name: nextName !== 'tool' ? nextName : item.name,
+          status: 'running',
+          preview: nextPreview ?? item.preview,
+        }
+      : item,
+  );
+}
+
+function completeToolCall(
+  list: LiveToolItem[],
+  ev: { toolCallId: string; toolName: string; outputPreview: string; isError: boolean },
+): LiveToolItem[] {
+  const idx = list.findIndex((item) => item.id === ev.toolCallId);
+  const resolvedName = ev.toolName?.trim();
+  const nextStatus: LiveToolItem['status'] = ev.isError ? 'error' : 'done';
+  const nextPreview = ev.outputPreview?.trim() || undefined;
+  if (idx === -1) {
+    return [
+      ...list,
+      {
+        id: ev.toolCallId,
+        name: resolvedName && resolvedName !== 'tool' ? resolvedName : 'tool',
+        status: nextStatus,
+        preview: nextPreview,
+      },
+    ];
+  }
+  return list.map((item, i) =>
+    i === idx
+      ? {
+          ...item,
+          name: resolvedName && resolvedName !== 'tool' ? resolvedName : item.name,
+          status: nextStatus,
+          preview: nextPreview ?? item.preview,
+        }
+      : item,
+  );
+}
+
+function LiveToolTimeline({
+  tools,
+  isZh,
+  compact = false,
+}: {
+  tools: LiveToolItem[];
+  isZh: boolean;
+  compact?: boolean;
+}) {
+  if (tools.length === 0) {
+    return null;
+  }
+  const doneCount = tools.filter((t) => t.status !== 'running').length;
+  const activeTool = [...tools].reverse().find((t) => t.status === 'running');
+  return (
+    <div
+      className="overflow-hidden rounded-xl border"
+      style={{
+        backgroundColor: 'var(--mo-bg-surface)',
+        borderColor: activeTool ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
+      }}
+    >
+      <div
+        className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
+        style={{
+          borderColor: 'var(--mo-border-default)',
+          color: 'var(--mo-fg-secondary)',
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-1.5 font-medium">
+          {activeTool ? (
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: 'var(--mo-fg-primary)' }} />
+          ) : (
+            <Terminal className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+          )}
+          <span className="shrink-0">
+            {isZh ? '执行步骤' : 'Task steps'} · {doneCount}/{tools.length}
+          </span>
+          {activeTool && (
+            <span className="truncate font-mono text-[10.5px]" style={{ color: 'var(--mo-fg-primary)' }}>
+              {activeTool.name}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className={`${compact ? 'max-h-32' : 'max-h-44'} divide-y overflow-y-auto`} style={{ borderColor: 'var(--mo-border-default)' }}>
+        {tools.map((tool, tIdx) => (
+          <div
+            key={`${tool.id}-${tIdx}`}
+            className="flex items-start gap-2 px-3 py-1.5 text-[11px]"
+            style={{
+              borderColor: 'var(--mo-border-default)',
+              backgroundColor: tool.status === 'running' ? 'var(--mo-bg-canvas)' : 'transparent',
+            }}
+          >
+            <span className="mt-0.5 shrink-0">
+              {tool.status === 'running' ? (
+                <Loader2 className="h-3 w-3 animate-spin" style={{ color: 'var(--mo-fg-primary)' }} />
+              ) : tool.status === 'error' ? (
+                <AlertCircle className="h-3 w-3" style={{ color: 'var(--mo-status-error)' }} />
+              ) : (
+                <CheckCircle2 className="h-3 w-3" style={{ color: 'var(--mo-fg-secondary)' }} />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="truncate font-mono font-medium"
+                  style={{
+                    color:
+                      tool.status === 'error'
+                        ? 'var(--mo-status-error)'
+                        : tool.status === 'running'
+                          ? 'var(--mo-fg-primary)'
+                          : 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  {tool.name}
+                </span>
+                <span className="shrink-0 font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {tool.status}
+                </span>
+              </div>
+              {tool.preview && (
+                <div
+                  className="mt-0.5 truncate font-mono text-[10px]"
+                  style={{
+                    color: tool.status === 'error' ? 'var(--mo-status-error)' : 'var(--mo-fg-muted)',
+                  }}
+                  title={tool.preview}
+                >
+                  {tool.preview}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function readDraftStorage(sessionId: string | null): string {
   try {
     const raw = localStorage.getItem(`mateone.draft.${sessionId ?? 'new'}`) ?? '';
@@ -365,9 +527,7 @@ export function WorkspaceIdeView({
   const [compareMode, setCompareMode] = useState(false);
   const [compareSelection, setCompareSelection] = useState('auto');
   const [cliThinking, setCliThinking] = useState('');
-  const [cliTools, setCliTools] = useState<
-    Array<{ id: string; name: string; status: 'running' | 'done' | 'error'; preview?: string }>
-  >([]);
+  const [cliTools, setCliTools] = useState<LiveToolItem[]>([]);
   const [arenaState, setArenaState] = useState<{
     sessionId: string;
     displayPrompt: string;
@@ -378,7 +538,7 @@ export function WorkspaceIdeView({
       selection: string;
       buffer: string;
       thinking: string;
-      tools: Array<{ id: string; name: string; status: 'running' | 'done' | 'error'; preview?: string }>;
+      tools: LiveToolItem[];
       streaming: boolean;
       latencyMs: number | null;
       error: string | null;
@@ -391,7 +551,7 @@ export function WorkspaceIdeView({
       selection: string;
       buffer: string;
       thinking: string;
-      tools: Array<{ id: string; name: string; status: 'running' | 'done' | 'error'; preview?: string }>;
+      tools: LiveToolItem[];
       streaming: boolean;
       latencyMs: number | null;
       error: string | null;
@@ -1078,14 +1238,12 @@ export function WorkspaceIdeView({
             onToolCall: (ev) =>
               updateSlot((s) => ({
                 ...s,
-                tools: [...s.tools, { id: ev.toolCallId, name: ev.toolName, status: 'running', preview: ev.inputPreview }],
+                tools: upsertToolCall(s.tools, ev),
               })),
             onToolResult: (ev) =>
               updateSlot((s) => ({
                 ...s,
-                tools: s.tools.map((it) =>
-                  it.id === ev.toolCallId ? { ...it, status: ev.isError ? 'error' : 'done', preview: ev.outputPreview } : it,
-                ),
+                tools: completeToolCall(s.tools, ev),
               })),
             onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
           },
@@ -1498,19 +1656,10 @@ export function WorkspaceIdeView({
             },
             onThinking: (delta) => appendThinkingDelta(delta),
             onToolCall: (ev) => {
-              setCliTools((prev) => [
-                ...prev,
-                { id: ev.toolCallId, name: ev.toolName, status: 'running', preview: ev.inputPreview },
-              ]);
+              setCliTools((prev) => upsertToolCall(prev, ev));
             },
             onToolResult: (ev) => {
-              setCliTools((prev) =>
-                prev.map((item) =>
-                  item.id === ev.toolCallId
-                    ? { ...item, status: ev.isError ? 'error' : 'done', preview: ev.outputPreview }
-                    : item,
-                ),
-              );
+              setCliTools((prev) => completeToolCall(prev, ev));
             },
             onDelta: (delta) => appendStreamDelta(delta),
           },
@@ -2978,10 +3127,9 @@ export function WorkspaceIdeView({
                       <div className="grid gap-3 md:grid-cols-2">
                         {(['left', 'right'] as const).map((side) => {
                           const slot = side === 'left' ? arenaState.left : arenaState.right;
-                          const slotPhase = slot.tools.some((item) => item.status === 'running')
-                            ? isZh
-                              ? '执行工具'
-                              : 'Tools'
+                          const runningSlotTool = [...slot.tools].reverse().find((item) => item.status === 'running');
+                          const slotPhase = runningSlotTool
+                            ? `${isZh ? '执行工具' : 'Tools'} · ${runningSlotTool.name}`
                             : slot.thinking && !slot.buffer
                               ? isZh
                                 ? '思考中'
@@ -3037,17 +3185,7 @@ export function WorkspaceIdeView({
                                 </div>
 
                                 {slot.tools.length > 0 && (
-                                  <div className="flex flex-wrap gap-1">
-                                    {slot.tools.map((tool, tIdx) => (
-                                      <span
-                                        key={`${tool.id}-${tIdx}`}
-                                        className="rounded-full border px-2 py-0.5 font-mono text-[10px]"
-                                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                                      >
-                                        {tool.name} · {tool.status}
-                                      </span>
-                                    ))}
-                                  </div>
+                                  <LiveToolTimeline tools={slot.tools} isZh={isZh} compact />
                                 )}
 
                                 {slot.thinking && (
@@ -3298,39 +3436,7 @@ export function WorkspaceIdeView({
                       <Bot className="h-3.5 w-3.5 animate-pulse" style={{ color: 'var(--mo-fg-primary)' }} />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-                      {cliTools.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pb-1">
-                          {cliTools.map((tool, tIdx) => (
-                            <span
-                              key={`${tool.id}-${tIdx}`}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
-                                tool.status === 'error'
-                                  ? 'border-red-500/40 bg-red-500/10 text-red-500'
-                                  : ''
-                              }`}
-                              style={
-                                tool.status === 'error'
-                                  ? undefined
-                                  : {
-                                      backgroundColor: 'var(--mo-pill-bg)',
-                                      borderColor:
-                                        tool.status === 'running'
-                                          ? 'var(--mo-composer-border-focus)'
-                                          : 'var(--mo-border-default)',
-                                      color:
-                                        tool.status === 'running'
-                                          ? 'var(--mo-fg-primary)'
-                                          : 'var(--mo-fg-secondary)',
-                                    }
-                              }
-                            >
-                              <Terminal className="h-2.5 w-2.5" />
-                              <span>{tool.name}</span>
-                              <span>· {tool.status}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      {cliTools.length > 0 && <LiveToolTimeline tools={cliTools} isZh={isZh} />}
                       {cliThinking && (
                         <ThinkingBlockCard
                           text={cliThinking}
@@ -3340,31 +3446,35 @@ export function WorkspaceIdeView({
                         />
                       )}
                       {streamBuffer && <RichAnswerCard content={streamBuffer} isStreaming />}
-                      <div className="flex items-center gap-2 pt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        <span className="mo-bounce-dots" aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                          {cliTools.some((item) => item.status === 'running')
+                      {(() => {
+                        const runningTool = [...cliTools].reverse().find((item) => item.status === 'running');
+                        const phaseLabel = runningTool
+                          ? `${isZh ? '正在执行工具' : 'Running tool'} · ${runningTool.name}`
+                          : cliThinking && !streamBuffer
                             ? isZh
-                              ? '正在执行工具'
-                              : 'Running tool'
-                            : cliThinking && !streamBuffer
+                              ? '正在深度思考'
+                              : 'Reasoning'
+                            : streamBuffer
                               ? isZh
-                                ? '正在深度思考'
-                                : 'Reasoning'
-                              : streamBuffer
-                                ? isZh
-                                  ? '正在生成回复'
-                                  : 'Generating'
-                                : isZh
-                                  ? '正在连接模型'
-                                  : 'Connecting'}
-                        </span>
-                        <span className="font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
-                      </div>
+                                ? '正在生成回复'
+                                : 'Generating'
+                              : isZh
+                                ? '正在连接模型'
+                                : 'Connecting';
+                        return (
+                          <div className="flex items-center gap-2 pt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                            <span className="mo-bounce-dots" aria-hidden="true">
+                              <span />
+                              <span />
+                              <span />
+                            </span>
+                            <span className="truncate font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                              {phaseLabel}
+                            </span>
+                            <span className="shrink-0 font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}

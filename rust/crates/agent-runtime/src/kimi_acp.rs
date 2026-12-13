@@ -1,0 +1,1285 @@
+use std::collections::BTreeMap;
+use std::convert::Infallible;
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::response::sse::Event;
+use mateone_collections::{FxHashMap, Mutex};
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::cli_adapter::{
+    build_cli_env_for_request, classify_cli_error, find_binary_candidates, preview_json,
+    to_sse_event, ActiveCliTurns, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
+};
+
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+const WARM_POOL_TTL: Duration = Duration::from_secs(180);
+const MAX_WARM_PER_KEY: usize = 2;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct KimiPoolKey {
+    pub cwd: String,
+    pub binary: String,
+    pub credential_mode: &'static str,
+    pub base_url: Option<String>,
+    pub api_key: Option<String>,
+    pub model: Option<String>,
+}
+
+impl KimiPoolKey {
+    fn from_req(cwd: &Path, binary: &str, req: &CliTurnStreamRequest) -> Self {
+        let credential_mode = match req.credential_mode {
+            CliCredentialMode::Native => "native",
+            CliCredentialMode::Bridge => "bridge",
+            CliCredentialMode::Custom => "custom",
+        };
+        let norm_opt = |v: &Option<String>| -> Option<String> {
+            v.as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
+        Self {
+            cwd: cwd.to_string_lossy().into_owned(),
+            binary: binary.to_string(),
+            credential_mode,
+            base_url: norm_opt(&req.base_url),
+            api_key: norm_opt(&req.api_key),
+            model: norm_opt(&req.model),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RpcError {
+    pub code: Option<i64>,
+    pub message: String,
+}
+
+impl RpcError {
+    fn plain(message: impl Into<String>) -> Self {
+        Self {
+            code: None,
+            message: message.into(),
+        }
+    }
+
+    fn is_auth_required(&self) -> bool {
+        if self.code == Some(-32000) {
+            return true;
+        }
+        let lower = self.message.to_ascii_lowercase();
+        [
+            "authentication required",
+            "has no credential configured",
+            "not logged in",
+            "login required",
+            "unauthorized",
+            "invalid api key",
+            "no api key",
+        ]
+        .iter()
+        .any(|needle| lower.contains(needle))
+    }
+}
+
+pub struct KimiAcpProcess {
+    child: Child,
+    pub pid: u32,
+    stdin: ChildStdin,
+    stdout_lines: Lines<BufReader<ChildStdout>>,
+    next_id: u64,
+    stderr_tail: Arc<Mutex<String>>,
+}
+
+impl KimiAcpProcess {
+    async fn spawn(
+        binary: &str,
+        cwd: &Path,
+        child_env: &BTreeMap<String, String>,
+    ) -> Result<Self, String> {
+        let mut cmd = Command::new(binary);
+        cmd.arg("acp")
+            .current_dir(cwd)
+            .env_clear()
+            .envs(child_env)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Failed to launch '{binary} acp': {e}"))?;
+
+        let pid = child.id().unwrap_or(0);
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| "kimi acp missing stdin pipe".to_string())?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "kimi acp missing stdout pipe".to_string())?;
+        let stderr = child.stderr.take();
+
+        let stderr_tail = Arc::new(Mutex::new(String::new()));
+        let stderr_clone = stderr_tail.clone();
+        tokio::spawn(async move {
+            if let Some(se) = stderr {
+                let mut reader = BufReader::new(se).lines();
+                while let Ok(Some(line)) = reader.next_line().await {
+                    let mut buf = stderr_clone.lock();
+                    if buf.len() > 16 * 1024 {
+                        let drain_to = buf.len() - 8 * 1024;
+                        let cut = buf
+                            .char_indices()
+                            .find(|(idx, _)| *idx >= drain_to)
+                            .map(|(idx, _)| idx)
+                            .unwrap_or(drain_to);
+                        buf.drain(..cut);
+                    }
+                    buf.push_str(&line);
+                    buf.push('\n');
+                }
+            }
+        });
+
+        let mut proc = Self {
+            child,
+            pid,
+            stdin,
+            stdout_lines: BufReader::new(stdout).lines(),
+            next_id: 1,
+            stderr_tail,
+        };
+
+        let init_params = json!({
+            "protocolVersion": 1,
+            "clientCapabilities": {},
+            "clientInfo": {
+                "name": "mateone",
+                "version": "0.1.0"
+            }
+        });
+        proc.send_rpc_and_wait("initialize", init_params, "default")
+            .await
+            .map_err(|e| format!("kimi acp initialize failed: {}", e.message))?;
+
+        Ok(proc)
+    }
+
+    fn is_alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    async fn kill(&mut self) {
+        let _ = self.child.start_kill();
+        let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;
+    }
+
+    async fn write_json(&mut self, val: &Value) -> Result<(), String> {
+        let mut line = serde_json::to_string(val).map_err(|e| e.to_string())?;
+        line.push('\n');
+        self.stdin
+            .write_all(line.as_bytes())
+            .await
+            .map_err(|e| format!("kimi acp stdin write failed: {e}"))?;
+        self.stdin
+            .flush()
+            .await
+            .map_err(|e| format!("kimi acp stdin flush failed: {e}"))?;
+        Ok(())
+    }
+
+    async fn reply_server_request(
+        &mut self,
+        id: &Value,
+        method: &str,
+        params: &Value,
+        perm_mode: &str,
+    ) -> Result<(), String> {
+        let reply = if method == "session/request_permission" {
+            let option_id = select_permission_option(params, perm_mode);
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "outcome": {
+                        "outcome": "selected",
+                        "optionId": option_id
+                    }
+                }
+            })
+        } else {
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": -32601,
+                    "message": format!("Unsupported server request: {method}")
+                }
+            })
+        };
+        self.write_json(&reply).await
+    }
+
+    async fn send_rpc_and_wait(
+        &mut self,
+        method: &str,
+        params: Value,
+        perm_mode: &str,
+    ) -> Result<Value, RpcError> {
+        let req_id = self.next_id;
+        self.next_id += 1;
+
+        self.write_json(&json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "method": method,
+            "params": params
+        }))
+        .await
+        .map_err(RpcError::plain)?;
+
+        let wait_fut = async {
+            loop {
+                let line = self
+                    .stdout_lines
+                    .next_line()
+                    .await
+                    .map_err(|e| RpcError::plain(format!("kimi acp stdout read error: {e}")))?
+                    .ok_or_else(|| RpcError::plain("kimi acp closed stdout unexpectedly"))?;
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+                    continue;
+                };
+
+                if let (Some(srv_id), Some(srv_method)) =
+                    (val.get("id"), val.get("method").and_then(Value::as_str))
+                {
+                    let srv_params = val.get("params").unwrap_or(&Value::Null);
+                    self.reply_server_request(srv_id, srv_method, srv_params, perm_mode)
+                        .await
+                        .map_err(RpcError::plain)?;
+                    continue;
+                }
+
+                if val.get("id").and_then(Value::as_u64) == Some(req_id) {
+                    if let Some(err) = val.get("error") {
+                        let code = err.get("code").and_then(Value::as_i64);
+                        let msg = err
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("JSON-RPC error")
+                            .to_string();
+                        return Err(RpcError { code, message: msg });
+                    }
+                    return Ok(val.get("result").cloned().unwrap_or(Value::Null));
+                }
+            }
+        };
+
+        tokio::time::timeout(HANDSHAKE_TIMEOUT, wait_fut)
+            .await
+            .map_err(|_| RpcError::plain(format!("kimi acp '{method}' timed out")))?
+    }
+}
+
+struct PooledKimiAcp {
+    proc: KimiAcpProcess,
+    returned_at: Instant,
+}
+
+#[derive(Default)]
+pub struct KimiAcpPool {
+    idle: Mutex<FxHashMap<KimiPoolKey, Vec<PooledKimiAcp>>>,
+}
+
+impl KimiAcpPool {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn take_warm(&self, key: &KimiPoolKey) -> Option<KimiAcpProcess> {
+        let mut stale: Vec<KimiAcpProcess> = Vec::new();
+        let chosen = {
+            let mut map = self.idle.lock();
+            if let Some(list) = map.get_mut(key) {
+                let mut picked = None;
+                while let Some(mut entry) = list.pop() {
+                    if entry.returned_at.elapsed() > WARM_POOL_TTL || !entry.proc.is_alive() {
+                        stale.push(entry.proc);
+                        continue;
+                    }
+                    picked = Some(entry.proc);
+                    break;
+                }
+                if list.is_empty() {
+                    map.remove(key);
+                }
+                picked
+            } else {
+                None
+            }
+        };
+        if !stale.is_empty() {
+            tokio::spawn(async move {
+                for mut p in stale {
+                    p.kill().await;
+                }
+            });
+        }
+        chosen
+    }
+
+    fn return_warm(&self, key: KimiPoolKey, mut proc: KimiAcpProcess) {
+        if !proc.is_alive() {
+            return;
+        }
+        let mut evicted: Vec<KimiAcpProcess> = Vec::new();
+        {
+            let mut map = self.idle.lock();
+            // Prune expired entries across keys on return
+            map.retain(|_, list| {
+                list.retain_mut(|entry| {
+                    let expired = entry.returned_at.elapsed() > WARM_POOL_TTL;
+                    if expired || !entry.proc.is_alive() {
+                        return false;
+                    }
+                    true
+                });
+                !list.is_empty()
+            });
+
+            let list = map.entry(key).or_default();
+            if list.len() >= MAX_WARM_PER_KEY {
+                let oldest = list.remove(0);
+                evicted.push(oldest.proc);
+            }
+            list.push(PooledKimiAcp {
+                proc,
+                returned_at: Instant::now(),
+            });
+        }
+        if !evicted.is_empty() {
+            tokio::spawn(async move {
+                for mut p in evicted {
+                    p.kill().await;
+                }
+            });
+        }
+    }
+}
+
+pub(crate) fn select_permission_option(params: &Value, perm_mode: &str) -> String {
+    let options = params
+        .get("options")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+
+    let find_by_kind = |targets: &[&str]| -> Option<String> {
+        for kind in targets {
+            for opt in options {
+                if opt.get("kind").and_then(Value::as_str) == Some(*kind) {
+                    if let Some(id) = opt.get("optionId").and_then(Value::as_str) {
+                        if !id.is_empty() {
+                            return Some(id.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        None
+    };
+
+    let first_id = options
+        .iter()
+        .find_map(|o| o.get("optionId").and_then(Value::as_str))
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    match perm_mode {
+        "plan" => find_by_kind(&["reject_once", "reject_always"])
+            .or_else(|| {
+                options.iter().find_map(|o| {
+                    let id = o.get("optionId").and_then(Value::as_str)?;
+                    id.contains("reject").then(|| id.to_string())
+                })
+            })
+            .unwrap_or_else(|| "reject".to_string()),
+        "bypassPermissions" => find_by_kind(&["allow_always", "allow_once"])
+            .or(first_id)
+            .unwrap_or_else(|| "approve_once".to_string()),
+        _ => find_by_kind(&["allow_once", "allow_always"])
+            .or(first_id)
+            .unwrap_or_else(|| "approve_once".to_string()),
+    }
+}
+
+fn map_acp_permission_mode(perm_mode: &str) -> &'static str {
+    match perm_mode {
+        "plan" => "plan",
+        "acceptEdits" => "auto",
+        "bypassPermissions" => "yolo",
+        _ => "default",
+    }
+}
+
+fn format_raw_value_preview(val: &Value) -> String {
+    if let Some(obj) = val.as_object() {
+        for key in ["command", "path", "file_path", "pattern", "query", "url"] {
+            if let Some(s) = obj.get(key).and_then(Value::as_str) {
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    return preview_json(&Value::String(trimmed.to_string()), 180);
+                }
+            }
+        }
+    }
+    if let Some(s) = val.as_str() {
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            return String::new();
+        }
+        if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
+            if parsed.is_object() {
+                return format_raw_value_preview(&parsed);
+            }
+        }
+        return preview_json(&Value::String(trimmed.to_string()), 180);
+    }
+    preview_json(val, 180)
+}
+
+fn extract_acp_content_array(update: &Value) -> String {
+    let Some(items) = update.get("content").and_then(Value::as_array) else {
+        return String::new();
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for item in items {
+        let txt = item
+            .get("content")
+            .and_then(|c| c.get("text"))
+            .and_then(Value::as_str)
+            .or_else(|| item.get("text").and_then(Value::as_str));
+        if let Some(t) = txt {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() {
+                parts.push(trimmed.to_string());
+            }
+        }
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format_raw_value_preview(&Value::String(parts.join("\n")))
+    }
+}
+
+fn extract_acp_locations_preview(update: &Value) -> String {
+    let Some(locs) = update.get("locations").and_then(Value::as_array) else {
+        return String::new();
+    };
+    let paths: Vec<&str> = locs
+        .iter()
+        .filter_map(|l| l.get("path").and_then(Value::as_str))
+        .filter(|s| !s.is_empty())
+        .take(3)
+        .collect();
+    if paths.is_empty() {
+        String::new()
+    } else {
+        preview_json(&Value::String(paths.join(", ")), 180)
+    }
+}
+
+pub(crate) fn extract_acp_content_preview(update: &Value, prefer_output: bool) -> String {
+    let primary = if prefer_output {
+        update.get("rawOutput")
+    } else {
+        update.get("rawInput")
+    };
+    if let Some(val) = primary {
+        if !val.is_null() {
+            let p = format_raw_value_preview(val);
+            if !p.is_empty() {
+                return p;
+            }
+        }
+    }
+    let content_preview = extract_acp_content_array(update);
+    if !content_preview.is_empty() {
+        return content_preview;
+    }
+    if !prefer_output {
+        return extract_acp_locations_preview(update);
+    }
+    String::new()
+}
+
+#[derive(Debug, Default)]
+pub struct KimiTurnTrackState {
+    pub external_session_id: Option<String>,
+    pub tool_names: FxHashMap<String, String>,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+pub fn translate_kimi_acp_update(
+    params: &Value,
+    state: &mut KimiTurnTrackState,
+) -> Vec<CliStreamEvent> {
+    let mut out = Vec::new();
+    if let Some(sid) = params.get("sessionId").and_then(Value::as_str) {
+        if !sid.is_empty() {
+            state.external_session_id = Some(sid.to_string());
+        }
+    }
+
+    let Some(update) = params.get("update") else {
+        return out;
+    };
+    let kind = update
+        .get("sessionUpdate")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+
+    match kind {
+        "agent_thought_chunk" => {
+            if let Some(text) = update
+                .get("content")
+                .and_then(|c| c.get("text"))
+                .and_then(Value::as_str)
+            {
+                if !text.is_empty() {
+                    out.push(CliStreamEvent::Thinking {
+                        delta: text.to_string(),
+                    });
+                }
+            }
+        }
+        "agent_message_chunk" => {
+            if let Some(text) = update
+                .get("content")
+                .and_then(|c| c.get("text"))
+                .and_then(Value::as_str)
+            {
+                if !text.is_empty() {
+                    out.push(CliStreamEvent::Delta {
+                        delta: text.to_string(),
+                    });
+                }
+            }
+        }
+        "tool_call" => {
+            let id = update
+                .get("toolCallId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("kimi_tool")
+                .to_string();
+            let title = update
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("tool")
+                .to_string();
+            state.tool_names.insert(id.clone(), title.clone());
+            let input_preview = extract_acp_content_preview(update, false);
+            out.push(CliStreamEvent::ToolCall {
+                tool_call_id: id,
+                tool_name: title,
+                input_preview,
+            });
+        }
+        "tool_call_update" => {
+            let id = update
+                .get("toolCallId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("kimi_tool")
+                .to_string();
+            let raw_title = update
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            if let Some(ref t) = raw_title {
+                state.tool_names.insert(id.clone(), t.clone());
+            }
+            let tool_name = state
+                .tool_names
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(|| "tool".to_string());
+            let status = update
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if status == "completed" || status == "failed" {
+                let output_preview = extract_acp_content_preview(update, true);
+                out.push(CliStreamEvent::ToolResult {
+                    tool_call_id: id,
+                    tool_name,
+                    output_preview,
+                    is_error: status == "failed",
+                });
+            } else {
+                let input_preview = extract_acp_content_preview(update, false);
+                if raw_title.is_some() || !input_preview.is_empty() {
+                    out.push(CliStreamEvent::ToolCall {
+                        tool_call_id: id,
+                        tool_name,
+                        input_preview,
+                    });
+                }
+            }
+        }
+        "plan" => {
+            if let Some(entries) = update.get("entries").and_then(Value::as_array) {
+                let items: Vec<String> = entries
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, e)| {
+                        let content = e
+                            .get("content")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())?;
+                        Some(format!("{}. {}", idx + 1, content))
+                    })
+                    .take(6)
+                    .collect();
+                if !items.is_empty() {
+                    out.push(CliStreamEvent::Thinking {
+                        delta: format!("\n[Plan] {}\n", items.join(" | ")),
+                    });
+                }
+            }
+        }
+        "usage_update" => {
+            if let Some(used) = update.get("used").and_then(Value::as_u64) {
+                if used > 0 && state.input_tokens == 0 {
+                    state.input_tokens = used;
+                }
+            }
+        }
+        "available_commands_update"
+        | "session_info_update"
+        | "current_mode_update"
+        | "config_option_update" => {}
+        _ => {}
+    }
+
+    out
+}
+
+pub enum KimiRunOutcome {
+    Finished,
+    FallbackToExec(String),
+}
+
+fn find_model_config_match(session_val: &Value, requested_model: &str) -> Option<String> {
+    let configs = session_val.get("configOptions").and_then(Value::as_array)?;
+    for cfg in configs {
+        if cfg.get("id").and_then(Value::as_str) == Some("model") {
+            let opts = cfg.get("options").and_then(Value::as_array)?;
+            for opt in opts {
+                let value = opt.get("value").and_then(Value::as_str).unwrap_or("");
+                let name = opt.get("name").and_then(Value::as_str).unwrap_or("");
+                if value == requested_model {
+                    return Some(value.to_string());
+                }
+                if !value.is_empty() && name == requested_model {
+                    return Some(value.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+pub async fn run_kimi_acp_turn(
+    req: &CliTurnStreamRequest,
+    canonical_cwd: &Path,
+    turn_id: &str,
+    active_turns: &Arc<ActiveCliTurns>,
+    cancel_rx: &mut oneshot::Receiver<()>,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+    started: Instant,
+) -> KimiRunOutcome {
+    let resolved_bin = req
+        .binary_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| find_binary_candidates(&["kimi"]).unwrap_or_else(|| "kimi".to_string()));
+
+    let base_env: BTreeMap<String, String> = std::env::vars().collect();
+    let child_env = build_cli_env_for_request(
+        "kimi-code",
+        req.credential_mode,
+        req.base_url.as_deref(),
+        req.api_key.as_deref(),
+        req.model.as_deref(),
+        &base_env,
+    );
+    let pool_key = KimiPoolKey::from_req(canonical_cwd, &resolved_bin, req);
+
+    let mut proc = match active_turns.kimi_pool.take_warm(&pool_key) {
+        Some(p) => p,
+        None => match KimiAcpProcess::spawn(&resolved_bin, canonical_cwd, &child_env).await {
+            Ok(p) => p,
+            Err(reason) => return KimiRunOutcome::FallbackToExec(reason),
+        },
+    };
+
+    let perm = req
+        .permission_mode
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("default");
+    let cwd_str = canonical_cwd.to_string_lossy().into_owned();
+    let model = req
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let resume = req
+        .resume_session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let session_res = if let Some(sid) = resume {
+        match proc
+            .send_rpc_and_wait(
+                "session/resume",
+                json!({
+                    "sessionId": sid,
+                    "cwd": cwd_str,
+                    "mcpServers": []
+                }),
+                perm,
+            )
+            .await
+        {
+            Ok(v) => Ok(v),
+            Err(e) if e.is_auth_required() => Err(e),
+            Err(_) => {
+                proc.send_rpc_and_wait(
+                    "session/new",
+                    json!({
+                        "cwd": cwd_str,
+                        "mcpServers": []
+                    }),
+                    perm,
+                )
+                .await
+            }
+        }
+    } else {
+        proc.send_rpc_and_wait(
+            "session/new",
+            json!({
+                "cwd": cwd_str,
+                "mcpServers": []
+            }),
+            perm,
+        )
+        .await
+    };
+
+    let session_val = match session_res {
+        Ok(v) => v,
+        Err(rpc_err) => {
+            let stderr_text = proc.stderr_tail.lock().clone();
+            proc.kill().await;
+            if rpc_err.is_auth_required() {
+                active_turns.remove(turn_id);
+                let _ = tx
+                    .send(to_sse_event(&CliStreamEvent::Error {
+                        message: classify_cli_error("kimi-code", &rpc_err.message, 1),
+                        exit_code: 1,
+                        stderr: stderr_text,
+                    }))
+                    .await;
+                return KimiRunOutcome::Finished;
+            }
+            return KimiRunOutcome::FallbackToExec(format!(
+                "kimi acp session start failed: {}",
+                rpc_err.message
+            ));
+        }
+    };
+
+    let session_id = session_val
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| resume.map(str::to_string));
+
+    let Some(session_id) = session_id else {
+        proc.kill().await;
+        return KimiRunOutcome::FallbackToExec(
+            "kimi acp session/new did not return sessionId".to_string(),
+        );
+    };
+
+    let acp_mode = map_acp_permission_mode(perm);
+    if acp_mode != "default" {
+        let _ = proc
+            .send_rpc_and_wait(
+                "session/set_config_option",
+                json!({
+                    "sessionId": session_id,
+                    "configId": "mode",
+                    "value": acp_mode
+                }),
+                perm,
+            )
+            .await;
+    }
+
+    if req.credential_mode == CliCredentialMode::Native {
+        if let Some(m) = model {
+            if let Some(matched_val) = find_model_config_match(&session_val, m) {
+                let _ = proc
+                    .send_rpc_and_wait(
+                        "session/set_config_option",
+                        json!({
+                            "sessionId": session_id,
+                            "configId": "model",
+                            "value": matched_val
+                        }),
+                        perm,
+                    )
+                    .await;
+            }
+        }
+    }
+
+    if tx
+        .send(to_sse_event(&CliStreamEvent::Start {
+            turn_id: turn_id.to_string(),
+            harness: "kimi-code".to_string(),
+            binary: "kimi acp".to_string(),
+            cwd: cwd_str,
+            pid: proc.pid,
+        }))
+        .await
+        .is_err()
+    {
+        let _ = proc
+            .write_json(&json!({
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": { "sessionId": session_id }
+            }))
+            .await;
+        proc.kill().await;
+        active_turns.remove(turn_id);
+        return KimiRunOutcome::Finished;
+    }
+
+    let prompt_req_id = proc.next_id;
+    proc.next_id += 1;
+    if let Err(err) = proc
+        .write_json(&json!({
+            "jsonrpc": "2.0",
+            "id": prompt_req_id,
+            "method": "session/prompt",
+            "params": {
+                "sessionId": session_id,
+                "prompt": [{ "type": "text", "text": req.prompt }]
+            }
+        }))
+        .await
+    {
+        proc.kill().await;
+        active_turns.remove(turn_id);
+        let _ = tx
+            .send(to_sse_event(&CliStreamEvent::Error {
+                message: err,
+                exit_code: 1,
+                stderr: String::new(),
+            }))
+            .await;
+        return KimiRunOutcome::Finished;
+    }
+
+    let mut track = KimiTurnTrackState {
+        external_session_id: Some(session_id.clone()),
+        ..Default::default()
+    };
+    let mut accumulated_text = String::new();
+    let mut cancelled = false;
+    let mut clean_finish = false;
+    let mut turn_error: Option<String> = None;
+
+    loop {
+        tokio::select! {
+            _ = &mut *cancel_rx => {
+                cancelled = true;
+                let _ = proc
+                    .write_json(&json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/cancel",
+                        "params": { "sessionId": session_id }
+                    }))
+                    .await;
+                break;
+            }
+            line_res = proc.stdout_lines.next_line() => {
+                match line_res {
+                    Ok(Some(line)) => {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+                            continue;
+                        };
+
+                        // Completion response for session/prompt
+                        if val.get("id").and_then(Value::as_u64) == Some(prompt_req_id)
+                            && val.get("method").is_none()
+                        {
+                            if let Some(err) = val.get("error") {
+                                let msg = err
+                                    .get("message")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("Kimi ACP prompt error");
+                                turn_error = Some(classify_cli_error("kimi-code", msg, 1));
+                            } else {
+                                clean_finish = true;
+                            }
+                            break;
+                        }
+
+                        // Server-to-client request (e.g. session/request_permission)
+                        if let (Some(srv_id), Some(srv_method)) =
+                            (val.get("id"), val.get("method").and_then(Value::as_str))
+                        {
+                            let srv_params = val.get("params").unwrap_or(&Value::Null);
+                            if proc
+                                .reply_server_request(srv_id, srv_method, srv_params, perm)
+                                .await
+                                .is_err()
+                            {
+                                break;
+                            }
+                            continue;
+                        }
+
+                        // Live session/update notifications
+                        if val.get("method").and_then(Value::as_str) == Some("session/update") {
+                            let params = val.get("params").unwrap_or(&Value::Null);
+                            for ev in translate_kimi_acp_update(params, &mut track) {
+                                if let CliStreamEvent::Delta { ref delta } = ev {
+                                    accumulated_text.push_str(delta);
+                                }
+                                if tx.send(to_sse_event(&ev)).await.is_err() {
+                                    cancelled = true;
+                                    let _ = proc
+                                        .write_json(&json!({
+                                            "jsonrpc": "2.0",
+                                            "method": "session/cancel",
+                                            "params": { "sessionId": session_id }
+                                        }))
+                                        .await;
+                                    break;
+                                }
+                            }
+                            if cancelled {
+                                break;
+                            }
+                        }
+                    }
+                    Ok(None) | Err(_) => {
+                        if !clean_finish && turn_error.is_none() {
+                            turn_error = Some("kimi acp exited unexpectedly before completing the turn".to_string());
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    active_turns.remove(turn_id);
+    let stderr_text = proc.stderr_tail.lock().clone();
+
+    if clean_finish && !cancelled && turn_error.is_none() {
+        active_turns.kimi_pool.return_warm(pool_key, proc);
+    } else {
+        proc.kill().await;
+    }
+
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let mut input_tokens = track.input_tokens;
+    let mut output_tokens = track.output_tokens;
+    if input_tokens == 0 {
+        input_tokens = (req.prompt.len() / 4).max(1) as u64;
+    }
+    if output_tokens == 0 && !accumulated_text.is_empty() {
+        output_tokens = (accumulated_text.len() / 4).max(1) as u64;
+    }
+
+    if cancelled {
+        let _ = tx
+            .send(to_sse_event(&CliStreamEvent::Done {
+                turn_id: turn_id.to_string(),
+                harness: "kimi-code".to_string(),
+                final_text: if accumulated_text.is_empty() {
+                    "[CLI turn cancelled]".to_string()
+                } else {
+                    accumulated_text
+                },
+                external_session_id: track.external_session_id,
+                input_tokens,
+                output_tokens,
+                duration_ms,
+                exit_code: 0,
+            }))
+            .await;
+        return KimiRunOutcome::Finished;
+    }
+
+    if let Some(err_msg) = turn_error {
+        if accumulated_text.trim().is_empty() {
+            let _ = tx
+                .send(to_sse_event(&CliStreamEvent::Error {
+                    message: err_msg,
+                    exit_code: 1,
+                    stderr: stderr_text,
+                }))
+                .await;
+            return KimiRunOutcome::Finished;
+        }
+    }
+
+    let _ = tx
+        .send(to_sse_event(&CliStreamEvent::Done {
+            turn_id: turn_id.to_string(),
+            harness: "kimi-code".to_string(),
+            final_text: accumulated_text,
+            external_session_id: track.external_session_id,
+            input_tokens,
+            output_tokens,
+            duration_ms,
+            exit_code: 0,
+        }))
+        .await;
+    KimiRunOutcome::Finished
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn translates_kimi_acp_streaming_thought_tools_and_chunks() {
+        let mut st = KimiTurnTrackState::default();
+
+        // Ignored control notifications
+        assert!(translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": { "sessionUpdate": "available_commands_update", "availableCommands": [] }
+            }),
+            &mut st
+        )
+        .is_empty());
+        assert_eq!(st.external_session_id.as_deref(), Some("session_1"));
+
+        assert!(translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": { "sessionUpdate": "session_info_update", "title": "Inspect" }
+            }),
+            &mut st
+        )
+        .is_empty());
+
+        // Thinking delta
+        let th = translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "agent_thought_chunk",
+                    "content": { "type": "text", "text": "Let me inspect files." }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            th,
+            vec![CliStreamEvent::Thinking {
+                delta: "Let me inspect files.".into()
+            }]
+        );
+
+        // Plan summary -> Thinking
+        let pl = translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "plan",
+                    "entries": [
+                        { "content": "List directory" },
+                        { "content": "Summarize modules" }
+                    ]
+                }
+            }),
+            &mut st,
+        );
+        assert!(matches!(
+            pl.first(),
+            Some(CliStreamEvent::Thinking { delta }) if delta.contains("1. List directory")
+        ));
+
+        // Initial tool_call
+        let tc1 = translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "0:call_1",
+                    "title": "Bash",
+                    "kind": "execute",
+                    "status": "pending",
+                    "content": [{"type": "content", "content": {"type": "text", "text": "{\"command\":\"ls -A\"}"}}]
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tc1,
+            vec![CliStreamEvent::ToolCall {
+                tool_call_id: "0:call_1".into(),
+                tool_name: "Bash".into(),
+                input_preview: "ls -A".into(),
+            }]
+        );
+
+        // in_progress tool_call_update enriches title + rawInput
+        let tc2 = translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "0:call_1",
+                    "title": "Running: ls -A",
+                    "status": "in_progress",
+                    "rawInput": { "command": "ls -A" }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tc2,
+            vec![CliStreamEvent::ToolCall {
+                tool_call_id: "0:call_1".into(),
+                tool_name: "Running: ls -A".into(),
+                input_preview: "ls -A".into(),
+            }]
+        );
+
+        // completed tool_call_update inherits latest title from state
+        let tr_ok = translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "0:call_1",
+                    "status": "completed",
+                    "content": [{"type": "content", "content": {"type": "text", "text": "Cargo.toml\nsrc"}}]
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tr_ok,
+            vec![CliStreamEvent::ToolResult {
+                tool_call_id: "0:call_1".into(),
+                tool_name: "Running: ls -A".into(),
+                output_preview: "Cargo.toml\nsrc".into(),
+                is_error: false,
+            }]
+        );
+
+        // failed tool_call_update -> is_error: true
+        let tr_err = translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "0:call_2",
+                    "title": "ReadFile",
+                    "status": "failed",
+                    "rawOutput": "No such file"
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tr_err,
+            vec![CliStreamEvent::ToolResult {
+                tool_call_id: "0:call_2".into(),
+                tool_name: "ReadFile".into(),
+                output_preview: "No such file".into(),
+                is_error: true,
+            }]
+        );
+
+        // agent_message_chunk -> Delta
+        let msg = translate_kimi_acp_update(
+            &json!({
+                "sessionId": "session_1",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": { "type": "text", "text": "Done!" }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            msg,
+            vec![CliStreamEvent::Delta {
+                delta: "Done!".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn selects_permission_options_by_mode() {
+        let params = json!({
+            "options": [
+                { "optionId": "approve_once", "name": "Approve once", "kind": "allow_once" },
+                { "optionId": "approve_always", "name": "Approve always", "kind": "allow_always" },
+                { "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+            ]
+        });
+        assert_eq!(select_permission_option(&params, "default"), "approve_once");
+        assert_eq!(select_permission_option(&params, "acceptEdits"), "approve_once");
+        assert_eq!(
+            select_permission_option(&params, "bypassPermissions"),
+            "approve_always"
+        );
+        assert_eq!(select_permission_option(&params, "plan"), "reject");
+    }
+}

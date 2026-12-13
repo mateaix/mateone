@@ -158,6 +158,7 @@ pub struct CliCommandSpec {
 pub struct ActiveCliTurns {
     handles: Mutex<FxHashMap<String, oneshot::Sender<()>>>,
     pub codex_pool: Arc<crate::codex_app_server::CodexAppServerPool>,
+    pub kimi_pool: Arc<crate::kimi_acp::KimiAcpPool>,
 }
 
 impl ActiveCliTurns {
@@ -695,7 +696,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
 
     let claude_caps = default_stream_caps(true, true, true);
     let codex_caps = default_stream_caps(true, true, true);
-    let kimi_caps = default_stream_caps(true, false, true);
+    let kimi_caps = default_stream_caps(true, true, true);
     let qoder_caps = default_stream_caps(true, false, false);
     let qwen_caps = default_stream_caps(true, false, false);
     let codebuddy_caps = default_stream_caps(true, false, false);
@@ -738,7 +739,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             vendor: "Moonshot AI",
             brand_key: "moonshot",
             login_command: Some("kimi login"),
-            protocol: "stream-json / acp",
+            protocol: "acp-stdio",
             install_hint: Some("curl -fsSL https://code.kimi.com/install.sh | bash"),
             default_models: &["kimi-code/k3", "kimi-code/k3.1-pro", "kimi-code/kimi-for-coding"],
             capabilities: kimi_caps,
@@ -1226,8 +1227,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 args.push(sid.to_string());
             }
             match perm {
-                "acceptEdits" => args.push("-y".to_string()),
-                "bypassPermissions" => args.push("--auto".to_string()),
+                "acceptEdits" | "bypassPermissions" => args.push("-y".to_string()),
                 _ => {}
             }
             CliCommandSpec {
@@ -1836,6 +1836,22 @@ pub fn spawn_cli_turn_stream(
             }
         }
 
+        if canonical == "kimi-code" {
+            let outcome = crate::kimi_acp::run_kimi_acp_turn(
+                &req,
+                &canonical_cwd,
+                &turn_id,
+                &active_turns,
+                &mut cancel_rx,
+                &tx,
+                started,
+            )
+            .await;
+            if matches!(outcome, crate::kimi_acp::KimiRunOutcome::Finished) {
+                return;
+            }
+        }
+
         let spec = build_cli_command_spec(&req);
         let resolved_bin = req
             .binary_path
@@ -2124,8 +2140,24 @@ mod tests {
         });
         assert_eq!(kimi.binary, "kimi");
         assert!(!kimi.args.contains(&"--plan".into()));
+        assert!(!kimi.args.contains(&"--auto".into()));
         assert!(kimi.args.contains(&"stream-json".into()));
         assert!(kimi.args.contains(&"-S".into()));
+
+        let kimi_bypass = build_cli_command_spec(&CliTurnStreamRequest {
+            harness_kind: "kimi".into(),
+            cwd: "/tmp".into(),
+            prompt: "Run".into(),
+            model: None,
+            permission_mode: Some("bypassPermissions".into()),
+            resume_session_id: None,
+            credential_mode: CliCredentialMode::Native,
+            base_url: None,
+            api_key: None,
+            binary_path: None,
+        });
+        assert!(!kimi_bypass.args.contains(&"--auto".into()));
+        assert!(kimi_bypass.args.contains(&"-y".into()));
 
         let qoder = build_cli_command_spec(&CliTurnStreamRequest {
             harness_kind: "qoder".into(),

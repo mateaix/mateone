@@ -56,6 +56,7 @@ pub struct RuntimeAppState {
     pub audit_traces: Arc<AuditTraceStore>,
     pub active_cli_turns: Arc<ActiveCliTurns>,
     pub local_store: Arc<LocalWorkspaceStore>,
+    pub memory_store: Arc<crate::memory_sqlite::SqliteMemoryStore>,
     pub http: reqwest::Client,
 }
 
@@ -65,6 +66,10 @@ impl RuntimeAppState {
     }
 
     pub fn with_local_store(local_store: Arc<LocalWorkspaceStore>) -> Self {
+        let mem_db_path = local_store.db_path().with_file_name("memory.db");
+        let memory_store = crate::memory_sqlite::SqliteMemoryStore::open_at(&mem_db_path)
+            .expect("open sqlite memory store");
+        let _ = memory_store.migrate_legacy_memories(&local_store.list_memories());
         let http = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(12))
             .build()
@@ -78,6 +83,7 @@ impl RuntimeAppState {
             audit_traces: Arc::new(AuditTraceStore::new()),
             active_cli_turns: Arc::new(ActiveCliTurns::new()),
             local_store,
+            memory_store: Arc::new(memory_store),
             http,
         }
     }
@@ -397,6 +403,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         )
         .merge(crate::server_engineering::engineering_router())
         .merge(crate::server_companions::companion_routes())
+        .merge(crate::server_memory::memory_routes())
         .layer(CorsLayer::permissive())
         .with_state(state)
 }

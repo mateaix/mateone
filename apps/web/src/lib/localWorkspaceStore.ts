@@ -19,6 +19,7 @@ import {
 } from './localWorkspaceTypes';
 import { handleLocalBotGroupApiRequest } from './localBotGroupStore';
 import { handleLocalImApiRequest } from './localImStore';
+import { handleLocalMemoryApiRequest } from './localMemoryStore';
 import { handleLocalOrcaApiRequest } from './localOrcaStore';
 import { handleLocalWorkflowApiRequest } from './localWorkflowEngine';
 import { parseBotMarkdownImport } from '../features/bots/companionTypes';
@@ -806,50 +807,9 @@ async function dispatchLocalOfflineApiRequest(
   }
   if (path === '/api/v1/skills' || path.startsWith('/api/v1/skills/')) return [];
 
-  // ---- Memory ----
-  if (path === '/api/v1/memory' && method === 'GET') {
-    return (await withRuntimeOrBrowserFallback<unknown>(
-      () => runtimeStoreFetch('/v1/local-store/memories'),
-      () => readBrowserFallback().memories,
-    )) as unknown;
-  }
-  if (path === '/api/v1/memory' && method === 'POST') {
-    return (await withRuntimeOrBrowserFallback<unknown>(
-      () =>
-        runtimeStoreFetch('/v1/local-store/memories', {
-          method: 'POST',
-          body: JSON.stringify(body),
-        }),
-      () => {
-        const db = readBrowserFallback();
-        const now = Date.now();
-        const m: StoredMemoryRecord = {
-          id: `lmem_${Math.random().toString(36).slice(2, 10)}`,
-          scope: String(body.scope || 'workspace'),
-          title: String(body.title || 'Note'),
-          content: String(body.content || ''),
-          tags: Array.isArray(body.tags) ? (body.tags as string[]) : [],
-          createdAt: now,
-          updatedAt: now,
-        };
-        db.memories.unshift(m);
-        writeBrowserFallback(db);
-        return m;
-      },
-    )) as unknown;
-  }
-  const memIdMatch = path.match(/^\/api\/v1\/memory\/([^/]+)$/);
-  if (memIdMatch && method === 'DELETE') {
-    const mid = decodeURIComponent(memIdMatch[1]);
-    return (await withRuntimeOrBrowserFallback<unknown>(
-      () => runtimeStoreFetch(`/v1/local-store/memories/${encodeURIComponent(mid)}`, { method: 'DELETE' }),
-      () => {
-        const db = readBrowserFallback();
-        db.memories = db.memories.filter((m) => m.id !== mid);
-        writeBrowserFallback(db);
-        return { deleted: true };
-      },
-    )) as unknown;
+  // ---- Memory (SQLite-backed local-first store) ----
+  if (path === '/api/v1/memory' || path.startsWith('/api/v1/memory/')) {
+    return handleLocalMemoryApiRequest(path, method, body, url.search);
   }
 
   // ---- Goals ----

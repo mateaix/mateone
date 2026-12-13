@@ -46,6 +46,7 @@ tower-http = { version = "0.6", features = ["cors", "trace"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 futures = "0.3"
 tokio-stream = "0.1"
+rusqlite = { version = "0.40", features = ["bundled"] }
 
 mateone-collections = { path = "crates/collections" }
 mateone-core = { path = "crates/core" }

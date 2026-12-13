@@ -8,6 +8,7 @@ import {
   probeLocalServices,
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
+import { memoryApi } from '../../lib/localMemoryStore';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -412,7 +413,7 @@ export function WorkspaceIdeView({
       probeLocalServices().catch(() => ({ services: [], harnesses: [], desktop: null })),
       apiRequest<SkillSummary[]>('/api/v1/skills').catch(() => []),
       apiRequest<BotSummary[]>('/api/v1/bots').catch(() => []),
-      apiRequest<MemorySummary[]>('/api/v1/memory').catch(() => []),
+      memoryApi.list().catch(() => []),
     ]);
     setProviders((cat.customProviders ?? []).filter((p) => p.enabled));
     setLocalModels(disc.models ?? []);

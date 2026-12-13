@@ -141,11 +141,13 @@ body,
   word-break: break-word;
 }
 
-.mo-markdown > *:first-child {
+.mo-markdown > *:first-child,
+.mo-markdown > .mo-md-chunk:first-child > *:first-child {
   margin-top: 0;
 }
 
-.mo-markdown > *:last-child {
+.mo-markdown > *:last-child,
+.mo-markdown > .mo-md-chunk:last-child > *:last-child {
   margin-bottom: 0;
 }
 
@@ -473,4 +475,44 @@ body,
 
 .mo-bounce-dots > span:nth-child(3) {
   animation-delay: 280ms;
+}
+
+/* Message footer icon-only buttons & hover tooltips */
+.mo-action-icon-btn {
+  position: relative;
+  color: var(--mo-fg-muted);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.mo-action-icon-btn:hover,
+.mo-action-icon-btn:focus-visible {
+  color: var(--mo-fg-primary);
+  background-color: var(--mo-bg-hover);
+  outline: none;
+}
+
+.mo-action-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(3px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: var(--mo-send-bg);
+  color: var(--mo-send-fg);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 30;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.mo-action-icon-btn:hover .mo-action-tooltip,
+.mo-action-icon-btn:focus-visible .mo-action-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }

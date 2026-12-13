@@ -489,7 +489,7 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
   }, [chunk, isTailStreaming]);
 
   return (
-    <div className={isTailStreaming ? 'mo-stream-tail' : undefined}>
+    <div className={isTailStreaming ? 'mo-md-chunk mo-stream-tail' : 'mo-md-chunk'}>
       <ReactMarkdown
         remarkPlugins={STREAM_REMARK_PLUGINS}
         rehypePlugins={isTailStreaming ? TAIL_STREAM_REHYPE_PLUGINS : STATIC_REHYPE_PLUGINS}

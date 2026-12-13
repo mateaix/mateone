@@ -259,9 +259,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 selectedCompanion,
               );
               return (
-                <div key={m.id} data-msg-id={m.id} className="flex items-start gap-3">
+                <div key={m.id} data-msg-id={m.id} className="flex items-start gap-3.5">
                   <AssistantAvatar companion={turnCompanion} />
-                  <div data-selection-quote-body="1" className="min-w-0 flex-1 space-y-1.5 text-sm">
+                  <div data-selection-quote-body="1" className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm">
                     <RichAnswerCard content={m.contentText ?? ''} />
                     {(() => {
                       const fromLive = badge?.turnId
@@ -391,7 +391,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
             )}
 
             {streaming && !arenaState && (
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-3.5">
                 <AssistantAvatar
                   companion={resolveCompanionForTurn(
                     null,
@@ -405,7 +405,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                   )}
                   pulsing
                 />
-                <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+                <div className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm">
                   {liveToolTimelineNode}
                   {livePermissionNode}
                   {cliThinking && (

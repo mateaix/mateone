@@ -12,7 +12,7 @@ export function AssistantAvatar({
 }) {
   if (companion) {
     return (
-      <div data-avatar-kind="companion" title={companion.name} className="mt-0.5 h-7 w-7 shrink-0 text-xs font-semibold">
+      <div data-avatar-kind="companion" title={companion.name} className="mt-0 h-7 w-7 shrink-0 text-xs font-semibold">
         <CompanionAvatar emoji={companion.avatarEmoji} name={companion.name} color={companion.color} live={pulsing} />
       </div>
     );
@@ -23,7 +23,7 @@ export function AssistantAvatar({
       alt="MateOne"
       title="MateOne"
       data-avatar-kind="mateone"
-      className={`mt-0.5 h-7 w-7 shrink-0 rounded-lg select-none ${pulsing ? 'animate-pulse' : ''}`}
+      className={`mt-0 h-7 w-7 shrink-0 rounded-lg select-none ${pulsing ? 'animate-pulse' : ''}`}
     />
   );
 }

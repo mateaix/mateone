@@ -6,9 +6,13 @@ Save recurring instructions as a companion. Use automation to run work on a sche
 
 Type `/hire` and describe a role such as a documentation reviewer who flags missing prerequisites and broken links. Check its profile and model in the sidebar, then test a short paragraph.
 
+![Set a name and instructions for the companion.](../../../public/screens/en-companion.png)
+
 ## Schedule a task
 
 Use `/task` with a time, source and outcome, such as a Monday summary of unresolved issues. Check the saved schedule, time zone and permissions in Automations.
+
+![Check the schedule, engine and folder.](../../../public/screens/en-schedule.png)
 
 ## Try one run
 

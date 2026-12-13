@@ -6,7 +6,7 @@ Haz una pregunta, compara respuestas y pide a un agente que revise los cambios d
 
 ## Por dónde empezar
 
-- Si tu equipo ya tiene un espacio, inicia sesión y abre una conversación. Si la lista está vacía, [conecta un modelo](../workspace/models.md).
+- Si tu equipo ya tiene un espacio, inicia sesión y abre una conversación. Si la lista está vacía, [conecta un modelo](../models/models.md).
 - Para probar en tu equipo, [inicia los servicios con Docker](install.md).
 - Si ya usas un agente local, revisa la [conexión](settings.md).
 

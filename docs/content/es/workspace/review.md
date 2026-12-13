@@ -6,6 +6,8 @@ Necesitas el motor local y un repositorio Git con cambios pendientes.
 
 Selecciona la raíz y compara `/diff` con `git status --short`. Los archivos sin seguimiento pueden faltar en las diferencias.
 
+![Alterna entre los cambios preparados y sin preparar.](../../../public/screens/es-diff.png)
+
 ## Solicita la revisión
 
 > Al seleccionar `/review` se envían de inmediato los **cambios sin preparar**, incluso si ves la pestaña de cambios preparados. Para revisar estos últimos, inspecciona `git diff --cached` y pega solo las líneas necesarias sin datos sensibles en un mensaje normal.

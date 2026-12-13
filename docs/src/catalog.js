@@ -4,6 +4,10 @@ import {
   Download,
   SlidersHorizontal,
   Boxes,
+  KeyRound,
+  Laptop,
+  Settings2,
+  Wallet,
   SquareTerminal,
   Columns2,
   GitPullRequest,
@@ -20,17 +24,21 @@ export const languages = {
 };
 export const labels = {
   'zh-CN':
-    '文档中心|搜索文档|快速入门|日常使用|使用帮助|本页目录|上一页|下一页|外观|暗黑|浅色|跟随系统|复制|已复制|没有找到相关内容|关闭|展开导航|语言|放大截图|返回顶部|本地模式实拍|复制失败，请手动复制',
-  en: 'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Local mode screenshot|Select and copy manually',
-  ja: 'ドキュメント|ドキュメントを検索|はじめに|ワークスペース|ヘルプ|このページの内容|前へ|次へ|外観|ダーク|ライト|システム|コピー|コピーしました|該当する記事はありません|閉じる|メニュー|言語|画像を拡大|トップへ|ローカルモードの画面|手動でコピーしてください',
-  es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Captura del modo local|Copia el texto manualmente',
-  ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|로컬 모드 화면|직접 복사하세요',
+    '文档中心|搜索文档|快速入门|日常使用|使用帮助|本页目录|上一页|下一页|外观|暗黑|浅色|跟随系统|复制|已复制|没有找到相关内容|关闭|展开导航|语言|放大截图|返回顶部|示例界面|复制失败，请手动复制|模型配置',
+  en: 'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Example screen|Select and copy manually|Model setup',
+  ja: 'ドキュメント|ドキュメントを検索|はじめに|ワークスペース|ヘルプ|このページの内容|前へ|次へ|外観|ダーク|ライト|システム|コピー|コピーしました|該当する記事はありません|閉じる|メニュー|言語|画像を拡大|トップへ|画面例|手動でコピーしてください|モデル設定',
+  es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Pantalla de ejemplo|Copia el texto manualmente|Configurar modelos',
+  ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|화면 예시|직접 복사하세요|모델 설정',
 };
 const topics = [
   ['intro', Compass, 'start', '初次使用'],
   ['install', Download, 'start', '安装启动'],
   ['settings', SlidersHorizontal, 'start', '连接设置'],
-  ['models', Boxes, 'workspace', '模型接入'],
+  ['models', Boxes, 'models', '模型接入'],
+  ['provider', KeyRound, 'models', '接口配置'],
+  ['local', Laptop, 'models', '本机工具'],
+  ['manage', Settings2, 'models', '模型管理'],
+  ['accounts', Wallet, 'models', '账号管理'],
   ['chat', SquareTerminal, 'workspace', '对话技巧'],
   ['arena', Columns2, 'workspace', '模型对比'],
   ['review', GitPullRequest, 'workspace', '代码审查'],
@@ -38,7 +46,8 @@ const topics = [
   ['workflow', Workflow, 'workspace', '流程审批'],
   ['help', LifeBuoy, 'support', '常见问题'],
 ];
-const groups = { start: 2, workspace: 3, support: 4 };
+const groups = { start: 2, models: 22, workspace: 3, support: 4 };
+export const sectionOrder = Object.values(groups);
 const files = import.meta.glob('../content/*/*/*.md', { query: '?raw', import: 'default', eager: true });
 
 function parsePage(lang, [id, Icon, folder, label]) {

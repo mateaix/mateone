@@ -16,7 +16,8 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 ## 中文手册
 
 - 快速入门 · [初次使用](content/zh-CN/start/intro.md) · [安装启动](content/zh-CN/start/install.md) · [连接设置](content/zh-CN/start/settings.md)
-- 日常使用 · [模型接入](content/zh-CN/workspace/models.md) · [对话技巧](content/zh-CN/workspace/chat.md) · [模型对比](content/zh-CN/workspace/arena.md) · [代码审查](content/zh-CN/workspace/review.md) · [定时任务](content/zh-CN/workspace/agents.md) · [流程审批](content/zh-CN/workspace/workflow.md)
+- 模型配置 · [模型接入](content/zh-CN/models/models.md) · [接口配置](content/zh-CN/models/provider.md) · [本机工具](content/zh-CN/models/local.md) · [模型管理](content/zh-CN/models/manage.md) · [账号管理](content/zh-CN/models/accounts.md)
+- 日常使用 · [对话技巧](content/zh-CN/workspace/chat.md) · [模型对比](content/zh-CN/workspace/arena.md) · [代码审查](content/zh-CN/workspace/review.md) · [定时任务](content/zh-CN/workspace/agents.md) · [流程审批](content/zh-CN/workspace/workflow.md)
 - 使用帮助 · [常见问题](content/zh-CN/support/help.md)
 
 ## 参考资料
@@ -29,7 +30,8 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 每篇文章独立存放在 `content/<语言>/<栏目>/<主题>.md` 中。例如，中文版的[代码审查](content/zh-CN/workspace/review.md)与[英文版](content/en/workspace/review.md)使用相同的文件名。
 
 - `start/` 包括初次使用、安装启动和连接设置。
-- `workspace/` 包括模型、对话、对比、审查、定时任务和审批。
+- `models/` 按接入方式、供应商配置、本机工具、模型和账号管理组织。
+- `workspace/` 包括对话、对比、审查、定时任务和审批。
 - `support/` 收录故障排查。
 
 每篇用一个一级标题，二级标题生成页内目录。跨文章链接使用相对路径，例如从入门文章链接到 `../workspace/review.md`。截图放在 `public/screens/`，文章用 `../../../public/screens/` 引用，避免截入私人账号和项目内容。

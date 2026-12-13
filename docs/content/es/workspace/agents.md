@@ -6,9 +6,13 @@ Guarda instrucciones en un asistente y programa tareas periódicas.
 
 Escribe `/hire` y pide un revisor que detecte requisitos omitidos y enlaces rotos. Revisa su perfil y modelo en la barra lateral y prueba un párrafo.
 
+![Define el nombre y las instrucciones.](../../../public/screens/es-companion.png)
+
 ## Programa una tarea
 
 Con `/task`, indica cuándo, qué fuente usar y qué entregar. Por ejemplo, resume los asuntos pendientes cada lunes. Comprueba el horario, la zona y los permisos en Automatizaciones.
+
+![Revisa la frecuencia, el motor y la carpeta.](../../../public/screens/es-schedule.png)
 
 ## Prueba una ejecución
 

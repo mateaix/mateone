@@ -1,0 +1,34 @@
+# Local Codex and model servers
+
+Use the CLI settings for coding tools and the local app importer for model servers.
+
+## Reuse your Codex login
+
+Run these in the terminal you normally use. If signed out, run `codex login`.
+
+```bash
+codex --version
+codex login status
+```
+
+In Model Providers, open Local CLI Peers and rescan. Enable **In Chat** for Codex and choose **Native CLI Auth**.
+
+![Auto leaves model selection to Codex.](../../../public/screens/en-cli.png)
+
+If the tool is missing, find its executable with `command -v codex` or `where.exe codex` on Windows. Enter only the executable path and rescan.
+
+## Use GPT-6.3 Astra
+
+When Codex already defaults to `gpt-6.3-astra`, choose **Auto (CLI Default)**. Clear any older explicit selection. Choose Codex CLI below the composer in a new chat and start with a read-only request.
+
+![Check the tool and authentication mode before sending.](../../../public/screens/en-native.png)
+
+Running `codex -m gpt-6.3-astra` tests that terminal session only. It does not change MateOne defaults.
+
+## Import a local model
+
+Load a model in Ollama or LM Studio first. Choose Import from local app and check the address and model count before importing.
+
+![The sample has one model available in Ollama.](../../../public/screens/en-local.png)
+
+Default ports are Magpie 3425, Ollama 11434, LM Studio 1234 and llama.cpp 8088. If offline, check the service. If the count is zero, load a model and rescan. Saving an account connection also needs a backend.

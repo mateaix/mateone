@@ -18,7 +18,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { languages, labels, guides } from './catalog';
+import { languages, labels, guides, sectionOrder } from './catalog';
 import './style.css';
 
 const hashParts = () => location.hash.slice(1).split('/');
@@ -153,7 +153,14 @@ function App() {
         ),
       );
     };
-    const frame = requestAnimationFrame(() => {
+    let cancelled = false;
+    const frame = requestAnimationFrame(async () => {
+      // A deep link may follow several screenshots with different aspect ratios.
+      if (anchor !== undefined) {
+        const images = [...document.querySelectorAll('article img')];
+        await Promise.allSettled(images.map((image) => image.decode()));
+        if (cancelled) return;
+      }
       const el = document.getElementById('part-' + anchor);
       if (el) el.scrollIntoView();
       else window.scrollTo(0, 0);
@@ -161,6 +168,7 @@ function App() {
     });
     window.addEventListener('scroll', up);
     return () => {
+      cancelled = true;
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', up);
     };
@@ -182,7 +190,7 @@ function App() {
         aria-label={t[18] + ' · ' + alt}
         onClick={() => zoom({ src, alt })}
       >
-        <img src={src} alt={alt} width="1230" height="770" />
+        <img src={src} alt={alt} />
         <span>
           <ZoomIn />
           {alt}
@@ -192,7 +200,7 @@ function App() {
   };
   const nav = (
     <nav>
-      {[2, 3, 4].map((group) => (
+      {sectionOrder.map((group) => (
         <div key={group}>
           <strong>{t[group]}</strong>
           {pages

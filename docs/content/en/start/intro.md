@@ -6,7 +6,7 @@ Ask a question, compare two answers and bring a coding agent into your project. 
 
 ## Choose a starting point
 
-- **Your team has a workspace:** sign in at the address they shared and choose New. If the list is empty, [connect a model](../workspace/models.md).
+- **Your team has a workspace:** sign in at the address they shared and choose New. If the list is empty, [connect a model](../models/models.md).
 - **Trying it on your computer?** Follow [Install and run](install.md) to start with Docker.
 - **Already running a local agent?** Check the engine addresses in [Connection and appearance](settings.md).
 

@@ -1,0 +1,34 @@
+# 로컬 Codex와 모델
+
+코딩 도구는 CLI에서, 모델 서버는 로컬 앱 가져오기에서 연결합니다.
+
+## Codex 로그인 사용
+
+터미널에서 다음을 실행하세요. 필요하면 `codex login`으로 로그인하세요.
+
+```bash
+codex --version
+codex login status
+```
+
+로컬 CLI를 다시 검색하세요. Codex를 채팅에 사용하도록 설정하고 Native CLI Auth를 선택하세요.
+
+![자동 설정은 Codex 기본값을 사용합니다.](../../../public/screens/ko-cli.png)
+
+실행 파일은 `command -v codex` 또는 Windows의 `where.exe codex`로 찾습니다. 경로만 입력하고 다시 검색하세요.
+
+## GPT-6.3 Astra 사용
+
+Codex 기본 모델이 `gpt-6.3-astra`라면 이전 선택을 Auto로 돌리세요. 새 대화에서 Codex CLI를 고르고 읽기 전용 요청으로 시험하세요.
+
+![입력창 아래에서 도구와 인증 방식을 확인하세요.](../../../public/screens/ko-native.png)
+
+`codex -m gpt-6.3-astra`는 해당 터미널 세션에만 적용됩니다.
+
+## 로컬 모델 가져오기
+
+Ollama나 LM Studio에서 모델을 로드한 뒤 로컬 앱 가져오기에서 주소와 모델 수를 확인하세요.
+
+![예시에서는 Ollama 모델 하나를 사용할 수 있습니다.](../../../public/screens/ko-local.png)
+
+기본 포트는 Magpie 3425, Ollama 11434, LM Studio 1234, llama.cpp 8088입니다. 오프라인이면 서비스를 시작하고 0개이면 모델을 로드한 뒤 다시 검색하세요. 계정에 저장하려면 서버가 필요합니다.

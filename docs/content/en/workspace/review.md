@@ -6,6 +6,8 @@ Check the files an agent will see before asking it to review your work. You need
 
 Choose the repository root and run `/diff`. Compare the file list with `git status --short`. Untracked files may be missing from the diff.
 
+![Switch between staged and unstaged changes.](../../../public/screens/en-diff.png)
+
 ## Request a review
 
 > Selecting `/review` immediately sends **unstaged changes** even if the Staged tab is open. Compare `git diff --stat` with `git diff --cached --stat`. To review staged work, inspect `git diff --cached` and paste only the relevant, sanitized lines into a normal message.

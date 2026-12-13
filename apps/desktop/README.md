@@ -9,7 +9,9 @@ Native multi-platform desktop wrapper for MateOne (macOS / Windows / Linux).
 
 ## Run and package
 
-Follow the [desktop setup guide](../../docs/content/en/start/desktop.md) from the repository root. It covers the platform-specific Rust sidecar name required by Tauri, the development server and installer builds.
+Start with [desktop setup](../../docs/content/en/start/desktop.md) for development. Follow [desktop packaging](../../docs/content/en/engineering/packaging.md) to stage the engine and test an installer.
+
+The launcher skips startup when both 8081 and 8082 accept connections. Check [all four services](../../docs/content/en/engineering/architecture.md) on a clean machine before distributing the app. [Back up local data](../../docs/content/en/engineering/storage.md) before upgrading.
 
 [GitHub project](https://github.com/mateaix/mateone) · [Desktop releases](https://github.com/mateaix/mateone/releases)
 

@@ -516,3 +516,50 @@ body,
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* Quiet footer metadata trigger & multi-line breakdown tooltip */
+.mo-meta-trigger {
+  position: relative;
+  color: var(--mo-fg-muted);
+  transition: color 120ms ease;
+}
+
+.mo-meta-trigger:hover,
+.mo-meta-trigger:focus-visible {
+  color: var(--mo-fg-secondary);
+  outline: none;
+}
+
+.mo-usage-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  transform: translateY(3px);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background-color: var(--mo-send-bg);
+  color: var(--mo-send-fg);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: pre-line;
+  text-align: left;
+  width: max-content;
+  max-width: 280px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 30;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.mo-meta-trigger[data-align="right"] .mo-usage-tooltip {
+  left: auto;
+  right: 0;
+}
+
+.mo-meta-trigger:hover .mo-usage-tooltip,
+.mo-meta-trigger:focus-visible .mo-usage-tooltip {
+  opacity: 1;
+  transform: translateY(0);
+}

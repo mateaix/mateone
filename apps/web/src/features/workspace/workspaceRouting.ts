@@ -15,6 +15,7 @@ import {
 } from '../models/types';
 import { buildCliCompanionPrompt, stripCompanionXmlTags } from './companionExecution';
 import type { AttachedContextChip } from './composerPalette';
+import { formatModelShort } from './usageDisplay';
 import {
   formatFallbackSelectionLabel,
   stripThinkingTags,
@@ -141,12 +142,13 @@ export function buildModelSourceOptions(params: {
     cachedSelectionLabel,
   } = params;
 
+  const locale = isZh ? 'zh-CN' : 'en';
   const opts: UiSelectOption[] = [
     { value: 'auto', label: t('workspace.providerAuto') },
     ...cloudModels.map(
       (cm): UiSelectOption => ({
         value: `cloud::${cm.modelId}`,
-        label: `${cm.displayName}`,
+        label: formatModelShort(cm.displayName || cm.modelId, locale),
         description: wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : cm.vendor,
         group: isZh
           ? `MateOne AI 云端 (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : '按量计费'})`
@@ -173,10 +175,10 @@ export function buildModelSourceOptions(params: {
             : isZh
               ? '自动 Bridge 代理'
               : 'Auto Bridge';
-        const modelPart = pref?.defaultModel ? `${pref.defaultModel} · ` : '';
+        const modelPart = pref?.defaultModel ? `${formatModelShort(pref.defaultModel, locale)} · ` : '';
         return {
           value: `cli::${h.kind}`,
-          label: `${h.displayName || h.kind} (CLI)`,
+          label: h.displayName || formatModelShort(h.kind, locale),
           description: [regionTag, `${modelPart}${statusPart}`].filter(Boolean).join(' · '),
           group: isZh ? '本机 CLI 原生执行' : 'Local CLI Peers',
         };
@@ -186,13 +188,13 @@ export function buildModelSourceOptions(params: {
       .map(
         (m, idx): UiSelectOption => ({
           value: `local::${idx}::${m.id}`,
-          label: `${
+          label: formatModelShort(m.displayName || m.id, locale),
+          description:
             m.runtime === 'magpie'
               ? 'Magpie'
               : m.runtime === 'ollama'
                 ? 'Ollama'
-                : m.runtime
-          }: ${m.displayName}`,
+                : m.runtime,
           group: isZh ? '本地模型直连（免费）' : 'Local Models (Free)',
         }),
       ),
@@ -212,8 +214,8 @@ export function buildModelSourceOptions(params: {
       }
       return modelIds.map((mid) => ({
         value: `custom::${p.id}::${mid}`,
-        label: `${p.name}: ${mid}`,
-        description: p.protocolType,
+        label: formatModelShort(mid, locale),
+        description: p.name,
         group: isZh ? '自定义供应商' : 'Custom Providers',
       }));
     }),

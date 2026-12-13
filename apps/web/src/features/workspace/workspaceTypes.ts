@@ -5,6 +5,7 @@ import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { SetupDraftPlan, SetupExecutionResult } from '../../lib/setupConcierge';
 import type { BotSummary } from './composerPalette';
 import type { ConsensusDebateState } from './consensusDebate';
+import { formatModelShort } from './usageDisplay';
 
 export interface AgentSession {
   id: string;
@@ -193,20 +194,20 @@ export function formatFallbackSelectionLabel(selection: string): string {
   if (selection.startsWith('cli::')) {
     const kind = selection.slice('cli::'.length);
     const matched = HARNESS_OPTIONS.find((h) => h.id === kind);
-    return `${matched?.label ?? kind} (CLI)`;
+    return matched?.label ?? formatModelShort(kind);
   }
   if (selection.startsWith('cloud::')) {
-    return selection.slice('cloud::'.length);
+    return formatModelShort(selection.slice('cloud::'.length));
   }
   if (selection.startsWith('local::')) {
     const parts = selection.split('::');
-    return parts.slice(2).join('::') || parts[1] || selection;
+    return formatModelShort(parts.slice(2).join('::') || parts[1] || selection);
   }
   if (selection.startsWith('custom::')) {
     const parts = selection.split('::');
-    return parts[2] || parts[1] || selection;
+    return formatModelShort(parts[2] || parts[1] || selection);
   }
-  return selection;
+  return formatModelShort(selection);
 }
 
 export function readCachedModelLabel(selection: string): string | null {
@@ -384,6 +385,7 @@ export function parseUsageBadge(usageJson: string | null): {
   cloudUnconfigured?: boolean;
   inputTokens?: number;
   outputTokens?: number;
+  costUsdMicros?: number;
   turnId?: string;
   changeSet?: TurnChangeSetItem | null;
   companionName?: string;
@@ -407,22 +409,22 @@ export function parseUsageBadge(usageJson: string | null): {
       typeof parsed.companionName === 'string' && parsed.companionName.trim()
         ? parsed.companionName.trim()
         : undefined;
-    const costLabel =
+    const costUsdMicros =
       typeof parsed.costUsdMicros === 'number' && parsed.costUsdMicros > 0
-        ? ` · -$${(parsed.costUsdMicros / 1_000_000).toFixed(4)}`
-        : '';
-    const companionPrefix = companionName ? `@${companionName} · ` : '';
+        ? parsed.costUsdMicros
+        : undefined;
     const fallbackReason =
       typeof parsed.fallbackReason === 'string' && parsed.fallbackReason.trim()
         ? parsed.fallbackReason.trim()
         : undefined;
     return {
       live: Boolean(parsed.live),
-      engine: `${companionPrefix}${baseEngine}${costLabel}`,
+      engine: baseEngine,
       fallbackReason,
       cloudUnconfigured: baseEngine === 'cloud-unconfigured',
       inputTokens: typeof parsed.inputTokens === 'number' ? parsed.inputTokens : undefined,
       outputTokens: typeof parsed.outputTokens === 'number' ? parsed.outputTokens : undefined,
+      costUsdMicros,
       turnId: typeof parsed.turnId === 'string' ? parsed.turnId : undefined,
       changeSet: parsed.changeSet ?? null,
       companionName,

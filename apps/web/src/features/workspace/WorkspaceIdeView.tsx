@@ -554,7 +554,7 @@ export function WorkspaceIdeView({
     if (matchedCli && (modelSelection === 'auto' || modelSelection.startsWith('cli::'))) {
       const nextSel = `cli::${matchedCli.kind}`;
       setModelSelection(nextSel);
-      writeModelSelectionStorage(nextSel, selectedId, `${matchedCli.displayName || matchedCli.kind} (CLI)`);
+      writeModelSelectionStorage(nextSel, selectedId, matchedCli.displayName || matchedCli.kind);
     }
     if (!selectedId || !detail || targetHarness === detail.session.session.harnessKind) return;
     try {

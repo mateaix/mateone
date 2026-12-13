@@ -1,0 +1,194 @@
+import { Bot, Brain, FileCode2, GitCompare, Puzzle, Terminal } from 'lucide-react';
+import { useI18n } from '../../i18n';
+import type { AtResourceItem, SlashCommandItem } from './composerPalette';
+
+export function SlashCommandPopover({
+  items,
+  focusedIndex,
+  onSelect,
+}: {
+  items: SlashCommandItem[];
+  focusedIndex: number;
+  onSelect: (item: SlashCommandItem) => void;
+}) {
+  const { locale, t } = useI18n();
+
+  return (
+    <div
+      className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border shadow-xl"
+      style={{
+        backgroundColor: 'var(--mo-bg-surface)',
+        borderColor: 'var(--mo-border-default)',
+      }}
+      role="listbox"
+      aria-label={t('chat.slashHint')}
+    >
+      <div
+        className="flex items-center justify-between border-b px-3 py-1.5 text-[11px]"
+        style={{
+          borderColor: 'var(--mo-border-default)',
+          color: 'var(--mo-fg-muted)',
+        }}
+      >
+        <span className="font-medium">{t('chat.slashHint')}</span>
+        <span>{t('chat.paletteNavHint')}</span>
+      </div>
+      <div className="max-h-64 overflow-y-auto p-1.5">
+        {items.length === 0 ? (
+          <div className="px-3 py-4 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+            {t('chat.noMatches')}
+          </div>
+        ) : (
+          items.map((item, idx) => {
+            const focused = idx === focusedIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={focused}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelect(item);
+                }}
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs ${
+                  focused ? '' : 'mo-hover'
+                }`}
+                style={{
+                  backgroundColor: focused ? 'var(--mo-bg-elevated)' : 'transparent',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {item.category === 'skill' ? (
+                    <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                  ) : (
+                    <Terminal className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                  )}
+                  <span className="shrink-0 font-mono font-semibold">/{item.name}</span>
+                  <span className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {locale === 'zh-CN' ? item.descriptionZh : item.description}
+                  </span>
+                </div>
+                <span
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px]"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-canvas)',
+                    color: 'var(--mo-fg-muted)',
+                  }}
+                >
+                  {item.category === 'skill'
+                    ? 'SkillHub'
+                    : locale === 'zh-CN'
+                      ? item.actionKind === 'action'
+                        ? '动作'
+                        : '模板'
+                      : item.actionKind}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ResourceTypeIcon({ type }: { type: AtResourceItem['type'] }) {
+  if (type === 'git-diff') return <GitCompare className="h-3.5 w-3.5 shrink-0 text-amber-400" />;
+  if (type === 'bot') return <Bot className="h-3.5 w-3.5 shrink-0 text-emerald-400" />;
+  if (type === 'memory') return <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
+  return <FileCode2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />;
+}
+
+export function AtMentionPopover({
+  items,
+  focusedIndex,
+  onSelect,
+}: {
+  items: AtResourceItem[];
+  focusedIndex: number;
+  onSelect: (item: AtResourceItem) => void;
+}) {
+  const { locale, t } = useI18n();
+
+  const typeLabel = (type: AtResourceItem['type']) => {
+    if (locale === 'zh-CN') {
+      if (type === 'git-diff') return 'Git 变更';
+      if (type === 'bot') return '伙伴';
+      if (type === 'memory') return '记忆';
+      return '文件';
+    }
+    return type;
+  };
+
+  return (
+    <div
+      className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border shadow-xl"
+      style={{
+        backgroundColor: 'var(--mo-bg-surface)',
+        borderColor: 'var(--mo-border-default)',
+      }}
+      role="listbox"
+      aria-label={t('chat.atHint')}
+    >
+      <div
+        className="flex items-center justify-between border-b px-3 py-1.5 text-[11px]"
+        style={{
+          borderColor: 'var(--mo-border-default)',
+          color: 'var(--mo-fg-muted)',
+        }}
+      >
+        <span className="font-medium">{t('chat.atHint')}</span>
+        <span>{t('chat.paletteNavHint')}</span>
+      </div>
+      <div className="max-h-64 overflow-y-auto p-1.5">
+        {items.length === 0 ? (
+          <div className="px-3 py-4 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+            {t('chat.noMatches')}
+          </div>
+        ) : (
+          items.map((item, idx) => {
+            const focused = idx === focusedIndex;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="option"
+                aria-selected={focused}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelect(item);
+                }}
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs ${
+                  focused ? '' : 'mo-hover'
+                }`}
+                style={{
+                  backgroundColor: focused ? 'var(--mo-bg-elevated)' : 'transparent',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <ResourceTypeIcon type={item.type} />
+                  <span className="shrink-0 font-medium">{item.name}</span>
+                  <span className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {item.subtitle ?? item.relPath}
+                  </span>
+                </div>
+                <span
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px]"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-canvas)',
+                    color: 'var(--mo-fg-muted)',
+                  }}
+                >
+                  {typeLabel(item.type)}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

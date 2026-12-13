@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
+  AtSign,
   Bot,
-  Check,
-  Copy,
   FileCode2,
   Folder,
   FolderOpen,
@@ -11,20 +10,37 @@ import {
   GitCompare,
   PanelLeft,
   PanelRight,
+  Paperclip,
   Play,
   Plus,
+  Quote,
   RefreshCw,
   Search,
   ShieldAlert,
+  Slash,
   Sparkles,
   Square,
   Terminal,
   Trash2,
-  Zap,
+  X,
 } from 'lucide-react';
 import { apiRequest, getStoredToken } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import {
+  detectComposerTrigger,
+  filterAtResources,
+  mergeAndFilterSlashCommands,
+  replaceTriggerRange,
+  type AtResourceItem,
+  type AttachedContextChip,
+  type BotSummary,
+  type MemorySummary,
+  type SkillSummary,
+  type SlashCommandItem,
+} from './composerPalette';
+import { AtMentionPopover, SlashCommandPopover } from './ComposerPalettes';
+import { MessageActionBar } from './MessageActionBar';
 
 interface AgentSession {
   id: string;
@@ -156,25 +172,43 @@ function deriveSessionTitle(prompt: string): string {
   return `${oneLine.slice(0, 36)}...`;
 }
 
-function CopyMessageButton({ text }: { text: string }) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
+function parseUserDisplayParts(raw: string): {
+  attachments: Array<{ kind: string; label: string }>;
+  bodyText: string;
+} {
+  const attachments: Array<{ kind: string; label: string }> = [];
+  const tagPattern =
+    /<(file|git-diff|attached-file|companion|memory)\b([^>]*)>[\s\S]*?<\/\1>\s*/g;
+  const body = raw
+    .replace(tagPattern, (_full, tag: string, attrs: string) => {
+      const attrMatch = /(?:path|name|title)="([^"]*)"/.exec(attrs);
+      const label = attrMatch?.[1] || tag;
+      attachments.push({ kind: tag, label });
+      return '';
+    })
+    .trim();
+  return { attachments, bodyText: body || raw };
+}
 
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        void navigator.clipboard?.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-      className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
-      style={{ color: 'var(--mo-fg-muted)' }}
-    >
-      {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-      <span>{copied ? t('chat.copied') : t('chat.copy')}</span>
-    </button>
-  );
+function readDraftStorage(sessionId: string | null): string {
+  try {
+    return localStorage.getItem(`mateone.draft.${sessionId ?? 'new'}`) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeDraftStorage(sessionId: string | null, text: string): void {
+  try {
+    const key = `mateone.draft.${sessionId ?? 'new'}`;
+    if (text) {
+      localStorage.setItem(key, text);
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function WorkspaceIdeView({
@@ -203,7 +237,15 @@ export function WorkspaceIdeView({
   const [modelSelection, setModelSelection] = useState('auto');
   const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
   const [showCwdEditor, setShowCwdEditor] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => readDraftStorage(initialSessionId));
+  const [caretPos, setCaretPos] = useState(0);
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [quotedText, setQuotedText] = useState<string | null>(null);
+  const [attachedChips, setAttachedChips] = useState<AttachedContextChip[]>([]);
+  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  const [bots, setBots] = useState<BotSummary[]>([]);
+  const [memories, setMemories] = useState<MemorySummary[]>([]);
+  const [paletteFiles, setPaletteFiles] = useState<FileEntry[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
   const [streamBuffer, setStreamBuffer] = useState('');
@@ -213,6 +255,7 @@ export function WorkspaceIdeView({
   const skipNextDetailLoadRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Right Inspector state
   const [inspectorTab, setInspectorTab] = useState<'files' | 'diff' | 'terminal'>('files');
@@ -233,25 +276,48 @@ export function WorkspaceIdeView({
 
   // Sync external initialSessionId (e.g. from URL ?session= or clicking "+ 新建对话")
   useEffect(() => {
-    setSelectedId(initialSessionId ?? null);
-    if (!initialSessionId) {
+    const nextId = initialSessionId ?? null;
+    setSelectedId(nextId);
+    setDraft(readDraftStorage(nextId));
+    setQuotedText(null);
+    setAttachedChips([]);
+    if (!nextId) {
       setDetail(null);
       setChatError(null);
     }
   }, [initialSessionId]);
 
+  useEffect(() => {
+    writeDraftStorage(selectedId, draft);
+  }, [selectedId, draft]);
+
   const loadSessionsAndModels = useCallback(async () => {
-    const [grouped, cat, disc] = await Promise.all([
+    const [grouped, cat, disc, skillList, botList, memList] = await Promise.all([
       apiRequest<InboxGroupedView>('/api/v1/sessions/inbox'),
       apiRequest<CatalogSummary>('/api/v1/models/catalog'),
       apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local').catch(() => ({ models: [] })),
+      apiRequest<SkillSummary[]>('/api/v1/skills').catch(() => []),
+      apiRequest<BotSummary[]>('/api/v1/bots').catch(() => []),
+      apiRequest<MemorySummary[]>('/api/v1/memory').catch(() => []),
     ]);
     const combined = [...grouped.inbox, ...grouped.working, ...grouped.snoozed, ...grouped.archived]
       .sort((a, b) => b.session.updatedAt - a.session.updatedAt);
     setSessions(combined);
     setProviders((cat.customProviders ?? []).filter((p) => p.enabled));
     setLocalModels(disc.models ?? []);
+    setSkills(skillList);
+    setBots(botList);
+    setMemories(memList);
   }, []);
+
+  useEffect(() => {
+    apiRequest<FileEntry[]>('/api/v1/workspace/files/tree', {
+      method: 'POST',
+      body: JSON.stringify({ root: workspaceRoot, maxDepth: 4, maxEntries: 250 }),
+    })
+      .then((entries) => setPaletteFiles(entries.filter((e) => !e.isDir)))
+      .catch(() => setPaletteFiles([]));
+  }, [workspaceRoot]);
 
   const loadDetail = useCallback(async (id: string) => {
     const d = await apiRequest<SessionDetailView>(`/api/v1/sessions/${id}`);
@@ -287,6 +353,9 @@ export function WorkspaceIdeView({
     (sid: string | null) => {
       setChatError(null);
       setSelectedId(sid);
+      setDraft(readDraftStorage(sid));
+      setQuotedText(null);
+      setAttachedChips([]);
       if (!sid) {
         setDetail(null);
       }
@@ -330,18 +399,70 @@ export function WorkspaceIdeView({
     return {};
   };
 
-  const handleSendStream = async (promptOverride?: string) => {
-    const prompt = (promptOverride ?? draft).trim();
-    if (!prompt || streaming) return;
+  const resolveAttachedContext = async (chips: AttachedContextChip[]): Promise<string> => {
+    if (chips.length === 0) return '';
+    const sections = await Promise.all(
+      chips.map(async (chip) => {
+        if (chip.type === 'file' && chip.path) {
+          try {
+            const res = await apiRequest<FileReadResult>('/api/v1/workspace/files/read', {
+              method: 'POST',
+              body: JSON.stringify({ root: workspaceRoot, path: chip.path, maxBytes: 16 * 1024 }),
+            });
+            return `<file path="${res.relativePath}">\n${res.content}\n</file>`;
+          } catch {
+            return `<file path="${chip.path}">[unreadable]</file>`;
+          }
+        }
+        if (chip.type === 'git-diff') {
+          try {
+            const diff = await apiRequest<GitDiffResult>('/api/v1/workspace/git/diff', {
+              method: 'POST',
+              body: JSON.stringify({ repoDir: workspaceRoot, staged: false }),
+            });
+            return `<git-diff root="${diff.repoRoot}">\n${diff.diffText || '(clean)'}\n</git-diff>`;
+          } catch {
+            return '<git-diff>[unavailable]</git-diff>';
+          }
+        }
+        if (chip.type === 'local-file') {
+          return `<attached-file name="${chip.label}">\n${chip.content ?? ''}\n</attached-file>`;
+        }
+        if (chip.type === 'bot') {
+          return `<companion name="${chip.label}">\n${chip.content ?? ''}\n</companion>`;
+        }
+        if (chip.type === 'memory') {
+          return `<memory title="${chip.label}">\n${chip.content ?? ''}\n</memory>`;
+        }
+        return '';
+      }),
+    );
+    return sections.filter(Boolean).join('\n\n');
+  };
+
+  const handleSendStream = async (
+    promptOverride?: string,
+    extraChips?: AttachedContextChip[],
+  ) => {
+    const rawUserText = (promptOverride ?? draft).trim();
+    const activeChips = extraChips ?? attachedChips;
+    const activeQuote = promptOverride ? null : quotedText;
+    if ((!rawUserText && activeChips.length === 0) || streaming) return;
+
+    const displayPrompt =
+      rawUserText || activeChips.map((c) => `@${c.label}`).join(' ');
 
     if (!promptOverride) {
       setDraft('');
+      writeDraftStorage(selectedId, '');
+      setQuotedText(null);
+      setAttachedChips([]);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
       }
     }
     setChatError(null);
-    setOptimisticUserText(prompt);
+    setOptimisticUserText(displayPrompt);
     setStreaming(true);
     setStreamBuffer('');
 
@@ -349,6 +470,22 @@ export function WorkspaceIdeView({
     abortRef.current = controller;
 
     try {
+      const contextBlock = await resolveAttachedContext(activeChips);
+      const quoteBlock = activeQuote
+        ? activeQuote
+            .split(/\r?\n/)
+            .slice(0, 8)
+            .map((l) => `> ${l}`)
+            .join('\n')
+        : '';
+      const composedPrompt = [
+        quoteBlock,
+        contextBlock,
+        displayPrompt,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
       const overrides = resolveModelOverrides();
       let targetSessionId = selectedId;
 
@@ -356,7 +493,7 @@ export function WorkspaceIdeView({
         const created = await apiRequest<SessionView>('/api/v1/sessions', {
           method: 'POST',
           body: JSON.stringify({
-            title: deriveSessionTitle(prompt),
+            title: deriveSessionTitle(displayPrompt),
             harnessKind: activeHarness,
             workingDir: workspaceRoot.trim() || '.',
             providerId: overrides.providerId && overrides.providerId !== 'local-auto' && overrides.providerId !== 'none'
@@ -385,7 +522,7 @@ export function WorkspaceIdeView({
         method: 'POST',
         headers,
         body: JSON.stringify({
-          prompt,
+          prompt: composedPrompt,
           modelId: overrides.modelId,
           providerId: overrides.providerId,
         }),
@@ -444,6 +581,191 @@ export function WorkspaceIdeView({
       setOptimisticUserText(null);
       setStreamBuffer('');
     }
+  };
+
+  const handleQuote = useCallback((text: string) => {
+    setQuotedText(text.trim());
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  }, []);
+
+  const handleEditMessage = useCallback((text: string) => {
+    setDraft(text);
+    setCaretPos(text.length);
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.style.height = 'auto';
+        textareaRef.current.style.height = `${Math.min(180, textareaRef.current.scrollHeight)}px`;
+      }
+    }, 0);
+  }, []);
+
+  const handleShareSession = useCallback(async () => {
+    if (!selectedId) return;
+    const share = await apiRequest<{ shareToken: string }>(`/api/v1/sessions/${selectedId}/shares`, {
+      method: 'POST',
+      body: JSON.stringify({ visibility: 'link' }),
+    });
+    const url = `${window.location.origin}/api/v1/shares/${share.shareToken}`;
+    await navigator.clipboard?.writeText(url);
+  }, [selectedId]);
+
+  const handleAttachLocalFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const additions: AttachedContextChip[] = [];
+    for (const file of Array.from(fileList).slice(0, 5)) {
+      const content = (await file.text()).slice(0, 64 * 1024);
+      additions.push({
+        key: `local-file:${file.name}:${file.size}`,
+        type: 'local-file',
+        label: file.name,
+        content,
+      });
+    }
+    setAttachedChips((prev) => {
+      const existing = new Set(prev.map((c) => c.key));
+      return [...prev, ...additions.filter((a) => !existing.has(a.key))];
+    });
+  };
+
+  // Palette trigger & items
+  const trigger = useMemo(() => detectComposerTrigger(draft, caretPos), [draft, caretPos]);
+
+  const slashItems = useMemo(() => {
+    if (trigger.kind !== 'slash') return [];
+    return mergeAndFilterSlashCommands(skills, trigger.query);
+  }, [trigger, skills]);
+
+  const atCatalog = useMemo<AtResourceItem[]>(() => {
+    const fixed: AtResourceItem[] = [
+      {
+        key: 'git-diff:workspace',
+        type: 'git-diff',
+        name: 'git-diff',
+        relPath: 'git-diff',
+        subtitle: 'Current working tree diff',
+      },
+    ];
+    const fileItems: AtResourceItem[] = paletteFiles.map((f) => ({
+      key: `file:${f.relativePath}`,
+      type: 'file',
+      name: f.name,
+      relPath: f.relativePath,
+      subtitle: f.relativePath,
+    }));
+    const botItems: AtResourceItem[] = bots.map((b) => ({
+      key: `bot:${b.id}`,
+      type: 'bot',
+      name: b.name,
+      relPath: `bot/${b.name}`,
+      subtitle: `${b.defaultHarness} companion`,
+      content: b.rolePrompt ?? undefined,
+    }));
+    const memItems: AtResourceItem[] = memories.map((m) => ({
+      key: `memory:${m.id}`,
+      type: 'memory',
+      name: m.title,
+      relPath: `memory/${m.scope}/${m.title}`,
+      subtitle: m.scope,
+      content: m.content,
+    }));
+    return [...fixed, ...fileItems, ...botItems, ...memItems];
+  }, [paletteFiles, bots, memories]);
+
+  const atItems = useMemo(() => {
+    if (trigger.kind !== 'at') return [];
+    return filterAtResources(atCatalog, trigger.query, 12);
+  }, [trigger, atCatalog]);
+
+  useEffect(() => {
+    setPaletteIndex(0);
+  }, [trigger.kind, trigger.kind !== 'none' ? trigger.query : '']);
+
+  const focusComposerAt = (pos: number) => {
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(pos, pos);
+      }
+    }, 0);
+  };
+
+  const handleSelectSlash = (cmd: SlashCommandItem) => {
+    if (trigger.kind !== 'slash') return;
+    const { nextText, nextCaret } = replaceTriggerRange(draft, trigger, '');
+
+    if (cmd.actionKind === 'action') {
+      if (cmd.name === 'new') {
+        selectSession(null);
+        return;
+      }
+      if (cmd.name === 'files') {
+        setInspectorOpen(true);
+        setInspectorTab('files');
+      } else if (cmd.name === 'diff') {
+        setInspectorOpen(true);
+        setInspectorTab('diff');
+      } else if (cmd.name === 'terminal') {
+        setInspectorOpen(true);
+        setInspectorTab('terminal');
+      } else if (cmd.name === 'clear') {
+        setDraft('');
+        setCaretPos(0);
+        setQuotedText(null);
+        setAttachedChips([]);
+        focusComposerAt(0);
+        return;
+      } else if (cmd.name === 'handoff') {
+        const idx = HARNESS_OPTIONS.findIndex((h) => h.id === activeHarness);
+        const nextH = HARNESS_OPTIONS[(idx + 1) % HARNESS_OPTIONS.length];
+        void handleHandoff(nextH.id);
+      } else if (cmd.name === 'review') {
+        setDraft(nextText);
+        setCaretPos(nextCaret);
+        void handleSendStream('请结合当前 Git Diff 进行全面代码审查并给出具体修改建议。', [
+          { key: 'git-diff:workspace', type: 'git-diff', label: 'git-diff' },
+        ]);
+        return;
+      }
+      setDraft(nextText);
+      setCaretPos(nextCaret);
+      focusComposerAt(nextCaret);
+      return;
+    }
+
+    const inserted = `${cmd.template ?? ''}`;
+    const res = replaceTriggerRange(draft, trigger, inserted);
+    setDraft(res.nextText);
+    setCaretPos(res.nextCaret);
+    focusComposerAt(res.nextCaret);
+  };
+
+  const handleSelectAt = (item: AtResourceItem) => {
+    if (trigger.kind !== 'at') return;
+    const chip: AttachedContextChip = {
+      key: item.key,
+      type: item.type,
+      label: item.name,
+      path: item.type === 'file' ? item.relPath : undefined,
+      content: item.content,
+    };
+    setAttachedChips((prev) => (prev.some((c) => c.key === chip.key) ? prev : [...prev, chip]));
+    const { nextText, nextCaret } = replaceTriggerRange(draft, trigger, `@${item.name} `);
+    setDraft(nextText);
+    setCaretPos(nextCaret);
+    focusComposerAt(nextCaret);
+  };
+
+  const insertComposerChar = (prefixChar: '/' | '@') => {
+    const needsSpace = draft.length > 0 && !/\s$/.test(draft.slice(0, caretPos));
+    const insertion = `${needsSpace ? ' ' : ''}${prefixChar}`;
+    const head = draft.slice(0, caretPos);
+    const tail = draft.slice(caretPos);
+    const nextText = `${head}${insertion}${tail}`;
+    const nextCaret = head.length + insertion.length;
+    setDraft(nextText);
+    setCaretPos(nextCaret);
+    focusComposerAt(nextCaret);
   };
 
   // Inspector loaders
@@ -736,24 +1058,54 @@ export function WorkspaceIdeView({
               </div>
             ) : (
               <div className="space-y-6 pb-4">
-                {persistedMessages.map((m) => {
+                {persistedMessages.map((m, msgIdx) => {
                   if (m.role === 'user') {
+                    const parsedUser = parseUserDisplayParts(m.contentText ?? '');
                     return (
-                      <div key={m.id} className="flex justify-end">
+                      <div key={m.id} className="group flex flex-col items-end">
                         <div
-                          className="max-w-[82%] rounded-2xl border px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                          className="max-w-[82%] space-y-2 rounded-2xl border px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
                           style={{
                             backgroundColor: 'var(--mo-bg-elevated)',
                             borderColor: 'var(--mo-border-default)',
                             color: 'var(--mo-fg-primary)',
                           }}
                         >
-                          {m.contentText}
+                          {parsedUser.attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {parsedUser.attachments.map((att, aIdx) => (
+                                <span
+                                  key={`${att.kind}-${att.label}-${aIdx}`}
+                                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                                  style={{
+                                    backgroundColor: 'var(--mo-bg-surface)',
+                                    borderColor: 'var(--mo-border-default)',
+                                    color: 'var(--mo-fg-secondary)',
+                                  }}
+                                >
+                                  <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                                  <span>{att.label}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          <div>{parsedUser.bodyText}</div>
                         </div>
+                        <MessageActionBar
+                          role="user"
+                          copyText={parsedUser.bodyText}
+                          createdAt={m.createdAt}
+                          onQuote={handleQuote}
+                          onEdit={handleEditMessage}
+                        />
                       </div>
                     );
                   }
                   const badge = parseUsageBadge(m.usageJson);
+                  const prevUser = persistedMessages
+                    .slice(0, msgIdx)
+                    .reverse()
+                    .find((pm) => pm.role === 'user' && pm.contentText);
                   return (
                     <div key={m.id} className="flex items-start gap-3">
                       <div
@@ -765,21 +1117,21 @@ export function WorkspaceIdeView({
                       >
                         <Bot className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
                       </div>
-                      <div className="min-w-0 flex-1 space-y-2 text-sm">
+                      <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                         <RichAnswerCard content={m.contentText ?? ''} />
-                        <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                          <CopyMessageButton text={m.contentText ?? ''} />
-                          {badge && (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${
-                                badge.live ? 'bg-emerald-500/15 text-emerald-400' : 'bg-blue-500/15 text-blue-400'
-                              }`}
-                            >
-                              <Zap className="h-2.5 w-2.5" />
-                              {badge.live ? t('workspace.liveBadge') : t('workspace.fallbackBadge')} · {badge.engine}
-                            </span>
-                          )}
-                        </div>
+                        <MessageActionBar
+                          role="assistant"
+                          copyText={m.contentText ?? ''}
+                          createdAt={m.createdAt}
+                          badge={badge}
+                          onQuote={handleQuote}
+                          onRegenerate={
+                            prevUser?.contentText
+                              ? () => void handleSendStream(prevUser.contentText ?? '')
+                              : undefined
+                          }
+                          onShareLink={selectedId ? handleShareSession : undefined}
+                        />
                       </div>
                     </div>
                   );
@@ -837,101 +1189,247 @@ export function WorkspaceIdeView({
 
         {/* Bottom Floating Rounded Composer */}
         <div className="shrink-0 px-4 pb-4 pt-2">
-          <div
-            className="mx-auto max-w-3xl rounded-2xl border p-3 shadow-sm transition-colors focus-within:border-blue-500/70"
-            style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <textarea
-              ref={textareaRef}
-              rows={2}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                e.target.style.height = 'auto';
-                e.target.style.height = `${Math.min(180, e.target.scrollHeight)}px`;
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void handleSendStream();
-                }
-              }}
-              placeholder={t('chat.inputPlaceholder')}
-              className="max-h-44 w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
-            />
+          <div className="relative mx-auto max-w-3xl">
+            {trigger.kind === 'slash' && (
+              <SlashCommandPopover
+                items={slashItems}
+                focusedIndex={paletteIndex}
+                onSelect={handleSelectSlash}
+              />
+            )}
+            {trigger.kind === 'at' && (
+              <AtMentionPopover
+                items={atItems}
+                focusedIndex={paletteIndex}
+                onSelect={handleSelectAt}
+              />
+            )}
 
-            <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-                <select
-                  value={modelSelection}
-                  onChange={(e) => setModelSelection(e.target.value)}
-                  className="mo-hover h-7 min-w-0 max-w-[200px] truncate rounded-lg border px-2 text-[11px] outline-none"
+            <div
+              className="rounded-2xl border p-3 shadow-sm transition-colors focus-within:border-blue-500/70"
+              style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
+            >
+              {quotedText && (
+                <div
+                  className="mb-2 flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
                   style={{
                     backgroundColor: 'var(--mo-bg-canvas)',
                     borderColor: 'var(--mo-border-default)',
                     color: 'var(--mo-fg-secondary)',
                   }}
                 >
-                  <option value="auto" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
-                    {t('workspace.providerAuto')}
-                  </option>
-                  {localModels.map((m) => (
-                    <option
-                      key={`local-${m.runtime}-${m.id}`}
-                      value={`local::${m.id}`}
-                      style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                    >
-                      Ollama: {m.displayName}
-                    </option>
-                  ))}
-                  {providers.map((p) => (
-                    <option
-                      key={`custom-${p.id}`}
-                      value={`custom::${p.id}`}
-                      style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                    >
-                      {p.name} ({p.protocolType})
-                    </option>
-                  ))}
-                  <option value="none" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
-                    {t('workspace.providerFallback')}
-                  </option>
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() => setShowCwdEditor((v) => !v)}
-                  className="mo-hover inline-flex h-7 max-w-[130px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 font-mono text-[11px]"
-                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
-                  title={workspaceRoot}
-                >
-                  <Folder className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{workspaceRoot.split('/').pop() || workspaceRoot}</span>
-                </button>
-              </div>
-
-              {streaming ? (
-                <button
-                  type="button"
-                  onClick={() => abortRef.current?.abort()}
-                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
-                >
-                  <Square className="h-3 w-3 fill-current" />
-                  <span>{t('common.stop')}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!draft.trim()}
-                  onClick={() => void handleSendStream()}
-                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{ backgroundColor: 'var(--mo-accent-primary)' }}
-                  aria-label={t('common.send')}
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </button>
+                  <div className="flex min-w-0 items-start gap-1.5">
+                    <Quote className="mt-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                    <span className="line-clamp-2 text-[11px]">
+                      <strong className="mr-1 font-medium">{t('chat.quoting')}:</strong>
+                      {quotedText}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setQuotedText(null)}
+                    className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
+                    aria-label="Clear quote"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
               )}
-            </div>
+
+              {attachedChips.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {attachedChips.map((chip) => (
+                    <span
+                      key={chip.key}
+                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-elevated)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <span className="font-mono">@{chip.label}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAttachedChips((prev) => prev.filter((c) => c.key !== chip.key))
+                        }
+                        className="cursor-pointer rounded-full p-0.5 hover:text-red-400"
+                        aria-label={`Remove ${chip.label}`}
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <textarea
+                ref={textareaRef}
+                rows={2}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setCaretPos(e.target.selectionStart ?? e.target.value.length);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(180, e.target.scrollHeight)}px`;
+                }}
+                onClick={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
+                onKeyUp={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
+                onKeyDown={(e) => {
+                  if (trigger.kind !== 'none' && !e.nativeEvent.isComposing) {
+                    const activeLen = trigger.kind === 'slash' ? slashItems.length : atItems.length;
+                    if (e.key === 'ArrowDown' && activeLen > 0) {
+                      e.preventDefault();
+                      setPaletteIndex((i) => (i + 1) % activeLen);
+                      return;
+                    }
+                    if (e.key === 'ArrowUp' && activeLen > 0) {
+                      e.preventDefault();
+                      setPaletteIndex((i) => (i - 1 + activeLen) % activeLen);
+                      return;
+                    }
+                    if ((e.key === 'Enter' || e.key === 'Tab') && activeLen > 0) {
+                      e.preventDefault();
+                      if (trigger.kind === 'slash' && slashItems[paletteIndex]) {
+                        handleSelectSlash(slashItems[paletteIndex]);
+                      } else if (trigger.kind === 'at' && atItems[paletteIndex]) {
+                        handleSelectAt(atItems[paletteIndex]);
+                      }
+                      return;
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      const res = replaceTriggerRange(draft, trigger, '');
+                      setDraft(res.nextText);
+                      setCaretPos(res.nextCaret);
+                      return;
+                    }
+                  }
+
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void handleSendStream();
+                  }
+                }}
+                placeholder={t('chat.inputPlaceholder')}
+                className="max-h-44 w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
+              />
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  void handleAttachLocalFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+
+              <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => insertComposerChar('@')}
+                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    title={t('chat.atHint')}
+                    aria-label={t('chat.atHint')}
+                  >
+                    <AtSign className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => insertComposerChar('/')}
+                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    title={t('chat.slashHint')}
+                    aria-label={t('chat.slashHint')}
+                  >
+                    <Slash className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                    title={t('chat.attachFile')}
+                    aria-label={t('chat.attachFile')}
+                  >
+                    <Paperclip className="h-3.5 w-3.5" />
+                  </button>
+
+                  <select
+                    value={modelSelection}
+                    onChange={(e) => setModelSelection(e.target.value)}
+                    className="mo-hover h-7 min-w-0 max-w-[180px] truncate rounded-lg border px-2 text-[11px] outline-none"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    <option value="auto" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
+                      {t('workspace.providerAuto')}
+                    </option>
+                    {localModels.map((m) => (
+                      <option
+                        key={`local-${m.runtime}-${m.id}`}
+                        value={`local::${m.id}`}
+                        style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                      >
+                        Ollama: {m.displayName}
+                      </option>
+                    ))}
+                    {providers.map((p) => (
+                      <option
+                        key={`custom-${p.id}`}
+                        value={`custom::${p.id}`}
+                        style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+                      >
+                        {p.name} ({p.protocolType})
+                      </option>
+                    ))}
+                    <option value="none" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
+                      {t('workspace.providerFallback')}
+                    </option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowCwdEditor((v) => !v)}
+                    className="mo-hover inline-flex h-7 max-w-[120px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 font-mono text-[11px]"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                    title={workspaceRoot}
+                  >
+                    <Folder className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{workspaceRoot.split('/').pop() || workspaceRoot}</span>
+                  </button>
+                </div>
+
+                {streaming ? (
+                  <button
+                    type="button"
+                    onClick={() => abortRef.current?.abort()}
+                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500/90 px-3 text-xs font-medium text-white"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                    <span>{t('common.stop')}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!draft.trim() && attachedChips.length === 0}
+                    onClick={() => void handleSendStream()}
+                    className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+                    style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                    aria-label={t('common.send')}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
 
             {showCwdEditor && (
               <div className="mt-2 flex items-center gap-2 border-t pt-2" style={{ borderColor: 'var(--mo-border-default)' }}>
@@ -946,6 +1444,7 @@ export function WorkspaceIdeView({
                 />
               </div>
             )}
+            </div>
           </div>
         </div>
       </section>

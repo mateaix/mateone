@@ -1,0 +1,242 @@
+export type ComposerTrigger =
+  | { kind: 'none' }
+  | { kind: 'slash'; query: string; from: number; to: number }
+  | { kind: 'at'; query: string; from: number; to: number };
+
+export interface SlashCommandItem {
+  id: string;
+  name: string;
+  description: string;
+  descriptionZh: string;
+  category: 'builtin' | 'skill';
+  actionKind: 'action' | 'template';
+  template?: string;
+}
+
+export interface SkillSummary {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  contentMarkdown: string;
+}
+
+export interface BotSummary {
+  id: string;
+  name: string;
+  rolePrompt: string | null;
+  defaultHarness: string;
+}
+
+export interface MemorySummary {
+  id: string;
+  title: string;
+  scope: string;
+  content: string;
+}
+
+export interface AtResourceItem {
+  key: string;
+  type: 'file' | 'git-diff' | 'bot' | 'memory';
+  name: string;
+  relPath: string;
+  subtitle?: string;
+  content?: string;
+}
+
+export interface AttachedContextChip {
+  key: string;
+  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'local-file';
+  label: string;
+  path?: string;
+  content?: string;
+}
+
+export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
+  {
+    id: 'builtin-new',
+    name: 'new',
+    description: 'Start a fresh conversation',
+    descriptionZh: '开启一个新对话',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
+    id: 'builtin-files',
+    name: 'files',
+    description: 'Open workspace Files browser on the right',
+    descriptionZh: '在右侧打开工作区文件浏览器',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
+    id: 'builtin-diff',
+    name: 'diff',
+    description: 'Inspect current Git Diff changes',
+    descriptionZh: '在右侧查看当前 Git Diff 变更',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
+    id: 'builtin-terminal',
+    name: 'terminal',
+    description: 'Open guarded workspace Terminal',
+    descriptionZh: '在右侧打开受控工作区终端',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
+    id: 'builtin-review',
+    name: 'review',
+    description: 'Attach @git-diff and run a code review',
+    descriptionZh: '自动附带当前 Git Diff 并发起代码审查',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
+    id: 'builtin-handoff',
+    name: 'handoff',
+    description: 'Cycle Agent Harness (Claude Code / Codex / Pi / ACP / AgentScope)',
+    descriptionZh: '切换当前会话的 Agent Harness 引擎',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
+    id: 'builtin-clear',
+    name: 'clear',
+    description: 'Clear composer draft, quotes, and attached files',
+    descriptionZh: '清空输入框草稿、引用和已附加文件',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
+    id: 'builtin-plan',
+    name: 'plan',
+    description: 'Draft a step-by-step implementation & verification plan',
+    descriptionZh: '插入分步实施与验证规划提示词',
+    category: 'builtin',
+    actionKind: 'template',
+    template: '请先调研并制定一份分步骤的实施与验证计划（含风险点与关键文件路径）：',
+  },
+  {
+    id: 'builtin-explain',
+    name: 'explain',
+    description: 'Explain architecture, data flow, and key symbols',
+    descriptionZh: '插入源码架构与数据流解析提示词',
+    category: 'builtin',
+    actionKind: 'template',
+    template: '请结合代码结构详细解析关键模块职责、数据流转和边界条件：',
+  },
+  {
+    id: 'builtin-test',
+    name: 'test',
+    description: 'Design unit/integration tests and verification commands',
+    descriptionZh: '插入单测/集成测试设计与验证命令提示词',
+    category: 'builtin',
+    actionKind: 'template',
+    template: '请为当前改动补充覆盖边界条件的单元测试与回归验证命令：',
+  },
+];
+
+export function detectComposerTrigger(text: string, caret: number): ComposerTrigger {
+  const safeCaret = Math.max(0, Math.min(caret, text.length));
+  const before = text.slice(0, safeCaret);
+
+  for (let i = before.length - 1; i >= 0; i -= 1) {
+    const ch = before[i];
+    if (/\s/.test(ch)) {
+      break;
+    }
+    if (ch === '/' || ch === '@') {
+      const prev = i === 0 ? '' : before[i - 1];
+      if (i === 0 || /\s/.test(prev)) {
+        const query = before.slice(i + 1);
+        return ch === '/'
+          ? { kind: 'slash', query, from: i, to: safeCaret }
+          : { kind: 'at', query, from: i, to: safeCaret };
+      }
+      break;
+    }
+  }
+  return { kind: 'none' };
+}
+
+export function replaceTriggerRange(
+  text: string,
+  trigger: Exclude<ComposerTrigger, { kind: 'none' }>,
+  replacement: string,
+): { nextText: string; nextCaret: number } {
+  const head = text.slice(0, trigger.from);
+  const tail = text.slice(trigger.to);
+  const nextText = `${head}${replacement}${tail}`;
+  return {
+    nextText,
+    nextCaret: head.length + replacement.length,
+  };
+}
+
+export function mergeAndFilterSlashCommands(
+  skills: readonly SkillSummary[],
+  query: string,
+): SlashCommandItem[] {
+  const skillItems: SlashCommandItem[] = skills.map((s) => ({
+    id: `skill-${s.id}`,
+    name: (s.slug || s.name).replace(/^\/+/, ''),
+    description: s.summary || s.name,
+    descriptionZh: s.summary || s.name,
+    category: 'skill',
+    actionKind: 'template',
+    template: s.contentMarkdown || `Use skill "${s.name}": `,
+  }));
+
+  const merged = [...BUILTIN_SLASH_COMMANDS, ...skillItems];
+  const q = query.trim().toLowerCase();
+  if (!q) return merged.slice(0, 12);
+
+  return merged
+    .filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.descriptionZh.toLowerCase().includes(q),
+    )
+    .slice(0, 12);
+}
+
+function scoreAtItem(item: AtResourceItem, q: string): number {
+  if (!q) {
+    if (item.type === 'git-diff') return 120;
+    if (item.type === 'bot') return 90;
+    if (item.type === 'memory') return 80;
+    return 70;
+  }
+  const name = item.name.toLowerCase();
+  const path = item.relPath.toLowerCase();
+  if (name === q) return 200;
+  if (name.startsWith(q)) return 160;
+  if (name.includes(q)) return 120;
+  if (path.includes(q)) return 80;
+  return -1;
+}
+
+export function filterAtResources(
+  items: readonly AtResourceItem[],
+  query: string,
+  limit = 12,
+): AtResourceItem[] {
+  const q = query.trim().toLowerCase();
+  const scored: Array<{ item: AtResourceItem; score: number }> = [];
+  for (const item of items) {
+    const score = scoreAtItem(item, q);
+    if (score >= 0) {
+      scored.push({ item, score });
+    }
+  }
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.item.name.localeCompare(b.item.name) ||
+      a.item.relPath.localeCompare(b.item.relPath),
+  );
+  return scored.slice(0, Math.max(1, limit)).map((entry) => entry.item);
+}

@@ -3,32 +3,32 @@
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --mo-bg-canvas: #0d1117;
-  --mo-bg-surface: #161b22;
-  --mo-bg-elevated: #1f2630;
-  --mo-bg-hover: #212834;
-  --mo-bg-sidebar: #090d13;
-  --mo-fg-primary: #f0f6fc;
-  --mo-fg-secondary: #b1bac4;
-  --mo-fg-muted: #7d8590;
-  --mo-border-default: #30363d;
-  --mo-border-focus: #58a6ff;
+  --mo-bg-canvas: #181817;
+  --mo-bg-surface: #1f1f1e;
+  --mo-bg-elevated: #2c2c2a;
+  --mo-bg-hover: #343432;
+  --mo-bg-sidebar: #141413;
+  --mo-fg-primary: #ececec;
+  --mo-fg-secondary: #b4b4b0;
+  --mo-fg-muted: #84847f;
+  --mo-border-default: #323230;
+  --mo-border-focus: #d4d4d0;
   --mo-accent-primary: #3b82f6;
   --mo-accent-hover: #60a5fa;
   --mo-status-success: #2ea043;
   --mo-status-warning: #d29922;
   --mo-status-error: #f85149;
   --mo-status-info: #58a6ff;
-  --mo-code-bg: #0b0f16;
-  --mo-composer-bg: #1b2028;
-  --mo-composer-border: #30363d;
-  --mo-composer-border-focus: #6e7681;
-  --mo-composer-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
-  --mo-pill-bg: #252b35;
-  --mo-send-bg: #f0f6fc;
-  --mo-send-fg: #0d1117;
-  --mo-send-disabled-bg: #262c36;
-  --mo-send-disabled-fg: #6e7681;
+  --mo-code-bg: #131312;
+  --mo-composer-bg: #252523;
+  --mo-composer-border: #3a3a37;
+  --mo-composer-border-focus: #6e6e6a;
+  --mo-composer-shadow: 0 4px 24px rgba(0, 0, 0, 0.36);
+  --mo-pill-bg: #2f2f2d;
+  --mo-send-bg: #ffffff;
+  --mo-send-fg: #0d0d0d;
+  --mo-send-disabled-bg: #323230;
+  --mo-send-disabled-fg: #757570;
 }
 
 * {

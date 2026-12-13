@@ -1195,10 +1195,9 @@ export function WorkspaceIdeView({
                     return (
                       <div key={m.id} className="group flex flex-col items-end">
                         <div
-                          className="max-w-[82%] space-y-2 rounded-2xl border px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                          className="max-w-[82%] space-y-2 rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
                           style={{
                             backgroundColor: 'var(--mo-bg-elevated)',
-                            borderColor: 'var(--mo-border-default)',
                             color: 'var(--mo-fg-primary)',
                           }}
                         >
@@ -1301,10 +1300,9 @@ export function WorkspaceIdeView({
                 {optimisticUserText && (
                   <div className="flex justify-end">
                     <div
-                      className="max-w-[82%] rounded-2xl border px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                      className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
                       style={{
                         backgroundColor: 'var(--mo-bg-elevated)',
-                        borderColor: 'var(--mo-border-default)',
                         color: 'var(--mo-fg-primary)',
                       }}
                     >
@@ -1401,7 +1399,7 @@ export function WorkspaceIdeView({
                 setDraggingFiles(false);
                 void handleAttachLocalFiles(e.dataTransfer?.files ?? null);
               }}
-              className={`mo-composer-card rounded-2xl px-3.5 pb-2.5 pt-3 ${
+              className={`mo-composer-card rounded-3xl px-4 pb-3 pt-3.5 ${
                 draggingFiles ? 'ring-2 ring-blue-500/40' : ''
               }`}
             >

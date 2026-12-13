@@ -152,8 +152,12 @@ export function AppShell({
             }
             setMobileMenuOpen(false);
           }}
-          className="mb-3 flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white transition-opacity hover:opacity-90"
-          style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+          className="mo-hover mb-3 flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium shadow-2xs"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-composer-border)',
+            color: 'var(--mo-fg-primary)',
+          }}
         >
           <Plus className="h-3.5 w-3.5 shrink-0" />
           <span>{t('chat.newChat')}</span>
@@ -253,7 +257,7 @@ export function AppShell({
         <header
           className="flex h-12 shrink-0 items-center justify-between border-b px-4"
           style={{
-            backgroundColor: 'var(--mo-bg-surface)',
+            backgroundColor: 'var(--mo-bg-canvas)',
             borderColor: 'var(--mo-border-default)',
           }}
         >

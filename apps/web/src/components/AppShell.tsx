@@ -20,24 +20,10 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
+import { sectionToPath, type NavSection } from '../lib/router';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
 
-export type NavSection =
-  | 'inbox'
-  | 'chat'
-  | 'bots'
-  | 'models'
-  | 'devices'
-  | 'orca'
-  | 'prs'
-  | 'scheduler'
-  | 'goals'
-  | 'memory'
-  | 'im'
-  | 'skills'
-  | 'workflows'
-  | 'admin'
-  | 'settings';
+export type { NavSection } from '../lib/router';
 
 interface HarnessDescriptor {
   id: string;
@@ -100,6 +86,12 @@ export function AppShell({
     { id: 'settings', label: t('nav.settings'), icon: Settings },
   ];
 
+  const activeNavLabel = navItems.find((i) => i.id === activeSection)?.label ?? activeSection;
+
+  useEffect(() => {
+    document.title = `${activeNavLabel} · ${t('app.title')}`;
+  }, [activeNavLabel, t]);
+
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between p-3">
       <div>
@@ -132,14 +124,19 @@ export function AppShell({
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = item.id === activeSection;
+            const href = sectionToPath(item.id);
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => {
-                  onSelectSection(item.id);
-                  setMobileMenuOpen(false);
+                href={href}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    onSelectSection(item.id);
+                    setMobileMenuOpen(false);
+                  }
                 }}
+                aria-current={active ? 'page' : undefined}
                 className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
@@ -148,7 +145,7 @@ export function AppShell({
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
-              </button>
+              </a>
             );
           })}
         </nav>

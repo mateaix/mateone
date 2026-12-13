@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Component, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
+import { parseSectionFromPath, sectionToPath, type NavSection } from './lib/router';
 import { AuthView } from './components/AuthView';
-import { AppShell, type NavSection } from './components/AppShell';
+import { AppShell } from './components/AppShell';
 import { AdminConsoleView } from './features/admin/AdminConsoleView';
 import { BotsView } from './features/bots/BotsView';
 import { DevicesView } from './features/devices/DevicesView';
@@ -19,10 +20,63 @@ import { SchedulerView } from './features/scheduler/SchedulerView';
 import { SettingsView } from './features/settings/SettingsView';
 import { WorkflowDagView } from './features/workflow/WorkflowDagView';
 
+interface ErrorBoundaryProps {
+  section: NavSection;
+  children: ReactNode;
+}
+
+interface ErrorBoundaryState {
+  error: Error | null;
+}
+
+class SectionErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(`Error rendering section "${this.props.section}":`, error, info);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="mx-auto max-w-2xl rounded-xl border border-red-500/40 bg-red-500/10 p-5 text-xs text-red-400">
+          <div className="font-semibold">View failed to render ({this.props.section})</div>
+          <p className="mt-1 opacity-90">{this.state.error.message}</p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function WorkspaceRoot() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [checking, setChecking] = useState(true);
-  const [section, setSection] = useState<NavSection>('inbox');
+  const [section, setSection] = useState<NavSection>(() => parseSectionFromPath(window.location.pathname));
+
+  useEffect(() => {
+    const normalizedPath = sectionToPath(parseSectionFromPath(window.location.pathname));
+    if (window.location.pathname !== normalizedPath) {
+      window.history.replaceState({ section }, '', normalizedPath);
+    }
+    const handlePopState = () => {
+      setSection(parseSectionFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateSection = useCallback((next: NavSection) => {
+    setSection(next);
+    const nextPath = sectionToPath(next);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ section: next }, '', nextPath);
+    }
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -51,45 +105,50 @@ function WorkspaceRoot() {
     return <AuthView onAuthenticated={setProfile} />;
   }
 
+  const activeView =
+    section === 'models' ? (
+      <ModelsView />
+    ) : section === 'bots' ? (
+      <BotsView />
+    ) : section === 'devices' ? (
+      <DevicesView />
+    ) : section === 'orca' ? (
+      <OrcaTeamsView />
+    ) : section === 'prs' ? (
+      <PrTrackerView />
+    ) : section === 'scheduler' ? (
+      <SchedulerView />
+    ) : section === 'goals' ? (
+      <GoalsView />
+    ) : section === 'memory' ? (
+      <MemoryView />
+    ) : section === 'im' ? (
+      <ImHubView />
+    ) : section === 'skills' ? (
+      <SkillHubView />
+    ) : section === 'workflows' ? (
+      <WorkflowDagView />
+    ) : section === 'admin' ? (
+      <AdminConsoleView />
+    ) : section === 'settings' ? (
+      <SettingsView />
+    ) : section === 'inbox' || section === 'chat' ? (
+      <InboxWorkspaceView />
+    ) : undefined;
+
   return (
     <AppShell
       profile={profile}
       activeSection={section}
-      onSelectSection={setSection}
+      onSelectSection={navigateSection}
       onSignOut={() => {
         setStoredToken(null);
         setProfile(null);
       }}
     >
-      {section === 'models' ? (
-        <ModelsView />
-      ) : section === 'bots' ? (
-        <BotsView />
-      ) : section === 'devices' ? (
-        <DevicesView />
-      ) : section === 'orca' ? (
-        <OrcaTeamsView />
-      ) : section === 'prs' ? (
-        <PrTrackerView />
-      ) : section === 'scheduler' ? (
-        <SchedulerView />
-      ) : section === 'goals' ? (
-        <GoalsView />
-      ) : section === 'memory' ? (
-        <MemoryView />
-      ) : section === 'im' ? (
-        <ImHubView />
-      ) : section === 'skills' ? (
-        <SkillHubView />
-      ) : section === 'workflows' ? (
-        <WorkflowDagView />
-      ) : section === 'admin' ? (
-        <AdminConsoleView />
-      ) : section === 'settings' ? (
-        <SettingsView />
-      ) : section === 'inbox' || section === 'chat' ? (
-        <InboxWorkspaceView />
-      ) : undefined}
+      <SectionErrorBoundary key={section} section={section}>
+        {activeView}
+      </SectionErrorBoundary>
     </AppShell>
   );
 }

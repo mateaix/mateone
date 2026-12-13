@@ -2,15 +2,37 @@ import { useCallback, useEffect, useState } from 'react';
 import { Activity, Cpu, Plus, RefreshCw, ShieldCheck, Star, Trash2, Zap } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 
+interface ModelDescriptor {
+  id: string;
+  displayName?: string;
+  providerId?: string;
+  vision?: boolean;
+  toolUse?: boolean;
+  thinking?: boolean;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  inputCostPerMtok?: number;
+  outputCostPerMtok?: number;
+}
+
 interface ProviderDescriptor {
   id: string;
   name: string;
   protocol: string;
   defaultBaseUrl: string;
-  supportsResponsesApi: boolean;
-  supportsAnthropicCompat: boolean;
-  supportsEmbeddings: boolean;
-  defaultModels: string[];
+  supportsSharing?: boolean;
+  models?: ModelDescriptor[];
+  defaultModels?: string[];
+}
+
+function resolveProviderModels(provider: ProviderDescriptor): ModelDescriptor[] {
+  if (Array.isArray(provider.models)) {
+    return provider.models;
+  }
+  if (Array.isArray(provider.defaultModels)) {
+    return provider.defaultModels.map((id) => ({ id, displayName: id, providerId: provider.id }));
+  }
+  return [];
 }
 
 interface CustomProviderView {
@@ -102,64 +124,94 @@ export function ModelsView() {
   }, [refresh]);
 
   const isFav = (providerId: string, modelId: string) =>
-    catalog?.favorites.some((f) => f.providerId === providerId && f.modelId === modelId) ?? false;
+    (catalog?.favorites ?? []).some((f) => f.providerId === providerId && f.modelId === modelId);
 
   const toggleFavorite = async (providerId: string, modelId: string) => {
-    if (isFav(providerId, modelId)) {
-      await apiRequest<void>(
-        `/api/v1/models/favorites?providerId=${encodeURIComponent(providerId)}&modelId=${encodeURIComponent(modelId)}`,
-        { method: 'DELETE' },
-      );
-    } else {
-      await apiRequest<ModelFavorite>('/api/v1/models/favorites', {
-        method: 'POST',
-        body: JSON.stringify({ providerId, modelId }),
-      });
+    setError(null);
+    try {
+      if (isFav(providerId, modelId)) {
+        await apiRequest<void>(
+          `/api/v1/models/favorites?providerId=${encodeURIComponent(providerId)}&modelId=${encodeURIComponent(modelId)}`,
+          { method: 'DELETE' },
+        );
+      } else {
+        await apiRequest<ModelFavorite>('/api/v1/models/favorites', {
+          method: 'POST',
+          body: JSON.stringify({ providerId, modelId }),
+        });
+      }
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to update favorite model');
     }
-    await refresh();
   };
 
   const handleAddProvider = async () => {
     if (!provName.trim() || !provUrl.trim()) return;
-    await apiRequest('/api/v1/models/providers', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: provName.trim(),
-        protocolType: provProtocol,
-        baseUrl: provUrl.trim(),
-        apiKey: provKey,
-        modelsJson: '[]',
-        shareEnabled: false,
-        enabled: true,
-      }),
-    });
-    setProvName('');
-    setProvKey('');
-    await refresh();
+    setError(null);
+    try {
+      await apiRequest('/api/v1/models/providers', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: provName.trim(),
+          protocolType: provProtocol,
+          baseUrl: provUrl.trim(),
+          apiKey: provKey,
+          modelsJson: '[]',
+          shareEnabled: false,
+          enabled: true,
+        }),
+      });
+      setProvName('');
+      setProvKey('');
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to add custom provider');
+    }
   };
 
   const handleDeleteProvider = async (id: string) => {
-    await apiRequest(`/api/v1/models/providers/${id}`, { method: 'DELETE' });
-    await refresh();
+    setError(null);
+    try {
+      await apiRequest(`/api/v1/models/providers/${id}`, { method: 'DELETE' });
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete custom provider');
+    }
   };
 
   const handleAddSubscription = async () => {
     if (!subLabel.trim()) return;
-    await apiRequest('/api/v1/models/subscriptions', {
-      method: 'POST',
-      body: JSON.stringify({
-        providerType: subProvider,
-        label: subLabel.trim(),
-        credentials: 'oauth-session-token',
-        planTier: subTier,
-        quotaRemainingPct: subQuota,
-        cooldownUntil: 0,
-        priority: 50,
-        enabled: true,
-      }),
-    });
-    setSubLabel('');
-    await refresh();
+    setError(null);
+    try {
+      await apiRequest('/api/v1/models/subscriptions', {
+        method: 'POST',
+        body: JSON.stringify({
+          providerType: subProvider,
+          label: subLabel.trim(),
+          credentials: 'oauth-session-token',
+          planTier: subTier,
+          quotaRemainingPct: subQuota,
+          cooldownUntil: 0,
+          priority: 50,
+          enabled: true,
+        }),
+      });
+      setSubLabel('');
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to add subscription');
+    }
+  };
+
+  const handleDeleteSubscription = async (id: string) => {
+    setError(null);
+    try {
+      await apiRequest(`/api/v1/models/subscriptions/${id}`, { method: 'DELETE' });
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete subscription');
+    }
   };
 
   const handleSelectBestSub = async (providerType: string) => {
@@ -244,46 +296,73 @@ export function ModelsView() {
       >
         <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
           <Cpu className="h-4 w-4" />
-          Built-in Model Providers ({catalog?.builtinProviders.length ?? 0})
+          Built-in Model Providers ({(catalog?.builtinProviders ?? []).length})
         </h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {(catalog?.builtinProviders ?? []).map((p) => (
-            <div
-              key={p.id}
-              className="rounded-lg border p-3.5"
-              style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">{p.name}</span>
-                <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] text-blue-400">
-                  {p.protocol}
-                </span>
+          {(catalog?.builtinProviders ?? []).map((p) => {
+            const models = resolveProviderModels(p);
+            return (
+              <div
+                key={p.id}
+                className="rounded-lg border p-3.5"
+                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">{p.name}</span>
+                  <span className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] text-blue-400">
+                    {p.protocol}
+                  </span>
+                </div>
+                <div className="mt-1 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {p.defaultBaseUrl}
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {models.length === 0 ? (
+                    <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      Configure models via Custom Providers below
+                    </span>
+                  ) : (
+                    models.map((m) => {
+                      const starred = isFav(p.id, m.id);
+                      const ctxLabel =
+                        typeof m.contextWindow === 'number' && m.contextWindow > 0
+                          ? `${Math.round(m.contextWindow / 1000)}K`
+                          : null;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => void toggleFavorite(p.id, m.id)}
+                          title={m.id}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[10px]"
+                          style={{
+                            borderColor: starred ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                            color: starred ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
+                          }}
+                        >
+                          <Star className={`h-2.5 w-2.5 ${starred ? 'fill-current' : ''}`} />
+                          <span>{m.displayName || m.id}</span>
+                          {ctxLabel && (
+                            <span className="opacity-65">· {ctxLabel}</span>
+                          )}
+                          {m.thinking && (
+                            <span className="rounded bg-purple-500/15 px-1 text-[9px] text-purple-400">
+                              thinking
+                            </span>
+                          )}
+                          {m.vision && (
+                            <span className="rounded bg-emerald-500/15 px-1 text-[9px] text-emerald-400">
+                              vision
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
-              <div className="mt-1 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {p.defaultBaseUrl}
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {p.defaultModels.map((m) => {
-                  const starred = isFav(p.id, m);
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => void toggleFavorite(p.id, m)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[10px]"
-                      style={{
-                        borderColor: starred ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
-                        color: starred ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
-                      }}
-                    >
-                      <Star className={`h-2.5 w-2.5 ${starred ? 'fill-current' : ''}`} />
-                      {m}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -342,28 +421,37 @@ export function ModelsView() {
           </button>
 
           <div className="space-y-2">
-            {(catalog?.customProviders ?? []).map((cp) => (
+            {(catalog?.customProviders ?? []).length === 0 ? (
               <div
-                key={cp.id}
-                className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"
-                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+                className="rounded-lg border border-dashed px-3 py-4 text-center text-xs"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
               >
-                <div>
-                  <div className="font-medium">{cp.name}</div>
-                  <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {cp.protocolType} · {cp.baseUrl} · key: {cp.apiKeyMasked || 'none'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteProvider(cp.id)}
-                  className="cursor-pointer rounded p-1 text-red-400 hover:bg-red-500/10"
-                  aria-label={`Delete ${cp.name}`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                No custom BYOK providers configured yet. Add an OpenAI/Anthropic-compatible endpoint above.
               </div>
-            ))}
+            ) : (
+              (catalog?.customProviders ?? []).map((cp) => (
+                <div
+                  key={cp.id}
+                  className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"
+                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+                >
+                  <div>
+                    <div className="font-medium">{cp.name}</div>
+                    <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {cp.protocolType} · {cp.baseUrl} · key: {cp.apiKeyMasked || 'none'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteProvider(cp.id)}
+                    className="cursor-pointer rounded p-1 text-red-400 hover:bg-red-500/10"
+                    aria-label={`Delete ${cp.name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </section>
 
@@ -436,25 +524,44 @@ export function ModelsView() {
           </button>
 
           <div className="space-y-2">
-            {subscriptions.map((s) => (
+            {subscriptions.length === 0 ? (
               <div
-                key={s.id}
-                className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"
-                style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+                className="rounded-lg border border-dashed px-3 py-4 text-center text-xs"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
               >
-                <div>
-                  <div className="font-medium">
-                    {s.label} · <span className="uppercase text-blue-400">{s.planTier}</span>
+                No subscription accounts in pool yet. Add an OAuth/plan subscription above for quota-aware routing.
+              </div>
+            ) : (
+              subscriptions.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium">
+                      {s.label} · <span className="uppercase text-blue-400">{s.planTier}</span>
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {s.providerType} · quota {s.quotaRemainingPct}% · priority {s.priority}
+                    </div>
                   </div>
-                  <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {s.providerType} · quota {s.quotaRemainingPct}% · priority {s.priority}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-400">
+                      {s.enabled ? 'active' : 'disabled'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteSubscription(s.id)}
+                      className="cursor-pointer rounded p-1 text-red-400 hover:bg-red-500/10"
+                      aria-label={`Delete ${s.label}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
-                <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-400">
-                  {s.enabled ? 'active' : 'disabled'}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </section>
       </div>

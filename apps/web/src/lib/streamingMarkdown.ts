@@ -1,0 +1,204 @@
+/**
+ * Cindy-parity streaming Markdown utilities:
+ * 1. repairStreamingMarkdown: auto-closes open fences, display math, inline code,
+ *    emphasis markers, and partial trailing links so incomplete tokens never flicker.
+ * 2. splitStreamingMarkdownChunks: freezes completed top-level Markdown blocks into
+ *    immutable chunks so ReactMarkdown only re-parses the active trailing block.
+ */
+
+interface FenceState {
+  char: '`' | '~';
+  len: number;
+}
+
+function updateFenceState(line: string, current: FenceState | null): FenceState | null {
+  const trimmed = line.trimStart();
+  if (!current) {
+    const openMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+    if (openMatch?.[1]) {
+      const fence = openMatch[1];
+      const char = fence[0] as '`' | '~';
+      // Backtick info strings cannot contain another backtick (CommonMark rule)
+      if (char === '`' && trimmed.slice(fence.length).includes('`')) {
+        return null;
+      }
+      return { char, len: fence.length };
+    }
+    return null;
+  }
+
+  const closeMatch = new RegExp(`^(${current.char}{${current.len},})\\s*$`).exec(trimmed);
+  if (closeMatch) {
+    return null;
+  }
+  return current;
+}
+
+function findUnescapedOutsideInlineCode(line: string, marker: string): number {
+  let count = 0;
+  let inInlineCode = false;
+  for (let i = 0; i < line.length; ) {
+    const ch = line[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === '`') {
+      inInlineCode = !inInlineCode;
+      i += 1;
+      continue;
+    }
+    if (!inInlineCode && line.startsWith(marker, i)) {
+      count += 1;
+      i += marker.length;
+      continue;
+    }
+    i += 1;
+  }
+  return count;
+}
+
+export function repairStreamingMarkdown(raw: string): string {
+  if (!raw) return raw;
+
+  const lines = raw.split('\n');
+  let fence: FenceState | null = null;
+  let inDisplayMath = false;
+
+  for (const line of lines) {
+    const nextFence = updateFenceState(line, fence);
+    if (!fence && !nextFence && line.trim() === '$$') {
+      inDisplayMath = !inDisplayMath;
+    }
+    fence = nextFence;
+  }
+
+  // Strip dangling incomplete trailing link/image syntax outside code fences:
+  // e.g. "See [documentation](https://ex" -> "See documentation"
+  let repaired = raw;
+  if (!fence && !inDisplayMath) {
+    const partialLinkMatch = /(!?)\[([^\]\n]{1,120})\]\(([^)\n]*)$/.exec(repaired);
+    if (partialLinkMatch) {
+      const prefixIdx = partialLinkMatch.index;
+      const isImage = partialLinkMatch[1] === '!';
+      const label = partialLinkMatch[2] ?? '';
+      repaired = repaired.slice(0, prefixIdx) + (isImage ? '' : label);
+    } else {
+      const danglingBracket = /\[([^\]\n]{1,120})$/.exec(repaired);
+      if (danglingBracket && !danglingBracket[1].startsWith('^')) {
+        // Keep short incomplete link text readable without raw '[' jump
+        const prevChar = repaired[danglingBracket.index - 1] ?? '';
+        if (prevChar !== '!') {
+          // leave normal prose brackets intact unless clearly a link start like "[text" at EOL
+        }
+      }
+    }
+  }
+
+  if (fence) {
+    const closingFence = fence.char.repeat(fence.len);
+    if (!repaired.endsWith('\n')) {
+      repaired += '\n';
+    }
+    return `${repaired}${closingFence}`;
+  }
+
+  if (inDisplayMath) {
+    if (!repaired.endsWith('\n')) {
+      repaired += '\n';
+    }
+    return `${repaired}$$`;
+  }
+
+  // Repair unclosed inline code or bold/strike emphasis on the active trailing line
+  const lastNewline = repaired.lastIndexOf('\n');
+  const lastLine = lastNewline === -1 ? repaired : repaired.slice(lastNewline + 1);
+  if (lastLine.trim().length > 0) {
+    let suffix = '';
+    // Count unescaped single backticks in the trailing line
+    let backtickCount = 0;
+    for (let i = 0; i < lastLine.length; i += 1) {
+      if (lastLine[i] === '\\') {
+        i += 1;
+        continue;
+      }
+      if (lastLine[i] === '`') {
+        backtickCount += 1;
+      }
+    }
+    if (backtickCount % 2 === 1) {
+      suffix += '`';
+    } else {
+      if (findUnescapedOutsideInlineCode(lastLine, '**') % 2 === 1) {
+        suffix += '**';
+      }
+      if (findUnescapedOutsideInlineCode(lastLine, '~~') % 2 === 1) {
+        suffix += '~~';
+      }
+    }
+    if (suffix) {
+      repaired += suffix;
+    }
+  }
+
+  return repaired;
+}
+
+export interface StreamingMarkdownChunks {
+  stableChunks: string[];
+  activeTail: string;
+}
+
+/**
+ * Splits Markdown into completed top-level block chunks (`stableChunks`) and a
+ * single active trailing block (`activeTail`), never splitting inside fenced
+ * code blocks, `$$` math blocks, or Markdown tables/lists separated by single newlines.
+ */
+export function splitStreamingMarkdownChunks(raw: string): StreamingMarkdownChunks {
+  if (!raw) {
+    return { stableChunks: [], activeTail: '' };
+  }
+
+  const lines = raw.split('\n');
+  const blocks: string[] = [];
+  let currentLines: string[] = [];
+  let fence: FenceState | null = null;
+  let inDisplayMath = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    const wasInFence = fence !== null;
+    fence = updateFenceState(line, fence);
+    if (!wasInFence && fence === null && line.trim() === '$$') {
+      inDisplayMath = !inDisplayMath;
+    }
+
+    const isBlank = line.trim() === '';
+    if (isBlank && fence === null && !inDisplayMath) {
+      // Peek next non-blank line: keep contiguous list/indented continuations together
+      // when helpful, otherwise finalize the completed block cleanly.
+      if (currentLines.length > 0) {
+        blocks.push(currentLines.join('\n'));
+        currentLines = [];
+      }
+    } else {
+      currentLines.push(line);
+    }
+  }
+
+  if (currentLines.length > 0) {
+    blocks.push(currentLines.join('\n'));
+  }
+
+  if (blocks.length === 0) {
+    return { stableChunks: [], activeTail: '' };
+  }
+  if (blocks.length === 1) {
+    return { stableChunks: [], activeTail: blocks[0] ?? '' };
+  }
+
+  return {
+    stableChunks: blocks.slice(0, -1),
+    activeTail: blocks[blocks.length - 1] ?? '',
+  };
+}

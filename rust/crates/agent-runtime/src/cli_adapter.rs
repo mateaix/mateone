@@ -149,6 +149,7 @@ pub struct CliCommandSpec {
 #[derive(Default)]
 pub struct ActiveCliTurns {
     handles: Mutex<FxHashMap<String, oneshot::Sender<()>>>,
+    pub codex_pool: Arc<crate::codex_app_server::CodexAppServerPool>,
 }
 
 impl ActiveCliTurns {
@@ -527,6 +528,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 req.prompt.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
+                "--include-partial-messages".to_string(),
                 "--verbose".to_string(),
             ];
             if let Some(m) = model {
@@ -661,9 +663,10 @@ pub struct ParsedLineMeta {
     pub result_text: Option<String>,
     pub input_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
+    pub is_partial_stream_delta: bool,
 }
 
-fn preview_json(val: &Value, max_len: usize) -> String {
+pub(crate) fn preview_json(val: &Value, max_len: usize) -> String {
     let raw = match val {
         Value::String(s) => s.clone(),
         other => other.to_string(),
@@ -710,6 +713,40 @@ pub fn parse_cli_output_line(
     }
 
     match ev_type {
+        // Claude Code --include-partial-messages streaming token events
+        "stream_event" => {
+            if let Some(inner) = val.get("event") {
+                let inner_type = inner.get("type").and_then(Value::as_str).unwrap_or("");
+                if inner_type == "content_block_delta" {
+                    if let Some(delta_obj) = inner.get("delta") {
+                        let d_type = delta_obj.get("type").and_then(Value::as_str).unwrap_or("");
+                        match d_type {
+                            "text_delta" => {
+                                if let Some(text) = delta_obj.get("text").and_then(Value::as_str) {
+                                    if !text.is_empty() {
+                                        meta.is_partial_stream_delta = true;
+                                        events.push(CliStreamEvent::Delta {
+                                            delta: text.to_string(),
+                                        });
+                                    }
+                                }
+                            }
+                            "thinking_delta" => {
+                                if let Some(t) = delta_obj.get("thinking").and_then(Value::as_str) {
+                                    if !t.is_empty() {
+                                        meta.is_partial_stream_delta = true;
+                                        events.push(CliStreamEvent::Thinking {
+                                            delta: t.to_string(),
+                                        });
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
         // Claude Code / Gemini stream-json assistant blocks
         "assistant" => {
             if let Some(blocks) = val
@@ -970,7 +1007,7 @@ pub fn parse_cli_output_line(
     (events, meta)
 }
 
-fn to_sse_event(ev: &CliStreamEvent) -> Result<Event, Infallible> {
+pub(crate) fn to_sse_event(ev: &CliStreamEvent) -> Result<Event, Infallible> {
     let name = match ev {
         CliStreamEvent::Start { .. } => "start",
         CliStreamEvent::Thinking { .. } => "thinking",
@@ -1010,6 +1047,24 @@ pub fn spawn_cli_turn_stream(
             }
         };
 
+        let mut cancel_rx = active_turns.register(&turn_id);
+
+        if canonical == "codex" {
+            let outcome = crate::codex_app_server::run_codex_app_server_turn(
+                &req,
+                &canonical_cwd,
+                &turn_id,
+                &active_turns,
+                &mut cancel_rx,
+                &tx,
+                started,
+            )
+            .await;
+            if matches!(outcome, crate::codex_app_server::CodexRunOutcome::Finished) {
+                return;
+            }
+        }
+
         let spec = build_cli_command_spec(&req);
         let base_env: BTreeMap<String, String> = std::env::vars().collect();
         let child_env = build_cli_env(
@@ -1032,6 +1087,7 @@ pub fn spawn_cli_turn_stream(
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(err) => {
+                active_turns.remove(&turn_id);
                 let _ = tx
                     .send(to_sse_event(&CliStreamEvent::Error {
                         message: format!(
@@ -1057,7 +1113,6 @@ pub fn spawn_cli_turn_stream(
             }))
             .await;
 
-        let mut cancel_rx = active_turns.register(&turn_id);
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
 
@@ -1076,6 +1131,7 @@ pub fn spawn_cli_turn_stream(
         });
 
         let mut accumulated_text = String::new();
+        let mut saw_partial_delta = false;
         let mut external_session_id: Option<String> = None;
         let mut result_text: Option<String> = None;
         let mut input_tokens = 0u64;
@@ -1095,6 +1151,9 @@ pub fn spawn_cli_turn_stream(
                         match line_res {
                             Ok(Some(line)) => {
                                 let (events, meta) = parse_cli_output_line(&canonical, &line);
+                                if meta.is_partial_stream_delta {
+                                    saw_partial_delta = true;
+                                }
                                 if let Some(sid) = meta.external_session_id {
                                     external_session_id = Some(sid);
                                 }
@@ -1108,6 +1167,11 @@ pub fn spawn_cli_turn_stream(
                                     output_tokens = ot;
                                 }
                                 for ev in events {
+                                    if !meta.is_partial_stream_delta && saw_partial_delta {
+                                        if matches!(ev, CliStreamEvent::Delta { .. } | CliStreamEvent::Thinking { .. }) {
+                                            continue;
+                                        }
+                                    }
                                     if let CliStreamEvent::Delta { ref delta } = ev {
                                         accumulated_text.push_str(delta);
                                     }
@@ -1242,6 +1306,7 @@ mod tests {
         assert_eq!(cc.binary, "claude");
         assert!(cc.args.contains(&"--output-format".into()));
         assert!(cc.args.contains(&"stream-json".into()));
+        assert!(cc.args.contains(&"--include-partial-messages".into()));
         assert!(cc.args.contains(&"--resume".into()));
         assert!(cc.args.contains(&"plan".into()));
 
@@ -1264,6 +1329,16 @@ mod tests {
 
     #[test]
     fn parses_claude_codex_and_pi_ndjson_lines() {
+        let cc_partial = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Token"}}}"#;
+        let (pevs_cc, pmeta_cc) = parse_cli_output_line("claude-code", cc_partial);
+        assert!(pmeta_cc.is_partial_stream_delta);
+        assert_eq!(pevs_cc, vec![CliStreamEvent::Delta { delta: "Token".into() }]);
+
+        let cc_think_partial = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Plan step"}}}"#;
+        let (tevs_cc, tmeta_cc) = parse_cli_output_line("claude-code", cc_think_partial);
+        assert!(tmeta_cc.is_partial_stream_delta);
+        assert_eq!(tevs_cc, vec![CliStreamEvent::Thinking { delta: "Plan step".into() }]);
+
         let cc_line = r#"{"type":"assistant","session_id":"cc_123","message":{"content":[{"type":"thinking","thinking":"Inspecting tree"},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}},{"type":"text","text":"Hello world"}]}}"#;
         let (evs, meta) = parse_cli_output_line("claude-code", cc_line);
         assert_eq!(meta.external_session_id.as_deref(), Some("cc_123"));

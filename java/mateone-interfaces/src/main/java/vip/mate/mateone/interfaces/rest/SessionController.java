@@ -109,8 +109,11 @@ public class SessionController {
     @PostMapping(value = "/{id}/turns/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter executeTurnStream(
             @PathVariable("id") String id,
-            @RequestBody ExecuteTurnRequest req
+            @RequestBody ExecuteTurnRequest req,
+            jakarta.servlet.http.HttpServletResponse response
     ) {
+        response.setHeader("Cache-Control", "no-cache, no-transform");
+        response.setHeader("X-Accel-Buffering", "no");
         String accountId = AuthContext.requireAccountId();
         String prompt = req != null ? req.prompt() : null;
         String modelId = req != null ? req.modelId() : null;

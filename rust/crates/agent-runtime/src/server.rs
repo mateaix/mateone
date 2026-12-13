@@ -3,8 +3,11 @@ use std::sync::Arc;
 
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
-    response::{sse::Sse, IntoResponse},
+    http::{header, HeaderValue, StatusCode},
+    response::{
+        sse::{KeepAlive, Sse},
+        IntoResponse,
+    },
     routing::{get, post},
     Json, Router,
 };
@@ -309,7 +312,19 @@ async fn stream_local_cli_turn(
     State(state): State<RuntimeAppState>,
     Json(req): Json<CliTurnStreamRequest>,
 ) -> impl IntoResponse {
-    Sse::new(spawn_cli_turn_stream(req, state.active_cli_turns.clone()))
+    let mut resp = Sse::new(spawn_cli_turn_stream(req, state.active_cli_turns.clone()))
+        .keep_alive(KeepAlive::default())
+        .into_response();
+    let headers = resp.headers_mut();
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-cache, no-transform"),
+    );
+    headers.insert(
+        header::HeaderName::from_static("x-accel-buffering"),
+        HeaderValue::from_static("no"),
+    );
+    resp
 }
 
 async fn cancel_local_cli_turn(

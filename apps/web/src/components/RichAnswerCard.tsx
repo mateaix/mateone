@@ -21,6 +21,7 @@ import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
 import 'katex/dist/katex.min.css';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { repairStreamingMarkdown, splitStreamingMarkdownChunks } from '../lib/streamingMarkdown';
 import {
   BarChart3,
   Check,
@@ -125,14 +126,16 @@ function extractThinkingBlocks(raw: string): ParsedAnswerSegments {
   };
 }
 
-function ThinkingBlockCard({
+export function ThinkingBlockCard({
   text,
   closed,
   isStreaming,
+  elapsedSec,
 }: {
   text: string;
   closed: boolean;
   isStreaming: boolean;
+  elapsedSec?: number;
 }) {
   const { locale } = useI18n();
   const activeThinking = isStreaming && !closed;
@@ -169,6 +172,11 @@ function ThinkingBlockCard({
         <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
           <Sparkles className={`h-3.5 w-3.5 ${activeThinking ? 'animate-pulse text-blue-400' : 'text-violet-400'}`} />
           <span>{title}</span>
+          {elapsedSec != null && activeThinking && (
+            <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+              {elapsedSec.toFixed(1)}s
+            </span>
+          )}
         </span>
         <ChevronRight
           className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-90' : ''}`}
@@ -447,6 +455,190 @@ class MarkdownErrorBoundary extends Component<
   }
 }
 
+const STREAM_REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly, remarkMath];
+const STATIC_REHYPE_PLUGINS: Parameters<typeof ReactMarkdown>[0]['rehypePlugins'] = [
+  rehypeKatex,
+  [rehypeHighlight, { detect: true, ignoreMissing: true }],
+];
+const TAIL_STREAM_REHYPE_PLUGINS: Parameters<typeof ReactMarkdown>[0]['rehypePlugins'] = [
+  rehypeKatex,
+  [rehypeHighlight, { detect: false, ignoreMissing: true }],
+];
+
+const MarkdownChunkView = memo(function MarkdownChunkView({
+  chunk,
+  isTailStreaming,
+}: {
+  chunk: string;
+  isTailStreaming: boolean;
+}) {
+  const effective = useMemo(
+    () => (isTailStreaming ? repairStreamingMarkdown(chunk) : chunk),
+    [chunk, isTailStreaming],
+  );
+
+  return (
+    <div className={isTailStreaming ? 'mo-stream-tail' : undefined}>
+      <ReactMarkdown
+        remarkPlugins={STREAM_REMARK_PLUGINS}
+        rehypePlugins={isTailStreaming ? TAIL_STREAM_REHYPE_PLUGINS : STATIC_REHYPE_PLUGINS}
+        components={{
+          pre({ children }) {
+            const arr = Children.toArray(children);
+            const first = arr[0];
+            let lang = 'text';
+            let rawText = '';
+
+            if (isValidElement(first)) {
+              const childProps = first.props as { className?: string; children?: ReactNode };
+              const cls = String(childProps.className ?? '');
+              const match = /language-([^\s]+)/.exec(cls);
+              if (match?.[1]) {
+                lang = match[1].toLowerCase();
+              }
+              rawText = extractNodeText(childProps.children).replace(/\n$/, '');
+            } else {
+              rawText = extractNodeText(children).replace(/\n$/, '');
+            }
+
+            if (lang === 'mermaid') {
+              return <MermaidDiagramBlock code={rawText} isStreaming={isTailStreaming} />;
+            }
+            if (lang === 'diff') {
+              return <UnifiedDiffBlock code={rawText} />;
+            }
+            if (lang === 'chart') {
+              try {
+                const parsed = JSON.parse(rawText) as {
+                  title?: unknown;
+                  data?: Array<{ label?: unknown; value?: unknown }>;
+                };
+                if (Array.isArray(parsed.data) && parsed.data.length > 0) {
+                  const valid = parsed.data
+                    .filter(
+                      (d) =>
+                        typeof d.label === 'string' &&
+                        typeof d.value === 'number' &&
+                        Number.isFinite(d.value),
+                    )
+                    .map((d) => ({ label: String(d.label), value: Number(d.value) }));
+                  if (valid.length > 0) {
+                    return (
+                      <BarChartBlock
+                        title={typeof parsed.title === 'string' ? parsed.title : undefined}
+                        data={valid}
+                      />
+                    );
+                  }
+                }
+              } catch {
+                // fallback to regular syntax-highlighted code block
+              }
+            }
+
+            return (
+              <div
+                className="my-3 overflow-hidden rounded-xl border"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-code-bg)',
+                }}
+              >
+                <div
+                  className="flex items-center justify-between border-b px-3 py-1.5 text-[11px]"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    color: 'var(--mo-fg-muted)',
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1.5 font-mono font-medium">
+                    <Code2 className="h-3.5 w-3.5" />
+                    <span>{lang}</span>
+                  </span>
+                  <CopyButton text={rawText} />
+                </div>
+                <FencedCodeContext.Provider value={true}>
+                  <pre className="overflow-x-auto p-3 font-mono text-[12.5px] leading-relaxed">
+                    {children}
+                  </pre>
+                </FencedCodeContext.Provider>
+              </div>
+            );
+          },
+          code({ className, children, ...props }) {
+            const inPre = useContext(FencedCodeContext);
+            if (inPre) {
+              return (
+                <code className={className} {...props}>
+                  {children}
+                </code>
+              );
+            }
+            return (
+              <code
+                className="rounded border px-1.5 py-0.5 font-mono text-[12.5px]"
+                style={{
+                  backgroundColor: 'var(--mo-code-bg)',
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+                {...props}
+              >
+                {children}
+              </code>
+            );
+          },
+          a({ href, children, ...props }) {
+            return (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                {...props}
+              >
+                {children}
+              </a>
+            );
+          },
+          table({ children }) {
+            return <MarkdownTableCard>{children}</MarkdownTableCard>;
+          },
+          thead({ children }) {
+            return (
+              <thead style={{ backgroundColor: 'var(--mo-bg-surface)' }}>
+                {children}
+              </thead>
+            );
+          },
+          tr({ children }) {
+            return (
+              <tr className="border-b last:border-b-0" style={{ borderColor: 'var(--mo-border-default)' }}>
+                {children}
+              </tr>
+            );
+          },
+          th({ children }) {
+            return (
+              <th
+                className="border-b px-3 py-2 font-semibold"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+              >
+                {children}
+              </th>
+            );
+          },
+          td({ children }) {
+            return <td className="px-3 py-2 align-top">{children}</td>;
+          },
+        }}
+      >
+        {effective}
+      </ReactMarkdown>
+    </div>
+  );
+});
+
 export const RichAnswerCard = memo(function RichAnswerCard({
   content,
   isStreaming = false,
@@ -455,6 +647,10 @@ export const RichAnswerCard = memo(function RichAnswerCard({
   isStreaming?: boolean;
 }) {
   const { thinkingBlocks, body } = useMemo(() => extractThinkingBlocks(content), [content]);
+  const streamedChunks = useMemo(
+    () => (isStreaming && body ? splitStreamingMarkdownChunks(body) : null),
+    [body, isStreaming],
+  );
 
   return (
     <div className="min-w-0">
@@ -470,162 +666,22 @@ export const RichAnswerCard = memo(function RichAnswerCard({
       {body && (
         <MarkdownErrorBoundary fallbackText={body}>
           <div className="mo-markdown">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm, remarkCjkFriendly, remarkMath]}
-              rehypePlugins={[rehypeKatex, [rehypeHighlight, { detect: true, ignoreMissing: true }]]}
-              components={{
-                pre({ children }) {
-                  const arr = Children.toArray(children);
-                  const first = arr[0];
-                  let lang = 'text';
-                  let rawText = '';
-
-                  if (isValidElement(first)) {
-                    const childProps = first.props as { className?: string; children?: ReactNode };
-                    const cls = String(childProps.className ?? '');
-                    const match = /language-([^\s]+)/.exec(cls);
-                    if (match?.[1]) {
-                      lang = match[1].toLowerCase();
-                    }
-                    rawText = extractNodeText(childProps.children).replace(/\n$/, '');
-                  } else {
-                    rawText = extractNodeText(children).replace(/\n$/, '');
-                  }
-
-                  if (lang === 'mermaid') {
-                    return <MermaidDiagramBlock code={rawText} isStreaming={isStreaming} />;
-                  }
-                  if (lang === 'diff') {
-                    return <UnifiedDiffBlock code={rawText} />;
-                  }
-                  if (lang === 'chart') {
-                    try {
-                      const parsed = JSON.parse(rawText) as {
-                        title?: unknown;
-                        data?: Array<{ label?: unknown; value?: unknown }>;
-                      };
-                      if (Array.isArray(parsed.data) && parsed.data.length > 0) {
-                        const valid = parsed.data
-                          .filter(
-                            (d) =>
-                              typeof d.label === 'string' &&
-                              typeof d.value === 'number' &&
-                              Number.isFinite(d.value),
-                          )
-                          .map((d) => ({ label: String(d.label), value: Number(d.value) }));
-                        if (valid.length > 0) {
-                          return (
-                            <BarChartBlock
-                              title={typeof parsed.title === 'string' ? parsed.title : undefined}
-                              data={valid}
-                            />
-                          );
-                        }
-                      }
-                    } catch {
-                      // fallback to regular syntax-highlighted code block
-                    }
-                  }
-
-                  return (
-                    <div
-                      className="my-3 overflow-hidden rounded-xl border"
-                      style={{
-                        borderColor: 'var(--mo-border-default)',
-                        backgroundColor: 'var(--mo-code-bg)',
-                      }}
-                    >
-                      <div
-                        className="flex items-center justify-between border-b px-3 py-1.5 text-[11px]"
-                        style={{
-                          borderColor: 'var(--mo-border-default)',
-                          backgroundColor: 'var(--mo-bg-surface)',
-                          color: 'var(--mo-fg-muted)',
-                        }}
-                      >
-                        <span className="inline-flex items-center gap-1.5 font-mono font-medium">
-                          <Code2 className="h-3.5 w-3.5" />
-                          <span>{lang}</span>
-                        </span>
-                        <CopyButton text={rawText} />
-                      </div>
-                      <FencedCodeContext.Provider value={true}>
-                        <pre className="overflow-x-auto p-3 font-mono text-[12.5px] leading-relaxed">
-                          {children}
-                        </pre>
-                      </FencedCodeContext.Provider>
-                    </div>
-                  );
-                },
-                code({ className, children, ...props }) {
-                  const inPre = useContext(FencedCodeContext);
-                  if (inPre) {
-                    return (
-                      <code className={className} {...props}>
-                        {children}
-                      </code>
-                    );
-                  }
-                  return (
-                    <code
-                      className="rounded border px-1.5 py-0.5 font-mono text-[12.5px]"
-                      style={{
-                        backgroundColor: 'var(--mo-code-bg)',
-                        borderColor: 'var(--mo-border-default)',
-                        color: 'var(--mo-fg-primary)',
-                      }}
-                      {...props}
-                    >
-                      {children}
-                    </code>
-                  );
-                },
-                a({ href, children, ...props }) {
-                  return (
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      {...props}
-                    >
-                      {children}
-                    </a>
-                  );
-                },
-                table({ children }) {
-                  return <MarkdownTableCard>{children}</MarkdownTableCard>;
-                },
-                thead({ children }) {
-                  return (
-                    <thead style={{ backgroundColor: 'var(--mo-bg-surface)' }}>
-                      {children}
-                    </thead>
-                  );
-                },
-                tr({ children }) {
-                  return (
-                    <tr className="border-b last:border-b-0" style={{ borderColor: 'var(--mo-border-default)' }}>
-                      {children}
-                    </tr>
-                  );
-                },
-                th({ children }) {
-                  return (
-                    <th
-                      className="border-b px-3 py-2 font-semibold"
-                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-                    >
-                      {children}
-                    </th>
-                  );
-                },
-                td({ children }) {
-                  return <td className="px-3 py-2 align-top">{children}</td>;
-                },
-              }}
-            >
-              {body}
-            </ReactMarkdown>
+            {streamedChunks ? (
+              <>
+                {streamedChunks.stableChunks.map((chunk, idx) => (
+                  <MarkdownChunkView key={idx} chunk={chunk} isTailStreaming={false} />
+                ))}
+                {streamedChunks.activeTail && (
+                  <MarkdownChunkView
+                    key={`tail-${streamedChunks.stableChunks.length}`}
+                    chunk={streamedChunks.activeTail}
+                    isTailStreaming
+                  />
+                )}
+              </>
+            ) : (
+              <MarkdownChunkView chunk={body} isTailStreaming={false} />
+            )}
           </div>
         </MarkdownErrorBoundary>
       )}

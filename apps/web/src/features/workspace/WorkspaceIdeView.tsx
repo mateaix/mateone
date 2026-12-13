@@ -58,7 +58,7 @@ import {
 } from '../../lib/localRuntime';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useI18n } from '../../i18n';
-import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiButton, UiInput, UiSelect, type UiSelectOption } from '../../components/ui';
@@ -383,6 +383,7 @@ export function WorkspaceIdeView({
   const [streaming, setStreaming] = useState(false);
   const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
   const [streamBuffer, setStreamBuffer] = useState('');
+  const [streamElapsedSec, setStreamElapsedSec] = useState(0);
   const [chatError, setChatError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -393,8 +394,89 @@ export function WorkspaceIdeView({
   selectedIdRef.current = selectedId;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const userPinnedBottomRef = useRef(true);
+  const streamRafRef = useRef<number | null>(null);
+  const pendingDeltaRef = useRef('');
+  const pendingThinkingRef = useRef('');
+  const streamBufferRef = useRef('');
+  const cliThinkingRef = useRef('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const flushPendingStream = useCallback(() => {
+    streamRafRef.current = null;
+    if (pendingDeltaRef.current) {
+      streamBufferRef.current += pendingDeltaRef.current;
+      pendingDeltaRef.current = '';
+      setStreamBuffer(streamBufferRef.current);
+    }
+    if (pendingThinkingRef.current) {
+      cliThinkingRef.current += pendingThinkingRef.current;
+      pendingThinkingRef.current = '';
+      setCliThinking(cliThinkingRef.current);
+    }
+  }, []);
+
+  const scheduleStreamFlush = useCallback(() => {
+    if (streamRafRef.current != null) return;
+    streamRafRef.current = window.requestAnimationFrame(flushPendingStream);
+  }, [flushPendingStream]);
+
+  const appendStreamDelta = useCallback(
+    (delta: string) => {
+      if (!delta) return;
+      pendingDeltaRef.current += delta;
+      scheduleStreamFlush();
+    },
+    [scheduleStreamFlush],
+  );
+
+  const appendThinkingDelta = useCallback(
+    (delta: string) => {
+      if (!delta) return;
+      pendingThinkingRef.current += delta;
+      scheduleStreamFlush();
+    },
+    [scheduleStreamFlush],
+  );
+
+  const resetStreamingState = useCallback(() => {
+    if (streamRafRef.current != null) {
+      window.cancelAnimationFrame(streamRafRef.current);
+      streamRafRef.current = null;
+    }
+    pendingDeltaRef.current = '';
+    pendingThinkingRef.current = '';
+    streamBufferRef.current = '';
+    cliThinkingRef.current = '';
+    setStreaming(false);
+    setOptimisticUserText(null);
+    setStreamBuffer('');
+    setCliThinking('');
+    setCliTools([]);
+    setStreamElapsedSec(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (streamRafRef.current != null) {
+        window.cancelAnimationFrame(streamRafRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!streaming) {
+      setStreamElapsedSec(0);
+      return;
+    }
+    const startedAt = performance.now();
+    setStreamElapsedSec(0);
+    const timer = window.setInterval(() => {
+      setStreamElapsedSec((performance.now() - startedAt) / 1000);
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [streaming]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -496,8 +578,11 @@ export function WorkspaceIdeView({
       .catch(() => setPaletteFiles([]));
   }, [workspaceRoot]);
 
-  const loadDetail = useCallback(async (id: string) => {
-    const d = await apiRequest<SessionDetailView>(`/api/v1/sessions/${id}`);
+  const fetchSessionDetail = useCallback(async (id: string) => {
+    return apiRequest<SessionDetailView>(`/api/v1/sessions/${id}`);
+  }, []);
+
+  const applySessionDetail = useCallback((d: SessionDetailView) => {
     setDetail(d);
     setActiveHarness(d.session.session.harnessKind);
     const cwd = d.session.session.workingDir;
@@ -505,6 +590,14 @@ export function WorkspaceIdeView({
       setWorkspaceRoot(cwd.trim());
     }
   }, []);
+
+  const loadDetail = useCallback(
+    async (id: string) => {
+      const d = await fetchSessionDetail(id);
+      applySessionDetail(d);
+    },
+    [fetchSessionDetail, applySessionDetail],
+  );
 
   useEffect(() => {
     void loadModelsAndPalettes();
@@ -531,8 +624,14 @@ export function WorkspaceIdeView({
   }, [selectedId, loadDetail]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [detail?.messages.length, optimisticUserText, streamBuffer]);
+    if (!userPinnedBottomRef.current) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const frame = window.requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [detail?.messages.length, optimisticUserText, streamBuffer, cliThinking, cliTools.length]);
 
   const selectSession = useCallback(
     (sid: string | null) => {
@@ -1055,6 +1154,12 @@ export function WorkspaceIdeView({
       return;
     }
 
+    userPinnedBottomRef.current = true;
+    setShowScrollBottom(false);
+    streamBufferRef.current = '';
+    cliThinkingRef.current = '';
+    pendingDeltaRef.current = '';
+    pendingThinkingRef.current = '';
     setOptimisticUserText(displayPrompt);
     setStreaming(true);
     setStreamBuffer('');
@@ -1166,9 +1271,7 @@ export function WorkspaceIdeView({
             onStart: (meta) => {
               activeCliTurnIdRef.current = meta.turnId;
             },
-            onThinking: (delta) => {
-              setCliThinking((prev) => prev + delta);
-            },
+            onThinking: (delta) => appendThinkingDelta(delta),
             onToolCall: (ev) => {
               setCliTools((prev) => [
                 ...prev,
@@ -1184,11 +1287,10 @@ export function WorkspaceIdeView({
                 ),
               );
             },
-            onDelta: (delta) => {
-              setStreamBuffer((prev) => prev + delta);
-            },
+            onDelta: (delta) => appendStreamDelta(delta),
           },
         );
+        flushPendingStream();
         activeCliTurnIdRef.current = null;
         if (cliSummary.externalSessionId) {
           externalCliSessionRef.current[resumeKey] = cliSummary.externalSessionId;
@@ -1210,7 +1312,12 @@ export function WorkspaceIdeView({
           }),
         });
 
-        await Promise.all([loadDetail(targetSessionId), loadModelsAndPalettes()]);
+        const [freshDetail] = await Promise.all([
+          fetchSessionDetail(targetSessionId),
+          loadModelsAndPalettes(),
+        ]);
+        applySessionDetail(freshDetail);
+        resetStreamingState();
         onSessionsMutated?.();
         return;
       }
@@ -1230,8 +1337,9 @@ export function WorkspaceIdeView({
             model: overrides.modelId,
             messages: [...history, { role: 'user', content: composedPrompt }],
             signal: controller.signal,
-            onDelta: (delta) => setStreamBuffer((prev) => prev + delta),
+            onDelta: (delta) => appendStreamDelta(delta),
           });
+          flushPendingStream();
           if (localRes.content.trim()) {
             await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
               method: 'POST',
@@ -1257,7 +1365,12 @@ export function WorkspaceIdeView({
                 }),
               }),
             });
-            await Promise.all([loadDetail(targetSessionId), loadModelsAndPalettes()]);
+            const [freshDetail] = await Promise.all([
+              fetchSessionDetail(targetSessionId),
+              loadModelsAndPalettes(),
+            ]);
+            applySessionDetail(freshDetail);
+            resetStreamingState();
             onSessionsMutated?.();
             return;
           }
@@ -1269,10 +1382,16 @@ export function WorkspaceIdeView({
 
       // Plane 1: Remote Boot SaaS Cloud (with balance debit), Custom BYOK, or Auto fallback
       await streamBootEndpoint(targetSessionId, composedPrompt, overrides, controller.signal, (delta) => {
-        setStreamBuffer((prev) => prev + delta);
+        appendStreamDelta(delta);
       });
+      flushPendingStream();
 
-      await Promise.all([loadDetail(targetSessionId), loadModelsAndPalettes()]);
+      const [freshDetail] = await Promise.all([
+        fetchSessionDetail(targetSessionId),
+        loadModelsAndPalettes(),
+      ]);
+      applySessionDetail(freshDetail);
+      resetStreamingState();
       window.dispatchEvent(new Event('mateone:wallet-updated'));
       onSessionsMutated?.();
     } catch (e) {
@@ -1282,11 +1401,7 @@ export function WorkspaceIdeView({
     } finally {
       abortRef.current = null;
       activeCliTurnIdRef.current = null;
-      setStreaming(false);
-      setOptimisticUserText(null);
-      setStreamBuffer('');
-      setCliThinking('');
-      setCliTools([]);
+      resetStreamingState();
     }
   };
 
@@ -2103,7 +2218,8 @@ export function WorkspaceIdeView({
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-                setShowScrollBottom(distanceFromBottom > 180);
+                userPinnedBottomRef.current = distanceFromBottom < 88;
+                setShowScrollBottom(distanceFromBottom > 120);
               }}
               className="relative min-h-0 flex-1 overflow-y-auto"
             >
@@ -2525,25 +2641,38 @@ export function WorkspaceIdeView({
                         </div>
                       )}
                       {cliThinking && (
-                        <div
-                          className="rounded-xl border px-3 py-2 text-xs italic leading-relaxed"
-                          style={{
-                            borderColor: 'var(--mo-border-default)',
-                            backgroundColor: 'var(--mo-bg-surface)',
-                            color: 'var(--mo-fg-muted)',
-                          }}
-                        >
-                          {cliThinking}
-                        </div>
+                        <ThinkingBlockCard
+                          text={cliThinking}
+                          closed={Boolean(streamBuffer)}
+                          isStreaming={!streamBuffer}
+                          elapsedSec={streamElapsedSec}
+                        />
                       )}
-                      {streamBuffer ? (
-                        <RichAnswerCard content={streamBuffer} isStreaming />
-                      ) : (
-                        <div className="py-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                          ● ● ●
-                        </div>
-                      )}
-                      <div className="text-[11px] text-blue-400">{t('workspace.streaming')}</div>
+                      {streamBuffer && <RichAnswerCard content={streamBuffer} isStreaming />}
+                      <div className="flex items-center gap-2 pt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        <span
+                          className="inline-block h-2 w-2 animate-pulse rounded-full"
+                          style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                        />
+                        <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                          {cliTools.some((item) => item.status === 'running')
+                            ? isZh
+                              ? '正在执行工具'
+                              : 'Running tool'
+                            : cliThinking && !streamBuffer
+                              ? isZh
+                                ? '正在深度思考'
+                                : 'Reasoning'
+                              : streamBuffer
+                                ? isZh
+                                  ? '正在生成回复'
+                                  : 'Generating'
+                                : isZh
+                                  ? '正在连接模型'
+                                  : 'Connecting'}
+                        </span>
+                        <span className="font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -2568,7 +2697,11 @@ export function WorkspaceIdeView({
               {showScrollBottom && (
                 <button
                   type="button"
-                  onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                  onClick={() => {
+                    userPinnedBottomRef.current = true;
+                    setShowScrollBottom(false);
+                    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+                  }}
                   className="mo-hover absolute -top-9 left-1/2 z-20 flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border shadow-md"
                   style={{
                     backgroundColor: 'var(--mo-composer-bg)',

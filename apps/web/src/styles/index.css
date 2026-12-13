@@ -345,3 +345,45 @@ body,
 :root[data-theme="light"] .hljs-attr {
   color: #0550ae;
 }
+
+/* Cindy-parity streaming reveal, caret & working indicator */
+@keyframes mo-stream-fade {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mo-caret-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+.mo-stream-tail {
+  animation: mo-stream-fade 160ms ease-out;
+}
+
+.mo-stream-tail p:last-child::after,
+.mo-stream-tail li:last-child::after,
+.mo-stream-tail h1:last-child::after,
+.mo-stream-tail h2:last-child::after,
+.mo-stream-tail h3:last-child::after,
+.mo-stream-tail h4:last-child::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -0.18em;
+  border-radius: 9999px;
+  background-color: var(--mo-accent-primary);
+  animation: mo-caret-blink 0.9s infinite;
+}

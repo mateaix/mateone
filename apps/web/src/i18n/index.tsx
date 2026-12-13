@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiRequest, setApiLocale, type LocaleCode } from '../lib/api';
+import { ENGINEERING_MESSAGES } from './engineeringMessages';
 
 export interface LocaleOption {
   code: LocaleCode;
@@ -1450,7 +1451,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   });
 
   const [remoteMessages, setRemoteMessages] = useState<Dictionary>({});
-
   const setLocale = useCallback((next: LocaleCode) => {
     setLocaleState(next);
     setApiLocale(next);
@@ -1475,8 +1475,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const t = useCallback(
     (key: string) =>
       FALLBACK_MESSAGES[locale]?.[key] ??
+      ENGINEERING_MESSAGES[locale]?.[key] ??
       remoteMessages[key] ??
       FALLBACK_MESSAGES.en[key] ??
+      ENGINEERING_MESSAGES.en[key] ??
       key,
     [locale, remoteMessages],
   );
@@ -1491,8 +1493,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
 export function useI18n(): I18nContextValue {
   const ctx = useContext(I18nContext);
-  if (!ctx) {
-    throw new Error('useI18n must be used inside I18nProvider');
-  }
+  if (!ctx) throw new Error('useI18n must be used inside I18nProvider');
   return ctx;
 }

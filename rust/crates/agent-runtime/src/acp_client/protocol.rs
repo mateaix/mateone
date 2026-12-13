@@ -2,6 +2,56 @@ use mateone_collections::FxHashMap;
 use serde_json::Value;
 
 use crate::cli_adapter::{preview_json, CliStreamEvent};
+use crate::permission_gate::{PermissionDecision, PermissionOption};
+
+pub(crate) fn extract_acp_permission_options(params: &Value) -> Vec<PermissionOption> {
+    params
+        .get("options")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|opt| {
+                    let option_id = opt.get("optionId").and_then(Value::as_str)?.trim();
+                    if option_id.is_empty() {
+                        return None;
+                    }
+                    let kind = opt
+                        .get("kind")
+                        .and_then(Value::as_str)
+                        .unwrap_or("allow_once")
+                        .to_string();
+                    let label = opt
+                        .get("name")
+                        .or_else(|| opt.get("label"))
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or(option_id)
+                        .to_string();
+                    Some(PermissionOption {
+                        option_id: option_id.to_string(),
+                        label,
+                        kind,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn select_acp_option_for_decision(
+    params: &Value,
+    decision: PermissionDecision,
+    explicit_option_id: Option<&str>,
+) -> String {
+    if let Some(opt_id) = explicit_option_id.map(str::trim).filter(|s| !s.is_empty()) {
+        return opt_id.to_string();
+    }
+    match decision {
+        PermissionDecision::Reject => select_permission_option(params, "plan"),
+        PermissionDecision::AllowSession => select_permission_option(params, "bypassPermissions"),
+        PermissionDecision::AllowOnce => select_permission_option(params, "default"),
+    }
+}
 
 pub(crate) fn select_permission_option(params: &Value, perm_mode: &str) -> String {
     let options = params

@@ -11,7 +11,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 use crate::cli_adapter::{CliCredentialMode, CliTurnStreamRequest};
-use crate::turn_guard::PoolStats;
+use crate::turn_guard::{PoolStats, WarmPoolEntry};
 
 use super::protocol::select_permission_option;
 
@@ -382,6 +382,22 @@ impl AcpProcessPool {
             active_keys: map.len(),
             evicted_total: self.evicted_total.load(Ordering::Relaxed),
         }
+    }
+
+    pub fn list_warm_processes(&self) -> Vec<WarmPoolEntry> {
+        let map = self.idle.lock();
+        let mut out = Vec::new();
+        for (key, list) in map.iter() {
+            for entry in list {
+                out.push(WarmPoolEntry {
+                    harness: key.canonical_kind.to_string(),
+                    cwd: key.cwd.clone(),
+                    pid: entry.proc.pid,
+                    idle_secs: entry.returned_at.elapsed().as_secs(),
+                });
+            }
+        }
+        out
     }
 
     /// Evict expired or dead warm ACP processes without holding the pool lock across awaits.

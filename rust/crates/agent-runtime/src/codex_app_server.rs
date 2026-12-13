@@ -17,8 +17,14 @@ use crate::cli_adapter::{
     build_cli_env, classify_cli_error, find_binary_candidates, preview_json, to_sse_event,
     ActiveCliTurns, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
 };
+use crate::permission_gate::{
+    assess_permission_risk, build_permission_fingerprint, now_millis,
+    should_prompt_interactively, PendingPermissionRequest, PermissionDecision, PermissionOption,
+    PromptDecision,
+};
 use crate::turn_guard::{
     format_tool_loop_error, format_turn_stall_error, PoolStats, ToolLoopDetector, TurnGuardConfig,
+    WarmPoolEntry,
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -325,6 +331,22 @@ impl CodexAppServerPool {
         }
     }
 
+    pub fn list_warm_processes(&self) -> Vec<WarmPoolEntry> {
+        let map = self.idle.lock();
+        let mut out = Vec::new();
+        for (key, list) in map.iter() {
+            for entry in list {
+                out.push(WarmPoolEntry {
+                    harness: "codex".to_string(),
+                    cwd: key.cwd.clone(),
+                    pid: entry.proc.pid,
+                    idle_secs: entry.returned_at.elapsed().as_secs(),
+                });
+            }
+        }
+        out
+    }
+
     pub async fn evict_expired(&self) -> usize {
         let mut stale: Vec<CodexAppServerProcess> = Vec::new();
         {
@@ -609,6 +631,12 @@ pub fn translate_codex_app_server_notification(
                             state.output_tokens = ot;
                         }
                     }
+                    if state.input_tokens > 0 || state.output_tokens > 0 {
+                        out.push(CliStreamEvent::UsageUpdate {
+                            input_tokens: state.input_tokens,
+                            output_tokens: state.output_tokens,
+                        });
+                    }
                 }
             }
         }
@@ -797,11 +825,24 @@ pub async fn run_codex_app_server_turn(
     };
     track.external_session_id = Some(thread_id.clone());
 
+    let interactive_perms = req.interactive_permissions.unwrap_or(true);
+    let approval_policy = if interactive_perms && !matches!(perm, "plan" | "bypassPermissions") {
+        "on-request"
+    } else {
+        "never"
+    };
+    let perm_scope = req
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(turn_id);
+
     let mut turn_params = json!({
         "threadId": thread_id,
         "input": [{ "type": "text", "text": req.prompt }],
         "cwd": cwd_str,
-        "approvalPolicy": "never",
+        "approvalPolicy": approval_policy,
         "summary": "auto"
     });
     if let Some(m) = model {
@@ -832,13 +873,15 @@ pub async fn run_codex_app_server_turn(
         .and_then(Value::as_str)
         .map(str::to_string);
 
+    active_turns.update_turn_meta(turn_id, "codex", &cwd_str, proc.pid);
+
     // Emit Start now that codex app-server turn is live
     if tx
         .send(to_sse_event(&CliStreamEvent::Start {
             turn_id: turn_id.to_string(),
             harness: "codex".to_string(),
             binary: "codex app-server".to_string(),
-            cwd: cwd_str,
+            cwd: cwd_str.clone(),
             pid: proc.pid,
         }))
         .await
@@ -927,6 +970,172 @@ pub async fn run_codex_app_server_turn(
                             (val.get("id"), val.get("method").and_then(Value::as_str))
                         {
                             let srv_params = val.get("params").unwrap_or(&Value::Null);
+                            let is_approval_method = matches!(
+                                srv_method,
+                                "item/commandExecution/requestApproval"
+                                    | "item/fileChange/requestApproval"
+                                    | "item/permissions/requestApproval"
+                            );
+                            if is_approval_method {
+                                let (p_kind, p_title, p_detail) = if srv_method == "item/commandExecution/requestApproval" {
+                                    let cmd = srv_params
+                                        .get("command")
+                                        .or_else(|| srv_params.get("parsedCmd"))
+                                        .map(|v| preview_json(v, 220))
+                                        .unwrap_or_else(|| preview_json(srv_params, 220));
+                                    (
+                                        "command".to_string(),
+                                        "Shell command execution".to_string(),
+                                        cmd,
+                                    )
+                                } else if srv_method == "item/fileChange/requestApproval" {
+                                    let detail = srv_params
+                                        .get("reason")
+                                        .or_else(|| srv_params.get("grantRoot"))
+                                        .or_else(|| srv_params.get("changes"))
+                                        .map(|v| preview_json(v, 220))
+                                        .unwrap_or_else(|| preview_json(srv_params, 220));
+                                    (
+                                        "file_change".to_string(),
+                                        "Workspace file modification".to_string(),
+                                        detail,
+                                    )
+                                } else {
+                                    (
+                                        "permissions".to_string(),
+                                        "Runtime capability grant".to_string(),
+                                        preview_json(srv_params, 220),
+                                    )
+                                };
+
+                                let (risk, risk_reasons) =
+                                    assess_permission_risk(&p_kind, &p_title, &p_detail);
+                                let fp = build_permission_fingerprint(&p_kind, &p_title, &p_detail);
+                                let prompt_decision =
+                                    should_prompt_interactively(perm, risk, interactive_perms);
+
+                                let resolved_decision = match prompt_decision {
+                                    PromptDecision::AutoReject => PermissionDecision::Reject,
+                                    PromptDecision::AutoAllow => PermissionDecision::AllowOnce,
+                                    PromptDecision::PromptUser => {
+                                        if active_turns
+                                            .permission_gate
+                                            .is_session_granted(perm_scope, &p_kind, &fp)
+                                        {
+                                            PermissionDecision::AllowSession
+                                        } else {
+                                            let request_id = format!(
+                                                "perm_{}",
+                                                &uuid::Uuid::new_v4().simple().to_string()[..12]
+                                            );
+                                            let options = vec![
+                                                PermissionOption {
+                                                    option_id: "accept".into(),
+                                                    label: "Allow once".into(),
+                                                    kind: "allow_once".into(),
+                                                },
+                                                PermissionOption {
+                                                    option_id: "acceptForSession".into(),
+                                                    label: "Allow session".into(),
+                                                    kind: "allow_session".into(),
+                                                },
+                                                PermissionOption {
+                                                    option_id: "decline".into(),
+                                                    label: "Deny".into(),
+                                                    kind: "reject_once".into(),
+                                                },
+                                            ];
+                                            let pending_req = PendingPermissionRequest {
+                                                request_id: request_id.clone(),
+                                                turn_id: turn_id.to_string(),
+                                                session_id: req.session_id.clone(),
+                                                harness: "codex".to_string(),
+                                                kind: p_kind,
+                                                title: p_title,
+                                                detail: p_detail,
+                                                risk_level: risk,
+                                                risk_reasons,
+                                                options: options.clone(),
+                                                created_at_ms: now_millis(),
+                                            };
+                                            let res_rx = active_turns
+                                                .permission_gate
+                                                .register_request(pending_req.clone());
+                                            let _ = tx
+                                                .send(to_sse_event(&CliStreamEvent::PermissionRequest {
+                                                    request_id: pending_req.request_id,
+                                                    turn_id: pending_req.turn_id,
+                                                    harness: pending_req.harness,
+                                                    kind: pending_req.kind,
+                                                    title: pending_req.title,
+                                                    detail: pending_req.detail,
+                                                    risk_level: pending_req.risk_level.as_str().to_string(),
+                                                    risk_reasons: pending_req.risk_reasons,
+                                                    options,
+                                                }))
+                                                .await;
+
+                                            let resolved = tokio::select! {
+                                                _ = &mut *cancel_rx => {
+                                                    cancelled = true;
+                                                    None
+                                                }
+                                                r = res_rx => r.ok(),
+                                                _ = tokio::time::sleep(std::time::Duration::from_secs(300)) => {
+                                                    active_turns.permission_gate.cancel_for_turn(turn_id);
+                                                    None
+                                                }
+                                            };
+                                            stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+
+                                            if cancelled {
+                                                if let Some(ctid) = codex_turn_id.as_deref() {
+                                                    let _ = proc.write_json(&json!({
+                                                        "jsonrpc": "2.0",
+                                                        "id": proc.next_id,
+                                                        "method": "turn/interrupt",
+                                                        "params": { "threadId": thread_id, "turnId": ctid }
+                                                    })).await;
+                                                    proc.next_id += 1;
+                                                }
+                                                break;
+                                            }
+
+                                            let dec = resolved
+                                                .map(|r| r.decision)
+                                                .unwrap_or(PermissionDecision::Reject);
+                                            let codex_opt = match dec {
+                                                PermissionDecision::AllowOnce => "accept",
+                                                PermissionDecision::AllowSession => "acceptForSession",
+                                                PermissionDecision::Reject => "decline",
+                                            };
+                                            let _ = tx
+                                                .send(to_sse_event(&CliStreamEvent::PermissionResolved {
+                                                    request_id,
+                                                    decision: dec.as_str().to_string(),
+                                                    option_id: Some(codex_opt.to_string()),
+                                                }))
+                                                .await;
+                                            dec
+                                        }
+                                    }
+                                };
+
+                                let codex_decision_str = match resolved_decision {
+                                    PermissionDecision::AllowOnce => "accept",
+                                    PermissionDecision::AllowSession => "acceptForSession",
+                                    PermissionDecision::Reject => "decline",
+                                };
+                                if proc
+                                    .reply_server_request(srv_id, srv_method, srv_params, codex_decision_str)
+                                    .await
+                                    .is_err()
+                                {
+                                    break;
+                                }
+                                continue;
+                            }
+
                             if proc
                                 .reply_server_request(srv_id, srv_method, srv_params, approval_decision)
                                 .await

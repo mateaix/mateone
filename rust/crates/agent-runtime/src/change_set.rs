@@ -1,10 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
+use std::process::Command;
 use std::sync::RwLock;
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::rope::{compute_diff_hunks, DiffHunk, RopeBuffer};
+
+const MAX_SNAPSHOT_BYTES: usize = 256 * 1024;
+const MAX_SNAPSHOT_FILES: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -33,6 +38,24 @@ pub struct TurnChangeSet {
     pub files: Vec<FileChangeEntry>,
     pub total_added: usize,
     pub total_removed: usize,
+    #[serde(default)]
+    pub reverted_paths: Vec<String>,
+    #[serde(default)]
+    pub worktree_branch: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkspaceTurnSnapshot {
+    pub repo_root: String,
+    pub branch: String,
+    pub dirty_contents: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RevertChangeSetResult {
+    pub turn_id: String,
+    pub reverted_paths: Vec<String>,
+    pub skipped_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -46,6 +69,7 @@ pub struct SessionDiffAggregate {
 
 pub struct ChangeSetTracker {
     by_session: RwLock<HashMap<String, Vec<TurnChangeSet>>>,
+    rollback_snapshots: RwLock<HashMap<(String, String), BTreeMap<String, Option<String>>>>,
 }
 
 impl Default for ChangeSetTracker {
@@ -58,6 +82,7 @@ impl ChangeSetTracker {
     pub fn new() -> Self {
         Self {
             by_session: RwLock::new(HashMap::new()),
+            rollback_snapshots: RwLock::new(HashMap::new()),
         }
     }
 
@@ -155,7 +180,154 @@ impl ChangeSetTracker {
             files,
             total_added,
             total_removed,
+            reverted_paths: Vec::new(),
+            worktree_branch: None,
         }
+    }
+
+    pub fn finalize_workspace_turn_change_set(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+        pre: &WorkspaceTurnSnapshot,
+    ) -> Option<TurnChangeSet> {
+        let repo_root = Path::new(&pre.repo_root);
+        let post_paths = list_git_dirty_paths(repo_root);
+        let mut candidate_paths = BTreeSet::new();
+        for p in pre.dirty_contents.keys() {
+            candidate_paths.insert(p.clone());
+        }
+        for p in post_paths {
+            candidate_paths.insert(p);
+        }
+
+        let mut before_files = BTreeMap::new();
+        let mut after_files = BTreeMap::new();
+        let mut rollback_map: BTreeMap<String, Option<String>> = BTreeMap::new();
+
+        for rel_path in candidate_paths.into_iter().take(MAX_SNAPSHOT_FILES) {
+            if !is_safe_snapshot_path(&rel_path) {
+                continue;
+            }
+            let before = if let Some(prev_dirty) = pre.dirty_contents.get(&rel_path) {
+                Some(prev_dirty.clone())
+            } else {
+                read_git_head_text(repo_root, &rel_path)
+            };
+            let after = read_workspace_text(repo_root, &rel_path);
+
+            if before == after {
+                continue;
+            }
+            rollback_map.insert(rel_path.clone(), before.clone());
+            if let Some(b) = before {
+                before_files.insert(rel_path.clone(), b);
+            }
+            if let Some(a) = after {
+                after_files.insert(rel_path, a);
+            }
+        }
+
+        if before_files.is_empty() && after_files.is_empty() {
+            return None;
+        }
+
+        let mut cs = Self::capture_snapshot(session_id, turn_id, &before_files, &after_files);
+        if cs.files.is_empty() {
+            return None;
+        }
+        cs.worktree_branch = Some(pre.branch.clone());
+
+        self.rollback_snapshots
+            .write()
+            .unwrap()
+            .insert((session_id.to_string(), turn_id.to_string()), rollback_map);
+
+        Some(self.record_turn_change_set(cs))
+    }
+
+    pub fn revert_turn_change_set(
+        &self,
+        repo_dir: &Path,
+        session_id: &str,
+        turn_id: &str,
+        path_filter: Option<&str>,
+    ) -> Result<RevertChangeSetResult, String> {
+        let canonical_root = std::fs::canonicalize(repo_dir)
+            .map_err(|e| format!("Invalid repository directory: {e}"))?;
+
+        let snapshots = self.rollback_snapshots.read().unwrap();
+        let map = snapshots
+            .get(&(session_id.to_string(), turn_id.to_string()))
+            .cloned()
+            .ok_or_else(|| {
+                format!("No rollback snapshot stored for session '{session_id}' turn '{turn_id}'")
+            })?;
+        drop(snapshots);
+
+        let filter = path_filter.map(str::trim).filter(|s| !s.is_empty());
+        let mut reverted_paths = Vec::new();
+        let mut skipped_paths = Vec::new();
+
+        for (rel_path, before_opt) in map {
+            if let Some(only) = filter {
+                if rel_path != only {
+                    continue;
+                }
+            }
+            if !is_safe_snapshot_path(&rel_path) {
+                skipped_paths.push(rel_path);
+                continue;
+            }
+            let target = canonical_root.join(&rel_path);
+            if !target.starts_with(&canonical_root) {
+                skipped_paths.push(rel_path);
+                continue;
+            }
+            match before_opt {
+                Some(before_text) => {
+                    if let Some(parent) = target.parent() {
+                        if let Err(e) = std::fs::create_dir_all(parent) {
+                            skipped_paths.push(format!("{rel_path}: {e}"));
+                            continue;
+                        }
+                    }
+                    match std::fs::write(&target, before_text.as_bytes()) {
+                        Ok(()) => reverted_paths.push(rel_path),
+                        Err(_) => skipped_paths.push(rel_path),
+                    }
+                }
+                None => {
+                    if target.exists() {
+                        match std::fs::remove_file(&target) {
+                            Ok(()) => reverted_paths.push(rel_path),
+                            Err(_) => skipped_paths.push(rel_path),
+                        }
+                    } else {
+                        reverted_paths.push(rel_path);
+                    }
+                }
+            }
+        }
+
+        if !reverted_paths.is_empty() {
+            let mut guard = self.by_session.write().unwrap();
+            if let Some(sets) = guard.get_mut(session_id) {
+                if let Some(cs) = sets.iter_mut().find(|c| c.turn_id == turn_id) {
+                    for p in &reverted_paths {
+                        if !cs.reverted_paths.contains(p) {
+                            cs.reverted_paths.push(p.clone());
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(RevertChangeSetResult {
+            turn_id: turn_id.to_string(),
+            reverted_paths,
+            skipped_paths,
+        })
     }
 
     pub fn record_turn_change_set(&self, change_set: TurnChangeSet) -> TurnChangeSet {
@@ -217,9 +389,103 @@ fn fnv1a_hex(data: &[u8]) -> String {
     format!("{:016x}", hash)
 }
 
+fn is_safe_snapshot_path(rel_path: &str) -> bool {
+    let trimmed = rel_path.trim();
+    if trimmed.is_empty() || trimmed.starts_with('/') || trimmed.contains("..") {
+        return false;
+    }
+    !trimmed.starts_with(".git/")
+        && !trimmed.starts_with("target/")
+        && !trimmed.starts_with("node_modules/")
+        && !trimmed.starts_with("dist/")
+        && !trimmed.contains("/target/")
+        && !trimmed.contains("/node_modules/")
+}
+
+fn run_git_bytes(repo_dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let out = Command::new("git").arg("-C").arg(repo_dir).args(args).output().ok()?;
+    if out.status.success() {
+        Some(out.stdout)
+    } else {
+        None
+    }
+}
+
+fn list_git_dirty_paths(repo_dir: &Path) -> Vec<String> {
+    let Some(bytes) = run_git_bytes(repo_dir, &["status", "--porcelain=v1", "-uall"]) else {
+        return Vec::new();
+    };
+    let raw = String::from_utf8_lossy(&bytes);
+    let mut paths = Vec::new();
+    for line in raw.lines() {
+        if line.len() < 4 {
+            continue;
+        }
+        let body = line[3..].trim();
+        let path_part = body.split(" -> ").last().unwrap_or(body).trim();
+        let unquoted = path_part.trim_matches('"');
+        if is_safe_snapshot_path(unquoted) {
+            paths.push(unquoted.to_string());
+        }
+    }
+    paths
+}
+
+fn read_workspace_text(repo_root: &Path, rel_path: &str) -> Option<String> {
+    let full = repo_root.join(rel_path);
+    let meta = std::fs::metadata(&full).ok()?;
+    if !meta.is_file() || meta.len() as usize > MAX_SNAPSHOT_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(&full).ok()?;
+    if bytes.contains(&0) {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
+fn read_git_head_text(repo_root: &Path, rel_path: &str) -> Option<String> {
+    let spec = format!("HEAD:{rel_path}");
+    let bytes = run_git_bytes(repo_root, &["show", &spec])?;
+    if bytes.len() > MAX_SNAPSHOT_BYTES || bytes.contains(&0) {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
+pub fn capture_workspace_pre_turn_snapshot(cwd: &Path) -> Option<WorkspaceTurnSnapshot> {
+    let top_bytes = run_git_bytes(cwd, &["rev-parse", "--show-toplevel"])?;
+    let repo_root = String::from_utf8_lossy(&top_bytes).trim().to_string();
+    if repo_root.is_empty() {
+        return None;
+    }
+    let root_path = Path::new(&repo_root);
+    let branch = run_git_bytes(root_path, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .map(|b| String::from_utf8_lossy(&b).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "HEAD".to_string());
+
+    let mut dirty_contents = BTreeMap::new();
+    for rel_path in list_git_dirty_paths(root_path)
+        .into_iter()
+        .take(MAX_SNAPSHOT_FILES)
+    {
+        if let Some(txt) = read_workspace_text(root_path, &rel_path) {
+            dirty_contents.insert(rel_path, txt);
+        }
+    }
+
+    Some(WorkspaceTurnSnapshot {
+        repo_root,
+        branch,
+        dirty_contents,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn captures_created_modified_deleted_and_aggregates_turns() {
@@ -257,5 +523,60 @@ mod tests {
         assert_eq!(agg.turn_count, 2);
         assert_eq!(agg.touched_paths.len(), 4);
         assert!(tracker.get_turn_change_set("sess_1", "turn_1").is_some());
+    }
+
+    #[test]
+    fn captures_and_reverts_clean_dirty_created_and_deleted_files_in_git_repo() {
+        let base = std::env::temp_dir().join(format!(
+            "mateone_cs_revert_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(&base).unwrap();
+        let git = |args: &[&str]| {
+            let out = Command::new("git").arg("-C").arg(&base).args(args).output().unwrap();
+            assert!(out.status.success(), "git {:?} failed: {}", args, String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init"]);
+        git(&["config", "user.email", "ci@mate.vip"]);
+        git(&["config", "user.name", "MateOne CI"]);
+        fs::write(base.join("clean.rs"), "fn clean() {}\n").unwrap();
+        fs::write(base.join("dirty.rs"), "fn dirty_head() {}\n").unwrap();
+        fs::write(base.join("gone.rs"), "fn delete_me() {}\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-m", "init"]);
+
+        // Pre-existing dirty edit before turn begins
+        fs::write(base.join("dirty.rs"), "fn dirty_before_turn() {}\n").unwrap();
+
+        let pre = capture_workspace_pre_turn_snapshot(&base).unwrap();
+
+        // Simulate agent turn edits: modify clean, modify dirty, create new, delete gone
+        fs::write(base.join("clean.rs"), "fn clean_v2() {}\n").unwrap();
+        fs::write(base.join("dirty.rs"), "fn dirty_after_turn() {}\n").unwrap();
+        fs::write(base.join("added.rs"), "pub fn brand_new() {}\n").unwrap();
+        fs::remove_file(base.join("gone.rs")).unwrap();
+
+        let tracker = ChangeSetTracker::new();
+        let cs = tracker
+            .finalize_workspace_turn_change_set("sess_git", "turn_git_1", &pre)
+            .expect("expected non-empty turn change set");
+        assert_eq!(cs.files.len(), 4);
+
+        // Revert all files from turn_git_1
+        let rev = tracker
+            .revert_turn_change_set(&base, "sess_git", "turn_git_1", None)
+            .unwrap();
+        assert_eq!(rev.reverted_paths.len(), 4);
+        assert_eq!(fs::read_to_string(base.join("clean.rs")).unwrap(), "fn clean() {}\n");
+        assert_eq!(
+            fs::read_to_string(base.join("dirty.rs")).unwrap(),
+            "fn dirty_before_turn() {}\n"
+        );
+        assert!(!base.join("added.rs").exists());
+        assert_eq!(fs::read_to_string(base.join("gone.rs")).unwrap(), "fn delete_me() {}\n");
+
+        let stored = tracker.get_turn_change_set("sess_git", "turn_git_1").unwrap();
+        assert_eq!(stored.reverted_paths.len(), 4);
+        let _ = fs::remove_dir_all(&base);
     }
 }

@@ -1,11 +1,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mateone_collections::{FxHashMap, Mutex};
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
+use crate::change_set::FileChangeEntry;
+use crate::permission_gate::{PermissionGate, PermissionOption};
 use crate::turn_guard::PoolStats;
 
 pub(super) const CLAUDE_SENSITIVE_ENV_KEYS: &[&str] = &[
@@ -81,6 +83,10 @@ pub struct CliTurnStreamRequest {
     pub cwd: String,
     pub prompt: String,
     #[serde(default)]
+    pub session_id: Option<String>,
+    #[serde(default)]
+    pub interactive_permissions: Option<bool>,
+    #[serde(default)]
     pub model: Option<String>,
     #[serde(default)]
     pub permission_mode: Option<String>,
@@ -120,6 +126,35 @@ pub enum CliStreamEvent {
         output_preview: String,
         is_error: bool,
     },
+    PermissionRequest {
+        request_id: String,
+        turn_id: String,
+        harness: String,
+        kind: String,
+        title: String,
+        detail: String,
+        risk_level: String,
+        risk_reasons: Vec<String>,
+        options: Vec<PermissionOption>,
+    },
+    PermissionResolved {
+        request_id: String,
+        decision: String,
+        option_id: Option<String>,
+    },
+    UsageUpdate {
+        input_tokens: u64,
+        output_tokens: u64,
+    },
+    TurnChangeSet {
+        turn_id: String,
+        session_id: String,
+        worktree_branch: Option<String>,
+        files_count: usize,
+        total_added: usize,
+        total_removed: usize,
+        files: Vec<FileChangeEntry>,
+    },
     Delta {
         delta: String,
     },
@@ -146,11 +181,22 @@ pub struct CliCommandSpec {
     pub args: Vec<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct ActiveTurnMeta {
+    pub turn_id: String,
+    pub harness: String,
+    pub cwd: String,
+    pub pid: u32,
+    pub started_at: Instant,
+}
+
 #[derive(Default)]
 pub struct ActiveCliTurns {
     handles: Mutex<FxHashMap<String, oneshot::Sender<()>>>,
+    turn_metas: Mutex<FxHashMap<String, ActiveTurnMeta>>,
     pub codex_pool: Arc<crate::codex_app_server::CodexAppServerPool>,
     pub acp_pool: Arc<crate::acp_client::AcpProcessPool>,
+    pub permission_gate: Arc<PermissionGate>,
     reaper_started: AtomicBool,
 }
 
@@ -205,11 +251,32 @@ impl ActiveCliTurns {
         rx
     }
 
+    pub fn update_turn_meta(&self, turn_id: &str, harness: &str, cwd: &str, pid: u32) {
+        self.turn_metas.lock().insert(
+            turn_id.to_string(),
+            ActiveTurnMeta {
+                turn_id: turn_id.to_string(),
+                harness: harness.to_string(),
+                cwd: cwd.to_string(),
+                pid,
+                started_at: Instant::now(),
+            },
+        );
+    }
+
+    pub fn list_active_turns(&self) -> Vec<ActiveTurnMeta> {
+        self.turn_metas.lock().values().cloned().collect()
+    }
+
     pub fn remove(&self, turn_id: &str) {
         self.handles.lock().remove(turn_id);
+        self.turn_metas.lock().remove(turn_id);
+        self.permission_gate.cancel_for_turn(turn_id);
     }
 
     pub fn cancel(&self, turn_id: &str) -> bool {
+        self.permission_gate.cancel_for_turn(turn_id);
+        self.turn_metas.lock().remove(turn_id);
         if let Some(tx) = self.handles.lock().remove(turn_id) {
             let _ = tx.send(());
             return true;

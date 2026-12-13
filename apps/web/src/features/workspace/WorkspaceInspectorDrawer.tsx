@@ -1,14 +1,19 @@
 import {
+  Activity,
   FileCode2,
   FolderOpen,
   GitBranch,
   GitCompare,
   Play,
+  Plus,
   RefreshCw,
   ShieldAlert,
   Terminal,
 } from 'lucide-react';
+import type { GitWorktreeItem, RuntimeResourceSnapshot } from '../../lib/engineeringApi';
 import type { ExecutionPlane } from '../../lib/localRuntime';
+import { ResourceMonitorPanel } from './ResourceMonitorPanel';
+import type { SessionTelemetrySummary } from './sessionTelemetry';
 import type {
   FileEntry,
   FileReadResult,
@@ -20,8 +25,8 @@ import type {
 export interface WorkspaceInspectorDrawerProps {
   t: (key: string) => string;
   isZh: boolean;
-  inspectorTab: 'files' | 'diff' | 'terminal';
-  onTabChange: (tab: 'files' | 'diff' | 'terminal') => void;
+  inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
+  onTabChange: (tab: 'files' | 'diff' | 'terminal' | 'monitor') => void;
   execPlane: ExecutionPlane;
   workspaceRoot: string;
   onWorkspaceRootChange: (next: string) => void;
@@ -44,6 +49,18 @@ export interface WorkspaceInspectorDrawerProps {
   onRunCommand: (cmdOverride?: string) => void;
   termError: string | null;
   termOutput: ShellExecResult | null;
+  worktrees?: GitWorktreeItem[];
+  worktreeBusy?: boolean;
+  worktreeError?: string | null;
+  onIsolateWorktree?: () => void;
+  telemetry?: SessionTelemetrySummary;
+  resourceSnapshot?: RuntimeResourceSnapshot | null;
+  resourceLoading?: boolean;
+  resourceError?: string | null;
+  evictNotice?: string | null;
+  onRefreshResources?: () => void;
+  onEvictPools?: () => void;
+  onStopTurn?: (turnId: string) => void;
 }
 
 export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
@@ -74,6 +91,18 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
     onRunCommand,
     termError,
     termOutput,
+    worktrees = [],
+    worktreeBusy = false,
+    worktreeError = null,
+    onIsolateWorktree,
+    telemetry,
+    resourceSnapshot = null,
+    resourceLoading = false,
+    resourceError = null,
+    evictNotice = null,
+    onRefreshResources,
+    onEvictPools,
+    onStopTurn,
   } = props;
 
   return (
@@ -93,6 +122,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             { id: 'files', label: t('workspace.tab.files'), icon: FolderOpen },
             { id: 'diff', label: t('workspace.tab.diff'), icon: GitCompare },
             { id: 'terminal', label: t('workspace.tab.terminal'), icon: Terminal },
+            { id: 'monitor', label: t('workspace.tab.monitor'), icon: Activity },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -169,6 +199,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             onClick={() => {
               if (inspectorTab === 'files') onRefreshFiles();
               if (inspectorTab === 'diff') onRefreshDiff();
+              if (inspectorTab === 'monitor') onRefreshResources?.();
             }}
             className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
             style={{ borderColor: 'var(--mo-border-default)' }}
@@ -273,22 +304,37 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 {diffError}
               </div>
             )}
-            <div className="flex items-center justify-between text-xs">
-              <div className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+              <div className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
                 <GitBranch
-                  className="h-3.5 w-3.5"
+                  className="h-3.5 w-3.5 shrink-0"
                   style={{ color: 'var(--mo-fg-secondary)' }}
                 />
-                <span>{gitContext?.branch ?? 'main'}</span>
-                <span style={{ color: 'var(--mo-fg-muted)' }}>
+                <span className="truncate">{gitContext?.branch ?? 'main'}</span>
+                <span className="shrink-0" style={{ color: 'var(--mo-fg-muted)' }}>
                   ({gitContext?.headCommit?.slice(0, 7) ?? 'HEAD'})
                 </span>
               </div>
-              <div className="flex gap-1">
+              <div className="flex shrink-0 items-center gap-1">
+                {onIsolateWorktree && (
+                  <button
+                    type="button"
+                    disabled={worktreeBusy}
+                    onClick={onIsolateWorktree}
+                    className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[11px] whitespace-nowrap disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    <Plus className="h-3 w-3 shrink-0" />
+                    <span>{worktreeBusy ? t('eng.worktree.isolating') : t('eng.worktree.isolate')}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onSetDiffStaged(false)}
-                  className="cursor-pointer rounded border px-2 py-0.5 text-[11px]"
+                  className="inline-flex h-6 cursor-pointer items-center rounded border px-2 text-[11px] whitespace-nowrap"
                   style={{
                     borderColor: !diffStaged
                       ? 'var(--mo-composer-border-focus)'
@@ -300,7 +346,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 <button
                   type="button"
                   onClick={() => onSetDiffStaged(true)}
-                  className="cursor-pointer rounded border px-2 py-0.5 text-[11px]"
+                  className="inline-flex h-6 cursor-pointer items-center rounded border px-2 text-[11px] whitespace-nowrap"
                   style={{
                     borderColor: diffStaged
                       ? 'var(--mo-composer-border-focus)'
@@ -311,6 +357,36 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 </button>
               </div>
             </div>
+            {worktreeError && (
+              <div className="rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] text-red-400">
+                {worktreeError}
+              </div>
+            )}
+            {worktrees.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                <span style={{ color: 'var(--mo-fg-muted)' }}>{t('eng.worktree.active')}:</span>
+                {worktrees.map((wt) => {
+                  const activeWt = workspaceRoot.trim() === wt.path;
+                  return (
+                    <button
+                      key={wt.path}
+                      type="button"
+                      onClick={() => onWorkspaceRootChange(wt.path)}
+                      className="cursor-pointer rounded-full border px-2 py-0.5 font-mono"
+                      style={{
+                        borderColor: activeWt
+                          ? 'var(--mo-composer-border-focus)'
+                          : 'var(--mo-border-default)',
+                        backgroundColor: activeWt ? 'var(--mo-bg-elevated)' : 'transparent',
+                        color: activeWt ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      {wt.branch || wt.path.split('/').pop()}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div
               className="min-h-0 flex-1 overflow-auto rounded-lg border p-2.5 font-mono text-[11px]"
               style={{
@@ -439,6 +515,19 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
               )}
             </div>
           </div>
+        )}
+        {inspectorTab === 'monitor' && telemetry && (
+          <ResourceMonitorPanel
+            t={t}
+            telemetry={telemetry}
+            snapshot={resourceSnapshot}
+            loading={resourceLoading}
+            error={resourceError}
+            evictNotice={evictNotice}
+            onRefresh={() => onRefreshResources?.()}
+            onEvictPools={() => onEvictPools?.()}
+            onStopTurn={(tid) => onStopTurn?.(tid)}
+          />
         )}
       </div>
     </aside>

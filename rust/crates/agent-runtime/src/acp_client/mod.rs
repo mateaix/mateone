@@ -16,6 +16,10 @@ use crate::cli_adapter::{
     format_empty_cli_output_error, to_sse_event, ActiveCliTurns, CliCredentialMode,
     CliStreamEvent, CliTurnStreamRequest,
 };
+use crate::permission_gate::{
+    assess_permission_risk, build_permission_fingerprint, now_millis,
+    should_prompt_interactively, PendingPermissionRequest, PermissionDecision, PromptDecision,
+};
 use crate::turn_guard::{
     format_tool_loop_error, format_turn_stall_error, ToolLoopDetector, TurnGuardConfig,
 };
@@ -26,7 +30,9 @@ pub use pool::{
 pub use protocol::{translate_acp_session_update, AcpTurnTrackState};
 
 use protocol::{
-    find_model_config_action, resolve_acp_mode_action, ModelConfigAction, ResolvedModeAction,
+    extract_acp_content_preview, extract_acp_permission_options, find_model_config_action,
+    resolve_acp_mode_action, select_acp_option_for_decision, ModelConfigAction,
+    ResolvedModeAction,
 };
 
 pub enum AcpRunOutcome {
@@ -229,12 +235,14 @@ pub async fn run_acp_turn(
         }
     }
 
+    active_turns.update_turn_meta(turn_id, profile.canonical_kind, &cwd_str, proc.pid);
+
     if tx
         .send(to_sse_event(&CliStreamEvent::Start {
             turn_id: turn_id.to_string(),
             harness: profile.canonical_kind.to_string(),
             binary: profile.binary_label.to_string(),
-            cwd: cwd_str,
+            cwd: cwd_str.clone(),
             pid: proc.pid,
         }))
         .await
@@ -277,6 +285,14 @@ pub async fn run_acp_turn(
             .await;
         return AcpRunOutcome::Finished;
     }
+
+    let interactive_perms = req.interactive_permissions.unwrap_or(true);
+    let perm_scope = req
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(turn_id);
 
     let mut track = AcpTurnTrackState {
         external_session_id: Some(session_id.clone()),
@@ -361,6 +377,148 @@ pub async fn run_acp_turn(
                             (val.get("id"), val.get("method").and_then(Value::as_str))
                         {
                             let srv_params = val.get("params").unwrap_or(&Value::Null);
+                            if srv_method == "session/request_permission" {
+                                let tool_call = srv_params.get("toolCall").unwrap_or(srv_params);
+                                let p_kind = tool_call
+                                    .get("kind")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("tool")
+                                    .to_string();
+                                let p_title = tool_call
+                                    .get("title")
+                                    .and_then(Value::as_str)
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                    .unwrap_or("Tool permission request")
+                                    .to_string();
+                                let p_detail = extract_acp_content_preview(tool_call, false);
+                                let (risk, risk_reasons) =
+                                    assess_permission_risk(&p_kind, &p_title, &p_detail);
+                                let fp = build_permission_fingerprint(&p_kind, &p_title, &p_detail);
+                                let prompt_decision =
+                                    should_prompt_interactively(perm, risk, interactive_perms);
+
+                                let chosen_option_id = match prompt_decision {
+                                    PromptDecision::AutoReject => select_acp_option_for_decision(
+                                        srv_params,
+                                        PermissionDecision::Reject,
+                                        None,
+                                    ),
+                                    PromptDecision::AutoAllow => select_acp_option_for_decision(
+                                        srv_params,
+                                        PermissionDecision::AllowOnce,
+                                        None,
+                                    ),
+                                    PromptDecision::PromptUser => {
+                                        if active_turns
+                                            .permission_gate
+                                            .is_session_granted(perm_scope, &p_kind, &fp)
+                                        {
+                                            select_acp_option_for_decision(
+                                                srv_params,
+                                                PermissionDecision::AllowSession,
+                                                None,
+                                            )
+                                        } else {
+                                            let request_id = format!(
+                                                "perm_{}",
+                                                &uuid::Uuid::new_v4().simple().to_string()[..12]
+                                            );
+                                            let options = extract_acp_permission_options(srv_params);
+                                            let pending_req = PendingPermissionRequest {
+                                                request_id: request_id.clone(),
+                                                turn_id: turn_id.to_string(),
+                                                session_id: req.session_id.clone(),
+                                                harness: profile.canonical_kind.to_string(),
+                                                kind: p_kind,
+                                                title: p_title,
+                                                detail: p_detail,
+                                                risk_level: risk,
+                                                risk_reasons,
+                                                options,
+                                                created_at_ms: now_millis(),
+                                            };
+                                            let res_rx = active_turns
+                                                .permission_gate
+                                                .register_request(pending_req.clone());
+                                            let _ = tx
+                                                .send(to_sse_event(&CliStreamEvent::PermissionRequest {
+                                                    request_id: pending_req.request_id,
+                                                    turn_id: pending_req.turn_id,
+                                                    harness: pending_req.harness,
+                                                    kind: pending_req.kind,
+                                                    title: pending_req.title,
+                                                    detail: pending_req.detail,
+                                                    risk_level: pending_req.risk_level.as_str().to_string(),
+                                                    risk_reasons: pending_req.risk_reasons,
+                                                    options: pending_req.options,
+                                                }))
+                                                .await;
+
+                                            let resolved = tokio::select! {
+                                                _ = &mut *cancel_rx => {
+                                                    cancelled = true;
+                                                    None
+                                                }
+                                                r = res_rx => r.ok(),
+                                                _ = tokio::time::sleep(std::time::Duration::from_secs(300)) => {
+                                                    active_turns.permission_gate.cancel_for_turn(turn_id);
+                                                    None
+                                                }
+                                            };
+                                            stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+
+                                            if cancelled {
+                                                let _ = proc
+                                                    .write_json(&json!({
+                                                        "jsonrpc": "2.0",
+                                                        "method": "session/cancel",
+                                                        "params": { "sessionId": session_id }
+                                                    }))
+                                                    .await;
+                                                break;
+                                            }
+
+                                            let (decision, opt_override) = match resolved {
+                                                Some(r) => (r.decision, r.option_id),
+                                                None => (PermissionDecision::Reject, None),
+                                            };
+                                            let picked = select_acp_option_for_decision(
+                                                srv_params,
+                                                decision,
+                                                opt_override.as_deref(),
+                                            );
+                                            let _ = tx
+                                                .send(to_sse_event(&CliStreamEvent::PermissionResolved {
+                                                    request_id,
+                                                    decision: decision.as_str().to_string(),
+                                                    option_id: Some(picked.clone()),
+                                                }))
+                                                .await;
+                                            picked
+                                        }
+                                    }
+                                };
+
+                                if proc
+                                    .write_json(&json!({
+                                        "jsonrpc": "2.0",
+                                        "id": srv_id,
+                                        "result": {
+                                            "outcome": {
+                                                "outcome": "selected",
+                                                "optionId": chosen_option_id
+                                            }
+                                        }
+                                    }))
+                                    .await
+                                    .is_err()
+                                {
+                                    break;
+                                }
+                                continue;
+                            }
+
                             if proc
                                 .reply_server_request(srv_id, srv_method, srv_params, perm)
                                 .await
@@ -373,6 +531,8 @@ pub async fn run_acp_turn(
 
                         if val.get("method").and_then(Value::as_str) == Some("session/update") {
                             let params = val.get("params").unwrap_or(&Value::Null);
+                            let prev_in = track.input_tokens;
+                            let prev_out = track.output_tokens;
                             for ev in translate_acp_session_update(params, &mut track) {
                                 if let Some(tripped) = loop_detector.observe(&ev) {
                                     turn_error = Some(format_tool_loop_error(profile.canonical_kind, &tripped));
@@ -399,6 +559,17 @@ pub async fn run_acp_turn(
                                         .await;
                                     break;
                                 }
+                            }
+                            if (track.input_tokens != prev_in || track.output_tokens != prev_out)
+                                && !cancelled
+                                && turn_error.is_none()
+                            {
+                                let _ = tx
+                                    .send(to_sse_event(&CliStreamEvent::UsageUpdate {
+                                        input_tokens: track.input_tokens,
+                                        output_tokens: track.output_tokens,
+                                    }))
+                                    .await;
                             }
                             if cancelled || turn_error.is_some() {
                                 break;

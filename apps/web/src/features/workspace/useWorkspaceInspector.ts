@@ -16,7 +16,7 @@ import type {
 } from './workspaceTypes';
 
 export function useWorkspaceInspector(workspaceRoot: string, inspectorOpen: boolean) {
-  const [inspectorTab, setInspectorTab] = useState<'files' | 'diff' | 'terminal'>('files');
+  const [inspectorTab, setInspectorTab] = useState<'files' | 'diff' | 'terminal' | 'monitor'>('files');
   const [fileFilter, setFileFilter] = useState('');
   const [fileEntries, setFileEntries] = useState<FileEntry[]>([]);
   const [selectedFile, setSelectedFile] = useState<FileReadResult | null>(null);

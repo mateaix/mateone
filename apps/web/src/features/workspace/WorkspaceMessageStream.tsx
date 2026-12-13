@@ -3,8 +3,11 @@ import { ArrowDown, FileCode2, Shuffle } from 'lucide-react';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import type { UiSelectOption } from '../../components/ui';
+import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { AttachedContextChip, BotSummary } from './composerPalette';
 import { MessageActionBar } from './MessageActionBar';
+import { formatCompactTokens } from './sessionTelemetry';
+import { TurnChangeSetCard } from './TurnChangeSetCard';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
 import { WorkspaceInlineSetupCard } from './WorkspaceInlineSetupCard';
 import { AssistantAvatar, UserQuoteCard } from './WorkspaceMessageComponents';
@@ -40,6 +43,11 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   cliThinking: string;
   streamBuffer: string;
   streamElapsedSec: number;
+  livePermissionNode?: ReactNode;
+  liveUsage?: { inputTokens: number; outputTokens: number };
+  turnChangeSets?: TurnChangeSetItem[];
+  onRevertChangeSet?: (turnId: string, path?: string) => Promise<void>;
+  onInspectChangeSetDiff?: () => void;
   chatError: string | null;
   errorBannerNode: ReactNode;
   composerNode: ReactNode;
@@ -89,6 +97,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     cliThinking,
     streamBuffer,
     streamElapsedSec,
+    livePermissionNode,
+    liveUsage,
+    turnChangeSets = [],
+    onRevertChangeSet,
+    onInspectChangeSetDiff,
     chatError,
     errorBannerNode,
     composerNode,
@@ -235,6 +248,21 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                   <AssistantAvatar companion={turnCompanion} />
                   <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                     <RichAnswerCard content={m.contentText ?? ''} />
+                    {(() => {
+                      const fromLive = badge?.turnId
+                        ? turnChangeSets.find((cs) => cs.turnId === badge.turnId)
+                        : undefined;
+                      const cs = fromLive ?? badge?.changeSet ?? null;
+                      if (!cs || !cs.files.length) return null;
+                      return (
+                        <TurnChangeSetCard
+                          changeSet={cs}
+                          t={t}
+                          onInspectDiff={() => onInspectChangeSetDiff?.()}
+                          onRevert={onRevertChangeSet}
+                        />
+                      );
+                    })()}
                     {badge?.cloudUnconfigured && (
                       <div
                         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
@@ -359,6 +387,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 />
                 <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                   {liveToolTimelineNode}
+                  {livePermissionNode}
                   {cliThinking && (
                     <ThinkingBlockCard
                       text={cliThinking}
@@ -386,6 +415,14 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     <span className="shrink-0 font-mono tabular-nums">
                       {streamElapsedSec.toFixed(1)}s
                     </span>
+                    {liveUsage && (liveUsage.inputTokens > 0 || liveUsage.outputTokens > 0) && (
+                      <span className="shrink-0 font-mono tabular-nums">
+                        · {formatCompactTokens(liveUsage.inputTokens + liveUsage.outputTokens)} tok
+                        {streamElapsedSec > 0.4 && liveUsage.outputTokens > 0
+                          ? ` · ${(liveUsage.outputTokens / streamElapsedSec).toFixed(1)} tok/s`
+                          : ''}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

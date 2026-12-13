@@ -17,7 +17,12 @@ export function MessageActionBar({
   role: 'user' | 'assistant';
   copyText: string;
   createdAt?: number;
-  badge?: { live: boolean; engine: string } | null;
+  badge?: {
+    live: boolean;
+    engine: string;
+    inputTokens?: number;
+    outputTokens?: number;
+  } | null;
   revealOnHover?: boolean;
   onQuote: (text: string) => void;
   onEdit?: (text: string) => void;
@@ -128,6 +133,11 @@ export function MessageActionBar({
             }}
           />
           {badge.live ? t('workspace.liveBadge') : t('workspace.fallbackBadge')} · {badge.engine}
+          {((badge.inputTokens ?? 0) + (badge.outputTokens ?? 0)) > 0 && (
+            <span className="font-mono opacity-80">
+              · {((badge.inputTokens ?? 0) + (badge.outputTokens ?? 0)).toLocaleString()} tok
+            </span>
+          )}
         </span>
       )}
 

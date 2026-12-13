@@ -16,10 +16,11 @@ use axum::response::sse::Event;
 use futures::stream::Stream;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_stream::wrappers::ReceiverStream;
 use uuid::Uuid;
 
+use crate::change_set::{capture_workspace_pre_turn_snapshot, ChangeSetTracker};
 use crate::turn_guard::{
     format_tool_loop_error, format_turn_stall_error, ToolLoopDetector, TurnGuardConfig,
 };
@@ -33,13 +34,14 @@ pub(crate) use parser::{preview_json, to_sse_event};
 pub(crate) use probe::find_binary_candidates;
 pub use probe::inspect_local_cli_harnesses;
 pub use types::{
-    ActiveCliTurns, CliCapabilities, CliCommandSpec, CliCredentialMode, CliPeerDescriptor,
-    CliStreamEvent, CliTurnStreamRequest,
+    ActiveCliTurns, ActiveTurnMeta, CliCapabilities, CliCommandSpec, CliCredentialMode,
+    CliPeerDescriptor, CliStreamEvent, CliTurnStreamRequest,
 };
 
 pub fn spawn_cli_turn_stream(
     req: CliTurnStreamRequest,
     active_turns: Arc<ActiveCliTurns>,
+    change_sets: Arc<ChangeSetTracker>,
 ) -> impl Stream<Item = Result<Event, Infallible>> + Send {
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
 
@@ -63,271 +65,319 @@ pub fn spawn_cli_turn_stream(
             }
         };
 
+        let cwd_for_pre = canonical_cwd.clone();
+        let pre_snapshot =
+            tokio::task::spawn_blocking(move || capture_workspace_pre_turn_snapshot(&cwd_for_pre))
+                .await
+                .ok()
+                .flatten();
+
         let mut cancel_rx = active_turns.register(&turn_id);
 
-        if canonical == "codex" {
-            let outcome = crate::codex_app_server::run_codex_app_server_turn(
-                &req,
-                &canonical_cwd,
-                &turn_id,
-                &active_turns,
-                &mut cancel_rx,
-                &tx,
-                started,
-            )
-            .await;
-            if matches!(outcome, crate::codex_app_server::CodexRunOutcome::Finished) {
-                return;
-            }
-        }
-
-        if let Some(acp_profile) = crate::acp_client::acp_profile_for_harness(&canonical) {
-            let outcome = crate::acp_client::run_acp_turn(
-                acp_profile,
-                &req,
-                &canonical_cwd,
-                &turn_id,
-                &active_turns,
-                &mut cancel_rx,
-                &tx,
-                started,
-            )
-            .await;
-            if matches!(outcome, crate::acp_client::AcpRunOutcome::Finished) {
-                return;
-            }
-        }
-
-        let spec = build_cli_command_spec(&req);
-        let resolved_bin = req
-            .binary_path
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
-            .unwrap_or_else(|| {
-                if canonical == "qoder" {
-                    find_binary_candidates(&["qodercli", "qoder"])
-                        .unwrap_or_else(|| spec.binary.clone())
-                } else {
-                    find_binary_candidates(&[&spec.binary]).unwrap_or_else(|| spec.binary.clone())
-                }
-            });
-        let base_env: BTreeMap<String, String> = std::env::vars().collect();
-        let child_env = build_cli_env_for_request(
+        run_cli_turn_inner(
+            &req,
             &canonical,
-            req.credential_mode,
-            req.base_url.as_deref(),
-            req.api_key.as_deref(),
-            req.model.as_deref(),
-            &base_env,
-        );
+            &canonical_cwd,
+            &turn_id,
+            &active_turns,
+            &mut cancel_rx,
+            &tx,
+            started,
+        )
+        .await;
 
-        let mut cmd = Command::new(&resolved_bin);
-        cmd.args(&spec.args)
-            .current_dir(&canonical_cwd)
-            .env_clear()
-            .envs(child_env)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(err) => {
-                active_turns.remove(&turn_id);
+        if let Some(pre) = pre_snapshot {
+            let sid = req
+                .session_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&turn_id)
+                .to_string();
+            let tid = turn_id.clone();
+            let tracker = Arc::clone(&change_sets);
+            if let Ok(Some(cs)) = tokio::task::spawn_blocking(move || {
+                tracker.finalize_workspace_turn_change_set(&sid, &tid, &pre)
+            })
+            .await
+            {
                 let _ = tx
-                    .send(to_sse_event(&CliStreamEvent::Error {
-                        message: format!(
-                            "Failed to launch CLI '{}' ({}). Ensure it is installed and on PATH.",
-                            resolved_bin, err
-                        ),
-                        exit_code: 127,
-                        stderr: err.to_string(),
+                    .send(to_sse_event(&CliStreamEvent::TurnChangeSet {
+                        turn_id: cs.turn_id,
+                        session_id: cs.session_id,
+                        worktree_branch: cs.worktree_branch,
+                        files_count: cs.files.len(),
+                        total_added: cs.total_added,
+                        total_removed: cs.total_removed,
+                        files: cs.files,
                     }))
                     .await;
-                return;
             }
-        };
+        }
+    });
 
-        let pid = child.id().unwrap_or(0);
-        let _ = tx
-            .send(to_sse_event(&CliStreamEvent::Start {
-                turn_id: turn_id.clone(),
-                harness: canonical.clone(),
-                binary: spec.binary.clone(),
-                cwd: canonical_cwd.to_string_lossy().into_owned(),
-                pid,
-            }))
-            .await;
+    ReceiverStream::new(rx)
+}
 
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
+#[allow(clippy::too_many_arguments)]
+async fn run_cli_turn_inner(
+    req: &CliTurnStreamRequest,
+    canonical: &str,
+    canonical_cwd: &Path,
+    turn_id: &str,
+    active_turns: &Arc<ActiveCliTurns>,
+    cancel_rx: &mut oneshot::Receiver<()>,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+    started: Instant,
+) {
+    if canonical == "codex" {
+        let outcome = crate::codex_app_server::run_codex_app_server_turn(
+            req,
+            canonical_cwd,
+            turn_id,
+            active_turns,
+            cancel_rx,
+            tx,
+            started,
+        )
+        .await;
+        if matches!(outcome, crate::codex_app_server::CodexRunOutcome::Finished) {
+            return;
+        }
+    }
 
-        let stderr_handle = tokio::spawn(async move {
-            let mut collected = String::new();
-            if let Some(se) = stderr {
-                let mut reader = BufReader::new(se).lines();
-                while let Ok(Some(line)) = reader.next_line().await {
-                    if collected.len() < 16 * 1024 {
-                        collected.push_str(&line);
-                        collected.push('\n');
-                    }
+    if let Some(acp_profile) = crate::acp_client::acp_profile_for_harness(canonical) {
+        let outcome = crate::acp_client::run_acp_turn(
+            acp_profile,
+            req,
+            canonical_cwd,
+            turn_id,
+            active_turns,
+            cancel_rx,
+            tx,
+            started,
+        )
+        .await;
+        if matches!(outcome, crate::acp_client::AcpRunOutcome::Finished) {
+            return;
+        }
+    }
+
+    let spec = build_cli_command_spec(req);
+    let resolved_bin = req
+        .binary_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| {
+            if canonical == "qoder" {
+                find_binary_candidates(&["qodercli", "qoder"])
+                    .unwrap_or_else(|| spec.binary.clone())
+            } else {
+                find_binary_candidates(&[&spec.binary]).unwrap_or_else(|| spec.binary.clone())
+            }
+        });
+    let base_env: BTreeMap<String, String> = std::env::vars().collect();
+    let child_env = build_cli_env_for_request(
+        canonical,
+        req.credential_mode,
+        req.base_url.as_deref(),
+        req.api_key.as_deref(),
+        req.model.as_deref(),
+        &base_env,
+    );
+
+    let mut cmd = Command::new(&resolved_bin);
+    cmd.args(&spec.args)
+        .current_dir(canonical_cwd)
+        .env_clear()
+        .envs(child_env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(err) => {
+            active_turns.remove(turn_id);
+            let _ = tx
+                .send(to_sse_event(&CliStreamEvent::Error {
+                    message: format!(
+                        "Failed to launch CLI '{}' ({}). Ensure it is installed and on PATH.",
+                        resolved_bin, err
+                    ),
+                    exit_code: 127,
+                    stderr: err.to_string(),
+                }))
+                .await;
+            return;
+        }
+    };
+
+    let pid = child.id().unwrap_or(0);
+    let cwd_str = canonical_cwd.to_string_lossy().into_owned();
+    active_turns.update_turn_meta(turn_id, canonical, &cwd_str, pid);
+    let _ = tx
+        .send(to_sse_event(&CliStreamEvent::Start {
+            turn_id: turn_id.to_string(),
+            harness: canonical.to_string(),
+            binary: spec.binary.clone(),
+            cwd: cwd_str,
+            pid,
+        }))
+        .await;
+
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+
+    let stderr_handle = tokio::spawn(async move {
+        let mut collected = String::new();
+        if let Some(se) = stderr {
+            let mut reader = BufReader::new(se).lines();
+            while let Ok(Some(line)) = reader.next_line().await {
+                if collected.len() < 16 * 1024 {
+                    collected.push_str(&line);
+                    collected.push('\n');
                 }
             }
-            collected
-        });
+        }
+        collected
+    });
 
-        let mut accumulated_text = String::new();
-        let mut saw_partial_delta = false;
-        let mut external_session_id: Option<String> = None;
-        let mut result_text: Option<String> = None;
-        let mut input_tokens = 0u64;
-        let mut output_tokens = 0u64;
-        let mut cancelled = false;
-        let mut guard_error: Option<String> = None;
+    let mut accumulated_text = String::new();
+    let mut saw_partial_delta = false;
+    let mut external_session_id: Option<String> = None;
+    let mut result_text: Option<String> = None;
+    let mut input_tokens = 0u64;
+    let mut output_tokens = 0u64;
+    let mut cancelled = false;
+    let mut guard_error: Option<String> = None;
 
-        let guard_cfg = TurnGuardConfig::from_env();
-        let mut stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
-        let mut loop_detector = ToolLoopDetector::new(guard_cfg.max_identical_tool_calls);
+    let guard_cfg = TurnGuardConfig::from_env();
+    let mut stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+    let mut loop_detector = ToolLoopDetector::new(guard_cfg.max_identical_tool_calls);
 
-        if let Some(so) = stdout {
-            let mut lines = BufReader::new(so).lines();
-            loop {
-                tokio::select! {
-                    _ = &mut cancel_rx => {
-                        cancelled = true;
-                        let _ = child.start_kill();
-                        break;
-                    }
-                    _ = tokio::time::sleep_until(stall_deadline) => {
-                        guard_error = Some(format_turn_stall_error(
-                            &canonical,
-                            guard_cfg.stall_timeout.as_secs(),
-                        ));
-                        let _ = child.start_kill();
-                        break;
-                    }
-                    line_res = lines.next_line() => {
-                        match line_res {
-                            Ok(Some(line)) => {
-                                if !line.trim().is_empty() {
-                                    stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
-                                }
-                                let (events, meta) = parse_cli_output_line(&canonical, &line);
-                                if meta.is_partial_stream_delta {
-                                    saw_partial_delta = true;
-                                }
-                                if let Some(sid) = meta.external_session_id {
-                                    external_session_id = Some(sid);
-                                }
-                                if let Some(rt) = meta.result_text {
-                                    result_text = Some(rt);
-                                }
-                                if let Some(it) = meta.input_tokens {
-                                    input_tokens = it;
-                                }
-                                if let Some(ot) = meta.output_tokens {
-                                    output_tokens = ot;
-                                }
-                                for ev in events {
-                                    if !meta.is_partial_stream_delta && saw_partial_delta {
-                                        if matches!(ev, CliStreamEvent::Delta { .. } | CliStreamEvent::Thinking { .. }) {
-                                            continue;
-                                        }
-                                    }
-                                    if let Some(tripped) = loop_detector.observe(&ev) {
-                                        guard_error = Some(format_tool_loop_error(&canonical, &tripped));
-                                        let _ = child.start_kill();
-                                        break;
-                                    }
-                                    if let CliStreamEvent::Delta { ref delta } = ev {
-                                        accumulated_text.push_str(delta);
-                                    }
-                                    if tx.send(to_sse_event(&ev)).await.is_err() {
-                                        let _ = child.start_kill();
-                                        cancelled = true;
-                                        break;
+    if let Some(so) = stdout {
+        let mut lines = BufReader::new(so).lines();
+        loop {
+            tokio::select! {
+                _ = &mut *cancel_rx => {
+                    cancelled = true;
+                    let _ = child.start_kill();
+                    break;
+                }
+                _ = tokio::time::sleep_until(stall_deadline) => {
+                    guard_error = Some(format_turn_stall_error(
+                        canonical,
+                        guard_cfg.stall_timeout.as_secs(),
+                    ));
+                    let _ = child.start_kill();
+                    break;
+                }
+                line_res = lines.next_line() => {
+                    match line_res {
+                        Ok(Some(line)) => {
+                            if !line.trim().is_empty() {
+                                stall_deadline = tokio::time::Instant::now() + guard_cfg.stall_timeout;
+                            }
+                            let (events, meta) = parse_cli_output_line(canonical, &line);
+                            if meta.is_partial_stream_delta {
+                                saw_partial_delta = true;
+                            }
+                            if let Some(sid) = meta.external_session_id {
+                                external_session_id = Some(sid);
+                            }
+                            if let Some(rt) = meta.result_text {
+                                result_text = Some(rt);
+                            }
+                            let prev_in = input_tokens;
+                            let prev_out = output_tokens;
+                            if let Some(it) = meta.input_tokens {
+                                input_tokens = it;
+                            }
+                            if let Some(ot) = meta.output_tokens {
+                                output_tokens = ot;
+                            }
+                            if input_tokens != prev_in || output_tokens != prev_out {
+                                let _ = tx
+                                    .send(to_sse_event(&CliStreamEvent::UsageUpdate {
+                                        input_tokens,
+                                        output_tokens,
+                                    }))
+                                    .await;
+                            }
+                            for ev in events {
+                                if !meta.is_partial_stream_delta && saw_partial_delta {
+                                    if matches!(ev, CliStreamEvent::Delta { .. } | CliStreamEvent::Thinking { .. }) {
+                                        continue;
                                     }
                                 }
-                                if cancelled || guard_error.is_some() {
+                                if let Some(tripped) = loop_detector.observe(&ev) {
+                                    guard_error = Some(format_tool_loop_error(canonical, &tripped));
+                                    let _ = child.start_kill();
+                                    break;
+                                }
+                                if let CliStreamEvent::Delta { ref delta } = ev {
+                                    accumulated_text.push_str(delta);
+                                }
+                                if tx.send(to_sse_event(&ev)).await.is_err() {
+                                    let _ = child.start_kill();
+                                    cancelled = true;
                                     break;
                                 }
                             }
-                            Ok(None) => break,
-                            Err(_) => break,
+                            if cancelled || guard_error.is_some() {
+                                break;
+                            }
                         }
+                        Ok(None) => break,
+                        Err(_) => break,
                     }
                 }
             }
         }
+    }
 
-        let status = child.wait().await;
-        active_turns.remove(&turn_id);
-        let stderr_text = stderr_handle.await.unwrap_or_default();
-        let duration_ms = started.elapsed().as_millis() as u64;
-        let exit_code = status.as_ref().ok().and_then(|s| s.code()).unwrap_or(-1);
+    let status = child.wait().await;
+    active_turns.remove(turn_id);
+    let stderr_text = stderr_handle.await.unwrap_or_default();
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let exit_code = status.as_ref().ok().and_then(|s| s.code()).unwrap_or(-1);
 
-        if let Some(err_msg) = guard_error {
-            let _ = tx
-                .send(to_sse_event(&CliStreamEvent::Error {
-                    message: err_msg,
-                    exit_code,
-                    stderr: stderr_text,
-                }))
-                .await;
-            return;
-        }
+    if let Some(err_msg) = guard_error {
+        let _ = tx
+            .send(to_sse_event(&CliStreamEvent::Error {
+                message: err_msg,
+                exit_code,
+                stderr: stderr_text,
+            }))
+            .await;
+        return;
+    }
 
-        let final_text = if !accumulated_text.trim().is_empty() {
-            accumulated_text
-        } else {
-            result_text.unwrap_or_default()
-        };
-        if input_tokens == 0 {
-            input_tokens = (req.prompt.len() / 4).max(1) as u64;
-        }
-        if output_tokens == 0 && !final_text.is_empty() {
-            output_tokens = (final_text.len() / 4).max(1) as u64;
-        }
+    let final_text = if !accumulated_text.trim().is_empty() {
+        accumulated_text
+    } else {
+        result_text.unwrap_or_default()
+    };
+    if input_tokens == 0 {
+        input_tokens = (req.prompt.len() / 4).max(1) as u64;
+    }
+    if output_tokens == 0 && !final_text.is_empty() {
+        output_tokens = (final_text.len() / 4).max(1) as u64;
+    }
 
-        if cancelled {
-            let _ = tx
-                .send(to_sse_event(&CliStreamEvent::Done {
-                    turn_id,
-                    harness: canonical,
-                    final_text: if final_text.is_empty() {
-                        "[CLI turn cancelled]".to_string()
-                    } else {
-                        final_text
-                    },
-                    external_session_id,
-                    input_tokens,
-                    output_tokens,
-                    duration_ms,
-                    exit_code,
-                }))
-                .await;
-            return;
-        }
-
-        if !cancelled && final_text.trim().is_empty() {
-            let msg = format_empty_cli_output_error(&canonical, &stderr_text, exit_code);
-            let _ = tx
-                .send(to_sse_event(&CliStreamEvent::Error {
-                    message: msg,
-                    exit_code,
-                    stderr: stderr_text,
-                }))
-                .await;
-            return;
-        }
-
+    if cancelled {
         let _ = tx
             .send(to_sse_event(&CliStreamEvent::Done {
-                turn_id,
-                harness: canonical,
-                final_text,
+                turn_id: turn_id.to_string(),
+                harness: canonical.to_string(),
+                final_text: if final_text.is_empty() {
+                    "[CLI turn cancelled]".to_string()
+                } else {
+                    final_text
+                },
                 external_session_id,
                 input_tokens,
                 output_tokens,
@@ -335,7 +385,31 @@ pub fn spawn_cli_turn_stream(
                 exit_code,
             }))
             .await;
-    });
+        return;
+    }
 
-    ReceiverStream::new(rx)
+    if !cancelled && final_text.trim().is_empty() {
+        let msg = format_empty_cli_output_error(canonical, &stderr_text, exit_code);
+        let _ = tx
+            .send(to_sse_event(&CliStreamEvent::Error {
+                message: msg,
+                exit_code,
+                stderr: stderr_text,
+            }))
+            .await;
+        return;
+    }
+
+    let _ = tx
+        .send(to_sse_event(&CliStreamEvent::Done {
+            turn_id: turn_id.to_string(),
+            harness: canonical.to_string(),
+            final_text,
+            external_session_id,
+            input_tokens,
+            output_tokens,
+            duration_ms,
+            exit_code,
+        }))
+        .await;
 }

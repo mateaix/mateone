@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  evictRuntimePools,
+  fetchRuntimeResources,
+  fetchSessionChangeSetsSummary,
+  isolateSessionWorktree,
+  listGitWorktrees,
+  resolveCliPermission,
+  revertTurnChangeSet,
+  type GitWorktreeItem,
+  type PendingPermissionItem,
+  type RuntimeResourceSnapshot,
+  type TurnChangeSetItem,
+} from '../../lib/engineeringApi';
+import { cancelLocalCliTurn } from '../../lib/localRuntime';
+import type { PermissionCardEntry } from './TurnPermissionCard';
+
+export function useWorkspaceEngineering(params: {
+  selectedId: string | null;
+  workspaceRoot: string;
+  onWorkspaceRootChange: (next: string) => void;
+  inspectorOpen: boolean;
+  inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
+  onRefreshDiff?: () => void;
+  t: (key: string) => string;
+}) {
+  const {
+    selectedId,
+    workspaceRoot,
+    onWorkspaceRootChange,
+    inspectorOpen,
+    inspectorTab,
+    onRefreshDiff,
+    t,
+  } = params;
+
+  const [permissionCards, setPermissionCards] = useState<PermissionCardEntry[]>([]);
+  const [turnChangeSets, setTurnChangeSets] = useState<TurnChangeSetItem[]>([]);
+  const [liveUsage, setLiveUsage] = useState<{ inputTokens: number; outputTokens: number }>({
+    inputTokens: 0,
+    outputTokens: 0,
+  });
+
+  const [worktrees, setWorktrees] = useState<GitWorktreeItem[]>([]);
+  const [worktreeBusy, setWorktreeBusy] = useState(false);
+  const [worktreeError, setWorktreeError] = useState<string | null>(null);
+
+  const [resourceSnapshot, setResourceSnapshot] = useState<RuntimeResourceSnapshot | null>(null);
+  const [resourceLoading, setResourceLoading] = useState(false);
+  const [resourceError, setResourceError] = useState<string | null>(null);
+  const [evictNotice, setEvictNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPermissionCards([]);
+    setLiveUsage({ inputTokens: 0, outputTokens: 0 });
+    if (!selectedId) {
+      setTurnChangeSets([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchSessionChangeSetsSummary(selectedId)
+      .then((res) => {
+        if (!cancelled) setTurnChangeSets(res.changeSets);
+      })
+      .catch(() => {
+        if (!cancelled) setTurnChangeSets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId]);
+
+  const handlePermissionRequest = useCallback((item: PendingPermissionItem) => {
+    setPermissionCards((prev) => {
+      if (prev.some((p) => p.requestId === item.requestId)) return prev;
+      return [...prev, { ...item, status: 'pending' }];
+    });
+  }, []);
+
+  const handlePermissionResolved = useCallback(
+    (ev: { requestId: string; decision: string }) => {
+      const label =
+        ev.decision === 'allow_session'
+          ? t('eng.perm.approvedSession')
+          : ev.decision === 'reject'
+            ? t('eng.perm.denied')
+            : t('eng.perm.approvedOnce');
+      setPermissionCards((prev) =>
+        prev.map((c) =>
+          c.requestId === ev.requestId
+            ? {
+                ...c,
+                status: ev.decision === 'reject' ? 'rejected' : 'allowed',
+                resolvedLabel: label,
+              }
+            : c,
+        ),
+      );
+    },
+    [t],
+  );
+
+  const handleResolvePermission = useCallback(
+    async (
+      requestId: string,
+      decision: 'allow_once' | 'allow_session' | 'reject',
+      optionId?: string,
+    ) => {
+      setPermissionCards((prev) =>
+        prev.map((c) => (c.requestId === requestId ? { ...c, status: 'resolving' } : c)),
+      );
+      try {
+        await resolveCliPermission(requestId, decision, optionId, selectedId ?? undefined);
+        handlePermissionResolved({ requestId, decision });
+      } catch {
+        setPermissionCards((prev) =>
+          prev.map((c) => (c.requestId === requestId ? { ...c, status: 'pending' } : c)),
+        );
+      }
+    },
+    [handlePermissionResolved, selectedId],
+  );
+
+  const handleTurnChangeSet = useCallback((cs: TurnChangeSetItem) => {
+    setTurnChangeSets((prev) => {
+      const idx = prev.findIndex((item) => item.turnId === cs.turnId);
+      if (idx === -1) return [...prev, cs];
+      return prev.map((item, i) => (i === idx ? cs : item));
+    });
+  }, []);
+
+  const handleRevertTurnChangeSet = useCallback(
+    async (turnId: string, path?: string) => {
+      const sid = selectedId || turnChangeSets.find((c) => c.turnId === turnId)?.sessionId || turnId;
+      const res = await revertTurnChangeSet(sid, turnId, workspaceRoot.trim() || '.', path);
+      setTurnChangeSets((prev) =>
+        prev.map((item) => {
+          if (item.turnId !== turnId) return item;
+          const merged = Array.from(new Set([...(item.revertedPaths ?? []), ...res.revertedPaths]));
+          return { ...item, revertedPaths: merged };
+        }),
+      );
+      onRefreshDiff?.();
+    },
+    [onRefreshDiff, selectedId, turnChangeSets, workspaceRoot],
+  );
+
+  const resetLiveEngineering = useCallback(() => {
+    setPermissionCards([]);
+    setLiveUsage({ inputTokens: 0, outputTokens: 0 });
+  }, []);
+
+  const refreshWorktrees = useCallback(async () => {
+    setWorktreeError(null);
+    try {
+      const items = await listGitWorktrees(workspaceRoot.trim() || '.');
+      setWorktrees(items.filter((w) => !w.bare));
+    } catch (err) {
+      setWorktreeError(err instanceof Error ? err.message : 'Failed to list worktrees');
+    }
+  }, [workspaceRoot]);
+
+  const handleIsolateWorktree = useCallback(
+    async (sessionTitle?: string | null) => {
+      setWorktreeBusy(true);
+      setWorktreeError(null);
+      try {
+        const created = await isolateSessionWorktree(
+          workspaceRoot.trim() || '.',
+          sessionTitle || selectedId || 'session',
+        );
+        await refreshWorktrees();
+        onWorkspaceRootChange(created.path);
+        onRefreshDiff?.();
+      } catch (err) {
+        setWorktreeError(err instanceof Error ? err.message : 'Failed to isolate worktree');
+      } finally {
+        setWorktreeBusy(false);
+      }
+    },
+    [onRefreshDiff, onWorkspaceRootChange, refreshWorktrees, selectedId, workspaceRoot],
+  );
+
+  const refreshResources = useCallback(async () => {
+    setResourceLoading(true);
+    setResourceError(null);
+    try {
+      const snap = await fetchRuntimeResources();
+      setResourceSnapshot(snap);
+    } catch (err) {
+      setResourceError(err instanceof Error ? err.message : 'Failed to sample runtime');
+    } finally {
+      setResourceLoading(false);
+    }
+  }, []);
+
+  const handleEvictPools = useCallback(async () => {
+    setEvictNotice(null);
+    try {
+      const res = await evictRuntimePools();
+      setEvictNotice(`Reaped ${res.evicted} idle worker(s)`);
+      await refreshResources();
+    } catch (err) {
+      setResourceError(err instanceof Error ? err.message : 'Failed to reap pools');
+    }
+  }, [refreshResources]);
+
+  const handleCancelTurnFromMonitor = useCallback(
+    async (turnId: string) => {
+      await cancelLocalCliTurn(turnId);
+      await refreshResources();
+    },
+    [refreshResources],
+  );
+
+  useEffect(() => {
+    if (!inspectorOpen || inspectorTab !== 'diff') return;
+    void refreshWorktrees();
+  }, [inspectorOpen, inspectorTab, refreshWorktrees]);
+
+  useEffect(() => {
+    if (!inspectorOpen || inspectorTab !== 'monitor') return;
+    void refreshResources();
+    const timer = window.setInterval(() => {
+      void refreshResources();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [inspectorOpen, inspectorTab, refreshResources]);
+
+  return {
+    permissionCards,
+    turnChangeSets,
+    liveUsage,
+    setLiveUsage,
+    worktrees,
+    worktreeBusy,
+    worktreeError,
+    resourceSnapshot,
+    resourceLoading,
+    resourceError,
+    evictNotice,
+    handlePermissionRequest,
+    handlePermissionResolved,
+    handleResolvePermission,
+    handleTurnChangeSet,
+    handleRevertTurnChangeSet,
+    resetLiveEngineering,
+    refreshWorktrees,
+    handleIsolateWorktree,
+    refreshResources,
+    handleEvictPools,
+    handleCancelTurnFromMonitor,
+  };
+}

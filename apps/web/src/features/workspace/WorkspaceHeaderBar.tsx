@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
-import { Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
+import { Activity, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { UiSelect } from '../../components/ui';
+import {
+  formatCompactTokens,
+  formatUsdCost,
+  type SessionTelemetrySummary,
+} from './sessionTelemetry';
 import { HARNESS_OPTIONS, buildSuggestionSets } from './workspaceTypes';
 
 export interface WorkspaceHeaderBarProps {
@@ -14,6 +19,8 @@ export interface WorkspaceHeaderBarProps {
   onHandoff: (harness: string) => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
+  telemetrySummary?: SessionTelemetrySummary | null;
+  onOpenMonitor?: () => void;
 }
 
 export function WorkspaceHeaderBar({
@@ -26,6 +33,8 @@ export function WorkspaceHeaderBar({
   onHandoff,
   inspectorOpen,
   onToggleInspector,
+  telemetrySummary,
+  onOpenMonitor,
 }: WorkspaceHeaderBarProps) {
   return (
     <header
@@ -76,6 +85,26 @@ export function WorkspaceHeaderBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
+        {onOpenMonitor && (
+          <button
+            type="button"
+            onClick={onOpenMonitor}
+            className="mo-hover hidden h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 font-mono text-[11px] whitespace-nowrap md:inline-flex"
+            style={{
+              backgroundColor: 'var(--mo-bg-surface)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-secondary)',
+            }}
+            title={t('workspace.tab.monitor')}
+          >
+            <Activity className="h-3 w-3 shrink-0" />
+            <span>
+              {telemetrySummary && telemetrySummary.totalTokens > 0
+                ? `${formatCompactTokens(telemetrySummary.totalTokens)} tok · ${formatUsdCost(telemetrySummary.costUsd)} · ${telemetrySummary.contextPct}%`
+                : t('workspace.tab.monitor')}
+            </span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onToggleInspector}

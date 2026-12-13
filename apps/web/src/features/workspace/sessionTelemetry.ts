@@ -1,0 +1,123 @@
+import type { SessionMessage } from './workspaceTypes';
+
+export interface SessionTelemetrySummary {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  turnCount: number;
+  costUsd: number;
+  contextLimit: number;
+  contextPct: number;
+  tokensPerSec: number | null;
+}
+
+interface ParsedUsageFields {
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsdMicros?: number;
+  engine?: string;
+}
+
+function estimateTokenRatePer1k(modelHint: string, engineHint: string): { inUsd: number; outUsd: number } {
+  const lower = `${modelHint} ${engineHint}`.toLowerCase();
+  if (lower.includes('ollama') || lower.includes('magpie') || lower.includes('rust-llm-bridge/local')) {
+    return { inUsd: 0, outUsd: 0 };
+  }
+  if (lower.includes('opus')) return { inUsd: 0.015, outUsd: 0.075 };
+  if (lower.includes('claude') || lower.includes('sonnet')) return { inUsd: 0.003, outUsd: 0.015 };
+  if (lower.includes('haiku')) return { inUsd: 0.0008, outUsd: 0.004 };
+  if (lower.includes('gpt-5') || lower.includes('codex') || lower.includes('o3')) {
+    return { inUsd: 0.0025, outUsd: 0.01 };
+  }
+  if (lower.includes('gpt-4o') || lower.includes('openai')) return { inUsd: 0.0025, outUsd: 0.01 };
+  if (lower.includes('gemini')) return { inUsd: 0.00125, outUsd: 0.005 };
+  if (lower.includes('kimi')) return { inUsd: 0.0006, outUsd: 0.0025 };
+  if (lower.includes('deepseek') || lower.includes('qwen')) return { inUsd: 0.0003, outUsd: 0.0011 };
+  return { inUsd: 0.001, outUsd: 0.004 };
+}
+
+export function resolveContextLimit(modelHint?: string | null): number {
+  const lower = (modelHint ?? '').toLowerCase();
+  if (lower.includes('gemini-2') || lower.includes('gemini-1.5')) return 1_000_000;
+  if (lower.includes('deepseek') || lower.includes('gpt-4o') || lower.includes('kimi-k2')) {
+    return 128_000;
+  }
+  return 200_000;
+}
+
+export function computeSessionTelemetry(
+  messages: SessionMessage[],
+  live?: {
+    inputTokens: number;
+    outputTokens: number;
+    elapsedSec: number;
+    activeModelId?: string | null;
+  },
+): SessionTelemetrySummary {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let turnCount = 0;
+  let costUsd = 0;
+  let lastModelHint = live?.activeModelId ?? '';
+
+  for (const m of messages) {
+    if (m.role !== 'assistant') continue;
+    turnCount += 1;
+    if (m.senderName) lastModelHint = m.senderName;
+    if (!m.usageJson) continue;
+    try {
+      const parsed = JSON.parse(m.usageJson) as ParsedUsageFields;
+      const inTok = typeof parsed.inputTokens === 'number' ? Math.max(0, parsed.inputTokens) : 0;
+      const outTok = typeof parsed.outputTokens === 'number' ? Math.max(0, parsed.outputTokens) : 0;
+      inputTokens += inTok;
+      outputTokens += outTok;
+      if (typeof parsed.costUsdMicros === 'number' && parsed.costUsdMicros > 0) {
+        costUsd += parsed.costUsdMicros / 1_000_000;
+      } else if (inTok > 0 || outTok > 0) {
+        const rates = estimateTokenRatePer1k(m.senderName ?? '', parsed.engine ?? '');
+        costUsd += (inTok / 1000) * rates.inUsd + (outTok / 1000) * rates.outUsd;
+      }
+    } catch {
+      // ignore malformed usage json
+    }
+  }
+
+  if (live && (live.inputTokens > 0 || live.outputTokens > 0)) {
+    inputTokens += live.inputTokens;
+    outputTokens += live.outputTokens;
+    const rates = estimateTokenRatePer1k(live.activeModelId ?? lastModelHint, '');
+    costUsd += (live.inputTokens / 1000) * rates.inUsd + (live.outputTokens / 1000) * rates.outUsd;
+  }
+
+  const totalTokens = inputTokens + outputTokens;
+  const contextLimit = resolveContextLimit(live?.activeModelId ?? lastModelHint);
+  const contextPct =
+    totalTokens > 0 ? Math.min(100, Math.round((totalTokens / contextLimit) * 1000) / 10) : 0;
+  const tokensPerSec =
+    live && live.elapsedSec > 0.3 && live.outputTokens > 0
+      ? Math.round((live.outputTokens / live.elapsedSec) * 10) / 10
+      : null;
+
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens,
+    turnCount,
+    costUsd,
+    contextLimit,
+    contextPct,
+    tokensPerSec,
+  };
+}
+
+export function formatCompactTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return `${n}`;
+}
+
+export function formatUsdCost(usd: number): string {
+  if (usd <= 0) return '$0.00';
+  if (usd < 0.01) return `$${usd.toFixed(4)}`;
+  return `$${usd.toFixed(3)}`;
+}

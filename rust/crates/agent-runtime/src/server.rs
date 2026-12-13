@@ -395,6 +395,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
             "/v1/local-store/im/bindings/{id}/messages",
             get(local_store_im_messages),
         )
+        .merge(crate::server_engineering::engineering_router())
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -453,9 +454,13 @@ async fn stream_local_cli_turn(
     State(state): State<RuntimeAppState>,
     Json(req): Json<CliTurnStreamRequest>,
 ) -> impl IntoResponse {
-    let mut resp = Sse::new(spawn_cli_turn_stream(req, state.active_cli_turns.clone()))
-        .keep_alive(KeepAlive::default())
-        .into_response();
+    let mut resp = Sse::new(spawn_cli_turn_stream(
+        req,
+        state.active_cli_turns.clone(),
+        state.change_sets.clone(),
+    ))
+    .keep_alive(KeepAlive::default())
+    .into_response();
     let headers = resp.headers_mut();
     headers.insert(
         header::CACHE_CONTROL,

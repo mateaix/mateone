@@ -11,7 +11,6 @@ import {
   discoverLocalModelsDualPlane,
   fetchWorkspaceTree,
   probeLocalServices,
-  streamLocalModelChat,
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
@@ -43,18 +42,21 @@ import { WorkspaceHeaderBar, WorkspaceWelcomeHero } from './WorkspaceHeaderBar';
 import { WorkspaceInspectorDrawer } from './WorkspaceInspectorDrawer';
 import { LiveToolTimeline } from './WorkspaceMessageComponents';
 import { WorkspaceMessageStream } from './WorkspaceMessageStream';
+import { computeSessionTelemetry } from './sessionTelemetry';
+import { TurnPermissionCard } from './TurnPermissionCard';
+import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
 import {
   buildModelSourceOptions,
-  buildPromptWithHistoryPure,
   resolveAttachedContextPure,
   resolveRouteForSelectionPure,
-  runCustomProviderViaLocalBridgePure,
 } from './workspaceRouting';
 import {
   executeCliTurnAndPersist,
   executeCloudTurnAndPersist,
+  executeCustomBridgeTurnAndPersist,
+  executeLocalModelTurnAndPersist,
   runArenaSlotPure,
 } from './workspaceTurnExecutor';
 import {
@@ -65,7 +67,6 @@ import {
   findLastCompanionName,
   mergeThinkingIntoContent,
   readDraftStorage,
-  stripThinkingTags,
   upsertToolCall,
   writeDraftStorage,
   type ArenaState,
@@ -332,6 +333,16 @@ export function WorkspaceIdeView({
     handleRunCommand,
     filteredFiles,
   } = useWorkspaceInspector(workspaceRoot, inspectorOpen);
+
+  const eng = useWorkspaceEngineering({
+    selectedId,
+    workspaceRoot,
+    onWorkspaceRootChange: setWorkspaceRoot,
+    inspectorOpen,
+    inspectorTab,
+    onRefreshDiff: () => void loadGitDiff(diffStaged),
+    t,
+  });
 
   const resetToFreshChat = useCallback(() => {
     abortRef.current?.abort();
@@ -628,33 +639,6 @@ export function WorkspaceIdeView({
   const resolveAttachedContext = (chips: AttachedContextChip[]): Promise<string> =>
     resolveAttachedContextPure(workspaceRoot, chips);
 
-  const buildPromptWithHistory = useCallback(
-    (priorMessages: SessionMessage[], currentPrompt: string): string =>
-      buildPromptWithHistoryPure(priorMessages, currentPrompt),
-    [],
-  );
-
-  const runCustomProviderViaLocalBridge = (
-    providerId: string,
-    explicitModelId: string | undefined,
-    priorMessages: SessionMessage[],
-    composedPrompt: string,
-    signal: AbortSignal,
-    callbacks: {
-      onThinking?: (delta: string) => void;
-      onDelta?: (delta: string) => void;
-    },
-  ) =>
-    runCustomProviderViaLocalBridgePure({
-      providerId,
-      providers,
-      explicitModelId,
-      priorMessages,
-      composedPrompt,
-      signal,
-      callbacks,
-    });
-
   const runArenaSlot = (
     side: 'left' | 'right',
     sel: string,
@@ -875,6 +859,7 @@ export function WorkspaceIdeView({
     setStreamBuffer('');
     setCliThinking('');
     setCliTools([]);
+    eng.resetLiveEngineering();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -997,6 +982,10 @@ export function WorkspaceIdeView({
           onThinking: (delta) => appendThinkingDelta(delta),
           onToolCall: (ev) => setCliTools((prev) => upsertToolCall(prev, ev)),
           onToolResult: (ev) => setCliTools((prev) => completeToolCall(prev, ev)),
+          onPermissionRequest: eng.handlePermissionRequest,
+          onPermissionResolved: eng.handlePermissionResolved,
+          onUsageUpdate: eng.setLiveUsage,
+          onTurnChangeSet: eng.handleTurnChangeSet,
           onDelta: (delta) => appendStreamDelta(delta),
           flushPendingStream,
           fetchSessionDetail,
@@ -1009,135 +998,49 @@ export function WorkspaceIdeView({
 
       // Plane 2B: Local Model direct execution via Rust :8081 (works even with remote cloud Boot)
       if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
-        try {
-          const history = priorMessages
-            .filter((m) => m.contentText?.trim())
-            .slice(-16)
-            .map((m) => ({
-              role: m.role === 'assistant' ? 'assistant' : 'user',
-              content: stripThinkingTags(m.contentText ?? ''),
-            }));
-          const localRes = await streamLocalModelChat({
-            baseUrl: overrides.localBaseUrl,
-            model: overrides.modelId,
-            messages: [...history, { role: 'user', content: composedPrompt }],
-            signal: controller.signal,
-            onThinking: (delta) => appendThinkingDelta(delta),
-            onDelta: (delta) => appendStreamDelta(delta),
-          });
-          flushPendingStream();
-          if (localRes.content.trim()) {
-            if (!skipUserPersistence) {
-              await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-                method: 'POST',
-                body: JSON.stringify({
-                  role: 'user',
-                  harnessKind: activeHarness,
-                  senderName: 'User',
-                  contentText: composedPrompt,
-                }),
-              });
-            }
-            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-              method: 'POST',
-              body: JSON.stringify({
-                role: 'assistant',
-                harnessKind: activeHarness,
-                senderName: overrides.modelId,
-                contentText: mergeThinkingIntoContent(cliThinkingRef.current, localRes.content),
-                usageJson: JSON.stringify({
-                  inputTokens: localRes.inputTokens,
-                  outputTokens: localRes.outputTokens,
-                  engine: localRes.engine,
-                  live: true,
-                }),
-              }),
-            });
-            const freshDetail = await fetchSessionDetail(targetSessionId);
-            applySessionDetail(freshDetail);
-            resetStreamingState();
-            onSessionsMutated?.();
-            return;
-          }
-        } catch (localErr) {
-          if ((localErr as Error).name === 'AbortError') {
-            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-              method: 'POST',
-              body: JSON.stringify({
-                role: 'user',
-                harnessKind: activeHarness,
-                senderName: 'User',
-                contentText: composedPrompt,
-              }),
-            }).catch(() => null);
-            throw localErr;
-          }
-          const errMsg = localErr instanceof Error ? localErr.message : '';
-          const isBridgeUnreachable =
-            errMsg.includes('Failed to fetch') || errMsg.includes('NetworkError');
-          if (!isBridgeUnreachable) {
-            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-              method: 'POST',
-              body: JSON.stringify({
-                role: 'user',
-                harnessKind: activeHarness,
-                senderName: 'User',
-                contentText: composedPrompt,
-              }),
-            }).catch(() => null);
-            throw localErr;
-          }
-          // Fall back to Boot /turns/stream only if local Rust bridge itself is unreachable
-        }
+        const handled = await executeLocalModelTurnAndPersist({
+          targetSessionId,
+          activeHarness,
+          localBaseUrl: overrides.localBaseUrl,
+          modelId: overrides.modelId,
+          composedPrompt,
+          priorMessages,
+          skipUserPersistence,
+          signal: controller.signal,
+          cliThinkingRef,
+          onThinking: (delta) => appendThinkingDelta(delta),
+          onDelta: (delta) => appendStreamDelta(delta),
+          flushPendingStream,
+          fetchSessionDetail,
+          applySessionDetail,
+          resetStreamingState,
+          onSessionsMutated,
+        });
+        if (handled) return;
       }
 
       // Plane 2C: Custom BYOK provider via Rust :8081 when in Local Offline / Desktop-only mode
       if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
-        const customRes = await runCustomProviderViaLocalBridge(
-          overrides.providerId,
-          overrides.modelId,
-          priorMessages,
+        const handled = await executeCustomBridgeTurnAndPersist({
+          targetSessionId,
+          activeHarness,
+          providerId: overrides.providerId,
+          providers,
+          explicitModelId: overrides.modelId,
           composedPrompt,
-          controller.signal,
-          {
-            onThinking: (delta) => appendThinkingDelta(delta),
-            onDelta: (delta) => appendStreamDelta(delta),
-          },
-        );
-        flushPendingStream();
-        if (customRes.content.trim()) {
-          if (!skipUserPersistence) {
-            await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-              method: 'POST',
-              body: JSON.stringify({
-                role: 'user',
-                harnessKind: activeHarness,
-                senderName: 'User',
-                contentText: composedPrompt,
-              }),
-            });
-          }
-          await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
-            method: 'POST',
-            body: JSON.stringify({
-              role: 'assistant',
-              harnessKind: activeHarness,
-              senderName: customRes.modelId,
-              contentText: mergeThinkingIntoContent(cliThinkingRef.current, customRes.content),
-              usageJson: JSON.stringify({
-                inputTokens: customRes.inputTokens,
-                outputTokens: customRes.outputTokens,
-                engine: customRes.engine,
-                live: true,
-              }),
-            }),
-          });
-          const freshDetail = await fetchSessionDetail(targetSessionId);
-          applySessionDetail(freshDetail);
-          resetStreamingState();
-          onSessionsMutated?.();
-          return;
-        }
+          priorMessages,
+          skipUserPersistence,
+          signal: controller.signal,
+          cliThinkingRef,
+          onThinking: (delta) => appendThinkingDelta(delta),
+          onDelta: (delta) => appendStreamDelta(delta),
+          flushPendingStream,
+          fetchSessionDetail,
+          applySessionDetail,
+          resetStreamingState,
+          onSessionsMutated,
+        });
+        if (handled) return;
       }
 
       if (shouldUseLocalWorkspaceStore()) {
@@ -1256,6 +1159,21 @@ export function WorkspaceIdeView({
 
   const persistedMessages =
     detail && detail.session.session.id === selectedId ? detail.messages : [];
+  const telemetrySummary = useMemo(
+    () =>
+      computeSessionTelemetry(
+        persistedMessages,
+        streaming
+          ? {
+              inputTokens: eng.liveUsage.inputTokens,
+              outputTokens: eng.liveUsage.outputTokens,
+              elapsedSec: streamElapsedSec,
+              activeModelId: modelSelection,
+            }
+          : undefined,
+      ),
+    [persistedMessages, streaming, eng.liveUsage, streamElapsedSec, modelSelection],
+  );
   const showWelcome =
     persistedMessages.length === 0 &&
     !optimisticUserText &&
@@ -1355,6 +1273,11 @@ export function WorkspaceIdeView({
           onHandoff={(next) => void handleHandoff(next)}
           inspectorOpen={inspectorOpen}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
+          telemetrySummary={telemetrySummary}
+          onOpenMonitor={() => {
+            setInspectorOpen(true);
+            setInspectorTab('monitor');
+          }}
         />
 
         {showWelcome ? (
@@ -1395,6 +1318,27 @@ export function WorkspaceIdeView({
             cliThinking={cliThinking}
             streamBuffer={streamBuffer}
             streamElapsedSec={streamElapsedSec}
+            livePermissionNode={
+              eng.permissionCards.length > 0 ? (
+                <div className="space-y-2">
+                  {eng.permissionCards.map((entry) => (
+                    <TurnPermissionCard
+                      key={entry.requestId}
+                      entry={entry}
+                      t={t}
+                      onResolve={(id, dec, opt) => void eng.handleResolvePermission(id, dec, opt)}
+                    />
+                  ))}
+                </div>
+              ) : null
+            }
+            liveUsage={eng.liveUsage}
+            turnChangeSets={eng.turnChangeSets}
+            onRevertChangeSet={eng.handleRevertTurnChangeSet}
+            onInspectChangeSetDiff={() => {
+              setInspectorOpen(true);
+              setInspectorTab('diff');
+            }}
             chatError={chatError}
             errorBannerNode={chatError ? renderChatErrorBanner(chatError) : null}
             composerNode={renderComposerCard('above')}
@@ -1468,6 +1412,18 @@ export function WorkspaceIdeView({
           onRunCommand={(cmdOverride) => void handleRunCommand(cmdOverride)}
           termError={termError}
           termOutput={termOutput}
+          worktrees={eng.worktrees}
+          worktreeBusy={eng.worktreeBusy}
+          worktreeError={eng.worktreeError}
+          onIsolateWorktree={() => void eng.handleIsolateWorktree(sessionTitle)}
+          telemetry={telemetrySummary}
+          resourceSnapshot={eng.resourceSnapshot}
+          resourceLoading={eng.resourceLoading}
+          resourceError={eng.resourceError}
+          evictNotice={eng.evictNotice}
+          onRefreshResources={() => void eng.refreshResources()}
+          onEvictPools={() => void eng.handleEvictPools()}
+          onStopTurn={(tid) => void eng.handleCancelTurnFromMonitor(tid)}
         />
       )}
     </div>

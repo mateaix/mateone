@@ -1,5 +1,6 @@
 import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
+import type { PendingPermissionItem, TurnChangeSetItem } from '../../lib/engineeringApi';
 import {
   streamLocalCliTurn,
   streamLocalModelChat,
@@ -14,6 +15,7 @@ import {
 } from './workspaceRouting';
 import {
   mergeThinkingIntoContent,
+  stripThinkingTags,
   type ArenaSlotState,
   type ArenaState,
   type CustomProviderOption,
@@ -99,6 +101,7 @@ export async function runArenaSlotPure<TTool>(params: ArenaSlotRunnerParams<TToo
           harnessKind: cliKind,
           cwd: workspaceRoot.trim() || '.',
           prompt: cliSummaryPrompt,
+          interactivePermissions: false,
           model: pref?.defaultModel || undefined,
           binaryPath: pref?.customBinaryPath?.trim() || undefined,
           permissionMode: cliPermissionMode,
@@ -255,6 +258,10 @@ export async function executeCliTurnAndPersist(params: {
   onThinking: (delta: string) => void;
   onToolCall: (ev: CliToolCallEvent) => void;
   onToolResult: (ev: CliToolResultEvent) => void;
+  onPermissionRequest?: (ev: PendingPermissionItem) => void;
+  onPermissionResolved?: (ev: { requestId: string; decision: string; optionId?: string | null }) => void;
+  onUsageUpdate?: (ev: { inputTokens: number; outputTokens: number }) => void;
+  onTurnChangeSet?: (ev: TurnChangeSetItem) => void;
   onDelta: (delta: string) => void;
   flushPendingStream: () => void;
   fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
@@ -279,6 +286,10 @@ export async function executeCliTurnAndPersist(params: {
     onThinking,
     onToolCall,
     onToolResult,
+    onPermissionRequest,
+    onPermissionResolved,
+    onUsageUpdate,
+    onTurnChangeSet,
     onDelta,
     flushPendingStream,
     fetchSessionDetail,
@@ -305,11 +316,14 @@ export async function executeCliTurnAndPersist(params: {
         }),
       }).catch(() => null);
 
+  let capturedChangeSet: TurnChangeSetItem | null = null;
   const cliSummary = await streamLocalCliTurn(
     {
       harnessKind: cliKind,
       cwd: workspaceRoot.trim() || '.',
       prompt: cliPrompt,
+      sessionId: targetSessionId,
+      interactivePermissions: true,
       model: pref?.defaultModel || undefined,
       binaryPath: pref?.customBinaryPath?.trim() || undefined,
       permissionMode: cliPermissionMode,
@@ -325,6 +339,13 @@ export async function executeCliTurnAndPersist(params: {
       onThinking,
       onToolCall,
       onToolResult,
+      onPermissionRequest,
+      onPermissionResolved,
+      onUsageUpdate,
+      onTurnChangeSet: (cs) => {
+        capturedChangeSet = cs;
+        onTurnChangeSet?.(cs);
+      },
       onDelta,
     },
   );
@@ -348,11 +369,13 @@ export async function executeCliTurnAndPersist(params: {
       senderName: cliKind,
       contentText: mergeThinkingIntoContent(cliThinkingRef.current, cliSummary.finalText),
       usageJson: JSON.stringify({
+        turnId: cliSummary.turnId,
         inputTokens: cliSummary.inputTokens,
         outputTokens: cliSummary.outputTokens,
         engine: `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
         live: true,
         externalSessionId: cliSummary.externalSessionId,
+        changeSet: capturedChangeSet,
       }),
     }),
   });
@@ -410,4 +433,174 @@ export async function executeCloudTurnAndPersist(params: {
     .then(setWallet)
     .catch(() => {});
   onSessionsMutated?.();
+}
+
+async function persistUserAndAssistantTurn(params: {
+  targetSessionId: string;
+  harnessKind: string;
+  senderName: string;
+  composedPrompt: string;
+  skipUserPersistence: boolean;
+  assistantContent: string;
+  usageJson: string;
+  fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
+  applySessionDetail: (d: SessionDetailView) => void;
+  resetStreamingState: () => void;
+  onSessionsMutated?: () => void;
+}): Promise<void> {
+  if (!params.skipUserPersistence) {
+    await apiRequest(`/api/v1/sessions/${params.targetSessionId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        role: 'user',
+        harnessKind: params.harnessKind,
+        senderName: 'User',
+        contentText: params.composedPrompt,
+      }),
+    });
+  }
+  await apiRequest(`/api/v1/sessions/${params.targetSessionId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({
+      role: 'assistant',
+      harnessKind: params.harnessKind,
+      senderName: params.senderName,
+      contentText: params.assistantContent,
+      usageJson: params.usageJson,
+    }),
+  });
+  const freshDetail = await params.fetchSessionDetail(params.targetSessionId);
+  params.applySessionDetail(freshDetail);
+  params.resetStreamingState();
+  params.onSessionsMutated?.();
+}
+
+export async function executeLocalModelTurnAndPersist(params: {
+  targetSessionId: string;
+  activeHarness: string;
+  localBaseUrl: string;
+  modelId: string;
+  composedPrompt: string;
+  priorMessages: SessionMessage[];
+  skipUserPersistence: boolean;
+  signal: AbortSignal;
+  cliThinkingRef: React.MutableRefObject<string>;
+  onThinking: (delta: string) => void;
+  onDelta: (delta: string) => void;
+  flushPendingStream: () => void;
+  fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
+  applySessionDetail: (d: SessionDetailView) => void;
+  resetStreamingState: () => void;
+  onSessionsMutated?: () => void;
+}): Promise<boolean> {
+  try {
+    const history = params.priorMessages
+      .filter((m) => m.contentText?.trim())
+      .slice(-16)
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: stripThinkingTags(m.contentText ?? ''),
+      }));
+    const localRes = await streamLocalModelChat({
+      baseUrl: params.localBaseUrl,
+      model: params.modelId,
+      messages: [...history, { role: 'user', content: params.composedPrompt }],
+      signal: params.signal,
+      onThinking: params.onThinking,
+      onDelta: params.onDelta,
+    });
+    params.flushPendingStream();
+    if (!localRes.content.trim()) return false;
+    await persistUserAndAssistantTurn({
+      targetSessionId: params.targetSessionId,
+      harnessKind: params.activeHarness,
+      senderName: params.modelId,
+      composedPrompt: params.composedPrompt,
+      skipUserPersistence: params.skipUserPersistence,
+      assistantContent: mergeThinkingIntoContent(params.cliThinkingRef.current, localRes.content),
+      usageJson: JSON.stringify({
+        inputTokens: localRes.inputTokens,
+        outputTokens: localRes.outputTokens,
+        engine: localRes.engine,
+        live: true,
+      }),
+      fetchSessionDetail: params.fetchSessionDetail,
+      applySessionDetail: params.applySessionDetail,
+      resetStreamingState: params.resetStreamingState,
+      onSessionsMutated: params.onSessionsMutated,
+    });
+    return true;
+  } catch (localErr) {
+    const errMsg = localErr instanceof Error ? localErr.message : '';
+    const isBridgeUnreachable =
+      (localErr as Error).name !== 'AbortError' &&
+      (errMsg.includes('Failed to fetch') || errMsg.includes('NetworkError'));
+    if (!isBridgeUnreachable) {
+      await apiRequest(`/api/v1/sessions/${params.targetSessionId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'user',
+          harnessKind: params.activeHarness,
+          senderName: 'User',
+          contentText: params.composedPrompt,
+        }),
+      }).catch(() => null);
+      throw localErr;
+    }
+    return false;
+  }
+}
+
+export async function executeCustomBridgeTurnAndPersist(params: {
+  targetSessionId: string;
+  activeHarness: string;
+  providerId: string;
+  providers: CustomProviderOption[];
+  explicitModelId?: string;
+  composedPrompt: string;
+  priorMessages: SessionMessage[];
+  skipUserPersistence: boolean;
+  signal: AbortSignal;
+  cliThinkingRef: React.MutableRefObject<string>;
+  onThinking: (delta: string) => void;
+  onDelta: (delta: string) => void;
+  flushPendingStream: () => void;
+  fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
+  applySessionDetail: (d: SessionDetailView) => void;
+  resetStreamingState: () => void;
+  onSessionsMutated?: () => void;
+}): Promise<boolean> {
+  const customRes = await runCustomProviderViaLocalBridgePure({
+    providerId: params.providerId,
+    providers: params.providers,
+    explicitModelId: params.explicitModelId,
+    priorMessages: params.priorMessages,
+    composedPrompt: params.composedPrompt,
+    signal: params.signal,
+    callbacks: {
+      onThinking: params.onThinking,
+      onDelta: params.onDelta,
+    },
+  });
+  params.flushPendingStream();
+  if (!customRes.content.trim()) return false;
+  await persistUserAndAssistantTurn({
+    targetSessionId: params.targetSessionId,
+    harnessKind: params.activeHarness,
+    senderName: customRes.modelId,
+    composedPrompt: params.composedPrompt,
+    skipUserPersistence: params.skipUserPersistence,
+    assistantContent: mergeThinkingIntoContent(params.cliThinkingRef.current, customRes.content),
+    usageJson: JSON.stringify({
+      inputTokens: customRes.inputTokens,
+      outputTokens: customRes.outputTokens,
+      engine: customRes.engine,
+      live: true,
+    }),
+    fetchSessionDetail: params.fetchSessionDetail,
+    applySessionDetail: params.applySessionDetail,
+    resetStreamingState: params.resetStreamingState,
+    onSessionsMutated: params.onSessionsMutated,
+  });
+  return true;
 }

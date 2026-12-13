@@ -57,6 +57,15 @@ pub struct PoolStats {
     pub evicted_total: u64,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WarmPoolEntry {
+    pub harness: String,
+    pub cwd: String,
+    pub pid: u32,
+    pub idle_secs: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolLoopTripped {
     pub tool_name: String,

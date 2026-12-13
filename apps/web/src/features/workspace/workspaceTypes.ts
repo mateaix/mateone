@@ -1,5 +1,6 @@
 import { Bot, Code2, FileCode2, FileText, Folder, GitCompare, Search, Timer } from 'lucide-react';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
+import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { SetupDraftPlan, SetupExecutionResult } from '../../lib/setupConcierge';
 import type { BotSummary } from './composerPalette';
 
@@ -244,9 +245,16 @@ export const HARNESS_OPTIONS = [
 
 export const DEFAULT_CWD = '/Users/mate/Codes/mate/mateone';
 
-export function parseUsageBadge(
-  usageJson: string | null,
-): { live: boolean; engine: string; fallbackReason?: string; cloudUnconfigured?: boolean } | null {
+export function parseUsageBadge(usageJson: string | null): {
+  live: boolean;
+  engine: string;
+  fallbackReason?: string;
+  cloudUnconfigured?: boolean;
+  inputTokens?: number;
+  outputTokens?: number;
+  turnId?: string;
+  changeSet?: TurnChangeSetItem | null;
+} | null {
   if (!usageJson) return null;
   try {
     const parsed = JSON.parse(usageJson) as {
@@ -255,6 +263,10 @@ export function parseUsageBadge(
       costUsdMicros?: number;
       billingSource?: string;
       fallbackReason?: string;
+      inputTokens?: number;
+      outputTokens?: number;
+      turnId?: string;
+      changeSet?: TurnChangeSetItem | null;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
     const costLabel =
@@ -270,6 +282,10 @@ export function parseUsageBadge(
       engine: `${baseEngine}${costLabel}`,
       fallbackReason,
       cloudUnconfigured: baseEngine === 'cloud-unconfigured',
+      inputTokens: typeof parsed.inputTokens === 'number' ? parsed.inputTokens : undefined,
+      outputTokens: typeof parsed.outputTokens === 'number' ? parsed.outputTokens : undefined,
+      turnId: typeof parsed.turnId === 'string' ? parsed.turnId : undefined,
+      changeSet: parsed.changeSet ?? null,
     };
   } catch {
     return null;

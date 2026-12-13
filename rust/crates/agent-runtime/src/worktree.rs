@@ -171,6 +171,36 @@ pub fn canonical_repo_path(path: &str) -> PathBuf {
     PathBuf::from(path)
 }
 
+pub fn create_isolated_session_worktree(
+    repo_dir: &Path,
+    slug: &str,
+) -> Result<WorktreeInfo, GitError> {
+    let ctx = inspect_git_context(repo_dir)?;
+    let repo_root = PathBuf::from(&ctx.repo_root);
+    let sanitized: String = slug
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' })
+        .collect::<String>()
+        .trim_matches('-')
+        .chars()
+        .take(24)
+        .collect();
+    let stem = if sanitized.is_empty() {
+        "session".to_string()
+    } else {
+        sanitized
+    };
+    let short4 = &uuid::Uuid::new_v4().simple().to_string()[..4];
+    let dir_name = format!("{stem}-{short4}");
+    let branch_name = format!("mateone/{dir_name}");
+    let wt_base = repo_root.join(".mateone-worktrees");
+    std::fs::create_dir_all(&wt_base)?;
+    let wt_path = wt_base.join(&dir_name);
+    create_worktree(&repo_root, &wt_path, &branch_name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,6 +5,12 @@ import {
   isTauriDesktop,
   type ConnectionConfig,
 } from './connection';
+import {
+  normalizePermissionItem,
+  normalizeTurnChangeSet,
+  type PendingPermissionItem,
+  type TurnChangeSetItem,
+} from './engineeringApi';
 import { shouldUseLocalWorkspaceStore } from './localWorkspaceStore';
 import type { LocalDiscoveryReport, ProbeProviderResult } from '../features/models/types';
 
@@ -573,6 +579,14 @@ export interface LocalStreamTurnCallbacks {
     outputPreview: string;
     isError: boolean;
   }) => void;
+  onPermissionRequest?: (ev: PendingPermissionItem) => void;
+  onPermissionResolved?: (ev: {
+    requestId: string;
+    decision: string;
+    optionId?: string | null;
+  }) => void;
+  onUsageUpdate?: (ev: { inputTokens: number; outputTokens: number }) => void;
+  onTurnChangeSet?: (ev: TurnChangeSetItem) => void;
   onDelta?: (delta: string) => void;
 }
 
@@ -606,6 +620,8 @@ export async function streamLocalCliTurn(
     harnessKind: string;
     cwd: string;
     prompt: string;
+    sessionId?: string;
+    interactivePermissions?: boolean;
     model?: string;
     permissionMode?: string;
     resumeSessionId?: string | null;
@@ -628,6 +644,8 @@ export async function streamLocalCliTurn(
       harnessKind: params.harnessKind,
       cwd: params.cwd,
       prompt: params.prompt,
+      sessionId: params.sessionId,
+      interactivePermissions: params.interactivePermissions ?? true,
       model: params.model,
       permissionMode: params.permissionMode,
       resumeSessionId: params.resumeSessionId ?? undefined,
@@ -693,6 +711,26 @@ export async function streamLocalCliTurn(
             outputPreview: String(payload.output_preview ?? ''),
             isError: Boolean(payload.is_error),
           });
+        } else if (evType === 'permission_request') {
+          callbacks.onPermissionRequest?.(normalizePermissionItem(payload));
+        } else if (evType === 'permission_resolved') {
+          callbacks.onPermissionResolved?.({
+            requestId: String(payload.request_id ?? payload.requestId ?? ''),
+            decision: String(payload.decision ?? 'allow_once'),
+            optionId:
+              typeof payload.option_id === 'string'
+                ? payload.option_id
+                : typeof payload.optionId === 'string'
+                  ? payload.optionId
+                  : null,
+          });
+        } else if (evType === 'usage_update') {
+          callbacks.onUsageUpdate?.({
+            inputTokens: Number(payload.input_tokens ?? payload.inputTokens ?? 0),
+            outputTokens: Number(payload.output_tokens ?? payload.outputTokens ?? 0),
+          });
+        } else if (evType === 'turn_change_set') {
+          callbacks.onTurnChangeSet?.(normalizeTurnChangeSet(payload));
         } else if (evType === 'delta' && typeof payload.delta === 'string') {
           accumulated += payload.delta;
           callbacks.onDelta?.(payload.delta);

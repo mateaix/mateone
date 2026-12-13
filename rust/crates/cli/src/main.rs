@@ -49,17 +49,24 @@ async fn serve_router(
         .await
 }
 
+fn bind_addr(host: &str, port: u16) -> SocketAddr {
+    let ip: std::net::IpAddr = host
+        .parse()
+        .unwrap_or_else(|err| panic!("invalid bind IP '{host}': {err}"));
+    SocketAddr::new(ip, port)
+}
+
 fn print_help() {
     println!(
         "mateone-cli v{} — Unified Rust multi-mode daemon & CLI\n\n\
          USAGE:\n  \
            mateone probe\n  \
            mateone headless <prompt>\n  \
-           mateone bridge [--port 4900]\n  \
-           mateone runtime [--port 4901]\n  \
-           mateone relay [--port 4902]\n  \
-           mateone mcp [--port 4903]\n  \
-           mateone daemon [--bridge-port 4900] [--runtime-port 4901] [--relay-port 4902] [--mcp-port 4903]\n  \
+           mateone bridge [--host 127.0.0.1] [--port 4900]\n  \
+           mateone runtime [--host 127.0.0.1] [--port 4901]\n  \
+           mateone relay [--host 127.0.0.1] [--port 4902]\n  \
+           mateone mcp [--host 127.0.0.1] [--port 4903]\n  \
+           mateone daemon [--host 127.0.0.1] [--bridge-port 4900] [--runtime-port 4901] [--relay-port 4902] [--mcp-port 4903]\n  \
            mateone version",
         env!("CARGO_PKG_VERSION")
     );
@@ -84,7 +91,7 @@ async fn main() {
         CliCommand::Headless { prompt } => {
             println!("{}", serde_json::to_string_pretty(&run_headless(&prompt)).unwrap())
         }
-        CliCommand::Bridge { port } => {
+        CliCommand::Bridge { host, port } => {
             init_tracing();
             let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
             tokio::spawn(async move {
@@ -92,7 +99,7 @@ async fn main() {
                 let _ = shutdown_tx.send(true);
             });
             serve_router(
-                SocketAddr::from(([127, 0, 0, 1], port)),
+                bind_addr(&host, port),
                 build_bridge_router(BridgeState::default()),
                 "mateone-llm-bridge",
                 shutdown_rx,
@@ -100,7 +107,7 @@ async fn main() {
             .await
             .expect("serve bridge");
         }
-        CliCommand::Runtime { port } => {
+        CliCommand::Runtime { host, port } => {
             init_tracing();
             let runtime_state = RuntimeAppState::new();
             runtime_state.active_cli_turns.spawn_pool_reaper();
@@ -113,7 +120,7 @@ async fn main() {
                 let _ = shutdown_tx.send(true);
             });
             serve_router(
-                SocketAddr::from(([127, 0, 0, 1], port)),
+                bind_addr(&host, port),
                 build_runtime_router(runtime_state.clone()),
                 "mateone-agent-runtime",
                 shutdown_rx,
@@ -122,7 +129,7 @@ async fn main() {
             .expect("serve runtime");
             let _ = runtime_state.active_cli_turns.shutdown_all().await;
         }
-        CliCommand::Relay { port } => {
+        CliCommand::Relay { host, port } => {
             init_tracing();
             let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
             tokio::spawn(async move {
@@ -130,7 +137,7 @@ async fn main() {
                 let _ = shutdown_tx.send(true);
             });
             serve_router(
-                SocketAddr::from(([127, 0, 0, 1], port)),
+                bind_addr(&host, port),
                 build_relay_router(RelayAppState::new()),
                 "mateone-relay",
                 shutdown_rx,
@@ -138,7 +145,7 @@ async fn main() {
             .await
             .expect("serve relay");
         }
-        CliCommand::Mcp { port } => {
+        CliCommand::Mcp { host, port } => {
             init_tracing();
             let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
             tokio::spawn(async move {
@@ -146,7 +153,7 @@ async fn main() {
                 let _ = shutdown_tx.send(true);
             });
             serve_router(
-                SocketAddr::from(([127, 0, 0, 1], port)),
+                bind_addr(&host, port),
                 build_mcp_router(McpGatewayState::new()),
                 "mateone-mcp-gateway",
                 shutdown_rx,
@@ -155,6 +162,7 @@ async fn main() {
             .expect("serve mcp");
         }
         CliCommand::Daemon {
+            host,
             bridge_port,
             runtime_port,
             relay_port,
@@ -174,25 +182,25 @@ async fn main() {
             });
 
             let bridge = serve_router(
-                SocketAddr::from(([127, 0, 0, 1], bridge_port)),
+                bind_addr(&host, bridge_port),
                 build_bridge_router(BridgeState::default()),
                 "mateone-llm-bridge",
                 shutdown_rx.clone(),
             );
             let runtime = serve_router(
-                SocketAddr::from(([127, 0, 0, 1], runtime_port)),
+                bind_addr(&host, runtime_port),
                 build_runtime_router(runtime_state.clone()),
                 "mateone-agent-runtime",
                 shutdown_rx.clone(),
             );
             let relay = serve_router(
-                SocketAddr::from(([127, 0, 0, 1], relay_port)),
+                bind_addr(&host, relay_port),
                 build_relay_router(RelayAppState::new()),
                 "mateone-relay",
                 shutdown_rx.clone(),
             );
             let mcp = serve_router(
-                SocketAddr::from(([127, 0, 0, 1], mcp_port)),
+                bind_addr(&host, mcp_port),
                 build_mcp_router(McpGatewayState::new()),
                 "mateone-mcp-gateway",
                 shutdown_rx,

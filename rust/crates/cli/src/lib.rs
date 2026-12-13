@@ -3,27 +3,49 @@ use mateone_agent_runtime::registry::SessionRegistry;
 use mateone_core::platform::PlatformAdapter;
 use serde_json::{json, Value};
 
+pub const DEFAULT_BIND_HOST: &str = "127.0.0.1";
 pub const DEFAULT_BRIDGE_PORT: u16 = 4900;
 pub const DEFAULT_RUNTIME_PORT: u16 = 4901;
 pub const DEFAULT_RELAY_PORT: u16 = 4902;
 pub const DEFAULT_MCP_PORT: u16 = 4903;
 
+fn default_bind_host() -> String {
+    std::env::var("MATEONE_BIND_HOST")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| DEFAULT_BIND_HOST.to_string())
+}
+
+fn validate_bind_host(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    trimmed
+        .parse::<std::net::IpAddr>()
+        .map(|ip| ip.to_string())
+        .map_err(|_| format!("Invalid IP address for --host / MATEONE_BIND_HOST: {trimmed}"))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliCommand {
     Probe,
     Bridge {
+        host: String,
         port: u16,
     },
     Runtime {
+        host: String,
         port: u16,
     },
     Relay {
+        host: String,
         port: u16,
     },
     Mcp {
+        host: String,
         port: u16,
     },
     Daemon {
+        host: String,
         bridge_port: u16,
         runtime_port: u16,
         relay_port: u16,
@@ -73,12 +95,19 @@ where
         val.parse::<u16>()
             .map_err(|_| format!("Invalid port for {flag}: {val}"))
     };
+    let parse_host = |flag: &str, idx: usize| -> Result<String, String> {
+        let val = items
+            .get(idx + 1)
+            .ok_or_else(|| format!("Missing value for {flag}"))?;
+        validate_bind_host(val)
+    };
 
     match items[0].as_str() {
         "probe" => Ok(CliCommand::Probe),
         "version" | "--version" | "-V" => Ok(CliCommand::Version),
         "help" | "--help" | "-h" => Ok(CliCommand::Help),
         "bridge" | "runtime" | "relay" | "mcp" => {
+            let mut host = validate_bind_host(&default_bind_host())?;
             let mut port = match items[0].as_str() {
                 "bridge" => DEFAULT_BRIDGE_PORT,
                 "runtime" => DEFAULT_RUNTIME_PORT,
@@ -90,18 +119,22 @@ where
                 if items[i] == "--port" || items[i] == "-p" {
                     port = parse_port(&items[i], i)?;
                     i += 2;
+                } else if items[i] == "--host" || items[i] == "-H" {
+                    host = parse_host(&items[i], i)?;
+                    i += 2;
                 } else {
                     return Err(format!("Unknown argument: {}", items[i]));
                 }
             }
             Ok(match items[0].as_str() {
-                "bridge" => CliCommand::Bridge { port },
-                "runtime" => CliCommand::Runtime { port },
-                "relay" => CliCommand::Relay { port },
-                _ => CliCommand::Mcp { port },
+                "bridge" => CliCommand::Bridge { host, port },
+                "runtime" => CliCommand::Runtime { host, port },
+                "relay" => CliCommand::Relay { host, port },
+                _ => CliCommand::Mcp { host, port },
             })
         }
         "daemon" => {
+            let mut host = validate_bind_host(&default_bind_host())?;
             let mut bridge_port = DEFAULT_BRIDGE_PORT;
             let mut runtime_port = DEFAULT_RUNTIME_PORT;
             let mut relay_port = DEFAULT_RELAY_PORT;
@@ -109,6 +142,10 @@ where
             let mut i = 1;
             while i < items.len() {
                 match items[i].as_str() {
+                    "--host" | "-H" => {
+                        host = parse_host(&items[i], i)?;
+                        i += 2;
+                    }
                     "--bridge-port" => {
                         bridge_port = parse_port("--bridge-port", i)?;
                         i += 2;
@@ -129,6 +166,7 @@ where
                 }
             }
             Ok(CliCommand::Daemon {
+                host,
                 bridge_port,
                 runtime_port,
                 relay_port,
@@ -211,12 +249,50 @@ mod tests {
             ])
             .unwrap(),
             CliCommand::Daemon {
+                host: DEFAULT_BIND_HOST.to_string(),
                 bridge_port: DEFAULT_BRIDGE_PORT,
                 runtime_port: DEFAULT_RUNTIME_PORT,
                 relay_port: DEFAULT_RELAY_PORT,
                 mcp_port: 4913,
             }
         );
+        assert_eq!(
+            parse_args([
+                "daemon".to_string(),
+                "--host".to_string(),
+                "0.0.0.0".to_string(),
+                "--bridge-port".to_string(),
+                "4910".to_string(),
+            ])
+            .unwrap(),
+            CliCommand::Daemon {
+                host: "0.0.0.0".to_string(),
+                bridge_port: 4910,
+                runtime_port: DEFAULT_RUNTIME_PORT,
+                relay_port: DEFAULT_RELAY_PORT,
+                mcp_port: DEFAULT_MCP_PORT,
+            }
+        );
+        assert_eq!(
+            parse_args([
+                "bridge".to_string(),
+                "--host".to_string(),
+                "0.0.0.0".to_string(),
+                "--port".to_string(),
+                "8081".to_string(),
+            ])
+            .unwrap(),
+            CliCommand::Bridge {
+                host: "0.0.0.0".to_string(),
+                port: 8081,
+            }
+        );
+        assert!(parse_args([
+            "daemon".to_string(),
+            "--host".to_string(),
+            "not-an-ip".to_string(),
+        ])
+        .is_err());
         assert_eq!(
             parse_args(["headless".to_string(), "check".to_string(), "status".to_string()]).unwrap(),
             CliCommand::Headless {

@@ -10,17 +10,18 @@
 
 **MateOne is an open-source workspace for AI agents.** Give two models the same product brief, compare the gaps they find, then ask a coding agent to turn the decision into a plan using your project files.
 
-[Quick start](#quick-start) · [Try a design review](#try-a-design-review) · [Choose a connection mode](#choose-a-connection-mode) · [User guide](docs/USER_GUIDE.md)
+[Quick start](#quick-start) · [Try a design review](#try-a-design-review) · [Choose a connection mode](#choose-a-connection-mode) · [User guide (Chinese)](docs/USER_GUIDE.md)
 
 ## What do you want to do?
 
 | Task | How to do it in MateOne |
 | --- | --- |
-| Review a design | Open Arena, send the same brief to two models, compare their answers side by side and adopt the more useful one. |
+| Review a design | Open **Arena**, send the same brief to two models, compare their answers side by side and adopt the more useful one. |
+| Set up or create via chat | Type `/connect` to link model providers, local engines or IM bots; `/hire` to create an AI companion; `/task` to create a tracked task or schedule. |
 | Explore an unfamiliar project | Type `@` in the composer, select key files and ask how a user action travels from the interface to the backend. |
 | Check changes before a commit | Select a working directory, inspect your changes with `/diff`, then run `/review` to ask an agent to review the Git diff. |
-| Divide work among agents | In Orca, assign implementation, testing and review to separate agents and follow their progress. |
-| Repeat a team process | Connect tasks in a workflow and add approval steps where someone needs to make a decision. Use the scheduler for recurring tasks. |
+| Divide work among agents | In **Orca**, assign implementation, testing and review to separate agents and follow their progress. |
+| Repeat a team process | Connect tasks in **Workflows** and add approval steps where someone needs to make a decision. Use **Automations** for recurring tasks. |
 
 ## Quick start
 
@@ -32,11 +33,11 @@ To try a self-hosted workspace, install Docker with Compose and run this from th
 docker compose up --build -d
 ```
 
-1. Once the services are ready, open [MateOne](http://127.0.0.1:3000) and register or sign in.
-2. Open **Model Providers** and check for an available model. If the list is empty, add a provider and configure its API key, or [connect a local model service](docs/CLI_AND_BRIDGE.md).
+1. Once the services are ready, open [MateOne](http://127.0.0.1:3000) and register, sign in, or click **Continue Locally (Skip Login)**.
+2. Open **Settings → Model Providers** (or the bottom-left **Model Providers** icon) and check for an available model. If the list is empty, add a provider and configure its API key, or [connect a local model service (Chinese)](docs/CLI_AND_BRIDGE.md).
 3. Click **New**, choose a model near the message box and try the example below.
 
-Docker starts the workspace and its supporting services. It does not install model weights or mount your project directory automatically. To work with files, Git or coding CLIs on your computer, follow the [local and desktop setup guide](docs/DEPLOYMENT.md).
+Docker starts the workspace and its supporting services (`postgres`, `mateone-rust`, `mateone-java`, `mateone-web`), without installing model weights or mounting your host project directory automatically. In Docker-only mode (when no local Rust daemon is running on `127.0.0.1:8081–8084`), switch **Settings → Backend & Local Runtime** to **Remote Backend Only**. To work directly with files, Git or coding CLIs on your computer, follow the [local and desktop setup guide (Chinese)](docs/DEPLOYMENT.md).
 
 ## Try a design review
 
@@ -46,17 +47,21 @@ Imagine you’re designing a notes app. Paste this into a new conversation:
 
 If you have two models available, enable **Arena** and choose a model for each side before sending. With one model, send the prompt directly.
 
+<p align="center">
+  <img src="docs/public/screens/en-arena.png" alt="MateOne Arena side-by-side comparison" width="840" />
+</p>
+
 Check whether each answer explains **which note gets restored, whether the timers run independently and what survives a refresh**. Adopt the clearer answer, then ask for a state transition table with the user action, visible feedback and resulting data state.
 
 ## Choose a connection mode
 
-In Settings, choose a mode based on where you want tasks to run.
+In **Settings → Backend & Local Runtime**, choose a mode based on where you want tasks to run. You can also switch UI language (`English`, `简体中文`, `日本語`, `Español`, `한국어`) under **Settings → Appearance & Language**.
 
 | Mode | When to use it | Where requests go |
 | --- | --- | --- |
-| Hybrid (default) | Your team shares a backend and you code on your computer. | The backend manages sessions and workflows. The workspace can also call local Rust services directly. |
-| Backend only | You want browser access to models your team provides. | The workspace uses the configured backend and its available services. |
-| Local | You want to use models or CLIs installed on your computer. | The workspace connects to the local runtime. Available features depend on your setup. |
+| **Hybrid (Remote + Local)** *(default)* | Your team shares a backend and you code on your computer. | The Java backend manages sessions and workflows. The workspace also connects directly to your local Rust engine (`8081–8084`). |
+| **Remote Backend Only** | You want browser access to models and tools your team provides (or Docker all-in-one without a local host daemon). | Requests go through the configured backend and its linked services. |
+| **Local Offline** | You want to run strictly with models or coding CLIs installed on your computer. | The workspace talks only to your local Rust runtime. Available features depend on your local setup. |
 
 **Check the context before sending.** Attached files and Git diffs may travel with your prompt to the selected model. A CLI running locally can still contact a cloud service. Check the model endpoint and CLI configuration before sharing private code.
 
@@ -68,8 +73,8 @@ Java manages accounts, permissions, sessions and workflows. Rust handles model r
 
 ## Learn more
 
-- **Use the workspace** · [User guide](docs/USER_GUIDE.md) · [Local CLIs and model bridge](docs/CLI_AND_BRIDGE.md)
-- **Deploy and integrate** · [Local development, desktop and team deployment](docs/DEPLOYMENT.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
+- **Use the workspace** · [User guide (Chinese)](docs/USER_GUIDE.md) · [Local CLIs and model bridge (Chinese)](docs/CLI_AND_BRIDGE.md)
+- **Deploy and integrate** · [Local development, desktop and team deployment (Chinese)](docs/DEPLOYMENT.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
 
 MateOne is licensed under [Apache 2.0](LICENSE).

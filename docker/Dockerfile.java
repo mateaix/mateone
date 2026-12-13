@@ -11,6 +11,6 @@ RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
-COPY --from=builder /build/java/mateone-interfaces/target/*.jar /app/mateone-control-plane.jar
+COPY --from=builder /build/java/mateone-interfaces/target/mateone-interfaces-*.jar /app/mateone-control-plane.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/mateone-control-plane.jar"]

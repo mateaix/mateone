@@ -1,3 +1,6 @@
+import { CompanionFallbackChainEditor } from './CompanionFallbackChainEditor';
+import { CompanionImBindingPanel } from './CompanionImBindingPanel';
+import { CompanionMemoryPanel } from './CompanionMemoryPanel';
 import { AvatarPicker, CompanionAvatar, findIcon } from './CompanionAvatar';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -90,6 +93,9 @@ export function BotSettingsDrawer({
   const [permissionPolicy, setPermissionPolicy] = useState<BotPermissionPolicy>('default');
   const [linkedWorkspace, setLinkedWorkspace] = useState('');
   const [memoryEnabled, setMemoryEnabled] = useState(true);
+  const [fallbackModels, setFallbackModels] = useState<string[]>([]);
+  const [allowedTools, setAllowedTools] = useState<string[]>(['shell', 'files', 'git', 'search']);
+  const [inputHandoffEnabled, setInputHandoffEnabled] = useState(true);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [starterPrompts, setStarterPrompts] = useState<string[]>([]);
   const [newStarter, setNewStarter] = useState('');
@@ -123,6 +129,9 @@ export function BotSettingsDrawer({
       setPermissionPolicy(norm.capabilities.permissionPolicy);
       setLinkedWorkspace(norm.avatar.linkedWorkspace ?? '');
       setMemoryEnabled(norm.capabilities.memoryEnabled);
+      setFallbackModels(norm.capabilities.fallbackModels ?? []);
+      setAllowedTools(norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search']);
+      setInputHandoffEnabled(norm.capabilities.inputHandoffEnabled !== false);
       setSelectedSkills(norm.skills);
       setStarterPrompts(norm.avatar.starterPrompts);
     } else {
@@ -137,6 +146,9 @@ export function BotSettingsDrawer({
       setPermissionPolicy(initialDraft?.permissionPolicy ?? 'default');
       setLinkedWorkspace('');
       setMemoryEnabled(true);
+      setFallbackModels([]);
+      setAllowedTools(['shell', 'files', 'git', 'search']);
+      setInputHandoffEnabled(true);
       setSelectedSkills([]);
       setStarterPrompts(initialDraft?.starterPrompts ?? []);
     }
@@ -174,6 +186,11 @@ export function BotSettingsDrawer({
       skills: selectedSkills,
       permissionPolicy,
       memoryEnabled,
+      fallbackModels,
+      allowedTools,
+      inputHandoffEnabled,
+      pinned: bot ? normalizeBotProfile(bot).avatar.pinned : false,
+      hidden: bot ? normalizeBotProfile(bot).avatar.hidden : false,
     });
 
   const handleSave = async () => {
@@ -448,6 +465,14 @@ export function BotSettingsDrawer({
                 className="font-mono"
               />
             </label>
+
+            <CompanionFallbackChainEditor
+              isZh={isZh}
+              primaryModel={defaultModel}
+              fallbackModels={fallbackModels}
+              onChangePrimary={setDefaultModel}
+              onChangeFallbacks={setFallbackModels}
+            />
           </section>
 
           {/* Section 3: System Instructions & Starters */}
@@ -540,6 +565,56 @@ export function BotSettingsDrawer({
                 className="h-3.5 w-3.5 accent-current"
               />
             </label>
+
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <span>{isZh ? '零泄露安全输入交接 (Input Handoff · 密码/OTP)' : 'Zero-Leak Input Handoff (Passwords / 2FA)'}</span>
+              <input
+                type="checkbox"
+                checked={inputHandoffEnabled}
+                onChange={(e) => setInputHandoffEnabled(e.target.checked)}
+                className="h-3.5 w-3.5 accent-current"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {isZh ? '伙伴可用内置工具白名单' : 'Allowed Built-in Tools'}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(['shell', 'files', 'git', 'search', 'browser'] as const).map((tool) => {
+                  const active = allowedTools.includes(tool);
+                  return (
+                    <button
+                      key={tool}
+                      type="button"
+                      onClick={() =>
+                        setAllowedTools((prev) =>
+                          active ? prev.filter((x) => x !== tool) : [...prev, tool],
+                        )
+                      }
+                      className="cursor-pointer rounded-full border px-2.5 py-0.5 text-[10px] font-medium"
+                      style={{
+                        backgroundColor: active ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
+                        color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                        borderColor: active ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                      }}
+                    >
+                      {tool}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <CompanionMemoryPanel
+              isZh={isZh}
+              botId={bot?.id}
+              botName={name}
+              rolePrompt={rolePrompt}
+              systemInstructions={systemInstructions}
+            />
+
+            <CompanionImBindingPanel isZh={isZh} botId={bot?.id} />
 
             {availableSkills.length > 0 && (
               <div className="space-y-1.5">

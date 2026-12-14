@@ -64,7 +64,7 @@ function pickReadyEngine(
   return { localModel: localModels[0] };
 }
 
-async function runSingleEnginePrompt(params: {
+export async function runSingleEnginePrompt(params: {
   preferredHarness: string;
   preferredModel?: string | null;
   cwd: string;

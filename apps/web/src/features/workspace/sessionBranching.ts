@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { apiRequest } from '../../lib/api';
+import { collabHubApi } from '../../lib/collabHubApi';
 import {
   parseUserDisplayParts,
   type SessionDetailView,
@@ -104,6 +105,7 @@ export function useSessionBranching(params: {
     setDetail((cur) =>
       cur ? { ...cur, messages: cur.messages.filter((m) => m.seq < cutoffSeq) } : cur,
     );
+    void collabHubApi.tripRewindFence(selectedId, cutoffSeq).catch(() => {});
     onRestoreDraft(restoredBody);
     onSessionsMutated?.();
   }, [selectedId, rewindTarget, streaming, setDetail, onRestoreDraft, onSessionsMutated]);

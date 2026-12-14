@@ -3,6 +3,7 @@ import {
   normalizeBotProfile,
   type BotPermissionPolicy,
   type NormalizedBotProfile,
+  type RawBotProfile,
 } from '../bots/companionTypes';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
 import type { AttachedContextChip, BotSummary, MemorySummary, SkillSummary } from './composerPalette';
@@ -197,6 +198,16 @@ export function buildCompanionSystemPrompt(params: {
   }
 
   return lines.join('\n\n');
+}
+
+export function resolveCompanionFallbackModels(bot: BotSummary): string[] {
+  const norm = normalizeBotProfile(bot as unknown as RawBotProfile);
+  const list: string[] = [];
+  if (norm.defaultModel?.trim()) list.push(norm.defaultModel.trim());
+  for (const fb of norm.capabilities.fallbackModels ?? []) {
+    if (fb.trim() && !list.includes(fb.trim())) list.push(fb.trim());
+  }
+  return list.slice(0, 6);
 }
 
 export function buildCliCompanionPrompt(systemPrompt: string, cleanUserPrompt: string): string {

@@ -12,7 +12,9 @@ import {
   Users,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { collabHubApi, type BotGroupGovernance } from '../../lib/collabHubApi';
 import { getConnectionConfig } from '../../lib/connection';
+import { isolateSessionWorktree } from '../../lib/engineeringApi';
 import {
   discoverLocalModelsDualPlane,
   probeLocalServices,
@@ -34,6 +36,7 @@ import {
   type SessionMessage,
 } from '../workspace/workspaceTypes';
 import { BotGroupCreateModal } from './BotGroupCreateModal';
+import { BotGroupGovernanceBar, defaultGroupGovernance } from './BotGroupGovernanceBar';
 import {
   normalizeBotProfile,
   type BotGroup,
@@ -76,6 +79,7 @@ export function BotGroupsPanel({
     { description: '', assigneeBotId: '' },
   ]);
   const [error, setError] = useState<string | null>(null);
+  const [governance, setGovernance] = useState<BotGroupGovernance | null>(null);
 
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
@@ -116,7 +120,20 @@ export function BotGroupsPanel({
   const loadGroups = useCallback(async () => {
     const list = await apiRequest<BotGroup[]>('/api/v1/bot-groups').catch(() => []);
     setGroups(list);
-    setSelectedGroupId((cur) => (cur && list.some((g) => g.id === cur) ? cur : list[0]?.id ?? null));
+    const params = new URLSearchParams(window.location.search);
+    const requestedGroupId = params.get('group');
+    setSelectedGroupId((cur) => {
+      if (requestedGroupId && list.some((g) => g.id === requestedGroupId)) return requestedGroupId;
+      if (cur && list.some((g) => g.id === cur)) return cur;
+      return list[0]?.id ?? null;
+    });
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('newGroup') === '1') {
+      setCreateOpen(true);
+    }
   }, []);
 
   const loadGroupDetail = useCallback(async (gid: string) => {
@@ -139,9 +156,14 @@ export function BotGroupsPanel({
       setMembers([]);
       setMessages([]);
       setPlans([]);
+      setGovernance(null);
       return;
     }
     void loadGroupDetail(selectedGroupId);
+    void collabHubApi
+      .getGroupGovernance(selectedGroupId)
+      .then(setGovernance)
+      .catch(() => setGovernance(defaultGroupGovernance(selectedGroupId)));
   }, [selectedGroupId, loadGroupDetail]);
 
   const memberBots = useMemo(
@@ -334,6 +356,10 @@ export function BotGroupsPanel({
           },
         );
         setMessages((prev) => [...prev, savedBotMsg]);
+        void collabHubApi
+          .recordGroupTurn(gid, false)
+          .then(setGovernance)
+          .catch(() => {});
       }
     } finally {
       setRunningSpeakers((prev) => {
@@ -351,11 +377,22 @@ export function BotGroupsPanel({
     }
     const matched = activeMembers.filter((b) => text.includes(`@${b.name}`));
     if (matched.length > 0) return matched;
+    if (governance?.unmentionedPolicy === 'mentions_only') {
+      return [];
+    }
     return activeMembers.length > 0 ? [activeMembers[0]] : [];
   };
 
   const handleSendGroupMessage = async () => {
     if (!selectedGroupId || !draft.trim() || Object.keys(runningSpeakers).length > 0) return;
+    if (governance?.pausedForContinue) {
+      setError(
+        isZh
+          ? '本轮协作已达到防刷屏熔断上限，请先点击上方“继续讨论”后再发送消息。'
+          : 'Round limit reached; click "Continue Discussion" above before dispatching.',
+      );
+      return;
+    }
     const text = draft.trim();
     setDraft('');
     setError(null);
@@ -376,6 +413,11 @@ export function BotGroupsPanel({
 
     const targets = resolveMentionTargets(text);
     if (targets.length === 0) return;
+
+    void collabHubApi
+      .recordGroupTurn(selectedGroupId, true)
+      .then(setGovernance)
+      .catch(() => {});
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -415,8 +457,14 @@ export function BotGroupsPanel({
     setShowPlanForm(false);
   };
 
-  const handleRunPlanStep = async (planId: string, stepId: string, description: string, assigneeBotId: string | null) => {
-    if (!selectedGroupId || runningStepId) return;
+  const handleRunPlanStep = async (
+    planId: string,
+    stepId: string,
+    description: string,
+    assigneeBotId: string | null,
+    handoffDepth = 0,
+  ) => {
+    if (!selectedGroupId || (handoffDepth === 0 && runningStepId)) return;
     const bot =
       (assigneeBotId ? botMap.get(assigneeBotId) : undefined) ??
       memberBots.find((b) => b.avatar.status === 'active') ??
@@ -431,17 +479,32 @@ export function BotGroupsPanel({
     ).catch(() => null);
     await loadGroupDetail(selectedGroupId);
 
+    let worktreeNote = '';
+    if (governance?.autoWorktreePerStep && governance.projectDir?.trim()) {
+      try {
+        const wt = await isolateSessionWorktree(
+          governance.projectDir.trim(),
+          `grp-step-${stepId.slice(-6)}`,
+        );
+        worktreeNote = `\n[Worktree: ${wt.path}]`;
+      } catch {
+        // fallback gracefully if repo has no git worktree support
+      }
+    }
+
     const controller = new AbortController();
     abortRef.current = controller;
+    let stepSucceeded = false;
     try {
       const stepPrompt = isZh
-        ? `[协作计划步骤执行]\n请完成以下分配给你的步骤并给出清晰结果：\n${description}`
-        : `[Collaborative Plan Step]\nComplete your assigned step cleanly:\n${description}`;
+        ? `[协作计划步骤执行]\n请完成以下分配给你的步骤并给出清晰结果：${worktreeNote}\n${description}`
+        : `[Collaborative Plan Step]\nComplete your assigned step cleanly:${worktreeNote}\n${description}`;
       await runCompanionReply(selectedGroupId, bot, stepPrompt, messages, controller.signal);
       await apiRequest(
         `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planId)}/steps/${encodeURIComponent(stepId)}`,
         { method: 'PUT', body: JSON.stringify({ status: 'COMPLETED' }) },
       );
+      stepSucceeded = true;
     } catch (e) {
       await apiRequest(
         `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planId)}/steps/${encodeURIComponent(stepId)}`,
@@ -452,6 +515,23 @@ export function BotGroupsPanel({
       abortRef.current = null;
       setRunningStepId(null);
       await loadGroupDetail(selectedGroupId);
+    }
+
+    if (stepSucceeded && governance?.stepHandoffs && handoffDepth < 8) {
+      const refreshedPlans = await apiRequest<BotGroupPlanWithSteps[]>(
+        `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans`,
+      ).catch(() => []);
+      const targetPlan = refreshedPlans.find((p) => p.plan.id === planId);
+      const nextStep = targetPlan?.steps.find((s) => s.status === 'PENDING' && Boolean(s.assigneeBotId));
+      if (nextStep) {
+        await handleRunPlanStep(
+          planId,
+          nextStep.id,
+          nextStep.description,
+          nextStep.assigneeBotId,
+          handoffDepth + 1,
+        );
+      }
     }
   };
 
@@ -629,6 +709,23 @@ export function BotGroupsPanel({
                 @all
               </button>
             </div>
+
+            {selectedGroupId && (
+              <BotGroupGovernanceBar
+                groupId={selectedGroupId}
+                governance={governance ?? defaultGroupGovernance(selectedGroupId)}
+                isZh={isZh}
+                onUpdate={async (next) => {
+                  const saved = await collabHubApi.updateGroupGovernance(selectedGroupId, next);
+                  setGovernance(saved);
+                }}
+                onContinueRound={async () => {
+                  const next = await collabHubApi.continueGroupRound(selectedGroupId);
+                  setGovernance(next);
+                  setError(null);
+                }}
+              />
+            )}
 
             {error && (
               <div className="mx-4 mt-2 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-500">

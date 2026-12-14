@@ -53,7 +53,7 @@ interface AppShellProps {
   onToggleDesktopSidebar?: () => void;
   mobileMenuOpen?: boolean;
   onMobileMenuOpenChange?: (open: boolean) => void;
-  onSelectSection: (section: NavSection, sessionId?: string | null) => void;
+  onSelectSection: (section: NavSection, sessionId?: string | null, queryStr?: string) => void;
   onNewChat?: () => void;
   onQuickCreateTask?: () => void;
   onStartCompanionChat?: (bot: SidebarBotSummary) => void;

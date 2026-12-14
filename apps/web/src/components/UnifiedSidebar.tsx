@@ -1,4 +1,6 @@
+import { SidebarCompanionsSection } from './SidebarCompanionsSection';
 import { CompanionAvatar } from '../features/bots/CompanionAvatar';
+import type { BotGroup } from '../features/bots/companionTypes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignJustify,
@@ -150,7 +152,7 @@ export interface UnifiedSidebarProps {
   activeSessionId: string | null;
   sessionsRefreshKey: number;
   onSessionsMutated: () => void;
-  onSelectSection: (section: NavSection, sessionId?: string | null) => void;
+  onSelectSection: (section: NavSection, sessionId?: string | null, queryStr?: string) => void;
   onNewChat: () => void;
   onQuickCreateTask?: () => void;
   onStartCompanionChat: (bot: SidebarBotSummary) => void;
@@ -185,6 +187,7 @@ export function UnifiedSidebar({
   const inSettingsMode = isSettingsSection(activeSection);
 
   const [bots, setBots] = useState<SidebarBotSummary[]>([]);
+  const [botGroups, setBotGroups] = useState<BotGroup[]>([]);
   const [groupedSessions, setGroupedSessions] = useState<SidebarInboxGrouped>({
     inbox: [],
     working: [],
@@ -245,11 +248,12 @@ export function UnifiedSidebar({
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
 
   const loadSidebarData = useCallback(async () => {
-    const [grouped, botList] = await Promise.all([
+    const [grouped, botList, groupList] = await Promise.all([
       apiRequest<SidebarInboxGrouped>('/api/v1/sessions/inbox').catch(
         () => ({ inbox: [], working: [], snoozed: [], archived: [] }) as SidebarInboxGrouped,
       ),
       apiRequest<SidebarBotSummary[]>('/api/v1/bots').catch(() => [] as SidebarBotSummary[]),
+      apiRequest<BotGroup[]>('/api/v1/bot-groups').catch(() => [] as BotGroup[]),
     ]);
     setGroupedSessions({
       inbox: grouped.inbox ?? [],
@@ -258,6 +262,7 @@ export function UnifiedSidebar({
       archived: grouped.archived ?? [],
     });
     setBots(botList ?? []);
+    setBotGroups(Array.isArray(groupList) ? groupList : []);
   }, []);
 
   useEffect(() => {
@@ -515,8 +520,8 @@ export function UnifiedSidebar({
 
   const isMoreSectionActive = MORE_MENU_SECTIONS.includes(activeSection);
 
-  const navigateAndCloseMobile = (section: NavSection, sessionId?: string | null) => {
-    onSelectSection(section, sessionId);
+  const navigateAndCloseMobile = (section: NavSection, sessionId?: string | null, queryStr?: string) => {
+    onSelectSection(section, sessionId, queryStr);
     onCloseMobile?.();
   };
 
@@ -980,97 +985,20 @@ export function UnifiedSidebar({
           </div>
         </nav>
 
-        {/* Companions Section (伙伴) */}
-        <div className="mt-3">
-          <div className="mb-0.5 flex items-center justify-between px-2.5">
-            <span className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
-              {t('sidebar.companions')}
-            </span>
-            <button
-              type="button"
-              onClick={() => navigateAndCloseMobile('bots')}
-              className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md text-xs"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              title={t('sidebar.manageCompanions')}
-              aria-label={t('sidebar.manageCompanions')}
-            >
-              +
-            </button>
-          </div>
-
-          <div className="space-y-0.5">
-            {bots.length > 0 ? (
-              <>
-                {bots.slice(0, 5).map((bot) => {
-                  const norm = normalizeBotProfile(bot);
-                  return (
-                    <button
-                      key={bot.id}
-                      type="button"
-                      onClick={() => {
-                        onStartCompanionChat(bot);
-                        onCloseMobile?.();
-                      }}
-                      className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 text-left transition-colors"
-                    >
-                      <div
-                        className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-                      >
-                        <CompanionAvatar emoji={norm.avatar.emoji} color={norm.avatar.color} name={bot.name} />
-                        {norm.avatar.status === 'paused' && (
-                          <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span
-                            className="truncate text-[13px] font-medium"
-                            style={{ color: 'var(--mo-fg-primary)' }}
-                          >
-                            {bot.name}
-                          </span>
-                          <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                            {formatRelativeTime(bot.updatedAt, locale)}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => navigateAndCloseMobile('bots')}
-                  className="mo-hover flex w-full cursor-pointer items-center justify-between rounded-full px-2.5 py-1 text-[11px]"
-                  style={{ color: 'var(--mo-fg-muted)' }}
-                >
-                  <span>{lx('Manage companions', '管理伙伴 / 对话招聘', '컴패니언 관리 / 대화 채용')}</span>
-                  <span className="tabular-nums">{bots.length}</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => navigateAndCloseMobile('bots')}
-                className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
-                  activeSection === 'bots' ? 'shadow-2xs' : 'mo-hover'
-                }`}
-                style={{
-                  backgroundColor: activeSection === 'bots' ? 'var(--mo-composer-bg)' : 'transparent',
-                }}
-              >
-                <img src="/logo.svg" alt="" className="h-7 w-7 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                    MateOne
-                  </div>
-                  <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {t('sidebar.manageCompanions')}
-                  </div>
-                </div>
-              </button>
-            )}
-          </div>
-        </div>
+        {/* Companions & Groups Section (伙伴与群聊) */}
+        <SidebarCompanionsSection
+          isZh={locale === 'zh-CN'}
+          bots={bots}
+          groups={botGroups}
+          searchQuery={inlineSearchQuery}
+          activeSection={activeSection}
+          onStartCompanionChat={onStartCompanionChat}
+          onOpenGroup={(gid) => navigateAndCloseMobile('bots', null, `tab=groups&group=${encodeURIComponent(gid)}`)}
+          onNavigateBots={(query) => navigateAndCloseMobile('bots', null, query)}
+          onOpenBotSettings={(bid) => navigateAndCloseMobile('bots', null, `edit=${encodeURIComponent(bid)}`)}
+          onCloseMobile={onCloseMobile}
+          onMutated={() => void loadSidebarData()}
+        />
 
         {/* All Tasks Filter + Unified Conversations List */}
         <div className="mt-3 flex min-h-0 flex-1 flex-col">

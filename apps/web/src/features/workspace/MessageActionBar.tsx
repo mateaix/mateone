@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Check, Copy, GitBranch, History, Link2, Pencil, Quote, RotateCcw } from 'lucide-react';
+import { Check, Copy, GitBranch, History, Link2, MessageSquarePlus, Pencil, Quote, RotateCcw } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import {
@@ -51,6 +51,7 @@ export function MessageActionBar({
   onShareLink,
   onFork,
   onRewind,
+  onStartThread,
 }: {
   role: 'user' | 'assistant';
   copyText: string;
@@ -64,6 +65,7 @@ export function MessageActionBar({
   onShareLink?: () => Promise<void>;
   onFork?: () => void;
   onRewind?: () => void;
+  onStartThread?: () => void;
 }) {
   const { t, locale } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -73,6 +75,8 @@ export function MessageActionBar({
     locale === 'zh-CN' ? '分支新会话' : locale === 'ko' ? '새 세션 분기' : 'Fork session';
   const rewindLabel =
     locale === 'zh-CN' ? '回退到此处重编' : locale === 'ko' ? '이 지점으로 되돌리기' : 'Rewind to here';
+  const threadLabel =
+    locale === 'zh-CN' ? '开启子线程' : locale === 'ko' ? '스레드 시작' : 'Start thread';
 
   const handleCopy = () => {
     void copyTextToClipboard(copyText);
@@ -188,6 +192,12 @@ export function MessageActionBar({
       {onFork && (
         <ActionIconButton label={forkLabel} testId="msg-action-fork" onClick={onFork}>
           <GitBranch className="h-3.5 w-3.5" strokeWidth={1.85} />
+        </ActionIconButton>
+      )}
+
+      {onStartThread && (
+        <ActionIconButton label={threadLabel} testId="msg-action-thread" onClick={onStartThread}>
+          <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.85} />
         </ActionIconButton>
       )}
 

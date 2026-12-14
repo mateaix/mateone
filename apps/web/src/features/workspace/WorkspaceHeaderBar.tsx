@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
+import { Activity, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles, Users } from 'lucide-react';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { UiSelect } from '../../components/ui';
 import {
@@ -21,6 +21,12 @@ export interface WorkspaceHeaderBarProps {
   onToggleInspector: () => void;
   telemetrySummary?: SessionTelemetrySummary | null;
   onOpenMonitor?: () => void;
+  collabOpen?: boolean;
+  onToggleCollab?: () => void;
+  onOpenInputHandoff?: () => void;
+  hasCompanion?: boolean;
+  glanceOpen?: boolean;
+  onToggleGlance?: () => void;
 }
 
 export function WorkspaceHeaderBar({
@@ -35,6 +41,12 @@ export function WorkspaceHeaderBar({
   onToggleInspector,
   telemetrySummary,
   onOpenMonitor,
+  collabOpen,
+  onToggleCollab,
+  onOpenInputHandoff,
+  hasCompanion,
+  glanceOpen,
+  onToggleGlance,
 }: WorkspaceHeaderBarProps) {
   return (
     <header
@@ -103,6 +115,48 @@ export function WorkspaceHeaderBar({
                 ? `${formatCompactTokens(telemetrySummary.totalTokens)} tok · ${formatUsdCost(telemetrySummary.costUsd)}${telemetrySummary.savedUsd >= 0.0005 ? ` (saved ${formatUsdCost(telemetrySummary.savedUsd)})` : ''} · ${telemetrySummary.contextPct}%`
                 : t('workspace.tab.monitor')}
             </span>
+          </button>
+        )}
+        {hasCompanion && onToggleGlance && (
+          <button
+            type="button"
+            data-testid="header-toggle-glance"
+            onClick={onToggleGlance}
+            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
+            style={{
+              backgroundColor: glanceOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+              color: glanceOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+            }}
+            title="At a Glance (Todos & Outputs)"
+          >
+            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        )}
+        {onOpenInputHandoff && (
+          <button
+            type="button"
+            data-testid="header-input-handoff"
+            onClick={onOpenInputHandoff}
+            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
+            style={{ color: 'var(--mo-fg-muted)' }}
+            title="Zero-Leak Input Handoff (Passwords / 2FA)"
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        )}
+        {onToggleCollab && (
+          <button
+            type="button"
+            data-testid="header-toggle-collab"
+            onClick={onToggleCollab}
+            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
+            style={{
+              backgroundColor: collabOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+              color: collabOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+            }}
+            title="Collaboration Team (Lead + Workers)"
+          >
+            <Users className="h-3.5 w-3.5 shrink-0" />
           </button>
         )}
         <button

@@ -1,5 +1,5 @@
 import { CompanionAvatar } from '../bots/CompanionAvatar';
-import { Settings2, Sparkles } from 'lucide-react';
+import { KeyRound, LayoutGrid, Settings2, Sparkles } from 'lucide-react';
 import {
   normalizeBotProfile,
 } from '../bots/companionTypes';
@@ -10,11 +10,15 @@ export function CompanionChatBanner({
   isZh,
   onPickStarter,
   onOpenSettings,
+  onOpenGlance,
+  onOpenInputHandoff,
 }: {
   bot: BotSummary;
   isZh: boolean;
   onPickStarter: (prompt: string) => void;
   onOpenSettings?: (botId: string) => void;
+  onOpenGlance?: () => void;
+  onOpenInputHandoff?: () => void;
 }) {
   const norm = normalizeBotProfile(bot);
 
@@ -71,17 +75,41 @@ export function CompanionChatBanner({
           </div>
         </div>
 
-        {onOpenSettings && (
-          <button
-            type="button"
-            onClick={() => onOpenSettings(norm.id)}
-            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
-            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-          >
-            <Settings2 className="h-3 w-3" />
-            <span>{isZh ? '设置伙伴' : 'Settings'}</span>
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onOpenGlance && (
+            <button
+              type="button"
+              onClick={onOpenGlance}
+              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              <LayoutGrid className="h-3 w-3" />
+              <span>{isZh ? '一览' : 'Glance'}</span>
+            </button>
+          )}
+          {onOpenInputHandoff && (
+            <button
+              type="button"
+              onClick={onOpenInputHandoff}
+              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              <KeyRound className="h-3 w-3" />
+              <span>{isZh ? '安全输入' : 'Secret'}</span>
+            </button>
+          )}
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={() => onOpenSettings(norm.id)}
+              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              <Settings2 className="h-3 w-3" />
+              <span>{isZh ? '设置伙伴' : 'Settings'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {norm.avatar.starterPrompts.length > 0 && (

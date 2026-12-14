@@ -88,6 +88,14 @@ export function BotsView({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'groups') {
+      setActiveTab('groups');
+    } else if (params.get('new') === '1') {
+      setActiveTab('roster');
+      setEditingBot(null);
+      setDraftTemplate(null);
+      setDrawerOpen(true);
+    }
     const editId = params.get('edit');
     if (editId && bots.length > 0) {
       const found = bots.find((b) => b.id === editId);

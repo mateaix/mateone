@@ -79,6 +79,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onOpenSession?: (sessionId: string) => void;
   onForkFromMessage?: (msg: SessionMessage) => void;
   onRewindToMessage?: (msg: SessionMessage) => void;
+  onStartThreadFromMessage?: (msg: SessionMessage) => void;
 }
 
 export function WorkspaceMessageStream<TTool extends { status: string; name: string }>(
@@ -139,6 +140,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onOpenSession,
     onForkFromMessage,
     onRewindToMessage,
+    onStartThreadFromMessage,
   } = props;
 
   const runningTool = [...cliTools].reverse().find((item) => item.status === 'running');
@@ -244,6 +246,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       onEdit={onEditMessage}
                       onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
                       onRewind={onRewindToMessage ? () => onRewindToMessage(m) : undefined}
+                      onStartThread={onStartThreadFromMessage ? () => onStartThreadFromMessage(m) : undefined}
                     />
                   </div>
                 );
@@ -344,6 +347,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       }
                       onShareLink={selectedId ? onShareSession : undefined}
                       onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
+                      onStartThread={onStartThreadFromMessage ? () => onStartThreadFromMessage(m) : undefined}
                     />
                   </div>
                 </div>

@@ -40,6 +40,7 @@ import {
   resolveCompanionExecution,
   stripCompanionXmlTags,
 } from './companionExecution';
+import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
 import { CompanionChatBanner } from './CompanionChatBanner';
 import { RewindConfirmModal } from './RewindConfirmModal';
 import { WorkspaceComposer } from './WorkspaceComposer';
@@ -1102,17 +1103,9 @@ export function WorkspaceIdeView({
     handleSendStream,
   });
 
+  const collabPanels = useWorkspaceCollabPanels();
   const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind } =
-    useSessionBranching({
-      selectedId,
-      detail,
-      streaming,
-      isZh,
-      setDetail,
-      selectSession,
-      onRestoreDraft: handleEditMessage,
-      onSessionsMutated,
-    });
+    useSessionBranching({ selectedId, detail, streaming, isZh, setDetail, selectSession, onRestoreDraft: handleEditMessage, onSessionsMutated });
 
   const turnQueue = useTurnQueue({
     sessionId: selectedId,
@@ -1308,10 +1301,13 @@ export function WorkspaceIdeView({
           inspectorOpen={inspectorOpen}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           telemetrySummary={telemetrySummary}
-          onOpenMonitor={() => {
-            setInspectorOpen(true);
-            setInspectorTab('monitor');
-          }}
+          onOpenMonitor={() => { setInspectorOpen(true); setInspectorTab('monitor'); }}
+          collabOpen={collabPanels.collabOpen}
+          onToggleCollab={collabPanels.toggleCollab}
+          onOpenInputHandoff={() => collabPanels.setHandoffOpen(true)}
+          hasCompanion={Boolean(activeBannerBot)}
+          glanceOpen={collabPanels.glanceOpen}
+          onToggleGlance={collabPanels.toggleGlance}
         />
 
         {showWelcome ? (
@@ -1325,6 +1321,8 @@ export function WorkspaceIdeView({
                   isZh={isZh}
                   onPickStarter={(prompt) => void handleSendStream(prompt)}
                   onOpenSettings={onOpenBotSettings}
+                  onOpenGlance={collabPanels.toggleGlance}
+                  onOpenInputHandoff={() => collabPanels.setHandoffOpen(true)}
                 />
               ) : null
             }
@@ -1413,37 +1411,34 @@ export function WorkspaceIdeView({
             onStartDebate={(jSel) => void handleStartDebate(undefined, jSel)}
             onAdoptConsensus={() => void handleAdoptConsensus()}
             judgeSelection={judgeSelection}
-            onDismissSetupCard={(cardId) =>
-              setInlineSetupCards((prev) => prev.filter((c) => c.id !== cardId))
-            }
-            onEditSetupField={(cardId, fieldKey, val) =>
-              setInlineSetupCards((prev) =>
-                prev.map((c) =>
-                  c.id === cardId
-                    ? { ...c, editedValues: { ...c.editedValues, [fieldKey]: val } }
-                    : c,
-                ),
-              )
-            }
+            onDismissSetupCard={(cardId) => setInlineSetupCards((prev) => prev.filter((c) => c.id !== cardId))}
+            onEditSetupField={(cardId, fieldKey, val) => setInlineSetupCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, editedValues: { ...c.editedValues, [fieldKey]: val } } : c)))}
             onExecuteSetupCard={(cardId) => void handleExecuteInlineSetupCard(cardId)}
             onStartCompanionChat={onStartCompanionChat}
             onOpenSession={onOpenSession}
             onForkFromMessage={(msg) => void handleForkFromMessage(msg)}
             onRewindToMessage={(msg) => setRewindTarget(msg)}
+            onStartThreadFromMessage={(msg) => void collabPanels.openThread(selectedId, msg)}
           />
         )}
       </section>
 
-      <RewindConfirmModal
-        open={Boolean(rewindTarget)}
-        removedCount={
-          rewindTarget
-            ? persistedMessages.filter((m) => m.seq >= rewindTarget.seq).length
-            : 0
-        }
+      <RewindConfirmModal open={Boolean(rewindTarget)} removedCount={rewindTarget ? persistedMessages.filter((m) => m.seq >= rewindTarget.seq).length : 0} isZh={isZh} onClose={() => setRewindTarget(null)} onConfirm={() => void handleConfirmRewind()} />
+
+      <WorkspaceCollabOverlays
         isZh={isZh}
-        onClose={() => setRewindTarget(null)}
-        onConfirm={() => void handleConfirmRewind()}
+        sessionId={selectedId}
+        sessionTitle={sessionTitle}
+        activeHarness={activeHarness}
+        workspaceRoot={workspaceRoot}
+        cliHarnesses={cliHarnesses}
+        cliPrefsMap={cliPrefsMap}
+        localModels={localModels}
+        companionBotId={activeBannerBot?.id ?? null}
+        companionBotName={activeBannerBot?.name ?? 'Companion'}
+        panels={collabPanels}
+        onQuoteTodo={handleQuote}
+        onOpenSession={onOpenSession}
       />
 
       {inspectorOpen && (

@@ -57,6 +57,7 @@ pub struct RuntimeAppState {
     pub active_cli_turns: Arc<ActiveCliTurns>,
     pub local_store: Arc<LocalWorkspaceStore>,
     pub memory_store: Arc<crate::memory_sqlite::SqliteMemoryStore>,
+    pub collab_hub: Arc<crate::collab_hub::CollabHubStore>,
     pub http: reqwest::Client,
 }
 
@@ -68,6 +69,7 @@ impl RuntimeAppState {
     pub fn with_local_store(local_store: Arc<LocalWorkspaceStore>) -> Self {
         let mem_db_path = local_store.db_path().with_file_name("memory.db");
         let orca_path = local_store.db_path().with_file_name("orca-teams.json");
+        let collab_path = local_store.db_path().with_file_name("collab-hub.json");
         let memory_store = crate::memory_sqlite::SqliteMemoryStore::open_at(&mem_db_path)
             .expect("open sqlite memory store");
         let _ = memory_store.migrate_legacy_memories(&local_store.list_memories());
@@ -85,6 +87,7 @@ impl RuntimeAppState {
             active_cli_turns: Arc::new(ActiveCliTurns::new()),
             local_store,
             memory_store: Arc::new(memory_store),
+            collab_hub: Arc::new(crate::collab_hub::CollabHubStore::open_at(collab_path)),
             http,
         }
     }
@@ -286,6 +289,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/git/worktrees/create", post(git_worktree_create))
         .route("/v1/git/worktrees/remove", post(git_worktree_remove))
         .merge(crate::server_orca::orca_routes())
+        .merge(crate::server_collab::collab_routes())
         .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))
         .route("/v1/project-context/sync-commit", post(sync_context_commit))
         .route("/v1/project-context/search", get(search_context_notes))

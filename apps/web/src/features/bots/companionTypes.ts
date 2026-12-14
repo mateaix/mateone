@@ -8,11 +8,18 @@ export interface BotAvatarMeta {
   canonicalSessionId: string | null;
   linkedWorkspace: string | null;
   starterPrompts: string[];
+  pinned?: boolean;
+  hidden?: boolean;
+  mainHostLabel?: string | null;
 }
 
 export interface BotCapabilitiesMeta {
   permissionPolicy: BotPermissionPolicy;
   memoryEnabled: boolean;
+  fallbackModels?: string[];
+  allowedTools?: string[];
+  allowedMcpServers?: string[];
+  inputHandoffEnabled?: boolean;
 }
 
 export interface RawBotProfile {
@@ -194,10 +201,28 @@ export function normalizeBotProfile(raw: RawBotProfile): NormalizedBotProfile {
           ? avatarObj.linkedWorkspace.trim()
           : null,
       starterPrompts,
+      pinned: Boolean(avatarObj.pinned),
+      hidden: Boolean(avatarObj.hidden),
+      mainHostLabel:
+        typeof avatarObj.mainHostLabel === 'string' && avatarObj.mainHostLabel.trim()
+          ? avatarObj.mainHostLabel.trim()
+          : null,
     },
     capabilities: {
       permissionPolicy,
       memoryEnabled: toolsObj.memoryEnabled !== false,
+      fallbackModels: Array.isArray(toolsObj.fallbackModels)
+        ? toolsObj.fallbackModels
+            .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+            .slice(0, 5)
+        : [],
+      allowedTools: Array.isArray(toolsObj.allowedTools)
+        ? toolsObj.allowedTools.filter((t): t is string => typeof t === 'string')
+        : ['shell', 'files', 'git', 'search'],
+      allowedMcpServers: Array.isArray(toolsObj.allowedMcpServers)
+        ? toolsObj.allowedMcpServers.filter((s): s is string => typeof s === 'string')
+        : [],
+      inputHandoffEnabled: toolsObj.inputHandoffEnabled !== false,
     },
     skills,
     raw,
@@ -216,9 +241,16 @@ export function buildBotUpsertPayload(input: {
   canonicalSessionId?: string | null;
   linkedWorkspace?: string | null;
   starterPrompts?: string[];
+  pinned?: boolean;
+  hidden?: boolean;
+  mainHostLabel?: string | null;
   skills?: string[];
   permissionPolicy?: BotPermissionPolicy;
   memoryEnabled?: boolean;
+  fallbackModels?: string[];
+  allowedTools?: string[];
+  allowedMcpServers?: string[];
+  inputHandoffEnabled?: boolean;
   isCloud?: boolean;
 }): Record<string, unknown> {
   const instructions = input.systemInstructions?.trim() ?? '';
@@ -230,10 +262,17 @@ export function buildBotUpsertPayload(input: {
     canonicalSessionId: input.canonicalSessionId?.trim() || null,
     linkedWorkspace: input.linkedWorkspace?.trim() || null,
     starterPrompts: (input.starterPrompts ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 6),
+    pinned: Boolean(input.pinned),
+    hidden: Boolean(input.hidden),
+    mainHostLabel: input.mainHostLabel?.trim() || null,
   };
   const toolsMeta: BotCapabilitiesMeta = {
     permissionPolicy: input.permissionPolicy ?? 'default',
     memoryEnabled: input.memoryEnabled !== false,
+    fallbackModels: (input.fallbackModels ?? []).map((m) => m.trim()).filter(Boolean).slice(0, 5),
+    allowedTools: input.allowedTools ?? ['shell', 'files', 'git', 'search'],
+    allowedMcpServers: input.allowedMcpServers ?? [],
+    inputHandoffEnabled: input.inputHandoffEnabled !== false,
   };
   return {
     name: input.name.trim(),

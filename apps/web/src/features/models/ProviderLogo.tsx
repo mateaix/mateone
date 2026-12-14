@@ -103,7 +103,8 @@ function resolveKey(brandOrId: string): string {
   if (low.includes('baseten')) return 'baseten';
   if (low.includes('nous') || low.includes('hermes')) return 'nousresearch';
   if (low.includes('cloudflare')) return 'cloudflare';
-  if (low.includes('tencent') || low.includes('腾讯')) return 'tencentcloud';
+  if (low.includes('tencent') || low.includes('腾讯') || low.includes('workbuddy') || low.includes('codebuddy')) return 'tencentcloud';
+  if (low.includes('taiyi') || low.includes('太一')) return 'taiyi';
   if (low.includes('litellm')) return 'litellm';
   if (low.includes('stepfun') || low.includes('阶跃')) return 'stepfun';
   if (low.includes('longcat')) return 'longcat';
@@ -119,6 +120,9 @@ function resolveKey(brandOrId: string): string {
   return low;
 }
 
+const TAIYI_BRAND_PATH =
+  'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 0 1 0 14 3.5 3.5 0 0 1 0-7 3.5 3.5 0 0 0 0-7Zm0 2.25a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Zm0 7a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z';
+
 export function ProviderLogo({
   brand,
   label,
@@ -131,7 +135,7 @@ export function ProviderLogo({
   className?: string;
 }) {
   const key = resolveKey(brand);
-  const path = BRAND_PATHS[key];
+  const path = key === 'taiyi' ? TAIYI_BRAND_PATH : BRAND_PATHS[key];
   if (!path) {
     const ch = (label || brand || 'M').slice(0, 1).toUpperCase();
     return (

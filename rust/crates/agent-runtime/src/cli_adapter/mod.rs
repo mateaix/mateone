@@ -171,15 +171,15 @@ async fn run_cli_turn_inner(
         .filter(|s| !s.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| {
-            if canonical == "qoder" {
-                find_binary_candidates(&["qodercli", "qoder"])
-                    .unwrap_or_else(|| spec.binary.clone())
-            } else if canonical == "deepseek-harness" {
-                find_binary_candidates(&["dsh", "deepseek-harness"])
-                    .unwrap_or_else(|| spec.binary.clone())
-            } else {
-                find_binary_candidates(&[&spec.binary]).unwrap_or_else(|| spec.binary.clone())
-            }
+            let candidates: &[&str] = match canonical {
+                "qoder" => &["qodercli", "qoderclicn", "qoder"],
+                "deepseek-harness" => &["dsh", "deepseek-harness"],
+                "codebuddy" => &["codebuddy", "codebuddy-code", "cbc"],
+                "workbuddy" => &["workbuddy", "workbuddy-cli", "workbuddy-acp"],
+                "taiyi" => &["taiyi"],
+                _ => &[&spec.binary],
+            };
+            find_binary_candidates(candidates).unwrap_or_else(|| spec.binary.clone())
         });
     let base_env: BTreeMap<String, String> = std::env::vars().collect();
     let child_env = build_cli_env_for_request(

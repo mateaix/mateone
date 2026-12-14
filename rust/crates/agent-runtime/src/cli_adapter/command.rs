@@ -15,9 +15,11 @@ pub fn normalize_harness_kind(raw: &str) -> &'static str {
         "opencode" | "acp" => "opencode",
         "kimi-code" | "kimi" | "kimi-cli" => "kimi-code",
         "deepseek-harness" | "deepseek" | "deepseek-cli" | "dsh" => "deepseek-harness",
-        "qoder" | "qodercli" | "qoder-cli" => "qoder",
+        "qoder" | "qodercli" | "qoderclicn" | "qoder-cli" => "qoder",
         "qwen-code" | "qwen" | "qwen-cli" => "qwen-code",
-        "codebuddy" | "codebuddy-cli" => "codebuddy",
+        "codebuddy" | "codebuddy-cli" | "codebuddy-code" | "cbc" => "codebuddy",
+        "workbuddy" | "workbuddy-cli" | "workbuddy-acp" | "wb" => "workbuddy",
+        "taiyi" | "taiyi-work" | "taiyi-cli" | "太一工作" | "太一" => "taiyi",
         "iflow" | "iflow-cli" => "iflow",
         "trae" | "trae-cli" => "trae",
         "cursor-agent" | "cursor" => "cursor-agent",
@@ -218,6 +220,14 @@ pub fn build_cli_env_for_request(
                     env.insert("OPENAI_MODEL".to_string(), m.to_string());
                 }
             }
+            "taiyi" => {
+                if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                    env.insert("TAIYI_ENDPOINT".to_string(), url.to_string());
+                }
+                if let Some(key) = api_key.map(str::trim).filter(|s| !s.is_empty()) {
+                    env.insert("TAIYI_TOKEN".to_string(), key.to_string());
+                }
+            }
             _ => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
                     let trimmed = url.trim_end_matches('/');
@@ -235,6 +245,10 @@ pub fn build_cli_env_for_request(
                 env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
                 match canonical {
                     "codebuddy" => {
+                        env.insert("CODEBUDDY_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "workbuddy" => {
+                        env.insert("WORKBUDDY_API_KEY".to_string(), effective_key.to_string());
                         env.insert("CODEBUDDY_API_KEY".to_string(), effective_key.to_string());
                     }
                     "iflow" => {
@@ -519,7 +533,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 args,
             }
         }
-        "codebuddy" => {
+        "codebuddy" | "workbuddy" => {
             let mut args = vec![
                 "-p".to_string(),
                 req.prompt.clone(),
@@ -534,11 +548,47 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 args.push("--resume".to_string());
                 args.push(sid.to_string());
             }
-            if perm == "bypassPermissions" {
-                args.push("-y".to_string());
+            match perm {
+                "plan" => {
+                    args.push("--permission-mode".to_string());
+                    args.push("plan".to_string());
+                }
+                "acceptEdits" => {
+                    args.push("--permission-mode".to_string());
+                    args.push("acceptEdits".to_string());
+                }
+                "bypassPermissions" => args.push("-y".to_string()),
+                _ => {}
             }
             CliCommandSpec {
-                binary: "codebuddy".to_string(),
+                binary: canonical.to_string(),
+                args,
+            }
+        }
+        "taiyi" => {
+            let mut args = vec![
+                "exec".to_string(),
+                "--json".to_string(),
+                "--client".to_string(),
+                "mateone".to_string(),
+                "-C".to_string(),
+                req.cwd.clone(),
+            ];
+            if let Some(sid) = resume {
+                args.push("--conversation".to_string());
+                args.push(sid.to_string());
+            }
+            let mode = match perm {
+                "plan" => "ask",
+                "acceptEdits" => "auto",
+                "bypassPermissions" => "full",
+                _ => "standard",
+            };
+            args.push("--mode".to_string());
+            args.push(mode.to_string());
+            args.push(req.prompt.clone());
+            CliCommandSpec {
+                binary: "taiyi".to_string(),
                 args,
             }
         }
@@ -643,6 +693,8 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
             "cursor-agent" => "cursor-agent login",
             "opencode" => "opencode auth login",
             "codebuddy" => "codebuddy",
+            "workbuddy" => "workbuddy",
+            "taiyi" => "taiyi doctor（请先打开「太一工作」桌面端并开启本机智能体访问）",
             "iflow" => "iflow",
             "trae" => "trae",
             _ => "对应的 CLI 登录命令",

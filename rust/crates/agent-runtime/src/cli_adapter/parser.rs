@@ -96,6 +96,8 @@ pub fn parse_cli_output_line(
     if let Some(sid) = val
         .get("session_id")
         .or_else(|| val.get("thread_id"))
+        .or_else(|| val.get("conversationId"))
+        .or_else(|| val.get("conversation_id"))
         .and_then(Value::as_str)
     {
         if !sid.is_empty() {
@@ -252,13 +254,18 @@ pub fn parse_cli_output_line(
                 meta.output_tokens = u.get("output_tokens").and_then(Value::as_u64);
             }
         }
-        // Codex JSONL events
+        // Codex / Taiyi JSONL events
         "thread.started" => {
-            if let Some(tid) = val.get("thread_id").and_then(Value::as_str) {
+            if let Some(tid) = val
+                .get("thread_id")
+                .or_else(|| val.get("conversationId"))
+                .or_else(|| val.get("conversation_id"))
+                .and_then(Value::as_str)
+            {
                 meta.external_session_id = Some(tid.to_string());
             }
         }
-        "item.started" | "item.completed" => {
+        "item.started" | "item.completed" | "item.updated" => {
             if let Some(item) = val.get("item") {
                 let itype = item.get("type").and_then(Value::as_str).unwrap_or("");
                 let iid = item
@@ -267,14 +274,25 @@ pub fn parse_cli_output_line(
                     .unwrap_or("codex_item")
                     .to_string();
                 match itype {
-                    "agent_message" => {
-                        if ev_type == "item.completed" {
-                            if let Some(text) = item.get("text").and_then(Value::as_str) {
-                                if !text.is_empty() {
-                                    events.push(CliStreamEvent::Delta {
-                                        delta: text.to_string(),
-                                    });
+                    "agent_message" | "assistant_message" | "message" => {
+                        if let Some(text) = item
+                            .get("delta")
+                            .or_else(|| {
+                                if ev_type == "item.completed" {
+                                    item.get("text").or_else(|| item.get("content"))
+                                } else {
+                                    None
                                 }
+                            })
+                            .and_then(Value::as_str)
+                        {
+                            if !text.is_empty() {
+                                if item.get("delta").is_some() {
+                                    meta.is_partial_stream_delta = true;
+                                }
+                                events.push(CliStreamEvent::Delta {
+                                    delta: text.to_string(),
+                                });
                             }
                         }
                     }
@@ -474,11 +492,17 @@ pub fn parse_cli_output_line(
                     }
                 }
             }
-            if (canonical == "gemini-cli" || canonical == "kimi-code" || canonical == "qoder")
-                && ev_type == "error"
+            if (canonical == "gemini-cli"
+                || canonical == "kimi-code"
+                || canonical == "qoder"
+                || canonical == "taiyi"
+                || canonical == "workbuddy"
+                || canonical == "codebuddy")
+                && (ev_type == "error" || ev_type == "turn.failed")
             {
                 let msg = val
                     .get("message")
+                    .or_else(|| val.pointer("/error/message"))
                     .and_then(Value::as_str)
                     .unwrap_or("CLI error");
                 events.push(CliStreamEvent::Error {

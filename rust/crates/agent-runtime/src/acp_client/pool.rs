@@ -49,7 +49,7 @@ pub fn acp_profile_for_harness(canonical: &str) -> Option<AcpPeerProfile> {
         }),
         "qoder" => Some(AcpPeerProfile {
             canonical_kind: "qoder",
-            binary_candidates: &["qodercli", "qoder"],
+            binary_candidates: &["qodercli", "qoderclicn", "qoder"],
             acp_args: &["--acp"],
             binary_label: "qoder --acp",
         }),
@@ -58,6 +58,18 @@ pub fn acp_profile_for_harness(canonical: &str) -> Option<AcpPeerProfile> {
             binary_candidates: &["qwen"],
             acp_args: &["--acp"],
             binary_label: "qwen --acp",
+        }),
+        "codebuddy" => Some(AcpPeerProfile {
+            canonical_kind: "codebuddy",
+            binary_candidates: &["codebuddy", "codebuddy-code", "cbc"],
+            acp_args: &["--acp"],
+            binary_label: "codebuddy --acp",
+        }),
+        "workbuddy" => Some(AcpPeerProfile {
+            canonical_kind: "workbuddy",
+            binary_candidates: &["workbuddy", "workbuddy-cli", "workbuddy-acp"],
+            acp_args: &["--acp"],
+            binary_label: "workbuddy --acp",
         }),
         "iflow" => Some(AcpPeerProfile {
             canonical_kind: "iflow",

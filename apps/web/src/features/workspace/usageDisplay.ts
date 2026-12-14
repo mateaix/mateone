@@ -21,6 +21,12 @@ const CLI_LABEL_MAP: Record<string, string> = {
   'deepseek-harness': 'DeepSeek Harness',
   opencode: 'OpenCode',
   qoder: 'Qoder',
+  'qwen-code': 'Qwen Code',
+  codebuddy: 'CodeBuddy',
+  workbuddy: 'WorkBuddy',
+  taiyi: '太一工作',
+  iflow: 'iFlow',
+  trae: 'Trae',
   goose: 'Goose',
   aider: 'Aider',
 };

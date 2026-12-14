@@ -36,12 +36,12 @@ export function ModelsLocalCliPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            {isZh ? '本机 CLI 引擎对端 (国内 & 全球 12 款 CLI)' : 'Local CLI Engine Peers (Domestic & Global)'}
+            {isZh ? `本机 CLI 引擎对端 (国内 & 全球 ${cliHarnesses.length} 款 CLI)` : `Local CLI Engine Peers (Domestic & Global ${cliHarnesses.length} CLIs)`}
           </h2>
           <p className="mt-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             {isZh
-              ? '支持国内 Kimi Code / Qoder / Qwen Code / CodeBuddy / iFlow / Trae 及全球 Claude Code / Codex / Gemini / Cursor / OpenCode / Pi，可配置默认模型、凭证模式与自定义二进制路径并直接接入对话。'
-              : 'Drive domestic (Kimi Code, Qoder, Qwen Code, CodeBuddy, iFlow, Trae) & global CLIs directly via Rust runtime with configurable models and custom binary paths.'}
+              ? '支持国内 太一工作 / WorkBuddy / CodeBuddy / Kimi Code / DeepSeek Harness / Qoder / Qwen Code / iFlow / Trae 及全球 Claude Code / Codex / Gemini / Cursor / OpenCode / Pi，可配置默认模型、凭证模式与自定义二进制路径并直接接入对话。'
+              : 'Drive domestic (Taiyi Work, WorkBuddy, CodeBuddy, Kimi Code, DeepSeek Harness, Qoder, Qwen Code, iFlow, Trae) & global CLIs directly via Rust runtime with configurable models and custom binary paths.'}
           </p>
         </div>
         <button

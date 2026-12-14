@@ -77,7 +77,13 @@ export function WorkspaceErrorBanner({
                   ? 'qoder'
                   : lower.includes('qwen')
                     ? 'qwen-code'
-                    : activeHarness);
+                    : lower.includes('workbuddy')
+                      ? 'workbuddy'
+                      : lower.includes('codebuddy')
+                        ? 'codebuddy'
+                        : lower.includes('taiyi') || lower.includes('太一')
+                          ? 'taiyi'
+                          : activeHarness);
   const matchedHarness = cliHarnesses.find((h) => h.kind === selectedCliKind);
   const loginCommand =
     matchedHarness?.loginCommand ||
@@ -97,7 +103,13 @@ export function WorkspaceErrorBanner({
                 ? 'qodercli login'
                 : selectedCliKind === 'qwen-code'
                   ? 'qwen'
-                  : 'claude login');
+                  : selectedCliKind === 'workbuddy'
+                    ? 'workbuddy'
+                    : selectedCliKind === 'codebuddy'
+                      ? 'codebuddy'
+                      : selectedCliKind === 'taiyi'
+                        ? 'taiyi doctor'
+                        : 'claude login');
 
   const lastUserPrompt = [...messages]
     .reverse()

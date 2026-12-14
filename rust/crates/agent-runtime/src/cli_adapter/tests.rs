@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use super::probe::{
     parse_codex_config_model, probe_cursor_login_in_dir, probe_gemini_login_in_dir,
-    probe_kimi_login_in_dir, probe_opencode_login_in_dir, read_kimi_configured_models_in_dir,
+    probe_kimi_login_in_dir, probe_opencode_login_in_dir, probe_taiyi_login_in_dir,
+    probe_workbuddy_login_in_dir, read_kimi_configured_models_in_dir,
 };
 use super::*;
 
@@ -587,4 +588,91 @@ model = "gpt-5.4-mini"
         crate::acp_client::extract_acp_current_model(&acp_session).as_deref(),
         Some("deepseek-reasoner")
     );
+}
+
+#[test]
+fn workbuddy_codebuddy_taiyi_and_qoderclicn_integration_works() {
+    assert_eq!(normalize_harness_kind("workbuddy"), "workbuddy");
+    assert_eq!(normalize_harness_kind("wb"), "workbuddy");
+    assert_eq!(normalize_harness_kind("codebuddy-code"), "codebuddy");
+    assert_eq!(normalize_harness_kind("cbc"), "codebuddy");
+    assert_eq!(normalize_harness_kind("taiyi"), "taiyi");
+    assert_eq!(normalize_harness_kind("太一工作"), "taiyi");
+    assert_eq!(normalize_harness_kind("qoderclicn"), "qoder");
+
+    let wb = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "workbuddy".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Review PR".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: Some("hunyuan-turbos".into()),
+        permission_mode: Some("plan".into()),
+        resume_session_id: Some("wb_1".into()),
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(wb.binary, "workbuddy");
+    assert!(wb.args.contains(&"--permission-mode".into()));
+    assert!(wb.args.contains(&"plan".into()));
+    assert!(wb.args.contains(&"--resume".into()));
+
+    let ty = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "太一工作".into(),
+        cwd: "/tmp/docs".into(),
+        prompt: "总结纪要".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: None,
+        permission_mode: Some("acceptEdits".into()),
+        resume_session_id: Some("conv_99".into()),
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(ty.binary, "taiyi");
+    assert_eq!(&ty.args[..4], &["exec", "--json", "--client", "mateone"]);
+    assert!(ty.args.contains(&"--conversation".into()));
+    assert!(ty.args.contains(&"conv_99".into()));
+    assert!(ty.args.contains(&"--mode".into()));
+    assert!(ty.args.contains(&"auto".into()));
+
+    let (ev, meta) = parse_cli_output_line(
+        "taiyi",
+        r#"{"seq":1,"type":"thread.started","conversationId":"84bc9117-4d10-4da3-b5ed-d3c93279a04e"}"#,
+    );
+    assert!(ev.is_empty());
+    assert_eq!(
+        meta.external_session_id.as_deref(),
+        Some("84bc9117-4d10-4da3-b5ed-d3c93279a04e")
+    );
+
+    let root = std::env::temp_dir().join(format!("mateone-twb-{}", Uuid::new_v4().simple()));
+    let taiyi_dir = root.join(".taiyi");
+    let wb_dir = root.join(".workbuddy");
+    std::fs::create_dir_all(&taiyi_dir).unwrap();
+    std::fs::create_dir_all(&wb_dir).unwrap();
+    std::fs::write(
+        taiyi_dir.join("desktop.json"),
+        r#"{"port":52770,"version":"0.9.0"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        wb_dir.join("settings.json"),
+        r#"{"enabledPlugins":{"agent-team@codebuddy":true}}"#,
+    )
+    .unwrap();
+
+    let (ty_ok, ty_sum) = probe_taiyi_login_in_dir(Some(&taiyi_dir), |_| None);
+    assert!(ty_ok);
+    assert!(ty_sum.unwrap().contains("52770"));
+
+    let (wb_ok, wb_sum) = probe_workbuddy_login_in_dir(&[wb_dir], |_| None);
+    assert!(wb_ok);
+    assert!(wb_sum.unwrap().contains("settings.json"));
+
+    let _ = std::fs::remove_dir_all(&root);
 }

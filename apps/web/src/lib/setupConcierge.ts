@@ -509,7 +509,9 @@ function detectHarnessKind(text: string): string {
   if (/qoder/.test(lower)) return 'qoder';
   if (/qwen[\s_-]*code|\bqwen\b/.test(lower)) return 'qwen-code';
   if (/cursor[\s_-]*agent|\bcursor\b/.test(lower)) return 'cursor-agent';
-  if (/codebuddy/.test(lower)) return 'codebuddy';
+  if (/codebuddy|\bcbc\b/.test(lower)) return 'codebuddy';
+  if (/workbuddy|\bwb\b/.test(lower)) return 'workbuddy';
+  if (/taiyi|太一工作|太一/.test(lower)) return 'taiyi';
   if (/iflow/.test(lower)) return 'iflow';
   if (/trae/.test(lower)) return 'trae';
   if (/claude[\s_-]*code|\bclaude\b/.test(lower)) return 'claude-code';
@@ -549,7 +551,7 @@ function parseCompanionDraft(raw: string): {
     roleMatch?.[1] ??
     (strippedLead || 'Focus on high-quality engineering collaboration, code review, and concise answers.')
   )
-    .replace(/[，,]?\s*(?:默认|请用|使用)?\s*(?:kimi-code|kimi|deepseek-harness|dsh|opencode|gemini-cli|gemini|qoder|qwen-code|qwen|claude-code|claude|codex|cursor-agent|codebuddy|iflow|trae|pi|agentscope)\s*(?:引擎|处理|驱动|执行)?$/i, '')
+    .replace(/[，,]?\s*(?:默认|请用|使用)?\s*(?:kimi-code|kimi|deepseek-harness|dsh|opencode|gemini-cli|gemini|qoder|qwen-code|qwen|claude-code|claude|codex|cursor-agent|codebuddy|workbuddy|taiyi|太一工作|iflow|trae|pi|agentscope)\s*(?:引擎|处理|驱动|执行)?$/i, '')
     .trim();
 
   const defaultHarness = detectHarnessKind(body);
@@ -653,7 +655,7 @@ export function isConversationalSetupPrompt(raw: string): boolean {
   if (hasCompanionOrTaskTarget) return true;
 
   const hasConcreteInfraTarget =
-    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|imessage|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
+    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|imessage|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|workbuddy|taiyi|太一工作|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
       text,
     );
 
@@ -884,7 +886,7 @@ export function parseSetupIntent(
 
   // 1. Diagnostics / Local Scan
   if (
-    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本机\s*cli|cli\s*对端|本地模型|deepseek[\s_-]*harness|qoder|qwen\s*code|codebuddy|iflow|trae|kimi\s*cli|scan|probe|diagnose|health\s*check)/i.test(
+    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本机\s*cli|cli\s*对端|本地模型|deepseek[\s_-]*harness|qoder|qwen\s*code|codebuddy|workbuddy|taiyi|太一|iflow|trae|kimi\s*cli|scan|probe|diagnose|health\s*check)/i.test(
       text,
     ) &&
     !/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(text) &&
@@ -894,9 +896,9 @@ export function parseSetupIntent(
       id,
       kind: 'local_scan',
       title: 'Inspect Runtime & Local Engines',
-      titleZh: '一键扫描控制面、Rust 引擎与 13 款本机 CLI',
+      titleZh: '一键扫描控制面、Rust 引擎与 15 款本机 CLI',
       summary: 'Probe Java Control Plane, 4 local Rust services, domestic & global CLIs, and local LLMs.',
-      summaryZh: '将实时探测远程后端、Rust 4 端口引擎、本机 CLI（Kimi/DeepSeek Harness/Qoder/Qwen/Codex/Gemini/Cursor/OpenCode）与 Ollama/Magpie。',
+      summaryZh: '将实时探测远程后端、Rust 4 端口引擎、本机 CLI（太一工作/WorkBuddy/CodeBuddy/Kimi/DeepSeek Harness/Qoder/Qwen/Codex/Gemini/Cursor/OpenCode）与 Ollama/Magpie。',
       fields: [],
       payload: {},
       autoExecutable: true,

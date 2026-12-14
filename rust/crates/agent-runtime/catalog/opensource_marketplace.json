@@ -588,6 +588,32 @@
       "license": "MIT",
       "envHint": "",
       "defaultSeed": false
+    },
+    {
+      "id": "mcp-taiyi-work",
+      "name": "Taiyi Work Local MCP",
+      "nameZh": "太一工作本机 MCP",
+      "category": "productivity",
+      "description": "Connect local documents, knowledge graph, and enterprise agents through Taiyi Desktop MCP gateway.",
+      "descriptionZh": "通过太一工作桌面端本机 MCP 网关检索本地索引资料、知识图谱并调用企业智能体。",
+      "transport": "streamable_http",
+      "endpointOrCommand": "http://127.0.0.1:52770/mcp",
+      "license": "Proprietary / Local",
+      "envHint": "",
+      "defaultSeed": false
+    },
+    {
+      "id": "mcp-codebuddy-workbuddy",
+      "name": "CodeBuddy / WorkBuddy MCP",
+      "nameZh": "CodeBuddy / WorkBuddy MCP",
+      "category": "dev",
+      "description": "Expose Tencent CodeBuddy and WorkBuddy coding & collaboration tools via stdio MCP bridge.",
+      "descriptionZh": "通过标准 stdio MCP 桥接腾讯 CodeBuddy 与 WorkBuddy 的编码、团队技能与工作区能力。",
+      "transport": "stdio",
+      "endpointOrCommand": "npx -y @tencent-ai/codebuddy-code mcp",
+      "license": "Proprietary",
+      "envHint": "CODEBUDDY_API_KEY",
+      "defaultSeed": false
     }
   ]
 }

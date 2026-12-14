@@ -31,13 +31,23 @@ fn candidate_search_dirs() -> Vec<PathBuf> {
             ".qoder-cn/bin",
             ".qwen/bin",
             ".codebuddy/bin",
+            ".workbuddy/bin",
+            ".taiyi/bin",
             ".iflow/bin",
             ".trae/bin",
         ] {
             dirs.push(home.join(rel));
         }
     }
-    for sys_dir in ["/opt/homebrew/bin", "/usr/local/bin"] {
+    for sys_dir in [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/Applications/太一工作.app/Contents/Resources/cli",
+        "/Applications/WorkBuddy.app/Contents/Resources/app/bin",
+        "/Applications/WorkBuddy.app/Contents/MacOS",
+        "/Applications/CodeBuddy.app/Contents/Resources/app/bin",
+        "/Applications/QwenWorkCN.app/Contents/Resources/bin",
+    ] {
         dirs.push(PathBuf::from(sys_dir));
     }
     dirs
@@ -452,19 +462,36 @@ pub(crate) fn probe_cli_configured_model(kind: &str) -> Option<String> {
             read_json_model_field(&h.join(".config").join("opencode").join("opencode.json"))
                 .or_else(|| read_json_model_field(&h.join(".opencode").join("config.json")))
         }
-        "qwen-code" | "qoder" | "codebuddy" | "iflow" | "trae" | "cursor-agent" => {
-            let sub = match canonical {
-                "qwen-code" => ".qwen",
-                "qoder" => ".qoder",
-                "codebuddy" => ".codebuddy",
-                "iflow" => ".iflow",
-                "trae" => ".trae",
-                "cursor-agent" => ".cursor",
+        "qwen-code" | "qoder" | "codebuddy" | "workbuddy" | "iflow" | "trae" | "cursor-agent" => {
+            if canonical == "workbuddy" {
+                if let Some(m) = env_nonempty(&["WORKBUDDY_MODEL", "CODEBUDDY_MODEL"]) {
+                    return Some(m);
+                }
+            } else if canonical == "codebuddy" {
+                if let Some(m) = env_nonempty(&["CODEBUDDY_MODEL"]) {
+                    return Some(m);
+                }
+            }
+            let dirs: Vec<&str> = match canonical {
+                "qwen-code" => vec![".qwen"],
+                "qoder" => vec![".qoder", ".qoder-cn"],
+                "codebuddy" => vec![".codebuddy", ".workbuddy"],
+                "workbuddy" => vec![".workbuddy"],
+                "iflow" => vec![".iflow"],
+                "trae" => vec![".trae"],
+                "cursor-agent" => vec![".cursor"],
                 _ => return None,
             };
-            let dir = home?.join(sub);
-            read_json_model_field(&dir.join("settings.json"))
-                .or_else(|| read_json_model_field(&dir.join("config.json")))
+            let h = home?;
+            for sub in dirs {
+                let dir = h.join(sub);
+                if let Some(m) = read_json_model_field(&dir.join("settings.json"))
+                    .or_else(|| read_json_model_field(&dir.join("config.json")))
+                {
+                    return Some(m);
+                }
+            }
+            None
         }
         _ => None,
     }
@@ -784,6 +811,137 @@ fn probe_json_token_or_env_login(
     (false, None)
 }
 
+pub(super) fn probe_taiyi_login_in_dir<F>(
+    taiyi_dir: Option<&Path>,
+    env_lookup: F,
+) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if env_lookup("TAIYI_TOKEN").is_some_and(|v| !v.trim().is_empty()) {
+        return (true, Some("TAIYI_TOKEN env".to_string()));
+    }
+    if let Some(dir) = taiyi_dir {
+        let desktop_json = dir.join("desktop.json");
+        if let Ok(raw) = std::fs::read_to_string(&desktop_json) {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                let port = val.get("port").and_then(Value::as_u64);
+                let version = val.get("version").and_then(Value::as_str).unwrap_or("");
+                if let Some(p) = port {
+                    let label = if !version.is_empty() {
+                        format!("~/.taiyi/desktop.json (v{version} :{p})")
+                    } else {
+                        format!("~/.taiyi/desktop.json (:{p})")
+                    };
+                    return (true, Some(label));
+                }
+            }
+        }
+    }
+    (false, None)
+}
+
+async fn probe_taiyi_login(resolved_bin: Option<&str>) -> (bool, Option<String>) {
+    if let Some(bin) = resolved_bin {
+        let mut cmd = Command::new(bin);
+        cmd.args(["status", "--json"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Ok(Ok(out)) = tokio::time::timeout(Duration::from_millis(1200), cmd.output()).await {
+            if out.status.success() {
+                let raw = String::from_utf8_lossy(&out.stdout);
+                if let Ok(val) = serde_json::from_str::<Value>(raw.trim()) {
+                    if val.get("reachable").and_then(Value::as_bool) == Some(true) {
+                        let ver = val
+                            .pointer("/server/version")
+                            .or_else(|| val.pointer("/desktop/version"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        let tools_count = val
+                            .get("tools")
+                            .and_then(Value::as_array)
+                            .map_or(0, Vec::len);
+                        let summary = match (ver.is_empty(), tools_count > 0) {
+                            (false, true) => format!("taiyi-desktop {ver} · {tools_count} MCP tools"),
+                            (false, false) => format!("taiyi-desktop {ver}"),
+                            (true, true) => format!("taiyi-desktop online · {tools_count} MCP tools"),
+                            (true, false) => "taiyi-desktop online".to_string(),
+                        };
+                        return (true, Some(summary));
+                    }
+                }
+            }
+        }
+    }
+    let dir = home_dir().map(|h| h.join(".taiyi"));
+    probe_taiyi_login_in_dir(dir.as_deref(), |k| std::env::var(k).ok())
+}
+
+pub(super) fn probe_workbuddy_login_in_dir<F>(
+    dirs: &[PathBuf],
+    env_lookup: F,
+) -> (bool, Option<String>)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for k in ["WORKBUDDY_API_KEY", "CODEBUDDY_API_KEY", "TENCENT_API_KEY"] {
+        if env_lookup(k).is_some_and(|v| !v.trim().is_empty()) {
+            return (true, Some(format!("{k} env")));
+        }
+    }
+    for dir in dirs {
+        for fname in ["auth.json", "credentials.json", "settings.json"] {
+            let p = dir.join(fname);
+            if json_file_has_nonempty_keys(
+                &p,
+                &[
+                    "access_token",
+                    "accessToken",
+                    "token",
+                    "apiKey",
+                    "api_key",
+                    "refresh_token",
+                ],
+            ) {
+                return (true, Some(format!("{}", p.display())));
+            }
+        }
+        let settings_path = dir.join("settings.json");
+        if let Ok(raw) = std::fs::read_to_string(&settings_path) {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                let has_profile = val
+                    .get("enabledPlugins")
+                    .and_then(Value::as_object)
+                    .is_some_and(|m| !m.is_empty())
+                    || val
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.trim().is_empty());
+                if has_profile {
+                    return (true, Some("~/.workbuddy/settings.json".to_string()));
+                }
+            }
+        }
+    }
+    (false, None)
+}
+
+fn probe_workbuddy_login() -> (bool, Option<String>) {
+    let dirs: Vec<PathBuf> = home_dir()
+        .map(|h| {
+            vec![
+                h.join(".workbuddy"),
+                h.join("Library")
+                    .join("Application Support")
+                    .join("WorkBuddy")
+                    .join("User"),
+            ]
+        })
+        .unwrap_or_default();
+    probe_workbuddy_login_in_dir(&dirs, |k| std::env::var(k).ok())
+}
+
 async fn probe_cli_version(binary: &str) -> (bool, Option<String>) {
     let mut cmd = Command::new(binary);
     cmd.arg("--version")
@@ -854,10 +1012,12 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
             "qoder" => probe_qoder_login(),
             "qwen-code" => probe_qwen_login(),
             "codebuddy" => probe_json_token_or_env_login(
-                &[".codebuddy"],
-                &["auth.json", "credentials.json"],
-                &["CODEBUDDY_API_KEY"],
+                &[".codebuddy", ".workbuddy"],
+                &["auth.json", "credentials.json", "settings.json"],
+                &["CODEBUDDY_API_KEY", "TENCENT_API_KEY"],
             ),
+            "workbuddy" => probe_workbuddy_login(),
+            "taiyi" => probe_taiyi_login(resolved_path.as_deref()).await,
             "iflow" => probe_json_token_or_env_login(
                 &[".iflow"],
                 &["auth.json", "settings.json"],
@@ -959,7 +1119,9 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
     let kimi_caps = default_stream_caps(true, true, true);
     let qoder_caps = default_stream_caps(true, true, false);
     let qwen_caps = default_stream_caps(true, true, false);
-    let codebuddy_caps = default_stream_caps(true, false, false);
+    let codebuddy_caps = default_stream_caps(true, true, false);
+    let workbuddy_caps = default_stream_caps(true, true, false);
+    let taiyi_caps = default_stream_caps(true, true, false);
     let cursor_caps = default_stream_caps(true, true, false);
     let gemini_caps = default_stream_caps(true, true, false);
     let opencode_caps = default_stream_caps(true, true, false);
@@ -1002,6 +1164,8 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
         qoder,
         qwen,
         codebuddy,
+        workbuddy,
+        taiyi,
         iflow,
         trae,
         claude,
@@ -1044,7 +1208,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
         }),
         probe_single_peer(PeerProbeSpec {
             kind: "qoder",
-            binaries: &["qodercli", "qoder"],
+            binaries: &["qodercli", "qoderclicn", "qoder"],
             display_name: "Qoder CLI",
             region: "domestic",
             vendor: "Alibaba / Qoder",
@@ -1070,16 +1234,42 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
         }),
         probe_single_peer(PeerProbeSpec {
             kind: "codebuddy",
-            binaries: &["codebuddy"],
+            binaries: &["codebuddy", "codebuddy-code", "cbc"],
             display_name: "CodeBuddy CLI",
             region: "domestic",
             vendor: "Tencent",
             brand_key: "tencentcloud",
             login_command: Some("codebuddy"),
-            protocol: "stream-json",
+            protocol: "acp-stdio / stream-json",
             install_hint: Some("npm i -g @tencent-ai/codebuddy-code"),
-            default_models: &["hunyuan-code", "deepseek-v3.2", "glm-5"],
+            default_models: &["hunyuan-turbos", "deepseek-v4-flash", "claude-sonnet-5-5", "glm-5"],
             capabilities: codebuddy_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "workbuddy",
+            binaries: &["workbuddy", "workbuddy-cli", "workbuddy-acp"],
+            display_name: "WorkBuddy (腾讯)",
+            region: "domestic",
+            vendor: "Tencent",
+            brand_key: "tencentcloud",
+            login_command: Some("workbuddy"),
+            protocol: "acp-stdio / stream-json",
+            install_hint: Some("curl -fsSL https://www.codebuddy.cn/cli/install.sh | bash"),
+            default_models: &["hunyuan-turbos", "deepseek-v4-flash", "claude-sonnet-5-5", "glm-5"],
+            capabilities: workbuddy_caps,
+        }),
+        probe_single_peer(PeerProbeSpec {
+            kind: "taiyi",
+            binaries: &["taiyi"],
+            display_name: "太一工作 CLI",
+            region: "domestic",
+            vendor: "Taiyi Work",
+            brand_key: "taiyi",
+            login_command: Some("taiyi doctor"),
+            protocol: "exec-jsonl / mcp",
+            install_hint: Some("打开「太一工作」桌面端自动安装 ~/.taiyi/bin/taiyi"),
+            default_models: &["taiyi-agent", "auto"],
+            capabilities: taiyi_caps,
         }),
         probe_single_peer(PeerProbeSpec {
             kind: "iflow",
@@ -1117,7 +1307,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             login_command: Some("claude login"),
             protocol: "stream-json",
             install_hint: Some("npm i -g @anthropic-ai/claude-code"),
-            default_models: &["claude-sonnet-4-6", "claude-opus-4-6"],
+            default_models: &["claude-opus-5-5", "claude-sonnet-5-5"],
             capabilities: claude_caps,
         }),
         probe_single_peer(PeerProbeSpec {
@@ -1130,7 +1320,7 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
             login_command: Some("codex login"),
             protocol: "app-server-jsonrpc",
             install_hint: Some("npm i -g @openai/codex"),
-            default_models: &["gpt-5.4", "gpt-5.3-codex", "gpt-5.4-mini"],
+            default_models: &["gpt-6.3-astra", "gpt-6.2-sol", "gpt-5.4"],
             capabilities: codex_caps,
         }),
         probe_single_peer(PeerProbeSpec {
@@ -1188,8 +1378,8 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
     );
 
     let descriptors = vec![
-        kimi, deepseek, qoder, qwen, codebuddy, iflow, trae, claude, codex, gemini, cursor,
-        opencode, pi,
+        kimi, deepseek, qoder, qwen, codebuddy, workbuddy, taiyi, iflow, trae, claude, codex,
+        gemini, cursor, opencode, pi,
     ];
     {
         let mut guard = cache.lock();

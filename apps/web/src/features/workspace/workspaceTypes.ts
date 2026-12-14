@@ -389,6 +389,8 @@ export const HARNESS_OPTIONS = [
   { id: 'qoder', label: 'Qoder CLI' },
   { id: 'qwen-code', label: 'Qwen Code CLI' },
   { id: 'codebuddy', label: 'CodeBuddy CLI' },
+  { id: 'workbuddy', label: 'WorkBuddy (腾讯)' },
+  { id: 'taiyi', label: '太一工作 (Taiyi)' },
   { id: 'iflow', label: 'iFlow CLI' },
   { id: 'trae', label: 'Trae CLI' },
   { id: 'cursor-agent', label: 'Cursor Agent' },

@@ -43,6 +43,8 @@ const HARNESS_LIST = [
   'qwen-code',
   'cursor-agent',
   'codebuddy',
+  'workbuddy',
+  'taiyi',
   'iflow',
   'trae',
   'pi',

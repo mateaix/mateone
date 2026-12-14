@@ -36,6 +36,8 @@ const CLI_FALLBACK_ORDER = [
   'qwen-code',
   'qoder',
   'codebuddy',
+  'workbuddy',
+  'taiyi',
   'iflow',
   'trae',
   'cursor-agent',
@@ -52,6 +54,10 @@ function normalizeHarnessKind(raw?: string | null): string {
   }
   if (clean === 'gemini' || clean === 'gemini_cli') return 'gemini-cli';
   if (clean === 'qwen' || clean === 'qwen_code') return 'qwen-code';
+  if (clean === 'codebuddy-code' || clean === 'codebuddy_cli' || clean === 'cbc') return 'codebuddy';
+  if (clean === 'workbuddy' || clean === 'workbuddy-cli' || clean === 'workbuddy-acp' || clean === 'wb') return 'workbuddy';
+  if (clean === 'taiyi' || clean === 'taiyi-work' || clean === 'taiyi-cli' || clean === '太一工作' || clean === '太一') return 'taiyi';
+  if (clean === 'qodercli' || clean === 'qoderclicn') return 'qoder';
   if (clean === 'cursor') return 'cursor-agent';
   return clean;
 }

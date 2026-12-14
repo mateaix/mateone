@@ -17,6 +17,9 @@ const CLI_PREFERENCE_ORDER = [
   'opencode',
   'qwen-code',
   'qoder',
+  'codebuddy',
+  'workbuddy',
+  'taiyi',
 ];
 
 export interface OrcaWorkerRunInput {

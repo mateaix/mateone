@@ -21,6 +21,7 @@ import {
   localModelIdentityKey,
   matchLocalModelSelection,
   parseMagpieModelDisplay,
+  readPersistedProbedModels,
   resolveMagpieCliBridgeTarget,
 } from '../models/magpieSource';
 import { formatModelShort } from './usageDisplay';
@@ -101,12 +102,26 @@ export function resolveRouteForSelectionPure(params: {
   }
   if (sel.startsWith('local::')) {
     const rest = sel.slice('local::'.length);
-    const matched = matchLocalModelSelection(localModels, sel);
+    const parts = rest.split('::');
+    const persisted = Object.values(readPersistedProbedModels()).flat();
+    const matched =
+      matchLocalModelSelection(localModels, sel) ?? matchLocalModelSelection(persisted, sel);
+    const inferredRuntime = parts[0]?.toLowerCase() ?? '';
+    const defaultLocalBase =
+      inferredRuntime === 'magpie'
+        ? 'http://127.0.0.1:3425'
+        : inferredRuntime === 'ollama'
+          ? 'http://127.0.0.1:11434'
+          : inferredRuntime === 'lm-studio'
+            ? 'http://127.0.0.1:1234'
+            : inferredRuntime === 'llama-cpp'
+              ? 'http://127.0.0.1:8088'
+              : undefined;
     return {
       route: 'local',
       providerId: 'local-auto',
-      modelId: matched?.id ?? rest.split('::').pop() ?? rest,
-      localBaseUrl: matched?.baseUrl,
+      modelId: matched?.id ?? parts.slice(-1)[0] ?? rest,
+      localBaseUrl: matched?.baseUrl ?? defaultLocalBase,
       localModelMeta: matched,
     };
   }

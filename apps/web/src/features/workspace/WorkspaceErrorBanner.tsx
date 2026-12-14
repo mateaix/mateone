@@ -1,4 +1,6 @@
-import { AlertCircle, Check, Copy, RefreshCw, Shuffle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Check, Copy, Pencil, RefreshCw, Shuffle } from 'lucide-react';
+import { UiSelect, type UiSelectOption } from '../../components/ui';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { saveLocalCliPref, type LocalCliPeerPref } from '../models/modelPrefs';
@@ -17,7 +19,11 @@ export interface WorkspaceErrorBannerProps {
   onClearError: () => void;
   messages: SessionMessage[];
   streaming: boolean;
+  modelSelection?: string;
+  modelSourceOptions?: UiSelectOption[];
   onRetryPrompt: (prompt: string) => void;
+  onRetryWithModel?: (prompt: string, nextSelection: string) => void;
+  onEditPrompt?: (prompt: string) => void;
 }
 
 export function WorkspaceErrorBanner({
@@ -33,7 +39,11 @@ export function WorkspaceErrorBanner({
   onClearError,
   messages,
   streaming,
+  modelSelection,
+  modelSourceOptions = [],
   onRetryPrompt,
+  onRetryWithModel,
+  onEditPrompt,
 }: WorkspaceErrorBannerProps) {
   const lower = errText.toLowerCase();
   const isCliAuthError =
@@ -115,6 +125,24 @@ export function WorkspaceErrorBanner({
     .reverse()
     .find((m) => m.role === 'user' && m.contentText?.trim())
     ?.contentText?.trim();
+
+  const altOptions = useMemo(
+    () =>
+      modelSourceOptions.filter(
+        (opt) => opt.value !== modelSelection && opt.value !== 'none',
+      ),
+    [modelSourceOptions, modelSelection],
+  );
+  const [altSelection, setAltSelection] = useState<string>('');
+  useEffect(() => {
+    if (!altSelection || !altOptions.some((o) => o.value === altSelection)) {
+      const preferred =
+        altOptions.find((o) => o.value.startsWith('local::ollama::')) ??
+        altOptions.find((o) => o.value.startsWith('cli::')) ??
+        altOptions[0];
+      setAltSelection(preferred?.value ?? '');
+    }
+  }, [altOptions, altSelection]);
 
   return (
     <div
@@ -231,8 +259,9 @@ export function WorkspaceErrorBanner({
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <button
                 type="button"
+                data-testid="error-retry-btn"
                 onClick={() => onRetryPrompt(lastUserPrompt)}
-                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
+                className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: 'var(--mo-composer-bg)',
@@ -240,8 +269,51 @@ export function WorkspaceErrorBanner({
                 }}
               >
                 <RefreshCw className="h-3 w-3" />
-                <span>{isZh ? '重试上一问' : 'Retry last prompt'}</span>
+                <span>{isZh ? '重试' : 'Retry'}</span>
               </button>
+
+              {onRetryWithModel && altOptions.length > 0 && altSelection && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="w-44">
+                    <UiSelect
+                      variant="toolbar"
+                      ariaLabel={isZh ? '选择其他模型重试' : 'Switch model to retry'}
+                      value={altSelection}
+                      onChange={setAltSelection}
+                      options={altOptions}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="error-switch-retry-btn"
+                    onClick={() => onRetryWithModel(lastUserPrompt, altSelection)}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--mo-send-bg)',
+                      color: 'var(--mo-send-fg)',
+                    }}
+                  >
+                    <Shuffle className="h-3 w-3" />
+                    <span>{isZh ? '换模型重试' : 'Switch & Retry'}</span>
+                  </button>
+                </div>
+              )}
+
+              {onEditPrompt && (
+                <button
+                  type="button"
+                  onClick={() => onEditPrompt(lastUserPrompt)}
+                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-composer-bg)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>{isZh ? '编辑问题' : 'Edit'}</span>
+                </button>
+              )}
             </div>
           )}
         </div>

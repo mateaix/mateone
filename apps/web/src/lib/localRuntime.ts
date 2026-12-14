@@ -908,6 +908,56 @@ export async function streamLocalModelChat(params: {
   let inputTokens = 0;
   let outputTokens = 0;
 
+  const processFrame = (frame: string) => {
+    let currentEvent = 'message';
+    for (const line of frame.split('\n')) {
+      if (line.startsWith('event:')) {
+        currentEvent = line.slice(6).trim();
+        continue;
+      }
+      if (!line.startsWith('data:')) continue;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === '[DONE]') continue;
+      let parsed: {
+        error?: { message?: string; type?: string } | string;
+        message?: string;
+        choices?: Array<{
+          delta?: { content?: string; reasoning?: string; reasoning_content?: string };
+          message?: { content?: string };
+        }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
+      };
+      try {
+        parsed = JSON.parse(raw) as typeof parsed;
+      } catch {
+        // skip malformed SSE JSON chunk
+        continue;
+      }
+      if (parsed.error || currentEvent === 'error') {
+        const errMsg =
+          typeof parsed.error === 'string'
+            ? parsed.error
+            : parsed.error?.message || parsed.message || 'Local runtime upstream error';
+        throw new Error(errMsg);
+      }
+      const reasoningDelta =
+        parsed.choices?.[0]?.delta?.reasoning ??
+        parsed.choices?.[0]?.delta?.reasoning_content ??
+        '';
+      if (reasoningDelta) {
+        params.onThinking?.(reasoningDelta);
+      }
+      const delta =
+        parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content ?? '';
+      if (delta) {
+        content += delta;
+        params.onDelta?.(delta);
+      }
+      if (parsed.usage?.prompt_tokens) inputTokens = parsed.usage.prompt_tokens;
+      if (parsed.usage?.completion_tokens) outputTokens = parsed.usage.completion_tokens;
+    }
+  };
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -917,38 +967,12 @@ export async function streamLocalModelChat(params: {
     while ((idx = buf.indexOf('\n\n')) !== -1) {
       const frame = buf.slice(0, idx);
       buf = buf.slice(idx + 2);
-      for (const line of frame.split('\n')) {
-        if (!line.startsWith('data:')) continue;
-        const raw = line.slice(5).trim();
-        if (!raw || raw === '[DONE]') continue;
-        try {
-          const parsed = JSON.parse(raw) as {
-            choices?: Array<{
-              delta?: { content?: string; reasoning?: string; reasoning_content?: string };
-              message?: { content?: string };
-            }>;
-            usage?: { prompt_tokens?: number; completion_tokens?: number };
-          };
-          const reasoningDelta =
-            parsed.choices?.[0]?.delta?.reasoning ??
-            parsed.choices?.[0]?.delta?.reasoning_content ??
-            '';
-          if (reasoningDelta) {
-            params.onThinking?.(reasoningDelta);
-          }
-          const delta =
-            parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content ?? '';
-          if (delta) {
-            content += delta;
-            params.onDelta?.(delta);
-          }
-          if (parsed.usage?.prompt_tokens) inputTokens = parsed.usage.prompt_tokens;
-          if (parsed.usage?.completion_tokens) outputTokens = parsed.usage.completion_tokens;
-        } catch {
-          // skip malformed SSE frame
-        }
-      }
+      processFrame(frame);
     }
+  }
+  buf += decoder.decode().replace(/\r\n/g, '\n');
+  if (buf.trim()) {
+    processFrame(buf);
   }
 
   return {

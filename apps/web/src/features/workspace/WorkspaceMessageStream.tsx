@@ -1,8 +1,8 @@
-import type { ReactNode, RefObject } from 'react';
-import { ArrowDown, FileCode2, Shuffle } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { ArrowDown, FileCode2, Pencil, RefreshCw, Shuffle } from 'lucide-react';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
-import type { UiSelectOption } from '../../components/ui';
+import { UiSelect, type UiSelectOption } from '../../components/ui';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { AttachedContextChip, BotSummary } from './composerPalette';
 import { MessageActionBar } from './MessageActionBar';
@@ -56,9 +56,11 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   isZh: boolean;
   t: (key: string) => string;
   selectedId: string | null;
+  modelSelection?: string;
   modelSourceOptions: UiSelectOption[];
   detectedCliModels?: Record<string, string>;
   onSetModelSelection: (val: string) => void;
+  onRetryUnanswered?: (prompt: string, nextSelection?: string) => void;
   onClearError: () => void;
   onInspectAttachment: (kind: string, label: string) => void;
   onQuote: (text: string) => void;
@@ -117,9 +119,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     isZh,
     t,
     selectedId,
+    modelSelection,
     modelSourceOptions,
     detectedCliModels,
     onSetModelSelection,
+    onRetryUnanswered,
     onClearError,
     onInspectAttachment,
     onQuote,
@@ -142,6 +146,32 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onRewindToMessage,
     onStartThreadFromMessage,
   } = props;
+
+  const lastMsg = persistedMessages.length > 0 ? persistedMessages[persistedMessages.length - 1] : null;
+  const trailingUnansweredRaw =
+    !streaming && !arenaState && !chatError && lastMsg?.role === 'user'
+      ? (lastMsg.contentText ?? '').trim()
+      : '';
+  const trailingUnansweredBody = trailingUnansweredRaw
+    ? parseUserDisplayParts(trailingUnansweredRaw).bodyText.trim() || trailingUnansweredRaw
+    : '';
+  const altUnansweredOptions = useMemo(
+    () =>
+      modelSourceOptions.filter(
+        (opt) => opt.value !== modelSelection && opt.value !== 'none',
+      ),
+    [modelSourceOptions, modelSelection],
+  );
+  const [unansweredAlt, setUnansweredAlt] = useState('');
+  useEffect(() => {
+    if (!unansweredAlt || !altUnansweredOptions.some((o) => o.value === unansweredAlt)) {
+      const prefOpt =
+        altUnansweredOptions.find((o) => o.value.startsWith('local::ollama::')) ??
+        altUnansweredOptions.find((o) => o.value.startsWith('cli::')) ??
+        altUnansweredOptions[0];
+      setUnansweredAlt(prefOpt?.value ?? '');
+    }
+  }, [altUnansweredOptions, unansweredAlt]);
 
   const runningTool = [...cliTools].reverse().find((item) => item.status === 'running');
   const phaseLabel = runningTool
@@ -457,6 +487,74 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           </div>
 
           {chatError && <div className="mt-2">{errorBannerNode}</div>}
+          {trailingUnansweredBody && onRetryUnanswered && (
+            <div
+              data-testid="unanswered-turn-recovery"
+              className="mt-1 flex flex-wrap items-center justify-end gap-2 rounded-xl border px-3 py-2 text-xs"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                backgroundColor: 'var(--mo-bg-surface)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <span className="mr-auto text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {isZh ? '这条提问尚未收到回复' : 'No reply received yet'}
+              </span>
+              <button
+                type="button"
+                data-testid="unanswered-retry-btn"
+                onClick={() => onRetryUnanswered(trailingUnansweredRaw)}
+                className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-composer-bg)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>{isZh ? '重试' : 'Retry'}</span>
+              </button>
+              {altUnansweredOptions.length > 0 && unansweredAlt && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="w-40">
+                    <UiSelect
+                      variant="toolbar"
+                      ariaLabel={isZh ? '选择其他模型重发' : 'Switch model to resend'}
+                      value={unansweredAlt}
+                      onChange={setUnansweredAlt}
+                      options={altUnansweredOptions}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="unanswered-switch-retry-btn"
+                    onClick={() => onRetryUnanswered(trailingUnansweredRaw, unansweredAlt)}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--mo-send-bg)',
+                      color: 'var(--mo-send-fg)',
+                    }}
+                  >
+                    <Shuffle className="h-3 w-3" />
+                    <span>{isZh ? '换模型重发' : 'Switch & Retry'}</span>
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => onEditMessage(trailingUnansweredBody)}
+                className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-composer-bg)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                <Pencil className="h-3 w-3" />
+                <span>{isZh ? '编辑' : 'Edit'}</span>
+              </button>
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
         <SelectionQuotePopover

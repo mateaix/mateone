@@ -866,6 +866,40 @@ async function persistUserAndAssistantTurn(params: {
   params.onSessionsMutated?.();
 }
 
+export async function persistUserTurnUpfront(params: {
+  targetSessionId: string;
+  harnessKind: string;
+  composedPrompt: string;
+  setDetail: React.Dispatch<React.SetStateAction<SessionDetailView | null>>;
+  setOptimisticUserText: (v: string | null) => void;
+  onSessionsMutated?: () => void;
+}): Promise<SessionMessage | null> {
+  try {
+    const savedUser = await apiRequest<SessionMessage>(
+      `/api/v1/sessions/${params.targetSessionId}/messages`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'user',
+          harnessKind: params.harnessKind,
+          senderName: 'User',
+          contentText: params.composedPrompt,
+        }),
+      },
+    );
+    params.setDetail((cur) => {
+      if (!cur || cur.session.session.id !== params.targetSessionId) return cur;
+      if (cur.messages.some((m) => m.id === savedUser.id)) return cur;
+      return { ...cur, messages: [...cur.messages, savedUser] };
+    });
+    params.setOptimisticUserText(null);
+    params.onSessionsMutated?.();
+    return savedUser;
+  } catch {
+    return null;
+  }
+}
+
 export async function executeLocalModelTurnAndPersist(params: {
   targetSessionId: string;
   activeHarness: string;
@@ -921,7 +955,11 @@ export async function executeLocalModelTurnAndPersist(params: {
       onDelta: params.onDelta,
     });
     params.flushPendingStream();
-    if (!localRes.content.trim()) return false;
+    if (!localRes.content.trim()) {
+      throw new Error(
+        `模型 "${params.modelId}" 未返回有效内容，请检查本地运行时 / Magpie 上游渠道状态，或切换其他模型重试。`,
+      );
+    }
     const parsedMagpie = params.localModelMeta
       ? parseMagpieModelDisplay(params.localModelMeta)
       : null;
@@ -964,15 +1002,17 @@ export async function executeLocalModelTurnAndPersist(params: {
       (localErr as Error).name !== 'AbortError' &&
       (errMsg.includes('Failed to fetch') || errMsg.includes('NetworkError'));
     if (!isBridgeUnreachable) {
-      await apiRequest(`/api/v1/sessions/${params.targetSessionId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({
-          role: 'user',
-          harnessKind: params.activeHarness,
-          senderName: 'User',
-          contentText: params.composedPrompt,
-        }),
-      }).catch(() => null);
+      if (!params.skipUserPersistence) {
+        await apiRequest(`/api/v1/sessions/${params.targetSessionId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({
+            role: 'user',
+            harnessKind: params.activeHarness,
+            senderName: 'User',
+            contentText: params.composedPrompt,
+          }),
+        }).catch(() => null);
+      }
       throw localErr;
     }
     return false;
@@ -1021,7 +1061,11 @@ export async function executeCustomBridgeTurnAndPersist(params: {
     },
   });
   params.flushPendingStream();
-  if (!customRes.content.trim()) return false;
+  if (!customRes.content.trim()) {
+    throw new Error(
+      `模型 "${customRes.modelId}" 未返回有效内容，请检查供应商配置或切换模型重试。`,
+    );
+  }
   await persistUserAndAssistantTurn({
     targetSessionId: params.targetSessionId,
     harnessKind: params.activeHarness,

@@ -73,6 +73,7 @@ import {
   executeCloudTurnAndPersist,
   executeCustomBridgeTurnAndPersist,
   executeLocalModelTurnAndPersist,
+  persistUserTurnUpfront,
 } from './workspaceTurnExecutor';
 import {
   DEFAULT_CWD,
@@ -706,12 +707,14 @@ export function WorkspaceIdeView({
       skipUserPersistence?: boolean;
       priorMessagesOverride?: SessionMessage[];
       quoteOverride?: string | null;
+      selectionOverride?: string;
     },
   ) => {
     const rawUserText = (promptOverride ?? draft).trim();
     const activeChips = extraChips ?? attachedChips;
     const activeQuote = options?.quoteOverride !== undefined ? options.quoteOverride : (promptOverride ? null : quotedText);
     const skipUserPersistence = Boolean(options?.skipUserPersistence);
+    const activeSelection = options?.selectionOverride ?? modelSelection;
     if ((!rawUserText && activeChips.length === 0 && !activeQuote?.trim()) || streaming) return;
 
     const displayPrompt =
@@ -767,7 +770,7 @@ export function WorkspaceIdeView({
         .filter(Boolean)
         .join('\n\n');
 
-      const baseRoute = resolveRouteForSelection(modelSelection);
+      const baseRoute = resolveRouteForSelection(activeSelection);
       const companionRes = resolveActiveCompanions({
         activeChips,
         bots,
@@ -780,7 +783,7 @@ export function WorkspaceIdeView({
               bot: companionRes.companions[0],
               explicit: companionRes.explicit,
               baseRoute,
-              baseSelection: modelSelection,
+              baseSelection: activeSelection,
               cliHarnesses,
               cliPrefsMap,
               workspaceRoot,
@@ -829,9 +832,9 @@ export function WorkspaceIdeView({
         activeTargetSessionId = targetSessionId;
         selectedIdRef.current = targetSessionId;
         writeModelSelectionStorage(
-          singleCompanionExec?.effectiveSelection ?? modelSelection,
+          singleCompanionExec?.effectiveSelection ?? activeSelection,
           targetSessionId,
-          describeSelectionLabel(singleCompanionExec?.effectiveSelection ?? modelSelection),
+          describeSelectionLabel(singleCompanionExec?.effectiveSelection ?? activeSelection),
         );
         skipNextDetailLoadRef.current = true;
         setSelectedId(targetSessionId);
@@ -841,7 +844,7 @@ export function WorkspaceIdeView({
       }
 
       // Multi-Companion @A @B or Arena PK Concurrent Dual-Route Execution
-      if (companionRes.companions.length >= 2 || (compareMode && compareSelection !== modelSelection)) {
+      if (companionRes.companions.length >= 2 || (compareMode && compareSelection !== activeSelection)) {
         const dualSpecs =
           companionRes.companions.length >= 2
             ? companionRes.companions.slice(0, 2).map((bot) => {
@@ -849,7 +852,7 @@ export function WorkspaceIdeView({
                   bot,
                   explicit: true,
                   baseRoute,
-                  baseSelection: modelSelection,
+                  baseSelection: activeSelection,
                   cliHarnesses,
                   cliPrefsMap,
                   workspaceRoot,
@@ -871,19 +874,15 @@ export function WorkspaceIdeView({
                   companionHarness: ex.effectiveSelection,
                 };
               })
-            : [modelSelection, compareSelection].map((sel) => ({
-                label: describeSelectionLabel(sel),
-                selection: sel,
-              }));
-        await dispatchDualOrDebate({
-          targetSessionId,
-          displayPrompt,
-          composedPrompt,
-          signal: controller.signal,
-          leftSpec: dualSpecs[0],
-          rightSpec: dualSpecs[1],
-        });
+            : [activeSelection, compareSelection].map((sel) => ({ label: describeSelectionLabel(sel), selection: sel }));
+        await dispatchDualOrDebate({ targetSessionId, displayPrompt, composedPrompt, signal: controller.signal, leftSpec: dualSpecs[0], rightSpec: dualSpecs[1] });
         return;
+      }
+
+      let effectiveSkipUserPersistence = skipUserPersistence;
+      if (!skipUserPersistence && targetSessionId) {
+        const savedUpfront = await persistUserTurnUpfront({ targetSessionId, harnessKind: overrides.cliHarnessKind ?? activeHarness, composedPrompt, setDetail, setOptimisticUserText, onSessionsMutated });
+        if (savedUpfront) effectiveSkipUserPersistence = true;
       }
 
       // Plane 2A: Local CLI Native / Bridge / Magpie Router Peer execution via Rust :8082
@@ -894,44 +893,22 @@ export function WorkspaceIdeView({
       const activeCliKind = overrides.route === 'cli' ? overrides.cliHarnessKind : magpieCli?.cliKind;
       if (activeCliKind) {
         await executeCliTurnAndPersist({
-          targetSessionId,
-          cliKind: activeCliKind,
-          composedPrompt,
+          targetSessionId, cliKind: activeCliKind, composedPrompt,
           executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
           modelOverride: overrides.modelId ?? singleCompanionExec?.modelOverride,
           permissionOverride: singleCompanionExec?.permissionOverride,
           companionMeta,
-          magpieBridge: magpieCli
-            ? {
-                baseUrl: magpieCli.baseUrl,
-                supplier: magpieCli.supplier,
-                inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok,
-                outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok,
-              }
-            : undefined,
-          priorMessages,
-          skipUserPersistence,
-          workspaceRoot: effectiveCwd,
-          cliPermissionMode,
-          effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind),
-          pref: cliPrefsMap[activeCliKind],
-          signal: controller.signal,
-          externalCliSessionRef,
-          activeCliTurnIdRef,
-          cliThinkingRef,
+          magpieBridge: magpieCli ? { baseUrl: magpieCli.baseUrl, supplier: magpieCli.supplier, inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok, outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok } : undefined,
+          priorMessages, skipUserPersistence: effectiveSkipUserPersistence, workspaceRoot: effectiveCwd, cliPermissionMode,
+          effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: controller.signal,
+          externalCliSessionRef, activeCliTurnIdRef, cliThinkingRef,
           onThinking: (delta) => appendThinkingDelta(delta),
           onToolCall: (ev) => setCliTools((prev) => upsertToolCall(prev, ev)),
           onToolResult: (ev) => setCliTools((prev) => completeToolCall(prev, ev)),
-          onPermissionRequest: eng.handlePermissionRequest,
-          onPermissionResolved: eng.handlePermissionResolved,
-          onUsageUpdate: eng.setLiveUsage,
-          onTurnChangeSet: eng.handleTurnChangeSet,
+          onPermissionRequest: eng.handlePermissionRequest, onPermissionResolved: eng.handlePermissionResolved,
+          onUsageUpdate: eng.setLiveUsage, onTurnChangeSet: eng.handleTurnChangeSet,
           onDelta: (delta) => appendStreamDelta(delta),
-          flushPendingStream,
-          fetchSessionDetail,
-          applySessionDetail,
-          resetStreamingState,
-          onSessionsMutated,
+          flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
         });
         return;
       }
@@ -939,26 +916,11 @@ export function WorkspaceIdeView({
       // Plane 2B: Local Model direct execution via Rust :8081 (works even with remote cloud Boot)
       if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
         const handled = await executeLocalModelTurnAndPersist({
-          targetSessionId,
-          activeHarness,
-          localBaseUrl: overrides.localBaseUrl,
-          modelId: overrides.modelId,
-          localModelMeta: overrides.localModelMeta,
-          composedPrompt,
-          executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined,
-          systemPrompt: singleCompanionExec?.systemPrompt,
-          companionMeta,
-          priorMessages,
-          skipUserPersistence,
-          signal: controller.signal,
-          cliThinkingRef,
-          onThinking: (delta) => appendThinkingDelta(delta),
-          onDelta: (delta) => appendStreamDelta(delta),
-          flushPendingStream,
-          fetchSessionDetail,
-          applySessionDetail,
-          resetStreamingState,
-          onSessionsMutated,
+          targetSessionId, activeHarness, localBaseUrl: overrides.localBaseUrl, modelId: overrides.modelId, localModelMeta: overrides.localModelMeta,
+          composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,
+          companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: controller.signal, cliThinkingRef,
+          onThinking: (delta) => appendThinkingDelta(delta), onDelta: (delta) => appendStreamDelta(delta),
+          flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
         });
         if (handled) return;
       }
@@ -966,26 +928,11 @@ export function WorkspaceIdeView({
       // Plane 2C: Custom BYOK provider via Rust :8081 when in Local Offline / Desktop-only mode
       if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
         const handled = await executeCustomBridgeTurnAndPersist({
-          targetSessionId,
-          activeHarness,
-          providerId: overrides.providerId,
-          providers,
-          explicitModelId: overrides.modelId,
-          composedPrompt,
-          executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined,
-          systemPrompt: singleCompanionExec?.systemPrompt,
-          companionMeta,
-          priorMessages,
-          skipUserPersistence,
-          signal: controller.signal,
-          cliThinkingRef,
-          onThinking: (delta) => appendThinkingDelta(delta),
-          onDelta: (delta) => appendStreamDelta(delta),
-          flushPendingStream,
-          fetchSessionDetail,
-          applySessionDetail,
-          resetStreamingState,
-          onSessionsMutated,
+          targetSessionId, activeHarness, providerId: overrides.providerId, providers, explicitModelId: overrides.modelId,
+          composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,
+          companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: controller.signal, cliThinkingRef,
+          onThinking: (delta) => appendThinkingDelta(delta), onDelta: (delta) => appendStreamDelta(delta),
+          flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
         });
         if (handled) return;
       }
@@ -1006,7 +953,7 @@ export function WorkspaceIdeView({
         overrides,
         signal: controller.signal,
         onDelta: (delta) => appendStreamDelta(delta),
-        skipUserPersistence,
+        skipUserPersistence: effectiveSkipUserPersistence,
         flushPendingStream,
         fetchSessionDetail,
         applySessionDetail,
@@ -1042,10 +989,15 @@ export function WorkspaceIdeView({
     const remaining = (detail?.messages ?? []).filter((item) => item.seq < assistantMsg.seq);
     setDetail((cur) => (cur ? { ...cur, messages: remaining } : cur));
     const priorBeforePrevUser = remaining.filter((item) => item.seq < prevUser.seq);
-    await handleSendStream(prevUser.contentText ?? '', [], {
-      skipUserPersistence: true,
-      priorMessagesOverride: priorBeforePrevUser,
-    });
+    await handleSendStream(prevUser.contentText ?? '', [], { skipUserPersistence: true, priorMessagesOverride: priorBeforePrevUser });
+  };
+
+  const handleRetryUnanswered = (prompt: string, nextSelection?: string) => {
+    if (nextSelection && nextSelection !== modelSelection) handleModelSelectionChange(nextSelection);
+    const msgs = detail?.messages ?? [];
+    const prior = msgs.length > 0 && msgs[msgs.length - 1].role === 'user' ? msgs.slice(0, -1) : msgs;
+    setChatError(null);
+    void handleSendStream(prompt, [], { skipUserPersistence: true, priorMessagesOverride: prior, selectionOverride: nextSelection });
   };
 
   const handleQuote = useCallback((text: string) => {
@@ -1267,21 +1219,7 @@ export function WorkspaceIdeView({
   );
 
   const renderChatErrorBanner = (errText: string) => (
-    <WorkspaceErrorBanner
-      errText={errText}
-      isZh={isZh}
-      activeHarness={activeHarness}
-      cliHarnesses={cliHarnesses}
-      resolvedCliKind={resolveRouteForSelection(modelSelection).cliHarnessKind}
-      copiedLoginCmd={copiedLoginCmd}
-      onCopiedLoginCmdChange={setCopiedLoginCmd}
-      onSetCliCredentialMode={setCliCredentialMode}
-      onSetCliPrefsMap={setCliPrefsMap}
-      onClearError={() => setChatError(null)}
-      messages={detail?.messages ?? []}
-      streaming={streaming}
-      onRetryPrompt={(prompt) => void handleSendStream(prompt)}
-    />
+    <WorkspaceErrorBanner errText={errText} isZh={isZh} activeHarness={activeHarness} cliHarnesses={cliHarnesses} resolvedCliKind={resolveRouteForSelection(modelSelection).cliHarnessKind} copiedLoginCmd={copiedLoginCmd} onCopiedLoginCmdChange={setCopiedLoginCmd} onSetCliCredentialMode={setCliCredentialMode} onSetCliPrefsMap={setCliPrefsMap} onClearError={() => setChatError(null)} messages={detail?.messages ?? []} streaming={streaming} modelSelection={modelSelection} modelSourceOptions={modelSourceOptions} onRetryPrompt={(prompt) => handleRetryUnanswered(prompt)} onRetryWithModel={(prompt, sel) => handleRetryUnanswered(prompt, sel)} onEditPrompt={handleEditMessage} />
   );
 
   const sessionTitle =
@@ -1390,9 +1328,11 @@ export function WorkspaceIdeView({
             isZh={isZh}
             t={t}
             selectedId={selectedId}
+            modelSelection={modelSelection}
             modelSourceOptions={modelSourceOptions}
             detectedCliModels={detectedCliModels}
             onSetModelSelection={handleModelSelectionChange}
+            onRetryUnanswered={handleRetryUnanswered}
             onClearError={() => setChatError(null)}
             onInspectAttachment={(kind, label) => {
               setInspectorOpen(true);

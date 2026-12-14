@@ -410,7 +410,7 @@ pub async fn discover_local_models(
 
         let resp = http
             .get(&probe_url)
-            .timeout(Duration::from_millis(1500))
+            .timeout(Duration::from_millis(2500))
             .send()
             .await;
 
@@ -436,10 +436,25 @@ pub async fn discover_local_models(
                 (status, found)
             }
             _ => {
+                let mut reachable = false;
+                if ep.runtime == LocalRuntimeKind::Magpie {
+                    if let Ok(hello_resp) = http
+                        .get(format!("{base}/api/hello"))
+                        .timeout(Duration::from_millis(1200))
+                        .send()
+                        .await
+                    {
+                        if hello_resp.status().is_success() {
+                            if let Ok(v) = hello_resp.json::<Value>().await {
+                                reachable = v.get("name").and_then(Value::as_str) == Some("magpie");
+                            }
+                        }
+                    }
+                }
                 let status = EndpointProbeStatus {
                     runtime: ep.runtime,
                     base_url: base.to_string(),
-                    reachable: false,
+                    reachable,
                     model_count: 0,
                 };
                 (status, Vec::new())

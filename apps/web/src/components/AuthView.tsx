@@ -1,5 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronRight, Laptop, Server, Sparkles } from 'lucide-react';
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Laptop,
+  Server,
+  Sparkles,
+} from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
   apiRequest,
@@ -46,12 +55,14 @@ export function buildLocalOfflineProfile(): AccountProfile {
 }
 
 export function AuthView({ onAuthenticated }: AuthViewProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === 'zh-CN';
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -135,7 +146,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
       </div>
 
       <div
-        className="w-full max-w-md rounded-2xl border p-8 shadow-2xl"
+        className="w-full max-w-md rounded-2xl border p-8 shadow-lg"
         style={{
           backgroundColor: 'var(--mo-bg-surface)',
           borderColor: 'var(--mo-border-default)',
@@ -160,7 +171,10 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
         >
           <button
             type="button"
-            onClick={() => setMode('login')}
+            onClick={() => {
+              setMode('login');
+              setShowPassword(false);
+            }}
             className="cursor-pointer rounded-md py-1.5 transition-colors"
             style={{
               backgroundColor: mode === 'login' ? 'var(--mo-bg-elevated)' : 'transparent',
@@ -171,7 +185,10 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           </button>
           <button
             type="button"
-            onClick={() => setMode('register')}
+            onClick={() => {
+              setMode('register');
+              setShowPassword(false);
+            }}
             className="cursor-pointer rounded-md py-1.5 transition-colors"
             style={{
               backgroundColor: mode === 'register' ? 'var(--mo-bg-elevated)' : 'transparent',
@@ -187,7 +204,12 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               {t('auth.username')}
             </label>
-            <UiInput required value={username} onChange={(e) => setUsername(e.target.value)} />
+            <UiInput
+              required
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
           </div>
 
           {mode === 'register' && (
@@ -211,20 +233,48 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               {t('auth.password')}
             </label>
-            <UiInput required type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <div className="relative">
+              <UiInput
+                required
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={{ paddingRight: '2.5rem' }}
+              />
+              <button
+                type="button"
+                data-testid="auth-toggle-password"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? (isZh ? '隐藏密码' : 'Hide password') : (isZh ? '显示密码' : 'Show password')}
+                title={showPassword ? (isZh ? '隐藏密码' : 'Hide password') : (isZh ? '显示密码' : 'Show password')}
+                className="mo-hover absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md transition-colors"
+                style={{ color: showPassword ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)' }}
+              >
+                {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
           </div>
 
           {error && (
-            <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-              {error}
+            <div
+              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+              style={{
+                borderColor: 'rgba(185, 74, 72, 0.35)',
+                backgroundColor: 'rgba(185, 74, 72, 0.08)',
+                color: '#b44846',
+              }}
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
           <button
             type="submit"
             disabled={busy}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium text-white transition-opacity disabled:opacity-60"
-            style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+            style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
           >
             <Sparkles className="h-4 w-4" />
             <span>{mode === 'login' ? t('auth.signIn') : t('auth.register')}</span>
@@ -256,13 +306,13 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
 
         {/* Remote Java Backend Connection Panel */}
         <div
-          className="mt-4 rounded-xl border p-2.5 text-xs"
+          className="mt-4 rounded-xl border text-xs"
           style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
         >
           <button
             type="button"
             onClick={() => setConnOpen((v) => !v)}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
+            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left"
           >
             <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               {connOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -270,20 +320,29 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               <span>{t('settings.remoteBackendTitle')}</span>
             </span>
             <span
-              className="inline-flex items-center gap-1 text-[10px]"
-              style={{ color: backendProbe?.ok ? '#16a34a' : 'var(--mo-fg-muted)' }}
+              data-testid="auth-backend-status"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--mo-bg-surface)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  probing ? 'bg-amber-500' : backendProbe?.ok ? 'bg-emerald-500' : 'bg-red-500'
-                }`}
+                className="h-1.5 w-1.5 rounded-full"
+                style={{
+                  backgroundColor: probing ? '#b7863b' : backendProbe?.ok ? '#5b8c78' : '#b55d5d',
+                }}
               />
               {backendProbe?.ok ? `${backendProbe.latencyMs} ms` : t('settings.offlineStatus')}
             </span>
           </button>
 
           {connOpen && (
-            <div className="mt-2.5 space-y-2 border-t pt-2.5">
+            <div
+              className="space-y-2 border-t px-3 pb-3 pt-2.5"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+            >
               <div className="flex gap-2">
                 <UiInput
                   value={backendUrlInput}
@@ -296,7 +355,10 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                 </UiButton>
               </div>
               {backendProbe && (
-                <div className="text-[10px]" style={{ color: backendProbe.ok ? '#16a34a' : '#ef4444' }}>
+                <div
+                  className="text-[10px]"
+                  style={{ color: backendProbe.ok ? 'var(--mo-fg-secondary)' : '#b55d5d' }}
+                >
                   {backendProbe.ok
                     ? `${backendProbe.service || 'Java'} (${backendProbe.deploymentMode || 'all-in-one'}) · ${backendProbe.latencyMs} ms`
                     : `${backendProbe.error || 'Unreachable'} — ${t('auth.offlineFallbackHint')}`}

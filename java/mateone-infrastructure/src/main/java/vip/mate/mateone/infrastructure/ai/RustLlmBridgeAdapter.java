@@ -217,6 +217,27 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
                 String ownedBy = m.hasNonNull("ownedBy") ? m.get("ownedBy").asText() : null;
                 String magpieLabel = m.hasNonNull("magpieLabel") ? m.get("magpieLabel").asText() : null;
                 Integer ctx = m.hasNonNull("contextWindow") ? m.get("contextWindow").asInt() : null;
+                String discoveredName = m.hasNonNull("discoveredName") ? m.get("discoveredName").asText() : null;
+                String supplierLabel = m.hasNonNull("supplierLabel") ? m.get("supplierLabel").asText() : null;
+                Boolean opaqueModelId = m.hasNonNull("opaqueModelId") ? m.get("opaqueModelId").asBoolean() : null;
+                Integer maxOutputTokens = m.hasNonNull("maxOutputTokens") ? m.get("maxOutputTokens").asInt() : null;
+                Boolean supportsVision = m.hasNonNull("supportsVision") ? m.get("supportsVision").asBoolean() : null;
+                Boolean supportsTools = m.hasNonNull("supportsTools") ? m.get("supportsTools").asBoolean() : null;
+                Boolean supportsReasoning = m.hasNonNull("supportsReasoning") ? m.get("supportsReasoning").asBoolean() : null;
+                List<String> supportedEfforts = null;
+                if (m.has("supportedEfforts") && m.get("supportedEfforts").isArray()) {
+                    supportedEfforts = new ArrayList<>();
+                    for (JsonNode eff : m.get("supportedEfforts")) {
+                        if (eff.isTextual() && !eff.asText().isBlank()) {
+                            supportedEfforts.add(eff.asText());
+                        }
+                    }
+                }
+                String nativeProtocol = m.hasNonNull("nativeProtocol") ? m.get("nativeProtocol").asText() : null;
+                Double inputCost = m.hasNonNull("inputCostPerMtok") ? m.get("inputCostPerMtok").asDouble() : null;
+                Double outputCost = m.hasNonNull("outputCostPerMtok") ? m.get("outputCostPerMtok").asDouble() : null;
+                Double cacheReadCost = m.hasNonNull("cacheReadCostPerMtok") ? m.get("cacheReadCostPerMtok").asDouble() : null;
+                Double cacheWriteCost = m.hasNonNull("cacheWriteCostPerMtok") ? m.get("cacheWriteCostPerMtok").asDouble() : null;
                 models.add(new DiscoveredLocalModel(
                         m.path("id").asText(),
                         m.path("displayName").asText(),
@@ -226,7 +247,20 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
                         paramSize,
                         ownedBy,
                         magpieLabel,
-                        ctx
+                        ctx,
+                        discoveredName,
+                        supplierLabel,
+                        opaqueModelId,
+                        maxOutputTokens,
+                        supportsVision,
+                        supportsTools,
+                        supportsReasoning,
+                        supportedEfforts,
+                        nativeProtocol,
+                        inputCost,
+                        outputCost,
+                        cacheReadCost,
+                        cacheWriteCost
                 ));
             }
         }

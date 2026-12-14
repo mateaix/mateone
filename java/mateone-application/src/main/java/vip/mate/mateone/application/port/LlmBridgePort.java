@@ -97,8 +97,38 @@ public interface LlmBridgePort {
             String parameterSize,
             String ownedBy,
             String magpieLabel,
-            Integer contextWindow
+            Integer contextWindow,
+            String discoveredName,
+            String supplierLabel,
+            Boolean opaqueModelId,
+            Integer maxOutputTokens,
+            Boolean supportsVision,
+            Boolean supportsTools,
+            Boolean supportsReasoning,
+            List<String> supportedEfforts,
+            String nativeProtocol,
+            Double inputCostPerMtok,
+            Double outputCostPerMtok,
+            Double cacheReadCostPerMtok,
+            Double cacheWriteCostPerMtok
     ) {
+        public DiscoveredLocalModel(
+                String id,
+                String displayName,
+                String runtime,
+                String baseUrl,
+                Long sizeBytes,
+                String parameterSize,
+                String ownedBy,
+                String magpieLabel,
+                Integer contextWindow
+        ) {
+            this(
+                    id, displayName, runtime, baseUrl, sizeBytes, parameterSize, ownedBy,
+                    magpieLabel, contextWindow, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null
+            );
+        }
     }
 
     record LocalDiscoveryReport(

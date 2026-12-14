@@ -256,7 +256,7 @@ export async function fetchWorkspaceTree(
           method: 'POST',
           body: JSON.stringify({ root, max_depth: maxDepth, max_entries: maxEntries }),
         },
-        3500,
+        6000,
       );
       return {
         plane: 'local',
@@ -298,7 +298,7 @@ export async function readWorkspaceFile(
           method: 'POST',
           body: JSON.stringify({ root, path, max_bytes: maxBytes }),
         },
-        3500,
+        6000,
       );
       return {
         plane: 'local',
@@ -376,7 +376,7 @@ export async function fetchGitDiff(
           method: 'POST',
           body: JSON.stringify({ repo_dir: repoDir, staged }),
         },
-        3500,
+        6000,
       );
       return {
         plane: 'local',
@@ -533,7 +533,7 @@ export async function discoverLocalModelsDualPlane(
               body: JSON.stringify({ endpoints: extraEndpoints }),
             }
           : { method: 'GET' },
-        3500,
+        6000,
       );
 
       return {
@@ -557,8 +557,22 @@ export async function discoverLocalModelsDualPlane(
     }
   }
 
-  const report = await apiRequest<LocalDiscoveryReport>('/api/v1/models/discovery/local');
-  return { plane: 'backend', report };
+  const report = await apiRequest<{
+    endpoints?: Array<{
+      runtime: string;
+      baseUrl: string;
+      reachable: boolean;
+      modelCount: number;
+    }>;
+    models?: BridgeDiscoveredModelRaw[];
+  }>('/api/v1/models/discovery/local');
+  return {
+    plane: 'backend',
+    report: {
+      endpoints: report.endpoints ?? [],
+      models: normalizeBridgeModels(report.models),
+    },
+  };
 }
 
 export async function probeProviderDualPlane(params: {

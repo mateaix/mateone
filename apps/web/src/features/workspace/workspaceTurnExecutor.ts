@@ -7,7 +7,15 @@ import {
 } from '../../lib/localRuntime';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
-import { computeTurnCostMicros, parseMagpieModelDisplay } from '../models/magpieSource';
+import {
+  computeTurnCostMicros,
+  isLoopbackBaseUrl,
+  isMagpieModel,
+  parseMagpieModelDisplay,
+  resolveMagpieExecutionTarget,
+  shouldFallbackMagpieCliToBridge,
+} from '../models/magpieSource';
+import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import type { AccountWalletView, DiscoveredLocalModel } from '../models/types';
 import {
   buildCliCompanionPrompt,
@@ -129,60 +137,112 @@ export async function runArenaSlotPure<TTool>(
   };
 
   try {
-    if (overrides.route === 'cli' && overrides.cliHarnessKind) {
-      const cliKind = overrides.cliHarnessKind;
-      const pref = cliPrefsMap[cliKind];
-      const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
-      const cliPromptBody = systemPrompt?.trim()
-        ? buildCliCompanionPrompt(systemPrompt, cleanExecPrompt)
-        : cleanExecPrompt;
-      const cliSummaryPrompt = buildPromptWithHistoryPure(priorMessages, cliPromptBody);
-      const summary = await streamLocalCliTurn(
-        {
-          harnessKind: cliKind,
-          cwd: workspaceRoot.trim() || '.',
-          prompt: cliSummaryPrompt,
-          interactivePermissions: false,
-          model: modelOverride || pref?.defaultModel || undefined,
-          binaryPath: pref?.customBinaryPath?.trim() || undefined,
-          permissionMode: permissionOverride ?? cliPermissionMode,
-          credentialMode: effCredentialMode,
-          baseUrl: effCredentialMode === 'bridge' ? getConnectionConfig().localBridgeUrl : undefined,
-          signal,
-        },
-        {
-          onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
-          onToolCall: (ev) =>
-            updateSlot((s) => ({
-              ...s,
-              tools: upsertTool(s.tools, ev),
-            })),
-          onToolResult: (ev) =>
-            updateSlot((s) => ({
-              ...s,
-              tools: completeTool(s.tools, ev),
-            })),
-          onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
-        },
-      );
-      updateSlot((s) => ({
-        ...s,
-        buffer: s.buffer || summary.finalText,
-        streaming: false,
-        latencyMs: Math.round(performance.now() - startedAt),
-        engine: `local-cli/${cliKind}`,
-        model: summary.resolvedModel || modelOverride || pref?.defaultModel || undefined,
-        supplier:
-          routeOverride?.localModelMeta
-            ? parseMagpieModelDisplay(routeOverride.localModelMeta).supplierLabel ?? undefined
-            : undefined,
-        inputTokens: summary.inputTokens,
-        outputTokens: summary.outputTokens,
-      }));
-      return snapshotSlot;
+    const cliHarnessesStub: LocalCliHarnessInfo[] = Object.entries(cliPrefsMap).map(([kind, pref]) => ({
+      kind,
+      displayName: kind,
+      binary: kind,
+      region: 'global',
+      vendor: kind,
+      brandKey: kind,
+      available: pref?.enabled !== false && Boolean(pref?.customBinaryPath || true),
+      loggedIn: true,
+      protocol: 'cli',
+      defaultModels: [],
+      capabilities: {
+        streaming: true,
+        tools: true,
+        resume: true,
+        worktrees: false,
+        planMode: true,
+        effort: true,
+        customBaseUrl: true,
+        cancel: true,
+        permissionModes: [],
+      },
+    }));
+    const magpieTarget =
+      overrides.route === 'local' || (overrides.route === 'custom' && isMagpieModel(overrides.localModelMeta))
+        ? resolveMagpieExecutionTarget(overrides.localModelMeta, cliHarnessesStub, cliPrefsMap)
+        : null;
+    const activeCliKind =
+      overrides.route === 'cli'
+        ? overrides.cliHarnessKind
+        : magpieTarget?.mode === 'cli'
+          ? magpieTarget.cliKind
+          : undefined;
+    if (activeCliKind) {
+      try {
+        const cliKind = activeCliKind;
+        const pref = cliPrefsMap[cliKind];
+        const effCredentialMode =
+          magpieTarget?.mode === 'cli' ? 'custom' : resolveEffectiveCliCredentialMode(cliKind);
+        const cliPromptBody = systemPrompt?.trim()
+          ? buildCliCompanionPrompt(systemPrompt, cleanExecPrompt)
+          : cleanExecPrompt;
+        const cliSummaryPrompt = buildPromptWithHistoryPure(priorMessages, cliPromptBody);
+        const summary = await streamLocalCliTurn(
+          {
+            harnessKind: cliKind,
+            cwd: workspaceRoot.trim() || '.',
+            prompt: cliSummaryPrompt,
+            interactivePermissions: false,
+            model: overrides.modelId || modelOverride || pref?.defaultModel || undefined,
+            binaryPath: pref?.customBinaryPath?.trim() || undefined,
+            permissionMode: permissionOverride ?? cliPermissionMode,
+            credentialMode: effCredentialMode,
+            baseUrl:
+              magpieTarget?.mode === 'cli'
+                ? magpieTarget.baseUrl
+                : effCredentialMode === 'bridge'
+                  ? getConnectionConfig().localBridgeUrl
+                  : undefined,
+            apiKey: magpieTarget?.mode === 'cli' ? 'mateone-magpie-local' : undefined,
+            signal,
+          },
+          {
+            onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
+            onToolCall: (ev) =>
+              updateSlot((s) => ({
+                ...s,
+                tools: upsertTool(s.tools, ev),
+              })),
+            onToolResult: (ev) =>
+              updateSlot((s) => ({
+                ...s,
+                tools: completeTool(s.tools, ev),
+              })),
+            onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
+          },
+        );
+        updateSlot((s) => ({
+          ...s,
+          buffer: s.buffer || summary.finalText,
+          streaming: false,
+          latencyMs: Math.round(performance.now() - startedAt),
+          engine: magpieTarget?.mode === 'cli' ? `local-cli/${cliKind}+magpie` : `local-cli/${cliKind}`,
+          model: summary.resolvedModel || overrides.modelId || modelOverride || pref?.defaultModel || undefined,
+          supplier:
+            routeOverride?.localModelMeta
+              ? parseMagpieModelDisplay(routeOverride.localModelMeta).supplierLabel ?? undefined
+              : magpieTarget?.supplier,
+          inputTokens: summary.inputTokens,
+          outputTokens: summary.outputTokens,
+        }));
+        return snapshotSlot;
+      } catch (cliErr) {
+        const canFallback =
+          magpieTarget?.mode === 'cli' &&
+          Boolean(overrides.localBaseUrl || magpieTarget.baseUrl) &&
+          Boolean(overrides.modelId) &&
+          shouldFallbackMagpieCliToBridge(cliErr);
+        if (!canFallback) throw cliErr;
+        updateSlot((s) => ({ ...s, buffer: '', thinking: '', tools: [] }));
+      }
     }
 
-    if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
+    const bridgeBaseUrl =
+      magpieTarget?.mode === 'bridge' ? magpieTarget.baseUrl : overrides.localBaseUrl;
+    if ((overrides.route === 'local' || magpieTarget) && bridgeBaseUrl && overrides.modelId) {
       const history = priorMessages
         .filter((m) => m.contentText?.trim())
         .slice(-12)
@@ -196,26 +256,37 @@ export async function runArenaSlotPure<TTool>(
         { role: 'user', content: cleanExecPrompt },
       ];
       const localRes = await streamLocalModelChat({
-        baseUrl: overrides.localBaseUrl,
+        baseUrl: bridgeBaseUrl,
         model: overrides.modelId,
+        apiKey: isMagpieModel(overrides.localModelMeta) ? 'mateone-magpie-local' : undefined,
         messages,
         signal,
         onThinking: (delta) => updateSlot((s) => ({ ...s, thinking: s.thinking + delta })),
         onDelta: (delta) => updateSlot((s) => ({ ...s, buffer: s.buffer + delta })),
       });
+      const parsedMagpie = overrides.localModelMeta
+        ? parseMagpieModelDisplay(overrides.localModelMeta)
+        : null;
       updateSlot((s) => ({
         ...s,
         buffer: s.buffer || localRes.content,
         streaming: false,
         latencyMs: Math.round(performance.now() - startedAt),
-        engine: localRes.engine,
+        engine: isMagpieModel(overrides.localModelMeta) ? 'magpie-router' : localRes.engine,
+        supplier: parsedMagpie?.supplierLabel ?? undefined,
         inputTokens: localRes.inputTokens,
         outputTokens: localRes.outputTokens,
       }));
       return snapshotSlot;
     }
 
-    if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
+    const customEndpointUrl =
+      overrides.localBaseUrl ?? providers.find((p) => p.id === overrides.providerId)?.baseUrl;
+    if (
+      overrides.route === 'custom' &&
+      overrides.providerId &&
+      (shouldUseLocalWorkspaceStore() || isLoopbackBaseUrl(customEndpointUrl))
+    ) {
       const customRes = await runCustomProviderViaLocalBridgePure({
         providerId: overrides.providerId,
         providers,
@@ -950,6 +1021,7 @@ export async function executeLocalModelTurnAndPersist(params: {
     const localRes = await streamLocalModelChat({
       baseUrl: params.localBaseUrl,
       model: params.modelId,
+      apiKey: isMagpieModel(params.localModelMeta) ? 'mateone-magpie-local' : undefined,
       messages,
       signal: params.signal,
       onThinking: params.onThinking,

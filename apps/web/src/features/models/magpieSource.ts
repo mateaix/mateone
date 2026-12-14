@@ -10,6 +10,70 @@ export interface MagpieParsedDisplay {
   providerKey: string | null;
 }
 
+export function isMagpieModel(m: Partial<DiscoveredLocalModel> | undefined | null): boolean {
+  if (!m) return false;
+  return (
+    m.runtime === 'magpie' ||
+    Boolean(m.opaqueModelId || m.magpieLabel) ||
+    Boolean(m.baseUrl && m.baseUrl.includes(':3425'))
+  );
+}
+
+export function normalizeEndpointRoot(url: string | undefined | null): string {
+  if (!url) return '';
+  const clean = url.trim().replace(/\/+$/, '');
+  const root = clean.endsWith('/v1') ? clean.slice(0, -3) : clean;
+  return root.replace('://localhost:', '://127.0.0.1:').toLowerCase();
+}
+
+export function isLoopbackBaseUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  const low = url.trim().toLowerCase();
+  return (
+    low.startsWith('http://127.0.0.1') ||
+    low.startsWith('http://localhost') ||
+    low.startsWith('http://[::1]') ||
+    low.startsWith('https://127.0.0.1') ||
+    low.startsWith('https://localhost')
+  );
+}
+
+export function inferModelBrandKey(
+  modelId: string,
+  displayName?: string | null,
+  ownedBy?: string | null,
+  fallback = 'magpie',
+): string {
+  const combined = `${modelId} ${displayName ?? ''}`.toLowerCase();
+  const tail = (modelId.split('/').pop() ?? modelId).toLowerCase();
+  if (tail.includes('claude') || combined.includes('anthropic')) return 'anthropic';
+  if (
+    tail.startsWith('gpt-') ||
+    tail.includes('-gpt-') ||
+    tail.includes('codex') ||
+    /^o[134](?:-|$)/.test(tail) ||
+    combined.includes('chatgpt') ||
+    combined.includes('openai')
+  ) {
+    return 'openai';
+  }
+  if (tail.includes('gemini') || combined.includes('google') || combined.includes('nano banana')) {
+    return 'google';
+  }
+  if (tail.includes('deepseek')) return 'deepseek';
+  if (tail.includes('kimi') || combined.includes('moonshot')) return 'moonshot';
+  if (tail.includes('qwen')) return 'alibaba';
+  if (tail.includes('glm') || combined.includes('zhipu')) return 'zhipu';
+  if (tail.includes('minimax')) return 'minimax';
+  if (tail.includes('grok') || combined.includes('xai')) return 'xai';
+  if (tail.includes('llama') || combined.includes('meta-llama')) return 'meta';
+  if (tail.includes('mistral') || tail.includes('codestral')) return 'mistral';
+  if (tail.includes('doubao')) return 'volcengine';
+  if (tail.includes('mimo')) return 'xiaomimimo';
+  if (ownedBy?.trim()) return ownedBy.trim().toLowerCase();
+  return fallback;
+}
+
 export function localModelIdentityKey(m: Pick<DiscoveredLocalModel, 'runtime' | 'ownedBy' | 'id'>): string {
   return `${m.runtime}::${m.ownedBy ?? ''}::${m.id}`;
 }
@@ -137,11 +201,17 @@ export function toModelDescriptorFromDiscovered(
   sourceLabel?: string,
 ): ModelDescriptor {
   const parsed = parseMagpieModelDisplay(dm);
+  const resolvedBrand = inferModelBrandKey(
+    dm.id,
+    parsed.cleanName || dm.displayName,
+    dm.ownedBy,
+    fallbackVendor,
+  );
   return {
     id: dm.id,
     displayName: parsed.cleanName || dm.displayName || dm.id,
     providerId,
-    vendor: (dm.ownedBy || parsed.supplierLabel || fallbackVendor).toUpperCase(),
+    vendor: resolvedBrand.toUpperCase(),
     modality: 'chat',
     vision: dm.supportsVision ?? false,
     toolUse: dm.supportsTools ?? true,
@@ -249,11 +319,112 @@ export function computeTurnCostMicros(
   return micros > 0 ? micros : undefined;
 }
 
+export type MagpieCliKind = 'claude-code' | 'codex' | 'kimi-code' | 'deepseek-harness';
+
 export interface MagpieCliBridgeTarget {
-  cliKind: 'claude-code' | 'codex';
+  cliKind: MagpieCliKind;
   baseUrl: string;
-  protocol: 'anthropic' | 'openai-responses';
+  protocol: 'anthropic' | 'openai-responses' | 'openai-chat';
   supplier?: string;
+}
+
+export type MagpieExecutionTarget =
+  | {
+      mode: 'cli';
+      cliKind: MagpieCliKind;
+      baseUrl: string;
+      protocol: 'anthropic' | 'openai-responses' | 'openai-chat';
+      engineLabel: string;
+      supplier?: string;
+    }
+  | {
+      mode: 'bridge';
+      baseUrl: string;
+      protocol: 'openai-chat';
+      engineLabel: string;
+      supplier?: string;
+    };
+
+function pickPreferredMagpieCliKind(model: DiscoveredLocalModel): MagpieCliKind | null {
+  const lowId = model.id.toLowerCase();
+  const tail = lowId.split('/').pop() ?? lowId;
+  if (model.nativeProtocol === 'anthropic' || tail.includes('claude')) {
+    return 'claude-code';
+  }
+  if (
+    model.nativeProtocol === 'openai-responses' ||
+    tail.startsWith('gpt-') ||
+    tail.includes('-gpt-') ||
+    /^o[134](?:-|$)/.test(tail) ||
+    tail.includes('codex')
+  ) {
+    return 'codex';
+  }
+  if (tail.includes('kimi') || lowId.includes('moonshot')) {
+    return 'kimi-code';
+  }
+  if (tail.includes('deepseek')) {
+    return 'deepseek-harness';
+  }
+  return null;
+}
+
+function cliEngineLabel(kind: MagpieCliKind): string {
+  switch (kind) {
+    case 'claude-code':
+      return 'Claude Code';
+    case 'codex':
+      return 'Codex';
+    case 'kimi-code':
+      return 'Kimi Code';
+    case 'deepseek-harness':
+      return 'DeepSeek CLI';
+  }
+}
+
+export function resolveMagpieExecutionTarget(
+  model: DiscoveredLocalModel | undefined,
+  cliHarnesses: LocalCliHarnessInfo[],
+  cliPrefsMap: Record<string, LocalCliPeerPref | undefined>,
+): MagpieExecutionTarget | null {
+  if (!isMagpieModel(model) || !model?.baseUrl?.trim()) return null;
+  const cleanBase = model.baseUrl.trim().replace(/\/+$/, '');
+  const rootBase = cleanBase.endsWith('/v1') ? cleanBase.slice(0, -3) : cleanBase;
+  if (!rootBase) return null;
+
+  const parsed = parseMagpieModelDisplay(model);
+  const supplier = parsed.supplierLabel ?? undefined;
+  const targetKind = pickPreferredMagpieCliKind(model);
+
+  if (targetKind) {
+    const pref = cliPrefsMap[targetKind];
+    const cliInfo = cliHarnesses.find((h) => h.kind === targetKind);
+    const isReady =
+      pref?.enabled !== false && Boolean(cliInfo?.available || pref?.customBinaryPath?.trim());
+    if (isReady) {
+      return {
+        mode: 'cli',
+        cliKind: targetKind,
+        baseUrl: targetKind === 'claude-code' ? rootBase : `${rootBase}/v1`,
+        protocol:
+          targetKind === 'claude-code'
+            ? 'anthropic'
+            : targetKind === 'codex'
+              ? 'openai-responses'
+              : 'openai-chat',
+        engineLabel: cliEngineLabel(targetKind),
+        supplier,
+      };
+    }
+  }
+
+  return {
+    mode: 'bridge',
+    baseUrl: rootBase,
+    protocol: 'openai-chat',
+    engineLabel: 'Magpie Bridge',
+    supplier,
+  };
 }
 
 export function resolveMagpieCliBridgeTarget(
@@ -261,44 +432,26 @@ export function resolveMagpieCliBridgeTarget(
   cliHarnesses: LocalCliHarnessInfo[],
   cliPrefsMap: Record<string, LocalCliPeerPref | undefined>,
 ): MagpieCliBridgeTarget | null {
-  if (!model || (model.runtime !== 'magpie' && !model.opaqueModelId)) return null;
-  const cleanBase = model.baseUrl.trim().replace(/\/+$/, '');
-  const rootBase = cleanBase.endsWith('/v1') ? cleanBase.slice(0, -3) : cleanBase;
-  if (!rootBase) return null;
+  const resolved = resolveMagpieExecutionTarget(model, cliHarnesses, cliPrefsMap);
+  if (!resolved || resolved.mode !== 'cli') return null;
+  return {
+    cliKind: resolved.cliKind,
+    baseUrl: resolved.baseUrl,
+    protocol: resolved.protocol,
+    supplier: resolved.supplier,
+  };
+}
 
-  const parsed = parseMagpieModelDisplay(model);
-  const lowId = model.id.toLowerCase();
-  const tail = lowId.split('/').pop() ?? lowId;
-
-  const targetKind: 'claude-code' | 'codex' | null =
-    model.nativeProtocol === 'anthropic' || tail.startsWith('claude') || tail.includes('-claude-')
-      ? 'claude-code'
-      : model.nativeProtocol === 'openai-responses' ||
-          tail.startsWith('gpt-') ||
-          tail.includes('-gpt-') ||
-          /^o[134]/.test(tail) ||
-          tail.includes('codex')
-        ? 'codex'
-        : null;
-
-  if (!targetKind) return null;
-  const pref = cliPrefsMap[targetKind];
-  if (pref?.enabled === false) return null;
-  const cliInfo = cliHarnesses.find((h) => h.kind === targetKind);
-  const isReady = Boolean(cliInfo?.available || pref?.customBinaryPath?.trim());
-  if (!isReady) return null;
-
-  return targetKind === 'claude-code'
-    ? {
-        cliKind: 'claude-code',
-        baseUrl: rootBase,
-        protocol: 'anthropic',
-        supplier: parsed.supplierLabel ?? undefined,
-      }
-    : {
-        cliKind: 'codex',
-        baseUrl: `${rootBase}/v1`,
-        protocol: 'openai-responses',
-        supplier: parsed.supplierLabel ?? undefined,
-      };
+export function shouldFallbackMagpieCliToBridge(err: unknown): boolean {
+  if (err instanceof Error && err.name === 'AbortError') return false;
+  const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+  if (!msg) return true;
+  if (
+    /http\s*(401|402|403|429|500|502|503|504)|insufficient|quota|rate limit|bad gateway|upstream/.test(
+      msg,
+    )
+  ) {
+    return false;
+  }
+  return true;
 }

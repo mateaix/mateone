@@ -784,4 +784,20 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         out.get("OPENAI_API_KEY").map(String::as_str),
         Some("mateone-local-bridge")
     );
+
+    let claude_custom = build_cli_env(
+        "claude-code",
+        CliCredentialMode::Custom,
+        Some("http://127.0.0.1:3425/v1/"),
+        Some("mateone-magpie-local"),
+        &base,
+    );
+    assert_eq!(
+        claude_custom.get("ANTHROPIC_BASE_URL").map(String::as_str),
+        Some("http://127.0.0.1:3425")
+    );
+    assert_eq!(
+        claude_custom.get("ANTHROPIC_API_KEY").map(String::as_str),
+        Some("mateone-magpie-local")
+    );
 }

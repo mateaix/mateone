@@ -98,7 +98,11 @@ pub fn build_cli_env_for_request(
                     env.remove(*key);
                 }
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("ANTHROPIC_BASE_URL".to_string(), url.to_string());
+                    let trimmed = url.trim_end_matches('/');
+                    let root = trimmed.strip_suffix("/v1").unwrap_or(trimmed);
+                    if !root.is_empty() {
+                        env.insert("ANTHROPIC_BASE_URL".to_string(), root.to_string());
+                    }
                 }
                 let effective_key = api_key
                     .map(str::trim)

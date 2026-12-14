@@ -50,7 +50,13 @@ import { WorkspaceInspectorDrawer } from './WorkspaceInspectorDrawer';
 import { LiveToolTimeline } from './WorkspaceMessageComponents';
 import { WorkspaceMessageStream } from './WorkspaceMessageStream';
 import { computeSessionTelemetry } from './sessionTelemetry';
-import { readCustomLocalEndpoints, resolveMagpieCliBridgeTarget } from '../models/magpieSource';
+import {
+  isLoopbackBaseUrl,
+  isMagpieModel,
+  readCustomLocalEndpoints,
+  resolveMagpieExecutionTarget,
+  shouldFallbackMagpieCliToBridge,
+} from '../models/magpieSource';
 import { buildDetectedCliModelMap } from './usageDisplay';
 import { useSessionBranching } from './sessionBranching';
 import { PendingQueuePanel } from './PendingQueuePanel';
@@ -886,37 +892,54 @@ export function WorkspaceIdeView({
       }
 
       // Plane 2A: Local CLI Native / Bridge / Magpie Router Peer execution via Rust :8082
-      const magpieCli =
-        overrides.route === 'local'
-          ? resolveMagpieCliBridgeTarget(overrides.localModelMeta, cliHarnesses, cliPrefsMap)
+      const magpieTarget =
+        overrides.route === 'local' || (overrides.route === 'custom' && isMagpieModel(overrides.localModelMeta))
+          ? resolveMagpieExecutionTarget(overrides.localModelMeta, cliHarnesses, cliPrefsMap)
           : null;
-      const activeCliKind = overrides.route === 'cli' ? overrides.cliHarnessKind : magpieCli?.cliKind;
+      const activeCliKind =
+        overrides.route === 'cli'
+          ? overrides.cliHarnessKind
+          : magpieTarget?.mode === 'cli'
+            ? magpieTarget.cliKind
+            : undefined;
       if (activeCliKind) {
-        await executeCliTurnAndPersist({
-          targetSessionId, cliKind: activeCliKind, composedPrompt,
-          executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
-          modelOverride: overrides.modelId ?? singleCompanionExec?.modelOverride,
-          permissionOverride: singleCompanionExec?.permissionOverride,
-          companionMeta,
-          magpieBridge: magpieCli ? { baseUrl: magpieCli.baseUrl, supplier: magpieCli.supplier, inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok, outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok } : undefined,
-          priorMessages, skipUserPersistence: effectiveSkipUserPersistence, workspaceRoot: effectiveCwd, cliPermissionMode,
-          effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: controller.signal,
-          externalCliSessionRef, activeCliTurnIdRef, cliThinkingRef,
-          onThinking: (delta) => appendThinkingDelta(delta),
-          onToolCall: (ev) => setCliTools((prev) => upsertToolCall(prev, ev)),
-          onToolResult: (ev) => setCliTools((prev) => completeToolCall(prev, ev)),
-          onPermissionRequest: eng.handlePermissionRequest, onPermissionResolved: eng.handlePermissionResolved,
-          onUsageUpdate: eng.setLiveUsage, onTurnChangeSet: eng.handleTurnChangeSet,
-          onDelta: (delta) => appendStreamDelta(delta),
-          flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
-        });
-        return;
+        try {
+          await executeCliTurnAndPersist({
+            targetSessionId, cliKind: activeCliKind, composedPrompt,
+            executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
+            modelOverride: overrides.modelId ?? singleCompanionExec?.modelOverride,
+            permissionOverride: singleCompanionExec?.permissionOverride,
+            companionMeta,
+            magpieBridge: magpieTarget?.mode === 'cli' ? { baseUrl: magpieTarget.baseUrl, supplier: magpieTarget.supplier, inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok, outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok } : undefined,
+            priorMessages, skipUserPersistence: effectiveSkipUserPersistence, workspaceRoot: effectiveCwd, cliPermissionMode,
+            effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: controller.signal,
+            externalCliSessionRef, activeCliTurnIdRef, cliThinkingRef,
+            onThinking: (delta) => appendThinkingDelta(delta),
+            onToolCall: (ev) => setCliTools((prev) => upsertToolCall(prev, ev)),
+            onToolResult: (ev) => setCliTools((prev) => completeToolCall(prev, ev)),
+            onPermissionRequest: eng.handlePermissionRequest, onPermissionResolved: eng.handlePermissionResolved,
+            onUsageUpdate: eng.setLiveUsage, onTurnChangeSet: eng.handleTurnChangeSet,
+            onDelta: (delta) => appendStreamDelta(delta),
+            flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
+          });
+          return;
+        } catch (cliErr) {
+          const canBridgeFallback =
+            magpieTarget?.mode === 'cli' &&
+            Boolean(overrides.localBaseUrl || magpieTarget.baseUrl) &&
+            Boolean(overrides.modelId) &&
+            shouldFallbackMagpieCliToBridge(cliErr);
+          if (!canBridgeFallback) throw cliErr;
+          resetStreamingState();
+        }
       }
 
       // Plane 2B: Local Model direct execution via Rust :8081 (works even with remote cloud Boot)
-      if (overrides.route === 'local' && overrides.localBaseUrl && overrides.modelId) {
+      const bridgeBaseUrl =
+        magpieTarget?.mode === 'bridge' ? magpieTarget.baseUrl : overrides.localBaseUrl;
+      if ((overrides.route === 'local' || magpieTarget) && bridgeBaseUrl && overrides.modelId) {
         const handled = await executeLocalModelTurnAndPersist({
-          targetSessionId, activeHarness, localBaseUrl: overrides.localBaseUrl, modelId: overrides.modelId, localModelMeta: overrides.localModelMeta,
+          targetSessionId, activeHarness, localBaseUrl: bridgeBaseUrl, modelId: overrides.modelId, localModelMeta: overrides.localModelMeta,
           composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,
           companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: controller.signal, cliThinkingRef,
           onThinking: (delta) => appendThinkingDelta(delta), onDelta: (delta) => appendStreamDelta(delta),
@@ -925,8 +948,14 @@ export function WorkspaceIdeView({
         if (handled) return;
       }
 
-      // Plane 2C: Custom BYOK provider via Rust :8081 when in Local Offline / Desktop-only mode
-      if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
+      // Plane 2C: Custom BYOK provider via Rust :8081 when in Local Offline mode or targeting a loopback/Magpie endpoint
+      const customEndpointUrl =
+        overrides.localBaseUrl ?? providers.find((p) => p.id === overrides.providerId)?.baseUrl;
+      if (
+        overrides.route === 'custom' &&
+        overrides.providerId &&
+        (shouldUseLocalWorkspaceStore() || isLoopbackBaseUrl(customEndpointUrl))
+      ) {
         const handled = await executeCustomBridgeTurnAndPersist({
           targetSessionId, activeHarness, providerId: overrides.providerId, providers, explicitModelId: overrides.modelId,
           composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,

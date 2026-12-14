@@ -3,6 +3,7 @@ import { getConnectionConfig } from '../../lib/connection';
 import { streamLocalCliTurn, streamLocalModelChat } from '../../lib/localRuntime';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
+import { isLoopbackBaseUrl, isMagpieModel } from '../models/magpieSource';
 import type { AccountWalletView } from '../models/types';
 import { buildCliCompanionPrompt, stripCompanionXmlTags } from './companionExecution';
 import {
@@ -272,6 +273,7 @@ export async function streamAnyRouteTurnPure(
     const localRes = await streamLocalModelChat({
       baseUrl: overrides.localBaseUrl,
       model: overrides.modelId,
+      apiKey: isMagpieModel(overrides.localModelMeta) ? 'mateone-magpie-local' : undefined,
       messages: [
         ...(systemPrompt.trim() ? [{ role: 'system', content: systemPrompt.trim() }] : []),
         { role: 'user', content: cleanPrompt },
@@ -289,14 +291,20 @@ export async function streamAnyRouteTurnPure(
     return {
       text: buf || localRes.content,
       thinking: think,
-      engine: localRes.engine,
+      engine: isMagpieModel(overrides.localModelMeta) ? 'magpie-router' : localRes.engine,
       inputTokens: localRes.inputTokens,
       outputTokens: localRes.outputTokens,
       latencyMs: Math.round(performance.now() - startedAt),
     };
   }
 
-  if (overrides.route === 'custom' && overrides.providerId && shouldUseLocalWorkspaceStore()) {
+  const customEndpointUrl =
+    overrides.localBaseUrl ?? providers.find((p) => p.id === overrides.providerId)?.baseUrl;
+  if (
+    overrides.route === 'custom' &&
+    overrides.providerId &&
+    (shouldUseLocalWorkspaceStore() || isLoopbackBaseUrl(customEndpointUrl))
+  ) {
     let buf = '';
     let think = '';
     const customRes = await runCustomProviderViaLocalBridgePure({

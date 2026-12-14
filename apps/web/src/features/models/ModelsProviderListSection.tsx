@@ -15,6 +15,7 @@ import {
   resolvePriceTier,
   type ModelDescriptor,
 } from './types';
+import { inferModelBrandKey } from './magpieSource';
 import { ProviderLogo } from './ProviderLogo';
 import { ToggleSwitch, type UnifiedProviderEntry } from './ModelsViewHelpers';
 
@@ -260,6 +261,23 @@ export function ModelsProviderListSection({
                         isFreeLocal,
                       );
 
+                      const rowBrand = inferModelBrandKey(
+                        effective.id,
+                        effective.displayName,
+                        effective.vendor,
+                        selectedEntry.brand,
+                      );
+                      const showWireId =
+                        raw.id !== (effective.displayName || raw.id);
+                      const protocolLabel =
+                        effective.wireProtocol === 'openai-responses'
+                          ? 'Responses'
+                          : effective.wireProtocol === 'anthropic'
+                            ? 'Anthropic'
+                            : effective.wireProtocol === 'openai-chat'
+                              ? 'OpenAI Chat'
+                              : null;
+
                       return (
                         <div
                           key={`${selectedEntry.key}-${raw.id}`}
@@ -268,7 +286,7 @@ export function ModelsProviderListSection({
                           style={{ opacity: rowVisible ? 1 : 0.52 }}
                         >
                           <ProviderLogo
-                            brand={effective.vendor || selectedEntry.brand}
+                            brand={rowBrand}
                             label={effective.displayName || effective.id}
                             size={17}
                           />
@@ -320,13 +338,35 @@ export function ModelsProviderListSection({
                                 <Star className={`h-3 w-3 ${fav ? 'fill-amber-400' : ''}`} />
                               </button>
                             </div>
-                            {effective.sourceLabel && (
+                            {showWireId && (
+                              <div
+                                className="truncate font-mono text-[10.5px] leading-tight opacity-75"
+                                style={{ color: 'var(--mo-fg-muted)' }}
+                                title={raw.id}
+                              >
+                                {raw.id}
+                              </div>
+                            )}
+                            {(effective.sourceLabel || protocolLabel) && (
                               <div
                                 data-model-source-details
-                                className="truncate text-[10.5px] leading-tight"
+                                className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] leading-tight"
                                 style={{ color: 'var(--mo-fg-muted)' }}
                               >
-                                {effective.sourceLabel}
+                                {effective.sourceLabel && (
+                                  <span className="truncate">{effective.sourceLabel}</span>
+                                )}
+                                {effective.sourceLabel && protocolLabel && (
+                                  <span aria-hidden className="opacity-50">·</span>
+                                )}
+                                {protocolLabel && (
+                                  <span
+                                    className="shrink-0 rounded px-1 py-0.5 text-[9.5px] font-medium leading-none"
+                                    style={{ backgroundColor: 'var(--mo-pill-bg)' }}
+                                  >
+                                    {protocolLabel}
+                                  </span>
+                                )}
                               </div>
                             )}
                           </div>

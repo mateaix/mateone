@@ -158,13 +158,21 @@ fn infer_magpie_native_protocol(id: &str, m: &Value) -> String {
             _ => {}
         }
     }
-    if let Some(endpoints) = m.get("supported_endpoints").and_then(Value::as_array) {
-        let strs: Vec<&str> = endpoints.iter().filter_map(Value::as_str).collect();
-        if strs.contains(&"/responses") {
-            return "openai-responses".to_string();
-        }
-        if strs.contains(&"/v1/messages") {
-            return "anthropic".to_string();
+    for key in ["native_endpoints", "supported_endpoints"] {
+        if let Some(endpoints) = m.get(key).and_then(Value::as_array) {
+            let strs: Vec<&str> = endpoints.iter().filter_map(Value::as_str).collect();
+            if strs.iter().any(|ep| *ep == "/responses" || *ep == "/v1/responses") {
+                return "openai-responses".to_string();
+            }
+            if strs.iter().any(|ep| *ep == "/messages" || *ep == "/v1/messages") {
+                return "anthropic".to_string();
+            }
+            if strs
+                .iter()
+                .any(|ep| *ep == "/chat/completions" || *ep == "/v1/chat/completions")
+            {
+                return "openai-chat".to_string();
+            }
         }
     }
     let low = id.to_ascii_lowercase();
@@ -216,8 +224,26 @@ pub fn parse_openai_models(
     runtime: LocalRuntimeKind,
     base_url: &str,
 ) -> Vec<DiscoveredModel> {
-    let Some(arr) = raw.get("data").and_then(Value::as_array) else {
+    let arr: &[Value] = if let Some(a) = raw.as_array() {
+        a
+    } else if let Some(a) = raw.get("data").and_then(Value::as_array) {
+        a
+    } else if let Some(a) = raw.get("models").and_then(Value::as_array) {
+        a
+    } else {
         return Vec::new();
+    };
+    let is_magpie_catalog = runtime == LocalRuntimeKind::Magpie
+        || arr.iter().any(|m| {
+            m.get("magpie_label")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty())
+        });
+    let effective_runtime = if is_magpie_catalog {
+        LocalRuntimeKind::Magpie
+    } else {
+        runtime
     };
     arr.iter()
         .filter_map(|m| {
@@ -231,7 +257,7 @@ pub fn parse_openai_models(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(ToString::to_string);
-            let is_magpie = runtime == LocalRuntimeKind::Magpie || magpie_label.is_some();
+            let is_magpie = is_magpie_catalog || magpie_label.is_some();
             let clean_from_magpie = magpie_label
                 .as_deref()
                 .and_then(|lbl| {
@@ -256,10 +282,12 @@ pub fn parse_openai_models(
                 .get("context_window")
                 .or_else(|| m.get("context_length"))
                 .or_else(|| m.get("max_input_tokens"))
+                .or_else(|| m.pointer("/limit/context"))
                 .and_then(Value::as_u64)
                 .and_then(|n| u32::try_from(n).ok());
             let max_output_tokens = m
                 .get("max_output_tokens")
+                .or_else(|| m.pointer("/limit/output"))
                 .and_then(Value::as_u64)
                 .and_then(|n| u32::try_from(n).ok());
             let supports_vision = m
@@ -283,10 +311,16 @@ pub fn parse_openai_models(
                 .pointer("/reasoning/supported_efforts")
                 .or_else(|| m.pointer("/reasoning/supportedEfforts"))
                 .or_else(|| m.get("supported_efforts"))
+                .or_else(|| m.get("reasoning_levels"))
+                .or_else(|| m.get("supported_reasoning_levels"))
                 .and_then(Value::as_array)
                 .map(|arr| {
                     arr.iter()
-                        .filter_map(Value::as_str)
+                        .filter_map(|item| {
+                            item.as_str()
+                                .or_else(|| item.get("effort").and_then(Value::as_str))
+                                .or_else(|| item.get("value").and_then(Value::as_str))
+                        })
                         .filter(|s| *s != "none" && !s.is_empty())
                         .map(ToString::to_string)
                         .collect::<Vec<_>>()
@@ -295,6 +329,7 @@ pub fn parse_openai_models(
             let supports_reasoning = m
                 .pointer("/reasoning/required")
                 .and_then(Value::as_bool)
+                .or_else(|| m.get("reasoning").and_then(Value::as_bool))
                 .or_else(|| supported_efforts.as_ref().map(|e| !e.is_empty()));
             let pricing = m.get("pricing").and_then(Value::as_object);
             let input_cost_per_mtok = pricing.and_then(|p| {
@@ -312,7 +347,7 @@ pub fn parse_openai_models(
             Some(DiscoveredModel {
                 id: id.to_string(),
                 display_name,
-                runtime,
+                runtime: effective_runtime,
                 base_url: base_url.trim_end_matches('/').to_string(),
                 size_bytes: None,
                 parameter_size: None,
@@ -612,5 +647,56 @@ mod tests {
         let resp = build_local_fallback_embeddings("text-embedding-local", &inputs);
         assert_eq!(resp["data"].as_array().unwrap().len(), 2);
         assert_eq!(resp["data"][0]["embedding"].as_array().unwrap().len(), 8);
+    }
+
+    #[test]
+    fn magpie_list_promotion_and_multi_supplier_models_work() {
+        let custom_magpie = json!({
+            "data": [
+                {
+                    "id": "one/deepseek-v4.1-flash",
+                    "display_name": "DeepSeek V4.1 Flash",
+                    "owned_by": "one",
+                    "magpie_label": "DeepSeek V4.1 Flash · Supplier A",
+                    "limit": { "context": 131072, "output": 16384 },
+                    "pricing": { "prompt": "0.0000003", "completion": "0.0000012" }
+                },
+                {
+                    "id": "two/deepseek-v4.1-flash",
+                    "display_name": "DeepSeek V4.1 Flash",
+                    "owned_by": "two",
+                    "magpie_label": "DeepSeek V4.1 Flash · Supplier B"
+                },
+                {
+                    "id": "custom-unlabeled/qwen3-max",
+                    "display_name": "Qwen3 Max",
+                    "owned_by": "alibaba",
+                    "native_endpoints": ["/v1/responses"],
+                    "reasoning": true,
+                    "supported_reasoning_levels": [{ "effort": "low" }, { "effort": "high" }]
+                }
+            ]
+        });
+        let found = parse_openai_models(&custom_magpie, LocalRuntimeKind::Remote, "http://127.0.0.1:4425");
+        assert_eq!(found.len(), 3);
+        for item in &found {
+            assert_eq!(item.runtime, LocalRuntimeKind::Magpie);
+            assert!(item.opaque_model_id);
+        }
+        assert_eq!(found[0].id, "one/deepseek-v4.1-flash");
+        assert_eq!(found[0].supplier_label.as_deref(), Some("Supplier A"));
+        assert_eq!(found[0].context_window, Some(131072));
+        assert_eq!(found[0].max_output_tokens, Some(16384));
+        assert_eq!(found[0].native_protocol.as_deref(), Some("openai-chat"));
+        assert_eq!(found[1].id, "two/deepseek-v4.1-flash");
+        assert_eq!(found[1].supplier_label.as_deref(), Some("Supplier B"));
+        assert_eq!(found[2].id, "custom-unlabeled/qwen3-max");
+        assert_eq!(found[2].supplier_label.as_deref(), Some("alibaba"));
+        assert_eq!(found[2].native_protocol.as_deref(), Some("openai-responses"));
+        assert_eq!(found[2].supports_reasoning, Some(true));
+        assert_eq!(
+            found[2].supported_efforts.as_deref(),
+            Some(&["low".to_string(), "high".to_string()][..])
+        );
     }
 }

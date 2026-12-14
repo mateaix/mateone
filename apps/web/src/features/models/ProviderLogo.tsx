@@ -67,31 +67,42 @@ const BRAND_PATHS: Record<string, string> = {
 
 function resolveKey(brandOrId: string): string {
   const low = brandOrId.toLowerCase();
+  const tail = low.split('/').pop() ?? low;
   if (low.includes('mateone')) return 'mateone';
-  if (low.includes('magpie')) return 'magpie';
-  if (low.includes('openai') || low.startsWith('gpt-') || low.startsWith('o1') || low.startsWith('o3') || low.startsWith('o4') || low === 'chat-latest') return 'openai';
-  if (low.includes('anthropic') || low.includes('claude')) return 'anthropic';
-  if (low.includes('google') || low.includes('gemini') || low.includes('nano banana') || low.includes('deep-research')) return 'google';
-  if (low.includes('deepseek')) return 'deepseek';
-  if (low.includes('zhipu') || low.includes('glm')) return 'zhipu';
+  if (low.includes('anthropic') || tail.includes('claude')) return 'anthropic';
+  if (
+    low.includes('openai') ||
+    low.includes('chatgpt') ||
+    low.startsWith('codex/') ||
+    tail.startsWith('gpt-') ||
+    tail.includes('-gpt-') ||
+    tail.includes('codex') ||
+    /^o[134](?:-|$)/.test(tail) ||
+    tail === 'chat-latest'
+  ) {
+    return 'openai';
+  }
+  if (low.includes('google') || tail.includes('gemini') || low.includes('nano banana') || tail.includes('deep-research')) return 'google';
+  if (low.includes('deepseek') || tail.includes('deepseek')) return 'deepseek';
+  if (low.includes('zhipu') || tail.includes('glm')) return 'zhipu';
   if (low.includes('zai')) return 'zai';
-  if (low.includes('moonshot') || low.includes('kimi')) return 'moonshot';
-  if (low.includes('qwen') || low.includes('alibaba') || low.includes('aliyun')) return 'alibaba';
-  if (low.includes('minimax')) return 'minimax';
-  if (low.includes('xai') || low.includes('grok')) return 'xai';
+  if (low.includes('moonshot') || tail.includes('kimi')) return 'moonshot';
+  if (tail.includes('qwen') || low.includes('alibaba') || low.includes('aliyun')) return 'alibaba';
+  if (low.includes('minimax') || tail.includes('minimax')) return 'minimax';
+  if (low.includes('xai') || tail.includes('grok')) return 'xai';
   if (low.includes('openrouter')) return 'openrouter';
   if (low.includes('ollama')) return 'ollama';
   if (low.includes('lmstudio') || low.includes('lm-studio')) return 'lmstudio';
   if (low.includes('llamacpp') || low.includes('llama-cpp')) return 'llamacpp';
   if (low.includes('vllm')) return 'vllm';
-  if (low.includes('volcengine') || low.includes('doubao')) return 'volcengine';
+  if (low.includes('volcengine') || tail.includes('doubao')) return 'volcengine';
   if (low.includes('siliconflow')) return 'siliconflow';
-  if (low.includes('mistral') || low.includes('codestral')) return 'mistral';
+  if (low.includes('mistral') || tail.includes('codestral') || tail.includes('mistral')) return 'mistral';
   if (low.includes('groq')) return 'groq';
   if (low.includes('vercel')) return 'vercel';
   if (low.includes('opencode')) return 'opencode';
   if (low.includes('sub2api')) return 'sub2api';
-  if (low.includes('xiaomi') || low.includes('mimo')) return 'xiaomimimo';
+  if (low.includes('xiaomi') || tail.includes('mimo')) return 'xiaomimimo';
   if (low.includes('bedrock') || low.includes('aws')) return 'bedrock';
   if (low.includes('azure')) return 'azure';
   if (low.includes('copilot')) return 'githubcopilot';
@@ -101,7 +112,7 @@ function resolveKey(brandOrId: string): string {
   if (low.includes('fireworks')) return 'fireworks';
   if (low.includes('cerebras')) return 'cerebras';
   if (low.includes('baseten')) return 'baseten';
-  if (low.includes('nous') || low.includes('hermes')) return 'nousresearch';
+  if (low.includes('nous') || tail.includes('hermes')) return 'nousresearch';
   if (low.includes('cloudflare')) return 'cloudflare';
   if (low.includes('tencent') || low.includes('腾讯') || low.includes('workbuddy') || low.includes('codebuddy')) return 'tencentcloud';
   if (low.includes('taiyi') || low.includes('太一')) return 'taiyi';
@@ -116,7 +127,8 @@ function resolveKey(brandOrId: string): string {
   if (low.includes('openhubs')) return 'openhubs';
   if (low.includes('agnes')) return 'agnes';
   if (low.includes('hinoki')) return 'hinoki';
-  if (low.includes('meta') || low.includes('llama')) return 'meta';
+  if (low.includes('meta') || tail.includes('llama')) return 'meta';
+  if (low.includes('magpie')) return 'magpie';
   return low;
 }
 

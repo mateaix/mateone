@@ -5,7 +5,11 @@ import { Check, ChevronDown } from 'lucide-react';
 export interface UiSelectOption {
   value: string;
   label: string;
+  sublabel?: string;
   description?: string;
+  badge?: string;
+  priceTier?: string;
+  icon?: ReactNode;
   group?: string;
   disabled?: boolean;
 }
@@ -77,7 +81,7 @@ export function UiSelect({
       placement === 'up' || (placement === 'auto' && spaceBelow < 220 && spaceAbove > spaceBelow);
 
     const targetWidth = Math.min(
-      360,
+      400,
       viewportW - margin * 2,
       Math.max(rect.width, minMenuWidth),
     );
@@ -253,7 +257,7 @@ export function UiSelect({
         style={variantStyle}
       >
         <span className="inline-flex min-w-0 items-center gap-1.5 leading-none">
-          {leadingIcon}
+          {leadingIcon ?? selectedOption?.icon}
           <span className="truncate leading-none">
             {selectedOption ? selectedOption.label : placeholder}
           </span>
@@ -314,7 +318,7 @@ export function UiSelect({
                       disabled={opt.disabled}
                       onMouseEnter={() => setFocusedIndex(idx)}
                       onClick={() => commitOption(opt)}
-                      className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                      className={`flex w-full items-start justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
                         opt.disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
                       }`}
                       style={{
@@ -323,8 +327,38 @@ export function UiSelect({
                         color: selected ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
                       }}
                     >
+                      {opt.icon && (
+                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                          {opt.icon}
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium leading-snug">{opt.label}</div>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate font-medium leading-snug">{opt.label}</span>
+                          {opt.priceTier && (
+                            <span
+                              className="shrink-0 rounded px-1 py-0.5 text-[9.5px] font-medium leading-none"
+                              style={{
+                                backgroundColor: 'var(--mo-pill-bg)',
+                                color:
+                                  opt.priceTier.toLowerCase() === 'free'
+                                    ? '#16a34a'
+                                    : 'var(--mo-fg-muted)',
+                              }}
+                            >
+                              {opt.priceTier}
+                            </span>
+                          )}
+                        </div>
+                        {opt.sublabel && (
+                          <div
+                            className="mt-0.5 truncate font-mono text-[10px] leading-snug opacity-80"
+                            style={{ color: 'var(--mo-fg-muted)' }}
+                            title={opt.sublabel}
+                          >
+                            {opt.sublabel}
+                          </div>
+                        )}
                         {opt.description && (
                           <div
                             className="mt-0.5 truncate text-[10px] leading-snug"
@@ -334,12 +368,25 @@ export function UiSelect({
                           </div>
                         )}
                       </div>
-                      {selected && (
-                        <Check
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: 'var(--mo-fg-primary)' }}
-                        />
-                      )}
+                      <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+                        {opt.badge && (
+                          <span
+                            className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium leading-none"
+                            style={{
+                              backgroundColor: 'var(--mo-pill-bg)',
+                              color: 'var(--mo-fg-muted)',
+                            }}
+                          >
+                            {opt.badge}
+                          </span>
+                        )}
+                        {selected && (
+                          <Check
+                            className="h-3.5 w-3.5 shrink-0"
+                            style={{ color: 'var(--mo-fg-primary)' }}
+                          />
+                        )}
+                      </div>
                     </button>
                   </div>
                 );

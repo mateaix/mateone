@@ -1,3 +1,4 @@
+import { createElement } from 'react';
 import type { UiSelectOption } from '../../components/ui';
 import { getStoredToken, resolveApiUrl } from '../../lib/api';
 import {
@@ -8,8 +9,10 @@ import {
 } from '../../lib/localRuntime';
 import { getLocalCustomProviderRuntime, shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
+import { ProviderLogo } from '../models/ProviderLogo';
 import {
   parseModelsJsonArray,
+  resolvePriceTier,
   type AccountWalletView,
   type ManagedCloudModelView,
 } from '../models/types';
@@ -18,11 +21,14 @@ import type { AttachedContextChip } from './composerPalette';
 import {
   buildStableLocalModelSelection,
   disambiguateMagpieSuppliers,
+  inferModelBrandKey,
+  isMagpieModel,
   localModelIdentityKey,
   matchLocalModelSelection,
+  normalizeEndpointRoot,
   parseMagpieModelDisplay,
   readPersistedProbedModels,
-  resolveMagpieCliBridgeTarget,
+  resolveMagpieExecutionTarget,
 } from '../models/magpieSource';
 import { formatModelShort } from './usageDisplay';
 import {
@@ -128,14 +134,21 @@ export function resolveRouteForSelectionPure(params: {
   if (sel.startsWith('custom::')) {
     const rest = sel.slice('custom::'.length);
     const sep = rest.indexOf('::');
-    if (sep >= 0) {
-      return {
-        route: 'custom',
-        providerId: rest.slice(0, sep),
-        modelId: rest.slice(sep + 2),
-      };
-    }
-    return { route: 'custom', providerId: rest };
+    const providerId = sep >= 0 ? rest.slice(0, sep) : rest;
+    const modelId = sep >= 0 ? rest.slice(sep + 2) : undefined;
+    const probedForProvider = readPersistedProbedModels()[providerId] ?? [];
+    const matchedMeta = modelId
+      ? probedForProvider.find((m) => m.id === modelId) ??
+        localModels.find((m) => m.id === modelId && normalizeEndpointRoot(m.baseUrl) === normalizeEndpointRoot(providers.find((p) => p.id === providerId)?.baseUrl))
+      : undefined;
+    const provBaseUrl = providers.find((p) => p.id === providerId)?.baseUrl;
+    return {
+      route: 'custom',
+      providerId,
+      modelId,
+      localBaseUrl: matchedMeta?.baseUrl ?? provBaseUrl,
+      localModelMeta: matchedMeta,
+    };
   }
   return { route: 'auto' };
 }
@@ -211,51 +224,130 @@ export function buildModelSourceOptions(params: {
       }),
     ...(() => {
       const visibleLocals = localModels.filter(
-        (m) => !hiddenModelMap[`${m.runtime}::${m.id}`],
+        (m) => !hiddenModelMap[`${m.runtime}::${m.id}`] && !hiddenModelMap[`magpie::${m.id}`],
       );
-      const magpieSuppliers = disambiguateMagpieSuppliers(visibleLocals);
-      return visibleLocals.map((m): UiSelectOption => {
+      const magpieLocals = visibleLocals.filter((m) => isMagpieModel(m));
+      const freeLocals = visibleLocals.filter((m) => !isMagpieModel(m));
+      const magpieSuppliers = disambiguateMagpieSuppliers(magpieLocals);
+
+      const magpieOpts = magpieLocals.map((m): UiSelectOption => {
         const parsed = parseMagpieModelDisplay(m);
-        const isMagpie = m.runtime === 'magpie' || Boolean(m.opaqueModelId || m.magpieLabel);
-        const supplierText = magpieSuppliers.get(localModelIdentityKey(m));
-        const cliTarget = resolveMagpieCliBridgeTarget(m, cliHarnesses, cliPrefsMap);
-        const runtimeLabel =
-          m.runtime === 'ollama' ? 'Ollama' : m.runtime === 'magpie' ? 'Magpie' : m.runtime;
-        const descParts = [supplierText || runtimeLabel];
-        if (cliTarget) {
-          descParts.push(cliTarget.cliKind === 'claude-code' ? 'Claude Code' : 'Codex');
-        }
+        const rawClean = parsed.cleanName || m.displayName || m.id;
+        const cleanLabel = formatModelShort(rawClean, locale);
+        const supplierText = magpieSuppliers.get(localModelIdentityKey(m)) || parsed.supplierLabel;
+        const execTarget = resolveMagpieExecutionTarget(m, cliHarnesses, cliPrefsMap);
+        const tier = resolvePriceTier(
+          m.inputCostPerMtok ?? undefined,
+          m.outputCostPerMtok ?? undefined,
+          false,
+        );
+        const brandKey = inferModelBrandKey(m.id, rawClean, m.ownedBy, 'magpie');
         return {
           value: buildStableLocalModelSelection(m),
-          label: formatModelShort(parsed.cleanName || m.displayName || m.id, locale),
-          description: isMagpie
-            ? descParts.join(' · ')
-            : `${runtimeLabel} · ${isZh ? '本地就绪 · 免费' : 'Local Ready · Free'}`,
-          group: isZh ? '本地模型直连（免费 / 路由）' : 'Local Models & Routers',
+          label: cleanLabel,
+          sublabel: m.id !== cleanLabel ? m.id : undefined,
+          description: supplierText || 'Magpie',
+          badge: execTarget?.engineLabel ?? 'Magpie Bridge',
+          priceTier: tier ?? undefined,
+          icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
+          group: isZh ? 'Magpie · 本地智能路由' : 'Magpie Router',
         };
       });
+
+      const freeOpts = freeLocals.map((m): UiSelectOption => {
+        const cleanLabel = formatModelShort(m.displayName || m.id, locale);
+        const runtimeLabel =
+          m.runtime === 'ollama'
+            ? 'Ollama'
+            : m.runtime === 'lm-studio'
+              ? 'LM Studio'
+              : m.runtime === 'llama-cpp'
+                ? 'llama.cpp'
+                : m.runtime;
+        const brandKey = inferModelBrandKey(m.id, m.displayName, m.ownedBy, m.runtime);
+        return {
+          value: buildStableLocalModelSelection(m),
+          label: cleanLabel,
+          sublabel: m.id !== cleanLabel ? m.id : undefined,
+          description: isZh ? '本地就绪' : 'Local Ready',
+          badge: runtimeLabel,
+          priceTier: 'Free',
+          icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
+          group: isZh ? '本机免费模型 (Ollama / LM Studio)' : 'Local Free Models',
+        };
+      });
+
+      return [...magpieOpts, ...freeOpts];
     })(),
-    ...providers.flatMap((p): UiSelectOption[] => {
-      const modelIds = parseModelsJsonArray(p.modelsJson ?? '')
-        .filter((mid) => !hiddenModelMap[`${p.id}::${mid}`])
-        .slice(0, 12);
-      if (modelIds.length === 0) {
-        return [
-          {
-            value: `custom::${p.id}`,
-            label: p.name,
-            description: p.protocolType,
+    ...(() => {
+      const liveMagpieRoots = new Set(
+        localModels
+          .filter((m) => isMagpieModel(m))
+          .map((m) => normalizeEndpointRoot(m.baseUrl))
+          .filter(Boolean),
+      );
+      const persistedProbed = readPersistedProbedModels();
+      return providers.flatMap((p): UiSelectOption[] => {
+        const provRoot = normalizeEndpointRoot(p.baseUrl);
+        if (provRoot && liveMagpieRoots.has(provRoot)) {
+          return [];
+        }
+        const probedList = persistedProbed[p.id] ?? [];
+        const probedMap = new Map(probedList.map((m) => [m.id, m]));
+        const supplierMap = disambiguateMagpieSuppliers(probedList);
+        const modelIds = parseModelsJsonArray(p.modelsJson ?? '')
+          .filter((mid) => !hiddenModelMap[`${p.id}::${mid}`])
+          .slice(0, 12);
+        if (modelIds.length === 0) {
+          return [
+            {
+              value: `custom::${p.id}`,
+              label: p.name,
+              description: p.protocolType,
+              icon: createElement(ProviderLogo, { brand: p.name, label: p.name, size: 15 }),
+              group: isZh ? '自定义供应商' : 'Custom Providers',
+            },
+          ];
+        }
+        return modelIds.map((mid): UiSelectOption => {
+          const dm = probedMap.get(mid);
+          if (dm) {
+            const parsed = parseMagpieModelDisplay(dm);
+            const rawClean = parsed.cleanName || dm.displayName || mid;
+            const cleanLabel = formatModelShort(rawClean, locale);
+            const supplierText = supplierMap.get(localModelIdentityKey(dm)) || parsed.supplierLabel;
+            const execTarget = resolveMagpieExecutionTarget(dm, cliHarnesses, cliPrefsMap);
+            const tier = resolvePriceTier(
+              dm.inputCostPerMtok ?? undefined,
+              dm.outputCostPerMtok ?? undefined,
+              false,
+            );
+            const brandKey = inferModelBrandKey(mid, rawClean, dm.ownedBy, p.name);
+            return {
+              value: `custom::${p.id}::${mid}`,
+              label: cleanLabel,
+              sublabel: mid !== cleanLabel ? mid : undefined,
+              description: supplierText ? `${p.name} · ${supplierText}` : p.name,
+              badge: execTarget?.engineLabel ?? (p.protocolType || undefined),
+              priceTier: tier ?? undefined,
+              icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
+              group: isZh ? '自定义供应商' : 'Custom Providers',
+            };
+          }
+          const cleanLabel = formatModelShort(mid, locale);
+          const brandKey = inferModelBrandKey(mid, cleanLabel, p.name, p.name);
+          return {
+            value: `custom::${p.id}::${mid}`,
+            label: cleanLabel,
+            sublabel: mid !== cleanLabel ? mid : undefined,
+            description: p.name,
+            badge: p.protocolType || undefined,
+            icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
             group: isZh ? '自定义供应商' : 'Custom Providers',
-          },
-        ];
-      }
-      return modelIds.map((mid) => ({
-        value: `custom::${p.id}::${mid}`,
-        label: formatModelShort(mid, locale),
-        description: p.name,
-        group: isZh ? '自定义供应商' : 'Custom Providers',
-      }));
-    }),
+          };
+        });
+      });
+    })(),
     { value: 'none', label: t('workspace.providerFallback') },
   ];
 

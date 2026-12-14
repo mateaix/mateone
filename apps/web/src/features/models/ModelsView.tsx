@@ -233,7 +233,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
         (m) => m.runtime.toLowerCase() === pid || (pid === 'magpie' && m.runtime === 'magpie'),
       );
       const probed = probedModelsByKey[pid] ?? [];
-      const dynamicSource = probed.length > 0 ? probed : runtimeMatches;
+      const dynamicSource = runtimeMatches.length > 0 ? runtimeMatches : probed;
       const supplierMap = disambiguateMagpieSuppliers(dynamicSource);
       const dynamicDescriptors: ModelDescriptor[] = dynamicSource.map((dm) =>
         toModelDescriptorFromDiscovered(

@@ -45,6 +45,7 @@ export interface CustomProviderOption {
   id: string;
   name: string;
   protocolType: string;
+  baseUrl?: string;
   modelsJson?: string;
   enabled: boolean;
 }

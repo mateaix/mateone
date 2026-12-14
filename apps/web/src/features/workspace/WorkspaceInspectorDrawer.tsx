@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { GitWorktreeItem, RuntimeResourceSnapshot } from '../../lib/engineeringApi';
 import type { ExecutionPlane } from '../../lib/localRuntime';
+import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
 import type { SessionTelemetrySummary } from './sessionTelemetry';
 import type {
@@ -61,6 +62,8 @@ export interface WorkspaceInspectorDrawerProps {
   onRefreshResources?: () => void;
   onEvictPools?: () => void;
   onStopTurn?: (turnId: string) => void;
+  streaming?: boolean;
+  onSendDiffFeedback?: (prompt: string, autoSend: boolean) => void;
 }
 
 export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
@@ -103,11 +106,15 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
     onRefreshResources,
     onEvictPools,
     onStopTurn,
+    streaming = false,
+    onSendDiffFeedback,
   } = props;
 
   return (
     <aside
-      className="flex w-96 shrink-0 flex-col border-l"
+      className={`flex shrink-0 flex-col border-l transition-[width] ${
+        inspectorTab === 'diff' ? 'w-[460px] max-w-[46vw]' : 'w-96'
+      }`}
       style={{
         backgroundColor: 'var(--mo-bg-surface)',
         borderColor: 'var(--mo-border-default)',
@@ -387,37 +394,16 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 })}
               </div>
             )}
-            <div
-              className="min-h-0 flex-1 overflow-auto rounded-lg border p-2.5 font-mono text-[11px]"
-              style={{
-                borderColor: 'var(--mo-border-default)',
-                backgroundColor: 'var(--mo-bg-canvas)',
-              }}
-            >
-              {diffResult?.diffText ? (
-                diffResult.diffText.split(/\r?\n/).map((line, idx) => {
-                  const color = line.startsWith('+')
-                    ? '#4ade80'
-                    : line.startsWith('-')
-                      ? '#f87171'
-                      : line.startsWith('@@')
-                        ? '#38bdf8'
-                        : 'var(--mo-fg-primary)';
-                  return (
-                    <div key={idx} style={{ color }}>
-                      {line}
-                    </div>
-                  );
-                })
-              ) : (
-                <div
-                  className="py-6 text-center text-xs"
-                  style={{ color: 'var(--mo-fg-muted)' }}
-                >
-                  {t('workspace.diffClean')}
-                </div>
-              )}
-            </div>
+            <InteractiveDiffReviewer
+              diffText={diffResult?.diffText ?? ''}
+              workspaceRoot={workspaceRoot}
+              branch={gitContext?.branch ?? 'main'}
+              scope={diffStaged ? 'staged' : 'unstaged'}
+              isZh={isZh}
+              streaming={streaming}
+              emptyLabel={t('workspace.diffClean')}
+              onSendFeedback={onSendDiffFeedback}
+            />
           </div>
         )}
 

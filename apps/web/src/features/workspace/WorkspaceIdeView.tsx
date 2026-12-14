@@ -1453,6 +1453,14 @@ export function WorkspaceIdeView({
           onRefreshResources={() => void eng.refreshResources()}
           onEvictPools={() => void eng.handleEvictPools()}
           onStopTurn={(tid) => void eng.handleCancelTurnFromMonitor(tid)}
+          streaming={streaming}
+          onSendDiffFeedback={(prompt, autoSend) => {
+            if (autoSend && !streaming) {
+              void handleSendStream(prompt);
+            } else {
+              setDraft((cur) => (cur.trim() ? `${cur}\n\n${prompt}` : prompt));
+            }
+          }}
         />
       )}
     </div>

@@ -14,7 +14,11 @@ export async function createOrOpenThreadForMessage(
   sessionId: string,
   msg: SessionMessage,
 ): Promise<SessionThread> {
-  const cleanPreview = (msg.contentText ?? '').replace(/\s+/g, ' ').trim();
+  const cleanPreview = (msg.contentText ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`#>~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   const title = cleanPreview.slice(0, 32) || 'Sub-Thread';
   return collabHubApi.createThread(sessionId, {
     rootMessageId: msg.id,

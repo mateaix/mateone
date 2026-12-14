@@ -88,6 +88,7 @@ export function BotsView({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    let dirty = false;
     if (params.get('tab') === 'groups') {
       setActiveTab('groups');
     } else if (params.get('new') === '1') {
@@ -95,6 +96,8 @@ export function BotsView({
       setEditingBot(null);
       setDraftTemplate(null);
       setDrawerOpen(true);
+      params.delete('new');
+      dirty = true;
     }
     const editId = params.get('edit');
     if (editId && bots.length > 0) {
@@ -103,7 +106,14 @@ export function BotsView({
         setEditingBot(found);
         setDraftTemplate(null);
         setDrawerOpen(true);
+        params.delete('edit');
+        dirty = true;
       }
+    }
+    if (dirty) {
+      const qs = params.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+      window.history.replaceState(window.history.state, '', nextUrl);
     }
   }, [bots]);
 

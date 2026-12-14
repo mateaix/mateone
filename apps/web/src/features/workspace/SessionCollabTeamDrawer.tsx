@@ -529,7 +529,7 @@ export function SessionCollabTeamDrawer({
                     style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold">{activeWorker.name}</div>
                         <div className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                           {activeWorker.harnessKind} · {activeWorker.hostDeviceId || 'local'}
@@ -539,7 +539,7 @@ export function SessionCollabTeamDrawer({
                       <button
                         type="button"
                         onClick={() => void handleArchiveWorker(activeWorker.id)}
-                        className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[10px] text-red-500"
+                        className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded border px-2 text-[10px] text-red-500"
                         style={{ borderColor: 'var(--mo-border-default)' }}
                       >
                         <Archive className="h-2.5 w-2.5" />

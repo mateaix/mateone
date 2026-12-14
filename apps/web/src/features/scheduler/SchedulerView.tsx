@@ -128,6 +128,9 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
       } else {
         setRuns([]);
       }
+    } catch {
+      setSchedules([]);
+      setRuns([]);
     } finally {
       setLoading(false);
     }

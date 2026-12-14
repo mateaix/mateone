@@ -657,14 +657,16 @@ export function BotGroupsPanel({
               </div>
 
               {nonMemberBots.length > 0 && selectedGroupId && (
-                <div className="flex items-center gap-1 pt-1">
-                  <UiSelect
-                    variant="field"
-                    ariaLabel="Add Group Member"
-                    value={addMemberBotId}
-                    onChange={setAddMemberBotId}
-                    options={nonMemberBots.map((b) => ({ value: b.id, label: b.name }))}
-                  />
+                <div className="flex items-center gap-1.5 pt-1">
+                  <div className="min-w-0 flex-1">
+                    <UiSelect
+                      variant="field"
+                      ariaLabel="Add Group Member"
+                      value={addMemberBotId}
+                      onChange={setAddMemberBotId}
+                      options={nonMemberBots.map((b) => ({ value: b.id, label: b.name }))}
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={async () => {

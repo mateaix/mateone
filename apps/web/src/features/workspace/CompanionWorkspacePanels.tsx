@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiInput, UiSelect } from '../../components/ui';
 import {
   collabHubApi,
@@ -128,15 +129,15 @@ export function SessionThreadSidePanel({
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             disabled={busy}
             onClick={() => void handlePromote()}
-            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px]"
+            className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[10px]"
             style={{ borderColor: 'var(--mo-border-default)' }}
           >
-            <ArrowUpRight className="h-3 w-3" />
+            <ArrowUpRight className="h-3 w-3 shrink-0" />
             <span>{isZh ? '晋升正式会话' : 'Promote'}</span>
           </button>
           <button type="button" onClick={onClose} className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg">
@@ -155,7 +156,11 @@ export function SessionThreadSidePanel({
             <div className="mb-1 text-[10px] font-semibold" style={{ color: 'var(--mo-fg-muted)' }}>
               {m.senderName || m.role}
             </div>
-            <div className="whitespace-pre-wrap leading-relaxed">{m.contentText}</div>
+            {m.role === 'assistant' ? (
+              <RichAnswerCard content={m.contentText} />
+            ) : (
+              <div className="whitespace-pre-wrap leading-relaxed">{m.contentText}</div>
+            )}
           </div>
         ))}
       </div>

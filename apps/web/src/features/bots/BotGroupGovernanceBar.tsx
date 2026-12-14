@@ -198,7 +198,7 @@ export function BotGroupGovernanceBar({
 
       {expanded && (
         <div
-          className="mt-2.5 grid grid-cols-1 gap-2.5 border-t pt-2.5 sm:grid-cols-2"
+          className="mt-2.5 grid grid-cols-1 gap-3 border-t pt-2.5"
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           {/* Project Dir + Worktree + Step Handoffs */}
@@ -225,7 +225,7 @@ export function BotGroupGovernanceBar({
                 type="button"
                 data-testid="group-auto-worktree-toggle"
                 onClick={() => void commit({ autoWorktreePerStep: !governance.autoWorktreePerStep })}
-                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2"
+                className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: governance.autoWorktreePerStep
@@ -233,7 +233,7 @@ export function BotGroupGovernanceBar({
                     : 'transparent',
                 }}
               >
-                <GitFork className="h-3 w-3" />
+                <GitFork className="h-3 w-3 shrink-0" />
                 <span>
                   {isZh ? 'Step 自动 Worktree' : 'Auto Worktree'}:{' '}
                   {governance.autoWorktreePerStep ? 'ON' : 'OFF'}
@@ -244,7 +244,7 @@ export function BotGroupGovernanceBar({
                 type="button"
                 data-testid="group-step-handoffs-toggle"
                 onClick={() => void commit({ stepHandoffs: !governance.stepHandoffs })}
-                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2"
+                className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: governance.stepHandoffs
@@ -252,7 +252,7 @@ export function BotGroupGovernanceBar({
                     : 'transparent',
                 }}
               >
-                <Workflow className="h-3 w-3" />
+                <Workflow className="h-3 w-3 shrink-0" />
                 <span>
                   {isZh ? 'Step Handoffs 自动接力' : 'Step Handoffs'}:{' '}
                   {governance.stepHandoffs ? 'ON' : 'OFF'}
@@ -263,16 +263,19 @@ export function BotGroupGovernanceBar({
 
           {/* Invite Link + External Member Access + Scheduled Delivery */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                <Settings2 className="h-3 w-3" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className="flex items-center gap-1 whitespace-nowrap font-medium"
+                style={{ color: 'var(--mo-fg-secondary)' }}
+              >
+                <Settings2 className="h-3 w-3 shrink-0" />
                 <span>{isZh ? '外部成员权限与邀请' : 'External Access & Invite'}</span>
               </span>
               <button
                 type="button"
                 data-testid="group-copy-invite"
                 onClick={() => void handleCopyInvite()}
-                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 font-mono text-[10px]"
+                className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2 font-mono text-[10px]"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
                 {copiedInvite ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
@@ -280,33 +283,39 @@ export function BotGroupGovernanceBar({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              <UiSelect
-                ariaLabel={isZh ? '外部成员访问权限' : 'External member access'}
-                value={governance.externalMemberAccess}
-                onChange={(val) => void commit({ externalMemberAccess: val })}
-                options={[
-                  { value: 'owner_only', label: isZh ? '仅创建者可读' : 'Owner Only' },
-                  { value: 'group_chat_only', label: isZh ? '仅群聊对话' : 'Group Chat Only' },
-                  {
-                    value: 'owner_authorized_tools',
-                    label: isZh ? '授权可使用工具' : 'Owner-Authorized Tools',
-                  },
-                ]}
-              />
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              <div className="min-w-0">
+                <UiSelect
+                  variant="field"
+                  ariaLabel={isZh ? '外部成员访问权限' : 'External member access'}
+                  value={governance.externalMemberAccess}
+                  onChange={(val) => void commit({ externalMemberAccess: val })}
+                  options={[
+                    { value: 'owner_only', label: isZh ? '仅创建者可读' : 'Owner Only' },
+                    { value: 'group_chat_only', label: isZh ? '仅群聊对话' : 'Group Chat Only' },
+                    {
+                      value: 'owner_authorized_tools',
+                      label: isZh ? '授权可使用工具' : 'Owner-Authorized Tools',
+                    },
+                  ]}
+                />
+              </div>
 
-              <UiSelect
-                ariaLabel={isZh ? '定时任务投递到本群' : 'Scheduled task delivery'}
-                value={governance.scheduledDeliveryAutomationId ?? ''}
-                onChange={(val) => void commit({ scheduledDeliveryAutomationId: val })}
-                options={[
-                  { value: '', label: isZh ? '定时投递：无' : 'Schedule: None' },
-                  ...automations.map((a) => ({
-                    value: a.id,
-                    label: a.title || a.name || a.id,
-                  })),
-                ]}
-              />
+              <div className="min-w-0">
+                <UiSelect
+                  variant="field"
+                  ariaLabel={isZh ? '定时任务投递到本群' : 'Scheduled task delivery'}
+                  value={governance.scheduledDeliveryAutomationId ?? ''}
+                  onChange={(val) => void commit({ scheduledDeliveryAutomationId: val })}
+                  options={[
+                    { value: '', label: isZh ? '定时投递：无' : 'Schedule: None' },
+                    ...automations.map((a) => ({
+                      value: a.id,
+                      label: a.title || a.name || a.id,
+                    })),
+                  ]}
+                />
+              </div>
             </div>
           </div>
         </div>

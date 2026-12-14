@@ -676,3 +676,112 @@ fn workbuddy_codebuddy_taiyi_and_qoderclicn_integration_works() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn codex_custom_provider_config_args_handles_native_bridge_and_custom_modes() {
+    assert!(codex_custom_provider_config_args(
+        CliCredentialMode::Native,
+        Some("http://127.0.0.1:3425/v1")
+    )
+    .is_empty());
+
+    let from_root = codex_custom_provider_config_args(
+        CliCredentialMode::Custom,
+        Some("http://127.0.0.1:3425/"),
+    );
+    let from_v1 = codex_custom_provider_config_args(
+        CliCredentialMode::Custom,
+        Some("http://127.0.0.1:3425/v1"),
+    );
+    assert_eq!(from_root, from_v1);
+    assert_eq!(from_v1.len(), 4);
+    assert_eq!(from_v1[0], "-c");
+    assert_eq!(from_v1[1], "model_provider=\"mateone_custom\"");
+    assert_eq!(from_v1[2], "-c");
+    assert!(from_v1[3].contains("base_url=\"http://127.0.0.1:3425/v1\""));
+    assert!(from_v1[3].contains("wire_api=\"responses\""));
+    assert!(from_v1[3].contains("env_key=\"OPENAI_API_KEY\""));
+    assert!(from_v1[3].contains("requires_openai_auth=false"));
+    assert!(from_v1[3].contains("supports_websockets=false"));
+
+    let bridge =
+        codex_custom_provider_config_args(CliCredentialMode::Bridge, Some("http://127.0.0.1:8081"));
+    assert_eq!(bridge.len(), 4);
+    assert!(bridge[3].contains("base_url=\"http://127.0.0.1:8081/v1\""));
+}
+
+#[test]
+fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native() {
+    let native_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "codex".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Ping".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: Some("gpt-5.4".into()),
+        permission_mode: None,
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+    });
+    assert_eq!(native_spec.args[0], "exec");
+
+    let custom_fresh = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "codex".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Reply OK".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: Some("codex/gpt-6.3-astra".into()),
+        permission_mode: Some("plan".into()),
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Custom,
+        base_url: Some("http://127.0.0.1:3425/v1".into()),
+        api_key: Some("mateone-magpie-local".into()),
+        binary_path: None,
+    });
+    assert_eq!(custom_fresh.args[0], "-c");
+    assert_eq!(custom_fresh.args[1], "model_provider=\"mateone_custom\"");
+    assert_eq!(custom_fresh.args[2], "-c");
+    assert_eq!(custom_fresh.args[4], "exec");
+    assert!(custom_fresh.args.contains(&"codex/gpt-6.3-astra".into()));
+
+    let custom_resume = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "codex".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Follow up".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: Some("codex/gpt-6.3-astra".into()),
+        permission_mode: None,
+        resume_session_id: Some("thread_123".into()),
+        credential_mode: CliCredentialMode::Custom,
+        base_url: Some("http://127.0.0.1:3425".into()),
+        api_key: Some("mateone-magpie-local".into()),
+        binary_path: None,
+    });
+    assert_eq!(custom_resume.args[0], "-c");
+    assert_eq!(custom_resume.args[4], "exec");
+    assert_eq!(custom_resume.args[5], "resume");
+    assert_eq!(custom_resume.args[6], "thread_123");
+
+    let mut base = BTreeMap::new();
+    base.insert("OPENAI_API_KEY".into(), "real-secret".into());
+    let out = build_cli_env(
+        "codex",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        &base,
+    );
+    assert_eq!(
+        out.get("OPENAI_BASE_URL").map(String::as_str),
+        Some("http://127.0.0.1:8081/v1")
+    );
+    assert_eq!(
+        out.get("OPENAI_API_KEY").map(String::as_str),
+        Some("mateone-local-bridge")
+    );
+}

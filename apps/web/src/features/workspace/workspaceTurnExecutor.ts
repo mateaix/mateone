@@ -665,7 +665,8 @@ export async function executeCliTurnAndPersist(params: {
     onSessionsMutated,
   } = params;
 
-  const resumeKey = `${targetSessionId}::${cliKind}`;
+  const routeScope = magpieBridge ? `magpie:${magpieBridge.baseUrl}` : effCredentialMode;
+  const resumeKey = `${targetSessionId}::${cliKind}::${routeScope}`;
   const existingResumeId = externalCliSessionRef.current[resumeKey] ?? null;
   const execBody = executionPromptOverride ?? composedPrompt;
   const cliPrompt = existingResumeId

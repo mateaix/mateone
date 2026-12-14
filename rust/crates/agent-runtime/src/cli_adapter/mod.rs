@@ -27,7 +27,8 @@ use crate::turn_guard::{
 
 pub(crate) use command::{classify_cli_error, format_empty_cli_output_error};
 pub use command::{
-    build_cli_command_spec, build_cli_env, build_cli_env_for_request, normalize_harness_kind,
+    build_cli_command_spec, build_cli_env, build_cli_env_for_request,
+    codex_custom_provider_config_args, normalize_harness_kind, normalize_openai_v1_base_url,
 };
 pub use parser::{parse_cli_output_line, ParsedLineMeta};
 pub(crate) use parser::{preview_json, to_sse_event};

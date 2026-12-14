@@ -27,6 +27,42 @@ pub fn normalize_harness_kind(raw: &str) -> &'static str {
     }
 }
 
+/// Normalize an OpenAI-compatible base URL so it ends with `/v1`.
+pub fn normalize_openai_v1_base_url(base_url: Option<&str>) -> Option<String> {
+    let trimmed = base_url.map(str::trim).filter(|s| !s.is_empty())?;
+    let without_slash = trimmed.trim_end_matches('/');
+    if without_slash.is_empty() {
+        return None;
+    }
+    if without_slash.ends_with("/v1") {
+        Some(without_slash.to_string())
+    } else {
+        Some(format!("{without_slash}/v1"))
+    }
+}
+
+/// Build `-c` TOML config override arguments for Codex when using Bridge or Custom endpoints.
+pub fn codex_custom_provider_config_args(
+    credential_mode: CliCredentialMode,
+    base_url: Option<&str>,
+) -> Vec<String> {
+    if credential_mode == CliCredentialMode::Native {
+        return Vec::new();
+    }
+    let Some(api_v1) = normalize_openai_v1_base_url(base_url) else {
+        return Vec::new();
+    };
+    let escaped_url = serde_json::to_string(&api_v1).unwrap_or_else(|_| format!("\"{api_v1}\""));
+    vec![
+        "-c".to_string(),
+        "model_provider=\"mateone_custom\"".to_string(),
+        "-c".to_string(),
+        format!(
+            "model_providers.mateone_custom={{name=\"MateOne Custom\",base_url={escaped_url},wire_api=\"responses\",env_key=\"OPENAI_API_KEY\",requires_openai_auth=false,supports_websockets=false}}"
+        ),
+    ]
+}
+
 pub fn build_cli_env(
     harness_kind: &str,
     credential_mode: CliCredentialMode,
@@ -74,8 +110,8 @@ pub fn build_cli_env_for_request(
                 for key in CODEX_SENSITIVE_ENV_KEYS {
                     env.remove(*key);
                 }
-                if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
-                    env.insert("OPENAI_BASE_URL".to_string(), url.to_string());
+                if let Some(api_v1) = normalize_openai_v1_base_url(base_url) {
+                    env.insert("OPENAI_BASE_URL".to_string(), api_v1);
                 }
                 let effective_key = api_key
                     .map(str::trim)
@@ -348,13 +384,15 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
             }
         }
         "codex" => {
+            let mut args =
+                codex_custom_provider_config_args(req.credential_mode, req.base_url.as_deref());
             if let Some(sid) = resume {
-                let mut args = vec![
+                args.extend([
                     "exec".to_string(),
                     "resume".to_string(),
                     sid.to_string(),
                     "--json".to_string(),
-                ];
+                ]);
                 if let Some(m) = model {
                     args.push("--model".to_string());
                     args.push(m.to_string());
@@ -365,12 +403,12 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                     args,
                 }
             } else {
-                let mut args = vec![
+                args.extend([
                     "exec".to_string(),
                     "--json".to_string(),
                     "-C".to_string(),
                     req.cwd.clone(),
-                ];
+                ]);
                 if let Some(m) = model {
                     args.push("--model".to_string());
                     args.push(m.to_string());

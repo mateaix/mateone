@@ -14,8 +14,9 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::cli_adapter::{
-    build_cli_env, classify_cli_error, find_binary_candidates, preview_json, to_sse_event,
-    ActiveCliTurns, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
+    build_cli_env, classify_cli_error, codex_custom_provider_config_args, find_binary_candidates,
+    normalize_openai_v1_base_url, preview_json, to_sse_event, ActiveCliTurns, CliCredentialMode,
+    CliStreamEvent, CliTurnStreamRequest,
 };
 use crate::permission_gate::{
     assess_permission_risk, build_permission_fingerprint, now_millis,
@@ -47,16 +48,20 @@ impl CodexPoolKey {
             CliCredentialMode::Bridge => "bridge",
             CliCredentialMode::Custom => "custom",
         };
+        let normalized_base_url = if req.credential_mode == CliCredentialMode::Native {
+            req.base_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        } else {
+            normalize_openai_v1_base_url(req.base_url.as_deref())
+        };
         Self {
             cwd: cwd.to_string_lossy().into_owned(),
             binary: binary.to_string(),
             mode_tag,
-            base_url: req
-                .base_url
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string),
+            base_url: normalized_base_url,
             api_key: req
                 .api_key
                 .as_deref()
@@ -81,9 +86,11 @@ impl CodexAppServerProcess {
         binary: &str,
         cwd: &Path,
         child_env: &BTreeMap<String, String>,
+        extra_args: &[String],
     ) -> Result<Self, String> {
         let mut cmd = Command::new(binary);
         cmd.arg("app-server")
+            .args(extra_args)
             .current_dir(cwd)
             .env_clear()
             .envs(child_env)
@@ -732,10 +739,18 @@ pub async fn run_codex_app_server_turn(
         &base_env,
     );
     let pool_key = CodexPoolKey::from_req(canonical_cwd, &resolved_bin, req);
+    let extra_args = codex_custom_provider_config_args(req.credential_mode, req.base_url.as_deref());
 
     let mut proc = match active_turns.codex_pool.take_warm(&pool_key) {
         Some(p) => p,
-        None => match CodexAppServerProcess::spawn(&resolved_bin, canonical_cwd, &child_env).await {
+        None => match CodexAppServerProcess::spawn(
+            &resolved_bin,
+            canonical_cwd,
+            &child_env,
+            &extra_args,
+        )
+        .await
+        {
             Ok(p) => p,
             Err(reason) => return CodexRunOutcome::FallbackToExec(reason),
         },

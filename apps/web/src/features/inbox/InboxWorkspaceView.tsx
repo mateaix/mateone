@@ -798,49 +798,51 @@ export function InboxWorkspaceView({
           ) : (
             <>
               <div
-                className="mb-3 flex flex-wrap items-start justify-between gap-2.5 border-b pb-3"
+                className="mb-3 flex flex-col gap-2.5 border-b pb-3"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-start justify-between gap-2.5">
                     <h3
                       data-testid="inbox-detail-title"
-                      className="truncate text-sm font-semibold"
+                      className="min-w-0 flex-1 text-sm font-semibold leading-snug"
                       style={{ color: 'var(--mo-fg-primary)' }}
                     >
                       {detailSession.title}
                     </h3>
-                    <UiStatusBadge
-                      active={detailSession.running || detailSession.status === 'active'}
-                      label={
-                        detailSession.running
-                          ? isZh
-                            ? '运行中'
-                            : 'Running'
-                          : isDetailArchived
+                    <div className="shrink-0">
+                      <UiStatusBadge
+                        active={detailSession.running || detailSession.status === 'active'}
+                        label={
+                          detailSession.running
                             ? isZh
-                              ? '已归档'
-                              : 'Archived'
-                            : detail.session.inboxSection === 'snoozed'
-                              ? formatSnoozeLabel(detailSession.snoozedUntil, isZh) ??
-                                (isZh ? '已延后' : 'Snoozed')
-                              : isZh
-                                ? '待分诊'
-                                : 'Active'
-                      }
-                    />
+                              ? '运行中'
+                              : 'Running'
+                            : isDetailArchived
+                              ? isZh
+                                ? '已归档'
+                                : 'Archived'
+                              : detail.session.inboxSection === 'snoozed'
+                                ? formatSnoozeLabel(detailSession.snoozedUntil, isZh) ??
+                                  (isZh ? '已延后' : 'Snoozed')
+                                : isZh
+                                  ? '待分诊'
+                                  : 'Active'
+                        }
+                      />
+                    </div>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    <span className="font-mono">{detailSession.id}</span>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                    <span className="truncate font-mono">{detailSession.id}</span>
                     <span>·</span>
-                    <span>
+                    <span className="whitespace-nowrap">
                       {isZh ? '更新于 ' : 'Updated '}
                       {formatRelativeTime(detailSession.updatedAt || detailSession.lastActivityAt, isZh)}
                     </span>
                     {tags.map((tg) => (
                       <span
                         key={tg.id}
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px]"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px]"
                         style={{ borderColor: tg.color, color: tg.color }}
                       >
                         <Tag className="h-2.5 w-2.5" />

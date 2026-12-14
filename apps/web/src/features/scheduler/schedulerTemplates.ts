@@ -81,7 +81,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     category: 'ops',
     titleZh: '每小时核心服务健康探活',
     titleEn: 'Hourly Health & Bridge Probe',
-    descZh: '定时执行轻量化健康检测脚本当出现异常立即记录告警。',
+    descZh: '定时执行轻量化健康检测脚本，当出现异常时立即记录告警。',
     descEn: 'Run a lightweight script check every hour and flag anomalies immediately.',
     cronExpr: '0 * * * *',
     agentKind: 'codex',

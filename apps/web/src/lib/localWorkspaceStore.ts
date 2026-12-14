@@ -22,6 +22,7 @@ import { handleLocalImApiRequest } from './localImStore';
 import { handleLocalMarketplaceApiRequest } from './localMarketplaceStore';
 import { handleLocalMemoryApiRequest } from './localMemoryStore';
 import { handleLocalOrcaApiRequest } from './localOrcaStore';
+import { handleLocalScheduleApiRequest } from './localScheduleStore';
 import { handleLocalWorkflowApiRequest } from './localWorkflowEngine';
 import { parseBotMarkdownImport } from '../features/bots/companionTypes';
 
@@ -1031,6 +1032,12 @@ async function dispatchLocalOfflineApiRequest(
   if (path.startsWith('/api/v1/workflows')) {
     const wfResult = handleLocalWorkflowApiRequest(path, method, body);
     if (wfResult.handled) return wfResult.data;
+  }
+
+  // ---- Local Offline Schedules ----
+  if (path.startsWith('/api/v1/schedules')) {
+    const schedResult = handleLocalScheduleApiRequest(path, method, body);
+    if (schedResult.handled) return schedResult.data;
   }
 
   // ---- Explicit Cloud-Only Endpoints ----

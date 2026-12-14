@@ -258,15 +258,36 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
 
           {error && (
             <div
-              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+              className="space-y-1.5 rounded-lg border px-3 py-2 text-xs"
               style={{
                 borderColor: 'rgba(185, 74, 72, 0.35)',
                 backgroundColor: 'rgba(185, 74, 72, 0.08)',
                 color: '#b44846',
               }}
             >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{error}</span>
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {mode === 'login' && (
+                <div className="pl-5 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {isZh ? '首次使用还没有账号？' : 'First time connecting with no account yet?'}{' '}
+                  <button
+                    type="button"
+                    data-testid="auth-switch-register-hint"
+                    onClick={() => {
+                      setMode('register');
+                      setError(null);
+                      setShowPassword(false);
+                    }}
+                    className="cursor-pointer font-medium underline underline-offset-2"
+                    style={{ color: 'var(--mo-fg-primary)' }}
+                  >
+                    {isZh ? '立即注册账号' : 'Create account'}
+                  </button>
+                  {isZh ? '，或点击下方「跳过登录」。' : ' or skip login below.'}
+                </div>
+              )}
             </div>
           )}
 

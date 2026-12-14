@@ -213,7 +213,9 @@ export function buildModelSourceOptions(params: {
         return {
           value: buildStableLocalModelSelection(m),
           label: formatModelShort(parsed.cleanName || m.displayName || m.id, locale),
-          description: isMagpie ? descParts.join(' · ') : runtimeLabel,
+          description: isMagpie
+            ? descParts.join(' · ')
+            : `${runtimeLabel} · ${isZh ? '本地就绪 · 免费' : 'Local Ready · Free'}`,
           group: isZh ? '本地模型直连（免费 / 路由）' : 'Local Models & Routers',
         };
       });

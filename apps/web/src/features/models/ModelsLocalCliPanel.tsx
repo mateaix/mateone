@@ -106,8 +106,8 @@ export function ModelsLocalCliPanel({
                 borderColor: 'var(--mo-border-default)',
               }}
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
                     style={{
@@ -121,7 +121,7 @@ export function ModelsLocalCliPanel({
                       size={18}
                     />
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                         {peer.displayName || peer.kind}

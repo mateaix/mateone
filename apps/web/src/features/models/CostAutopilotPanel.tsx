@@ -186,6 +186,63 @@ export function CostAutopilotPanel({
     }
   };
 
+  const complexityLabel = (c: string) => {
+    if (!isZh) return c;
+    if (c === 'simple') return '简单';
+    if (c === 'medium') return '中等';
+    if (c === 'complex') return '复杂';
+    return c;
+  };
+
+  const localizeReason = (raw: string): string => {
+    if (!isZh) return raw;
+    if (raw.startsWith('Privacy lock engaged')) {
+      const m = raw.match(/\(([^)]+)\)/);
+      return `已触发隐私保护锁定（${m?.[1] ?? '敏感信号'}）：强制路由至本地运行时处理。`;
+    }
+    if (raw.startsWith('Privacy lock triggered')) {
+      const m = raw.match(/\(([^)]+)\)/);
+      return `检测到隐私信号（${m?.[1] ?? '敏感内容'}）：建议启动本地 Ollama / LM Studio 后执行。`;
+    }
+    const table: Record<string, string> = {
+      'Cost Autopilot is paused; honoring requested model directly.':
+        '智能算力路由已暂停，直接沿用当前所选模型执行。',
+      'Matched Rust semantic cache; zero upstream token spend.':
+        '命中本地语义缓存，本次调用零云端 Token 开销。',
+      'Served from Rust semantic cache ($0)':
+        '命中本地语义缓存（$0 开销）',
+      'Privacy lock pinned sensitive turn to local runtime':
+        '隐私锁定已将敏感轮次固定至本地模型运行',
+      'Executed on local runtime ($0 cloud spend)':
+        '由本地模型直接执行（$0 云端费用）',
+      'Routed via economy cloud tier (~85% cheaper than frontier)':
+        '已分流至高性价比经济云端层（较旗舰模型节省约 85%）',
+      'Dispatched on frontier model tier':
+        '已分配至旗舰推理云端模型层处理',
+      'Max Quality mode keeps your selected frontier model without cost downgrade.':
+        '质量优先模式：保留所选旗舰模型，不进行降档分流。',
+      'Privacy-First mode routes workloads through your local model runtime at $0 cost.':
+        '隐私优先模式：工作负载全部路由至本地模型执行（$0 开销）。',
+      'No local runtime online; falling back to lowest-cost economy cloud tier.':
+        '当前未检测到在线本地运行时，自动回落至最低成本经济云端层。',
+      'Max Savings offloaded prompt to discovered local runtime ($0 upstream cost).':
+        '极限省费模式：已将简单请求分流至已发现的本地模型（零云端费用）。',
+      'Max Savings routed multi-step/tool prompt to high-value economy cloud tier.':
+        '极限省费模式：将多步工具请求路由至高性价比经济云端层。',
+      'Max Savings selected economy cloud tier (10x cheaper than frontier baseline).':
+        '极限省费模式：已启用经济云端层（成本约为旗舰基线的 1/10）。',
+      'Balanced Autopilot matched a simple prompt to your local runtime at $0 cost.':
+        '均衡路由模式：简单问答已匹配到本地模型直接处理（$0 费用）。',
+      'Balanced Autopilot routed simple prompt to economy cloud tier (no local runtime online).':
+        '均衡路由模式：未检测到本地在线运行时，简单问答分流至经济云端层。',
+      'Balanced Autopilot preserved high-reasoning frontier tier for complex/tool workload.':
+        '均衡路由模式：复杂任务或工具调用已自动保留旗舰高精度推理模型。',
+      'Balanced Autopilot selected economy cloud tier for standard reasoning with ~85% savings.':
+        '均衡路由模式：标准推理已选定高性价比经济云端层，预计节省约 85% 费用。',
+    };
+    return table[raw] ?? raw;
+  };
+
   return (
     <section
       data-testid="cost-autopilot-panel"
@@ -551,7 +608,7 @@ export function CostAutopilotPanel({
               color: 'var(--mo-fg-primary)',
             }}
           >
-            <span className="truncate">{isZh ? rule.labelZh : rule.labelEn}</span>
+            <span className="min-w-0 leading-snug">{isZh ? rule.labelZh : rule.labelEn}</span>
             <span
               className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
               style={{
@@ -738,19 +795,19 @@ export function CostAutopilotPanel({
                   {tierBadge(decision.tier)}
                 </span>
                 <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  complexity: {decision.complexity}
+                  {isZh ? `复杂度：${complexityLabel(decision.complexity)}` : `complexity: ${decision.complexity}`}
                 </span>
               </div>
               <div className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-primary)' }}>
                 {formatUsdCost(decision.estimatedActualCostUsd)}{' '}
                 <span style={{ color: 'var(--mo-fg-muted)' }}>
-                  vs {formatUsdCost(decision.estimatedBaselineCostUsd)} ({isZh ? '省' : 'save'}{' '}
+                  {isZh ? '对比基线' : 'vs'} {formatUsdCost(decision.estimatedBaselineCostUsd)} ({isZh ? '省' : 'save'}{' '}
                   {formatUsdCost(decision.estimatedSavedUsd)})
                 </span>
               </div>
             </div>
             <p className="text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {decision.reason}
+              {localizeReason(decision.reason)}
             </p>
             {decision.privacySignals.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -800,7 +857,7 @@ export function CostAutopilotPanel({
                     {tierBadge(ev.tier)}
                   </span>
                   <span className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {ev.reason}
+                    {localizeReason(ev.reason)}
                   </span>
                 </div>
                 <div className="shrink-0 font-mono text-[11px]" style={{ color: 'var(--mo-fg-primary)' }}>

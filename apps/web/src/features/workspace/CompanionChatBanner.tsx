@@ -5,9 +5,20 @@ import {
 } from '../bots/companionTypes';
 import type { BotSummary } from './composerPalette';
 
+function harnessSlugMatchesRoute(harness: string, routeLabel: string): boolean {
+  const h = harness.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const r = routeLabel.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!h || !r) return true;
+  if (r.includes(h) || h.includes(r)) return true;
+  if (h === 'claudecode' && r.includes('claude')) return true;
+  if (h === 'qoderclicn' && r.includes('qoder')) return true;
+  return false;
+}
+
 export function CompanionChatBanner({
   bot,
   isZh,
+  resolvedRouteLabel,
   onPickStarter,
   onOpenSettings,
   onOpenGlance,
@@ -15,12 +26,15 @@ export function CompanionChatBanner({
 }: {
   bot: BotSummary;
   isZh: boolean;
+  resolvedRouteLabel?: string | null;
   onPickStarter: (prompt: string) => void;
   onOpenSettings?: (botId: string) => void;
   onOpenGlance?: () => void;
   onOpenInputHandoff?: () => void;
 }) {
   const norm = normalizeBotProfile(bot);
+  const routeSwitched =
+    Boolean(resolvedRouteLabel) && !harnessSlugMatchesRoute(norm.defaultHarness, resolvedRouteLabel!);
 
   return (
     <div
@@ -43,11 +57,20 @@ export function CompanionChatBanner({
                 {norm.name}
               </span>
               <span
+                data-testid="companion-banner-route-badge"
                 className="rounded-full px-2 py-0.5 font-mono text-[10px]"
                 style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                title={
+                  routeSwitched
+                    ? isZh
+                      ? `预设引擎 ${norm.defaultHarness} 本机未就绪，已自动切换至 ${resolvedRouteLabel} 执行`
+                      : `Configured engine "${norm.defaultHarness}" unavailable locally; auto-routed to ${resolvedRouteLabel}`
+                    : undefined
+                }
               >
                 {norm.defaultHarness}
                 {norm.defaultModel ? ` · ${norm.defaultModel}` : ''}
+                {routeSwitched ? ` → ${resolvedRouteLabel}` : ''}
               </span>
               {norm.capabilities.permissionPolicy !== 'default' && (
                 <span

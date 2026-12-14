@@ -471,6 +471,10 @@ export function SkillHubView() {
     () => new Map(catalog.plugins.map((p) => [p.pluginId, p])),
     [catalog.plugins],
   );
+  const catalogBySkillSlug = useMemo(
+    () => new Map(catalog.skills.map((s) => [s.slug.toLowerCase(), s])),
+    [catalog.skills],
+  );
   const installedSkillSlugs = useMemo(
     () => new Set(skills.map((s) => s.slug.toLowerCase())),
     [skills],
@@ -870,7 +874,14 @@ export function SkillHubView() {
                   : `Active Skills · Invoke with /slug in Chat (${skills.length})`}
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {skills.map((skill) => (
+                {skills.map((skill) => {
+                  const catSkill = catalogBySkillSlug.get(skill.slug.toLowerCase());
+                  const skillTitle = isZh && catSkill?.nameZh ? catSkill.nameZh : skill.name;
+                  const skillSummary =
+                    isZh && catSkill?.summaryZh
+                      ? catSkill.summaryZh
+                      : skill.summary || skill.contentMarkdown;
+                  return (
                   <div
                     key={skill.id}
                     className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
@@ -889,7 +900,7 @@ export function SkillHubView() {
                             <Puzzle className="h-4 w-4" style={{ color: 'var(--mo-fg-primary)' }} />
                           </div>
                           <div className="min-w-0">
-                            <div className="truncate text-[13px] font-semibold">{skill.name}</div>
+                            <div className="truncate text-[13px] font-semibold">{skillTitle}</div>
                             <div className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                               /{skill.slug}
                             </div>
@@ -899,13 +910,13 @@ export function SkillHubView() {
                           type="button"
                           onClick={() => void deleteSkill(skill.id)}
                           className="cursor-pointer rounded-lg p-1 text-[var(--mo-fg-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500"
-                          aria-label={`Delete ${skill.name}`}
+                          aria-label={`Delete ${skillTitle}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                       <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-                        {skill.summary || skill.contentMarkdown}
+                        {skillSummary}
                       </p>
                     </div>
 
@@ -914,7 +925,7 @@ export function SkillHubView() {
                         type="button"
                         onClick={() =>
                           setPreviewSkill({
-                            title: skill.name,
+                            title: skillTitle,
                             subtitle: `/${skill.slug} · ${skill.author}`,
                             markdown: skill.contentMarkdown,
                           })
@@ -936,7 +947,8 @@ export function SkillHubView() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

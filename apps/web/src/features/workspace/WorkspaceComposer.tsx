@@ -550,7 +550,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               <span className="hidden @[460px]:inline">{isZh ? '辩论' : 'Debate'}</span>
             </button>
 
-            {hasCliSelection && (
+            {hasCliSelection ? (
               <button
                 type="button"
                 data-testid="composer-cli-options-toggle"
@@ -575,7 +575,18 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   {permShort} · {credShort}
                 </span>
               </button>
-            )}
+            ) : modelSelection.startsWith('local::') ? (
+              <span
+                data-testid="composer-local-mode-pill"
+                className="inline-flex h-7 shrink-0 items-center rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                {isZh ? '本地直连 · 免费' : 'Local · Free'}
+              </span>
+            ) : null}
 
             <button
               type="button"
@@ -640,7 +651,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           ) : (
             <button
               type="button"
-              disabled={!draft.trim() && attachedChips.length === 0}
+              disabled={!draft.trim() && attachedChips.length === 0 && !quotedText?.trim()}
               onClick={onSend}
               className="mo-send-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full"
               aria-label={t('common.send')}

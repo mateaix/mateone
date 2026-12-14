@@ -712,10 +712,12 @@ export function WorkspaceIdeView({
     const activeChips = extraChips ?? attachedChips;
     const activeQuote = options?.quoteOverride !== undefined ? options.quoteOverride : (promptOverride ? null : quotedText);
     const skipUserPersistence = Boolean(options?.skipUserPersistence);
-    if ((!rawUserText && activeChips.length === 0) || streaming) return;
+    if ((!rawUserText && activeChips.length === 0 && !activeQuote?.trim()) || streaming) return;
 
     const displayPrompt =
-      rawUserText || activeChips.map((c) => `@${c.label}`).join(' ');
+      rawUserText ||
+      activeChips.map((c) => `@${c.label}`).join(' ') ||
+      (isZh ? '请协助跟进并处理这条引用内容。' : 'Please follow up on this quoted item.');
 
     if (!promptOverride) {
       setDraft('');
@@ -1319,6 +1321,7 @@ export function WorkspaceIdeView({
                 <CompanionChatBanner
                   bot={activeBannerBot}
                   isZh={isZh}
+                  resolvedRouteLabel={companionRouteLabels?.[`bot:${activeBannerBot.id}`] ?? null}
                   onPickStarter={(prompt) => void handleSendStream(prompt)}
                   onOpenSettings={onOpenBotSettings}
                   onOpenGlance={collabPanels.toggleGlance}

@@ -11,6 +11,17 @@ use super::probe::{
 use super::*;
 
 #[test]
+fn classifies_cli_install_sources() {
+    use super::types::classify_install_source;
+    assert_eq!(classify_install_source("/opt/homebrew/bin/claude"), "homebrew");
+    assert_eq!(classify_install_source("/Users/demo/.volta/bin/codex"), "volta");
+    assert_eq!(classify_install_source("/Users/demo/.local/share/mise/shims/gemini"), "mise");
+    assert_eq!(classify_install_source("/usr/local/lib/node_modules/@openai/codex/bin/codex.js"), "npm");
+    assert_eq!(classify_install_source("/Applications/WorkBuddy.app/Contents/MacOS/WorkBuddy"), "app-bundle");
+    assert_eq!(classify_install_source("/Users/demo/.local/bin/kimi"), "standalone");
+}
+
+#[test]
 fn claude_bridge_env_strips_oauth_conflicts_and_sets_bridge_target() {
     let mut base = BTreeMap::new();
     base.insert("CLAUDE_CODE_OAUTH_TOKEN".into(), "oauth_secret".into());

@@ -7,7 +7,9 @@ use mateone_collections::Mutex;
 use serde_json::Value;
 use tokio::process::Command;
 
-use super::types::{CliCapabilities, CliPeerDescriptor};
+use super::types::{
+    check_install_writable, classify_install_source, CliCapabilities, CliPeerDescriptor,
+};
 
 pub(super) fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
@@ -1058,6 +1060,9 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
         }
     }
 
+    let install_source = resolved_path.as_deref().map(classify_install_source);
+    let writable = resolved_path.as_deref().map(check_install_writable);
+
     CliPeerDescriptor {
         kind: spec.kind.to_string(),
         binary: primary_binary.to_string(),
@@ -1073,6 +1078,8 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
         login_command: spec.login_command.map(ToString::to_string),
         protocol: spec.protocol.to_string(),
         install_hint: spec.install_hint.map(ToString::to_string),
+        install_source,
+        writable,
         default_models,
         detected_model,
         capabilities: spec.capabilities,

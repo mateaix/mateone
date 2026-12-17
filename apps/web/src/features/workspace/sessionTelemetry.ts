@@ -1,5 +1,12 @@
 import type { SessionMessage } from './workspaceTypes';
 
+export interface ContextBreakdown {
+  userTokens: number;
+  assistantTokens: number;
+  thinkingTokens: number;
+  attachmentTokens: number;
+}
+
 export interface SessionTelemetrySummary {
   inputTokens: number;
   outputTokens: number;
@@ -11,6 +18,7 @@ export interface SessionTelemetrySummary {
   contextLimit: number;
   contextPct: number;
   tokensPerSec: number | null;
+  contextBreakdown: ContextBreakdown;
 }
 
 interface ParsedUsageFields {
@@ -67,9 +75,26 @@ export function computeSessionTelemetry(
   let costUsd = 0;
   let lastModelHint = live?.activeModelId ?? '';
 
+  let userChars = 0;
+  let assistantChars = 0;
+  let thinkingChars = 0;
+  let attachmentChars = 0;
+
   for (const m of messages) {
+    const raw = m.contentText ?? '';
+    if (m.role === 'user') {
+      const attMatches = raw.match(/<(?:file|git-diff|attached-file|memory|quote)\b[^>]*>[\s\S]*?<\/(?:file|git-diff|attached-file|memory|quote)>/g) ?? [];
+      const attLen = attMatches.reduce((acc, seg) => acc + seg.length, 0);
+      attachmentChars += attLen;
+      userChars += Math.max(0, raw.length - attLen);
+      continue;
+    }
     if (m.role !== 'assistant') continue;
     turnCount += 1;
+    const thinkMatches = raw.match(/<think>[\s\S]*?<\/think>/g) ?? [];
+    const thinkLen = thinkMatches.reduce((acc, seg) => acc + seg.length, 0);
+    thinkingChars += thinkLen;
+    assistantChars += Math.max(0, raw.length - thinkLen);
     if (m.senderName) lastModelHint = m.senderName;
     if (!m.usageJson) continue;
     try {
@@ -110,6 +135,16 @@ export function computeSessionTelemetry(
       ? Math.round((live.outputTokens / live.elapsedSec) * 10) / 10
       : null;
 
+  const rawCharSum = userChars + assistantChars + thinkingChars + attachmentChars;
+  const estTotal = Math.max(totalTokens, Math.round(rawCharSum / 4));
+  const scale = rawCharSum > 0 ? estTotal / rawCharSum : 0;
+  const contextBreakdown: ContextBreakdown = {
+    userTokens: Math.round(userChars * scale),
+    assistantTokens: Math.round(assistantChars * scale),
+    thinkingTokens: Math.round(thinkingChars * scale),
+    attachmentTokens: Math.round(attachmentChars * scale),
+  };
+
   return {
     inputTokens,
     outputTokens,
@@ -121,6 +156,7 @@ export function computeSessionTelemetry(
     contextLimit,
     contextPct,
     tokensPerSec,
+    contextBreakdown,
   };
 }
 

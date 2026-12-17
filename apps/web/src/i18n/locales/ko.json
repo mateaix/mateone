@@ -2048,5 +2048,13 @@
   "collab.dragReorderWorker": "드래그하여 Worker 순서 변경",
   "collab.worktreeCleanedNote": "깨끗한 격리 Worktree {count}개를 정리했습니다.",
   "collab.worktreeDirtyKeptNote": "커밋되지 않은 변경 사항이 있는 Worktree {count}개를 유지했습니다.",
-  "inspector.resizeHandleTitle": "드래그하여 너비 조절(더블클릭으로 초기화)"
+  "inspector.resizeHandleTitle": "드래그하여 너비 조절(더블클릭으로 초기화)",
+  "eng.telemetry.breakdownUser": "사용자",
+  "eng.telemetry.breakdownAssistant": "응답",
+  "eng.telemetry.breakdownThinking": "사고",
+  "eng.telemetry.breakdownContext": "컨텍스트",
+  "eng.telemetry.contextHighHint": "컨텍스트 사용량이 80%를 초과했습니다. 분기 대화를 만들거나 불필요한 첨부를 정리하세요.",
+  "models.cli.readOnlyInstall": "읽기 전용",
+  "models.cli.readOnlyInstallTip": "현재 사용자에게 이 CLI 설치 경로에 대한 쓰기 권한이 없습니다. 패키지 관리자로 업데이트하세요.",
+  "ws.failover.autoSwitched": "{from}의 사용량 제한으로 인해 {to}(으)로 자동 전환하여 계속 실행합니다..."
 }

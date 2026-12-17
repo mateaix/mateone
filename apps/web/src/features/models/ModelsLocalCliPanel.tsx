@@ -146,6 +146,26 @@ export function ModelsLocalCliPanel({
                               : t('models.cli.statusMissing')
                         }
                       />
+                      {isReady && peer.installSource && (
+                        <span
+                          className="rounded-full border px-2 py-0.5 font-mono text-[10px]"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-bg-canvas)',
+                            color: 'var(--mo-fg-muted)',
+                          }}
+                        >
+                          {peer.installSource}
+                        </span>
+                      )}
+                      {isReady && peer.writable === false && (
+                        <span
+                          className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-500"
+                          title={t('models.cli.readOnlyInstallTip')}
+                        >
+                          {t('models.cli.readOnlyInstall')}
+                        </span>
+                      )}
                       {isReady && (
                         <span
                           className="rounded-full border px-2 py-0.5 text-[10px] font-medium"

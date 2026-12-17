@@ -23,6 +23,7 @@ import 'katex/dist/katex.min.css';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
   normalizeBareLatexMath,
+  protectCurrencyAndShellDollars,
   repairStreamingMarkdown,
   splitStreamingMarkdownChunks,
 } from '../lib/streamingMarkdown';
@@ -477,7 +478,7 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
 }) {
   const effective = useMemo(() => {
     const base = isTailStreaming ? repairStreamingMarkdown(chunk) : chunk;
-    return normalizeBareLatexMath(base);
+    return normalizeBareLatexMath(protectCurrencyAndShellDollars(base));
   }, [chunk, isTailStreaming]);
 
   return (

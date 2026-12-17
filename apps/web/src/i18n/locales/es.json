@@ -2048,5 +2048,13 @@
   "collab.dragReorderWorker": "Arrastra para reordenar el Worker",
   "collab.worktreeCleanedNote": "Se limpiaron {count} worktree(s) limpios.",
   "collab.worktreeDirtyKeptNote": "Se conservaron {count} worktree(s) con cambios sin confirmar.",
-  "inspector.resizeHandleTitle": "Arrastra para redimensionar (doble clic para restablecer)"
+  "inspector.resizeHandleTitle": "Arrastra para redimensionar (doble clic para restablecer)",
+  "eng.telemetry.breakdownUser": "Usuario",
+  "eng.telemetry.breakdownAssistant": "Respuesta",
+  "eng.telemetry.breakdownThinking": "Pensar",
+  "eng.telemetry.breakdownContext": "Archivos",
+  "eng.telemetry.contextHighHint": "El contexto supera el 80 %; considera bifurcar la sesión o quitar adjuntos.",
+  "models.cli.readOnlyInstall": "Solo lectura",
+  "models.cli.readOnlyInstallTip": "La ruta de instalación es de solo lectura para este usuario; actualiza con tu gestor de paquetes.",
+  "ws.failover.autoSwitched": "Límite en {from}; se cambió automáticamente a {to} y se reanudó..."
 }

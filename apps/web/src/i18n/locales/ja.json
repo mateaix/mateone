@@ -2048,5 +2048,13 @@
   "collab.dragReorderWorker": "ドラッグして Worker の順序を変更",
   "collab.worktreeCleanedNote": "クリーンな隔離 Worktree を {count} 件回収しました。",
   "collab.worktreeDirtyKeptNote": "未コミットの変更がある Worktree を {count} 件保持しました。",
-  "inspector.resizeHandleTitle": "ドラッグで幅を調整（ダブルクリックで初期化）"
+  "inspector.resizeHandleTitle": "ドラッグで幅を調整（ダブルクリックで初期化）",
+  "eng.telemetry.breakdownUser": "ユーザー",
+  "eng.telemetry.breakdownAssistant": "応答",
+  "eng.telemetry.breakdownThinking": "思考",
+  "eng.telemetry.breakdownContext": "コンテキスト",
+  "eng.telemetry.contextHighHint": "コンテキスト使用率が 80% を超えています。ブランチ会話や不要な添付の整理をおすすめします。",
+  "models.cli.readOnlyInstall": "読み取り専用",
+  "models.cli.readOnlyInstallTip": "現在のユーザーはこの CLI のインストール先に書き込み権限がありません。パッケージマネージャーで更新してください。",
+  "ws.failover.autoSwitched": "{from} がレート制限に達したため、{to} へ自動切替して再開しました..."
 }

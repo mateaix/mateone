@@ -207,6 +207,129 @@ export function splitStreamingMarkdownChunks(raw: string): StreamingMarkdownChun
  * Wraps bare `\boxed{...}` and normalizes `\[...\]` / `\(...\)` delimiters into
  * `$` / `$$` outside fenced code blocks, inline code spans, and existing math spans.
  */
+function isLikelyFinishedMathExpr(body: string): boolean {
+  if (!body || body.includes('\n')) return false;
+  if (/\\[a-zA-Z]+|[\^_=<>+\-*/()]/.test(body)) {
+    // Reject obvious "$5 for coffee and $10" prose sequences even if '-' appears inside hyphenated words unless math operators/commands present
+    const words3Plus = body.match(/[A-Za-z\u4e00-\u9fff]{3,}/g) ?? [];
+    if (words3Plus.length >= 2 && !/\\[a-zA-Z]+|[\^_]/.test(body)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function isLikelyCurrencyOrShellSpan(body: string): boolean {
+  if (!body) return true;
+  // "$5 for ... $10", "$0.002 到 $0.015", "$10/mo" without TeX commands/subscripts
+  if (/^[0-9][0-9.,]*/.test(body)) {
+    return !isLikelyFinishedMathExpr(body);
+  }
+  // Shell variables like "$HOME and $PATH", "$USER_ID"
+  if (/^[A-Za-z_][A-Za-z0-9_]*(\s|$)/.test(body) && !/\\[a-zA-Z]+|[\^_=]/.test(body)) {
+    const words3Plus = body.match(/[A-Za-z\u4e00-\u9fff]{2,}/g) ?? [];
+    if (words3Plus.length >= 2) return true;
+  }
+  return false;
+}
+
+/**
+ * Protects single-dollar currency amounts ("$5 ... $10", "$0.002 到 $0.015") and
+ * shell variables ("$HOME and $PATH") outside code fences/spans and `$$` display math
+ * from being misparsed as inline LaTeX math by remark-math.
+ */
+export function protectCurrencyAndShellDollars(markdown: string): string {
+  if (!markdown || !markdown.includes('$')) return markdown;
+
+  const lines = markdown.split('\n');
+  const outLines: string[] = [];
+  let fence: FenceState | null = null;
+  let inDisplayMath = false;
+
+  for (const line of lines) {
+    const wasInFence = fence !== null;
+    fence = updateFenceState(line, fence);
+    if (wasInFence || fence !== null) {
+      outLines.push(line);
+      continue;
+    }
+
+    let out = '';
+    let i = 0;
+    let inInlineCode = false;
+
+    while (i < line.length) {
+      const ch = line[i];
+      if (ch === '\\') {
+        out += line.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        inInlineCode = !inInlineCode;
+        out += ch;
+        i += 1;
+        continue;
+      }
+      if (!inInlineCode && line.startsWith('$$', i)) {
+        inDisplayMath = !inDisplayMath;
+        out += '$$';
+        i += 2;
+        continue;
+      }
+      if (!inInlineCode && !inDisplayMath && ch === '$') {
+        const nextCh = line[i + 1] ?? '';
+        // Single '$' followed by space is never inline math
+        if (!nextCh || /[ \t\r\n]/.test(nextCh)) {
+          out += '\\$';
+          i += 1;
+          continue;
+        }
+        // Find next unescaped single '$' on this line
+        let closeIdx = -1;
+        let scanInlineCode = false;
+        for (let j = i + 1; j < line.length; j += 1) {
+          if (line[j] === '\\') {
+            j += 1;
+            continue;
+          }
+          if (line[j] === '`') {
+            scanInlineCode = !scanInlineCode;
+            continue;
+          }
+          if (!scanInlineCode && line[j] === '$' && line[j + 1] !== '$') {
+            closeIdx = j;
+            break;
+          }
+        }
+        if (closeIdx === -1) {
+          out += ch;
+          i += 1;
+          continue;
+        }
+        const prevBeforeClose = line[closeIdx - 1] ?? '';
+        const body = line.slice(i + 1, closeIdx);
+        if (/[ \t]/.test(prevBeforeClose) || isLikelyCurrencyOrShellSpan(body)) {
+          out += '\\$';
+          i += 1;
+          continue;
+        }
+        // Keep genuine math span verbatim
+        out += line.slice(i, closeIdx + 1);
+        i = closeIdx + 1;
+        continue;
+      }
+      out += ch;
+      i += 1;
+    }
+
+    outLines.push(out);
+  }
+
+  return outLines.join('\n');
+}
+
 export function normalizeBareLatexMath(markdown: string): string {
   if (
     !markdown ||

@@ -85,6 +85,45 @@ export function ResourceMonitorPanel({
             }}
           />
         </div>
+
+        {(() => {
+          const bd = telemetry.contextBreakdown;
+          const bdSum = bd.userTokens + bd.assistantTokens + bd.thinkingTokens + bd.attachmentTokens;
+          if (bdSum <= 0) return null;
+          const segs = [
+            { key: 'user', label: t('eng.telemetry.breakdownUser'), value: bd.userTokens, color: '#3b82f6' },
+            { key: 'assistant', label: t('eng.telemetry.breakdownAssistant'), value: bd.assistantTokens, color: '#10b981' },
+            { key: 'thinking', label: t('eng.telemetry.breakdownThinking'), value: bd.thinkingTokens, color: '#8b5cf6' },
+            { key: 'ctx', label: t('eng.telemetry.breakdownContext'), value: bd.attachmentTokens, color: '#f59e0b' },
+          ].filter((s) => s.value > 0);
+          return (
+            <div className="mt-2 space-y-1.5" data-testid="context-breakdown-bar">
+              <div className="flex h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>
+                {segs.map((s) => (
+                  <div
+                    key={s.key}
+                    style={{ width: `${Math.max(2, (s.value / bdSum) * 100)}%`, backgroundColor: s.color }}
+                    title={`${s.label}: ${formatCompactTokens(s.value)}`}
+                  />
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {segs.map((s) => (
+                  <span key={s.key} className="inline-flex items-center gap-1 font-mono">
+                    <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />
+                    <span>{s.label}</span>
+                    <span>{formatCompactTokens(s.value)}</span>
+                  </span>
+                ))}
+              </div>
+              {telemetry.contextPct >= 80 && (
+                <div className="rounded bg-amber-500/10 px-2 py-1 text-[10px] text-amber-500">
+                  {t('eng.telemetry.contextHighHint')}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       <div className="grid grid-cols-2 gap-2">

@@ -2048,5 +2048,13 @@
   "collab.dragReorderWorker": "拖动调整 Worker 顺序",
   "collab.worktreeCleanedNote": "已自动回收 {count} 个干净的隔离 Worktree。",
   "collab.worktreeDirtyKeptNote": "已保留 {count} 个含未提交改动的 Worktree。",
-  "inspector.resizeHandleTitle": "拖动调整右侧栏宽度（双击恢复默认）"
+  "inspector.resizeHandleTitle": "拖动调整右侧栏宽度（双击恢复默认）",
+  "eng.telemetry.breakdownUser": "提问",
+  "eng.telemetry.breakdownAssistant": "回复",
+  "eng.telemetry.breakdownThinking": "思考",
+  "eng.telemetry.breakdownContext": "上下文",
+  "eng.telemetry.contextHighHint": "上下文占用已超过 80%，建议创建分支会话或清理多余文件芯片。",
+  "models.cli.readOnlyInstall": "只读安装",
+  "models.cli.readOnlyInstallTip": "当前用户对该 CLI 安装目录无写入权限，请通过对应包管理器或管理员权限升级。",
+  "ws.failover.autoSwitched": "原通道 {from} 触发限流/额度上限，已自动切换至 {to} 并续跑..."
 }

@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
@@ -13,21 +13,50 @@ import { AuthView, buildLocalOfflineProfile } from './components/AuthView';
 import { getConnectionConfig } from './lib/connection';
 import { AppShell } from './components/AppShell';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
-import { AdminConsoleView } from './features/admin/AdminConsoleView';
-import { BotsView } from './features/bots/BotsView';
-import { DevicesView } from './features/devices/DevicesView';
-import { GoalsView } from './features/goals/GoalsView';
-import { ImHubView } from './features/im/ImHubView';
-import { InboxWorkspaceView } from './features/inbox/InboxWorkspaceView';
-import { SkillHubView } from './features/marketplace/SkillHubView';
-import { MemoryView } from './features/memory/MemoryView';
-import { ModelsView } from './features/models/ModelsView';
-import { OrcaTeamsView } from './features/orca/OrcaTeamsView';
-import { PrTrackerView } from './features/pr/PrTrackerView';
-import { SchedulerView } from './features/scheduler/SchedulerView';
-import { SettingsView } from './features/settings/SettingsView';
-import { WorkflowDagView } from './features/workflow/WorkflowDagView';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
+
+const AdminConsoleView = lazy(() =>
+  import('./features/admin/AdminConsoleView').then((m) => ({ default: m.AdminConsoleView })),
+);
+const BotsView = lazy(() =>
+  import('./features/bots/BotsView').then((m) => ({ default: m.BotsView })),
+);
+const DevicesView = lazy(() =>
+  import('./features/devices/DevicesView').then((m) => ({ default: m.DevicesView })),
+);
+const GoalsView = lazy(() =>
+  import('./features/goals/GoalsView').then((m) => ({ default: m.GoalsView })),
+);
+const ImHubView = lazy(() =>
+  import('./features/im/ImHubView').then((m) => ({ default: m.ImHubView })),
+);
+const InboxWorkspaceView = lazy(() =>
+  import('./features/inbox/InboxWorkspaceView').then((m) => ({ default: m.InboxWorkspaceView })),
+);
+const SkillHubView = lazy(() =>
+  import('./features/marketplace/SkillHubView').then((m) => ({ default: m.SkillHubView })),
+);
+const MemoryView = lazy(() =>
+  import('./features/memory/MemoryView').then((m) => ({ default: m.MemoryView })),
+);
+const ModelsView = lazy(() =>
+  import('./features/models/ModelsView').then((m) => ({ default: m.ModelsView })),
+);
+const OrcaTeamsView = lazy(() =>
+  import('./features/orca/OrcaTeamsView').then((m) => ({ default: m.OrcaTeamsView })),
+);
+const PrTrackerView = lazy(() =>
+  import('./features/pr/PrTrackerView').then((m) => ({ default: m.PrTrackerView })),
+);
+const SchedulerView = lazy(() =>
+  import('./features/scheduler/SchedulerView').then((m) => ({ default: m.SchedulerView })),
+);
+const SettingsView = lazy(() =>
+  import('./features/settings/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
+const WorkflowDagView = lazy(() =>
+  import('./features/workflow/WorkflowDagView').then((m) => ({ default: m.WorkflowDagView })),
+);
 
 interface ErrorBoundaryProps {
   section: NavSection;
@@ -298,7 +327,18 @@ function WorkspaceRoot() {
       }}
     >
       <SectionErrorBoundary key={section} section={section}>
-        {activeView}
+        <Suspense
+          fallback={
+            <div
+              className="flex h-64 items-center justify-center text-xs"
+              style={{ color: 'var(--mo-fg-muted)' }}
+            >
+              Loading...
+            </div>
+          }
+        >
+          {activeView}
+        </Suspense>
       </SectionErrorBoundary>
     </AppShell>
   );

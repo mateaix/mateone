@@ -2048,5 +2048,13 @@
   "collab.dragReorderWorker": "Drag to reorder worker",
   "collab.worktreeCleanedNote": "Reclaimed {count} clean isolated worktree(s).",
   "collab.worktreeDirtyKeptNote": "Kept {count} worktree(s) with uncommitted changes.",
-  "inspector.resizeHandleTitle": "Drag to resize panel (double-click to reset)"
+  "inspector.resizeHandleTitle": "Drag to resize panel (double-click to reset)",
+  "eng.telemetry.breakdownUser": "User",
+  "eng.telemetry.breakdownAssistant": "Reply",
+  "eng.telemetry.breakdownThinking": "Think",
+  "eng.telemetry.breakdownContext": "Files",
+  "eng.telemetry.contextHighHint": "Context window exceeds 80%; consider branching or clearing unused file attachments.",
+  "models.cli.readOnlyInstall": "Read-only",
+  "models.cli.readOnlyInstallTip": "This CLI install path is read-only for the current user; upgrade with its package manager or sudo.",
+  "ws.failover.autoSwitched": "Rate limit on {from}; automatically switched to {to} and resumed..."
 }

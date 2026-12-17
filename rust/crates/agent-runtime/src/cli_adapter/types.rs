@@ -58,10 +58,63 @@ pub struct CliPeerDescriptor {
     pub login_command: Option<String>,
     pub protocol: String,
     pub install_hint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub install_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub writable: Option<bool>,
     pub default_models: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detected_model: Option<String>,
     pub capabilities: CliCapabilities,
+}
+
+pub(crate) fn classify_install_source(resolved_path: &str) -> String {
+    let norm = std::fs::canonicalize(resolved_path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| resolved_path.to_string());
+    let lower = norm.to_ascii_lowercase();
+    if lower.contains("/cellar/") || lower.contains("/homebrew/") || lower.starts_with("/opt/homebrew/") {
+        "homebrew".to_string()
+    } else if lower.contains("/.volta/") || lower.contains("\\volta\\") {
+        "volta".to_string()
+    } else if lower.contains("/mise/") || lower.contains("\\mise\\") {
+        "mise".to_string()
+    } else if lower.contains("/node_modules/") || lower.contains("\\node_modules\\") || lower.contains("/npm/") {
+        "npm".to_string()
+    } else if lower.contains(".app/contents/") {
+        "app-bundle".to_string()
+    } else {
+        "standalone".to_string()
+    }
+}
+
+pub(crate) fn check_install_writable(resolved_path: &str) -> bool {
+    let path = std::path::Path::new(resolved_path);
+    let check_target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let parent = check_target.parent().unwrap_or(&check_target);
+    let target_readonly = std::fs::metadata(&check_target)
+        .map(|m| m.permissions().readonly())
+        .unwrap_or(false);
+    let parent_readonly = std::fs::metadata(parent)
+        .map(|m| m.permissions().readonly())
+        .unwrap_or(true);
+    if target_readonly || parent_readonly {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(parent) {
+            if meta.permissions().mode() & 0o222 == 0 {
+                return false;
+            }
+        }
+    }
+    let lower = check_target.to_string_lossy().to_ascii_lowercase();
+    if lower.starts_with("/usr/bin/") || lower.starts_with("/system/") || lower.starts_with("/applications/") {
+        return false;
+    }
+    true
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

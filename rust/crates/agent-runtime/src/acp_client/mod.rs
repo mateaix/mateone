@@ -40,6 +40,39 @@ pub enum AcpRunOutcome {
     FallbackToExec(String),
 }
 
+pub(crate) fn is_placeholder_model_id(raw: &str) -> bool {
+    let lower = raw.trim().to_ascii_lowercase();
+    lower.is_empty()
+        || matches!(
+            lower.as_str(),
+            "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
+        )
+}
+
+fn clean_non_placeholder_model(opt: Option<String>) -> Option<String> {
+    opt.map(|s| s.trim().to_string())
+        .filter(|s| !is_placeholder_model_id(s))
+}
+
+async fn start_acp_new_session_with_retry(
+    proc: &mut AcpProcess,
+    cwd_str: &str,
+    perm: &str,
+) -> Result<Value, RpcError> {
+    let params = json!({
+        "cwd": cwd_str,
+        "mcpServers": []
+    });
+    match proc.send_rpc_and_wait("session/new", params.clone(), perm).await {
+        Ok(v) => Ok(v),
+        Err(e) if e.code == Some(-32603) => {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            proc.send_rpc_and_wait("session/new", params, perm).await
+        }
+        Err(e) => Err(e),
+    }
+}
+
 pub async fn run_acp_turn(
     profile: AcpPeerProfile,
     req: &CliTurnStreamRequest,
@@ -118,42 +151,47 @@ pub async fn run_acp_turn(
         .filter(|s| !s.is_empty());
 
     let session_res = if let Some(sid) = resume {
-        match proc
-            .send_rpc_and_wait(
-                "session/resume",
-                json!({
-                    "sessionId": sid,
-                    "cwd": cwd_str,
-                    "mcpServers": []
-                }),
-                perm,
-            )
-            .await
-        {
-            Ok(v) => Ok(v),
-            Err(e) if e.is_auth_required() => Err(e),
-            Err(_) => {
-                proc.send_rpc_and_wait(
-                    "session/new",
+        let mut methods: Vec<&str> = Vec::new();
+        if proc.supports_load_session {
+            methods.push("session/load");
+        }
+        if proc.supports_resume_session {
+            methods.push("session/resume");
+        }
+        if methods.is_empty() {
+            methods.push("session/resume");
+        }
+        let mut resolved: Option<Result<Value, RpcError>> = None;
+        for m in methods {
+            match proc
+                .send_rpc_and_wait(
+                    m,
                     json!({
+                        "sessionId": sid,
                         "cwd": cwd_str,
                         "mcpServers": []
                     }),
                     perm,
                 )
                 .await
+            {
+                Ok(v) => {
+                    resolved = Some(Ok(v));
+                    break;
+                }
+                Err(e) if e.is_auth_required() => {
+                    resolved = Some(Err(e));
+                    break;
+                }
+                Err(_) => continue,
             }
         }
+        match resolved {
+            Some(res) => res,
+            None => start_acp_new_session_with_retry(&mut proc, &cwd_str, perm).await,
+        }
     } else {
-        proc.send_rpc_and_wait(
-            "session/new",
-            json!({
-                "cwd": cwd_str,
-                "mcpServers": []
-            }),
-            perm,
-        )
-        .await
+        start_acp_new_session_with_retry(&mut proc, &cwd_str, perm).await
     };
 
     let session_val = match session_res {
@@ -582,11 +620,52 @@ pub async fn run_acp_turn(
                             continue;
                         }
 
-                        if val.get("method").and_then(Value::as_str) == Some("session/update") {
+                        let method_name = val.get("method").and_then(Value::as_str).unwrap_or("");
+                        let child_update_events: Option<Vec<CliStreamEvent>> =
+                            if method_name == "opencode/session/child_update"
+                                || method_name == "_opencode/session/child_update"
+                            {
+                                let params = val.get("params").unwrap_or(&Value::Null);
+                                let ctype = params.get("type").and_then(Value::as_str).unwrap_or("");
+                                if ctype == "status" {
+                                    let st = params
+                                        .get("status")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("");
+                                    let label = params
+                                        .get("title")
+                                        .or_else(|| params.get("childSessionId"))
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("subagent");
+                                    if matches!(st, "running" | "completed" | "failed") {
+                                        Some(vec![CliStreamEvent::Thinking {
+                                            delta: format!("\n[Subagent {label}: {st}]\n"),
+                                        }])
+                                    } else {
+                                        None
+                                    }
+                                } else if ctype == "update" && params.get("update").is_some() {
+                                    Some(translate_acp_session_update(
+                                        &json!({
+                                            "sessionId": session_id,
+                                            "update": params["update"]
+                                        }),
+                                        &mut track,
+                                    ))
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            };
+
+                        if method_name == "session/update" || child_update_events.is_some() {
                             let params = val.get("params").unwrap_or(&Value::Null);
                             let prev_in = track.input_tokens;
                             let prev_out = track.output_tokens;
-                            for ev in translate_acp_session_update(params, &mut track) {
+                            let ev_list = child_update_events
+                                .unwrap_or_else(|| translate_acp_session_update(params, &mut track));
+                            for ev in ev_list {
                                 if let Some(tripped) = loop_detector.observe(&ev) {
                                     turn_error = Some(format_tool_loop_error(profile.canonical_kind, &tripped));
                                     let _ = proc
@@ -662,11 +741,10 @@ pub async fn run_acp_turn(
         output_tokens = (accumulated_text.len() / 4).max(1) as u64;
     }
 
-    let resolved_model = track
-        .resolved_model
-        .or(resolved_model)
-        .or_else(|| model.map(ToString::to_string))
-        .or_else(|| crate::cli_adapter::probe_cli_configured_model(profile.canonical_kind));
+    let resolved_model = clean_non_placeholder_model(track.resolved_model)
+        .or_else(|| clean_non_placeholder_model(resolved_model))
+        .or_else(|| clean_non_placeholder_model(model.map(ToString::to_string)))
+        .or_else(|| clean_non_placeholder_model(crate::cli_adapter::probe_cli_configured_model(profile.canonical_kind)));
 
     if cancelled {
         let _ = tx
@@ -993,5 +1071,51 @@ mod tests {
             "approve_always"
         );
         assert_eq!(select_permission_option(&params, "plan"), "reject");
+    }
+
+    #[test]
+    fn normalizes_opencode_metadata_output_usage_and_placeholder_models() {
+        assert!(is_placeholder_model_id("__kimi_env_model__"));
+        assert!(is_placeholder_model_id("auto"));
+        assert!(is_placeholder_model_id("bridge-auto"));
+        assert!(!is_placeholder_model_id("gemma4:latest"));
+
+        let mut st = AcpTurnTrackState::default();
+        let tr = translate_acp_session_update(
+            &json!({
+                "sessionId": "ses_oc_1",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "call_oc_1",
+                    "title": "Run tests",
+                    "status": "completed",
+                    "rawOutput": { "metadata": { "exit": 0, "output": "all 42 tests passed" } }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            tr,
+            vec![CliStreamEvent::ToolResult {
+                tool_call_id: "call_oc_1".into(),
+                tool_name: "Run tests".into(),
+                output_preview: "all 42 tests passed".into(),
+                is_error: false,
+            }]
+        );
+
+        let _ = translate_acp_session_update(
+            &json!({
+                "sessionId": "ses_oc_1",
+                "update": {
+                    "sessionUpdate": "usage_update",
+                    "inputTokens": 321,
+                    "outputTokens": 45
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(st.input_tokens, 321);
+        assert_eq!(st.output_tokens, 45);
     }
 }

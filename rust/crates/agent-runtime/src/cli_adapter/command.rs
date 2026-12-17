@@ -156,6 +156,7 @@ pub fn build_cli_env_for_request(
                         .unwrap_or("bridge-auto");
                     let cfg = serde_json::json!({
                         "$schema": "https://opencode.ai/config.json",
+                        "plugin": [],
                         "provider": {
                             "mateone": {
                                 "npm": "@ai-sdk/openai-compatible",

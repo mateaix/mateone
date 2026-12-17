@@ -174,6 +174,8 @@ pub struct AcpProcess {
     pub(super) next_id: u64,
     pub(super) stderr_tail: Arc<Mutex<String>>,
     pub(super) label: &'static str,
+    pub(super) supports_load_session: bool,
+    pub(super) supports_resume_session: bool,
 }
 
 impl AcpProcess {
@@ -238,6 +240,8 @@ impl AcpProcess {
             next_id: 1,
             stderr_tail,
             label: profile.binary_label,
+            supports_load_session: false,
+            supports_resume_session: false,
         };
 
         let init_params = json!({
@@ -248,9 +252,18 @@ impl AcpProcess {
                 "version": "0.1.0"
             }
         });
-        proc.send_rpc_and_wait("initialize", init_params, "default")
+        let init_res = proc
+            .send_rpc_and_wait("initialize", init_params, "default")
             .await
             .map_err(|e| format!("{} initialize failed: {}", profile.binary_label, e.message))?;
+
+        proc.supports_load_session = init_res
+            .pointer("/agentCapabilities/loadSession")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        proc.supports_resume_session = init_res
+            .pointer("/agentCapabilities/sessionCapabilities/resume")
+            .is_some();
 
         Ok(proc)
     }

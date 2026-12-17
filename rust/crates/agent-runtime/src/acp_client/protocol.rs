@@ -237,12 +237,28 @@ pub fn extract_acp_current_model(val: &Value) -> Option<String> {
 
 fn format_raw_value_preview(val: &Value) -> String {
     if let Some(obj) = val.as_object() {
-        for key in ["command", "path", "file_path", "pattern", "query", "url"] {
+        for key in [
+            "command",
+            "path",
+            "file_path",
+            "pattern",
+            "query",
+            "url",
+            "output",
+            "stdout",
+            "stderr",
+        ] {
             if let Some(s) = obj.get(key).and_then(Value::as_str) {
                 let trimmed = s.trim();
                 if !trimmed.is_empty() {
                     return preview_json(&Value::String(trimmed.to_string()), 180);
                 }
+            }
+        }
+        if let Some(s) = val.pointer("/metadata/output").and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return preview_json(&Value::String(trimmed.to_string()), 180);
             }
         }
     }
@@ -471,9 +487,25 @@ pub fn translate_acp_session_update(
             }
         }
         "usage_update" => {
-            if let Some(used) = update.get("used").and_then(Value::as_u64) {
-                if used > 0 && state.input_tokens == 0 {
-                    state.input_tokens = used;
+            let in_tok = update
+                .get("inputTokens")
+                .or_else(|| update.get("promptTokens"))
+                .or_else(|| update.get("input_tokens"))
+                .or_else(|| update.get("used"))
+                .and_then(Value::as_u64);
+            if let Some(it) = in_tok {
+                if it > 0 && (state.input_tokens == 0 || update.get("inputTokens").is_some()) {
+                    state.input_tokens = it;
+                }
+            }
+            let out_tok = update
+                .get("outputTokens")
+                .or_else(|| update.get("completionTokens"))
+                .or_else(|| update.get("output_tokens"))
+                .and_then(Value::as_u64);
+            if let Some(ot) = out_tok {
+                if ot > 0 {
+                    state.output_tokens = ot;
                 }
             }
         }

@@ -387,11 +387,22 @@ async fn run_cli_turn_inner(
     }
 
     let resolved_model = resolved_model
+        .filter(|s| {
+            !matches!(
+                s.trim().to_ascii_lowercase().as_str(),
+                "" | "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
+            )
+        })
         .or_else(|| {
             req.model
                 .as_deref()
                 .map(str::trim)
-                .filter(|s| !s.is_empty())
+                .filter(|s| {
+                    !matches!(
+                        s.to_ascii_lowercase().as_str(),
+                        "" | "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
+                    )
+                })
                 .map(ToString::to_string)
         })
         .or_else(|| probe::probe_cli_configured_model(canonical));

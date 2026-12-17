@@ -897,8 +897,11 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
     std::fs::create_dir_all(&tmp_dir).unwrap();
     let script_path = tmp_dir.join("slow-cli.sh");
     let grandchild_pid_path = tmp_dir.join("grandchild.pid");
+    let grandchild_tmp_path = tmp_dir.join("grandchild.pid.tmp");
     let script_body = format!(
-        "#!/bin/sh\nsleep 30 &\necho $! > \"{}\"\nwait\n",
+        "#!/bin/sh\n/bin/sleep 30 &\necho $! > \"{}\"\nmv \"{}\" \"{}\"\nwait\n",
+        grandchild_tmp_path.to_string_lossy(),
+        grandchild_tmp_path.to_string_lossy(),
         grandchild_pid_path.to_string_lossy()
     );
     std::fs::write(&script_path, script_body).unwrap();
@@ -931,7 +934,7 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
     let mut stream = Box::pin(stream);
 
     // Wait for the initial Start event so the child process has spawned
-    let first = tokio::time::timeout(std::time::Duration::from_secs(3), stream.next())
+    let first = tokio::time::timeout(std::time::Duration::from_secs(5), stream.next())
         .await
         .expect("timed out waiting for Start event")
         .expect("stream ended before Start event");
@@ -942,8 +945,8 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
     let child_pid = active[0].pid;
     assert!(child_pid > 0);
 
-    // Wait briefly for the shell to record the spawned grandchild sleep PID
-    let gp_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    // Wait for the shell to record the spawned grandchild sleep PID
+    let gp_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
     let grandchild_pid: u32 = loop {
         if let Ok(raw) = std::fs::read_to_string(&grandchild_pid_path) {
             if let Ok(parsed) = raw.trim().parse::<u32>() {
@@ -988,4 +991,92 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
     }
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn parses_taiyi_exec_jsonl_deltas_answer_and_camel_case_usage() {
+    let (ev1, m1) = parse_cli_output_line(
+        "taiyi",
+        r#"{"seq":1,"type":"thread.started","conversationId":"f37de39d-efd4-47d1-bfd2-052f17594d44"}"#,
+    );
+    assert!(ev1.is_empty());
+    assert_eq!(
+        m1.external_session_id.as_deref(),
+        Some("f37de39d-efd4-47d1-bfd2-052f17594d44")
+    );
+
+    let (ev_think, m_think) = parse_cli_output_line(
+        "taiyi",
+        r#"{"seq":2,"type":"thinking.delta","text":"checking workspace"}"#,
+    );
+    assert!(m_think.is_partial_stream_delta);
+    assert_eq!(
+        ev_think,
+        vec![CliStreamEvent::Thinking {
+            delta: "checking workspace".into()
+        }]
+    );
+
+    let (ev_tc, _) = parse_cli_output_line(
+        "taiyi",
+        r#"{"seq":3,"type":"tool.started","callId":"tc_1","toolName":"read_file","args":{"path":"README.md"}}"#,
+    );
+    assert_eq!(
+        ev_tc,
+        vec![CliStreamEvent::ToolCall {
+            tool_call_id: "tc_1".into(),
+            tool_name: "read_file".into(),
+            input_preview: r#"{"path":"README.md"}"#.into(),
+        }]
+    );
+
+    let (ev_tr, _) = parse_cli_output_line(
+        "taiyi",
+        r#"{"seq":4,"type":"tool.completed","callId":"tc_1","toolName":"read_file","output":"MateOne README"}"#,
+    );
+    assert_eq!(
+        ev_tr,
+        vec![CliStreamEvent::ToolResult {
+            tool_call_id: "tc_1".into(),
+            tool_name: "read_file".into(),
+            output_preview: "MateOne README".into(),
+            is_error: false,
+        }]
+    );
+
+    let (ev2, m2) = parse_cli_output_line(
+        "taiyi",
+        r#"{"seq":5,"type":"agent_message.delta","text":"OK-TAIYI"}"#,
+    );
+    assert!(m2.is_partial_stream_delta);
+    assert_eq!(
+        ev2,
+        vec![CliStreamEvent::Delta {
+            delta: "OK-TAIYI".into()
+        }]
+    );
+
+    let (ev3, m3) = parse_cli_output_line(
+        "taiyi",
+        r#"{"seq":6,"type":"turn.completed","answer":"OK-TAIYI","usage":{"inputTokens":1754,"outputTokens":256}}"#,
+    );
+    assert!(ev3.is_empty());
+    assert_eq!(m3.result_text.as_deref(), Some("OK-TAIYI"));
+    assert_eq!(m3.input_tokens, Some(1754));
+    assert_eq!(m3.output_tokens, Some(256));
+
+    // Also verify opencode Bridge config disables external plugins cleanly
+    let base = BTreeMap::new();
+    let oc_env = build_cli_env_for_request(
+        "opencode",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        Some("gemma4:latest"),
+        &base,
+    );
+    let cfg_json: Value =
+        serde_json::from_str(oc_env.get("OPENCODE_CONFIG_CONTENT").unwrap()).unwrap();
+    assert_eq!(cfg_json["plugin"], serde_json::json!([]));
+    assert_eq!(cfg_json["model"], "mateone/gemma4:latest");
 }

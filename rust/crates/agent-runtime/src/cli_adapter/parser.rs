@@ -341,10 +341,115 @@ pub fn parse_cli_output_line(
                 }
             }
         }
+        // Taiyi JSONL exec events
+        "agent_message.delta" => {
+            if let Some(text) = val
+                .get("text")
+                .or_else(|| val.get("delta"))
+                .and_then(Value::as_str)
+            {
+                if !text.is_empty() {
+                    meta.is_partial_stream_delta = true;
+                    events.push(CliStreamEvent::Delta {
+                        delta: text.to_string(),
+                    });
+                }
+            }
+        }
+        "thinking.delta" | "reasoning.delta" => {
+            if let Some(text) = val
+                .get("text")
+                .or_else(|| val.get("delta"))
+                .and_then(Value::as_str)
+            {
+                if !text.is_empty() {
+                    meta.is_partial_stream_delta = true;
+                    events.push(CliStreamEvent::Thinking {
+                        delta: text.to_string(),
+                    });
+                }
+            }
+        }
+        "tool.started" | "tool_call.started" => {
+            let id = val
+                .get("callId")
+                .or_else(|| val.get("call_id"))
+                .or_else(|| val.get("toolCallId"))
+                .or_else(|| val.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("taiyi_tool")
+                .to_string();
+            let name = val
+                .get("toolName")
+                .or_else(|| val.get("tool"))
+                .or_else(|| val.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("tool")
+                .to_string();
+            let input_preview = val
+                .get("args")
+                .or_else(|| val.get("input"))
+                .map(|v| preview_json(v, 180))
+                .unwrap_or_default();
+            events.push(CliStreamEvent::ToolCall {
+                tool_call_id: id,
+                tool_name: name,
+                input_preview,
+            });
+        }
+        "tool.completed" | "tool_call.completed" => {
+            let id = val
+                .get("callId")
+                .or_else(|| val.get("call_id"))
+                .or_else(|| val.get("toolCallId"))
+                .or_else(|| val.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("taiyi_tool")
+                .to_string();
+            let name = val
+                .get("toolName")
+                .or_else(|| val.get("tool"))
+                .or_else(|| val.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("tool")
+                .to_string();
+            let is_error = val
+                .get("isError")
+                .or_else(|| val.get("is_error"))
+                .and_then(Value::as_bool)
+                .unwrap_or_else(|| val.get("error").is_some_and(|e| !e.is_null()));
+            let out = val
+                .get("output")
+                .or_else(|| val.get("result"))
+                .or_else(|| val.get("error"))
+                .map(|v| preview_json(v, 180))
+                .unwrap_or_default();
+            events.push(CliStreamEvent::ToolResult {
+                tool_call_id: id,
+                tool_name: name,
+                output_preview: out,
+                is_error,
+            });
+        }
         "turn.completed" => {
+            if let Some(ans) = val
+                .get("answer")
+                .or_else(|| val.get("result"))
+                .and_then(Value::as_str)
+            {
+                if !ans.is_empty() {
+                    meta.result_text = Some(ans.to_string());
+                }
+            }
             if let Some(u) = val.get("usage") {
-                meta.input_tokens = u.get("input_tokens").and_then(Value::as_u64);
-                meta.output_tokens = u.get("output_tokens").and_then(Value::as_u64);
+                meta.input_tokens = u
+                    .get("input_tokens")
+                    .or_else(|| u.get("inputTokens"))
+                    .and_then(Value::as_u64);
+                meta.output_tokens = u
+                    .get("output_tokens")
+                    .or_else(|| u.get("outputTokens"))
+                    .and_then(Value::as_u64);
             }
         }
         // Pi JSON mode events

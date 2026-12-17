@@ -1,4 +1,4 @@
-.PHONY: all harness harness-bench harness-full doctor dev dev-local build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge run-daemon dev-web clean
+.PHONY: all harness harness-bench harness-full doctor oss-audit dev dev-local build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge run-daemon dev-web clean
 
 all: check-arch build test
 
@@ -13,6 +13,9 @@ harness-full:
 
 doctor:
 	./scripts/doctor.sh
+
+oss-audit:
+	./scripts/prepare-oss-repo.sh
 
 dev:
 	./scripts/dev.sh

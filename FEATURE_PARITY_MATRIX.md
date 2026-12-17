@@ -1,33 +1,25 @@
-# MateOne Architecture & Capability Matrix
+# MateOne Capability & Architecture Matrix
 
-| Subsystem / Capability | MateOne Rust Crate | MateOne Java DDD / React 19 Module | Target Round | Status |
-| --- | --- | --- | --- | --- |
-| Multi-platform OS/Mobile abstraction (`agent-desktop` style) | `mateone-core::platform`, `macos`, `windows`, `linux`, `mobile`, `ffi`, `wasm` | `apps/web` (React 19) | R1 | [x] |
-| High-performance collections (`zed` style) | `mateone-collections` (`FxHash`, `RingBuf`, `StringInterner`, `Bytes`) | — | R1 | [x] |
-| `design-tokens` / `appearance` / Dark Mode + `en`-primary i18n | `mateone-core::theme`, `mateone-core::i18n`, `ffi`, `wasm` | `mateone-domain::shared`, `AppearanceController`, `I18nController`, `apps/web` | R1 | [x] |
-| `device-link-protocol` & `agent-net-protocol` | `mateone-core::protocol::{device_link, agent_net}` | `V1__init_core_schema.sql` (`devices`) | R1 | [x] |
-| `maker-shared/liveTaskPriority` | `mateone-core::protocol::inbox` | `mateone-domain::session::LiveTaskPriority` | R1 | [x] |
-| `maker-scheduler` types | `mateone-core::protocol::scheduler` | `mateone-domain` + `schedules` | R1 | [x] |
-| `plugin-protocol` Ghost v3 manifest | `mateone-core::protocol::plugin` | `plugins`, `ghost_cards` | R1 | [x] |
-| `slack-hook-protocol` / `lizi-im` types | `mateone-core::protocol::im` | `mateone-domain::shared::ImChannelType` | R1 | [x] |
-| `localDb/schema.ts` | — | `mateone-infrastructure` Flyway V1 + MyBatis-Plus 4 | R1 | [x] |
-| `auth-client` & local skip-login | — | `mateone-domain::identity`, `AuthApplicationService`, `AuthController`, `apps/web::AuthView` | R1 | [x] |
-| `anthropic-compat-proxy` | `mateone-llm-bridge::compat` | `mateone-infrastructure::ai` | R2 | [x] |
-| `anthropic-responses-bridge` & `responses-anthropic-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` (Spring AI 2.1 + Rust Bridge) | R2 | [x] |
-| `responses-chat-bridge` | `mateone-llm-bridge::translate` | `mateone-infrastructure::ai` | R2 | [x] |
-| `model-providers` / `model-compat` / `embedding-client` | `mateone-llm-bridge::catalog` | `ModelAccessApplicationService`, `ModelAccessController`, `apps/web::ModelsView` | R2 | [x] |
-| Subscription pool & Daily usage / billing + AgentScope Harness | `mateone-llm-bridge::pool` | `SubscriptionPoolSelector`, `AgentScopeHarnessAdapter`, `apps/web::ModelsView` | R2 | [x] |
-| `maker-core` / `maker-cc-manager` / `maker-pi-manager` | `mateone-agent-runtime` | `mateone-domain::session` + `AgentScope` harness + `apps/web` | R3-R9 | [x] |
-| `file-browser-core` / `remote-file-service` / `worktree` | `mateone-agent-runtime` | `workspace` + `apps/web` | R5-R6 | [x] |
-| Bot profiles, Bot groups, Session shares | — | `bots` bounded context + `apps/web` | R10-R11 | [x] |
-| `device-link` / `device-link-relay` / `agent-net*` | `mateone-relay` | `devices` bounded context + `apps/web` | R16-R30 | [x] |
-| `maker-remote-ssh` / `remote-daemon` / `heartbeat-client` | `mateone-relay` | `ssh` + `cloud` + `apps/web` | R20-R25 | [x] |
-| `orca-workflow` (parallel teams, attention, presets, `project-context`, `turn-change-set`) | `mateone-agent-runtime::{orca, project_context, change_set}` | `orca` bounded context + `subagent_runs` + `apps/web::OrcaTeamsView` | R31-R35, R41-R43 | [x] |
-| `github-client` / `gitlab-client` PR follow-up & Auto-Review | — | `GitHubRestClient`, `GitLabRestClient`, `pr` bounded context, `PrActionEvaluator`, `apps/web::PrTrackerView` | R36-R40, R44-R45 | [x] |
-| `maker-scheduler` engine & Webhooks | — | `CronEvaluator`, `SchedulerApplicationService`, `WebhookController`, `RoutineEventAdmission`, `SchedulerView` | R46-R49, R55-R56 | [x] |
-| `sessionGoals` & `makerMemory` | — | `GoalApplicationService`, `GoalSchedulerWorker`, `MemoryApplicationService`, `HybridMemoryRanker`, `GoalsView`, `MemoryView` | R50-R54, R57-R60 | [x] |
-| `lizi-im` & `wechat-ilink` (7 IM platforms) | — | `im` gateway + `apps/web` | R6 | [x] |
-| Internal MCP Tools / Browser Runtime / Voice Input | `mateone-mcp-gateway` | `plugins` + `apps/web` | R6 | [x] |
-| Headless Daemon / CLI | `mateone-cli` | — | R6 | [x] |
-| Smart LLM Router, Sandbox Policy, RBAC/Audit, SSE Bus | `mateone-llm-bridge`, `mateone-agent-runtime` | `mateone-control-plane` + `apps/web` | R7 | [x] |
-| Visual Workflow DAG, Graph+Vector Memory, E2E & Docker | Full workspace | Full DDD modules + `apps/web` | R8 | [x] |
+Overview of core subsystems across the **Rust local execution plane** (`rust/`), the **Java 21 4-layer DDD control plane** (`java/`), and the **React 19 Web & Tauri v2 Desktop workbench** (`apps/web/`, `apps/desktop/`).
+
+| Capability | Rust Execution Plane | Java DDD Control Plane & Web Workbench | Status |
+| --- | --- | --- | --- |
+| Multi-platform OS & appearance abstraction | `mateone-core::{platform, theme, i18n}`, `macos`, `windows`, `linux`, `mobile`, `ffi`, `wasm` | `mateone-domain::shared`, `AppearanceController`, `I18nController`, `apps/web` (5 locales) | Ready |
+| High-throughput collections & buffers | `mateone-collections` (zero-copy rings, string interning, hash maps), `mateone-agent-runtime::rope` | — | Ready |
+| Auth, RBAC, scoped API keys & local mode | — | `mateone-domain::identity`, `AuthApplicationService`, `AuthController`, `AuthView` | Ready |
+| Multi-protocol LLM bridge & caching | `mateone-llm-bridge::{compat, translate, cache, server}` (OpenAI Chat/Responses, Anthropic, Gemini) | `mateone-infrastructure::ai`, `ModelAccessApplicationService` | Ready |
+| Provider catalog, local model discovery & routing | `mateone-llm-bridge::{catalog, discovery, pool, autopilot, router}` | `ModelAccessController`, `ModelsView`, `CostAutopilot` | Ready |
+| Multi-CLI & ACP runtime orchestration | `mateone-agent-runtime::{cli_adapter, acp_client, codex_app_server, handoff, harness}` | `mateone-domain::session`, `AgentScopeHarnessAdapter`, `WorkspaceIdeView` | Ready |
+| Local workspace tree, search, diff & Git worktrees | `mateone-agent-runtime::{file_browser, exec, worktree, change_set}` | `WorkspaceController`, `WorkspaceInspectorDrawer` | Ready |
+| Arena PK & cross-agent consensus debate | — | `useWorkspaceArena`, `consensusDebate` | Ready |
+| Companions, group chats & collaborative board | `mateone-agent-runtime::collab_hub` | `bots` bounded context, `BotGroupsPanel`, `CompanionsView` | Ready |
+| Multi-agent team orchestration & gates | `mateone-agent-runtime::{orca, project_context}` | `orca` bounded context, `subagent_runs`, `OrcaTeamsView` | Ready |
+| Device linking, SSH hosts & remote relay | `mateone-relay::{agent_net, ws_relay, ssh, remote_desktop, scopes}` | `devices`, `ssh`, `cloud` modules, `RemoteDevicesView` | Ready |
+| PR follow-up tracker & automated review | — | `pr` bounded context, `GitHubRestClient`, `GitLabRestClient`, `PrTrackerView` | Ready |
+| Cron scheduler, goals & webhooks | `mateone-core::protocol::scheduler` | `CronEvaluator`, `SchedulerApplicationService`, `GoalApplicationService`, `SchedulerView`, `GoalsView` | Ready |
+| Persistent SQLite FTS5 & graph memory | `mateone-agent-runtime::memory_sqlite` | `MemoryApplicationService`, `HybridMemoryRanker`, `MemoryView` | Ready |
+| Multi-platform IM bot gateway | `mateone-core::protocol::im`, `mateone-agent-runtime::im_gateway` | `im` bounded context, `ImHubView` | Ready |
+| MCP gateway, sandboxed apps & Ghost tools | `mateone-mcp-gateway::{host, mcp_apps, ghost_tools, browser, voice}` | `plugins` bounded context, `SkillHubView` | Ready |
+| Visual DAG workflow engine | — | `workflow` bounded context, `WorkflowDagView` | Ready |
+| Security guardrails, CSP & audit hash chain | `mateone-core::http_security`, `mateone-agent-runtime::{policy, permission_gate, audit_trace}` | `SecurityConfigurationValidator`, `RateLimitFilter`, `AuditController` | Ready |
+| Unified CLI daemon, Docker & CI verification | `mateone-cli` (`probe`, `daemon`, `headless`) | `docker-compose*.yml`, `.harness/verify.py`, `scripts/e2e_verify.py` | Ready |

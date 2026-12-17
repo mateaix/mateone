@@ -1,0 +1,20 @@
+# Default maintainers for all files
+* @mateai
+
+# Core security & release workflows
+/SECURITY.md @mateai
+/.github/ @mateai
+
+# Execution plane (Rust)
+/rust/ @mateai
+
+# Control plane (Java 21 DDD)
+/java/ @mateai
+
+# Web & Desktop applications
+/apps/web/ @mateai
+/apps/desktop/ @mateai
+
+# Containers & operations
+/docker/ @mateai
+/docker-compose*.yml @mateai

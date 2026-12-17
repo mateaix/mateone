@@ -41,7 +41,7 @@
 先写一条能复现问题的测试，等我确认后再改实现。
 ```
 
-只查计时器时，用 `@` 选取相关文件就够了。需要分工时，在 [Orca 协同团队](docs/content/zh-CN/workspace/orca.md) 里给两位成员不同的任务。一位查删除逻辑，另一位从用户操作写回归测试。点「拆解并执行」后，两位成员就会开始工作。需要隔离改动时，先给各自分配工作树。
+只查计时器时，用 `@` 选取相关文件就够了。需要分工时，在[多智能体协同团队](docs/content/zh-CN/workspace/orca.md)里给两位成员不同的任务。一位查删除逻辑，另一位从用户操作写回归测试。点「拆解并执行」后，两位成员就会开始工作。需要隔离改动时，先给各自分配工作树。
 
 [![代码审查 · 在工作台右侧检查 Git 差异](docs/public/readme/zh-CN-diff.png)](docs/public/screens/zh-CN-diff.png)
 
@@ -121,6 +121,6 @@ Compose 会启动 Web、Java、Rust 和 PostgreSQL。模型权重和宿主机项
 
 - **使用工作台** · [用户手册](docs/USER_GUIDE.md) · [本地 CLI 与模型桥接](docs/CLI_AND_BRIDGE.md)
 - **部署与集成** · [本地开发、桌面端与团队部署](docs/DEPLOYMENT.md) · [API 参考](docs/API.md) · [架构说明](ARCHITECTURE.md)
-- **参与项目** · [贡献指南](CONTRIBUTING.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
+- **参与项目** · [贡献指南](CONTRIBUTING.md) · [治理模型](GOVERNANCE.md) · [行为准则](CODE_OF_CONDUCT.md) · [支持与求助](SUPPORT.md) · [更新日志](CHANGELOG.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
 
-MateOne 使用 [Apache 2.0 许可证](LICENSE)。
+MateOne 使用 [Apache 2.0 许可证](LICENSE)（详见 [NOTICE](NOTICE)）。

@@ -41,7 +41,7 @@ List the files and functions. Does a second deletion cancel the first timer?
 Show the evidence and write a failing test. Wait for my approval before changing the implementation.
 ```
 
-For a quick check, attach the relevant files with `@`. For a larger change, have one member of an [Orca team](docs/content/en/workspace/orca.md) trace the timer while another writes a regression test. Set up separate worktrees before choosing **Plan & Run**. That button starts work immediately.
+For a quick check, attach the relevant files with `@`. For a larger change, have one member of an [Agent Team](docs/content/en/workspace/orca.md) trace the timer while another writes a regression test. Set up separate worktrees before choosing **Plan & Run**. That button starts work immediately.
 
 [![Git Diff · Inspect the changes beside the conversation](docs/public/readme/en-diff.png)](docs/public/screens/en-diff.png)
 
@@ -121,6 +121,6 @@ Both desktop and Compose use unified Rust ports `8081–8084`. If `/diff` fails,
 
 - **Use the workspace** · [User guide (Chinese)](docs/USER_GUIDE.md) · [Local CLIs and model bridge (Chinese)](docs/CLI_AND_BRIDGE.md)
 - **Deploy and integrate** · [Local development, desktop and team deployment (Chinese)](docs/DEPLOYMENT.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
+- **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
 
-MateOne is licensed under [Apache 2.0](LICENSE).
+MateOne is licensed under [Apache 2.0](LICENSE) (see [NOTICE](NOTICE)).

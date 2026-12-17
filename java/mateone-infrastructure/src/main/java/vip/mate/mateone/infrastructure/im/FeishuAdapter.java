@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -154,11 +155,68 @@ public class FeishuAdapter implements ImTransportPort {
                     .build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             JsonNode json = parseJsonSafely(resp.body());
-            boolean ok = resp.statusCode() >= 200 && resp.statusCode() < 300 && json.path("code").asInt(-1) == 0;
+            int code = json.path("code").asInt(-1);
+            boolean ok = resp.statusCode() >= 200 && resp.statusCode() < 300 && code == 0;
             String extId = json.path("data").path("message_id").asText(null);
-            return new OutboundDeliveryResult(ok, extId, ok ? "delivered" : "failed", resp.body() != null ? resp.body() : "{}");
+            if (ok) {
+                return new OutboundDeliveryResult(true, extId, "delivered", resp.body() != null ? resp.body() : "{}");
+            }
+            String apiMsg = json.path("msg").asText("");
+            PermanentClassification classified = classifyFeishuError(code, apiMsg);
+            String detailJson = classified != null
+                    ? buildFailureDetailJson(code, classified.hint(), resp.body())
+                    : (resp.body() != null ? resp.body() : "{}");
+            String status = classified != null ? classified.status() : "failed";
+            return new OutboundDeliveryResult(false, extId, status, detailJson);
         } catch (Exception ex) {
             return new OutboundDeliveryResult(false, null, "failed", "{\"error\":\"" + escape(ex.getMessage()) + "\"}");
+        }
+    }
+
+    private record PermanentClassification(String status, String hint) {
+    }
+
+    private static PermanentClassification classifyFeishuError(int code, String apiMsg) {
+        return switch (code) {
+            case 99991672 -> new PermanentClassification(
+                    "permission_denied",
+                    "Missing Feishu OpenAPI scope (e.g. im:message:send_as_bot). Enable the required scope and republish the app."
+            );
+            case 99991663, 99991664, 99991668 -> new PermanentClassification(
+                    "permission_denied",
+                    "Feishu app credentials or tenant_access_token unauthorized."
+            );
+            case 230002 -> new PermanentClassification(
+                    "permission_denied",
+                    "Bot is not a member of the target Feishu chat."
+            );
+            case 230013, 230027 -> new PermanentClassification(
+                    "permission_denied",
+                    "Bot lacks permission to send messages to this Feishu chat."
+            );
+            case 230001, 230006 -> new PermanentClassification(
+                    "permanent_error",
+                    "Invalid or unknown Feishu receive_id target."
+            );
+            default -> {
+                if (apiMsg != null && apiMsg.toLowerCase().contains("access denied")) {
+                    yield new PermanentClassification("permission_denied", apiMsg);
+                }
+                yield null;
+            }
+        };
+    }
+
+    private String buildFailureDetailJson(int code, String hint, String rawBody) {
+        try {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("errorCode", code);
+            detail.put("permanent", true);
+            detail.put("hint", hint);
+            detail.put("raw", rawBody == null ? "" : rawBody);
+            return objectMapper.writeValueAsString(detail);
+        } catch (Exception e) {
+            return "{\"errorCode\":" + code + ",\"permanent\":true,\"hint\":\"" + escape(hint) + "\"}";
         }
     }
 
@@ -267,7 +325,47 @@ public class FeishuAdapter implements ImTransportPort {
                 } catch (Exception ignored) {
                 }
             }
-            return new InboundNormalizedMessage(msgId, senderId, contentText, null, null, null);
+
+            List<Map<String, String>> mentionsOut = new ArrayList<>();
+            JsonNode mentions = msg.path("mentions");
+            if (mentions.isArray() && !mentions.isEmpty()) {
+                for (JsonNode mention : mentions) {
+                    String key = mention.path("key").asText("");
+                    String name = mention.path("name").asText("");
+                    String openId = mention.path("id").path("open_id").asText("");
+                    if (!key.isBlank() && !name.isBlank()) {
+                        contentText = contentText.replace(key, "@" + name);
+                    }
+                    Map<String, String> m = new LinkedHashMap<>();
+                    if (!key.isBlank()) m.put("key", key);
+                    if (!name.isBlank()) m.put("name", name);
+                    if (!openId.isBlank()) m.put("openId", openId);
+                    if (!m.isEmpty()) mentionsOut.add(m);
+                }
+                contentText = contentText.replaceAll("\\s{2,}", " ").trim();
+            }
+
+            Map<String, String> threadCtx = new LinkedHashMap<>();
+            String rootId = msg.path("root_id").asText("");
+            String parentId = msg.path("parent_id").asText("");
+            String threadId = msg.path("thread_id").asText("");
+            String chatId = msg.path("chat_id").asText("");
+            String chatType = msg.path("chat_type").asText("");
+            if (!rootId.isBlank()) threadCtx.put("rootId", rootId);
+            if (!parentId.isBlank()) threadCtx.put("parentId", parentId);
+            if (!threadId.isBlank()) threadCtx.put("threadId", threadId);
+            if (!chatId.isBlank()) threadCtx.put("chatId", chatId);
+            if (!chatType.isBlank()) threadCtx.put("chatType", chatType);
+
+            String attachmentsJson = null;
+            if (!threadCtx.isEmpty() || !mentionsOut.isEmpty()) {
+                Map<String, Object> meta = new LinkedHashMap<>();
+                if (!threadCtx.isEmpty()) meta.put("thread", threadCtx);
+                if (!mentionsOut.isEmpty()) meta.put("mentions", mentionsOut);
+                attachmentsJson = objectMapper.writeValueAsString(meta);
+            }
+
+            return new InboundNormalizedMessage(msgId, senderId, contentText, attachmentsJson, null, null);
         } catch (Exception e) {
             return new InboundNormalizedMessage(null, null, rawPayloadJson, null, null, null);
         }

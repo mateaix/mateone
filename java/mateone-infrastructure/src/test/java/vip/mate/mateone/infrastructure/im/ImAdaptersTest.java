@@ -10,9 +10,13 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImAdaptersTest {
@@ -300,6 +304,96 @@ class ImAdaptersTest {
             assertEquals("imessage", imessage.platform());
             assertEquals("simulated", imessage.sendMessage(imBinding, "", "iMessage Sim", null).status());
             assertTrue(imessage.testConnection(imBinding, "").ok());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void feishuClassifiesMissingSendPermissionAndNormalizesMentionsAndThreadContext() throws Exception {
+        String mentionPayload = """
+                {
+                  "header": { "event_id": "evt_group_1" },
+                  "event": {
+                    "sender": { "sender_id": { "open_id": "ou_sender" } },
+                    "message": {
+                      "message_id": "om_grp_1",
+                      "root_id": "om_root_0",
+                      "parent_id": "om_parent_0",
+                      "thread_id": "omt_thread_1",
+                      "chat_id": "oc_chat_1",
+                      "chat_type": "group",
+                      "content": "{\\"text\\":\\"@_user_1  please review PR #42\\"}",
+                      "mentions": [
+                        { "key": "@_user_1", "name": "MateOneBot", "id": { "open_id": "ou_bot_1" } }
+                      ]
+                    }
+                  }
+                }
+                """;
+        var norm = feishu.normalizeWebhook(mentionPayload);
+        assertEquals("om_grp_1", norm.externalMessageId());
+        assertEquals("ou_sender", norm.senderId());
+        assertEquals("@MateOneBot please review PR #42", norm.contentText());
+        assertNotNull(norm.attachmentsJson());
+        assertTrue(norm.attachmentsJson().contains("\"rootId\":\"om_root_0\""));
+        assertTrue(norm.attachmentsJson().contains("\"parentId\":\"om_parent_0\""));
+        assertTrue(norm.attachmentsJson().contains("\"threadId\":\"omt_thread_1\""));
+        assertTrue(norm.attachmentsJson().contains("MateOneBot"));
+
+        AtomicInteger openApiSendAttempts = new AtomicInteger(0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/open-apis/auth/v3/tenant_access_token/internal", ex -> {
+            byte[] resp = "{\"code\":0,\"tenant_access_token\":\"t-mock-token\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/open-apis/im/v1/messages", ex -> {
+            openApiSendAttempts.incrementAndGet();
+            byte[] resp = "{\"code\":99991672,\"msg\":\"Access denied. One of the following scopes is required: [im:message:send_as_bot]\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(403, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.start();
+        try {
+            var binding = new ImBinding("b_fs", "a1", "feishu", "oc_chat_1", "s1", "bot_1", null, null, true, 1L, 1L);
+            String creds = "{\"appId\":\"cli_demo\",\"appSecret\":\"sec_demo\",\"apiBase\":\"http://127.0.0.1:" + port + "\"}";
+            var res = feishu.sendMessage(binding, creds, "Hello team", null);
+            assertFalse(res.delivered());
+            assertEquals("permission_denied", res.status());
+            assertTrue(res.detailJson().contains("\"permanent\":true"));
+            assertTrue(res.detailJson().contains("im:message:send_as_bot"));
+
+            // Also verify ImGatewayApplicationService short-circuits remaining chunks on permanent permission failure
+            var repo = new vip.mate.mateone.domain.im.ImGatewayRepository() {
+                @Override public ImBinding saveBinding(ImBinding b) { return b; }
+                @Override public Optional<ImBinding> findBindingByIdAndAccountId(String id, String accountId) {
+                    return Optional.of(new ImBinding(id, accountId, "feishu", "oc_chat_1", "s1", "bot_1", creds, null, true, 1L, 1L));
+                }
+                @Override public Optional<ImBinding> findBindingByAccountPlatformChannel(String a, String p, String c) { return Optional.empty(); }
+                @Override public List<ImBinding> findBindingsByAccountId(String a, String p) { return List.of(); }
+                @Override public void deleteBindingByIdAndAccountId(String id, String a) {}
+                @Override public vip.mate.mateone.domain.im.ImMessage saveMessage(vip.mate.mateone.domain.im.ImMessage m) { return m; }
+                @Override public List<vip.mate.mateone.domain.im.ImMessage> findMessagesByBindingId(String b) { return List.of(); }
+            };
+            vip.mate.mateone.application.port.SecretVaultPort passThroughVault = new vip.mate.mateone.application.port.SecretVaultPort() {
+                @Override public String encrypt(String plaintext) { return plaintext; }
+                @Override public String decrypt(String ciphertext) { return ciphertext; }
+                @Override public String mask(String plaintext) { return "***"; }
+            };
+            var service = new vip.mate.mateone.application.im.ImGatewayApplicationService(repo, passThroughVault, List.of(feishu));
+            openApiSendAttempts.set(0);
+            var outMsgs = service.sendOutboundMessage("a1", "b_fs",
+                    new vip.mate.mateone.application.im.ImGatewayApplicationService.OutboundMessageCommand(
+                            "Line one exceeds chunk limit\nLine two would be chunk two\nLine three chunk three", null, 25));
+            assertEquals(1, openApiSendAttempts.get(), "Expected chunked outbound to stop after permanent permission_denied failure");
+            assertEquals(1, outMsgs.size());
+            assertEquals("permission_denied", outMsgs.get(0).status());
         } finally {
             server.stop(0);
         }

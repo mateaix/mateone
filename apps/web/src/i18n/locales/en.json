@@ -2057,5 +2057,16 @@
   "eng.telemetry.contextHighHint": "Context window exceeds 80%; consider branching or clearing unused file attachments.",
   "models.cli.readOnlyInstall": "Read-only",
   "models.cli.readOnlyInstallTip": "This CLI install path is read-only for the current user; upgrade with its package manager or sudo.",
-  "ws.failover.autoSwitched": "Rate limit on {from}; automatically switched to {to} and resumed..."
+  "ws.failover.autoSwitched": "Rate limit on {from}; automatically switched to {to} and resumed...",
+  "pr.mergeableLabel": "Mergeable",
+  "pr.mergeableClean": "clean",
+  "pr.mergeableConflict": "conflict",
+  "pr.mergeableChecking": "checking...",
+  "pr.mergeableUnknown": "unknown",
+  "pr.syncBtn": "Sync Now",
+  "pr.syncedNotice": "Synced {repo} #{number} from host.",
+  "stream.toolsFoldSummary": "Executed {count} tool calls",
+  "stream.quietToolTurnSummary": "Quiet turn · {count} tool calls",
+  "stream.toolsFoldExpand": "Details",
+  "stream.toolsFoldCollapse": "Collapse"
 }

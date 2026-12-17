@@ -10,6 +10,7 @@ import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -263,9 +264,11 @@ public class ImGatewayApplicationService {
                 ? cmd.maxChunkChars()
                 : (adapter != null ? adapter.maxMessageChars() : ImMessageChunker.defaultMaxCharsForPlatform(binding.platform()));
         List<String> chunks = ImMessageChunker.chunk(cmd.contentText(), cap);
-        return chunks.stream().map(chunk -> {
+        List<ImMessage> saved = new ArrayList<>(chunks.size());
+        for (String chunk : chunks) {
             String status = "simulated";
             String extId = "out_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            boolean stopChunking = false;
             if (adapter != null) {
                 ImTransportPort.OutboundDeliveryResult res =
                         adapter.sendMessage(binding, decryptedCreds, chunk, cmd.attachmentsJson());
@@ -275,8 +278,9 @@ public class ImGatewayApplicationService {
                 if (res.status() != null && !res.status().isBlank()) {
                     status = res.status();
                 }
+                stopChunking = isPermanentDeliveryFailure(res);
             }
-            return imRepo.saveMessage(new ImMessage(
+            saved.add(imRepo.saveMessage(new ImMessage(
                     "imm_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16),
                     binding.id(),
                     "outbound",
@@ -286,8 +290,24 @@ public class ImGatewayApplicationService {
                     cmd.attachmentsJson(),
                     status,
                     Instant.now().toEpochMilli()
-            ));
-        }).toList();
+            )));
+            if (stopChunking) {
+                break;
+            }
+        }
+        return List.copyOf(saved);
+    }
+
+    private static boolean isPermanentDeliveryFailure(ImTransportPort.OutboundDeliveryResult res) {
+        if (res == null || res.delivered()) {
+            return false;
+        }
+        if ("permission_denied".equalsIgnoreCase(res.status())
+                || "permanent_error".equalsIgnoreCase(res.status())) {
+            return true;
+        }
+        String detail = res.detailJson();
+        return detail != null && detail.contains("\"permanent\":true");
     }
 
     public ImTransportPort.ConnectionTestResult testBindingConnection(String accountId, String bindingId) {

@@ -433,6 +433,7 @@ async function dispatchLocalOfflineApiRequest(
             harnessKind: (body.harnessKind as string | undefined) || null,
             senderName: (body.senderName as string | undefined) || null,
             contentText: String(body.contentText ?? ''),
+            toolCallsJson: (body.toolCallsJson as string | undefined) || null,
             usageJson: (body.usageJson as string | undefined) || null,
             createdAt: now,
           };

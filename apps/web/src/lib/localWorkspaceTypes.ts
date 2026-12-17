@@ -51,6 +51,7 @@ export interface StoredMessageRecord {
   harnessKind: string | null;
   senderName: string | null;
   contentText: string;
+  toolCallsJson?: string | null;
   usageJson: string | null;
   createdAt: number;
 }

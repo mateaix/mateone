@@ -67,11 +67,26 @@ public class PrController {
         return ApiResponse.ok(prService.resolveObservation(AuthContext.requireAccountId(), id, obsId));
     }
 
+    public record SyncPrRequest(String authToken) {
+    }
+
     @PostMapping("/{id}/evaluate")
     public ApiResponse<PrFollowupApplicationService.PrActionEvaluationView> evaluatePrActions(
             @PathVariable("id") String id
     ) {
         return ApiResponse.ok(prService.evaluatePrActions(AuthContext.requireAccountId(), id));
+    }
+
+    @PostMapping("/{id}/sync")
+    public ApiResponse<SessionPrRef> syncPr(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) SyncPrRequest req
+    ) {
+        return ApiResponse.ok(prService.syncPrFromHost(
+                AuthContext.requireAccountId(),
+                id,
+                req == null ? null : req.authToken()
+        ));
     }
 
     @PostMapping("/{id}/auto-review/start")

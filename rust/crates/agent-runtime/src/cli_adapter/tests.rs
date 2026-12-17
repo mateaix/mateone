@@ -886,3 +886,78 @@ fn codex_and_claude_reasoning_effort_args() {
         .expect("--effort flag present");
     assert_eq!(claude_high.args[eff_idx + 1], "high");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
+    use futures::StreamExt;
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp_dir = std::env::temp_dir().join(format!("mateone-sse-drop-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let script_path = tmp_dir.join("slow-cli.sh");
+    std::fs::write(&script_path, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script_path, perms).unwrap();
+
+    let active_turns = Arc::new(ActiveCliTurns::new());
+    let change_sets = Arc::new(ChangeSetTracker::new());
+
+    let stream = spawn_cli_turn_stream(
+        CliTurnStreamRequest {
+            harness_kind: "claude-code".into(),
+            cwd: tmp_dir.to_string_lossy().into_owned(),
+            prompt: "hello".into(),
+            session_id: Some("sess_drop_test".into()),
+            interactive_permissions: None,
+            model: None,
+            permission_mode: None,
+            resume_session_id: None,
+            credential_mode: CliCredentialMode::Native,
+            base_url: None,
+            api_key: None,
+            binary_path: Some(script_path.to_string_lossy().into_owned()),
+            reasoning_effort: None,
+        },
+        Arc::clone(&active_turns),
+        change_sets,
+    );
+    let mut stream = Box::pin(stream);
+
+    // Wait for the initial Start event so the child process has spawned
+    let first = tokio::time::timeout(std::time::Duration::from_secs(3), stream.next())
+        .await
+        .expect("timed out waiting for Start event")
+        .expect("stream ended before Start event");
+    assert!(first.is_ok());
+
+    let active = active_turns.list_active_turns();
+    assert_eq!(active.len(), 1);
+    let child_pid = active[0].pid;
+    assert!(child_pid > 0);
+
+    // Simulate client SSE disconnect by dropping the stream receiver
+    drop(stream);
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        if active_turns.list_active_turns().is_empty() {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "active turn was not cleaned up after SSE disconnect"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+
+    let still_alive = std::process::Command::new("kill")
+        .args(["-0", &child_pid.to_string()])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    assert!(!still_alive, "child process {} should have been killed on SSE disconnect", child_pid);
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

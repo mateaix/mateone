@@ -194,5 +194,27 @@ class PrControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.plan.requiresAgentWakeup").value(true))
                 .andExpect(jsonPath("$.data.plan.actions[0]").value("ADDRESS_REVIEW_COMMENTS"));
+
+        // Unsupported host URL returns 400 BAD_REQUEST on live sync
+        var customPrRes = mockMvc.perform(post("/api/v1/prs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "%s",
+                                  "prUrl": "https://git.internal.local/team/repo/pulls/9",
+                                  "provider": "gitea",
+                                  "repoSlug": "team/repo",
+                                  "prNumber": 9
+                                }
+                                """.formatted(sessionId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String customPrId = objectMapper.readTree(customPrRes.getResponse().getContentAsString())
+                .at("/data/id").asText();
+
+        mockMvc.perform(post("/api/v1/prs/" + customPrId + "/sync")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
     }
 }

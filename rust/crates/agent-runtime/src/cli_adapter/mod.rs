@@ -197,6 +197,7 @@ async fn run_cli_turn_inner(
         .current_dir(canonical_cwd)
         .env_clear()
         .envs(child_env)
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -268,6 +269,11 @@ async fn run_cli_turn_inner(
         loop {
             tokio::select! {
                 _ = &mut *cancel_rx => {
+                    cancelled = true;
+                    let _ = child.start_kill();
+                    break;
+                }
+                _ = tx.closed() => {
                     cancelled = true;
                     let _ = child.start_kill();
                     break;

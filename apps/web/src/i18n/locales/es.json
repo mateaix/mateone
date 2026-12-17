@@ -2057,5 +2057,16 @@
   "eng.telemetry.contextHighHint": "El contexto supera el 80 %; considera bifurcar la sesión o quitar adjuntos.",
   "models.cli.readOnlyInstall": "Solo lectura",
   "models.cli.readOnlyInstallTip": "La ruta de instalación es de solo lectura para este usuario; actualiza con tu gestor de paquetes.",
-  "ws.failover.autoSwitched": "Límite en {from}; se cambió automáticamente a {to} y se reanudó..."
+  "ws.failover.autoSwitched": "Límite en {from}; se cambió automáticamente a {to} y se reanudó...",
+  "pr.mergeableLabel": "Combinable",
+  "pr.mergeableClean": "limpio",
+  "pr.mergeableConflict": "conflicto",
+  "pr.mergeableChecking": "comprobando…",
+  "pr.mergeableUnknown": "desconocido",
+  "pr.syncBtn": "Sincronizar",
+  "pr.syncedNotice": "Sincronizado {repo} #{number} desde el host.",
+  "stream.toolsFoldSummary": "{count} llamadas a herramientas ejecutadas",
+  "stream.quietToolTurnSummary": "Turno silencioso · {count} herramientas",
+  "stream.toolsFoldExpand": "Detalles",
+  "stream.toolsFoldCollapse": "Contraer"
 }

@@ -494,6 +494,7 @@ async fn promote_thread_to_session(
                 harness_kind: None,
                 sender_name: msg.sender_name.clone(),
                 content_text: msg.content_text.clone(),
+                tool_calls_json: None,
                 usage_json: None,
             },
         );

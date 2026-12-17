@@ -2057,5 +2057,16 @@
   "eng.telemetry.contextHighHint": "컨텍스트 사용량이 80%를 초과했습니다. 분기 대화를 만들거나 불필요한 첨부를 정리하세요.",
   "models.cli.readOnlyInstall": "읽기 전용",
   "models.cli.readOnlyInstallTip": "현재 사용자에게 이 CLI 설치 경로에 대한 쓰기 권한이 없습니다. 패키지 관리자로 업데이트하세요.",
-  "ws.failover.autoSwitched": "{from}의 사용량 제한으로 인해 {to}(으)로 자동 전환하여 계속 실행합니다..."
+  "ws.failover.autoSwitched": "{from}의 사용량 제한으로 인해 {to}(으)로 자동 전환하여 계속 실행합니다...",
+  "pr.mergeableLabel": "병합 가능",
+  "pr.mergeableClean": "충돌 없음",
+  "pr.mergeableConflict": "충돌 있음",
+  "pr.mergeableChecking": "확인 중…",
+  "pr.mergeableUnknown": "알 수 없음",
+  "pr.syncBtn": "지금 동기화",
+  "pr.syncedNotice": "호스트에서 {repo} #{number} 상태를 동기화했습니다.",
+  "stream.toolsFoldSummary": "도구 호출 {count}회 실행",
+  "stream.quietToolTurnSummary": "무음 도구 턴 · {count}회 호출",
+  "stream.toolsFoldExpand": "상세",
+  "stream.toolsFoldCollapse": "접기"
 }

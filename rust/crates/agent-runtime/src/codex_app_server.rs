@@ -989,6 +989,19 @@ pub async fn run_codex_app_server_turn(
                 }
                 break;
             }
+            _ = tx.closed() => {
+                cancelled = true;
+                if let Some(ctid) = codex_turn_id.as_deref() {
+                    let _ = proc.write_json(&json!({
+                        "jsonrpc": "2.0",
+                        "id": proc.next_id,
+                        "method": "turn/interrupt",
+                        "params": { "threadId": thread_id, "turnId": ctid }
+                    })).await;
+                    proc.next_id += 1;
+                }
+                break;
+            }
             _ = tokio::time::sleep_until(stall_deadline) => {
                 track.turn_error = Some(format_turn_stall_error("codex", guard_cfg.stall_timeout.as_secs()));
                 if let Some(ctid) = codex_turn_id.as_deref() {
@@ -1124,6 +1137,10 @@ pub async fn run_codex_app_server_turn(
 
                                             let resolved = tokio::select! {
                                                 _ = &mut *cancel_rx => {
+                                                    cancelled = true;
+                                                    None
+                                                }
+                                                _ = tx.closed() => {
                                                     cancelled = true;
                                                     None
                                                 }

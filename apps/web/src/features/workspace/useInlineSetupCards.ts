@@ -5,7 +5,40 @@ import {
   isConversationalSetupPrompt,
   parseSetupIntent,
 } from '../../lib/setupConcierge';
+import type { SetupDraftPlan } from '../../lib/setupConcierge';
 import type { InlineSetupCardItem } from './workspaceTypes';
+
+function applyQuoteToSetupPlan(plan: SetupDraftPlan, quotedContext?: string | null): SetupDraftPlan {
+  const trimmed = quotedContext?.trim();
+  if (!trimmed) return plan;
+  const snippet = trimmed.slice(0, 600);
+  const contextKeyByKind: Record<string, string> = {
+    goal_create: 'objective',
+    bot_create: 'systemInstructions',
+    schedule_create: 'promptOrCommand',
+    task_create: 'title',
+  };
+  const targetKey = contextKeyByKind[plan.kind];
+  if (!targetKey) return plan;
+  const nextFields = plan.fields.map((f) => {
+    if (f.key !== targetKey) return f;
+    const nextVal =
+      f.key === 'title'
+        ? f.value && f.value !== 'New Task'
+          ? f.value
+          : snippet.split(/\r?\n/)[0].slice(0, 80)
+        : f.value
+          ? `${f.value}\n\n${snippet}`
+          : snippet;
+    return { ...f, value: nextVal };
+  });
+  const nextPayload = { ...plan.payload };
+  const updatedField = nextFields.find((f) => f.key === targetKey);
+  if (updatedField) {
+    nextPayload[targetKey] = updatedField.value;
+  }
+  return { ...plan, fields: nextFields, payload: nextPayload };
+}
 
 export function useInlineSetupCards(params: {
   onReloadModelsAndPalettes: () => Promise<void>;
@@ -44,9 +77,13 @@ export function useInlineSetupCards(params: {
     }
   };
 
-  const tryStartConversationalSetup = async (displayPrompt: string): Promise<boolean> => {
+  const tryStartConversationalSetup = async (
+    displayPrompt: string,
+    quotedContext?: string | null,
+  ): Promise<boolean> => {
     if (!isConversationalSetupPrompt(displayPrompt)) return false;
-    const parsedPlan = parseSetupIntent(displayPrompt, 'all', undefined, locale);
+    const rawPlan = parseSetupIntent(displayPrompt, 'all', undefined, locale);
+    const parsedPlan = applyQuoteToSetupPlan(rawPlan, quotedContext);
     const cardId = parsedPlan.id;
     setInlineSetupCards((prev) => [
       ...prev,

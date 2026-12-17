@@ -2057,5 +2057,16 @@
   "eng.telemetry.contextHighHint": "上下文占用已超过 80%，建议创建分支会话或清理多余文件芯片。",
   "models.cli.readOnlyInstall": "只读安装",
   "models.cli.readOnlyInstallTip": "当前用户对该 CLI 安装目录无写入权限，请通过对应包管理器或管理员权限升级。",
-  "ws.failover.autoSwitched": "原通道 {from} 触发限流/额度上限，已自动切换至 {to} 并续跑..."
+  "ws.failover.autoSwitched": "原通道 {from} 触发限流/额度上限，已自动切换至 {to} 并续跑...",
+  "pr.mergeableLabel": "可合并状态",
+  "pr.mergeableClean": "可合并",
+  "pr.mergeableConflict": "存在冲突",
+  "pr.mergeableChecking": "检查中…",
+  "pr.mergeableUnknown": "未知",
+  "pr.syncBtn": "立即同步",
+  "pr.syncedNotice": "已从托管平台同步 {repo} #{number}。",
+  "stream.toolsFoldSummary": "已执行 {count} 次工具调用",
+  "stream.quietToolTurnSummary": "静默工具回合 · {count} 次调用",
+  "stream.toolsFoldExpand": "展开",
+  "stream.toolsFoldCollapse": "收起"
 }

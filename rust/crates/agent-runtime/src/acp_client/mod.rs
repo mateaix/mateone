@@ -352,6 +352,17 @@ pub async fn run_acp_turn(
                     .await;
                 break;
             }
+            _ = tx.closed() => {
+                cancelled = true;
+                let _ = proc
+                    .write_json(&json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/cancel",
+                        "params": { "sessionId": session_id }
+                    }))
+                    .await;
+                break;
+            }
             _ = tokio::time::sleep_until(stall_deadline) => {
                 turn_error = Some(format_turn_stall_error(
                     profile.canonical_kind,
@@ -495,6 +506,10 @@ pub async fn run_acp_turn(
 
                                             let resolved = tokio::select! {
                                                 _ = &mut *cancel_rx => {
+                                                    cancelled = true;
+                                                    None
+                                                }
+                                                _ = tx.closed() => {
                                                     cancelled = true;
                                                     None
                                                 }

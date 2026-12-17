@@ -201,6 +201,29 @@ public class PrFollowupApplicationService {
         return prRepo.savePrRef(updated);
     }
 
+    public SessionPrRef syncPrFromHost(String accountId, String prRefId, String authToken) {
+        SessionPrRef current = requireOwnedPrRef(accountId, prRefId);
+        if (gitHosting == null || !gitHosting.supports(current.prUrl())) {
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.pr.sync_unsupported",
+                    "PR host does not support live sync");
+        }
+        GitHostingPort.PrSnapshot snap = gitHosting.fetchPullRequest(current.prUrl(), authToken);
+        String nextState = (snap.state() != null && !snap.state().isBlank())
+                ? snap.state().trim().toLowerCase()
+                : current.state();
+        String nextCi = (snap.ciStatus() != null && !snap.ciStatus().isBlank())
+                ? snap.ciStatus().trim().toLowerCase()
+                : current.ciStatus();
+        SessionPrRef updated = new SessionPrRef(
+                current.id(), current.sessionId(), current.provider(), current.repoSlug(),
+                current.prNumber(), current.prUrl(), nextState, nextCi, snap.mergeable(),
+                Instant.now().toEpochMilli()
+        );
+        return prRepo.savePrRef(updated);
+    }
+
     public GithubObservation recordObservation(String accountId, String prRefId, RecordObservationCommand cmd) {
         SessionPrRef ref = requireOwnedPrRef(accountId, prRefId);
         if (cmd == null || cmd.observationType() == null || cmd.observationType().isBlank()) {

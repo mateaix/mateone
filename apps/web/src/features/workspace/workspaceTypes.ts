@@ -32,8 +32,43 @@ export interface SessionMessage {
   harnessKind: string | null;
   senderName: string | null;
   contentText: string | null;
+  toolCallsJson?: string | null;
   usageJson: string | null;
   createdAt: number;
+}
+
+export interface PersistedToolCallItem {
+  toolCallId: string;
+  toolName: string;
+  inputPreview: string;
+  outputPreview?: string;
+  status: 'done' | 'error';
+}
+
+export function parsePersistedToolCalls(raw?: string | null): PersistedToolCallItem[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const out: PersistedToolCallItem[] = [];
+    for (let i = 0; i < parsed.length; i += 1) {
+      const item = parsed[i];
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const toolName = String(obj.toolName ?? obj.name ?? '').trim();
+      if (!toolName) continue;
+      out.push({
+        toolCallId: String(obj.toolCallId ?? obj.callId ?? `tc_${i}`),
+        toolName,
+        inputPreview: String(obj.inputPreview ?? obj.inputSummary ?? '').slice(0, 240),
+        outputPreview: obj.outputPreview ? String(obj.outputPreview).slice(0, 320) : undefined,
+        status: obj.status === 'error' || obj.isError === true ? 'error' : 'done',
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 export interface SessionDetailView {

@@ -11,11 +11,13 @@ import { MessageNavRail } from './MessageNavRail';
 import { SelectionQuotePopover } from './SelectionQuotePopover';
 import { formatCompactTokens } from './sessionTelemetry';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
+import { PersistedToolCallsFold } from './PersistedToolCallsFold';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
 import { WorkspaceInlineSetupCard } from './WorkspaceInlineSetupCard';
 import { AssistantAvatar, UserQuoteCard } from './WorkspaceMessageComponents';
 import {
   findLastCompanionName,
+  parsePersistedToolCalls,
   parseUsageBadge,
   parseUserDisplayParts,
   resolveCompanionForTurn,
@@ -289,11 +291,18 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 bots,
                 selectedCompanion,
               );
+              const persistedTools = parsePersistedToolCalls(m.toolCallsJson);
+              const hasBodyText = Boolean((m.contentText ?? '').trim());
               return (
                 <div key={m.id} data-msg-id={m.id} className="flex items-start gap-3.5">
                   <AssistantAvatar companion={turnCompanion} />
                   <div data-selection-quote-body="1" className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm">
-                    <RichAnswerCard content={m.contentText ?? ''} />
+                    {persistedTools.length > 0 && (
+                      <PersistedToolCallsFold tools={persistedTools} quietTurn={!hasBodyText} />
+                    )}
+                    {(hasBodyText || persistedTools.length === 0) && (
+                      <RichAnswerCard content={m.contentText ?? ''} />
+                    )}
                     {(() => {
                       const fromLive = badge?.turnId
                         ? turnChangeSets.find((cs) => cs.turnId === badge.turnId)

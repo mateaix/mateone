@@ -252,6 +252,7 @@ impl LocalWorkspaceStore {
             harness_kind: req.harness_kind,
             sender_name: req.sender_name,
             content_text: req.content_text,
+            tool_calls_json: req.tool_calls_json,
             usage_json: req.usage_json,
             created_at: now,
         };
@@ -320,6 +321,7 @@ impl LocalWorkspaceStore {
                 harness_kind: Some(req.target_harness),
                 sender_name: Some("Handoff".to_string()),
                 content_text: summary,
+                tool_calls_json: None,
                 usage_json: None,
                 created_at: now,
             });
@@ -816,6 +818,7 @@ mod tests {
                         harness_kind: Some("native".into()),
                         sender_name: Some("User".into()),
                         content_text: "Hello offline".into(),
+                        tool_calls_json: None,
                         usage_json: None,
                     },
                 )
@@ -834,6 +837,7 @@ mod tests {
                         harness_kind: Some("native".into()),
                         sender_name: Some("gemma4:latest".into()),
                         content_text: "OFFLINE_OK".into(),
+                        tool_calls_json: None,
                         usage_json: Some(r#"{"live":true}"#.into()),
                     },
                 )

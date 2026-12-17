@@ -41,6 +41,7 @@ import {
   type ArenaSlotState,
   type ArenaState,
   type CustomProviderOption,
+  type PersistedToolCallItem,
   type ResolvedRoute,
   type SessionDetailView,
   type SessionMessage,
@@ -770,7 +771,8 @@ export async function executeCliTurnAndPersist(params: {
         }),
       }).catch(() => null);
 
-  let capturedChangeSet: TurnChangeSetItem | null = null;
+  const changeSetRef: { current: TurnChangeSetItem | null } = { current: null };
+  const capturedTools: PersistedToolCallItem[] = [];
   const cliSummary = await streamLocalCliTurn(
     {
       harnessKind: cliKind,
@@ -797,13 +799,45 @@ export async function executeCliTurnAndPersist(params: {
         activeCliTurnIdRef.current = meta.turnId;
       },
       onThinking,
-      onToolCall,
-      onToolResult,
+      onToolCall: (ev) => {
+        const entry: PersistedToolCallItem = {
+          toolCallId: ev.toolCallId,
+          toolName: ev.toolName,
+          inputPreview: ev.inputPreview.slice(0, 240),
+          status: 'done',
+        };
+        const idx = capturedTools.findIndex((t) => t.toolCallId === ev.toolCallId);
+        if (idx >= 0) {
+          capturedTools[idx] = { ...capturedTools[idx], ...entry };
+        } else {
+          capturedTools.push(entry);
+        }
+        onToolCall(ev);
+      },
+      onToolResult: (ev) => {
+        const idx = capturedTools.findIndex((t) => t.toolCallId === ev.toolCallId);
+        if (idx >= 0) {
+          capturedTools[idx] = {
+            ...capturedTools[idx],
+            outputPreview: ev.outputPreview.slice(0, 320),
+            status: ev.isError ? 'error' : 'done',
+          };
+        } else {
+          capturedTools.push({
+            toolCallId: ev.toolCallId,
+            toolName: ev.toolName,
+            inputPreview: '',
+            outputPreview: ev.outputPreview.slice(0, 320),
+            status: ev.isError ? 'error' : 'done',
+          });
+        }
+        onToolResult(ev);
+      },
       onPermissionRequest,
       onPermissionResolved,
       onUsageUpdate,
       onTurnChangeSet: (cs) => {
-        capturedChangeSet = cs;
+        changeSetRef.current = cs;
         onTurnChangeSet?.(cs);
       },
       onDelta,
@@ -816,7 +850,8 @@ export async function executeCliTurnAndPersist(params: {
     externalCliSessionRef.current[resumeKey] = cliSummary.externalSessionId;
   }
   await userPersistPromise;
-  if (!cliSummary.finalText?.trim()) {
+  const hasChangeSet = Boolean(changeSetRef.current?.files?.length);
+  if (!cliSummary.finalText?.trim() && capturedTools.length === 0 && !hasChangeSet) {
     throw new Error(
       `${cliKind} completed without returning any text output. Check CLI login or model configuration.`,
     );
@@ -835,7 +870,8 @@ export async function executeCliTurnAndPersist(params: {
       role: 'assistant',
       harnessKind: cliKind,
       senderName: companionMeta?.name ?? cliKind,
-      contentText: mergeThinkingIntoContent(cliThinkingRef.current, cliSummary.finalText),
+      contentText: mergeThinkingIntoContent(cliThinkingRef.current, cliSummary.finalText || ''),
+      toolCallsJson: capturedTools.length > 0 ? JSON.stringify(capturedTools) : undefined,
       usageJson: JSON.stringify({
         turnId: cliSummary.turnId,
         inputTokens: cliSummary.inputTokens,
@@ -851,7 +887,7 @@ export async function executeCliTurnAndPersist(params: {
         companionHarness: companionMeta?.harness,
         live: true,
         externalSessionId: cliSummary.externalSessionId,
-        changeSet: capturedChangeSet,
+        changeSet: changeSetRef.current,
       }),
     }),
   });

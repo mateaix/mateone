@@ -9,6 +9,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GitHubRestClientTest {
@@ -80,5 +81,34 @@ class GitHubRestClientTest {
                 }
                 """);
         assertEquals("success", client.aggregateCiStatus(greenChecks, null));
+    }
+
+    @Test
+    void preservesNullMergeableCheckingStateAndSyncsTransition() {
+        GitHostingPort.ParsedPrRef ref = client.parsePrUrl("https://github.com/mate-vip/mateone/pull/89");
+        JsonNode checkingPr = mapper.readTree("""
+                {
+                  "title": "Recompute mergeability",
+                  "state": "open",
+                  "merged": false,
+                  "mergeable": null,
+                  "mergeable_state": "unknown"
+                }
+                """);
+        GitHostingPort.PrSnapshot pendingSnap = client.mapPullRequestJson(ref, checkingPr, null, null);
+        assertEquals("open", pendingSnap.state());
+        assertNull(pendingSnap.mergeable());
+
+        JsonNode conflictPr = mapper.readTree("""
+                {
+                  "title": "Dirty branch",
+                  "state": "open",
+                  "merged": false,
+                  "mergeable": null,
+                  "mergeable_state": "dirty"
+                }
+                """);
+        GitHostingPort.PrSnapshot conflictSnap = client.mapPullRequestJson(ref, conflictPr, null, null);
+        assertEquals(Boolean.FALSE, conflictSnap.mergeable());
     }
 }

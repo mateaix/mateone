@@ -44,6 +44,8 @@ pub struct LocalMessage {
     pub harness_kind: Option<String>,
     pub sender_name: Option<String>,
     pub content_text: String,
+    #[serde(default)]
+    pub tool_calls_json: Option<String>,
     pub usage_json: Option<String>,
     pub created_at: i64,
 }
@@ -534,6 +536,8 @@ pub struct AppendLocalMessageReq {
     #[serde(default)]
     pub sender_name: Option<String>,
     pub content_text: String,
+    #[serde(default)]
+    pub tool_calls_json: Option<String>,
     #[serde(default)]
     pub usage_json: Option<String>,
 }

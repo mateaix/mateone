@@ -2057,5 +2057,16 @@
   "eng.telemetry.contextHighHint": "コンテキスト使用率が 80% を超えています。ブランチ会話や不要な添付の整理をおすすめします。",
   "models.cli.readOnlyInstall": "読み取り専用",
   "models.cli.readOnlyInstallTip": "現在のユーザーはこの CLI のインストール先に書き込み権限がありません。パッケージマネージャーで更新してください。",
-  "ws.failover.autoSwitched": "{from} がレート制限に達したため、{to} へ自動切替して再開しました..."
+  "ws.failover.autoSwitched": "{from} がレート制限に達したため、{to} へ自動切替して再開しました...",
+  "pr.mergeableLabel": "マージ可否",
+  "pr.mergeableClean": "マージ可能",
+  "pr.mergeableConflict": "競合あり",
+  "pr.mergeableChecking": "確認中…",
+  "pr.mergeableUnknown": "不明",
+  "pr.syncBtn": "今すぐ同期",
+  "pr.syncedNotice": "{repo} #{number} をホストから同期しました。",
+  "stream.toolsFoldSummary": "{count} 件のツール呼び出しを実行",
+  "stream.quietToolTurnSummary": "ツールのみ完了 · {count} 件",
+  "stream.toolsFoldExpand": "詳細",
+  "stream.toolsFoldCollapse": "折りたたむ"
 }

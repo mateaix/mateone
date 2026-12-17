@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   ExternalLink,
   GitPullRequest,
+  Loader2,
   Play,
   Plus,
   RefreshCw,
@@ -84,7 +85,9 @@ export function PrTrackerView() {
   const [detail, setDetail] = useState<PrDetailView | null>(null);
   const [evaluation, setEvaluation] = useState<PrActionEvaluationView | null>(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const recheckedPrIdsRef = useRef<Set<string>>(new Set());
 
   const [attachOpen, setAttachOpen] = useState(false);
   const [sessionId, setSessionId] = useState('');
@@ -181,6 +184,62 @@ export function PrTrackerView() {
       }),
     );
   };
+
+  const syncSinglePr = useCallback(
+    async (prId: string, silent: boolean) => {
+      if (!silent) setSyncing(true);
+      try {
+        const updated = await apiRequest<SessionPrRef>(`/api/v1/prs/${prId}/sync`, {
+          method: 'POST',
+        });
+        setPrs((prev) => prev.map((item) => (item.id === prId ? updated : item)));
+        await loadDetail(prId);
+        if (!silent) {
+          setNotice(
+            t('pr.syncedNotice', {
+              repo: updated.repoSlug,
+              number: updated.prNumber,
+            }),
+          );
+        }
+      } catch (err) {
+        if (!silent) {
+          setNotice(err instanceof Error ? err.message : t('pr.emptyDesc'));
+        }
+      } finally {
+        if (!silent) setSyncing(false);
+      }
+    },
+    [loadDetail, t],
+  );
+
+  useEffect(() => {
+    const activePr = detail?.pr;
+    if (!activePr || activePr.state !== 'open' || activePr.mergeable !== null) return;
+    if (recheckedPrIdsRef.current.has(activePr.id)) return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleOnce = () => {
+      if (timer || recheckedPrIdsRef.current.has(activePr.id)) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      timer = setTimeout(() => {
+        recheckedPrIdsRef.current.add(activePr.id);
+        void syncSinglePr(activePr.id, true);
+      }, 2500);
+    };
+
+    scheduleOnce();
+    const onVis = () => scheduleOnce();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+    };
+  }, [detail?.pr, syncSinglePr]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
@@ -302,20 +361,49 @@ export function PrTrackerView() {
                       {detail.pr.repoSlug} #{detail.pr.prNumber}
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
-                    <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {detail.pr.provider} · {detail.pr.state} · CI: {detail.pr.ciStatus} · Mergeable:{' '}
-                      {detail.pr.mergeable === null ? 'unknown' : detail.pr.mergeable ? 'clean' : 'conflict'}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                      <span>
+                        {detail.pr.provider} · {detail.pr.state} · CI: {detail.pr.ciStatus} · {t('pr.mergeableLabel')}:
+                      </span>
+                      {detail.pr.mergeable === null && detail.pr.state === 'open' ? (
+                        <span className="inline-flex items-center gap-1 text-amber-500">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <span>{t('pr.mergeableChecking')}</span>
+                        </span>
+                      ) : detail.pr.mergeable === null ? (
+                        <span>{t('pr.mergeableUnknown')}</span>
+                      ) : detail.pr.mergeable ? (
+                        <span className="text-emerald-500">{t('pr.mergeableClean')}</span>
+                      ) : (
+                        <span className="text-rose-500">{t('pr.mergeableConflict')}</span>
+                      )}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleEvaluate()}
-                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium"
-                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    {t('pr.evaluateActions')}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={() => selectedPrId && void syncSinglePr(selectedPrId, false)}
+                      className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium disabled:opacity-50"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-surface)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                      {t('pr.syncBtn')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleEvaluate()}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium"
+                      style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      {t('pr.evaluateActions')}
+                    </button>
+                  </div>
                 </div>
 
                 {evaluation && (

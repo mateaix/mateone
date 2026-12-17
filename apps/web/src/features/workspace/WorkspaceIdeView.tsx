@@ -722,7 +722,8 @@ export function WorkspaceIdeView({
       setSessionError(effectiveSelectedId, null);
     }
 
-    if (activeChips.length === 0 && !activeQuote && (await tryStartConversationalSetup(displayPrompt))) {
+    const canTrySetup = activeChips.length === 0 && (!activeQuote || displayPrompt.startsWith('/'));
+    if (canTrySetup && (await tryStartConversationalSetup(displayPrompt, activeQuote))) {
       return;
     }
 
@@ -1043,17 +1044,25 @@ export function WorkspaceIdeView({
     setTimeout(() => textareaRef.current?.focus(), 0);
   }, []);
 
-  const handleEditMessage = useCallback((text: string) => {
-    setDraft(text);
+  const focusComposerAtEnd = useCallback((text: string) => {
     setCaretPos(text.length);
     setTimeout(() => {
-      if (textareaRef.current) {
-        textareaRef.current.focus();
-        textareaRef.current.style.height = 'auto';
-        textareaRef.current.style.height = `${Math.min(180, textareaRef.current.scrollHeight)}px`;
-      }
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(text.length, text.length);
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(180, el.scrollHeight)}px`;
     }, 0);
   }, []);
+
+  const handleEditMessage = useCallback(
+    (text: string) => {
+      setDraft(text);
+      focusComposerAtEnd(text);
+    },
+    [focusComposerAtEnd],
+  );
 
   const handleShareSession = useCallback(async () => {
     if (!selectedId) return;
@@ -1249,10 +1258,9 @@ export function WorkspaceIdeView({
             const restored = turnQueue.editQueuedTurn(id);
             if (!restored) return;
             setDraft(restored.text);
-            setCaretPos(restored.text.length);
             setAttachedChips(restored.chips);
             setQuotedText(restored.quotedText);
-            setTimeout(() => textareaRef.current?.focus(), 0);
+            focusComposerAtEnd(restored.text);
           }}
           onSteer={turnQueue.steerQueuedTurn}
           onMergeWithNext={turnQueue.mergeQueuedTurnWithNext}
@@ -1322,8 +1330,7 @@ export function WorkspaceIdeView({
             onPickSuggestion={(prompt) => void handleSendStream(prompt)}
             onFocusConnectCommand={() => {
               setDraft('/connect ');
-              setCaretPos('/connect '.length);
-              textareaRef.current?.focus();
+              focusComposerAtEnd('/connect ');
             }}
             onShuffleSuggestions={() => setSuggestionBatch((n) => n + 1)}
           />

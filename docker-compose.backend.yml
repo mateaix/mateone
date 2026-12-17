@@ -43,6 +43,11 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.rust
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      MATEONE_IN_CONTAINER: "1"
+      MATEONE_OLLAMA_BASE_URL: ${MATEONE_OLLAMA_BASE_URL:-}
     ports:
       - "8081:8081"
       - "8082:8082"

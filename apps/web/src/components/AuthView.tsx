@@ -30,13 +30,34 @@ interface AuthViewProps {
   onAuthenticated: (profile: AccountProfile) => void;
 }
 
+const SUPPORTED_LOCALES = ['en', 'zh-CN', 'ja', 'es', 'ko'] as const;
+
+export function detectPreferredLocale(
+  savedLocale?: string | null,
+  browserLanguage?: string | null,
+): string {
+  const saved = savedLocale?.trim();
+  if (saved && (SUPPORTED_LOCALES as readonly string[]).includes(saved)) {
+    return saved;
+  }
+  const lang = (
+    browserLanguage ?? (typeof navigator !== 'undefined' ? navigator.language : '')
+  )
+    .trim()
+    .toLowerCase();
+  if (lang.startsWith('zh')) return 'zh-CN';
+  if (lang.startsWith('ja')) return 'ja';
+  if (lang.startsWith('es')) return 'es';
+  if (lang.startsWith('ko')) return 'ko';
+  return 'en';
+}
+
 export function buildLocalOfflineProfile(displayName = 'Local Mode (Offline)'): AccountProfile {
-  let savedLocale = 'zh-CN';
+  let savedLocale: string | null = null;
   let savedMode: 'dark' | 'light' | 'system' = 'system';
   let savedThemeId = 'mateone-light';
   try {
-    const loc = localStorage.getItem('mateone.locale');
-    if (loc) savedLocale = loc;
+    savedLocale = localStorage.getItem('mateone.locale');
     const mode = localStorage.getItem('mateone.themeMode');
     if (mode === 'dark' || mode === 'light' || mode === 'system') savedMode = mode;
     const tid = localStorage.getItem('mateone.themeId');
@@ -44,13 +65,14 @@ export function buildLocalOfflineProfile(displayName = 'Local Mode (Offline)'): 
   } catch {
     // ignore storage errors
   }
+  const resolvedLocale = detectPreferredLocale(savedLocale);
   return {
     id: 'local-offline',
     username: 'local',
     email: null,
     displayName,
     region: 'local',
-    locale: savedLocale,
+    locale: resolvedLocale,
     themeMode: savedMode,
     themeId: savedThemeId,
     skipLoginLocal: true,
@@ -82,6 +104,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
   const [backendUrlInput, setBackendUrlInput] = useState(() => getConnectionConfig().backendUrl);
   const [backendProbe, setBackendProbe] = useState<BackendHealthProbe | null>(null);
   const [probing, setProbing] = useState(false);
+  const [localRuntimeOk, setLocalRuntimeOk] = useState(false);
 
   const checkBackend = async (urlOverride?: string) => {
     setProbing(true);
@@ -93,6 +116,19 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
 
   useEffect(() => {
     void checkBackend(getConnectionConfig().backendUrl);
+    const runtimeUrl = getConnectionConfig().localRuntimeUrl;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 1500);
+    fetch(`${runtimeUrl}/health`, { method: 'GET', signal: ctrl.signal })
+      .then((r) => {
+        if (r.ok) setLocalRuntimeOk(true);
+      })
+      .catch(() => {})
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(timer);
+    };
   }, []);
 
   const handleApplyServer = async () => {
@@ -329,12 +365,20 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           className="mo-hover flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-medium transition-colors"
           style={{
             backgroundColor: 'var(--mo-bg-elevated)',
-            borderColor: 'var(--mo-border-default)',
+            borderColor:
+              !backendProbe?.ok && localRuntimeOk ? '#5b8c78' : 'var(--mo-border-default)',
             color: 'var(--mo-fg-primary)',
           }}
         >
           <Laptop className="h-4 w-4" />
           <span>{t('auth.skipLogin')}</span>
+          {localRuntimeOk && (
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: '#5b8c78' }}
+              title="Local Rust Runtime (:8082) online"
+            />
+          )}
         </button>
 
         {/* Remote Java Backend Connection Panel */}

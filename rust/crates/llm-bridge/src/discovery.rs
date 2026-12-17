@@ -83,25 +83,69 @@ pub struct LocalDiscoveryReport {
     pub models: Vec<DiscoveredModel>,
 }
 
+fn normalize_endpoint_url(raw: &str, default_scheme_http: bool) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        Some(trimmed.to_string())
+    } else if default_scheme_http {
+        Some(format!("http://{trimmed}"))
+    } else {
+        None
+    }
+}
+
+pub fn default_local_endpoints_with<F>(env_lookup: F, in_container: bool) -> Vec<LocalEndpoint>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let mut endpoints: Vec<LocalEndpoint> = Vec::new();
+    let mut push_unique = |runtime: LocalRuntimeKind, raw: &str| {
+        if let Some(url) = normalize_endpoint_url(raw, true) {
+            if !endpoints.iter().any(|e| e.base_url == url) {
+                endpoints.push(LocalEndpoint {
+                    runtime,
+                    base_url: url,
+                });
+            }
+        }
+    };
+
+    if let Some(v) = env_lookup("MATEONE_MAGPIE_BASE_URL") {
+        push_unique(LocalRuntimeKind::Magpie, &v);
+    }
+    if let Some(v) = env_lookup("MATEONE_OLLAMA_BASE_URL").or_else(|| env_lookup("OLLAMA_HOST")) {
+        push_unique(LocalRuntimeKind::Ollama, &v);
+    }
+    if let Some(v) = env_lookup("MATEONE_LMSTUDIO_BASE_URL") {
+        push_unique(LocalRuntimeKind::LmStudio, &v);
+    }
+    if let Some(v) = env_lookup("MATEONE_LLAMACPP_BASE_URL") {
+        push_unique(LocalRuntimeKind::LlamaCpp, &v);
+    }
+
+    push_unique(LocalRuntimeKind::Magpie, "http://127.0.0.1:3425");
+    push_unique(LocalRuntimeKind::Ollama, "http://127.0.0.1:11434");
+    push_unique(LocalRuntimeKind::LmStudio, "http://127.0.0.1:1234");
+    push_unique(LocalRuntimeKind::LlamaCpp, "http://127.0.0.1:8088");
+
+    let env_container = env_lookup("MATEONE_IN_CONTAINER")
+        .is_some_and(|v| matches!(v.trim(), "1" | "true" | "yes"));
+    let bind_all = env_lookup("MATEONE_BIND_HOST").is_some_and(|v| v.trim() == "0.0.0.0");
+    if in_container || env_container || bind_all {
+        push_unique(LocalRuntimeKind::Ollama, "http://host.docker.internal:11434");
+        push_unique(LocalRuntimeKind::LmStudio, "http://host.docker.internal:1234");
+        push_unique(LocalRuntimeKind::Magpie, "http://host.docker.internal:3425");
+    }
+
+    endpoints
+}
+
 pub fn default_local_endpoints() -> Vec<LocalEndpoint> {
-    vec![
-        LocalEndpoint {
-            runtime: LocalRuntimeKind::Magpie,
-            base_url: "http://127.0.0.1:3425".into(),
-        },
-        LocalEndpoint {
-            runtime: LocalRuntimeKind::Ollama,
-            base_url: "http://127.0.0.1:11434".into(),
-        },
-        LocalEndpoint {
-            runtime: LocalRuntimeKind::LmStudio,
-            base_url: "http://127.0.0.1:1234".into(),
-        },
-        LocalEndpoint {
-            runtime: LocalRuntimeKind::LlamaCpp,
-            base_url: "http://127.0.0.1:8088".into(),
-        },
-    ]
+    let in_container = std::path::Path::new("/.dockerenv").exists();
+    default_local_endpoints_with(|k| std::env::var(k).ok(), in_container)
 }
 
 pub fn extract_supplier_label(
@@ -698,5 +742,28 @@ mod tests {
             found[2].supported_efforts.as_deref(),
             Some(&["low".to_string(), "high".to_string()][..])
         );
+    }
+
+    #[test]
+    fn default_local_endpoints_honors_env_and_container_host_fallback() {
+        let bare = default_local_endpoints_with(|_| None, false);
+        assert_eq!(bare.len(), 4);
+        assert!(bare.iter().any(|e| e.base_url == "http://127.0.0.1:11434"));
+
+        let container = default_local_endpoints_with(
+            |k| match k {
+                "MATEONE_OLLAMA_BASE_URL" => Some("ollama:11434/".to_string()),
+                _ => None,
+            },
+            true,
+        );
+        assert_eq!(container[0].runtime, LocalRuntimeKind::Ollama);
+        assert_eq!(container[0].base_url, "http://ollama:11434");
+        assert!(container
+            .iter()
+            .any(|e| e.base_url == "http://host.docker.internal:11434"));
+        assert!(container
+            .iter()
+            .any(|e| e.base_url == "http://host.docker.internal:1234"));
     }
 }

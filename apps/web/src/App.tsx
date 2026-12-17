@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
@@ -10,7 +10,7 @@ import {
   type NavSection,
 } from './lib/router';
 import { AuthView, buildLocalOfflineProfile } from './components/AuthView';
-import { getConnectionConfig } from './lib/connection';
+import { getConnectionConfig, saveConnectionConfig } from './lib/connection';
 import { AppShell } from './components/AppShell';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
@@ -94,6 +94,10 @@ class SectionErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 function WorkspaceRoot() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [checking, setChecking] = useState(true);
+  const requestedLocalModeRef = useRef(
+    typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('mode') === 'local',
+  );
   const [section, setSection] = useState<NavSection>(() => parseSectionFromPath(window.location.pathname));
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() =>
     parseSessionIdFromSearch(window.location.search),
@@ -183,7 +187,10 @@ function WorkspaceRoot() {
     const token = getStoredToken();
     const cfg = getConnectionConfig();
     if (!token) {
-      if (cfg.mode === 'local') {
+      if (cfg.mode === 'local' || requestedLocalModeRef.current) {
+        if (requestedLocalModeRef.current && cfg.mode !== 'local') {
+          saveConnectionConfig({ mode: 'local' });
+        }
         setProfile(buildLocalOfflineProfile());
       }
       setChecking(false);

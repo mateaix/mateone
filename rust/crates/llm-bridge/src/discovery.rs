@@ -88,13 +88,24 @@ fn normalize_endpoint_url(raw: &str, default_scheme_http: bool) -> Option<String
     if trimmed.is_empty() {
         return None;
     }
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        Some(trimmed.to_string())
+    let with_scheme = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        trimmed.to_string()
     } else if default_scheme_http {
-        Some(format!("http://{trimmed}"))
+        format!("http://{trimmed}")
     } else {
-        None
+        return None;
+    };
+
+    if let Some((scheme, rest)) = with_scheme.split_once("://") {
+        if let Some(suffix) = rest.strip_prefix("0.0.0.0") {
+            return Some(format!("{scheme}://127.0.0.1{suffix}"));
+        }
+        if let Some(suffix) = rest.strip_prefix("[::]") {
+            return Some(format!("{scheme}://127.0.0.1{suffix}"));
+        }
     }
+
+    Some(with_scheme)
 }
 
 pub fn default_local_endpoints_with<F>(env_lookup: F, in_container: bool) -> Vec<LocalEndpoint>
@@ -135,6 +146,7 @@ where
         .is_some_and(|v| matches!(v.trim(), "1" | "true" | "yes"));
     let bind_all = env_lookup("MATEONE_BIND_HOST").is_some_and(|v| v.trim() == "0.0.0.0");
     if in_container || env_container || bind_all {
+        push_unique(LocalRuntimeKind::Ollama, "http://ollama:11434");
         push_unique(LocalRuntimeKind::Ollama, "http://host.docker.internal:11434");
         push_unique(LocalRuntimeKind::LmStudio, "http://host.docker.internal:1234");
         push_unique(LocalRuntimeKind::Magpie, "http://host.docker.internal:3425");
@@ -765,5 +777,17 @@ mod tests {
         assert!(container
             .iter()
             .any(|e| e.base_url == "http://host.docker.internal:1234"));
+
+        let bind_all_ollama = default_local_endpoints_with(
+            |k| match k {
+                "OLLAMA_HOST" => Some("0.0.0.0:11434".to_string()),
+                _ => None,
+            },
+            true,
+        );
+        assert_eq!(bind_all_ollama[0].base_url, "http://127.0.0.1:11434");
+        assert!(bind_all_ollama
+            .iter()
+            .any(|e| e.base_url == "http://ollama:11434"));
     }
 }

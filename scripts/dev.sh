@@ -48,6 +48,8 @@ fi
 JAVA_PORT="${SERVER_PORT:-18080}"
 BRIDGE_PORT="${MATEONE_BRIDGE_PORT:-8081}"
 RUNTIME_PORT="${MATEONE_RUNTIME_PORT:-8082}"
+RELAY_PORT="${MATEONE_RELAY_PORT:-8083}"
+MCP_PORT="${MATEONE_MCP_PORT:-8084}"
 WEB_PORT="${MATEONE_WEB_PORT:-5173}"
 export VITE_API_TARGET="${VITE_API_TARGET:-http://127.0.0.1:${JAVA_PORT}}"
 
@@ -59,9 +61,14 @@ mkdir -p "$LOG_DIR"
 inspect_port() {
   local port="$1"
   local health_url="$2"
-  if command -v curl >/dev/null 2>&1 && curl -fsS --max-time 1 "$health_url" >/dev/null 2>&1; then
-    echo "healthy"
-    return
+  local signature="$3"
+  if command -v curl >/dev/null 2>&1; then
+    local body
+    body="$(curl -fsS --max-time 1 "$health_url" 2>/dev/null || true)"
+    if [[ -n "$body" ]] && [[ "$body" == *"$signature"* ]]; then
+      echo "healthy"
+      return
+    fi
   fi
   if command -v lsof >/dev/null 2>&1; then
     local proc
@@ -86,39 +93,56 @@ stop_port_listeners() {
   fi
 }
 
-rust_status="$(inspect_port "$RUNTIME_PORT" "http://127.0.0.1:${RUNTIME_PORT}/health")"
+bridge_status="$(inspect_port "$BRIDGE_PORT" "http://127.0.0.1:${BRIDGE_PORT}/health" "mateone-llm-bridge")"
+runtime_status="$(inspect_port "$RUNTIME_PORT" "http://127.0.0.1:${RUNTIME_PORT}/health" "mateone-agent-runtime")"
+relay_status="$(inspect_port "$RELAY_PORT" "http://127.0.0.1:${RELAY_PORT}/health" "mateone-relay")"
+mcp_status="$(inspect_port "$MCP_PORT" "http://127.0.0.1:${MCP_PORT}/health" "mateone-mcp-gateway")"
+
 java_status="skipped"
 if [[ "$LOCAL_ONLY" -eq 0 ]]; then
-  java_status="$(inspect_port "$JAVA_PORT" "http://127.0.0.1:${JAVA_PORT}/api/v1/health")"
+  java_status="$(inspect_port "$JAVA_PORT" "http://127.0.0.1:${JAVA_PORT}/api/v1/health" "mateone-control-plane")"
 fi
-web_status="$(inspect_port "$WEB_PORT" "http://127.0.0.1:${WEB_PORT}/")"
+web_status="$(inspect_port "$WEB_PORT" "http://127.0.0.1:${WEB_PORT}/" "MateOne")"
 
-if [[ "$FORCE_RESTART" -eq 1 ]]; then
-  for p in "$BRIDGE_PORT" "$RUNTIME_PORT" "${MATEONE_RELAY_PORT:-8083}" "${MATEONE_MCP_PORT:-8084}" "$WEB_PORT"; do
-    stop_port_listeners "$p"
-  done
-  if [[ "$LOCAL_ONLY" -eq 0 ]]; then
-    stop_port_listeners "$JAVA_PORT"
+# Fail fast on non-MateOne occupied ports BEFORE attempting any restart/kill
+for pair in \
+  "LLM Bridge:$BRIDGE_PORT:$bridge_status:MATEONE_BRIDGE_PORT" \
+  "Agent Runtime:$RUNTIME_PORT:$runtime_status:MATEONE_RUNTIME_PORT" \
+  "Relay:$RELAY_PORT:$relay_status:MATEONE_RELAY_PORT" \
+  "MCP Gateway:$MCP_PORT:$mcp_status:MATEONE_MCP_PORT" \
+  "Java Control Plane:$JAVA_PORT:$java_status:SERVER_PORT" \
+  "Vite Web UI:$WEB_PORT:$web_status:MATEONE_WEB_PORT"
+do
+  IFS=":" read -r svc port status env_var <<< "$pair"
+  if [[ "$status" == occupied:* ]]; then
+    echo "Error: Port :$port ($svc) is already in use by ${status#occupied:}." >&2
+    echo "Stop that external process or override with: $env_var=<port> $0" >&2
+    exit 1
+  fi
+done
+
+if [[ "$bridge_status" == "healthy" && "$runtime_status" == "healthy" && "$relay_status" == "healthy" && "$mcp_status" == "healthy" ]]; then
+  rust_status="healthy"
+elif [[ "$bridge_status" == "free" && "$runtime_status" == "free" && "$relay_status" == "free" && "$mcp_status" == "free" ]]; then
+  rust_status="free"
+else
+  # Partial healthy daemon — stop only the confirmed healthy MateOne ports if restarting, else error clearly
+  if [[ "$FORCE_RESTART" -eq 0 ]]; then
+    echo "Error: Partial MateOne Rust services running ($BRIDGE_PORT=$bridge_status, $RUNTIME_PORT=$runtime_status, $RELAY_PORT=$relay_status, $MCP_PORT=$mcp_status)." >&2
+    echo "Re-run with --restart to reset MateOne services cleanly." >&2
+    exit 1
   fi
   rust_status="free"
-  [[ "$LOCAL_ONLY" -eq 0 ]] && java_status="free"
-  web_status="free"
 fi
 
-if [[ "$rust_status" == occupied:* ]]; then
-  echo "Error: Port :$RUNTIME_PORT (Agent Runtime) is already in use by ${rust_status#occupied:}." >&2
-  echo "Stop that process or override with: MATEONE_RUNTIME_PORT=<port> $0" >&2
-  exit 1
-fi
-if [[ "$java_status" == occupied:* ]]; then
-  echo "Error: Port :$JAVA_PORT (Java Control Plane) is already in use by ${java_status#occupied:}." >&2
-  echo "Stop that process or override with: SERVER_PORT=<port> $0" >&2
-  exit 1
-fi
-if [[ "$web_status" == occupied:* ]]; then
-  echo "Error: Port :$WEB_PORT (Vite Web UI) is already in use by ${web_status#occupied:}." >&2
-  echo "Stop that process or override with: MATEONE_WEB_PORT=<port> $0" >&2
-  exit 1
+if [[ "$FORCE_RESTART" -eq 1 ]]; then
+  [[ "$bridge_status" == "healthy" ]] && stop_port_listeners "$BRIDGE_PORT"
+  [[ "$runtime_status" == "healthy" ]] && stop_port_listeners "$RUNTIME_PORT"
+  [[ "$relay_status" == "healthy" ]] && stop_port_listeners "$RELAY_PORT"
+  [[ "$mcp_status" == "healthy" ]] && stop_port_listeners "$MCP_PORT"
+  [[ "$LOCAL_ONLY" -eq 0 && "$java_status" == "healthy" ]] && stop_port_listeners "$JAVA_PORT" && java_status="free"
+  [[ "$web_status" == "healthy" ]] && stop_port_listeners "$WEB_PORT" && web_status="free"
+  rust_status="free"
 fi
 
 if [[ "$FORCE_REBUILD" -eq 1 || ! -x "$RUST_BIN" ]] && [[ "$rust_status" != "healthy" ]]; then

@@ -91,4 +91,23 @@ class SecurityConfigurationValidatorTest {
             "mateone-dev-aes256-master-key-change-prod"
         ));
     }
+
+    @Test
+    void readsBothSpringPropertiesAndFlatEnvironmentFlags() {
+        assertTrue(SecurityConfigurationValidator.readBooleanFlag(
+            key -> "MATEONE_ALLOW_INSECURE_DEV_SECRETS".equals(key) ? "true" : null,
+            "mateone.security.allow-insecure-dev-secrets",
+            "MATEONE_ALLOW_INSECURE_DEV_SECRETS"
+        ));
+        assertTrue(SecurityConfigurationValidator.readBooleanFlag(
+            key -> "MATEONE_REQUIRE_SECURE_SECRETS".equals(key) ? " true " : null,
+            "mateone.security.require-secure-secrets",
+            "MATEONE_REQUIRE_SECURE_SECRETS"
+        ));
+        assertFalse(SecurityConfigurationValidator.readBooleanFlag(
+            key -> null,
+            "mateone.security.require-secure-secrets",
+            "MATEONE_REQUIRE_SECURE_SECRETS"
+        ));
+    }
 }

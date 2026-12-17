@@ -39,10 +39,16 @@ public class SecurityConfigurationValidator implements InitializingBean {
         boolean strict = evaluateStrictMode(
             environment.getActiveProfiles(),
             properties.getDeployment().getMode(),
-            Boolean.parseBoolean(environment.getProperty("mateone.security.require-secure-secrets", "false"))
+            readBooleanFlag(
+                environment::getProperty,
+                "mateone.security.require-secure-secrets",
+                "MATEONE_REQUIRE_SECURE_SECRETS"
+            )
         );
-        boolean allowInsecure = Boolean.parseBoolean(
-            environment.getProperty("mateone.security.allow-insecure-dev-secrets", "false")
+        boolean allowInsecure = readBooleanFlag(
+            environment::getProperty,
+            "mateone.security.allow-insecure-dev-secrets",
+            "MATEONE_ALLOW_INSECURE_DEV_SECRETS"
         );
         validateSecrets(
             strict,
@@ -50,6 +56,22 @@ public class SecurityConfigurationValidator implements InitializingBean {
             properties.getJwt().getSecret(),
             properties.getCrypto().getMasterKey()
         );
+    }
+
+    public static boolean readBooleanFlag(
+        java.util.function.Function<String, String> lookup,
+        String... keys
+    ) {
+        if (lookup == null || keys == null) {
+            return false;
+        }
+        for (String key : keys) {
+            String raw = lookup.apply(key);
+            if (raw != null && !raw.isBlank()) {
+                return Boolean.parseBoolean(raw.trim());
+            }
+        }
+        return false;
     }
 
     public static boolean evaluateStrictMode(

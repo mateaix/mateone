@@ -184,13 +184,19 @@ function WorkspaceRoot() {
   }, []);
 
   useEffect(() => {
-    const token = getStoredToken();
     const cfg = getConnectionConfig();
+    if (requestedLocalModeRef.current) {
+      if (cfg.mode !== 'local') {
+        saveConnectionConfig({ mode: 'local' });
+      }
+      setProfile(buildLocalOfflineProfile());
+      setChecking(false);
+      return;
+    }
+
+    const token = getStoredToken();
     if (!token) {
-      if (cfg.mode === 'local' || requestedLocalModeRef.current) {
-        if (requestedLocalModeRef.current && cfg.mode !== 'local') {
-          saveConnectionConfig({ mode: 'local' });
-        }
+      if (cfg.mode === 'local') {
         setProfile(buildLocalOfflineProfile());
       }
       setChecking(false);

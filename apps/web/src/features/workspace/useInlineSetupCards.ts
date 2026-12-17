@@ -8,6 +8,49 @@ import {
 import type { SetupDraftPlan } from '../../lib/setupConcierge';
 import type { InlineSetupCardItem } from './workspaceTypes';
 
+export function extractLeadingBlockquoteAndCommand(raw: string): {
+  commandText: string;
+  inlineQuote: string | null;
+} {
+  const normalized = raw.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  let i = 0;
+  const quoteLines: string[] = [];
+  let sawQuote = false;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^ {0,3}>/.test(line)) {
+      sawQuote = true;
+      quoteLines.push(line.replace(/^ {0,3}>\s?/, ''));
+      i += 1;
+      continue;
+    }
+    if (sawQuote && line.trim() === '') {
+      i += 1;
+      continue;
+    }
+    break;
+  }
+  if (!sawQuote || i >= lines.length) {
+    return { commandText: normalized.trim(), inlineQuote: null };
+  }
+  const restLines = lines.slice(i);
+  const firstCmdLine = restLines[0] ?? '';
+  // Reject >= 4 spaces indentation so indented Markdown code blocks stay literal text
+  if (/^ {4,}|\t/.test(firstCmdLine)) {
+    return { commandText: normalized.trim(), inlineQuote: null };
+  }
+  const restTrimmed = restLines.join('\n').trim();
+  if (!restTrimmed.startsWith('/')) {
+    return { commandText: normalized.trim(), inlineQuote: null };
+  }
+  const cleanedQuote = quoteLines.join('\n').trim();
+  return {
+    commandText: restTrimmed,
+    inlineQuote: cleanedQuote || null,
+  };
+}
+
 function applyQuoteToSetupPlan(plan: SetupDraftPlan, quotedContext?: string | null): SetupDraftPlan {
   const trimmed = quotedContext?.trim();
   if (!trimmed) return plan;
@@ -20,16 +63,20 @@ function applyQuoteToSetupPlan(plan: SetupDraftPlan, quotedContext?: string | nu
   };
   const targetKey = contextKeyByKind[plan.kind];
   if (!targetKey) return plan;
+  let titleWasAlreadyCustom = false;
   const nextFields = plan.fields.map((f) => {
     if (f.key !== targetKey) return f;
-    const nextVal =
-      f.key === 'title'
-        ? f.value && f.value !== 'New Task'
-          ? f.value
-          : snippet.split(/\r?\n/)[0].slice(0, 80)
-        : f.value
-          ? `${f.value}\n\n${snippet}`
-          : snippet;
+    let nextVal: string;
+    if (f.key === 'title') {
+      if (f.value && f.value !== 'New Task') {
+        titleWasAlreadyCustom = true;
+        nextVal = f.value;
+      } else {
+        nextVal = snippet.split(/\r?\n/)[0].slice(0, 80);
+      }
+    } else {
+      nextVal = f.value ? `${f.value}\n\n${snippet}` : snippet;
+    }
     return { ...f, value: nextVal };
   });
   const nextPayload = { ...plan.payload };
@@ -37,7 +84,12 @@ function applyQuoteToSetupPlan(plan: SetupDraftPlan, quotedContext?: string | nu
   if (updatedField) {
     nextPayload[targetKey] = updatedField.value;
   }
-  return { ...plan, fields: nextFields, payload: nextPayload };
+  const singleLineQuote = snippet.replace(/\s+/g, ' ').slice(0, 96);
+  const nextSummary =
+    titleWasAlreadyCustom && singleLineQuote
+      ? `${plan.summary} · ${singleLineQuote}`
+      : plan.summary;
+  return { ...plan, summary: nextSummary, fields: nextFields, payload: nextPayload };
 }
 
 export function useInlineSetupCards(params: {
@@ -81,9 +133,18 @@ export function useInlineSetupCards(params: {
     displayPrompt: string,
     quotedContext?: string | null,
   ): Promise<boolean> => {
-    if (!isConversationalSetupPrompt(displayPrompt)) return false;
-    const rawPlan = parseSetupIntent(displayPrompt, 'all', undefined, locale);
-    const parsedPlan = applyQuoteToSetupPlan(rawPlan, quotedContext);
+    const { commandText, inlineQuote } = extractLeadingBlockquoteAndCommand(displayPrompt);
+    if (!isConversationalSetupPrompt(commandText)) return false;
+    const effectiveQuote =
+      [quotedContext?.trim(), inlineQuote?.trim()].filter(Boolean).join('\n\n') || null;
+    const connectInput =
+      /^\/connect\b/i.test(commandText) &&
+      effectiveQuote &&
+      !/https?:\/\/|sk-|cli_[a-zA-Z0-9]/i.test(commandText)
+        ? `${commandText}\n${effectiveQuote}`
+        : commandText;
+    const rawPlan = parseSetupIntent(connectInput, 'all', undefined, locale);
+    const parsedPlan = applyQuoteToSetupPlan(rawPlan, effectiveQuote);
     const cardId = parsedPlan.id;
     setInlineSetupCards((prev) => [
       ...prev,

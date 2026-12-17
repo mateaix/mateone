@@ -342,6 +342,9 @@ class ImAdaptersTest {
         assertTrue(norm.attachmentsJson().contains("MateOneBot"));
 
         AtomicInteger openApiSendAttempts = new AtomicInteger(0);
+        AtomicReference<String> nextOpenApiErrorJson = new AtomicReference<>(
+                "{\"code\":99991672,\"msg\":\"Access denied. One of the following scopes is required: [im:message:send_as_bot]\"}"
+        );
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         int port = server.getAddress().getPort();
         server.createContext("/open-apis/auth/v3/tenant_access_token/internal", ex -> {
@@ -353,9 +356,16 @@ class ImAdaptersTest {
         });
         server.createContext("/open-apis/im/v1/messages", ex -> {
             openApiSendAttempts.incrementAndGet();
-            byte[] resp = "{\"code\":99991672,\"msg\":\"Access denied. One of the following scopes is required: [im:message:send_as_bot]\"}".getBytes(StandardCharsets.UTF_8);
+            byte[] resp = nextOpenApiErrorJson.get().getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/json");
             ex.sendResponseHeaders(403, resp.length);
+            ex.getResponseBody().write(resp);
+            ex.close();
+        });
+        server.createContext("/feishu-hook", ex -> {
+            byte[] resp = "{\"code\":19021,\"msg\":\"sign match fail or timestamp is not within one hour from current time\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
             ex.getResponseBody().write(resp);
             ex.close();
         });
@@ -366,10 +376,26 @@ class ImAdaptersTest {
             var res = feishu.sendMessage(binding, creds, "Hello team", null);
             assertFalse(res.delivered());
             assertEquals("permission_denied", res.status());
+            assertTrue(res.detailJson().contains("\"scope\":\"app\""));
             assertTrue(res.detailJson().contains("\"permanent\":true"));
             assertTrue(res.detailJson().contains("im:message:send_as_bot"));
 
-            // Also verify ImGatewayApplicationService short-circuits remaining chunks on permanent permission failure
+            // Per-chat refusal 230027 must stay scoped to chat rather than app-wide permission_denied
+            nextOpenApiErrorJson.set("{\"code\":230027,\"msg\":\"no send permission in chat\"}");
+            var chatRes = feishu.sendMessage(binding, creds, "Hello restricted chat", null);
+            assertFalse(chatRes.delivered());
+            assertEquals("chat_permission_denied", chatRes.status());
+            assertTrue(chatRes.detailJson().contains("\"scope\":\"chat\""));
+
+            // Webhook sign error 19021 must be classified as permanent permission_denied
+            String whCreds = "{\"webhookUrl\":\"http://127.0.0.1:" + port + "/feishu-hook\",\"secret\":\"sec_wrong\"}";
+            var whRes = feishu.sendMessage(binding, whCreds, "Hello hook", null);
+            assertFalse(whRes.delivered());
+            assertEquals("permission_denied", whRes.status());
+            assertTrue(whRes.detailJson().contains("\"scope\":\"webhook\""));
+
+            // Also verify ImGatewayApplicationService persists detailJson and short-circuits remaining chunks
+            nextOpenApiErrorJson.set("{\"code\":99991672,\"msg\":\"Access denied\"}");
             var repo = new vip.mate.mateone.domain.im.ImGatewayRepository() {
                 @Override public ImBinding saveBinding(ImBinding b) { return b; }
                 @Override public Optional<ImBinding> findBindingByIdAndAccountId(String id, String accountId) {
@@ -394,6 +420,9 @@ class ImAdaptersTest {
             assertEquals(1, openApiSendAttempts.get(), "Expected chunked outbound to stop after permanent permission_denied failure");
             assertEquals(1, outMsgs.size());
             assertEquals("permission_denied", outMsgs.get(0).status());
+            assertNotNull(outMsgs.get(0).attachmentsJson());
+            assertTrue(outMsgs.get(0).attachmentsJson().contains("\"errorCode\":99991672"));
+            assertTrue(outMsgs.get(0).attachmentsJson().contains("im:message:send_as_bot"));
         } finally {
             server.stop(0);
         }

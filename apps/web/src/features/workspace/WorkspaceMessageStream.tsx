@@ -371,7 +371,12 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     )}
                     <MessageActionBar
                       role="assistant"
-                      copyText={stripThinkingTags(m.contentText ?? '')}
+                      copyText={
+                        stripThinkingTags(m.contentText ?? '').trim() ||
+                        persistedTools
+                          .map((tc) => `${tc.toolName}${tc.inputPreview ? ` ${tc.inputPreview}` : ''}`)
+                          .join('\n')
+                      }
                       createdAt={m.createdAt}
                       badge={badge}
                       detectedCliModels={detectedCliModels}

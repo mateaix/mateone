@@ -87,32 +87,34 @@ pub fn spawn_cli_turn_stream(
         )
         .await;
 
-        if let Some(pre) = pre_snapshot {
-            let sid = req
-                .session_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&turn_id)
-                .to_string();
-            let tid = turn_id.clone();
-            let tracker = Arc::clone(&change_sets);
-            if let Ok(Some(cs)) = tokio::task::spawn_blocking(move || {
-                tracker.finalize_workspace_turn_change_set(&sid, &tid, &pre)
-            })
-            .await
-            {
-                let _ = tx
-                    .send(to_sse_event(&CliStreamEvent::TurnChangeSet {
-                        turn_id: cs.turn_id,
-                        session_id: cs.session_id,
-                        worktree_branch: cs.worktree_branch,
-                        files_count: cs.files.len(),
-                        total_added: cs.total_added,
-                        total_removed: cs.total_removed,
-                        files: cs.files,
-                    }))
-                    .await;
+        if !tx.is_closed() {
+            if let Some(pre) = pre_snapshot {
+                let sid = req
+                    .session_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&turn_id)
+                    .to_string();
+                let tid = turn_id.clone();
+                let tracker = Arc::clone(&change_sets);
+                if let Ok(Some(cs)) = tokio::task::spawn_blocking(move || {
+                    tracker.finalize_workspace_turn_change_set(&sid, &tid, &pre)
+                })
+                .await
+                {
+                    let _ = tx
+                        .send(to_sse_event(&CliStreamEvent::TurnChangeSet {
+                            turn_id: cs.turn_id,
+                            session_id: cs.session_id,
+                            worktree_branch: cs.worktree_branch,
+                            files_count: cs.files.len(),
+                            total_added: cs.total_added,
+                            total_removed: cs.total_removed,
+                            files: cs.files,
+                        }))
+                        .await;
+                }
             }
         }
     });
@@ -201,6 +203,8 @@ async fn run_cli_turn_inner(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    cmd.process_group(0);
 
     let mut child = match cmd.spawn() {
         Ok(c) => c,
@@ -270,12 +274,12 @@ async fn run_cli_turn_inner(
             tokio::select! {
                 _ = &mut *cancel_rx => {
                     cancelled = true;
-                    let _ = child.start_kill();
+                    kill_child_process_tree(&mut child);
                     break;
                 }
                 _ = tx.closed() => {
                     cancelled = true;
-                    let _ = child.start_kill();
+                    kill_child_process_tree(&mut child);
                     break;
                 }
                 _ = tokio::time::sleep_until(stall_deadline) => {
@@ -283,7 +287,7 @@ async fn run_cli_turn_inner(
                         canonical,
                         guard_cfg.stall_timeout.as_secs(),
                     ));
-                    let _ = child.start_kill();
+                    kill_child_process_tree(&mut child);
                     break;
                 }
                 line_res = lines.next_line() => {
@@ -329,14 +333,14 @@ async fn run_cli_turn_inner(
                                 }
                                 if let Some(tripped) = loop_detector.observe(&ev) {
                                     guard_error = Some(format_tool_loop_error(canonical, &tripped));
-                                    let _ = child.start_kill();
+                                    kill_child_process_tree(&mut child);
                                     break;
                                 }
                                 if let CliStreamEvent::Delta { ref delta } = ev {
                                     accumulated_text.push_str(delta);
                                 }
                                 if tx.send(to_sse_event(&ev)).await.is_err() {
-                                    let _ = child.start_kill();
+                                    kill_child_process_tree(&mut child);
                                     cancelled = true;
                                     break;
                                 }
@@ -438,4 +442,14 @@ async fn run_cli_turn_inner(
             exit_code,
         }))
         .await;
+}
+
+fn kill_child_process_tree(child: &mut tokio::process::Child) {
+    #[cfg(unix)]
+    if let Some(pid) = child.id() {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &format!("-{}", pid)])
+            .status();
+    }
+    let _ = child.start_kill();
 }

@@ -2068,5 +2068,14 @@
   "stream.toolsFoldSummary": "Executed {count} tool calls",
   "stream.quietToolTurnSummary": "Quiet turn · {count} tool calls",
   "stream.toolsFoldExpand": "Details",
-  "stream.toolsFoldCollapse": "Collapse"
+  "stream.toolsFoldCollapse": "Collapse",
+  "im.statusDelivered": "Delivered",
+  "im.statusSimulated": "Simulated",
+  "im.statusReceived": "Received",
+  "im.statusFailed": "Failed",
+  "im.statusPermissionDenied": "Permission Denied",
+  "im.statusChatPermissionDenied": "Chat Restricted",
+  "im.statusPermanentError": "Permanent Error",
+  "im.deliveryErrorTitle": "Delivery Blocked",
+  "stream.toolsFoldFailedSummary": "Tool run failed · {failed}/{count} failed"
 }

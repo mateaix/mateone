@@ -27,6 +27,7 @@ export interface ImMessage {
   externalMessageId: string;
   senderId: string;
   contentText: string;
+  attachmentsJson?: string | null;
   status: string;
   createdAt: number;
 }

@@ -117,7 +117,8 @@ class SessionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Renamed PR Review\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.session.title").value("Renamed PR Review"));
+                .andExpect(jsonPath("$.data.session.title").value("Renamed PR Review"))
+                .andExpect(jsonPath("$.data.session.metadataJson").value("{\"customTitleLocked\":true}"));
 
         mockMvc.perform(patch("/api/v1/sessions/" + sessionId)
                         .header("Authorization", "Bearer " + token)

@@ -2068,5 +2068,14 @@
   "stream.toolsFoldSummary": "已执行 {count} 次工具调用",
   "stream.quietToolTurnSummary": "静默工具回合 · {count} 次调用",
   "stream.toolsFoldExpand": "展开",
-  "stream.toolsFoldCollapse": "收起"
+  "stream.toolsFoldCollapse": "收起",
+  "im.statusDelivered": "已送达",
+  "im.statusSimulated": "模拟发送",
+  "im.statusReceived": "已接收",
+  "im.statusFailed": "发送失败",
+  "im.statusPermissionDenied": "缺少应用权限",
+  "im.statusChatPermissionDenied": "单群权限受限",
+  "im.statusPermanentError": "永久投递错误",
+  "im.deliveryErrorTitle": "投递受阻",
+  "stream.toolsFoldFailedSummary": "工具执行失败 · {failed}/{count} 项报错"
 }

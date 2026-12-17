@@ -2068,5 +2068,14 @@
   "stream.toolsFoldSummary": "도구 호출 {count}회 실행",
   "stream.quietToolTurnSummary": "무음 도구 턴 · {count}회 호출",
   "stream.toolsFoldExpand": "상세",
-  "stream.toolsFoldCollapse": "접기"
+  "stream.toolsFoldCollapse": "접기",
+  "im.statusDelivered": "전송 완료",
+  "im.statusSimulated": "시뮬레이션",
+  "im.statusReceived": "수신됨",
+  "im.statusFailed": "전송 실패",
+  "im.statusPermissionDenied": "앱 권한 부족",
+  "im.statusChatPermissionDenied": "채팅 권한 제한",
+  "im.statusPermanentError": "영구 오류",
+  "im.deliveryErrorTitle": "전송 차단됨",
+  "stream.toolsFoldFailedSummary": "도구 실행 실패 · {failed}/{count}건 오류"
 }

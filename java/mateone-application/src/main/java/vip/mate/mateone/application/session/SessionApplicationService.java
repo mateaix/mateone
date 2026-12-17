@@ -801,11 +801,29 @@ public class SessionApplicationService {
                 s.snoozedUntil(), s.snoozedAt(), s.userSendAt(), s.lastActivityAt(), s.inboxHandledAt(),
                 s.imInboxBound(), s.waitingForInput(), s.unread(), s.running(),
                 s.quietRun(), s.following(), s.projectMuted(), s.turnInboxPolicy(),
-                s.contextWindowUsed(), s.contextWindowLimit(), s.metadataJson(),
+                s.contextWindowUsed(), s.contextWindowLimit(), markCustomTitleLocked(s.metadataJson()),
                 s.createdAt(), now
         );
         AgentSession saved = sessionRepo.save(updated);
         return toView(saved, now);
+    }
+
+    private static String markCustomTitleLocked(String existingMetadataJson) {
+        if (existingMetadataJson == null || existingMetadataJson.isBlank() || "{}".equals(existingMetadataJson.trim())) {
+            return "{\"customTitleLocked\":true}";
+        }
+        String trimmed = existingMetadataJson.trim();
+        if (trimmed.contains("\"customTitleLocked\"")) {
+            return trimmed.replaceAll("\"customTitleLocked\"\\s*:\\s*(true|false)", "\"customTitleLocked\":true");
+        }
+        if (trimmed.endsWith("}") && trimmed.startsWith("{")) {
+            String inner = trimmed.substring(1, trimmed.length() - 1).trim();
+            if (inner.isEmpty()) {
+                return "{\"customTitleLocked\":true}";
+            }
+            return "{" + inner + ",\"customTitleLocked\":true}";
+        }
+        return "{\"customTitleLocked\":true}";
     }
 
     private AgentSession requireOwned(String accountId, String sessionId) {

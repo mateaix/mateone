@@ -722,7 +722,7 @@ export function WorkspaceIdeView({
       setSessionError(effectiveSelectedId, null);
     }
 
-    const canTrySetup = activeChips.length === 0 && (!activeQuote || displayPrompt.startsWith('/'));
+    const canTrySetup = activeChips.length === 0 && (!activeQuote || displayPrompt.startsWith('/') || displayPrompt.startsWith('>'));
     if (canTrySetup && (await tryStartConversationalSetup(displayPrompt, activeQuote))) {
       return;
     }
@@ -1039,11 +1039,6 @@ export function WorkspaceIdeView({
     void handleSendStream(prompt, [], { skipUserPersistence: true, priorMessagesOverride: prior, selectionOverride: nextSelection });
   };
 
-  const handleQuote = useCallback((text: string) => {
-    setQuotedText(text.trim());
-    setTimeout(() => textareaRef.current?.focus(), 0);
-  }, []);
-
   const focusComposerAtEnd = useCallback((text: string) => {
     setCaretPos(text.length);
     setTimeout(() => {
@@ -1055,6 +1050,14 @@ export function WorkspaceIdeView({
       el.style.height = `${Math.min(180, el.scrollHeight)}px`;
     }, 0);
   }, []);
+
+  const handleQuote = useCallback(
+    (text: string) => {
+      setQuotedText(text.trim());
+      focusComposerAtEnd(draft);
+    },
+    [draft, focusComposerAtEnd],
+  );
 
   const handleEditMessage = useCallback(
     (text: string) => {

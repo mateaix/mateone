@@ -87,7 +87,9 @@ export function PrTrackerView() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const recheckedPrIdsRef = useRef<Set<string>>(new Set());
+  const selectedPrIdRef = useRef<string | null>(selectedPrId);
+  selectedPrIdRef.current = selectedPrId;
+  const recheckedKeysRef = useRef<Set<string>>(new Set());
 
   const [attachOpen, setAttachOpen] = useState(false);
   const [sessionId, setSessionId] = useState('');
@@ -100,13 +102,24 @@ export function PrTrackerView() {
       apiRequest<PrDetailView>(`/api/v1/prs/${prId}`),
       apiRequest<PrActionEvaluationView>(`/api/v1/prs/${prId}/evaluate`, { method: 'POST' }),
     ]);
+    if (selectedPrIdRef.current && selectedPrIdRef.current !== prId) return;
     setDetail(d);
     setEvaluation(ev);
+  }, []);
+
+  const clearRecheckKeysForPr = useCallback((prId: string) => {
+    const prefix = `${prId}:`;
+    for (const key of recheckedKeysRef.current) {
+      if (key.startsWith(prefix)) {
+        recheckedKeysRef.current.delete(key);
+      }
+    }
   }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
+      recheckedKeysRef.current.clear();
       const [prList, sessList] = await Promise.all([
         apiRequest<SessionPrRef[]>('/api/v1/prs'),
         apiRequest<SessionSummary[]>('/api/v1/sessions').catch(() => []),
@@ -120,6 +133,7 @@ export function PrTrackerView() {
         selectedPrId && prList.some((p) => p.id === selectedPrId)
           ? selectedPrId
           : (prList[0]?.id ?? null);
+      selectedPrIdRef.current = nextId;
       setSelectedPrId(nextId);
       if (nextId) {
         await loadDetail(nextId);
@@ -187,12 +201,16 @@ export function PrTrackerView() {
 
   const syncSinglePr = useCallback(
     async (prId: string, silent: boolean) => {
-      if (!silent) setSyncing(true);
+      if (!silent) {
+        setSyncing(true);
+        clearRecheckKeysForPr(prId);
+      }
       try {
         const updated = await apiRequest<SessionPrRef>(`/api/v1/prs/${prId}/sync`, {
           method: 'POST',
         });
         setPrs((prev) => prev.map((item) => (item.id === prId ? updated : item)));
+        if (selectedPrIdRef.current !== prId) return;
         await loadDetail(prId);
         if (!silent) {
           setNotice(
@@ -203,27 +221,28 @@ export function PrTrackerView() {
           );
         }
       } catch (err) {
-        if (!silent) {
+        if (!silent && selectedPrIdRef.current === prId) {
           setNotice(err instanceof Error ? err.message : t('pr.emptyDesc'));
         }
       } finally {
         if (!silent) setSyncing(false);
       }
     },
-    [loadDetail, t],
+    [clearRecheckKeysForPr, loadDetail, t],
   );
 
   useEffect(() => {
     const activePr = detail?.pr;
     if (!activePr || activePr.state !== 'open' || activePr.mergeable !== null) return;
-    if (recheckedPrIdsRef.current.has(activePr.id)) return;
+    const recheckKey = `${activePr.id}:${activePr.lastCheckedAt}`;
+    if (recheckedKeysRef.current.has(recheckKey)) return;
 
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleOnce = () => {
-      if (timer || recheckedPrIdsRef.current.has(activePr.id)) return;
+      if (timer || recheckedKeysRef.current.has(recheckKey)) return;
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       timer = setTimeout(() => {
-        recheckedPrIdsRef.current.add(activePr.id);
+        recheckedKeysRef.current.add(recheckKey);
         void syncSinglePr(activePr.id, true);
       }, 2500);
     };
@@ -321,6 +340,7 @@ export function PrTrackerView() {
                   key={p.id}
                   type="button"
                   onClick={() => {
+                    selectedPrIdRef.current = p.id;
                     setSelectedPrId(p.id);
                     void loadDetail(p.id);
                   }}

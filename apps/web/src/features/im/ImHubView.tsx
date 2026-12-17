@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -44,6 +45,49 @@ import {
 } from './imCatalog';
 import { ImDefaultsCard } from './ImDefaultsCard';
 import { ImConnectWizardModal, type ImWizardSubmitPayload } from './ImConnectWizardModal';
+
+function parseDeliveryDiagnostic(
+  m: ImMessage,
+): { errorCode?: number; scope?: string; hint?: string } | null {
+  if (
+    m.direction !== 'outbound' ||
+    !['permission_denied', 'chat_permission_denied', 'permanent_error', 'failed'].includes(m.status)
+  ) {
+    return null;
+  }
+  const raw = m.attachmentsJson?.trim();
+  if (!raw || !raw.startsWith('{')) return null;
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const hint = typeof obj.hint === 'string' && obj.hint.trim() ? obj.hint.trim() : undefined;
+    const scope = typeof obj.scope === 'string' && obj.scope.trim() ? obj.scope.trim() : undefined;
+    const errorCode = typeof obj.errorCode === 'number' ? obj.errorCode : undefined;
+    return hint || errorCode !== undefined ? { errorCode, scope, hint } : null;
+  } catch {
+    return null;
+  }
+}
+
+function getStatusDisplay(status: string, t: (key: string) => string): { label: string; colorClass: string } {
+  switch (status) {
+    case 'delivered':
+      return { label: t('im.statusDelivered'), colorClass: 'text-emerald-500' };
+    case 'simulated':
+      return { label: t('im.statusSimulated'), colorClass: 'text-[var(--mo-fg-muted)]' };
+    case 'received':
+      return { label: t('im.statusReceived'), colorClass: 'text-[var(--mo-fg-muted)]' };
+    case 'permission_denied':
+      return { label: t('im.statusPermissionDenied'), colorClass: 'text-rose-500 font-semibold' };
+    case 'chat_permission_denied':
+      return { label: t('im.statusChatPermissionDenied'), colorClass: 'text-amber-500 font-semibold' };
+    case 'permanent_error':
+      return { label: t('im.statusPermanentError'), colorClass: 'text-rose-500 font-semibold' };
+    case 'failed':
+      return { label: t('im.statusFailed'), colorClass: 'text-rose-500' };
+    default:
+      return { label: status, colorClass: 'text-[var(--mo-fg-muted)]' };
+  }
+}
 
 export function ImHubView() {
   const { t } = useI18n();
@@ -819,37 +863,54 @@ export function ImHubView() {
                     {t('im.noMessages')}
                   </p>
                 ) : (
-                  messages.map((m) => (
-                    <div
-                      key={m.id}
-                      className="rounded-lg border px-3 py-2 text-xs"
-                      style={{
-                        backgroundColor: 'var(--mo-bg-elevated)',
-                        borderColor: 'var(--mo-border-default)',
-                      }}
-                    >
+                  messages.map((m) => {
+                    const diagnostic = parseDeliveryDiagnostic(m);
+                    const statusBadge = getStatusDisplay(m.status, t);
+                    return (
                       <div
-                        className="flex items-center justify-between gap-2 text-[10px]"
-                        style={{ color: 'var(--mo-fg-muted)' }}
+                        key={m.id}
+                        className="rounded-lg border px-3 py-2 text-xs"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-elevated)',
+                          borderColor: diagnostic ? 'rgba(244, 63, 94, 0.35)' : 'var(--mo-border-default)',
+                        }}
                       >
-                        <span>
-                          {m.direction === 'inbound'
-                            ? t('im.dirInbound')
-                            : t('im.dirOutbound')}{' '}
-                          · {m.senderId}
-                        </span>
-                        <span className="font-mono">
-                          {m.status} · {new Date(m.createdAt).toLocaleTimeString()}
-                        </span>
+                        <div
+                          className="flex items-center justify-between gap-2 text-[10px]"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                        >
+                          <span>
+                            {m.direction === 'inbound'
+                              ? t('im.dirInbound')
+                              : t('im.dirOutbound')}{' '}
+                            · {m.senderId}
+                          </span>
+                          <span className={`font-mono ${statusBadge.colorClass}`}>
+                            {statusBadge.label} · {new Date(m.createdAt).toLocaleTimeString()}
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 whitespace-pre-wrap"
+                          style={{ color: 'var(--mo-fg-primary)' }}
+                        >
+                          {m.contentText}
+                        </p>
+                        {diagnostic && (
+                          <div className="mt-2 flex items-start gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-400">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="font-medium">
+                                {t('im.deliveryErrorTitle')}
+                                {diagnostic.errorCode !== undefined ? ` (#${diagnostic.errorCode})` : ''}
+                                {diagnostic.scope ? ` · ${diagnostic.scope}` : ''}
+                              </div>
+                              {diagnostic.hint && <p className="opacity-90">{diagnostic.hint}</p>}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <p
-                        className="mt-1 whitespace-pre-wrap"
-                        style={{ color: 'var(--mo-fg-primary)' }}
-                      >
-                        {m.contentText}
-                      </p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 

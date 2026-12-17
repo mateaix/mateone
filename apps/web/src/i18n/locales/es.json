@@ -2068,5 +2068,14 @@
   "stream.toolsFoldSummary": "{count} llamadas a herramientas ejecutadas",
   "stream.quietToolTurnSummary": "Turno silencioso · {count} herramientas",
   "stream.toolsFoldExpand": "Detalles",
-  "stream.toolsFoldCollapse": "Contraer"
+  "stream.toolsFoldCollapse": "Contraer",
+  "im.statusDelivered": "Entregado",
+  "im.statusSimulated": "Simulado",
+  "im.statusReceived": "Recibido",
+  "im.statusFailed": "Fallido",
+  "im.statusPermissionDenied": "Permiso denegado",
+  "im.statusChatPermissionDenied": "Chat restringido",
+  "im.statusPermanentError": "Error permanente",
+  "im.deliveryErrorTitle": "Entrega bloqueada",
+  "stream.toolsFoldFailedSummary": "Error en herramientas · {failed}/{count} fallidas"
 }

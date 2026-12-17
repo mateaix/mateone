@@ -276,6 +276,7 @@ export async function syncLocalWorkspaceToBackend(): Promise<{
             harnessKind: m.harnessKind || s.harnessKind,
             senderName: m.senderName || (m.role === 'user' ? 'User' : 'Assistant'),
             contentText: m.contentText,
+            toolCallsJson: m.toolCallsJson || undefined,
             usageJson: m.usageJson || undefined,
           }),
         });

@@ -268,6 +268,7 @@ public class ImGatewayApplicationService {
         for (String chunk : chunks) {
             String status = "simulated";
             String extId = "out_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            String messageAttachmentsJson = cmd.attachmentsJson();
             boolean stopChunking = false;
             if (adapter != null) {
                 ImTransportPort.OutboundDeliveryResult res =
@@ -278,6 +279,9 @@ public class ImGatewayApplicationService {
                 if (res.status() != null && !res.status().isBlank()) {
                     status = res.status();
                 }
+                if (!res.delivered() && res.detailJson() != null && !res.detailJson().isBlank()) {
+                    messageAttachmentsJson = res.detailJson();
+                }
                 stopChunking = isPermanentDeliveryFailure(res);
             }
             saved.add(imRepo.saveMessage(new ImMessage(
@@ -287,7 +291,7 @@ public class ImGatewayApplicationService {
                     extId,
                     binding.botId(),
                     chunk,
-                    cmd.attachmentsJson(),
+                    messageAttachmentsJson,
                     status,
                     Instant.now().toEpochMilli()
             )));
@@ -303,6 +307,7 @@ public class ImGatewayApplicationService {
             return false;
         }
         if ("permission_denied".equalsIgnoreCase(res.status())
+                || "chat_permission_denied".equalsIgnoreCase(res.status())
                 || "permanent_error".equalsIgnoreCase(res.status())) {
             return true;
         }

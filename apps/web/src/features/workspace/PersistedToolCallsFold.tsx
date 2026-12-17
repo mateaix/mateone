@@ -11,19 +11,23 @@ export function PersistedToolCallsFold({
   quietTurn: boolean;
 }) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState(false);
+  const failedCount = tools.filter((item) => item.status === 'error').length;
+  const hasErrors = failedCount > 0;
+  const [expanded, setExpanded] = useState(hasErrors);
   if (tools.length === 0) return null;
 
-  const summaryLabel = quietTurn
-    ? t('stream.quietToolTurnSummary', { count: tools.length })
-    : t('stream.toolsFoldSummary', { count: tools.length });
+  const summaryLabel = hasErrors
+    ? t('stream.toolsFoldFailedSummary', { count: tools.length, failed: failedCount })
+    : quietTurn
+      ? t('stream.quietToolTurnSummary', { count: tools.length })
+      : t('stream.toolsFoldSummary', { count: tools.length });
 
   return (
     <div
       className="rounded-xl border text-xs"
       style={{
         backgroundColor: 'var(--mo-bg-surface)',
-        borderColor: 'var(--mo-border-default)',
+        borderColor: hasErrors ? 'rgba(244, 63, 94, 0.45)' : 'var(--mo-border-default)',
         color: 'var(--mo-fg-secondary)',
       }}
     >
@@ -35,8 +39,12 @@ export function PersistedToolCallsFold({
         title={expanded ? t('stream.toolsFoldCollapse') : t('stream.toolsFoldExpand')}
       >
         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
-          <Wrench className="h-3.5 w-3.5 shrink-0 opacity-75" />
-          <span className="truncate">{summaryLabel}</span>
+          {hasErrors ? (
+            <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+          ) : (
+            <Wrench className="h-3.5 w-3.5 shrink-0 opacity-75" />
+          )}
+          <span className={`truncate ${hasErrors ? 'text-rose-500' : ''}`}>{summaryLabel}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 text-[11px] opacity-75">
           <span>{expanded ? t('stream.toolsFoldCollapse') : t('stream.toolsFoldExpand')}</span>

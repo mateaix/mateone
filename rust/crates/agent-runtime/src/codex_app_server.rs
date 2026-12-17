@@ -969,12 +969,18 @@ pub async fn run_codex_app_server_turn(
                 if let CliStreamEvent::Delta { ref delta } = ev {
                     accumulated_text.push_str(delta);
                 }
-                let _ = tx.send(to_sse_event(&ev)).await;
+                if tx.send(to_sse_event(&ev)).await.is_err() {
+                    cancelled = true;
+                    break;
+                }
             }
+        }
+        if cancelled || track.turn_error.is_some() {
+            break;
         }
     }
 
-    while !track.turn_completed && track.turn_error.is_none() {
+    while !cancelled && !track.turn_completed && track.turn_error.is_none() {
         tokio::select! {
             _ = &mut *cancel_rx => {
                 cancelled = true;

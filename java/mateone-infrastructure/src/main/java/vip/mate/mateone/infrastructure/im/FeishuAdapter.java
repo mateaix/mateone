@@ -126,7 +126,16 @@ public class FeishuAdapter implements ImTransportPort {
             int code = resJson.has("code") ? resJson.path("code").asInt(-1) : resJson.path("StatusCode").asInt(resp.statusCode() < 300 ? 0 : -1);
             boolean ok = resp.statusCode() >= 200 && resp.statusCode() < 300 && code == 0;
             String extId = resJson.path("data").path("message_id").asText("om_wh_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10));
-            return new OutboundDeliveryResult(ok, extId, ok ? "delivered" : "failed", resp.body() != null ? resp.body() : "{}");
+            if (ok) {
+                return new OutboundDeliveryResult(true, extId, "delivered", resp.body() != null ? resp.body() : "{}");
+            }
+            String apiMsg = resJson.has("msg") ? resJson.path("msg").asText("") : resJson.path("StatusMessage").asText("");
+            PermanentClassification classified = classifyFeishuError(code, apiMsg);
+            String detailJson = classified != null
+                    ? buildFailureDetailJson(code, classified.scope(), classified.hint(), resp.body())
+                    : (resp.body() != null ? resp.body() : "{}");
+            String status = classified != null ? classified.status() : "failed";
+            return new OutboundDeliveryResult(false, extId, status, detailJson);
         } catch (Exception ex) {
             return new OutboundDeliveryResult(false, null, "failed", "{\"error\":\"" + escape(ex.getMessage()) + "\"}");
         }
@@ -164,7 +173,7 @@ public class FeishuAdapter implements ImTransportPort {
             String apiMsg = json.path("msg").asText("");
             PermanentClassification classified = classifyFeishuError(code, apiMsg);
             String detailJson = classified != null
-                    ? buildFailureDetailJson(code, classified.hint(), resp.body())
+                    ? buildFailureDetailJson(code, classified.scope(), classified.hint(), resp.body())
                     : (resp.body() != null ? resp.body() : "{}");
             String status = classified != null ? classified.status() : "failed";
             return new OutboundDeliveryResult(false, extId, status, detailJson);
@@ -173,50 +182,76 @@ public class FeishuAdapter implements ImTransportPort {
         }
     }
 
-    private record PermanentClassification(String status, String hint) {
+    private record PermanentClassification(String status, String scope, String hint) {
     }
 
     private static PermanentClassification classifyFeishuError(int code, String apiMsg) {
         return switch (code) {
             case 99991672 -> new PermanentClassification(
                     "permission_denied",
+                    "app",
                     "Missing Feishu OpenAPI scope (e.g. im:message:send_as_bot). Enable the required scope and republish the app."
             );
             case 99991663, 99991664, 99991668 -> new PermanentClassification(
                     "permission_denied",
+                    "app",
                     "Feishu app credentials or tenant_access_token unauthorized."
             );
             case 230002 -> new PermanentClassification(
-                    "permission_denied",
+                    "chat_permission_denied",
+                    "chat",
                     "Bot is not a member of the target Feishu chat."
             );
             case 230013, 230027 -> new PermanentClassification(
-                    "permission_denied",
+                    "chat_permission_denied",
+                    "chat",
                     "Bot lacks permission to send messages to this Feishu chat."
+            );
+            case 19021 -> new PermanentClassification(
+                    "permission_denied",
+                    "webhook",
+                    "Feishu custom bot webhook signature verification failed. Check the signing secret."
+            );
+            case 19022 -> new PermanentClassification(
+                    "permission_denied",
+                    "webhook",
+                    "Caller IP is not allowed by the Feishu custom bot webhook IP allowlist."
+            );
+            case 19024 -> new PermanentClassification(
+                    "permission_denied",
+                    "webhook",
+                    "Message does not match any required Feishu custom bot webhook security keyword."
+            );
+            case 9499 -> new PermanentClassification(
+                    "permanent_error",
+                    "webhook",
+                    "Invalid Feishu custom bot webhook request payload."
             );
             case 230001, 230006 -> new PermanentClassification(
                     "permanent_error",
+                    "target",
                     "Invalid or unknown Feishu receive_id target."
             );
             default -> {
                 if (apiMsg != null && apiMsg.toLowerCase().contains("access denied")) {
-                    yield new PermanentClassification("permission_denied", apiMsg);
+                    yield new PermanentClassification("permission_denied", "app", apiMsg);
                 }
                 yield null;
             }
         };
     }
 
-    private String buildFailureDetailJson(int code, String hint, String rawBody) {
+    private String buildFailureDetailJson(int code, String scope, String hint, String rawBody) {
         try {
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("errorCode", code);
             detail.put("permanent", true);
+            detail.put("scope", scope);
             detail.put("hint", hint);
             detail.put("raw", rawBody == null ? "" : rawBody);
             return objectMapper.writeValueAsString(detail);
         } catch (Exception e) {
-            return "{\"errorCode\":" + code + ",\"permanent\":true,\"hint\":\"" + escape(hint) + "\"}";
+            return "{\"errorCode\":" + code + ",\"permanent\":true,\"scope\":\"" + escape(scope) + "\",\"hint\":\"" + escape(hint) + "\"}";
         }
     }
 

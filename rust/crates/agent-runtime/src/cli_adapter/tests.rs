@@ -896,7 +896,12 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
     let tmp_dir = std::env::temp_dir().join(format!("mateone-sse-drop-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&tmp_dir).unwrap();
     let script_path = tmp_dir.join("slow-cli.sh");
-    std::fs::write(&script_path, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    let grandchild_pid_path = tmp_dir.join("grandchild.pid");
+    let script_body = format!(
+        "#!/bin/sh\nsleep 30 &\necho $! > \"{}\"\nwait\n",
+        grandchild_pid_path.to_string_lossy()
+    );
+    std::fs::write(&script_path, script_body).unwrap();
     let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
     perms.set_mode(0o755);
     std::fs::set_permissions(&script_path, perms).unwrap();
@@ -937,6 +942,23 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
     let child_pid = active[0].pid;
     assert!(child_pid > 0);
 
+    // Wait briefly for the shell to record the spawned grandchild sleep PID
+    let gp_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    let grandchild_pid: u32 = loop {
+        if let Ok(raw) = std::fs::read_to_string(&grandchild_pid_path) {
+            if let Ok(parsed) = raw.trim().parse::<u32>() {
+                if parsed > 0 {
+                    break parsed;
+                }
+            }
+        }
+        assert!(
+            tokio::time::Instant::now() < gp_deadline,
+            "timed out waiting for grandchild sleep PID"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+
     // Simulate client SSE disconnect by dropping the stream receiver
     drop(stream);
 
@@ -952,12 +974,18 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
 
-    let still_alive = std::process::Command::new("kill")
-        .args(["-0", &child_pid.to_string()])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    assert!(!still_alive, "child process {} should have been killed on SSE disconnect", child_pid);
+    for pid in [child_pid, grandchild_pid] {
+        let still_alive = std::process::Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        assert!(
+            !still_alive,
+            "process {} should have been killed via process group on SSE disconnect",
+            pid
+        );
+    }
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

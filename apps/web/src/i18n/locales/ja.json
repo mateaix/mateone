@@ -2068,5 +2068,14 @@
   "stream.toolsFoldSummary": "{count} 件のツール呼び出しを実行",
   "stream.quietToolTurnSummary": "ツールのみ完了 · {count} 件",
   "stream.toolsFoldExpand": "詳細",
-  "stream.toolsFoldCollapse": "折りたたむ"
+  "stream.toolsFoldCollapse": "折りたたむ",
+  "im.statusDelivered": "配信済み",
+  "im.statusSimulated": "シミュレーション",
+  "im.statusReceived": "受信済み",
+  "im.statusFailed": "送信失敗",
+  "im.statusPermissionDenied": "アプリ権限不足",
+  "im.statusChatPermissionDenied": "チャット制限",
+  "im.statusPermanentError": "恒久的エラー",
+  "im.deliveryErrorTitle": "送信ブロック",
+  "stream.toolsFoldFailedSummary": "ツール実行失敗 · {failed}/{count} 件エラー"
 }

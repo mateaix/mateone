@@ -30,6 +30,21 @@ export function isQuotaOrRateLimitError(message: string): boolean {
   return QUOTA_ERROR_PATTERNS.some((re) => re.test(msg));
 }
 
+export function resolveFailoverRetryTarget(params: {
+  error: unknown;
+  failoverAttempted?: boolean;
+  currentSelection: string;
+  options: UiSelectOption[];
+  companionFallbacks?: string[];
+}): { value: string; label: string } | null {
+  const { error, failoverAttempted, currentSelection, options, companionFallbacks } = params;
+  if (failoverAttempted) return null;
+  if (error instanceof Error && error.name === 'AbortError') return null;
+  const errMsg = error instanceof Error ? error.message : String(error ?? '');
+  if (!isQuotaOrRateLimitError(errMsg)) return null;
+  return pickNextFailoverSelection({ currentSelection, options, companionFallbacks });
+}
+
 export function pickNextFailoverSelection(params: {
   currentSelection: string;
   options: UiSelectOption[];

@@ -103,10 +103,18 @@ pub(crate) fn check_install_writable(resolved_path: &str) -> bool {
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
         if let Ok(meta) = std::fs::metadata(parent) {
             if meta.permissions().mode() & 0o222 == 0 {
                 return false;
+            }
+            if let Some(home) = std::env::var_os("HOME") {
+                if let Ok(home_meta) = std::fs::metadata(home) {
+                    // Reject root- or admin-owned shared dirs (e.g. /usr/local/bin mode 0755)
+                    if meta.uid() != home_meta.uid() && (meta.permissions().mode() & 0o002) == 0 {
+                        return false;
+                    }
+                }
             }
         }
     }

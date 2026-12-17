@@ -207,17 +207,37 @@ export function splitStreamingMarkdownChunks(raw: string): StreamingMarkdownChun
  * Wraps bare `\boxed{...}` and normalizes `\[...\]` / `\(...\)` delimiters into
  * `$` / `$$` outside fenced code blocks, inline code spans, and existing math spans.
  */
+function hasBalancedBrackets(body: string): boolean {
+  let round = 0;
+  let square = 0;
+  let curly = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (ch === '(') round += 1;
+    else if (ch === ')') round -= 1;
+    else if (ch === '[') square += 1;
+    else if (ch === ']') square -= 1;
+    else if (ch === '{') curly += 1;
+    else if (ch === '}') curly -= 1;
+    if (round < 0 || square < 0 || curly < 0) return false;
+  }
+  return round === 0 && square === 0 && curly === 0;
+}
+
 function isLikelyFinishedMathExpr(body: string): boolean {
   if (!body || body.includes('\n')) return false;
-  if (/\\[a-zA-Z]+|[\^_=<>+\-*/()]/.test(body)) {
-    // Reject obvious "$5 for coffee and $10" prose sequences even if '-' appears inside hyphenated words unless math operators/commands present
-    const words3Plus = body.match(/[A-Za-z\u4e00-\u9fff]{3,}/g) ?? [];
-    if (words3Plus.length >= 2 && !/\\[a-zA-Z]+|[\^_]/.test(body)) {
-      return false;
-    }
-    return true;
+  if (!hasBalancedBrackets(body)) return false;
+  if (/[+\-*/=([,]\s*$/.test(body)) return false;
+  // Reject digit-led spans containing any 2+ letter bare word outside \cmd / {...} (e.g. "$10-$20/mo", "$100 (approx $120)")
+  const stripped = body.replace(/\\[a-zA-Z]+/g, ' ').replace(/\{[^{}]*\}/g, ' ');
+  if (/[A-Za-z\u4e00-\u9fff]{2,}/.test(stripped) && !/\\[a-zA-Z]+|[\^_]/.test(body)) {
+    return false;
   }
-  return false;
+  return /\\[a-zA-Z]+|[\^_=<>+*/]/.test(body) || (/^\d[\d.,\s]*-\s*\d/.test(body) === false && /-/.test(body));
 }
 
 function isLikelyCurrencyOrShellSpan(body: string): boolean {

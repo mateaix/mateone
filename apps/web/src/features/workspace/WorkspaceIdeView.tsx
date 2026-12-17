@@ -49,7 +49,7 @@ import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
 import { useWorkspaceArena } from './useWorkspaceArena';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
-import { isQuotaOrRateLimitError, pickNextFailoverSelection } from './quotaFailover';
+import { resolveFailoverRetryTarget } from './quotaFailover';
 import {
   buildModelSourceOptions,
   reconcileLocalModelSelectionPure,
@@ -693,6 +693,7 @@ export function WorkspaceIdeView({
       quoteOverride?: string | null;
       selectionOverride?: string;
       failoverAttempted?: boolean;
+      sessionIdOverride?: string | null;
     },
   ) => {
     const rawUserText = (promptOverride ?? draft).trim();
@@ -700,6 +701,7 @@ export function WorkspaceIdeView({
     const activeQuote = options?.quoteOverride !== undefined ? options.quoteOverride : (promptOverride ? null : quotedText);
     const skipUserPersistence = Boolean(options?.skipUserPersistence);
     const activeSelection = options?.selectionOverride ?? modelSelection;
+    const effectiveSelectedId = options?.sessionIdOverride !== undefined ? options.sessionIdOverride : (selectedIdRef.current ?? selectedId);
     if ((!rawUserText && activeChips.length === 0 && !activeQuote?.trim()) || (streaming && !options?.failoverAttempted)) return;
 
     const displayPrompt =
@@ -709,14 +711,16 @@ export function WorkspaceIdeView({
 
     if (!promptOverride) {
       setDraft('');
-      writeDraftStorage(selectedId, '');
+      writeDraftStorage(effectiveSelectedId, '');
       setQuotedText(null);
       setAttachedChips([]);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
       }
     }
-    setSessionError(selectedId, null);
+    if (!options?.failoverAttempted) {
+      setSessionError(effectiveSelectedId, null);
+    }
 
     if (activeChips.length === 0 && !activeQuote && (await tryStartConversationalSetup(displayPrompt))) {
       return;
@@ -725,13 +729,13 @@ export function WorkspaceIdeView({
     userPinnedBottomRef.current = true;
     setShowScrollBottom(false);
     const activeBotChipName = activeChips.find((c) => c.type === 'bot')?.label ?? null;
-    const streamKey = selectedId ?? `__pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const streamKey = effectiveSelectedId ?? `__pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const handle = beginSessionStream(
       streamKey,
       skipUserPersistence ? null : displayPrompt,
       activeBotChipName ?? selectedCompanion?.name ?? findLastCompanionName(detail?.messages ?? []),
     );
-    let activeTargetSessionId = selectedId;
+    let activeTargetSessionId = effectiveSelectedId;
     let turnCompleted = false;
     let turnFailed = false;
     let didAutoFailover = false;
@@ -799,7 +803,7 @@ export function WorkspaceIdeView({
       if (singleCompanionExec) {
         handle.setCompanionName(singleCompanionExec.companion.name);
       }
-      let targetSessionId = selectedId;
+      let targetSessionId = effectiveSelectedId;
 
       if (!targetSessionId) {
         const created = await apiRequest<SessionView>('/api/v1/sessions', {
@@ -985,35 +989,25 @@ export function WorkspaceIdeView({
       });
       turnCompleted = true;
     } catch (e) {
-      const errMsg = e instanceof Error ? e.message : 'Streaming failed';
-      if ((e as Error).name !== 'AbortError' && !options?.failoverAttempted && isQuotaOrRateLimitError(errMsg)) {
-        const nextRoute = pickNextFailoverSelection({ currentSelection: activeSelection, options: modelSourceOptions });
-        if (nextRoute) {
-          didAutoFailover = true;
-          handle.finish();
-          handleModelSelectionChange(nextRoute.value);
-          setSessionError(activeTargetSessionId, t('ws.failover.autoSwitched', { from: describeSelectionLabel(activeSelection), to: nextRoute.label }));
-          await handleSendStream(rawUserText, activeChips, {
-            skipUserPersistence: true,
-            priorMessagesOverride: resolvedPriorMessages,
-            quoteOverride: activeQuote,
-            selectionOverride: nextRoute.value,
-            failoverAttempted: true,
-          });
-          return;
-        }
+      const nextRoute = resolveFailoverRetryTarget({ error: e, failoverAttempted: options?.failoverAttempted, currentSelection: activeSelection, options: modelSourceOptions });
+      if (nextRoute) {
+        didAutoFailover = true;
+        handle.finish();
+        handleModelSelectionChange(nextRoute.value);
+        setSessionError(activeTargetSessionId, t('ws.failover.autoSwitched', { from: describeSelectionLabel(activeSelection), to: nextRoute.label }));
+        await handleSendStream(rawUserText, activeChips, { skipUserPersistence: true, priorMessagesOverride: resolvedPriorMessages, quoteOverride: activeQuote, selectionOverride: nextRoute.value, failoverAttempted: true, sessionIdOverride: activeTargetSessionId });
+        return;
       }
       if ((e as Error).name !== 'AbortError') {
         turnFailed = true;
-        handle.setError(errMsg);
+        handle.setError(e instanceof Error ? e.message : 'Streaming failed');
       }
       if (activeTargetSessionId) {
-        void fetchSessionDetail(activeTargetSessionId)
-          .then(applySessionDetail)
-          .catch(() => {});
+        void fetchSessionDetail(activeTargetSessionId).then(applySessionDetail).catch(() => {});
       }
     } finally {
       if (didAutoFailover) return;
+      if (turnCompleted && !turnFailed && options?.failoverAttempted) setSessionError(activeTargetSessionId, null);
       handle.finish();
       if (activeTargetSessionId && shouldMarkSessionUnreadOnFinish(activeTargetSessionId, selectedIdRef.current)) {
         if (turnCompleted) markSessionUnread(activeTargetSessionId, 'completed');

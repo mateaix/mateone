@@ -249,8 +249,10 @@ mod tests {
 
     #[test]
     fn enforces_path_command_egress_and_approval_policies() {
-        let mut rule = ToolPolicyRule::default();
-        rule.workspace_allowlist = vec!["/workspace/mateone".to_string()];
+        let rule = ToolPolicyRule {
+            workspace_allowlist: vec!["/workspace/mateone".to_string()],
+            ..Default::default()
+        };
         let engine = SandboxPolicyEngine::new(rule);
 
         assert!(engine.evaluate_path("/workspace/mateone/src/lib.rs").allowed);

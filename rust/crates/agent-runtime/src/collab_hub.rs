@@ -316,7 +316,7 @@ impl CollabHubStore {
             })
             .cloned()
             .collect();
-        items.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+        items.sort_by_key(|m| std::cmp::Reverse(m.updated_at_ms));
         items
     }
 
@@ -459,7 +459,7 @@ impl CollabHubStore {
             .filter(|t| t.session_id == session_id)
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+        list.sort_by_key(|t| std::cmp::Reverse(t.updated_at_ms));
         list
     }
 
@@ -830,6 +830,7 @@ impl CollabHubStore {
         out
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn record_subagent_transcript(
         &self,
         session_id: &str,
@@ -968,6 +969,7 @@ impl CollabHubStore {
             .collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn upsert_companion_im(
         &self,
         bot_id: &str,

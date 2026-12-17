@@ -154,7 +154,7 @@ impl ProjectContextStore {
 
     pub fn list_notes(&self) -> Vec<ProjectContextNote> {
         let mut out: Vec<ProjectContextNote> = self.notes.read().unwrap().values().cloned().collect();
-        out.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+        out.sort_by_key(|n| std::cmp::Reverse(n.updated_at_ms));
         out
     }
 
@@ -239,7 +239,7 @@ impl ProjectContextStore {
             })
             .collect();
 
-        hits.sort_by(|a, b| b.score.cmp(&a.score));
+        hits.sort_by_key(|h| std::cmp::Reverse(h.score));
         hits
     }
 

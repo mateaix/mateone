@@ -153,7 +153,7 @@ pub fn collect_runtime_resources(active_turns: &ActiveCliTurns) -> RuntimeResour
         });
     }
 
-    for w in acp_warm.into_iter().chain(codex_warm.into_iter()) {
+    for w in acp_warm.into_iter().chain(codex_warm) {
         let (cpu_pct, memory_mb) = metrics.get(&w.pid).copied().unwrap_or((0.0, 0.0));
         total_child_memory_mb += memory_mb;
         total_child_cpu_pct += cpu_pct;

@@ -409,7 +409,7 @@ impl LocalWorkspaceStore {
                 bot.tools_json = "{}".to_string();
             }
         }
-        bots.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        bots.sort_by_key(|b| std::cmp::Reverse(b.updated_at));
         bots
     }
 
@@ -653,7 +653,7 @@ impl LocalWorkspaceStore {
     // ---- Memories ----
     pub fn list_memories(&self) -> Vec<LocalMemory> {
         let mut list = self.data.read().memories.clone();
-        list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        list.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
         list
     }
 
@@ -691,7 +691,7 @@ impl LocalWorkspaceStore {
     // ---- Goals ----
     pub fn list_goals(&self) -> Vec<LocalGoal> {
         let mut list = self.data.read().goals.clone();
-        list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        list.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
         list
     }
 

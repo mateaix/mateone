@@ -590,7 +590,7 @@ async fn handle_messages(
 
     // Passthrough SSE
     let stream = upstream_resp.bytes_stream().map(|res| {
-        res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+        res.map_err(std::io::Error::other)
     });
     Response::builder()
         .status(StatusCode::OK)
@@ -708,7 +708,7 @@ async fn handle_responses(
         }
         _ => {
             let stream = upstream_resp.bytes_stream().map(|res| {
-                res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+                res.map_err(std::io::Error::other)
             });
             Response::builder()
                 .status(StatusCode::OK)

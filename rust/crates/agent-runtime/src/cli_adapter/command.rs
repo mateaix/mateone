@@ -202,10 +202,7 @@ pub fn build_cli_env_for_request(
                     .unwrap_or("kimi-for-coding");
                 env.insert("KIMI_MODEL_NAME".to_string(), model_name.to_string());
                 // Isolate bridge home so broken native mcp.json (e.g. unreachable MCP servers) does not stall startup for 30s
-                if !env
-                    .get("KIMI_CODE_HOME")
-                    .is_some_and(|v| !v.trim().is_empty())
-                {
+                if env.get("KIMI_CODE_HOME").is_none_or(|v| v.trim().is_empty()) {
                     let bridge_home = home_dir()
                         .map(|h| h.join(".mateone").join("kimi-bridge-home"))
                         .unwrap_or_else(|| {

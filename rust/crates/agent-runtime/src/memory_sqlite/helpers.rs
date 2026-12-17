@@ -198,6 +198,7 @@ pub(super) fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryE
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn sync_fts_insert(
     conn: &Connection,
     entry_id: &str,

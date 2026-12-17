@@ -187,6 +187,6 @@ pub struct LinkMemoryInput {
 pub enum MemoryOpError {
     BadRequest(String),
     NotFound(String),
-    Conflict(MemoryEntryRecord),
+    Conflict(Box<MemoryEntryRecord>),
     Internal(String),
 }

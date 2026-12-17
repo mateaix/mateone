@@ -200,13 +200,13 @@ where
                         return (true, Some("~/.gemini/oauth_creds.json".to_string()));
                     }
                 }
-                "vertex-ai" | "cloud-shell" | "compute-default-credentials" => {
+                "vertex-ai" | "cloud-shell" | "compute-default-credentials"
                     if non_empty_env("GOOGLE_CLOUD_PROJECT").is_some()
-                        || non_empty_env("GOOGLE_APPLICATION_CREDENTIALS").is_some()
-                    {
-                        return (true, Some("~/.gemini/settings.json (vertex)".to_string()));
-                    }
+                        || non_empty_env("GOOGLE_APPLICATION_CREDENTIALS").is_some() =>
+                {
+                    return (true, Some("~/.gemini/settings.json (vertex)".to_string()));
                 }
+                "vertex-ai" | "cloud-shell" | "compute-default-credentials" => {}
                 _ => {}
             }
         }
@@ -1106,9 +1106,9 @@ fn default_stream_caps(resume: bool, plan_mode: bool, effort: bool) -> CliCapabi
     }
 }
 
+type HarnessCacheSlot = Option<(Instant, Vec<CliPeerDescriptor>)>;
 const CLI_HARNESS_CACHE_TTL: Duration = Duration::from_secs(30);
-static CLI_HARNESS_CACHE: OnceLock<Mutex<Option<(Instant, Vec<CliPeerDescriptor>)>>> =
-    OnceLock::new();
+static CLI_HARNESS_CACHE: OnceLock<Mutex<HarnessCacheSlot>> = OnceLock::new();
 
 pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
     let cache = CLI_HARNESS_CACHE.get_or_init(|| Mutex::new(None));

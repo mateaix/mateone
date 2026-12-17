@@ -125,18 +125,13 @@ pub(crate) fn check_install_writable(resolved_path: &str) -> bool {
     true
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CliCredentialMode {
+    #[default]
     Native,
     Bridge,
     Custom,
-}
-
-impl Default for CliCredentialMode {
-    fn default() -> Self {
-        Self::Native
-    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

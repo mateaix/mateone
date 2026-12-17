@@ -74,10 +74,12 @@ pub struct SessionDiffAggregate {
     pub total_removed: usize,
 }
 
+type SnapshotMap = HashMap<(String, String), BTreeMap<String, Option<String>>>;
+
 pub struct ChangeSetTracker {
     by_session: RwLock<HashMap<String, Vec<TurnChangeSet>>>,
-    rollback_snapshots: RwLock<HashMap<(String, String), BTreeMap<String, Option<String>>>>,
-    reapply_snapshots: RwLock<HashMap<(String, String), BTreeMap<String, Option<String>>>>,
+    rollback_snapshots: RwLock<SnapshotMap>,
+    reapply_snapshots: RwLock<SnapshotMap>,
 }
 
 impl Default for ChangeSetTracker {

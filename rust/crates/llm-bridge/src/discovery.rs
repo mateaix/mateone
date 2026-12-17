@@ -385,13 +385,13 @@ pub fn apply_ollama_show_metadata(model: &mut DiscoveredModel, show: &Value) {
     }
     if let Some(caps) = show.get("capabilities").and_then(Value::as_array) {
         let cap_strs: Vec<&str> = caps.iter().filter_map(Value::as_str).collect();
-        if cap_strs.iter().any(|c| *c == "vision") {
+        if cap_strs.contains(&"vision") {
             model.supports_vision = Some(true);
         }
-        if cap_strs.iter().any(|c| *c == "tools") {
+        if cap_strs.contains(&"tools") {
             model.supports_tools = Some(true);
         }
-        if cap_strs.iter().any(|c| *c == "thinking") {
+        if cap_strs.contains(&"thinking") {
             model.supports_reasoning = Some(true);
         }
     }

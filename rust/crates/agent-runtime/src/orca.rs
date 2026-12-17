@@ -7,9 +7,10 @@ use mateone_collections::RwLock;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkerStatus {
+    #[default]
     Waiting,
     Running,
     Blocked,
@@ -17,13 +18,7 @@ pub enum WorkerStatus {
     Error,
 }
 
-impl Default for WorkerStatus {
-    fn default() -> Self {
-        Self::Waiting
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OrcaMessageKind {
     Plan,
@@ -32,13 +27,8 @@ pub enum OrcaMessageKind {
     Question,
     Gate,
     Synthesis,
+    #[default]
     System,
-}
-
-impl Default for OrcaMessageKind {
-    fn default() -> Self {
-        Self::System
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -214,7 +204,7 @@ impl OrcaOrchestrator {
         let Ok(mtime) = meta.modified() else {
             return;
         };
-        let stale = inner.last_mtime.map_or(true, |prev| mtime > prev);
+        let stale = inner.last_mtime.is_none_or(|prev| mtime > prev);
         if stale {
             if let Some((doc, new_mtime)) = load_doc(path) {
                 inner.doc = doc;
@@ -596,7 +586,7 @@ impl OrcaOrchestrator {
         if matches!(worker.status, WorkerStatus::Blocked | WorkerStatus::Error) {
             return worker
                 .last_report_at_ms
-                .map_or(true, |rep| rep > worker.attention_ack_at_ms.unwrap_or(0));
+                .is_none_or(|rep| rep > worker.attention_ack_at_ms.unwrap_or(0));
         }
         match worker.last_report_at_ms {
             Some(rep) => rep > worker.attention_ack_at_ms.unwrap_or(0),

@@ -270,7 +270,7 @@ pub struct PromptCacheAdvice {
 
 pub fn advise_prompt_caching(req: &PromptCacheAdviseRequest) -> PromptCacheAdvice {
     let prefix_chars = req.system_prompt.chars().count() + req.messages_preview.chars().count();
-    let est_tokens = (prefix_chars + 3) / 4;
+    let est_tokens = prefix_chars.div_ceil(4);
     let should_cache = est_tokens >= 1024;
     let lower = req.provider.to_ascii_lowercase();
     let hint = if !should_cache {

@@ -326,10 +326,15 @@ async fn run_cli_turn_inner(
                                     .await;
                             }
                             for ev in events {
-                                if !meta.is_partial_stream_delta && saw_partial_delta {
-                                    if matches!(ev, CliStreamEvent::Delta { .. } | CliStreamEvent::Thinking { .. }) {
-                                        continue;
-                                    }
+                                if !meta.is_partial_stream_delta
+                                    && saw_partial_delta
+                                    && matches!(
+                                        ev,
+                                        CliStreamEvent::Delta { .. }
+                                            | CliStreamEvent::Thinking { .. }
+                                    )
+                                {
+                                    continue;
                                 }
                                 if let Some(tripped) = loop_detector.observe(&ev) {
                                     guard_error = Some(format_tool_loop_error(canonical, &tripped));

@@ -351,7 +351,7 @@ impl SqliteMemoryStore {
 
         if let Some(expected) = input.expected_updated_at {
             if existing.updated_at != expected {
-                return Err(MemoryOpError::Conflict(existing));
+                return Err(MemoryOpError::Conflict(Box::new(existing)));
             }
         }
 

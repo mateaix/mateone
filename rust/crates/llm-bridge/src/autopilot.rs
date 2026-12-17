@@ -16,19 +16,14 @@ const ECONOMY_DEFAULT_PROVIDER: &str = "deepseek";
 const MAX_DAILY_BUCKETS: usize = 14;
 const MAX_RECENT_EVENTS: usize = 20;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AutopilotMode {
+    #[default]
     Balanced,
     MaxSavings,
     PrivacyFirst,
     MaxQuality,
-}
-
-impl Default for AutopilotMode {
-    fn default() -> Self {
-        Self::Balanced
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

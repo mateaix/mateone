@@ -10,7 +10,7 @@ use super::{
 impl LocalWorkspaceStore {
     pub fn list_bot_groups(&self) -> Vec<LocalBotGroup> {
         let mut groups = self.data.read().bot_groups.clone();
-        groups.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        groups.sort_by_key(|g| std::cmp::Reverse(g.updated_at));
         groups
     }
 
@@ -257,7 +257,7 @@ impl LocalWorkspaceStore {
             .filter(|p| p.group_id == group_id)
             .cloned()
             .collect();
-        plans.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        plans.sort_by_key(|p| std::cmp::Reverse(p.updated_at));
         let out = plans
             .into_iter()
             .map(|plan| {

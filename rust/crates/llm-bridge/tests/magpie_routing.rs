@@ -93,8 +93,10 @@ async fn magpie_discovery_and_native_protocol_forwarding_work() {
     assert_eq!(report.models[0].input_cost_per_mtok, Some(3.0));
     assert_eq!(report.models[1].native_protocol.as_deref(), Some("openai-responses"));
 
-    let mut state = BridgeState::default();
-    state.default_upstream_url = Some(mock_url.clone());
+    let state = BridgeState {
+        default_upstream_url: Some(mock_url.clone()),
+        ..Default::default()
+    };
     let router = build_router(state);
 
     let msg_req = Request::builder()

@@ -73,6 +73,7 @@ async fn start_acp_new_session_with_retry(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn run_acp_turn(
     profile: AcpPeerProfile,
     req: &CliTurnStreamRequest,
@@ -284,7 +285,7 @@ pub async fn run_acp_turn(
                         resolved_model = Some(val);
                     }
                 }
-                Some(ModelConfigAction::SetModel(model_id)) => {
+                Some(ModelConfigAction::SetModel(model_id))
                     if proc
                         .send_rpc_and_wait(
                             "session/set_model",
@@ -295,11 +296,11 @@ pub async fn run_acp_turn(
                             perm,
                         )
                         .await
-                        .is_ok()
-                    {
-                        resolved_model = Some(model_id);
-                    }
+                        .is_ok() =>
+                {
+                    resolved_model = Some(model_id);
                 }
+                Some(ModelConfigAction::SetModel(_)) => {}
                 None => {}
             }
         }

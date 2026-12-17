@@ -4,10 +4,26 @@ use mateone_core::platform::PlatformAdapter;
 use serde_json::{json, Value};
 
 pub const DEFAULT_BIND_HOST: &str = "127.0.0.1";
-pub const DEFAULT_BRIDGE_PORT: u16 = 4900;
-pub const DEFAULT_RUNTIME_PORT: u16 = 4901;
-pub const DEFAULT_RELAY_PORT: u16 = 4902;
-pub const DEFAULT_MCP_PORT: u16 = 4903;
+pub const DEFAULT_BRIDGE_PORT: u16 = 8081;
+pub const DEFAULT_RUNTIME_PORT: u16 = 8082;
+pub const DEFAULT_RELAY_PORT: u16 = 8083;
+pub const DEFAULT_MCP_PORT: u16 = 8084;
+
+fn default_port_from_env_with<F>(var: &str, fallback: u16, lookup: F) -> u16
+where
+    F: Fn(&str) -> Option<String>,
+{
+    lookup(var)
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .and_then(|v| v.parse::<u16>().ok())
+        .filter(|p| *p > 0)
+        .unwrap_or(fallback)
+}
+
+fn default_port_from_env(var: &str, fallback: u16) -> u16 {
+    default_port_from_env_with(var, fallback, |k| std::env::var(k).ok())
+}
 
 fn default_bind_host() -> String {
     std::env::var("MATEONE_BIND_HOST")
@@ -109,10 +125,10 @@ where
         "bridge" | "runtime" | "relay" | "mcp" => {
             let mut host = validate_bind_host(&default_bind_host())?;
             let mut port = match items[0].as_str() {
-                "bridge" => DEFAULT_BRIDGE_PORT,
-                "runtime" => DEFAULT_RUNTIME_PORT,
-                "relay" => DEFAULT_RELAY_PORT,
-                _ => DEFAULT_MCP_PORT,
+                "bridge" => default_port_from_env("MATEONE_BRIDGE_PORT", DEFAULT_BRIDGE_PORT),
+                "runtime" => default_port_from_env("MATEONE_RUNTIME_PORT", DEFAULT_RUNTIME_PORT),
+                "relay" => default_port_from_env("MATEONE_RELAY_PORT", DEFAULT_RELAY_PORT),
+                _ => default_port_from_env("MATEONE_MCP_PORT", DEFAULT_MCP_PORT),
             };
             let mut i = 1;
             while i < items.len() {
@@ -135,10 +151,12 @@ where
         }
         "daemon" => {
             let mut host = validate_bind_host(&default_bind_host())?;
-            let mut bridge_port = DEFAULT_BRIDGE_PORT;
-            let mut runtime_port = DEFAULT_RUNTIME_PORT;
-            let mut relay_port = DEFAULT_RELAY_PORT;
-            let mut mcp_port = DEFAULT_MCP_PORT;
+            let mut bridge_port =
+                default_port_from_env("MATEONE_BRIDGE_PORT", DEFAULT_BRIDGE_PORT);
+            let mut runtime_port =
+                default_port_from_env("MATEONE_RUNTIME_PORT", DEFAULT_RUNTIME_PORT);
+            let mut relay_port = default_port_from_env("MATEONE_RELAY_PORT", DEFAULT_RELAY_PORT);
+            let mut mcp_port = default_port_from_env("MATEONE_MCP_PORT", DEFAULT_MCP_PORT);
             let mut i = 1;
             while i < items.len() {
                 match items[i].as_str() {
@@ -240,12 +258,25 @@ mod tests {
 
     #[test]
     fn parses_cli_subcommands_and_flags() {
+        assert_eq!(DEFAULT_BRIDGE_PORT, 8081);
+        assert_eq!(DEFAULT_RUNTIME_PORT, 8082);
+        assert_eq!(DEFAULT_RELAY_PORT, 8083);
+        assert_eq!(DEFAULT_MCP_PORT, 8084);
+        assert_eq!(
+            default_port_from_env_with("MATEONE_MCP_PORT", DEFAULT_MCP_PORT, |_| Some("9094".to_string())),
+            9094
+        );
+        assert_eq!(
+            default_port_from_env_with("MATEONE_MCP_PORT", DEFAULT_MCP_PORT, |_| Some("invalid".to_string())),
+            8084
+        );
+
         assert_eq!(parse_args(["probe".to_string()]).unwrap(), CliCommand::Probe);
         assert_eq!(
             parse_args([
                 "daemon".to_string(),
                 "--mcp-port".to_string(),
-                "4913".to_string()
+                "8094".to_string()
             ])
             .unwrap(),
             CliCommand::Daemon {
@@ -253,7 +284,7 @@ mod tests {
                 bridge_port: DEFAULT_BRIDGE_PORT,
                 runtime_port: DEFAULT_RUNTIME_PORT,
                 relay_port: DEFAULT_RELAY_PORT,
-                mcp_port: 4913,
+                mcp_port: 8094,
             }
         );
         assert_eq!(
@@ -262,12 +293,12 @@ mod tests {
                 "--host".to_string(),
                 "0.0.0.0".to_string(),
                 "--bridge-port".to_string(),
-                "4910".to_string(),
+                "8091".to_string(),
             ])
             .unwrap(),
             CliCommand::Daemon {
                 host: "0.0.0.0".to_string(),
-                bridge_port: 4910,
+                bridge_port: 8091,
                 runtime_port: DEFAULT_RUNTIME_PORT,
                 relay_port: DEFAULT_RELAY_PORT,
                 mcp_port: DEFAULT_MCP_PORT,

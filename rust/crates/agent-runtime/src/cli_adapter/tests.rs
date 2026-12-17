@@ -378,7 +378,7 @@ fn gemini_and_cursor_login_probes_reject_empty_settings_and_accept_real_tokens()
 fn classify_cli_error_detects_gemini_cursor_and_empty_output() {
     let gem_msg = classify_cli_error(
         "gemini-cli",
-        "Please set an Auth method in your /Users/mate/.gemini/settings.json",
+        "Please set an Auth method in your /Users/demo/.gemini/settings.json",
         1,
     );
     assert!(gem_msg.starts_with("[CLI_LOGIN_REQUIRED]"));

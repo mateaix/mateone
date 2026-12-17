@@ -67,10 +67,19 @@
 
 已有团队地址，直接登录，选择一个可用模型就能试上面的需求。已有 Codex 或其他编程 CLI，按[桌面应用指南](docs/content/zh-CN/start/desktop.md)连接本机项目。
 
-自行部署时，安装带 Compose 的 Docker，在仓库根目录运行以下命令。
+自行部署时，安装带 Compose 的 Docker，在仓库根目录运行以下命令：
 
 ```bash
+cp .env.example .env
 docker compose up --build -d
+```
+
+本地源码开发（一键环境自检与统一 `:8081–8084` 端口拉起）：
+
+```bash
+make doctor     # 检查工具链、端口占用、Ollama 与本机 CLI
+make dev        # 全栈开发（Rust + Java :18080 + Web :5173）
+make dev-local  # 无需 JDK 的纯本地模式（Rust + Web :5173）
 ```
 
 打开 [MateOne 工作台](http://127.0.0.1:3000)，注册或登录。在「设置 → 模型供应商」中[接入模型](docs/content/zh-CN/models/models.md)，新建对话。只有一个模型时也可以直接试问。
@@ -104,7 +113,7 @@ Compose 会启动 Web、Java、Rust 和 PostgreSQL。模型权重和宿主机项
 
 [![双平面架构 · 工作台、Java 控制面、Rust 执行面与数据去向](docs/public/architecture.zh-CN.png)](docs/public/architecture.zh-CN.svg)
 
-图中 `8081–8084` 是桌面端指定的四个端口。Compose 使用 `4900–4903`。排查 `/diff` 失败时，先确认工作目录在哪台机器上，再检查对应的 `agent-runtime`。本机运行的 CLI 也可能访问云端模型。
+桌面端与 Compose 均统一使用 Rust 端口 `8081–8084`。排查 `/diff` 失败时，先确认工作目录在哪台机器上，再检查对应的 `agent-runtime`。本机运行的 CLI 也可能访问云端模型。
 
 [技术架构](docs/content/zh-CN/engineering/architecture.md) · [桌面打包](docs/content/zh-CN/engineering/packaging.md) · [架构说明](ARCHITECTURE.md)
 

@@ -47,7 +47,7 @@ MateOne 最显著的工程护城河之一，是将碎片化的海内外编程 CL
 - **深度预检**：如果你尚未登录某个 CLI（如本地 `gemini-cli` 或 `kimi-code` 未登录），`cli_adapter.rs` 会做深度校验并在前端与 SSE 中快速（如 `1.52s`）返回标准化 `[CLI_LOGIN_REQUIRED]` 错误及一键可复制的登录命令——**并主动提示“切回 Bridge 代理转发”**。
 
 ### 2. Rust Bridge（本地多协议代理转发模式 · 特色能力）
-- **机制**：由 `mateone-llm-bridge`（默认开发端口 `:8081`，容器端口 `:4900`）充当本地透明多协议网关：
+- **机制**：由 `mateone-llm-bridge`（统一默认端口 `:8081`）充当本地透明多协议网关：
   - 当 CLI 向不同官方协议端点发请求时，`llm-bridge` 在本地即时做**双向协议翻译**并转发给你配置好的本地推理引擎（如本机 `Ollama :11434` 的 `gemma4:latest` / `deepseek-r1:7b`、`Magpie :3425`、`LM Studio :1234`）或平台配置好的云端模型：
     - **OpenAI 兼容 CLI**（如 `opencode` 自动注入 `OPENCODE_CONFIG_CONTENT`、`qoder`、`qwen-code`、`iflow`、`codebuddy`、`trae`、`pi`）：直连 `/v1/chat/completions` 与 `/v1/responses`；
     - **Anthropic 协议 CLI**（如 `claude-code`、`kimi-code`）：直连 `/v1/messages`，自动级联翻译并兼容本地 Ollama 回退；

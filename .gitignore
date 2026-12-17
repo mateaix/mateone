@@ -13,6 +13,7 @@ hs_err_pid*
 
 # Local runtime & DB files
 data/
+.dev-logs/
 *.db
 *.mv.db
 *.trace.db

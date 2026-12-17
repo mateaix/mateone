@@ -1,4 +1,4 @@
-.PHONY: all harness harness-bench harness-full build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge dev-web clean
+.PHONY: all harness harness-bench harness-full doctor dev dev-local build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge run-daemon dev-web clean
 
 all: check-arch build test
 
@@ -10,6 +10,15 @@ harness-bench:
 
 harness-full:
 	python3 .harness/verify.py --full
+
+doctor:
+	./scripts/doctor.sh
+
+dev:
+	./scripts/dev.sh
+
+dev-local:
+	./scripts/dev.sh --local-only
 
 check-arch:
 	python3 .harness/verify.py --static
@@ -37,10 +46,13 @@ test-web:
 	npm --prefix apps/web run build
 
 run-java:
-	cd java && mvn -pl mateone-interfaces spring-boot:run
+	cd java && SERVER_PORT=$${SERVER_PORT:-18080} mvn -pl mateone-interfaces spring-boot:run
 
 run-bridge:
 	cd rust && cargo run -p mateone-llm-bridge
+
+run-daemon:
+	cd rust && cargo run -p mateone-cli -- daemon
 
 dev-web:
 	npm --prefix apps/web run dev

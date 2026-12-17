@@ -9,6 +9,6 @@ FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /build/rust/target/release/mateone /usr/local/bin/mateone
 ENV MATEONE_BIND_HOST=0.0.0.0
-EXPOSE 4900 4901 4902 4903
+EXPOSE 8081 8082 8083 8084
 ENTRYPOINT ["/usr/local/bin/mateone"]
 CMD ["daemon", "--host", "0.0.0.0"]

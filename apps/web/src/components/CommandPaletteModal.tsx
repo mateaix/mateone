@@ -14,6 +14,7 @@ import { apiRequest } from '../lib/api';
 import { fuzzyFindWorkspaceFiles, type WorkspaceFuzzyMatch } from '../lib/localRuntime';
 import type { NavSection } from '../lib/router';
 import { useTheme } from '../theme';
+import { getStoredWorkspaceRoot } from '../features/workspace/workspaceTypes';
 import type { SidebarBotSummary } from './UnifiedSidebar';
 
 interface SessionRow {
@@ -50,7 +51,6 @@ interface FlatPaletteEntry {
   onAttach?: () => void;
 }
 
-const WORKSPACE_ROOT_STORAGE_KEY = 'mateone.workspace.root';
 const SCOPES: PaletteScope[] = ['all', 'files', 'sessions', 'companions', 'pages'];
 
 function dispatchQuickOpenFile(path: string, mode: 'open' | 'attach') {
@@ -147,9 +147,7 @@ export function CommandPaletteModal({
       setSearchingFiles(false);
       return;
     }
-    const root =
-      (typeof window !== 'undefined' ? window.localStorage.getItem(WORKSPACE_ROOT_STORAGE_KEY) : null)?.trim() ||
-      '/Users/mate/Codes/mate/mateone';
+    const root = getStoredWorkspaceRoot();
     let cancelled = false;
     setSearchingFiles(true);
     const timer = window.setTimeout(() => {

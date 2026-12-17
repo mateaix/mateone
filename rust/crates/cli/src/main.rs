@@ -62,11 +62,11 @@ fn print_help() {
          USAGE:\n  \
            mateone probe\n  \
            mateone headless <prompt>\n  \
-           mateone bridge [--host 127.0.0.1] [--port 4900]\n  \
-           mateone runtime [--host 127.0.0.1] [--port 4901]\n  \
-           mateone relay [--host 127.0.0.1] [--port 4902]\n  \
-           mateone mcp [--host 127.0.0.1] [--port 4903]\n  \
-           mateone daemon [--host 127.0.0.1] [--bridge-port 4900] [--runtime-port 4901] [--relay-port 4902] [--mcp-port 4903]\n  \
+           mateone bridge [--host 127.0.0.1] [--port 8081]\n  \
+           mateone runtime [--host 127.0.0.1] [--port 8082]\n  \
+           mateone relay [--host 127.0.0.1] [--port 8083]\n  \
+           mateone mcp [--host 127.0.0.1] [--port 8084]\n  \
+           mateone daemon [--host 127.0.0.1] [--bridge-port 8081] [--runtime-port 8082] [--relay-port 8083] [--mcp-port 8084]\n  \
            mateone version",
         env!("CARGO_PKG_VERSION")
     );

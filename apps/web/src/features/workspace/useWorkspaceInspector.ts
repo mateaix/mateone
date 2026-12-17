@@ -3,16 +3,18 @@ import {
   execWorkspaceCommand,
   fetchGitContext,
   fetchGitDiff,
+  fetchRuntimeDefaultCwd,
   fetchWorkspaceTree,
   readWorkspaceFile,
   type ExecutionPlane,
 } from '../../lib/localRuntime';
-import type {
-  FileEntry,
-  FileReadResult,
-  GitContextInfo,
-  GitDiffResult,
-  ShellExecResult,
+import {
+  WORKSPACE_ROOT_STORAGE_KEY,
+  type FileEntry,
+  type FileReadResult,
+  type GitContextInfo,
+  type GitDiffResult,
+  type ShellExecResult,
 } from './workspaceTypes';
 
 export function useWorkspaceInspector(
@@ -21,12 +23,15 @@ export function useWorkspaceInspector(
   options?: {
     onOpenInspector?: () => void;
     onAttachFilePath?: (path: string) => void;
+    onWorkspaceRootResolved?: (cwd: string) => void;
   },
 ) {
   const onOpenInspectorRef = useRef(options?.onOpenInspector);
   onOpenInspectorRef.current = options?.onOpenInspector;
   const onAttachFilePathRef = useRef(options?.onAttachFilePath);
   onAttachFilePathRef.current = options?.onAttachFilePath;
+  const onWorkspaceRootResolvedRef = useRef(options?.onWorkspaceRootResolved);
+  onWorkspaceRootResolvedRef.current = options?.onWorkspaceRootResolved;
   const [inspectorTab, setInspectorTab] = useState<'files' | 'diff' | 'terminal' | 'monitor'>('files');
   const [fileFilter, setFileFilter] = useState('');
   const [fileEntries, setFileEntries] = useState<FileEntry[]>([]);
@@ -103,9 +108,24 @@ export function useWorkspaceInspector(
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (workspaceRoot.trim()) {
-      window.localStorage.setItem('mateone.workspace.root', workspaceRoot.trim());
+    const trimmed = workspaceRoot.trim();
+    if (trimmed && trimmed !== '.') {
+      window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, trimmed);
     }
+  }, [workspaceRoot]);
+
+  useEffect(() => {
+    const trimmed = workspaceRoot.trim();
+    if (trimmed && trimmed !== '.') return;
+    let cancelled = false;
+    void fetchRuntimeDefaultCwd().then((cwd) => {
+      if (!cancelled && cwd) {
+        onWorkspaceRootResolvedRef.current?.(cwd);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [workspaceRoot]);
 
   useEffect(() => {

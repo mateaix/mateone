@@ -24,7 +24,7 @@ import {
 import { useI18n } from '../../i18n';
 import { readLocalCliPrefs } from '../models/modelPrefs';
 import { normalizeBotProfile, type RawBotProfile } from '../bots/companionTypes';
-import { DEFAULT_CWD, type DiscoveredLocalModel } from '../workspace/workspaceTypes';
+import { getStoredWorkspaceRoot, type DiscoveredLocalModel } from '../workspace/workspaceTypes';
 import {
   UiEmptyState,
   UiInput,
@@ -355,7 +355,7 @@ export function OrcaTeamsView({
     if (!selectedTeamId) return;
     try {
       const slug = `orca-${w.name}-${w.id.slice(-5)}`.toLowerCase().replace(/[^a-z0-9-_]/g, '-');
-      const wt = await isolateSessionWorktree(DEFAULT_CWD, slug);
+      const wt = await isolateSessionWorktree(getStoredWorkspaceRoot(), slug);
       await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/workers/${encodeURIComponent(w.id)}`, {
         method: 'PATCH',
         body: JSON.stringify({ worktreePath: wt.path, worktreeBranch: wt.branch }),
@@ -401,7 +401,7 @@ export function OrcaTeamsView({
       const res = await apiRequest<{ summary: string }>('/api/v1/orca/worktree/merge', {
         method: 'POST',
         body: JSON.stringify({
-          repoDir: DEFAULT_CWD,
+          repoDir: getStoredWorkspaceRoot(),
           worktreePath: w.worktreePath,
           commitMessage: `feat(orca): merge ${w.name} (${w.role}) worktree`,
           cleanup: true,

@@ -30,7 +30,7 @@ import { buildCliCompanionPrompt, resolveCompanionExecution } from '../workspace
 import type { MemorySummary, SkillSummary } from '../workspace/composerPalette';
 import { resolveRouteForSelectionPure } from '../workspace/workspaceRouting';
 import {
-  DEFAULT_CWD,
+  getStoredWorkspaceRoot,
   formatFallbackSelectionLabel,
   type CustomProviderOption,
   type DiscoveredLocalModel,
@@ -223,7 +223,7 @@ export function BotGroupsPanel({
       baseSelection: 'auto',
       cliHarnesses,
       cliPrefsMap,
-      workspaceRoot: DEFAULT_CWD,
+      workspaceRoot: getStoredWorkspaceRoot(),
       skills,
       memories,
       resolveRoute,
@@ -281,7 +281,7 @@ export function BotGroupsPanel({
         const cliSummary = await streamLocalCliTurn(
           {
             harnessKind: cliKind,
-            cwd: exec.workspaceOverride || DEFAULT_CWD,
+            cwd: exec.workspaceOverride || getStoredWorkspaceRoot(),
             prompt: buildCliCompanionPrompt(fullSysPrompt, body),
             interactivePermissions: false,
             model: exec.modelOverride || pref?.defaultModel || undefined,

@@ -256,6 +256,7 @@ struct HealthResponse {
     in_flight_cli_turns: usize,
     acp_pool_idle: usize,
     codex_pool_idle: usize,
+    cwd: String,
 }
 
 pub fn build_router(state: RuntimeAppState) -> Router {
@@ -387,6 +388,9 @@ pub fn build_router(state: RuntimeAppState) -> Router {
 
 async fn health(State(state): State<RuntimeAppState>) -> impl IntoResponse {
     let (acp, codex, in_flight) = state.active_cli_turns.pool_telemetry();
+    let cwd = std::env::current_dir()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| ".".to_string());
     Json(HealthResponse {
         status: "ok",
         service: "mateone-agent-runtime",
@@ -395,6 +399,7 @@ async fn health(State(state): State<RuntimeAppState>) -> impl IntoResponse {
         in_flight_cli_turns: in_flight,
         acp_pool_idle: acp.idle_processes,
         codex_pool_idle: codex.idle_processes,
+        cwd,
     })
 }
 
@@ -1392,4 +1397,29 @@ async fn local_store_im_messages(
     Path(id): Path<String>,
 ) -> impl IntoResponse {
     Json(state.local_store.list_im_messages(&id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn health_endpoint_reports_ok_and_non_empty_cwd() {
+        let dir = std::env::temp_dir().join(format!(
+            "mateone-health-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Arc::new(LocalWorkspaceStore::open_at(&dir.join("store.db")));
+        let state = RuntimeAppState::with_local_store(store);
+        let resp = health(State(state)).await.into_response();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["status"], "ok");
+        assert!(!body["cwd"].as_str().unwrap_or("").trim().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -491,7 +491,7 @@ export function BotSettingsDrawer({
               <UiInput
                 value={linkedWorkspace}
                 onChange={(e) => setLinkedWorkspace(e.target.value)}
-                placeholder="/Users/mate/Codes/..."
+                placeholder="/path/to/your-repo"
                 className="font-mono"
               />
             </label>

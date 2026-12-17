@@ -6,7 +6,7 @@ import {
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
-import { DEFAULT_CWD, type DiscoveredLocalModel } from '../workspace/workspaceTypes';
+import { getStoredWorkspaceRoot, type DiscoveredLocalModel } from '../workspace/workspaceTypes';
 import type { OrcaWorkerView } from './orcaTypes';
 
 const CLI_PREFERENCE_ORDER = [
@@ -186,7 +186,7 @@ export async function runOrcaWorkerTask(params: {
   } = params;
   const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
 
-  const targetCwd = worker.worktreePath?.trim() || DEFAULT_CWD;
+  const targetCwd = worker.worktreePath?.trim() || getStoredWorkspaceRoot();
   const perm =
     worker.permissionMode === 'plan' || worker.permissionMode === 'acceptEdits'
       ? worker.permissionMode
@@ -273,7 +273,7 @@ export async function runOrcaLeadPlan(params: {
   try {
     const res = await runSingleEnginePrompt({
       preferredHarness: leadHarness,
-      cwd: DEFAULT_CWD,
+      cwd: getStoredWorkspaceRoot(),
       permissionMode: 'plan',
       systemPrompt,
       userPrompt,
@@ -348,7 +348,7 @@ export async function runOrcaLeadSynthesis(params: {
   try {
     const res = await runSingleEnginePrompt({
       preferredHarness: leadHarness,
-      cwd: DEFAULT_CWD,
+      cwd: getStoredWorkspaceRoot(),
       permissionMode: 'plan',
       systemPrompt,
       userPrompt,

@@ -34,7 +34,12 @@ def main() -> int:
     )
     probe = json.loads(probe_raw)
     assert probe.get("service") == "mateone-cli", f"Unexpected probe output: {probe}"
-    assert probe.get("defaultPorts", {}).get("mcp") == 4903
+    assert probe.get("defaultPorts") == {
+        "bridge": 8081,
+        "runtime": 8082,
+        "relay": 8083,
+        "mcp": 8084,
+    }, f"Unexpected defaultPorts: {probe.get('defaultPorts')}"
 
     headless_raw = run_step(
         "Rust CLI Headless",

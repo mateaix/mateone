@@ -20,10 +20,15 @@ services:
       context: .
       dockerfile: docker/Dockerfile.rust
     ports:
-      - "4900:4900"
-      - "4901:4901"
-      - "4902:4902"
-      - "4903:4903"
+      - "8081:8081"
+      - "8082:8082"
+      - "8083:8083"
+      - "8084:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/health >/dev/null && curl -fsS http://127.0.0.1:8082/health >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   mateone-java:
     build:
@@ -33,16 +38,23 @@ services:
       postgres:
         condition: service_healthy
       mateone-rust:
-        condition: service_started
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: postgres
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/mateone
       SPRING_DATASOURCE_USERNAME: mateone
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-mateone_dev_password}
-      MATEONE_RUST_BRIDGE_URL: http://mateone-rust:4900
-      MATEONE_RUST_RUNTIME_URL: http://mateone-rust:4901
-      MATEONE_RUST_RELAY_URL: http://mateone-rust:4902
-      MATEONE_RUST_MCP_URL: http://mateone-rust:4903
+      MATEONE_CORS_ALLOWED_ORIGINS: ${MATEONE_CORS_ALLOWED_ORIGINS:-*}
+      MATEONE_JWT_SECRET: ${MATEONE_JWT_SECRET:-mateone-dev-jwt-secret-change-in-production-256bit-key!}
+      MATEONE_CRYPTO_KEY: ${MATEONE_CRYPTO_KEY:-mateone-dev-aes256-master-key-change-prod}
+      MATEONE_CLOUD_OPENAI_API_KEY: ${MATEONE_CLOUD_OPENAI_API_KEY:-}
+      MATEONE_CLOUD_ANTHROPIC_API_KEY: ${MATEONE_CLOUD_ANTHROPIC_API_KEY:-}
+      MATEONE_CLOUD_DEEPSEEK_API_KEY: ${MATEONE_CLOUD_DEEPSEEK_API_KEY:-}
+      MATEONE_CLOUD_GEMINI_API_KEY: ${MATEONE_CLOUD_GEMINI_API_KEY:-}
+      MATEONE_RUST_BRIDGE_URL: http://mateone-rust:8081
+      MATEONE_RUST_RUNTIME_URL: http://mateone-rust:8082
+      MATEONE_RUST_RELAY_URL: http://mateone-rust:8083
+      MATEONE_RUST_MCP_URL: http://mateone-rust:8084
     ports:
       - "8080:8080"
 

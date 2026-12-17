@@ -194,6 +194,7 @@ async function pingLocalService(
       version?: string;
       active_sessions?: number;
       harnesses?: number;
+      cwd?: string;
     }>(`${baseUrl}/health`, { method: 'GET' }, 2000);
     const latencyMs = Math.max(1, Math.round(performance.now() - t0));
     const ok = data.status === 'ok' || Boolean(data.service);
@@ -212,6 +213,23 @@ async function pingLocalService(
       latencyMs,
       error: err instanceof Error ? err.message : 'Unreachable',
     };
+  }
+}
+
+export async function fetchRuntimeDefaultCwd(
+  overrideCfg?: Partial<ConnectionConfig>,
+): Promise<string | null> {
+  const cfg = { ...getConnectionConfig(), ...overrideCfg };
+  try {
+    const data = await fetchJsonWithTimeout<{ cwd?: string }>(
+      `${cfg.localRuntimeUrl}/health`,
+      { method: 'GET' },
+      2000,
+    );
+    const cwd = data.cwd?.trim();
+    return cwd && cwd !== '.' ? cwd : null;
+  } catch {
+    return null;
   }
 }
 

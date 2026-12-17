@@ -4,7 +4,7 @@ Thank you for contributing to **MateOne** (Rust multi-platform engine + Java 21 
 
 ## Architecture Rules (Enforced by CI)
 
-Run `python3 scripts/check_architecture.py` before every commit:
+Run `python3 .harness/verify.py --static` (or `make harness`) before every commit:
 1. **Rust Dependency Inversion**: `mateone-core` must NEVER depend directly on `mateone-macos`, `mateone-windows`, `mateone-linux`, `mateone-mobile`, `mateone-ffi`, or `mateone-wasm`.
 2. **Java 4-Layer DDD Isolation**:
    - `mateone-domain` cannot import Spring, MyBatis-Plus, Jakarta Servlet, AgentScope, or upper layers.
@@ -13,6 +13,12 @@ Run `python3 scripts/check_architecture.py` before every commit:
 
 ## Local Development
 
+- **Preflight & One-Command Launch**:
+  ```bash
+  make doctor     # Check toolchains, free ports, Ollama/local CLIs
+  make dev        # Full-stack (Rust :8081-8084 + Java :18080 + Web :5173)
+  make dev-local  # Zero-JDK local-only mode (Rust :8081-8084 + Web :5173)
+  ```
 - **Rust workspace**:
   ```bash
   cd rust && cargo test --workspace

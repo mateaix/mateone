@@ -67,10 +67,19 @@ Coming back later? Look for **Needs input** in the task inbox. Snooze lower-prio
 
 Have a team workspace? Sign in, select a model and try the question above. Already using Codex or another coding CLI? Follow the [desktop guide](docs/content/en/start/desktop.md) to work with a local repository.
 
-For a self-hosted workspace, install Docker with Compose and run this from the repository root.
+For a self-hosted workspace, install Docker with Compose and run this from the repository root:
 
 ```bash
+cp .env.example .env
 docker compose up --build -d
+```
+
+For local source development (with automatic workspace detection and unified `:8081–8084` ports):
+
+```bash
+make doctor     # Check toolchains, ports, Ollama & local CLIs
+make dev        # Full-stack (Rust + Java :18080 + Web :5173)
+make dev-local  # Zero-JDK local-only mode (Rust + Web :5173)
 ```
 
 Open [MateOne](http://127.0.0.1:3000), register or sign in, and [connect a model](docs/content/en/models/models.md) under **Settings → Model Providers**. Start a new chat. One model is enough to try the prompt.
@@ -104,7 +113,7 @@ Compose starts the web app, Java, Rust and PostgreSQL. Supply model weights and 
 
 [![Workspace, Java control plane, Rust execution plane and storage](docs/public/architecture.png)](docs/public/architecture.svg)
 
-The diagram shows desktop ports `8081–8084`. Compose uses `4900–4903`. If `/diff` fails, locate the checkout first and check the corresponding `agent-runtime`. Even a locally installed CLI may contact a cloud model.
+Both desktop and Compose use unified Rust ports `8081–8084`. If `/diff` fails, locate the checkout first and check the corresponding `agent-runtime`. Even a locally installed CLI may contact a cloud model.
 
 [Trace a request](docs/content/en/engineering/architecture.md) · [Build an installer](docs/content/en/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 

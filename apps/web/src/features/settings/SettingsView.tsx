@@ -70,8 +70,7 @@ interface WorkspacePreferencesView {
   auxiliaryModels: AuxiliaryModels;
 }
 
-const DAEMON_CLI_CMD =
-  'mateone-cli daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084';
+const DAEMON_CLI_CMD = 'mateone daemon';
 
 export function SettingsView() {
   const { t, locale, setLocale, locales } = useI18n();

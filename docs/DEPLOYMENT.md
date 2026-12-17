@@ -18,16 +18,25 @@
 
 ## 二、本地开发模式（零配置 H2 数据库 + Rust 四合一守护进程）
 
-### 1. 启动 Rust 统一守护进程
-默认本地联调端口建议为 `8081–8084`（容器默认端口为 `4900–4903`）：
+### 1. 一键环境自检与一键启动（推荐）
+
+```bash
+# 检查本地工具链、端口占用与本机 Ollama / CLI 对端状态
+make doctor
+
+# 全栈联调一键拉起（Rust 8081-8084 + Java 18080 + React Web 5173）
+make dev
+
+# 仅使用本地工作台（无需安装 JDK / Maven，仅启动 Rust + Web）
+make dev-local
+```
+
+### 2. 手动启动 Rust 统一守护进程
+默认统一端口为 `8081–8084`（本地开发与容器默认一致，亦可通过 `--bridge-port` / `MATEONE_*_PORT` 覆盖）：
 
 ```bash
 cd rust
-cargo run -p mateone-cli -- daemon \
-  --bridge-port 8081 \
-  --runtime-port 8082 \
-  --relay-port 8083 \
-  --mcp-port 8084
+cargo run -p mateone-cli -- daemon
 ```
 
 验证健康检查：
@@ -37,7 +46,7 @@ curl -s http://127.0.0.1:8082/health
 curl -s http://127.0.0.1:8082/v1/harnesses/local-cli | head -n 40
 ```
 
-### 2. 启动 Java 21 DDD 控制平面
+### 3. 手动启动 Java 21 DDD 控制平面
 > **重要经验提示**：因为 `java/` 采用四模块结构（`mateone-domain`、`mateone-application`、`mateone-infrastructure`、`mateone-interfaces`），每次修改跨模块代码后，**必须先执行 `mvn -DskipTests install`** 更新本地 Maven 仓库，否则 `spring-boot:run` 可能加载旧版 JAR。
 
 ```bash
@@ -46,7 +55,7 @@ mvn -DskipTests install
 SERVER_PORT=18080 MATEONE_DEPLOYMENT_MODE=backend mvn -pl mateone-interfaces spring-boot:run
 ```
 
-### 3. 启动 React 19 Web 工作台
+### 4. 手动启动 React 19 Web 工作台
 
 ```bash
 VITE_API_TARGET=http://127.0.0.1:18080 npm --prefix apps/web run dev -- --host 127.0.0.1 --port 5173
@@ -67,10 +76,11 @@ VITE_API_TARGET=http://127.0.0.1:18080 npm --prefix apps/web run dev -- --host 1
 ## 四、容器化部署：全栈一体 vs. 云端 SaaS 控制面分离
 
 ### 场景 A：全栈 Docker Compose 一体部署（`docker-compose.yml`）
-适用于私有团队服务器，一键拉起 `postgres:16-alpine`、`mateone-rust`（`:4900-4903`）、`mateone-java`（`:8080`）与 `mateone-web`（`:3000`）：
+适用于私有团队服务器，一键拉起 `postgres:16-alpine`、`mateone-rust`（`:8081-8084`）、`mateone-java`（`:8080`）与 `mateone-web`（`:3000`）：
 
 ```bash
-export POSTGRES_PASSWORD="请替换为高强度数据库密码"
+cp .env.example .env
+# 按需修改 .env 中的 POSTGRES_PASSWORD / MATEONE_JWT_SECRET / MATEONE_CRYPTO_KEY
 docker compose up --build -d
 ```
 

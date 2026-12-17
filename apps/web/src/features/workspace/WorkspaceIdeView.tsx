@@ -64,7 +64,7 @@ import {
   persistUserTurnUpfront,
 } from './workspaceTurnExecutor';
 import {
-  DEFAULT_CWD,
+  getStoredWorkspaceRoot,
   buildSuggestionSets,
   completeToolCall,
   deriveSessionTitle,
@@ -213,7 +213,7 @@ export function WorkspaceIdeView({
   }, [modelSelection, resolveEffectiveCliCredentialMode]);
   const resetArenaRef = useRef<() => void>(() => {});
   const clearArenaOnlyRef = useRef<() => void>(() => {});
-  const [workspaceRoot, setWorkspaceRoot] = useState(DEFAULT_CWD);
+  const [workspaceRoot, setWorkspaceRoot] = useState(getStoredWorkspaceRoot);
   const [showCwdEditor, setShowCwdEditor] = useState(false);
   const [showCliOptions, setShowCliOptions] = useState(false);
   const [draft, setDraft] = useState(() => readDraftStorage(initialSessionId));
@@ -293,6 +293,7 @@ export function WorkspaceIdeView({
     filteredFiles,
   } = useWorkspaceInspector(workspaceRoot, inspectorOpen, {
     onOpenInspector: () => setInspectorOpen(true),
+    onWorkspaceRootResolved: setWorkspaceRoot,
     onAttachFilePath: (p) =>
       setAttachedChips((prev) => (prev.some((c) => c.path === p && c.type === 'file') ? prev : [...prev, { key: `file:${p}`, type: 'file', label: p, path: p }])),
   });

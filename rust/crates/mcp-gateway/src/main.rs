@@ -13,7 +13,7 @@ async fn main() {
         .init();
 
     let addr: SocketAddr = std::env::var("MATEONE_MCP_ADDR")
-        .unwrap_or_else(|_| "127.0.0.1:4193".to_string())
+        .unwrap_or_else(|_| "127.0.0.1:8084".to_string())
         .parse()
         .expect("invalid MATEONE_MCP_ADDR");
 

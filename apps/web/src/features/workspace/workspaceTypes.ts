@@ -436,7 +436,18 @@ export const HARNESS_OPTIONS = [
   { id: 'agentscope', label: 'AgentScope' },
 ];
 
-export const DEFAULT_CWD = '/Users/mate/Codes/mate/mateone';
+export const WORKSPACE_ROOT_STORAGE_KEY = 'mateone.workspace.root';
+export const DEFAULT_CWD = '.';
+
+export function getStoredWorkspaceRoot(): string {
+  if (typeof window === 'undefined') return DEFAULT_CWD;
+  try {
+    const saved = window.localStorage.getItem(WORKSPACE_ROOT_STORAGE_KEY)?.trim();
+    return saved && saved !== '.' ? saved : DEFAULT_CWD;
+  } catch {
+    return DEFAULT_CWD;
+  }
+}
 
 export function parseUsageBadge(usageJson: string | null): {
   live: boolean;

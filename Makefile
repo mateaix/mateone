@@ -43,7 +43,7 @@ test-java:
 	cd java && mvn test
 
 test-web:
-	npm --prefix apps/web run build
+	npm --prefix apps/web test && npm --prefix apps/web run build
 
 run-java:
 	cd java && SERVER_PORT=$${SERVER_PORT:-18080} mvn -pl mateone-interfaces spring-boot:run

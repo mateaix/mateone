@@ -1,16 +1,22 @@
 use std::sync::Arc;
 
 use axum::{
+    body::Body,
     extract::{Path, State},
-    http::StatusCode,
-    response::IntoResponse,
+    http::{header, HeaderValue, Request, StatusCode},
+    middleware::Next,
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
+};
+use mateone_core::http_security::{
+    check_local_request_headers, configured_local_token, extra_allowed_origins_from_env,
+    is_allowed_local_origin_env,
 };
 use mateone_core::protocol::plugin::GhostManifest;
 use serde::Deserialize;
 use serde_json::Value;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 use crate::browser::BrowserSessionManager;
 use crate::docs::{extract_markdown_outline, install_doc_tools};
@@ -134,8 +140,44 @@ pub fn build_router(state: McpGatewayState) -> Router {
         .route("/v1/docs/outline", post(handle_doc_outline))
         .route("/v1/voice/pricing", post(handle_voice_pricing))
         .route("/v1/voice/refine", post(handle_voice_refine))
-        .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(enforce_local_http_security))
+        .layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
+                    origin
+                        .to_str()
+                        .map(is_allowed_local_origin_env)
+                        .unwrap_or(false)
+                }))
+                .allow_methods(Any)
+                .allow_headers(Any),
+        )
         .with_state(state)
+}
+
+async fn enforce_local_http_security(req: Request<Body>, next: Next) -> Response {
+    let headers = req.headers();
+    let extra = extra_allowed_origins_from_env();
+    let token = configured_local_token();
+    let verdict = check_local_request_headers(
+        req.method().as_str(),
+        req.uri().path(),
+        headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()),
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok()),
+        headers.get("x-mateone-token").and_then(|v| v.to_str().ok()),
+        &extra,
+        token.as_deref(),
+    );
+    if let Some((code, msg)) = verdict.into_http_error() {
+        return (
+            StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN),
+            msg,
+        )
+            .into_response();
+    }
+    next.run(req).await
 }
 
 async fn health(State(state): State<McpGatewayState>) -> impl IntoResponse {

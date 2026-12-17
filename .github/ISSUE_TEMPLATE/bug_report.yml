@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a reproducible bug in MateOne (Rust runtime, Java control plane, Web UI, or Desktop)
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for taking the time to report a bug in MateOne.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - Web Workspace (apps/web)
+        - Rust Engine & Local CLIs (rust/)
+        - Java Control Plane (java/)
+        - Tauri Desktop App (apps/desktop)
+        - Docker / Deployment
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Run `make dev` or `docker compose up`
+        2. Navigate to ...
+        3. Trigger ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, `rustc --version`, `java -version`, `node -v`, and `make doctor` output if applicable.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs or Screenshots
+      render: shell

@@ -1,20 +1,27 @@
 use std::sync::Arc;
 
 use axum::{
+    body::Body,
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         Query, State,
     },
-    response::IntoResponse,
+    http::{header, HeaderValue, Request, StatusCode},
+    middleware::Next,
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use futures::{SinkExt, StreamExt};
+use mateone_core::http_security::{
+    check_local_request_headers, configured_local_token, extra_allowed_origins_from_env,
+    is_allowed_local_origin_env,
+};
 use mateone_core::protocol::agent_net::AgentNetPeer;
 use mateone_core::protocol::device_link::{Envelope, NotifyPayload, RelayErrorCode};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 use crate::agent_net::AgentNetMesh;
 use crate::notify::NotificationDispatcher;
@@ -156,8 +163,44 @@ pub fn build_router(state: RelayAppState) -> Router {
         .route("/v1/notify/dispatch", post(dispatch_notification))
         .route("/v1/notify/pending", get(list_pending_notifications))
         .route("/v1/notify/{request_id}/respond", post(respond_notification))
-        .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(enforce_local_http_security))
+        .layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
+                    origin
+                        .to_str()
+                        .map(is_allowed_local_origin_env)
+                        .unwrap_or(false)
+                }))
+                .allow_methods(Any)
+                .allow_headers(Any),
+        )
         .with_state(state)
+}
+
+async fn enforce_local_http_security(req: Request<Body>, next: Next) -> Response {
+    let headers = req.headers();
+    let extra = extra_allowed_origins_from_env();
+    let token = configured_local_token();
+    let verdict = check_local_request_headers(
+        req.method().as_str(),
+        req.uri().path(),
+        headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()),
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok()),
+        headers.get("x-mateone-token").and_then(|v| v.to_str().ok()),
+        &extra,
+        token.as_deref(),
+    );
+    if let Some((code, msg)) = verdict.into_http_error() {
+        return (
+            StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN),
+            msg,
+        )
+            .into_response();
+    }
+    next.run(req).await
 }
 
 async fn health() -> impl IntoResponse {

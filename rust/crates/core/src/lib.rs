@@ -1,3 +1,4 @@
+pub mod http_security;
 pub mod i18n;
 pub mod platform;
 pub mod protocol;

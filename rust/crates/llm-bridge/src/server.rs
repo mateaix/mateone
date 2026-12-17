@@ -11,7 +11,8 @@ use axum::{Json, Router};
 use futures::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tower_http::cors::CorsLayer;
+
+use crate::http_guard::{enforce_local_http_security, local_cors_layer};
 
 use crate::autopilot::CostAutopilotStore;
 use crate::cache::{
@@ -85,7 +86,8 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/v1/embeddings", post(handle_embeddings))
         .merge(crate::server_autopilot::autopilot_routes())
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
-        .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(enforce_local_http_security))
+        .layer(local_cors_layer())
         .with_state(Arc::new(state))
 }
 

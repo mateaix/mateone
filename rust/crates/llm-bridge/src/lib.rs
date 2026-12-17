@@ -3,6 +3,7 @@ pub mod cache;
 pub mod catalog;
 pub mod compat;
 pub mod discovery;
+pub mod http_guard;
 pub mod pool;
 pub mod resilience;
 pub mod router;

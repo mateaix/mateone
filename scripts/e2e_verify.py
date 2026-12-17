@@ -50,6 +50,7 @@ def main() -> int:
     assert headless.get("eventsCount", 0) >= 1, f"Unexpected headless output: {headless}"
 
     run_step("Java 4-Layer DDD Tests", ["mvn", "-B", "test"], ROOT / "java")
+    run_step("React 19 Unit Tests", ["npm", "--prefix", "apps/web", "test"], ROOT)
     run_step("React 19 Production Build", ["npm", "--prefix", "apps/web", "run", "build"], ROOT)
 
     print("\n[E2E-OK] Architecture, Rust workspace, CLI probe/headless, Java DDD control plane, and React 19 build verified green.")

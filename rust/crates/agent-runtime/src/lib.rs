@@ -26,6 +26,7 @@ pub mod server_engineering;
 pub mod server_marketplace;
 pub mod server_memory;
 pub mod server_orca;
+pub mod server_security;
 pub mod turn_guard;
 pub mod turn_queue;
 pub mod worktree;

@@ -12,7 +12,6 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use tower_http::cors::CorsLayer;
 
 use crate::audit_trace::AuditTraceStore;
 use crate::change_set::ChangeSetTracker;
@@ -382,7 +381,10 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .merge(crate::server_companions::companion_routes())
         .merge(crate::server_marketplace::marketplace_routes())
         .merge(crate::server_memory::memory_routes())
-        .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(
+            crate::server_security::enforce_local_http_security,
+        ))
+        .layer(crate::server_security::local_cors_layer())
         .with_state(state)
 }
 
@@ -1410,7 +1412,7 @@ mod tests {
             uuid::Uuid::new_v4().simple()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let store = Arc::new(LocalWorkspaceStore::open_at(&dir.join("store.db")));
+        let store = Arc::new(LocalWorkspaceStore::open_at(dir.join("store.db")));
         let state = RuntimeAppState::with_local_store(store);
         let resp = health(State(state)).await.into_response();
         assert_eq!(resp.status(), StatusCode::OK);

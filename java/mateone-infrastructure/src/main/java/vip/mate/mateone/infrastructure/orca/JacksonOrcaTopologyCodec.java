@@ -9,6 +9,7 @@ import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class JacksonOrcaTopologyCodec implements OrcaTopologyCodecPort {
@@ -22,7 +23,10 @@ public class JacksonOrcaTopologyCodec implements OrcaTopologyCodecPort {
     @Override
     public TopologySpec parseTopology(String topologyJson) {
         if (topologyJson == null || topologyJson.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "topologyJson must not be blank");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.topology_blank",
+                    "topologyJson must not be blank");
         }
         try {
             JsonNode root = objectMapper.readTree(topologyJson);
@@ -36,7 +40,10 @@ public class JacksonOrcaTopologyCodec implements OrcaTopologyCodecPort {
                 }
                 workersNode = root.get("workers");
             } else {
-                throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid Orca topology JSON");
+                throw new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.orca.topology_invalid",
+                        "Invalid Orca topology JSON");
             }
 
             List<WorkerSpec> workers = new ArrayList<>();
@@ -60,7 +67,11 @@ public class JacksonOrcaTopologyCodec implements OrcaTopologyCodecPort {
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Malformed Orca topology JSON: " + e.getMessage());
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.topology_malformed",
+                    Map.of("detail", String.valueOf(e.getMessage())),
+                    "Malformed Orca topology JSON: " + e.getMessage());
         }
     }
 

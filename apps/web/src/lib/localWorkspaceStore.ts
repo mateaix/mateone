@@ -1,4 +1,6 @@
 import { getConnectionConfig, isTauriDesktop, resolveBackendUrl } from './connection';
+import type { LocaleCode } from './api';
+import { translate } from '../i18n/translate';
 import {
   makeSessionView,
   maskKey,
@@ -27,6 +29,36 @@ import { handleLocalWorkflowApiRequest } from './localWorkflowEngine';
 import { parseBotMarkdownImport } from '../features/bots/companionTypes';
 
 export type { LocalStoreStatsView };
+
+const VALID_LOCALES: ReadonlyArray<LocaleCode> = ['en', 'zh-CN', 'ja', 'es', 'ko'];
+
+function readStoredLocale(): LocaleCode {
+  try {
+    const raw = localStorage.getItem('mateone.locale') as LocaleCode | null;
+    if (raw && VALID_LOCALES.includes(raw)) return raw;
+  } catch {
+    // ignore
+  }
+  return 'en';
+}
+
+function readStoredThemeMode(): string {
+  try {
+    const raw = localStorage.getItem('mateone.themeMode');
+    if (raw === 'dark' || raw === 'light' || raw === 'system') return raw;
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
+
+function readStoredThemeId(): string {
+  try {
+    return localStorage.getItem('mateone.themeId') || 'mateone-dark';
+  } catch {
+    return 'mateone-dark';
+  }
+}
 
 export function shouldUseLocalWorkspaceStore(): boolean {
   const cfg = getConnectionConfig();
@@ -285,9 +317,9 @@ async function dispatchLocalOfflineApiRequest(
       email: null,
       displayName: 'Local Mode (Offline)',
       region: 'local',
-      locale: 'en',
-      themeMode: 'dark',
-      themeId: 'mateone-dark',
+      locale: readStoredLocale(),
+      themeMode: readStoredThemeMode(),
+      themeId: readStoredThemeId(),
       skipLoginLocal: true,
       role: 'USER',
       devices: [
@@ -373,7 +405,7 @@ async function dispatchLocalOfflineApiRequest(
 
   const sessionShareMatch = path.match(/^\/api\/v1\/sessions\/([^/]+)\/shares$/);
   if (sessionShareMatch) {
-    throw new Error('Share links require a connected remote Java backend (Switch out of Local Offline mode in Settings).');
+    throw new Error(translate(readStoredLocale(), 'localStore.shareNeedsRemote'));
   }
 
   const sessionMsgMatch = path.match(/^\/api\/v1\/sessions\/([^/]+)\/messages$/);
@@ -390,7 +422,7 @@ async function dispatchLocalOfflineApiRequest(
           const db = readBrowserFallback();
           const now = Date.now();
           const s = db.sessions.find((item) => item.id === sid);
-          if (!s) throw new Error('Session not found');
+          if (!s) throw new Error(translate(readStoredLocale(), 'localStore.sessionNotFound'));
           const list = db.messages[sid] ?? [];
           const seq = list.length > 0 ? list[list.length - 1].seq + 1 : 1;
           const msg: StoredMessageRecord = {
@@ -478,7 +510,7 @@ async function dispatchLocalOfflineApiRequest(
         const db = readBrowserFallback();
         const now = Date.now();
         const s = db.sessions.find((item) => item.id === sid);
-        if (!s) throw new Error('Session not found');
+        if (!s) throw new Error(translate(readStoredLocale(), 'localStore.sessionNotFound'));
         if (resolvedAction === 'handoff') {
           s.harnessKind = String(body.targetHarness || s.harnessKind);
         } else if (resolvedAction === 'snooze') {
@@ -592,7 +624,7 @@ async function dispatchLocalOfflineApiRequest(
         () => {
           const db = readBrowserFallback();
           const s = db.sessions.find((item) => item.id === sid);
-          if (!s) throw new Error('Session not found');
+          if (!s) throw new Error(translate(readStoredLocale(), 'localStore.sessionNotFound'));
           const msgs = db.messages[sid] ?? [];
           return { session: makeSessionView(s, msgs.length), messages: msgs };
         },
@@ -609,7 +641,7 @@ async function dispatchLocalOfflineApiRequest(
           const db = readBrowserFallback();
           const now = Date.now();
           const s = db.sessions.find((item) => item.id === sid);
-          if (!s) throw new Error('Session not found');
+          if (!s) throw new Error(translate(readStoredLocale(), 'localStore.sessionNotFound'));
           if (typeof body.title === 'string' && body.title.trim()) s.title = body.title.trim();
           if (typeof body.status === 'string') s.status = body.status;
           s.updatedAt = now;
@@ -699,7 +731,7 @@ async function dispatchLocalOfflineApiRequest(
           const db = readBrowserFallback();
           const now = Date.now();
           const bot = db.bots.find((b) => b.id === bid);
-          if (!bot) throw new Error('Companion not found');
+          if (!bot) throw new Error(translate(readStoredLocale(), 'localStore.companionNotFound'));
           const normOpt = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
           if (typeof body.name === 'string' && body.name.trim()) bot.name = body.name.trim();
           if (typeof body.avatarJson === 'string') bot.avatarJson = body.avatarJson;
@@ -811,7 +843,7 @@ async function dispatchLocalOfflineApiRequest(
         () => {
           const db = readBrowserFallback();
           const prov = db.providers.find((p) => p.id === pid);
-          if (!prov) throw new Error('Provider not found');
+          if (!prov) throw new Error(translate(readStoredLocale(), 'localStore.providerNotFound'));
           if (typeof body.name === 'string' && body.name.trim()) prov.name = body.name.trim();
           if (typeof body.protocolType === 'string') prov.protocolType = body.protocolType;
           if (typeof body.baseUrl === 'string' && body.baseUrl.trim()) {
@@ -1016,7 +1048,50 @@ async function dispatchLocalOfflineApiRequest(
     return { region: current.region, auxiliaryModels: current };
   }
   if (path === '/api/v1/appearance/preferences') {
-    return { ok: true, locale: 'en' };
+    if (method === 'PUT') {
+      const nextLocale =
+        typeof body.locale === 'string' && VALID_LOCALES.includes(body.locale as LocaleCode)
+          ? (body.locale as LocaleCode)
+          : undefined;
+      const nextMode = typeof body.themeMode === 'string' ? body.themeMode : undefined;
+      const nextThemeId = typeof body.themeId === 'string' ? body.themeId : undefined;
+      try {
+        if (nextLocale) {
+          localStorage.setItem('mateone.locale', nextLocale);
+          localStorage.setItem('mateone.localeUpdatedAt', String(Date.now()));
+        }
+        if (nextMode) localStorage.setItem('mateone.themeMode', nextMode);
+        if (nextThemeId) localStorage.setItem('mateone.themeId', nextThemeId);
+      } catch {
+        // ignore storage restrictions
+      }
+      return await withRuntimeOrBrowserFallback(
+        () =>
+          runtimeStoreFetch('/v1/local-store/appearance', {
+            method: 'PUT',
+            body: JSON.stringify({
+              ...(nextLocale ? { locale: nextLocale } : {}),
+              ...(nextMode ? { themeMode: nextMode } : {}),
+              ...(nextThemeId ? { themeId: nextThemeId } : {}),
+            }),
+          }),
+        () => ({
+          ok: true,
+          locale: nextLocale ?? readStoredLocale(),
+          themeMode: nextMode ?? readStoredThemeMode(),
+          themeId: nextThemeId ?? readStoredThemeId(),
+        }),
+      );
+    }
+    return await withRuntimeOrBrowserFallback(
+      () => runtimeStoreFetch('/v1/local-store/appearance'),
+      () => ({
+        ok: true,
+        locale: readStoredLocale(),
+        themeMode: readStoredThemeMode(),
+        themeId: readStoredThemeId(),
+      }),
+    );
   }
   if (path === '/api/v1/i18n/messages') {
     return { messages: {} };
@@ -1041,7 +1116,5 @@ async function dispatchLocalOfflineApiRequest(
   }
 
   // ---- Explicit Cloud-Only Endpoints ----
-  throw new Error(
-    `Offline Local Mode: connect a remote Java backend in Settings → Backend & Local Runtime to use ${path}.`,
-  );
+  throw new Error(translate(readStoredLocale(), 'localStore.cloudOnlyEndpoint', { path }));
 }

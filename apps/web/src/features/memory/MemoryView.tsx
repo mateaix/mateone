@@ -67,8 +67,7 @@ function formatDay(ts: number): string {
 }
 
 export function MemoryView() {
-  const { locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t } = useI18n();
 
   const [scope, setScope] = useState<(typeof SCOPES)[number]>('all');
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
@@ -139,7 +138,7 @@ export function MemoryView() {
           pinned: draft.pinned,
           expectedUpdatedAt: forceOverwrite ? undefined : draft.expectedUpdatedAt,
         });
-        setNotice(isZh ? '已更新 SQLite 记忆条目' : 'Updated memory entry.');
+        setNotice(t('memory.noticeUpdated'));
       } else {
         const created = await memoryApi.create({
           scope: draft.scope,
@@ -155,13 +154,9 @@ export function MemoryView() {
         if (created.budgetWarning) {
           setNotice(created.budgetWarning);
         } else if (recentCount > 0) {
-          setNotice(
-            isZh
-              ? `已写入 SQLite 记忆库（同作用域近 24 小时另有 ${recentCount} 条，可按需合并去重）`
-              : `Saved to SQLite (${recentCount} other recent entry in same scope).`,
-          );
+          setNotice(t('memory.noticeSavedRecent', { count: recentCount }));
         } else {
-          setNotice(isZh ? '已写入 SQLite 记忆库' : 'Saved memory entry.');
+          setNotice(t('memory.noticeSaved'));
         }
       }
       setConflictEntry(null);
@@ -237,11 +232,7 @@ export function MemoryView() {
       markdownBuffer,
     );
     setMdOpen(false);
-    setNotice(
-      isZh
-        ? `成功导入 ${imported.length} 条记忆到 SQLite`
-        : `Imported ${imported.length} memory entry(ies).`,
-    );
+    setNotice(t('memory.noticeImported', { count: imported.length }));
     setSearchResults(null);
     await refresh();
   };
@@ -249,9 +240,11 @@ export function MemoryView() {
   const handleConsolidate = async () => {
     const res = await memoryApi.consolidate(scope === 'all' ? undefined : scope);
     setNotice(
-      isZh
-        ? `已扫描 ${res.scanned} 条记忆，去重合并 ${res.mergedRemoved} 条，剩余 ${res.remaining} 条。`
-        : `Consolidated ${res.scanned} entries: merged ${res.mergedRemoved} duplicates, ${res.remaining} remaining.`,
+      t('memory.noticeConsolidated', {
+        scanned: res.scanned,
+        merged: res.mergedRemoved,
+        remaining: res.remaining,
+      }),
     );
     setSearchResults(null);
     await refresh();
@@ -280,36 +273,17 @@ export function MemoryView() {
   const scopeLabel = (s: string) => {
     const count =
       s === 'all' ? stats?.totalEntries : stats?.byScope?.[s];
-    const base = !isZh
-      ? s
-      : s === 'all'
-        ? '全部'
-        : s === 'user'
-          ? '用户偏好'
-          : s === 'companion'
-            ? '伙伴记忆'
-            : s === 'project'
-              ? '项目规范'
-              : s === 'session'
-                ? '会话摘要'
-                : s;
+    const base = ['all', 'user', 'companion', 'project', 'session'].includes(s)
+      ? t(`memory.scope.${s}`)
+      : s;
     return typeof count === 'number' && count > 0 ? `${base} (${count})` : base;
   };
 
   const categoryLabel = (cat: string) => {
-    if (!isZh) return cat.replace('_', ' ');
-    switch (cat) {
-      case 'preference':
-        return '偏好';
-      case 'project_rule':
-        return '项目规则';
-      case 'user_profile':
-        return '个人画像';
-      case 'reference':
-        return '资料';
-      default:
-        return '通用';
+    if (['general', 'preference', 'project_rule', 'user_profile', 'reference'].includes(cat)) {
+      return t(`memory.cat.${cat}`);
     }
+    return cat.replace('_', ' ');
   };
 
   const engineLabel =
@@ -323,12 +297,8 @@ export function MemoryView() {
     <div className="mx-auto max-w-6xl space-y-4 p-6">
       <UiPageHeader
         icon={<Brain className="h-5 w-5 shrink-0" />}
-        title={isZh ? '持久记忆' : 'Memory'}
-        subtitle={
-          isZh
-            ? '基于本地 SQLite (WAL + FTS5) 的分层记忆引擎，支持中文/英文混合检索、置顶权重、去重合并与对话 @ 召回。'
-            : 'Local-first SQLite (WAL + FTS5) scoped memory with hybrid CJK/English search, pinning, dedup, and chat recall.'
-        }
+        title={t('memory.pageTitle')}
+        subtitle={t('memory.pageSubtitle')}
         actions={
           <>
             <button
@@ -342,7 +312,7 @@ export function MemoryView() {
               }}
             >
               <Layers className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '合并去重' : 'Consolidate'}</span>
+              <span className="leading-none">{t('memory.consolidate')}</span>
             </button>
             <button
               type="button"
@@ -355,7 +325,7 @@ export function MemoryView() {
               }}
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '导入 / 导出' : 'Markdown'}</span>
+              <span className="leading-none">{t('memory.markdownBtn')}</span>
             </button>
             <button
               type="button"
@@ -366,7 +336,7 @@ export function MemoryView() {
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-secondary)',
               }}
-              aria-label={isZh ? '刷新' : 'Refresh'}
+              aria-label={t('memory.refresh')}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -380,7 +350,7 @@ export function MemoryView() {
               }}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '添加记忆' : 'Add Memory'}</span>
+              <span className="leading-none">{t('memory.addMemory')}</span>
             </button>
           </>
         }
@@ -408,9 +378,10 @@ export function MemoryView() {
 
           <div className="flex items-center gap-3">
             <span className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh
-                ? `索引 ${stats.indexBytes} / ${stats.indexHardLimitBytes} B`
-                : `Index ${stats.indexBytes} / ${stats.indexHardLimitBytes} B`}
+              {t('memory.indexStats', {
+                bytes: stats.indexBytes,
+                limit: stats.indexHardLimitBytes,
+              })}
             </span>
             <button
               type="button"
@@ -423,7 +394,7 @@ export function MemoryView() {
               }}
             >
               <FileCode2 className="h-3 w-3" />
-              <span>{isZh ? '索引快照' : 'MEMORY.md'}</span>
+              <span>{t('memory.indexSnapshotBtn')}</span>
             </button>
           </div>
         </div>
@@ -469,7 +440,7 @@ export function MemoryView() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void handleSearch()}
-              placeholder={isZh ? 'FTS5 + 中文全文检索记忆...' : 'FTS5 hybrid search...'}
+              placeholder={t('memory.searchPlaceholder')}
               className="w-full min-w-0 bg-transparent text-xs outline-none"
             />
             {searchQuery && (
@@ -493,7 +464,7 @@ export function MemoryView() {
               color: 'var(--mo-fg-secondary)',
             }}
           >
-            {isZh ? '检索' : 'Search'}
+            {t('memory.searchBtn')}
           </button>
         </div>
       </div>
@@ -504,18 +475,10 @@ export function MemoryView() {
           icon={<Brain className="h-6 w-6" />}
           title={
             searchResults
-              ? isZh
-                ? '未检索到匹配记忆'
-                : 'No matching memories found'
-              : isZh
-                ? '记忆库暂无记录'
-                : 'No memories saved yet'
+              ? t('memory.emptySearchTitle')
+              : t('memory.emptySavedTitle')
           }
-          description={
-            isZh
-              ? '保存项目架构约定、编码习惯或常见上下文后，MateOne 会持久化到本地 SQLite 并在对话中按相关性召回。'
-              : 'Save enduring project rules or preferences in local SQLite for fast FTS5 recall.'
-          }
+          description={t('memory.emptyDesc')}
           action={
             <button
               type="button"
@@ -524,7 +487,7 @@ export function MemoryView() {
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '添加第一条记忆' : 'Add Memory'}</span>
+              <span>{t('memory.addFirstBtn')}</span>
             </button>
           }
         />
@@ -562,7 +525,7 @@ export function MemoryView() {
                         {categoryLabel(entry.category)}
                       </span>
                       <span style={{ color: 'var(--mo-fg-muted)' }}>
-                        {isZh ? `权重 ${entry.importance}/10` : `imp ${entry.importance}/10`}
+                        {t('memory.importanceBadge', { val: entry.importance })}
                       </span>
                       {typeof score === 'number' && (
                         <span className="rounded-full px-1.5 py-0.5 font-mono" style={{ backgroundColor: 'var(--mo-pill-bg)' }}>
@@ -602,7 +565,7 @@ export function MemoryView() {
                             color: 'var(--mo-status-error)',
                           }}
                         >
-                          {isZh ? '确认' : 'Confirm'}
+                          {t('memory.confirm')}
                         </button>
                         <button
                           type="button"
@@ -610,7 +573,7 @@ export function MemoryView() {
                           className="mo-hover cursor-pointer rounded-md px-1.5 py-0.5 text-[10px]"
                           style={{ color: 'var(--mo-fg-muted)' }}
                         >
-                          {isZh ? '取消' : 'Cancel'}
+                          {t('memory.cancel')}
                         </button>
                       </div>
                     ) : (
@@ -665,7 +628,6 @@ export function MemoryView() {
 
       <MemoryEditorModal
         open={editorOpen}
-        isZh={isZh}
         editingEntry={editingEntry}
         conflictEntry={conflictEntry}
         saving={saving}
@@ -679,7 +641,6 @@ export function MemoryView() {
 
       <MemoryMarkdownModal
         open={mdOpen}
-        isZh={isZh}
         value={markdownBuffer}
         onChange={setMarkdownBuffer}
         onClose={() => setMdOpen(false)}
@@ -688,7 +649,6 @@ export function MemoryView() {
 
       <MemoryIndexPreviewModal
         open={indexModalOpen}
-        isZh={isZh}
         snapshot={indexSnapshot}
         onClose={() => setIndexModalOpen(false)}
       />

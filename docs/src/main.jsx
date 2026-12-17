@@ -1,3 +1,4 @@
+import { Home } from './Home';
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import Markdown from 'react-markdown';
@@ -22,8 +23,7 @@ import { languages, labels, guides, sectionOrder } from './catalog';
 import './style.css';
 
 const hashParts = () => location.hash.slice(1).split('/');
-const fallback =
-  Object.keys(languages).find((l) => navigator.language.startsWith(l.split('-')[0])) || 'en';
+const fallback = Object.keys(languages).find((l) => navigator.language.startsWith(l.split('-')[0])) || 'en';
 const themes = ['dark', 'light', 'system'];
 const themeIcons = [Moon, Sun, Monitor];
 function Code({ children, t }) {
@@ -94,11 +94,7 @@ function Comparison({ children }) {
 function App() {
   const [[route, id, anchor], navigate] = useState(hashParts);
   const saved = localStorage.getItem('docs.language');
-  const lang = Object.hasOwn(languages, route)
-    ? route
-    : Object.hasOwn(languages, saved)
-      ? saved
-      : fallback;
+  const lang = Object.hasOwn(languages, route) ? route : Object.hasOwn(languages, saved) ? saved : fallback;
   const pages = guides[lang] || guides.en,
     t = (labels[lang] || labels.en).split('|');
   const index = Math.max(
@@ -118,8 +114,7 @@ function App() {
     zoom(null);
     search('');
   };
-  const link = (p = page, i = '', locale = lang) =>
-    '#' + locale + '/' + p.id + (i !== '' ? '/' + i : '');
+  const link = (p = page, i = '', locale = lang) => '#' + locale + '/' + p.id + (i !== '' ? '/' + i : '');
   const Theme = themeIcons[theme];
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
@@ -230,12 +225,7 @@ function App() {
           {pages
             .filter((p) => p.group === group)
             .map((p) => (
-              <a
-                key={p.id}
-                href={link(p)}
-                aria-current={p === page ? 'page' : undefined}
-                onClick={close}
-              >
+              <a key={p.id} href={link(p)} aria-current={p === page ? 'page' : undefined} onClick={close}>
                 <p.Icon />
                 {p.menu}
               </a>
@@ -324,55 +314,69 @@ function App() {
         </div>
       </header>
       <aside>{nav}</aside>
-      <main>
-        <article key={lang + page.id} className={product ? 'product' : page.id === 'compare' ? 'tool-guide' : undefined}>
-          {product && <div className="wordmark"><img alt="" src="./logo.svg" />MateOne</div>}
-          <h1>{page.title}</h1>
-          <div className="lead">
-            <Markdown components={md}>{page.lead}</Markdown>
-          </div>
-          {page.sections.map(({ heading, body }, i) => (
-            <section key={i}>
-              <h2 id={'part-' + i}>
-                <a href={link(page, i)}>{heading}</a>
-              </h2>
-              <Markdown components={product && i === 0 ? { ...md, ul: Comparison } : md}>{body}</Markdown>
-            </section>
-          ))}
-          <footer>
-            {[index - 1, index + 1].map((n, i) =>
-              pages[n] ? (
-                <a key={n} href={link(pages[n])}>
-                  <span>
-                    {!i && <ArrowLeft />}
-                    {t[6 + i]}
-                    {!!i && <ArrowRight />}
-                  </span>
-                  {pages[n].menu}
+      <main className={page.id === 'home' ? 'home-layout' : undefined}>
+        {page.id === 'home' ? (
+          <Home key={lang} page={page} lang={lang} />
+        ) : (
+          <>
+            <article
+              key={lang + page.id}
+              className={product ? 'product' : page.id === 'compare' ? 'tool-guide' : undefined}
+            >
+              {product && (
+                <div className="wordmark">
+                  <img alt="" src="./logo.svg" />
+                  MateOne
+                </div>
+              )}
+              <h1>{page.title}</h1>
+              <div className="lead">
+                <Markdown components={md}>{page.lead}</Markdown>
+              </div>
+              {page.sections.map(({ heading, body }, i) => (
+                <section key={i}>
+                  <h2 id={'part-' + i}>
+                    <a href={link(page, i)}>{heading}</a>
+                  </h2>
+                  <Markdown components={product && i === 0 ? { ...md, ul: Comparison } : md}>{body}</Markdown>
+                </section>
+              ))}
+              <footer>
+                {[index - 1, index + 1].map((n, i) =>
+                  pages[n] ? (
+                    <a key={n} href={link(pages[n])}>
+                      <span>
+                        {!i && <ArrowLeft />}
+                        {t[6 + i]}
+                        {!!i && <ArrowRight />}
+                      </span>
+                      {pages[n].menu}
+                    </a>
+                  ) : (
+                    <div key={n} />
+                  ),
+                )}
+              </footer>
+            </article>
+            <div className="toc">
+              <strong>{t[5]}</strong>
+              {page.sections.map(({ heading }, i) => (
+                <a key={i} aria-current={active === i ? 'location' : undefined} href={link(page, i)}>
+                  {heading}
                 </a>
-              ) : (
-                <div key={n} />
-              ),
-            )}
-          </footer>
-        </article>
-        <div className="toc">
-          <strong>{t[5]}</strong>
-          {page.sections.map(({ heading }, i) => (
-            <a key={i} aria-current={active === i ? 'location' : undefined} href={link(page, i)}>
-              {heading}
-            </a>
-          ))}
-          <button
-            onClick={() => {
-              location.hash = link();
-              window.scrollTo(0, 0);
-            }}
-          >
-            <ArrowUp />
-            {t[19]}
-          </button>
-        </div>
+              ))}
+              <button
+                onClick={() => {
+                  location.hash = link();
+                  window.scrollTo(0, 0);
+                }}
+              >
+                <ArrowUp />
+                {t[19]}
+              </button>
+            </div>
+          </>
+        )}
       </main>
       {panel === 'nav' && (
         <Modal type="drawer" label={t[0]} close={close}>

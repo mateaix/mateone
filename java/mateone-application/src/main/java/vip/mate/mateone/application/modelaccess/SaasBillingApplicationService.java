@@ -136,7 +136,7 @@ public class SaasBillingApplicationService {
         if (amountUsdMicros <= 0L || amountUsdMicros > 1_000_000_000L) {
             throw new DomainException(
                     ErrorCode.BAD_REQUEST,
-                    "error.bad_request",
+                    "error.billing.invalid_recharge_amount",
                     "Recharge amountUsdMicros must be between 1 and 1,000,000,000"
             );
         }
@@ -193,7 +193,7 @@ public class SaasBillingApplicationService {
                 || cmd.upstreamBaseUrl() == null || cmd.upstreamBaseUrl().isBlank()) {
             throw new DomainException(
                     ErrorCode.BAD_REQUEST,
-                    "error.bad_request",
+                    "error.billing.model_upstream_required",
                     "modelId and upstreamBaseUrl are required"
             );
         }
@@ -270,7 +270,7 @@ public class SaasBillingApplicationService {
         if (enabledModels.isEmpty()) {
             throw new DomainException(
                     ErrorCode.NOT_FOUND,
-                    "error.not_found",
+                    "error.billing.no_cloud_models",
                     "No managed cloud models are currently enabled on Boot"
             );
         }

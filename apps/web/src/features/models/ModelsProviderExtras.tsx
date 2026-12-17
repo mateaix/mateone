@@ -6,17 +6,17 @@ import {
   Pencil,
   Plus,
   Radar,
+  RotateCcw,
   Trash2,
   Wallet,
   Zap,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { apiRequest } from '../../lib/api';
 import type { AccountWalletView, CreditLedgerEntryView, SubscriptionView } from './types';
 import { ToggleSwitch, type UnifiedProviderEntry } from './ModelsViewHelpers';
 
 export function ModelsProviderWalletAndCallouts({
-  isZh,
-  t,
   selectedEntry,
   wallet,
   recharging,
@@ -29,8 +29,8 @@ export function ModelsProviderWalletAndCallouts({
   fastModeMap,
   onToggleFastMode,
 }: {
-  isZh: boolean;
-  t: (key: string) => string;
+  isZh?: boolean;
+  t?: (key: string) => string;
   selectedEntry: UnifiedProviderEntry;
   wallet: AccountWalletView | null;
   recharging: boolean;
@@ -43,6 +43,7 @@ export function ModelsProviderWalletAndCallouts({
   fastModeMap: Record<string, boolean>;
   onToggleFastMode: (key: string, next: boolean) => void;
 }) {
+  const { t } = useI18n();
   return (
     <>
       {selectedEntry.key === 'mateone-personal' && wallet && (
@@ -68,9 +69,10 @@ export function ModelsProviderWalletAndCallouts({
                   </span>
                 </div>
                 <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh
-                    ? `已消耗 $${(wallet.totalSpentUsdMicros / 1_000_000).toFixed(4)} · 累计充值 $${(wallet.totalRechargedUsdMicros / 1_000_000).toFixed(2)}`
-                    : `Spent $${(wallet.totalSpentUsdMicros / 1_000_000).toFixed(4)} · Topped up $${(wallet.totalRechargedUsdMicros / 1_000_000).toFixed(2)}`}
+                  {t('models.walletSpentSummary', {
+                    spent: (wallet.totalSpentUsdMicros / 1_000_000).toFixed(4),
+                    recharged: (wallet.totalRechargedUsdMicros / 1_000_000).toFixed(2),
+                  })}
                 </div>
               </div>
             </div>
@@ -102,7 +104,7 @@ export function ModelsProviderWalletAndCallouts({
                 className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
               >
-                <span>{isZh ? `账单明细 (${ledger.length})` : `Ledger (${ledger.length})`}</span>
+                <span>{t('models.ledgerTitleCount', { count: ledger.length })}</span>
                 {ledgerOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
               </button>
             </div>
@@ -112,7 +114,7 @@ export function ModelsProviderWalletAndCallouts({
             <div className="space-y-1 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
               {ledger.length === 0 ? (
                 <div className="py-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? '暂无账单流水' : 'No ledger entries yet.'}
+                  {t('models.ledgerEmpty')}
                 </div>
               ) : (
                 ledger.slice(0, 8).map((item) => (
@@ -293,8 +295,31 @@ export function ModelsSubscriptionAndShareSection({
                         P{s.priority}
                       </span>
                       {inCooldown && (
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600">
-                          Cooldown
+                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600">
+                          <span>{t('models.inCooldown')}</span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/api/v1/models/subscriptions/${s.id}`, {
+                                method: 'PUT',
+                                body: JSON.stringify({
+                                  providerType: s.providerType,
+                                  label: s.label,
+                                  planTier: s.planTier,
+                                  quotaRemainingPct: s.quotaRemainingPct,
+                                  cooldownUntil: 0,
+                                  priority: s.priority,
+                                  enabled: s.enabled,
+                                }),
+                              });
+                              await onReload();
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-0.5 underline hover:opacity-80"
+                            title={t('models.resetCooldown')}
+                          >
+                            <RotateCcw className="h-2.5 w-2.5" />
+                            <span>{t('models.resetCooldown')}</span>
+                          </button>
                         </span>
                       )}
                       {isWinner && (

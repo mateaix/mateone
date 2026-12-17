@@ -22,6 +22,13 @@ import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
+import { SidebarUnreadTag } from '../../components/SidebarUnreadBadge';
+import {
+  clearSessionUnread,
+  readUnreadSessionMap,
+  subscribeUnreadChanges,
+  type SessionUnreadMeta,
+} from '../../components/sidebarUnread';
 import {
   UiButton,
   UiEmptyState,
@@ -103,7 +110,6 @@ export function InboxWorkspaceView({
   onOpenInWorkspace?: (sessionId: string) => void;
 }) {
   const { t, locale } = useI18n();
-  const isZh = locale === 'zh-CN';
 
   const [grouped, setGrouped] = useState<InboxGroupedView | null>(null);
   const [activeTab, setActiveTab] = useState<'inbox' | 'working' | 'snoozed' | 'archived'>('inbox');
@@ -123,6 +129,21 @@ export function InboxWorkspaceView({
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unreadMap, setUnreadMap] = useState<Record<string, SessionUnreadMeta>>(() =>
+    readUnreadSessionMap(),
+  );
+
+  useEffect(() => {
+    const sync = () => setUnreadMap(readUnreadSessionMap());
+    return subscribeUnreadChanges(sync);
+  }, []);
+
+  const selectInboxSession = (id: string) => {
+    setSelectedId(id);
+    if (unreadMap[id]) {
+      setUnreadMap(clearSessionUnread(id));
+    }
+  };
 
   const snoozeMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -242,11 +263,7 @@ export function InboxWorkspaceView({
         });
         setDraft('');
         await Promise.all([loadDetail(selectedId), loadInbox()]);
-        setNotice(
-          isZh
-            ? '已记录补充说明，点击右上角「在工作区打开」即可立即继续执行。'
-            : 'Follow-up note saved. Open in Workspace to continue streaming.',
-        );
+        setNotice(t('inbox.noticeFollowUpSaved'));
       } else {
         await apiRequest(`/api/v1/sessions/${encodeURIComponent(selectedId)}/turns`, {
           method: 'POST',
@@ -275,7 +292,7 @@ export function InboxWorkspaceView({
         }),
       });
       await Promise.all([loadDetail(selectedId), loadInbox()]);
-      setNotice(isZh ? `已切换执行引擎至 ${targetHarness}` : `Switched harness to ${targetHarness}`);
+      setNotice(t('inbox.noticeSwitchedHarness', { harness: targetHarness }));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to switch harness');
     } finally {
@@ -303,7 +320,7 @@ export function InboxWorkspaceView({
       });
       advanceSelectionAfterMove(sid);
       await loadInbox();
-      setNotice(isZh ? '已标记任务为完成并移出待处理列表' : 'Task marked done');
+      setNotice(t('inbox.noticeTaskDone'));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to mark handled');
     } finally {
@@ -327,9 +344,9 @@ export function InboxWorkspaceView({
       await loadInbox();
       const preset = SNOOZE_PRESETS.find((p) => p.id === presetId);
       setNotice(
-        isZh
-          ? `已延后至「${preset?.labelZh ?? '稍后'}」`
-          : `Snoozed until ${preset?.labelEn ?? 'later'}`,
+        t('inbox.noticeSnoozedUntil', {
+          label: preset ? t(preset.labelKey) : t('inbox.laterLabel'),
+        }),
       );
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to snooze task');
@@ -355,15 +372,7 @@ export function InboxWorkspaceView({
       });
       advanceSelectionAfterMove(sid);
       await loadInbox();
-      setNotice(
-        !isArchived
-          ? isZh
-            ? '任务已归档'
-            : 'Task archived'
-          : isZh
-            ? '任务已恢复到收件箱'
-            : 'Task restored to Inbox',
-      );
+      setNotice(!isArchived ? t('inbox.noticeArchived') : t('inbox.noticeRestored'));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to update archive state');
     } finally {
@@ -386,7 +395,7 @@ export function InboxWorkspaceView({
       );
       setSelectedId(null);
       await loadInbox();
-      setNotice(isZh ? '已清空当前收件箱全部待办' : 'Cleared all inbox tasks');
+      setNotice(t('inbox.noticeClearedAll'));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to clear inbox');
     } finally {
@@ -445,7 +454,7 @@ export function InboxWorkspaceView({
               onClick={() => setQuickCreateOpen((v) => !v)}
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{isZh ? 'AI 快捷指令' : 'AI Quick Create'}</span>
+              <span>{t('inbox.aiQuickCreate')}</span>
             </UiButton>
             <UiButton variant="secondary" size="sm" onClick={() => void loadInbox()}>
               <RefreshCw className="h-3.5 w-3.5" />
@@ -558,7 +567,7 @@ export function InboxWorkspaceView({
 
           {activeTab === 'inbox' && currentList.length > 0 && !searchHits && (
             <div className="mb-2 flex items-center justify-between px-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              <span>{isZh ? '按最新活动排序' : 'Sorted by recent activity'}</span>
+              <span>{t('inbox.sortRecentActivity')}</span>
               <button
                 type="button"
                 disabled={busy}
@@ -567,7 +576,7 @@ export function InboxWorkspaceView({
                 style={{ color: 'var(--mo-fg-secondary)' }}
               >
                 <CheckCheck className="h-3 w-3" />
-                <span>{isZh ? '全部已处理' : 'Mark all done'}</span>
+                <span>{t('inbox.markAllDone')}</span>
               </button>
             </div>
           )}
@@ -576,7 +585,7 @@ export function InboxWorkspaceView({
             {searchHits ? (
               searchHits.length === 0 ? (
                 <div className="py-10 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? '未找到匹配的历史消息' : 'No matching messages found'}
+                  {t('inbox.noMatchingMessages')}
                 </div>
               ) : (
                 searchHits.map((hit) => (
@@ -596,7 +605,7 @@ export function InboxWorkspaceView({
                     <div className="flex items-center justify-between gap-2 font-medium">
                       <span className="truncate">{hit.harnessKind ?? 'task'}</span>
                       <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {formatRelativeTime(hit.createdAt, isZh)}
+                        {formatRelativeTime(hit.createdAt, t, locale)}
                       </span>
                     </div>
                     <div className="mt-1 line-clamp-2 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
@@ -614,39 +623,34 @@ export function InboxWorkspaceView({
                 <CheckCheck className="mb-2 h-6 w-6" style={{ color: 'var(--mo-fg-secondary)' }} />
                 <div className="text-xs font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
                   {activeTab === 'inbox'
-                    ? isZh
-                      ? '收件箱已清零'
-                      : 'Inbox Zero'
+                    ? t('inbox.inboxZeroTitle')
                     : `${t('inbox.empty')} ${t(`inbox.tab.${activeTab}`)}`}
                 </div>
                 <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                   {activeTab === 'inbox'
-                    ? isZh
-                      ? '所有待处理任务均已分诊或归档'
-                      : 'All caught up — nothing awaiting triage'
-                    : isZh
-                      ? '切换上方分组查看其他状态任务'
-                      : 'Switch tabs above to inspect other tasks'}
+                    ? t('inbox.inboxZeroDesc')
+                    : t('inbox.switchTabsHint')}
                 </div>
               </div>
             ) : (
               currentList.map((item) => {
                 const s = item.session;
                 const active = s.id === selectedId;
+                const unreadMeta = unreadMap[s.id];
                 const snoozeHint =
-                  item.inboxSection === 'snoozed' ? formatSnoozeLabel(s.snoozedUntil, isZh) : null;
+                  item.inboxSection === 'snoozed' ? formatSnoozeLabel(s.snoozedUntil, t, locale) : null;
 
                 return (
                   <div
                     key={s.id}
                     data-testid={`inbox-row-${s.id}`}
-                    onClick={() => setSelectedId(s.id)}
+                    onClick={() => selectInboxSession(s.id)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelectedId(s.id);
+                        selectInboxSession(s.id);
                       }
                     }}
                     className="group mo-hover relative w-full cursor-pointer rounded-xl border p-2.5 text-left text-xs transition-colors"
@@ -674,21 +678,26 @@ export function InboxWorkspaceView({
                           {s.title}
                         </span>
                       </div>
-                      <span
-                        className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium"
-                        style={{
-                          backgroundColor: 'var(--mo-pill-bg)',
-                          color: 'var(--mo-fg-secondary)',
-                        }}
-                      >
-                        {s.harnessKind}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {unreadMeta && (
+                          <SidebarUnreadTag sid={s.id} reason={unreadMeta.reason} t={t} compact />
+                        )}
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--mo-pill-bg)',
+                            color: 'var(--mo-fg-secondary)',
+                          }}
+                        >
+                          {s.harnessKind}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                       <span className="truncate">
                         {snoozeHint ??
-                          `${s.waitingForInput ? (isZh ? '待你确认' : 'Needs input') : s.running ? (isZh ? '执行中' : 'Running') : t(`inbox.tab.${activeTab}`)} · ${formatRelativeTime(s.updatedAt || s.lastActivityAt, isZh)}`}
+                          `${s.waitingForInput ? t('inbox.statusNeedsInput') : s.running ? t('inbox.statusRunning') : t(`inbox.tab.${activeTab}`)} · ${formatRelativeTime(s.updatedAt || s.lastActivityAt, t, locale)}`}
                       </span>
 
                       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
@@ -714,7 +723,7 @@ export function InboxWorkspaceView({
                               void handleSnooze('2h', s.id);
                             }}
                             className="rounded p-1 hover:bg-[var(--mo-bg-hover)]"
-                            title={isZh ? '延后 2 小时' : 'Snooze 2h'}
+                            title={t('inbox.snooze2h')}
                             aria-label={t('inbox.snooze')}
                           >
                             <Clock className="h-3 w-3" />
@@ -727,7 +736,7 @@ export function InboxWorkspaceView({
                             void handleArchiveToggle(s.id, s.status === 'archived');
                           }}
                           className="rounded p-1 hover:bg-[var(--mo-bg-hover)]"
-                          title={s.status === 'archived' ? (isZh ? '恢复' : 'Restore') : t('inbox.archive')}
+                          title={s.status === 'archived' ? t('inbox.restoreAction') : t('inbox.archive')}
                           aria-label={t('inbox.archive')}
                         >
                           {s.status === 'archived' ? (
@@ -772,7 +781,7 @@ export function InboxWorkspaceView({
           {loadingDetail && !detail ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>{isZh ? '正在加载任务详情...' : 'Loading task detail...'}</span>
+              <span>{t('inbox.loadingDetail')}</span>
             </div>
           ) : !detail || !detailSession ? (
             <div className="flex flex-1 items-center justify-center">
@@ -815,19 +824,13 @@ export function InboxWorkspaceView({
                         active={detailSession.running || detailSession.status === 'active'}
                         label={
                           detailSession.running
-                            ? isZh
-                              ? '运行中'
-                              : 'Running'
+                            ? t('inbox.statusRunning')
                             : isDetailArchived
-                              ? isZh
-                                ? '已归档'
-                                : 'Archived'
+                              ? t('inbox.statusArchived')
                               : detail.session.inboxSection === 'snoozed'
-                                ? formatSnoozeLabel(detailSession.snoozedUntil, isZh) ??
-                                  (isZh ? '已延后' : 'Snoozed')
-                                : isZh
-                                  ? '待分诊'
-                                  : 'Active'
+                                ? formatSnoozeLabel(detailSession.snoozedUntil, t, locale) ??
+                                  t('inbox.statusSnoozed')
+                                : t('inbox.statusActive')
                         }
                       />
                     </div>
@@ -836,8 +839,9 @@ export function InboxWorkspaceView({
                     <span className="truncate font-mono">{detailSession.id}</span>
                     <span>·</span>
                     <span className="whitespace-nowrap">
-                      {isZh ? '更新于 ' : 'Updated '}
-                      {formatRelativeTime(detailSession.updatedAt || detailSession.lastActivityAt, isZh)}
+                      {t('inbox.updatedAt', {
+                        time: formatRelativeTime(detailSession.updatedAt || detailSession.lastActivityAt, t, locale),
+                      })}
                     </span>
                     {tags.map((tg) => (
                       <span
@@ -905,7 +909,7 @@ export function InboxWorkspaceView({
                           className="mo-popover-panel absolute right-0 top-9 z-30 w-48 rounded-xl p-1.5 text-xs"
                         >
                           <div className="px-2 py-1 text-[10px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
-                            {isZh ? '选择延后唤醒时间' : 'Snooze until'}
+                            {t('inbox.snoozeMenuTitle')}
                           </div>
                           {SNOOZE_PRESETS.map((preset) => (
                             <button
@@ -916,10 +920,10 @@ export function InboxWorkspaceView({
                               className="mo-hover flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-left"
                             >
                               <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                                {isZh ? preset.labelZh : preset.labelEn}
+                                {t(preset.labelKey)}
                               </span>
                               <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                                {isZh ? preset.hintZh : preset.hintEn}
+                                {t(preset.hintKey)}
                               </span>
                             </button>
                           ))}
@@ -936,7 +940,7 @@ export function InboxWorkspaceView({
                     {isDetailArchived ? (
                       <>
                         <ArchiveRestore className="h-3.5 w-3.5" />
-                        <span>{isZh ? '恢复' : 'Restore'}</span>
+                        <span>{t('inbox.restoreAction')}</span>
                       </>
                     ) : (
                       <>
@@ -961,16 +965,14 @@ export function InboxWorkspaceView({
                     color: 'var(--mo-fg-primary)',
                   }}
                 >
-                  Public Share Link: <code className="select-all font-mono">{shareUrl}</code>
+                  {t('inbox.publicShareLabel')} <code className="select-all font-mono">{shareUrl}</code>
                 </div>
               )}
 
               <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto py-1.5 pr-0.5">
                 {detail.messages.length === 0 ? (
                   <div className="py-12 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh
-                      ? '暂无对话记录，可在下方补充备注或点击「在工作区打开」启动执行。'
-                      : 'No messages yet. Send a follow-up below or open in Workspace to start.'}
+                    {t('inbox.emptyMessages')}
                   </div>
                 ) : (
                   detail.messages.map((m) => (
@@ -985,7 +987,7 @@ export function InboxWorkspaceView({
                       <div className="mb-1 flex items-center justify-between text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                         <span className="font-semibold uppercase">{m.role}</span>
                         <span>
-                          {m.harnessKind ?? 'default'} · #{m.seq} · {formatRelativeTime(m.createdAt, isZh)}
+                          {m.harnessKind ?? 'default'} · #{m.seq} · {formatRelativeTime(m.createdAt, t, locale)}
                         </span>
                       </div>
                       {m.role === 'assistant' ? (
@@ -1003,11 +1005,7 @@ export function InboxWorkspaceView({
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && void handleSendMessage()}
-                  placeholder={
-                    isZh
-                      ? `向 ${detailSession.harnessKind} 补充指示，或在工作区直接续聊...`
-                      : `Message ${detailSession.harnessKind}...`
-                  }
+                  placeholder={t('inbox.replyPlaceholder', { harness: detailSession.harnessKind })}
                   className="flex-1"
                 />
                 <UiButton

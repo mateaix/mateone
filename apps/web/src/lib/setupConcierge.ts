@@ -1,5 +1,7 @@
 import { apiRequest, probeBackendHealth } from './api';
 import type { ProviderDescriptor } from '../features/models/types';
+import { translate } from '../i18n/translate';
+import { PROVIDER_PRESETS } from './setupConciergePresets';
 import {
   normalizeEndpointUrl,
   saveConnectionConfig,
@@ -11,6 +13,20 @@ import {
   probeLocalServices,
   probeProviderDualPlane,
 } from './localRuntime';
+
+const LOCALE_STORAGE_KEY = 'mateone.locale';
+
+function resolveConciergeLocale(explicit?: string): string {
+  if (explicit && explicit.trim()) return explicit.trim();
+  if (typeof window !== 'undefined') {
+    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (saved && saved.trim()) return saved.trim();
+  }
+  if (typeof document !== 'undefined' && document.documentElement.lang) {
+    return document.documentElement.lang;
+  }
+  return 'zh-CN';
+}
 
 export type SetupScope = 'all' | 'im' | 'connection' | 'models' | 'companions' | 'tasks';
 
@@ -28,7 +44,6 @@ export type SetupActionKind =
 export interface SetupParsedField {
   key: string;
   label: string;
-  labelZh: string;
   value: string;
   masked?: boolean;
   editable?: boolean;
@@ -39,14 +54,11 @@ export interface SetupDraftPlan {
   id: string;
   kind: SetupActionKind;
   title: string;
-  titleZh: string;
   summary: string;
-  summaryZh: string;
   setupUrl?: string | null;
   fields: SetupParsedField[];
   payload: Record<string, string>;
   missingHint?: string;
-  missingHintZh?: string;
   autoExecutable?: boolean;
 }
 
@@ -63,304 +75,11 @@ export interface SetupExecutionResult {
   ok: boolean;
   kind: SetupActionKind;
   message: string;
-  messageZh: string;
   details?: string[];
   createdId?: string;
   createdBot?: CreatedCompanionSummary;
   createdSessionId?: string;
 }
-
-interface ProviderPresetSpec {
-  id: string;
-  name: string;
-  baseUrl: string;
-  protocol: string;
-  defaultModel: string;
-  docsUrl: string;
-  keywords: RegExp;
-}
-
-const PROVIDER_PRESETS: ProviderPresetSpec[] = [
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'deepseek-chat',
-    docsUrl: 'https://platform.deepseek.com/api_keys',
-    keywords: /deepseek|深度求索/i,
-  },
-  {
-    id: 'anthropic',
-    name: 'Anthropic',
-    baseUrl: 'https://api.anthropic.com',
-    protocol: 'anthropic',
-    defaultModel: 'claude-sonnet-5-5',
-    docsUrl: 'https://console.anthropic.com/settings/keys',
-    keywords: /anthropic|claude|\bsk-ant-/i,
-  },
-  {
-    id: 'xai',
-    name: 'xAI Grok',
-    baseUrl: 'https://api.x.ai/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'grok-4',
-    docsUrl: 'https://console.x.ai/team/default/api-keys',
-    keywords: /\bxai\b|grok|\bxai-/i,
-  },
-  {
-    id: 'openrouter',
-    name: 'OpenRouter',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'openai/gpt-4o-mini',
-    docsUrl: 'https://openrouter.ai/settings/keys',
-    keywords: /openrouter|\bsk-or-/i,
-  },
-  {
-    id: 'google-gemini-api',
-    name: 'Google Gemini API',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    protocol: 'openai-chat',
-    defaultModel: 'gemini-2.5-flash',
-    docsUrl: 'https://aistudio.google.com/apikey',
-    keywords: /gemini|google\s*ai|\bAIza[A-Za-z0-9_-]{12,}/i,
-  },
-  {
-    id: 'zhipu-glm-cn',
-    name: '智谱 GLM（中国大陆）',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    protocol: 'openai-chat',
-    defaultModel: 'glm-4.5',
-    docsUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
-    keywords: /智谱|bigmodel|zhipu|\bglm\b|z\.ai/i,
-  },
-  {
-    id: 'moonshot-kimi-cn',
-    name: 'Kimi (Moonshot 中国大陆)',
-    baseUrl: 'https://api.moonshot.cn/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'kimi-k2.5',
-    docsUrl: 'https://platform.moonshot.cn/console/api-keys',
-    keywords: /moonshot|kimi|月之暗面/i,
-  },
-  {
-    id: 'aliyun-bailian-coding',
-    name: '阿里云百炼 Coding Plan（包月）',
-    baseUrl: 'https://coding.dashscope.aliyuncs.com/apps/anthropic',
-    protocol: 'anthropic',
-    defaultModel: 'qwen3-coder-plus',
-    docsUrl: 'https://bailian.console.aliyun.com/cn-beijing/?tab=plan#/efm/subscription/coding-plan',
-    keywords: /百炼|bailian|dashscope|通义|qwen|千问|阿里云/i,
-  },
-  {
-    id: 'minimax-cn',
-    name: 'MiniMax（中国大陆）',
-    baseUrl: 'https://api.minimaxi.com/anthropic',
-    protocol: 'anthropic',
-    defaultModel: 'MiniMax-M2.5',
-    docsUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
-    keywords: /minimax/i,
-  },
-  {
-    id: 'volcengine-api',
-    name: '火山方舟 API',
-    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-    protocol: 'openai-chat',
-    defaultModel: 'doubao-seed-2.0-code',
-    docsUrl: 'https://console.volcengine.com/ark/',
-    keywords: /火山|volcengine|volces|豆包|doubao/i,
-  },
-  {
-    id: 'siliconflow-cn',
-    name: '硅基流动（中国大陆）',
-    baseUrl: 'https://api.siliconflow.cn/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'Pro/deepseek-ai/DeepSeek-V3',
-    docsUrl: 'https://cloud.siliconflow.cn/account/ak',
-    keywords: /硅基流动|siliconflow/i,
-  },
-  {
-    id: 'tencentcloud-coding-plan',
-    name: '腾讯云 Coding Plan',
-    baseUrl: 'https://api.lkeap.cloud.tencent.com/coding/v3',
-    protocol: 'openai-chat',
-    defaultModel: 'hunyuan-t1',
-    docsUrl: 'https://console.cloud.tencent.com/',
-    keywords: /腾讯云|tencent|lkeap|混元/i,
-  },
-  {
-    id: 'xiaomi-mimo-api-cn',
-    name: '小米 MiMo API（按量）',
-    baseUrl: 'https://api.xiaomimimo.com/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'mimo-v2.5',
-    docsUrl: 'https://platform.xiaomimimo.com/',
-    keywords: /小米|xiaomi|mimo/i,
-  },
-  {
-    id: 'stepfun',
-    name: '阶跃星辰',
-    baseUrl: 'https://api.stepfun.com/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'step-3.5-flash',
-    docsUrl: 'https://platform.stepfun.com/interface-key',
-    keywords: /阶跃|stepfun/i,
-  },
-  {
-    id: 'longcat',
-    name: 'LongCat',
-    baseUrl: 'https://api.longcat.chat/openai',
-    protocol: 'openai-chat',
-    defaultModel: 'LongCat-Flash-Chat',
-    docsUrl: 'https://longcat.chat/platform/api_keys',
-    keywords: /longcat|美团/i,
-  },
-  {
-    id: 'groq',
-    name: 'Groq',
-    baseUrl: 'https://api.groq.com/openai/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'llama-3.3-70b-versatile',
-    docsUrl: 'https://console.groq.com/keys',
-    keywords: /groq|\bgsk_/i,
-  },
-  {
-    id: 'mistral',
-    name: 'Mistral AI',
-    baseUrl: 'https://api.mistral.ai/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'mistral-large-latest',
-    docsUrl: 'https://console.mistral.ai/api-keys',
-    keywords: /mistral|codestral/i,
-  },
-  {
-    id: 'together',
-    name: 'Together AI',
-    baseUrl: 'https://api.together.xyz/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
-    docsUrl: 'https://api.together.ai/settings/projects/~current/api-keys',
-    keywords: /together/i,
-  },
-  {
-    id: 'fireworks',
-    name: 'Fireworks AI',
-    baseUrl: 'https://api.fireworks.ai/inference/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'accounts/fireworks/models/deepseek-v3',
-    docsUrl: 'https://app.fireworks.ai/settings/users/api-keys',
-    keywords: /fireworks/i,
-  },
-  {
-    id: 'cerebras',
-    name: 'Cerebras',
-    baseUrl: 'https://api.cerebras.ai/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'llama-3.3-70b',
-    docsUrl: 'https://cloud.cerebras.ai/',
-    keywords: /cerebras/i,
-  },
-  {
-    id: 'nvidia',
-    name: 'NVIDIA NIM',
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'meta/llama-3.3-70b-instruct',
-    docsUrl: 'https://build.nvidia.com/',
-    keywords: /nvidia|nim/i,
-  },
-  {
-    id: 'huggingface',
-    name: 'Hugging Face',
-    baseUrl: 'https://router.huggingface.co/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'Qwen/Qwen2.5-72B-Instruct',
-    docsUrl: 'https://huggingface.co/settings/tokens',
-    keywords: /huggingface|hugging\s*face|\bhf_/i,
-  },
-  {
-    id: 'nous',
-    name: 'Nous Research (Hermes)',
-    baseUrl: 'https://inference-api.nousresearch.com/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'Hermes-4-70B',
-    docsUrl: 'https://portal.nousresearch.com/',
-    keywords: /nous|hermes/i,
-  },
-  {
-    id: 'vercel-ai-gateway',
-    name: 'Vercel AI Gateway',
-    baseUrl: 'https://ai-gateway.vercel.sh/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'anthropic/claude-sonnet-4',
-    docsUrl: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys',
-    keywords: /vercel/i,
-  },
-  {
-    id: 'opencode',
-    name: 'OpenCode Zen',
-    baseUrl: 'https://opencode.ai/zen/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'claude-sonnet-4-5',
-    docsUrl: 'https://opencode.ai/auth',
-    keywords: /opencode/i,
-  },
-  {
-    id: 'magpie',
-    name: 'Magpie',
-    baseUrl: 'http://127.0.0.1:3425/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'auto',
-    docsUrl: 'https://usemagpie.ai/docs/integrate',
-    keywords: /magpie|:3425/i,
-  },
-  {
-    id: 'ollama',
-    name: 'Ollama (Local)',
-    baseUrl: 'http://127.0.0.1:11434/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'deepseek-r1:7b',
-    docsUrl: 'https://ollama.com/library',
-    keywords: /ollama|:11434/i,
-  },
-  {
-    id: 'lmstudio',
-    name: 'LM Studio',
-    baseUrl: 'http://127.0.0.1:1234/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'local-model',
-    docsUrl: 'https://lmstudio.ai/docs/app/api',
-    keywords: /lmstudio|lm\s*studio|:1234/i,
-  },
-  {
-    id: 'vllm',
-    name: 'vLLM',
-    baseUrl: 'http://127.0.0.1:8000/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'local-model',
-    docsUrl: 'https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html',
-    keywords: /\bvllm\b|:8000/i,
-  },
-  {
-    id: 'litellm',
-    name: 'LiteLLM Proxy',
-    baseUrl: 'http://127.0.0.1:4000/v1',
-    protocol: 'openai-chat',
-    defaultModel: 'gpt-4o',
-    docsUrl: 'https://docs.litellm.ai/docs/proxy/quick_start',
-    keywords: /litellm|:4000/i,
-  },
-  {
-    id: 'openai',
-    name: 'OpenAI',
-    baseUrl: 'https://api.openai.com/v1',
-    protocol: 'openai-responses',
-    defaultModel: 'gpt-4o',
-    docsUrl: 'https://platform.openai.com/api-keys',
-    keywords: /openai|chatgpt|\bsk-proj-|\bsk-[A-Za-z0-9]{16,}/i,
-  },
-];
 
 function shortHash(seed: string): string {
   let h = 2166136261;
@@ -377,7 +96,7 @@ function extractFirstUrl(text: string): string {
 }
 
 function extractQuotedName(text: string): string {
-  const m = text.match(/[「“"'`]([^」”"'`\n]{1,40})[」”"'`]/);
+  const m = text.match(/[「“"'`]([^」”"'`\n]{1,80})[」”"'`]/);
   return m ? m[1].trim() : '';
 }
 
@@ -424,7 +143,9 @@ function extractImCredentials(text: string, platform: string): string {
   if (jsonMatch) return jsonMatch[0];
 
   const appIdMatch = text.match(/\bcli_[a-zA-Z0-9]{8,}\b/);
-  const secretMatch = text.match(/(?:secret|密钥|token|key)\s*[:：=\s]\s*([A-Za-z0-9_.-]{8,})/i);
+  const secretMatch = text.match(
+    /(?:secret|密钥|token|key|トークン|clave|토큰)\s*[:：=\s]\s*([A-Za-z0-9_.-]{8,})/i,
+  );
   if (appIdMatch && secretMatch) {
     return JSON.stringify({ appId: appIdMatch[0], appSecret: secretMatch[1] });
   }
@@ -440,7 +161,7 @@ function extractImChannelName(text: string, platform: string, credentials: strin
     return quoted;
   }
   const labeled = text.match(
-    /(?:群名|群聊|频道|通道|channel|chat|group|bot)\s*[:：=\s]\s*([^\s,，。;；]{1,36})/i,
+    /(?:群名|群聊|频道|通道|チャネル|グループ|ボット|canal|grupo|채널|그룹|봇|channel|chat|group|bot)\s*[:：=\s]\s*([^\s,，。;；]{1,36})/i,
   );
   if (labeled && !/^https?:\/\//i.test(labeled[1])) {
     return labeled[1];
@@ -454,7 +175,7 @@ function extractImChannelName(text: string, platform: string, credentials: strin
 function extractApiKey(text: string): string {
   const prefixed = text.match(/\b(?:sk|gsk|xai|hf)_[A-Za-z0-9_-]{10,}\b|\b(?:sk|xai)-[A-Za-z0-9_-]{12,}\b|\bAIza[A-Za-z0-9_-]{16,}\b/);
   if (prefixed) return prefixed[0];
-  const labeled = text.match(/(?:api[_\s-]*key|token|key|密钥)\s*[:：=\s]\s*([A-Za-z0-9_.-]{10,})/i);
+  const labeled = text.match(/(?:api[_\s-]*key|token|key|密钥|キー|clave|키)\s*[:：=\s]\s*([A-Za-z0-9_.-]{10,})/i);
   return labeled ? labeled[1] : '';
 }
 
@@ -464,21 +185,24 @@ function parseSimpleSchedule(text: string): {
   promptOrCommand: string;
 } {
   let cronExpr = '0 9 * * *';
-  const minMatch = text.match(/每\s*(\d{1,2})\s*分钟|every\s+(\d{1,2})\s*min/i);
+  const minMatch = text.match(
+    /每\s*(\d{1,2})\s*分钟|every\s+(\d{1,2})\s*min|(\d{1,2})\s*分ごと|cada\s+(\d{1,2})\s*m|(\d{1,2})\s*분마다/i,
+  );
   if (minMatch) {
-    const step = Math.max(1, Math.min(59, Number(minMatch[1] || minMatch[2])));
+    const rawStep = minMatch[1] || minMatch[2] || minMatch[3] || minMatch[4] || minMatch[5];
+    const step = Math.max(1, Math.min(59, Number(rawStep)));
     cronExpr = `*/${step} * * * *`;
-  } else if (/每小时|hourly|every\s+hour/i.test(text)) {
+  } else if (/每小时|hourly|every\s+hour|毎時|cada\s+hora|매시간/i.test(text)) {
     cronExpr = '0 * * * *';
   } else {
-    const hourMatch = text.match(/(\d{1,2})\s*[点时:：]/);
+    const hourMatch = text.match(/(\d{1,2})\s*(?:[点时時시:：]|am\b|pm\b|h\b)/i);
     let hour = hourMatch ? Math.min(23, Math.max(0, Number(hourMatch[1]))) : 9;
-    if (/晚上|下午|pm/i.test(text) && hour < 12) {
+    if (/晚上|下午|午後|pm|tarde|오후/i.test(text) && hour < 12) {
       hour += 12;
     }
-    if (/工作日|weekday/i.test(text)) {
+    if (/工作日|weekday|平日|entre\s+semana|d[ií]as\s+laborables|평일/i.test(text)) {
       cronExpr = `0 ${hour} * * 1-5`;
-    } else if (/每周|weekly/i.test(text)) {
+    } else if (/每周|weekly|毎週|cada\s+semana|semanal|매주/i.test(text)) {
       cronExpr = `0 ${hour} * * 1`;
     } else {
       cronExpr = `0 ${hour} * * *`;
@@ -487,7 +211,7 @@ function parseSimpleSchedule(text: string): {
 
   const cleanPrompt = text
     .replace(/^\/connect\s+/i, '')
-    .replace(/^(?:帮我|请|新建|创建|设置)(?:一个)?/i, '')
+    .replace(/^(?:帮我|请|新建|创建|设置|作成|追加|設定|crear|añadir|programar|생성|추가|설정)(?:一个)?/i, '')
     .trim();
 
   const shortName =
@@ -532,26 +256,34 @@ function parseCompanionDraft(raw: string): {
     .replace(/^\/(?:hire|companion|bot|connect)\s*/i, '')
     .trim();
   const quoted = extractQuotedName(body);
-  const namedMatch = body.match(/(?:叫作?|名为|名称为?|named)\s*[「"']?([^「」"'\n,，。;；]{1,28})/i);
+  const namedMatch = body.match(/(?:叫作?|名为|名称为?|named|nombrado|llamado|名前は?|이름은?)\s*[「"']?([^「」"'\n,，。;；]{1,28})/i);
   const strippedLead = body
-    .replace(/^(?:帮我|请)?(?:创建|新建|打造|招募|添加|hire|create|add)(?:一个|一名|一位)?(?:专属)?(?:AI|智能体)?(?:伙伴|员工|数字员工|搭档|助手|companion|employee|teammate|persona)[:：\s]*/i, '')
+    .replace(
+      /^(?:帮我|请)?(?:创建|新建|打造|招募|添加|作成|採用|追加|hire|create|add|crear|contratar|añadir|생성|채용|추가)(?:一个|一名|一位)?(?:专属)?(?:AI|智能体)?(?:伙伴|员工|数字员工|搭档|助手|コンパニオン|エージェント|companion|employee|teammate|persona|compañero|empleado|동반자|직원)[:：\s]*/i,
+      '',
+    )
     .trim();
   const firstClause = strippedLead
-    .split(/[，,;；。\n]|(?:负责|专注|擅长|默认|用|using|with)/i)[0]
+    .split(/[，,;；。\n:：]|(?:负责|专注|擅长|默认|用|using|with|enfocado|para|usando|con)/i)[0]
     ?.trim() ?? '';
 
   const name =
     (quoted && !/^https?:\/\//i.test(quoted) ? quoted : '') ||
     (namedMatch?.[1]?.trim() ?? '') ||
     (firstClause && firstClause.length <= 24 ? firstClause : '') ||
-    'AI 伙伴';
+    'AI Companion';
 
-  const roleMatch = body.match(/(?:专注|负责|擅长|角色|role[:：\s])\s*([^。;\n]+)/i);
+  const roleMatch = body.match(
+    /(?:专注|负责|擅长|角色|role[:：\s]|enfocado\s+en|para|役割[:：\s]|담당[:：\s])\s*([^。;\n]+)/i,
+  );
   const rolePrompt = (
     roleMatch?.[1] ??
     (strippedLead || 'Focus on high-quality engineering collaboration, code review, and concise answers.')
   )
-    .replace(/[，,]?\s*(?:默认|请用|使用)?\s*(?:kimi-code|kimi|deepseek-harness|dsh|opencode|gemini-cli|gemini|qoder|qwen-code|qwen|claude-code|claude|codex|cursor-agent|codebuddy|workbuddy|taiyi|太一工作|iflow|trae|pi|agentscope)\s*(?:引擎|处理|驱动|执行)?$/i, '')
+    .replace(
+      /[，,（(\s]*(?:默认|请用|使用|using|with|usando|con)?\s*(?:kimi-code|kimi|deepseek-harness|dsh|opencode|gemini-cli|gemini|qoder|qwen-code|qwen|claude-code|claude|codex|cursor-agent|codebuddy|workbuddy|taiyi|太一工作|iflow|trae|pi|agentscope)\s*(?:引擎|处理|驱动|执行)?[）)]?$/i,
+      '',
+    )
     .trim();
 
   const defaultHarness = detectHarnessKind(body);
@@ -577,18 +309,30 @@ function parseGoalDraft(raw: string): {
 } {
   const body = raw
     .replace(/^\/(?:goal|task|connect)\s*/i, '')
-    .replace(/^(?:帮我|请)?(?:创建|新建|设立|添加)(?:一个)?(?:长期)?(?:目标|goal)[:：\s]*/i, '')
+    .replace(
+      /^(?:帮我|请)?(?:创建|新建|设立|添加|作成|追加|create|add|crear|añadir|생성|추가)(?:一个)?(?:长期|長期|장기)?(?:目标|目標|goal|objetivo|목표)[:：\s]*/i,
+      '',
+    )
     .trim();
   const quoted = extractQuotedName(body);
   const title =
     quoted ||
     (body.split(/[，,;；。\n]/)[0]?.trim().slice(0, 42) || 'Long-Horizon Agent Goal');
-  const criteriaMatch = body.match(/(?:验收标准|标准|criteria)[:：\s]*([^。\n]+)/i);
+  const criteriaMatch = body.match(/(?:验收标准|标准|criteria|criterios|受け入れ基準|수락 기준)[:：\s]*([^。\n]+)/i);
   const acceptanceCriteria =
     criteriaMatch?.[1]?.trim() ||
     'Verify all milestones with automated tests and provide structured completion evidence.';
-  const intervalMatch = body.match(/(?:每\s*(\d{1,3})\s*分钟|every\s+(\d{1,3})\s*m)/i);
-  const checkIntervalMinutes = intervalMatch ? String(Math.max(1, Number(intervalMatch[1] || intervalMatch[2]))) : '15';
+  const intervalMatch = body.match(
+    /(?:每\s*(\d{1,3})\s*分钟|every\s+(\d{1,3})\s*m|(\d{1,3})\s*分ごと|cada\s+(\d{1,3})\s*m|(\d{1,3})\s*분마다)/i,
+  );
+  const checkIntervalMinutes = intervalMatch
+    ? String(
+        Math.max(
+          1,
+          Number(intervalMatch[1] || intervalMatch[2] || intervalMatch[3] || intervalMatch[4] || intervalMatch[5]),
+        ),
+      )
+    : '15';
   return {
     title,
     objective: body || title,
@@ -605,7 +349,10 @@ function parseTaskSessionDraft(raw: string): {
 } {
   const body = raw
     .replace(/^\/(?:task|connect)\s*/i, '')
-    .replace(/^(?:帮我|请)?(?:创建|新建|添加|发起)(?:一个)?(?:新)?(?:任务|会话|对话|task)[:：\s]*/i, '')
+    .replace(
+      /^(?:帮我|请)?(?:创建|新建|添加|发起|作成|追加|create|add|crear|añadir|생성|추가)(?:一个)?(?:新|新規|nueva)?(?:任务|会话|对话|タスク|task|tarea|작업)[:：\s]*/i,
+      '',
+    )
     .trim();
   const quoted = extractQuotedName(body);
   const stripped = body
@@ -642,20 +389,28 @@ export function isConversationalSetupPrompt(raw: string): boolean {
   const isConceptualQuestion = /(怎么|如何|什么是|解释|原理|对比|why|how does|explain)/i.test(text);
   if (isConceptualQuestion) return false;
 
+  if (
+    /(每天|每小时|每周|工作日|定时|\bcron\b|every\s+\d+|every\s+day|hourly|daily|weekday|毎日|毎時|毎週|平日|分ごと|todos\s+los\s+d[ií]as|cada\s+\d+|diario|semanal|매일|매시간|매주|평일|분마다)/i.test(
+      text,
+    )
+  ) {
+    return true;
+  }
+
   const hasCreateVerb =
-    /(创建|新建|打造|招募|设立|安排|接入|绑定|连接|配置|切换|扫描|探测|体检|连到|连上|hire|create|add|setup|connect|bind|configure|switch|probe|scan)/i.test(
+    /(创建|新建|打造|招募|设立|安排|接入|绑定|连接|配置|切换|扫描|探测|体检|连到|连上|作成|採用|追加|接続|切替|切り替え|設定|スキャン|点検|確認|hire|create|add|setup|connect|bind|configure|switch|probe|scan|crear|contratar|añadir|conectar|configurar|cambiar|escanear|inspeccionar|생성|채용|추가|연결|바인딩|설정|전환|스캔|점검)/i.test(
       text,
     );
   if (!hasCreateVerb) return false;
 
   const hasCompanionOrTaskTarget =
-    /(伙伴|员工|数字员工|搭档|智能体伙伴|专属助手|长期目标|定时任务|自动化任务|新任务|companion|employee|teammate|persona|long[-\s]*horizon\s*goal|\bgoal\b|\btask\b|\bschedule\b)/i.test(
+    /(伙伴|员工|数字员工|搭档|智能体伙伴|专属助手|长期目标|定时任务|自动化任务|新任务|コンパニオン|長期目標|定期スケジュール|定期自動化|タスク|companion|employee|teammate|persona|compañero|empleado|objetivo|tarea|programación|동반자|장기\s*목표|예약|작업|long[-\s]*horizon\s*goal|\bgoal\b|\btask\b|\bschedule\b)/i.test(
       text,
     );
   if (hasCompanionOrTaskTarget) return true;
 
   const hasConcreteInfraTarget =
-    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|imessage|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|workbuddy|taiyi|太一工作|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|bot|webhook|api\s*key)/i.test(
+    /(飞书|钉钉|企微|企业微信|slack|telegram|discord|个人微信|ilink|imessage|deepseek|openai|anthropic|openrouter|magpie|ollama|智谱|glm|kimi|moonshot|百炼|qwen|千问|硅基流动|siliconflow|火山方舟|豆包|minimax|腾讯云|阶跃|stepfun|xiaomi|mimo|groq|grok|xai|mistral|together|fireworks|cerebras|nvidia|huggingface|nous|bedrock|azure|vertex|lmstudio|vllm|litellm|opencode|qoder|qwen\s*code|codebuddy|workbuddy|taiyi|太一工作|iflow|trae|cursor-agent|本机\s*cli|cli\s*对端|vercel|远程后端|后端地址|纯本地|混合模式|仅后端|本机引擎|本地模型|local\s*engines?|local\s*models?|local\s*clis?|backend\s*health|ハイブリッド|ローカルモード|ローカル専用|リモートバックエンド|ローカルモデル|ローカルエンジン|バックエンド|ボット|チャネル|キー|トークン|modo\s+h[ií]brido|modo\s+local|backend\s+remoto|motores?\s+locales?|modelos?\s+locales?|clave|하이브리드|로컬\s*(?:전용\s*)?모드|원격\s*백엔드|로컬\s*엔진|로컬\s*모델|백엔드|봇|채널|키|토큰|bot|webhook|api\s*key)/i.test(
       text,
     );
 
@@ -666,7 +421,9 @@ export function parseSetupIntent(
   rawInput: string,
   scope: SetupScope = 'all',
   catalogProviders?: ProviderDescriptor[],
+  explicitLocale?: string,
 ): SetupDraftPlan {
+  const loc = resolveConciergeLocale(explicitLocale);
   const text = rawInput.replace(/^\/connect\s*/i, '').trim();
   const lower = text.toLowerCase();
   const id = `setup_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -674,51 +431,48 @@ export function parseSetupIntent(
   // 0A. Conversational Companion / Digital Employee Creation (/hire, /companion, /bot, or /bots scope)
   const isCompanionCommand = /^\/(?:hire|companion|bot)\b/i.test(rawInput.trim());
   const isCompanionNatural =
-    /(创建|新建|打造|招募|添加|hire|create|add)/i.test(text) &&
-    /(伙伴|员工|数字员工|搭档|智能体伙伴|专属助手|companion|employee|teammate|persona)/i.test(text);
+    /(创建|新建|打造|招募|添加|作成|採用|追加|hire|create|add|crear|contratar|añadir|생성|채용|추가)/i.test(
+      text,
+    ) &&
+    /(伙伴|员工|数字员工|搭档|智能体伙伴|专属助手|コンパニオン|エージェント|companion|employee|teammate|persona|compañero|empleado|동반자|직원)/i.test(
+      text,
+    );
   if (isCompanionCommand || scope === 'companions' || isCompanionNatural) {
     const parsed = parseCompanionDraft(rawInput.trim());
     return {
       id,
       kind: 'bot_create',
-      title: `Create Companion · ${parsed.name}`,
-      titleZh: `创建数字员工 / 伙伴 · ${parsed.name}`,
-      summary: `Create reusable AI companion using "${parsed.defaultHarness}" and add it to the sidebar.`,
-      summaryZh: `将创建可复用伙伴档案，默认绑定「${parsed.defaultHarness}」引擎并即时显示在左侧伙伴栏。`,
+      title: translate(loc, 'concierge.plan.bot.title', { name: parsed.name }),
+      summary: translate(loc, 'concierge.plan.bot.summary', { harness: parsed.defaultHarness }),
       fields: [
         {
           key: 'name',
-          label: 'Companion Name',
-          labelZh: '伙伴 / 员工名称',
+          label: translate(loc, 'concierge.plan.bot.field.name'),
           value: parsed.name,
           editable: true,
         },
         {
           key: 'defaultHarness',
-          label: 'Default Harness / CLI',
-          labelZh: '默认引擎 (codex / opencode / kimi-code...)',
+          label: translate(loc, 'concierge.plan.bot.field.harness'),
           value: parsed.defaultHarness,
           editable: true,
         },
         {
           key: 'rolePrompt',
-          label: 'Role & Responsibilities',
-          labelZh: '职责定位与人设',
+          label: translate(loc, 'concierge.plan.bot.field.role'),
           value: parsed.rolePrompt,
           editable: true,
         },
         {
           key: 'defaultModel',
-          label: 'Default Model (Optional)',
-          labelZh: '默认模型 (可选)',
+          label: translate(loc, 'concierge.plan.bot.field.model'),
           value: parsed.defaultModel,
           editable: true,
           placeholder: 'e.g. gemma4:latest / deepseek-chat',
         },
         {
           key: 'systemInstructions',
-          label: 'System Instructions',
-          labelZh: '系统提示词',
+          label: translate(loc, 'concierge.plan.bot.field.instructions'),
           value: parsed.systemInstructions,
           editable: true,
         },
@@ -736,43 +490,37 @@ export function parseSetupIntent(
   // 0B. Conversational Long-Horizon Goal Creation (/goal)
   const isGoalCommand = /^\/goal\b/i.test(rawInput.trim());
   const isGoalNatural =
-    /(创建|新建|设立|添加|create|add)/i.test(text) &&
-    /(长期目标|目标|goal)/i.test(text);
+    /(创建|新建|设立|添加|作成|追加|create|add|crear|añadir|생성|추가)/i.test(text) &&
+    /(长期目标|目标|長期目標|目標|goal|objetivo|장기\s*목표|목표)/i.test(text);
   if (isGoalCommand || isGoalNatural) {
     const parsed = parseGoalDraft(rawInput.trim());
     return {
       id,
       kind: 'goal_create',
-      title: `Create Long-Horizon Goal · ${parsed.title}`,
-      titleZh: `创建长期追踪目标 · ${parsed.title}`,
-      summary: `Register autonomous multi-checkpoint goal checked every ${parsed.checkIntervalMinutes}m.`,
-      summaryZh: `将在「长期目标」看板登记周期性目标，每 ${parsed.checkIntervalMinutes} 分钟评估一次里程碑。`,
+      title: translate(loc, 'concierge.plan.goal.title', { title: parsed.title }),
+      summary: translate(loc, 'concierge.plan.goal.summary', { mins: parsed.checkIntervalMinutes }),
       fields: [
         {
           key: 'title',
-          label: 'Goal Title',
-          labelZh: '目标标题',
+          label: translate(loc, 'concierge.plan.goal.field.title'),
           value: parsed.title,
           editable: true,
         },
         {
           key: 'checkIntervalMinutes',
-          label: 'Check Interval (Minutes)',
-          labelZh: '巡检间隔 (分钟)',
+          label: translate(loc, 'concierge.plan.goal.field.interval'),
           value: parsed.checkIntervalMinutes,
           editable: true,
         },
         {
           key: 'objective',
-          label: 'Objective',
-          labelZh: '目标描述',
+          label: translate(loc, 'concierge.plan.goal.field.objective'),
           value: parsed.objective,
           editable: true,
         },
         {
           key: 'acceptanceCriteria',
-          label: 'Acceptance Criteria',
-          labelZh: '验收标准',
+          label: translate(loc, 'concierge.plan.goal.field.criteria'),
           value: parsed.acceptanceCriteria,
           editable: true,
         },
@@ -788,36 +536,36 @@ export function parseSetupIntent(
 
   // 0C. Conversational Automation Schedule Creation (cron / daily / hourly)
   if (
-    /(每天|每小时|每周|工作日|定时|cron|every\s+\d+|hourly|daily|weekday)/i.test(text) &&
+    /(每天|每小时|每周|工作日|定时|cron|every\s+\d+|every\s+day|hourly|daily|weekday|毎日|毎時|毎週|平日|分ごと|todos\s+los\s+d[ií]as|cada\s+\d+|diario|semanal|매일|매시간|매주|평일|분마다)/i.test(
+      text,
+    ) &&
     (scope === 'all' || scope === 'tasks')
   ) {
     const parsed = parseSimpleSchedule(text);
     return {
       id,
       kind: 'schedule_create',
-      title: 'Create Automation Schedule',
-      titleZh: '创建对话式定时自动化任务',
-      summary: `Schedule "${parsed.name}" with cron "${parsed.cronExpr}".`,
-      summaryZh: `将按 Cron「${parsed.cronExpr}」自动唤醒智能体执行此任务。`,
+      title: translate(loc, 'concierge.plan.schedule.title'),
+      summary: translate(loc, 'concierge.plan.schedule.summary', {
+        name: parsed.name,
+        cron: parsed.cronExpr,
+      }),
       fields: [
         {
           key: 'name',
-          label: 'Task Name',
-          labelZh: '任务名称',
+          label: translate(loc, 'concierge.plan.schedule.field.name'),
           value: parsed.name,
           editable: true,
         },
         {
           key: 'cronExpr',
-          label: 'Cron Expression',
-          labelZh: '触发频率 (Cron)',
+          label: translate(loc, 'concierge.plan.schedule.field.cron'),
           value: parsed.cronExpr,
           editable: true,
         },
         {
           key: 'promptOrCommand',
-          label: 'Agent Prompt',
-          labelZh: '执行指令',
+          label: translate(loc, 'concierge.plan.schedule.field.prompt'),
           value: parsed.promptOrCommand,
           editable: true,
         },
@@ -833,44 +581,39 @@ export function parseSetupIntent(
   // 0D. Conversational Task Session Creation (/task or /inbox tasks scope)
   const isTaskCommand = /^\/task\b/i.test(rawInput.trim());
   const isTaskNatural =
-    /(创建|新建|添加|发起|安排|create|add|start)/i.test(text) &&
-    /(新任务|任务|工作会话|task)/i.test(text);
+    /(创建|新建|添加|发起|安排|作成|追加|create|add|start|crear|añadir|iniciar|생성|추가|시작)/i.test(
+      text,
+    ) && /(新任务|任务|工作会话|タスク|task|tarea|작업)/i.test(text);
   if (isTaskCommand || scope === 'tasks' || isTaskNatural) {
     const parsed = parseTaskSessionDraft(rawInput.trim());
     return {
       id,
       kind: 'task_create',
-      title: `Create Task · ${parsed.title}`,
-      titleZh: `创建新任务 · ${parsed.title}`,
-      summary: `Create a tracked task in All Tasks bound to "${parsed.harnessKind}".`,
-      summaryZh: `将在「全部任务」中创建可追踪任务并绑定「${parsed.harnessKind}」，支持直接打开执行。`,
+      title: translate(loc, 'concierge.plan.task.title', { title: parsed.title }),
+      summary: translate(loc, 'concierge.plan.task.summary', { harness: parsed.harnessKind }),
       fields: [
         {
           key: 'title',
-          label: 'Task Title',
-          labelZh: '任务标题',
+          label: translate(loc, 'concierge.plan.task.field.title'),
           value: parsed.title,
           editable: true,
         },
         {
           key: 'harnessKind',
-          label: 'Harness / CLI',
-          labelZh: '执行引擎',
+          label: translate(loc, 'concierge.plan.task.field.harness'),
           value: parsed.harnessKind,
           editable: true,
         },
         {
           key: 'modelId',
-          label: 'Model (Optional)',
-          labelZh: '指定模型 (可选)',
+          label: translate(loc, 'concierge.plan.task.field.model'),
           value: parsed.modelId,
           editable: true,
           placeholder: 'e.g. gemma4:latest',
         },
         {
           key: 'workingDir',
-          label: 'Working Directory',
-          labelZh: '工作目录',
+          label: translate(loc, 'concierge.plan.task.field.dir'),
           value: parsed.workingDir,
           editable: true,
         },
@@ -886,7 +629,7 @@ export function parseSetupIntent(
 
   // 1. Diagnostics / Local Scan
   if (
-    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本机\s*cli|cli\s*对端|本地模型|deepseek[\s_-]*harness|qoder|qwen\s*code|codebuddy|workbuddy|taiyi|太一|iflow|trae|kimi\s*cli|scan|probe|diagnose|health\s*check)/i.test(
+    /(扫描|探测|体检|健康检查|诊断|查看连接|本机引擎|本机\s*cli|cli\s*对端|本地模型|deepseek[\s_-]*harness|qoder|qwen\s*code|codebuddy|workbuddy|taiyi|太一|iflow|trae|kimi\s*cli|scan|probe|diagnose|health\s*check|スキャン|点検|診断|ローカルエンジン|ローカルモデル|escanear|inspeccionar|diagnosticar|motores?\s+locales?|modelos?\s+locales?|스캔|점검|진단|로컬\s*엔진|로컬\s*모델)/i.test(
       text,
     ) &&
     !/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(text) &&
@@ -895,10 +638,8 @@ export function parseSetupIntent(
     return {
       id,
       kind: 'local_scan',
-      title: 'Inspect Runtime & Local Engines',
-      titleZh: '一键扫描控制面、Rust 引擎与 15 款本机 CLI',
-      summary: 'Probe Java Control Plane, 4 local Rust services, domestic & global CLIs, and local LLMs.',
-      summaryZh: '将实时探测远程后端、Rust 4 端口引擎、本机 CLI（太一工作/WorkBuddy/CodeBuddy/Kimi/DeepSeek Harness/Qoder/Qwen/Codex/Gemini/Cursor/OpenCode）与 Ollama/Magpie。',
+      title: translate(loc, 'concierge.plan.scan.title'),
+      summary: translate(loc, 'concierge.plan.scan.summary'),
       fields: [],
       payload: {},
       autoExecutable: true,
@@ -912,19 +653,23 @@ export function parseSetupIntent(
     Boolean(url) &&
     !imPlatform &&
     !/\/v1\b/i.test(url) &&
-    /(后端|服务器|boot|control\s*plane|backend|server|18080|mate\.vip)/i.test(text);
+    /(后端|服务器|boot|control\s*plane|backend|server|18080|mate\.vip|リモート|remoto|원격|백엔드)/i.test(text);
 
   if (
     looksLikeBackendUrl ||
-    (/(纯本地|本地模式|仅后端|云端模式|混合模式|默认后端|同源|local\s*mode|backend\s*mode|hybrid\s*mode|远程后端)/i.test(
+    (/(纯本地|本地模式|仅后端|云端模式|混合模式|默认后端|同源|local\s*mode|backend\s*mode|hybrid\s*mode|远程后端|ハイブリッド|ローカルモード|ローカル専用|リモートバックエンド|modo\s+h[ií]brido|modo\s+local|solo\s+local|backend\s+remoto|하이브리드|로컬\s*(?:전용\s*)?모드|원격\s*백엔드)/i.test(
       text,
     ) &&
       scope !== 'im')
   ) {
     let mode: ExecutionMode | '' = '';
-    if (/纯本地|本地模式|local\s*mode/i.test(text)) mode = 'local';
-    else if (/仅后端|云端模式|backend\s*mode/i.test(text)) mode = 'backend';
-    else if (/混合模式|hybrid/i.test(text)) mode = 'hybrid';
+    if (/纯本地|本地模式|ローカルモード|ローカル専用|modo\s+local|solo\s+local|로컬\s*(?:전용\s*)?모드|local\s*mode/i.test(text)) {
+      mode = 'local';
+    } else if (/仅后端|云端模式|solo\s+backend|backend\s*mode|원격\s*백엔드\s*전용/i.test(text)) {
+      mode = 'backend';
+    } else if (/混合模式|ハイブリッド|h[ií]brido|하이브리드|hybrid/i.test(text)) {
+      mode = 'hybrid';
+    }
 
     const backendUrl = /默认后端|同源|same-origin/i.test(text)
       ? ''
@@ -933,27 +678,27 @@ export function parseSetupIntent(
         : '';
 
     const modeLabel = mode
-      ? mode === 'hybrid'
-        ? '混合模式 (Hybrid)'
-        : mode === 'backend'
-          ? '仅远程后端 (Backend)'
-          : '纯本地离线 (Local)'
-      : '保持当前模式';
+      ? translate(
+          loc,
+          mode === 'hybrid'
+            ? 'concierge.plan.backend.modeHybrid'
+            : mode === 'backend'
+              ? 'concierge.plan.backend.modeBackend'
+              : 'concierge.plan.backend.modeLocal',
+        )
+      : translate(loc, 'concierge.plan.backend.modeCurrent');
 
     return {
       id,
       kind: 'backend_connect',
-      title: 'Configure Backend & Execution Mode',
-      titleZh: '连接后端并切换运行模式',
-      summary: 'Update active Java Control Plane URL and execution routing mode.',
-      summaryZh: '将更新控制面后端连接地址与混合/本地执行策略，并立即探测延迟。',
+      title: translate(loc, 'concierge.plan.backend.title'),
+      summary: translate(loc, 'concierge.plan.backend.summary'),
       fields: [
         ...(mode
           ? [
               {
                 key: 'mode',
-                label: 'Execution Mode',
-                labelZh: '运行模式',
+                label: translate(loc, 'concierge.plan.backend.field.mode'),
                 value: mode,
                 editable: true,
               },
@@ -961,8 +706,7 @@ export function parseSetupIntent(
           : []),
         {
           key: 'backendUrl',
-          label: 'Backend URL (empty = proxy)',
-          labelZh: '控制面地址（留空使用同源代理）',
+          label: translate(loc, 'concierge.plan.backend.field.url'),
           value: backendUrl,
           editable: true,
           placeholder: 'https://api.mate.vip or http://127.0.0.1:18080',
@@ -971,8 +715,7 @@ export function parseSetupIntent(
           ? [
               {
                 key: 'serverName',
-                label: 'Profile Name',
-                labelZh: '服务器备注名',
+                label: translate(loc, 'concierge.plan.backend.field.serverName'),
                 value: extractQuotedName(text) || new URL(backendUrl).host,
                 editable: true,
               },
@@ -992,10 +735,9 @@ export function parseSetupIntent(
             })()
           : '',
       },
-      missingHint: !backendUrl && !mode ? 'Provide a backend URL such as https://api.mate.vip' : undefined,
-      missingHintZh:
+      missingHint:
         !backendUrl && !mode
-          ? `将应用：${modeLabel}（可在下方补充远程后端 URL）`
+          ? translate(loc, 'concierge.plan.backend.missingHint', { modeLabel })
           : undefined,
     };
   }
@@ -1007,29 +749,27 @@ export function parseSetupIntent(
     return {
       id,
       kind: 'im_bind',
-      title: `Connect ${imPlatform.toUpperCase()} Bot`,
-      titleZh: `接入 ${imPlatform.toUpperCase()} 机器人渠道`,
-      summary: `Create ${imPlatform} binding "${externalChannelId}" and immediately verify connectivity.`,
-      summaryZh: `将创建「${externalChannelId}」渠道绑定，并立即执行连通性测试。`,
+      title: translate(loc, 'concierge.plan.im.title', { platform: imPlatform.toUpperCase() }),
+      summary: translate(loc, 'concierge.plan.im.summary', {
+        platform: imPlatform,
+        channel: externalChannelId,
+      }),
       fields: [
         {
           key: 'platform',
-          label: 'Platform',
-          labelZh: 'IM 平台',
+          label: translate(loc, 'concierge.plan.im.field.platform'),
           value: imPlatform,
           editable: true,
         },
         {
           key: 'externalChannelId',
-          label: 'Channel / Group Name',
-          labelZh: '频道 / 群聊名称或 ID',
+          label: translate(loc, 'concierge.plan.im.field.channel'),
           value: externalChannelId,
           editable: true,
         },
         {
           key: 'credentials',
-          label: 'Webhook / Bot Token',
-          labelZh: 'Webhook 地址或 Bot Token（留空则为沙盒模拟）',
+          label: translate(loc, 'concierge.plan.im.field.credentials'),
           value: credentials,
           masked: Boolean(credentials && !credentials.startsWith('http')),
           editable: true,
@@ -1071,6 +811,7 @@ export function parseSetupIntent(
     (url && /\/v1|api|llm|model/i.test(text) && scope !== 'im')
   ) {
     const name =
+      (loc.startsWith('en') ? resolvedCatalog?.nameEn : undefined) ??
       resolvedCatalog?.name ??
       matchedPreset?.name ??
       extractQuotedName(text) ??
@@ -1086,30 +827,25 @@ export function parseSetupIntent(
     return {
       id,
       kind: 'provider_connect',
-      title: `Connect ${name} Provider`,
-      titleZh: `接入模型供应商 · ${name}`,
-      summary: `Probe ${baseUrl} and save provider credentials securely.`,
-      summaryZh: `将实时探测 ${baseUrl} 的可用模型，并加密保存凭据到模型池。`,
+      title: translate(loc, 'concierge.plan.provider.title', { name }),
+      summary: translate(loc, 'concierge.plan.provider.summary', { baseUrl }),
       setupUrl,
       fields: [
         {
           key: 'name',
-          label: 'Provider Name',
-          labelZh: '供应商名称',
+          label: translate(loc, 'concierge.plan.provider.field.name'),
           value: name,
           editable: true,
         },
         {
           key: 'baseUrl',
-          label: 'Base URL',
-          labelZh: '接口地址',
+          label: translate(loc, 'concierge.plan.provider.field.baseUrl'),
           value: baseUrl,
           editable: true,
         },
         {
           key: 'apiKey',
-          label: 'API Key',
-          labelZh: 'API Key（本地 Ollama/Magpie 可留空）',
+          label: translate(loc, 'concierge.plan.provider.field.apiKey'),
           value: apiKey,
           masked: true,
           editable: true,
@@ -1117,8 +853,7 @@ export function parseSetupIntent(
         },
         {
           key: 'defaultModel',
-          label: 'Default Model',
-          labelZh: '默认模型 ID',
+          label: translate(loc, 'concierge.plan.provider.field.defaultModel'),
           value: defaultModel,
           editable: true,
         },
@@ -1132,11 +867,7 @@ export function parseSetupIntent(
       },
       missingHint:
         !apiKey && !baseUrl.includes('127.0.0.1')
-          ? 'Paste your API key below before confirming.'
-          : undefined,
-      missingHintZh:
-        !apiKey && !baseUrl.includes('127.0.0.1')
-          ? '尚未检测到 API Key，请在下方填入或直接确认以保存模板。'
+          ? translate(loc, 'concierge.plan.provider.missingHint')
           : undefined,
     };
   }
@@ -1145,12 +876,8 @@ export function parseSetupIntent(
   return {
     id,
     kind: 'help',
-    title: 'Conversational Setup & Creation Concierge',
-    titleZh: '可用一句话直接接入连接、创建伙伴或新建任务',
-    summary:
-      'Try "Create companion Arch Advisor using codex", "/task Investigate timeout with opencode", or paste a webhook/API key.',
-    summaryZh:
-      '例如：「创建一个伙伴「架构守护者」用 codex」「/task 新建任务「排查连接池」用 opencode」「帮我接入飞书机器人」或「扫描本机引擎」。',
+    title: translate(loc, 'concierge.plan.help.title'),
+    summary: translate(loc, 'concierge.plan.help.summary'),
     fields: [],
     payload: {},
   };
@@ -1159,7 +886,9 @@ export function parseSetupIntent(
 export async function executeSetupPlan(
   plan: SetupDraftPlan,
   editedValues: Record<string, string> = {},
+  explicitLocale?: string,
 ): Promise<SetupExecutionResult> {
+  const loc = resolveConciergeLocale(explicitLocale);
   const merged = { ...plan.payload, ...editedValues };
 
   if (plan.kind === 'im_bind') {
@@ -1186,12 +915,21 @@ export async function executeSetupPlan(
       { method: 'POST' },
     );
 
+    const statusLabel = translate(
+      loc,
+      testRes.ok ? 'concierge.exec.imPass' : 'concierge.exec.imWarn',
+    );
     return {
       ok: testRes.ok,
       kind: 'im_bind',
       createdId: created.id,
-      message: `Bound ${created.platform} channel "${created.externalChannelId}" (${testRes.mode}: ${testRes.detail}).`,
-      messageZh: `已绑定 ${created.platform}「${created.externalChannelId}」，实时测试 [${testRes.mode}] ${testRes.ok ? '通过' : '警告'}: ${testRes.detail}`,
+      message: translate(loc, 'concierge.exec.imBound', {
+        platform: created.platform,
+        channel: created.externalChannelId,
+        mode: testRes.mode,
+        status: statusLabel,
+        detail: testRes.detail,
+      }),
       details: [
         `Platform: ${created.platform}`,
         `Channel: ${created.externalChannelId}`,
@@ -1245,8 +983,10 @@ export async function executeSetupPlan(
       ok: true,
       kind: 'provider_connect',
       createdId: saved.id,
-      message: `Connected provider "${saved.name}" (${probeNote}).`,
-      messageZh: `已接入模型供应商「${saved.name}」(${probeNote})。`,
+      message: translate(loc, 'concierge.exec.providerConnected', {
+        name: saved.name,
+        probeNote,
+      }),
       details: [`Endpoint: ${baseUrl}`, `Protocol: ${protocolType}`, `Probe: ${probeNote}`],
     };
   }
@@ -1292,8 +1032,10 @@ export async function executeSetupPlan(
     return {
       ok: true,
       kind: 'backend_connect',
-      message: `Updated connection mode (${updated.mode})${probeSummary ? ` · ${probeSummary}` : ''}.`,
-      messageZh: `已更新连接配置：运行模式 ${updated.mode}${probeSummary ? ` · ${probeSummary}` : ''}`,
+      message: translate(loc, 'concierge.exec.backendUpdated', {
+        mode: updated.mode,
+        suffix: probeSummary ? ` · ${probeSummary}` : '',
+      }),
       details: [
         `Mode: ${updated.mode}`,
         `Backend: ${updated.backendUrl || '/api (proxy)'}`,
@@ -1324,11 +1066,19 @@ export async function executeSetupPlan(
       `Local LLM Runtimes: ${reachableLlms.length > 0 ? reachableLlms.join(', ') : 'None detected'}`,
     ];
 
+    const backendStatus = bHealth.ok
+      ? translate(loc, 'concierge.exec.onlineMs', { ms: bHealth.latencyMs })
+      : translate(loc, 'concierge.exec.offline');
+
     return {
       ok: bHealth.ok || servicesOnline > 0,
       kind: 'local_scan',
-      message: `Diagnostics complete: Backend ${bHealth.ok ? 'OK' : 'Offline'}, Rust ${servicesOnline}/4, ${availClis.length} CLI(s), ${lModels.report.models.length} local model(s).`,
-      messageZh: `连接体检完成：后端${bHealth.ok ? `在线 (${bHealth.latencyMs}ms)` : '离线'} · Rust ${servicesOnline}/4 · 已就绪 CLI ${availClis.length} 个 · 本地模型 ${lModels.report.models.length} 个`,
+      message: translate(loc, 'concierge.exec.scanComplete', {
+        backend: backendStatus,
+        services: servicesOnline,
+        clis: availClis.length,
+        models: lModels.report.models.length,
+      }),
       details,
     };
   }
@@ -1361,8 +1111,10 @@ export async function executeSetupPlan(
       kind: 'bot_create',
       createdId: created.id,
       createdBot: created,
-      message: `Created companion "${created.name}" (${created.defaultHarness}).`,
-      messageZh: `已通过对话创建伙伴 / 员工「${created.name}」，绑定引擎 ${created.defaultHarness}。`,
+      message: translate(loc, 'concierge.exec.botCreated', {
+        name: created.name,
+        harness: created.defaultHarness,
+      }),
       details: [
         `Name: ${created.name}`,
         `Harness: ${created.defaultHarness}`,
@@ -1404,8 +1156,10 @@ export async function executeSetupPlan(
       kind: 'task_create',
       createdId: created.session.id,
       createdSessionId: created.session.id,
-      message: `Created task "${created.session.title}" (${created.session.harnessKind}).`,
-      messageZh: `已创建任务「${created.session.title}」并加入全部任务列表（引擎 ${created.session.harnessKind}）。`,
+      message: translate(loc, 'concierge.exec.taskCreated', {
+        title: created.session.title,
+        harness: created.session.harnessKind,
+      }),
       details: [
         `Task ID: ${created.session.id}`,
         `Harness: ${created.session.harnessKind}`,
@@ -1434,8 +1188,10 @@ export async function executeSetupPlan(
       ok: true,
       kind: 'goal_create',
       createdId: created.id,
-      message: `Created long-horizon goal "${created.title}" (every ${mins}m).`,
-      messageZh: `已创建长期目标「${created.title}」（每 ${mins} 分钟检查进度）。`,
+      message: translate(loc, 'concierge.exec.goalCreated', {
+        title: created.title,
+        mins,
+      }),
       details: [`Goal ID: ${created.id}`, `Interval: ${mins}m`],
     };
   }
@@ -1462,8 +1218,10 @@ export async function executeSetupPlan(
       ok: true,
       kind: 'schedule_create',
       createdId: created.id,
-      message: `Created schedule "${created.name}" (${created.cronExpr}).`,
-      messageZh: `已创建定时自动化任务「${created.name}」(${created.cronExpr})。`,
+      message: translate(loc, 'concierge.exec.scheduleCreated', {
+        name: created.name,
+        cron: created.cronExpr,
+      }),
       details: [`Cron: ${created.cronExpr}`, `ID: ${created.id}`],
     };
   }
@@ -1472,6 +1230,5 @@ export async function executeSetupPlan(
     ok: false,
     kind: 'help',
     message: plan.summary,
-    messageZh: plan.summaryZh,
   };
 }

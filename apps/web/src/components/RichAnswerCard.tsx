@@ -145,7 +145,7 @@ export function ThinkingBlockCard({
   isStreaming: boolean;
   elapsedSec?: number;
 }) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   const activeThinking = isStreaming && !closed;
   const [expanded, setExpanded] = useState(activeThinking);
 
@@ -155,14 +155,7 @@ export function ThinkingBlockCard({
     }
   }, [activeThinking]);
 
-  const title =
-    locale === 'zh-CN'
-      ? activeThinking
-        ? '正在深度思考...'
-        : '思考过程'
-      : activeThinking
-        ? 'Thinking...'
-        : 'Thought Process';
+  const title = activeThinking ? t('richCard.thinkingActive') : t('richCard.thoughtProcess');
 
   return (
     <div
@@ -210,7 +203,7 @@ export function ThinkingBlockCard({
 }
 
 function MermaidDiagramBlock({ code, isStreaming }: { code: string; isStreaming: boolean }) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   const theme = useDocumentTheme();
   const rawId = useId();
   const renderId = useMemo(() => `mo_mermaid_${rawId.replace(/[^a-zA-Z0-9_]/g, '')}`, [rawId]);
@@ -246,8 +239,7 @@ function MermaidDiagramBlock({ code, isStreaming }: { code: string; isStreaming:
     };
   }, [code, theme, isStreaming, renderId]);
 
-  const toggleLabel =
-    locale === 'zh-CN' ? (showSource ? '图表' : '源码') : (showSource ? 'Diagram' : 'Source');
+  const toggleLabel = showSource ? t('richCard.diagramView') : t('richCard.sourceView');
 
   return (
     <div
@@ -386,7 +378,7 @@ function BarChartBlock({ title, data }: { title?: string; data: Array<{ label: s
 }
 
 function MarkdownTableCard({ children }: { children: ReactNode }) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   const tableRef = useRef<HTMLTableElement | null>(null);
   const [tsv, setTsv] = useState('');
 
@@ -418,7 +410,7 @@ function MarkdownTableCard({ children }: { children: ReactNode }) {
       >
         <span className="inline-flex items-center gap-1.5 font-medium">
           <Table2 className="h-3 w-3" />
-          <span>{locale === 'zh-CN' ? '表格' : 'Table'}</span>
+          <span>{t('richCard.tableTitle')}</span>
         </span>
         <button
           type="button"
@@ -426,7 +418,7 @@ function MarkdownTableCard({ children }: { children: ReactNode }) {
           className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
         >
           <Copy className="h-3 w-3" />
-          <span>{tsv ? (locale === 'zh-CN' ? '已复制 TSV' : 'Copied TSV') : 'TSV'}</span>
+          <span>{tsv ? t('richCard.copiedTsv') : 'TSV'}</span>
         </button>
       </div>
       <div className="overflow-x-auto">

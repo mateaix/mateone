@@ -15,6 +15,7 @@ import vip.mate.mateone.domain.shared.ErrorCode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class SchedulerApplicationService {
@@ -63,7 +64,7 @@ public class SchedulerApplicationService {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()
                 || cmd.cronExpr() == null || cmd.cronExpr().isBlank()
                 || cmd.promptOrCommand() == null || cmd.promptOrCommand().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "name, cronExpr, and promptOrCommand are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.scheduler.fields_required", "name, cronExpr, and promptOrCommand are required");
         }
         long now = Instant.now().toEpochMilli();
         long nextRunAt = CronEvaluator.nextRunEpochMillis(cmd.cronExpr().trim(), now);
@@ -103,7 +104,7 @@ public class SchedulerApplicationService {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()
                 || cmd.cronExpr() == null || cmd.cronExpr().isBlank()
                 || cmd.promptOrCommand() == null || cmd.promptOrCommand().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "name, cronExpr, and promptOrCommand are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.scheduler.fields_required", "name, cronExpr, and promptOrCommand are required");
         }
         Schedule s = requireOwnedSchedule(accountId, scheduleId);
         long now = Instant.now().toEpochMilli();
@@ -160,7 +161,7 @@ public class SchedulerApplicationService {
 
     public Schedule updateStatus(String accountId, String scheduleId, String status) {
         if (status == null || status.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "status is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.scheduler.status_required", "status is required");
         }
         Schedule s = requireOwnedSchedule(accountId, scheduleId);
         long now = Instant.now().toEpochMilli();
@@ -184,12 +185,12 @@ public class SchedulerApplicationService {
 
     public ScheduleRun triggerByWebhookToken(String webhookToken, String sourceHint, String payloadSummary) {
         if (webhookToken == null || webhookToken.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Webhook token is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.scheduler.webhook_token_required", "Webhook token is required");
         }
         Schedule schedule = scheduleRepo.findScheduleByWebhookToken(webhookToken.trim())
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Unknown webhook token"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.scheduler.webhook_unknown", "Unknown webhook token"));
         if (!"active".equalsIgnoreCase(schedule.status())) {
-            throw new DomainException(ErrorCode.CONFLICT, "Schedule is paused: " + schedule.id());
+            throw new DomainException(ErrorCode.CONFLICT, "error.scheduler.paused", Map.of("scheduleId", schedule.id()), "Schedule is paused: " + schedule.id());
         }
         String src = defaultStr(sourceHint, "webhook");
         String summary = (payloadSummary == null || payloadSummary.isBlank())
@@ -323,7 +324,7 @@ public class SchedulerApplicationService {
 
     protected Schedule requireOwnedSchedule(String accountId, String scheduleId) {
         return scheduleRepo.findScheduleByIdAndAccountId(scheduleId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Schedule not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.scheduler.not_found", "Schedule not found"));
     }
 
     private static String defaultStr(String val, String fallback) {

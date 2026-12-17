@@ -62,25 +62,13 @@ interface ParsedEdge {
 }
 
 interface DagPresetTemplate {
-  id: string;
-  nameEn: string;
-  nameZh: string;
-  nameKo: string;
-  descEn: string;
-  descZh: string;
-  descKo: string;
+  id: 'release' | 'codeAudit' | 'research';
   definitionJson: string;
 }
 
 const DAG_PRESETS: DagPresetTemplate[] = [
   {
     id: 'release',
-    nameEn: 'Release Review',
-    nameZh: '发版多端审计流水线',
-    nameKo: '릴리스 검증 파이프라인',
-    descEn: 'Parallel Rust & Java audits converging into a human approval gate.',
-    descZh: '并行执行 Rust 与 Java 审查波次，经人工审批节点后合并发版。',
-    descKo: 'Rust 및 Java 병렬 감사 후 수동 승인을 거쳐 병합합니다.',
     definitionJson: JSON.stringify(
       {
         nodes: [
@@ -103,13 +91,7 @@ const DAG_PRESETS: DagPresetTemplate[] = [
     ),
   },
   {
-    id: 'code-audit',
-    nameEn: 'Parallel Code Audit',
-    nameZh: '全仓并行代码与安全扫描',
-    nameKo: '병렬 코드·보안 감사',
-    descEn: 'Fan-out static checks, security scan, and final synthesis.',
-    descZh: '扇出静态规范、依赖安全与测试验证分支，最后汇总生成报告。',
-    descKo: '정적 검사·보안 스캔·테스트를 병렬 실행하고 요약합니다.',
+    id: 'codeAudit',
     definitionJson: JSON.stringify(
       {
         nodes: [
@@ -136,12 +118,6 @@ const DAG_PRESETS: DagPresetTemplate[] = [
   },
   {
     id: 'research',
-    nameEn: 'Research & Brief',
-    nameZh: '多源资料对比与研报流',
-    nameKo: '리서치 요약 파이프라인',
-    descEn: 'Retrieve primary docs, synthesize findings, and publish brief.',
-    descZh: '并行抓取资料与代码依据，经过对比归纳生成结构化结论。',
-    descKo: '자료 수집과 코드 근거를 병렬 분석해 최종 브리프를 작성합니다.',
     definitionJson: JSON.stringify(
       {
         nodes: [
@@ -299,13 +275,7 @@ function parseDefinitionSafe(jsonText: string): {
 }
 
 export function WorkflowDagView() {
-  const { t, locale } = useI18n();
-  const isZh = locale.startsWith('zh');
-  const isKo = locale.startsWith('ko');
-  const tr = useCallback(
-    (en: string, zh: string, ko?: string) => (isZh ? zh : isKo ? ko ?? en : en),
-    [isZh, isKo],
-  );
+  const { t } = useI18n();
 
   const [dags, setDags] = useState<WorkflowDag[]>([]);
   const [selectedDagId, setSelectedDagId] = useState<string | null>(null);
@@ -330,38 +300,38 @@ export function WorkflowDagView() {
     (state: string) => {
       switch (state) {
         case 'COMPLETED':
-          return tr('Done', '已完成', '완료');
+          return t('workflow.node.completed');
         case 'WAITING_APPROVAL':
-          return tr('Approval', '待审批', '승인 대기');
+          return t('workflow.node.waitingApproval');
         case 'PENDING':
-          return tr('Pending', '待执行', '대기');
+          return t('workflow.node.pending');
         case 'REJECTED':
-          return tr('Rejected', '已驳回', '반려됨');
+          return t('workflow.node.rejected');
         case 'FAILED':
-          return tr('Failed', '失败', '실패');
+          return t('workflow.node.failed');
         default:
-          return tr('Idle', '就绪', '준비');
+          return t('workflow.node.idle');
       }
     },
-    [tr],
+    [t],
   );
 
   const formatRunStatus = useCallback(
     (status: string) => {
       switch (status) {
         case 'COMPLETED':
-          return tr('Completed', '已完成', '완료');
+          return t('workflow.run.completed');
         case 'WAITING_APPROVAL':
-          return tr('Waiting Approval', '等待人工审批', '승인 대기');
+          return t('workflow.run.waitingApproval');
         case 'REJECTED':
-          return tr('Rejected', '已驳回', '반려됨');
+          return t('workflow.run.rejected');
         case 'FAILED':
-          return tr('Failed', '失败', '실패');
+          return t('workflow.run.failed');
         default:
           return status;
       }
     },
-    [tr],
+    [t],
   );
 
   const loadDags = useCallback(async () => {
@@ -375,15 +345,11 @@ export function WorkflowDagView() {
         setSelectedDagId(safe[0].id);
       }
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : tr('Failed to load workflows', '加载工作流失败', '워크플로를 불러오지 못했습니다'),
-      );
+      setError(e instanceof Error ? e.message : t('workflow.errLoad'));
     } finally {
       setLoading(false);
     }
-  }, [selectedDagId, tr]);
+  }, [selectedDagId, t]);
 
   useEffect(() => {
     void loadDags();
@@ -442,11 +408,7 @@ export function WorkflowDagView() {
       setSelectedNodeId(null);
       await loadDags();
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : tr('Failed to create workflow DAG', '创建工作流失败', '워크플로 생성 실패'),
-      );
+      setError(e instanceof Error ? e.message : t('workflow.errCreate'));
     }
   }
 
@@ -461,11 +423,7 @@ export function WorkflowDagView() {
       }
       await loadDags();
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : tr('Failed to delete workflow', '删除工作流失败', '워크플로 삭제 실패'),
-      );
+      setError(e instanceof Error ? e.message : t('workflow.errDelete'));
     }
   }
 
@@ -489,11 +447,7 @@ export function WorkflowDagView() {
       );
       setRuns(Array.isArray(list) ? list : []);
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : tr('Failed to execute DAG', '执行工作流失败', '워크플로 실행 실패'),
-      );
+      setError(e instanceof Error ? e.message : t('workflow.errExecute'));
     } finally {
       setExecuting(false);
     }
@@ -507,7 +461,7 @@ export function WorkflowDagView() {
       );
       setActiveRun(view);
     } catch (e) {
-      setError(e instanceof Error ? e.message : tr('Failed to load run', '加载运行详情失败', '실행 조회 실패'));
+      setError(e instanceof Error ? e.message : t('workflow.errLoadRun'));
     }
   }
 
@@ -530,11 +484,7 @@ export function WorkflowDagView() {
         setRuns(Array.isArray(list) ? list : []);
       }
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : tr('Approval update failed', '审批操作失败', '승인 처리 실패'),
-      );
+      setError(e instanceof Error ? e.message : t('workflow.errApprove'));
     }
   }
 
@@ -604,8 +554,8 @@ export function WorkflowDagView() {
   }, [activeRun, nodeMap, parsedGraph.nodes, selectedNodeId]);
 
   const applyPreset = (preset: DagPresetTemplate) => {
-    setName(isZh ? preset.nameZh : isKo ? preset.nameKo : preset.nameEn);
-    setDescription(isZh ? preset.descZh : isKo ? preset.descKo : preset.descEn);
+    setName(t(`workflow.preset.${preset.id}.name`));
+    setDescription(t(`workflow.preset.${preset.id}.desc`));
     setDefinitionJson(preset.definitionJson);
   };
 
@@ -647,12 +597,8 @@ export function WorkflowDagView() {
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={<GitFork className="h-5 w-5 shrink-0" />}
-        title={tr('Workflow DAG', '工作流 DAG', '워크플로 DAG')}
-        subtitle={tr(
-          'Topological fan-out/merge execution waves with human-in-the-loop approval gates.',
-          '多节点拓扑编排、并行波次调度与人工审批检查点。',
-          '병렬 실행 웨이브와 수동 승인 게이트를 포함한 토폴로지 워크플로.',
-        )}
+        title={t('workflow.title')}
+        subtitle={t('workflow.subtitle')}
         actions={
           <>
             <UiButton
@@ -679,7 +625,7 @@ export function WorkflowDagView() {
               className="gap-1.5"
             >
               <Plus className="h-4 w-4 shrink-0" />
-              <span>{tr('New Workflow', '新建工作流', '새 워크플로')}</span>
+              <span>{t('workflow.newWorkflow')}</span>
             </UiButton>
           </>
         }
@@ -701,12 +647,8 @@ export function WorkflowDagView() {
       {dags.length === 0 && !loading ? (
         <UiEmptyState
           icon={<GitFork className="h-6 w-6" />}
-          title={tr('No Workflow DAGs yet', '还没有定义 DAG 工作流', '정의된 DAG 워크플로가 없습니다')}
-          description={tr(
-            'Design topological workflows with parallel waves and approval gates.',
-            '编排分支扇出、并行 Agent 执行与人工确认检查点。点击下方一键创建模板：',
-            '병렬 실행 웨이브와 승인 게이트가 포함된 워크플로를 설계하세요.',
-          )}
+          title={t('workflow.emptyTitle')}
+          description={t('workflow.emptyDesc')}
           action={
             <UiButton
               type="button"
@@ -719,7 +661,7 @@ export function WorkflowDagView() {
               className="gap-1.5"
             >
               <Plus className="h-4 w-4" />
-              <span>{tr('New Workflow', '新建工作流', '새 워크플로')}</span>
+              <span>{t('workflow.newWorkflow')}</span>
             </UiButton>
           }
         />
@@ -743,7 +685,7 @@ export function WorkflowDagView() {
               className="flex items-center justify-between px-1 pb-1 text-[11px] font-medium uppercase tracking-wider"
               style={{ color: 'var(--mo-fg-muted)' }}
             >
-              <span>{tr('Workflows', '工作流列表', '워크플로')}</span>
+              <span>{t('workflow.workflowsHeader')}</span>
               <span>{dags.length}</span>
             </div>
             {dags.map((d) => {
@@ -775,7 +717,7 @@ export function WorkflowDagView() {
                     className="mt-0.5 truncate text-[11px]"
                     style={{ color: 'var(--mo-fg-muted)' }}
                   >
-                    {d.description || tr('Topological execution flow', '拓扑编排流水线', '토폴로지 실행 흐름')}
+                    {d.description || t('workflow.defaultDescShort')}
                   </div>
                 </button>
               );
@@ -795,14 +737,13 @@ export function WorkflowDagView() {
                       {selectedDag.name}
                     </h2>
                     <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {selectedDag.description ||
-                        tr('Topological multi-wave pipeline', '多波次拓扑调度流水线', '멀티 웨이브 파이프라인')}{' '}
+                      {selectedDag.description || t('workflow.defaultDescLong')}{' '}
                       ·{' '}
-                      {tr(
-                        `${parsedGraph.nodes.length} nodes · ${parsedGraph.edges.length} edges · ${effectiveWaves.length} waves`,
-                        `${parsedGraph.nodes.length} 节点 · ${parsedGraph.edges.length} 连线 · ${effectiveWaves.length} 波次`,
-                        `${parsedGraph.nodes.length} 노드 · ${parsedGraph.edges.length} 엣지 · ${effectiveWaves.length} 웨이브`,
-                      )}
+                      {t('workflow.graphStats', {
+                        nodes: parsedGraph.nodes.length,
+                        edges: parsedGraph.edges.length,
+                        waves: effectiveWaves.length,
+                      })}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -816,9 +757,7 @@ export function WorkflowDagView() {
                     >
                       <Play className="h-3.5 w-3.5" />
                       <span>
-                        {executing
-                          ? tr('Running...', '执行中...', '실행 중...')
-                          : tr('Execute Run', '执行流水线', '실행하기')}
+                        {executing ? t('workflow.running') : t('workflow.executeRun')}
                       </span>
                     </UiButton>
                     <UiButton
@@ -826,7 +765,7 @@ export function WorkflowDagView() {
                       variant="ghost"
                       size="sm"
                       onClick={() => void handleDeleteDag(selectedDag.id)}
-                      aria-label={tr('Delete DAG', '删除工作流', '워크플로 삭제')}
+                      aria-label={t('workflow.deleteDag')}
                       className="!h-9 !w-9 !px-0"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -1000,11 +939,7 @@ export function WorkflowDagView() {
                     <div className="flex items-center gap-2" style={{ color: '#f59e0b' }}>
                       <ShieldAlert className="h-4 w-4 shrink-0" />
                       <span className="font-medium">
-                        {tr(
-                          'Human approval required to resume pipeline',
-                          '流水线暂停：需要人工审批后继续后续波次',
-                          '파이프라인 재개를 위해 수동 승인이 필요합니다',
-                        )}
+                        {t('workflow.approvalRequired')}
                       </span>
                       <span
                         className="rounded-md px-1.5 py-0.5 font-mono text-[10px]"
@@ -1038,7 +973,7 @@ export function WorkflowDagView() {
                                 className="gap-1"
                               >
                                 <Check className="h-3 w-3" />
-                                <span>{tr('Approve', '通过审批', '승인')}</span>
+                                <span>{t('workflow.approve')}</span>
                               </UiButton>
                               <UiButton
                                 type="button"
@@ -1048,7 +983,7 @@ export function WorkflowDagView() {
                                 className="gap-1"
                               >
                                 <X className="h-3 w-3" />
-                                <span>{tr('Reject', '驳回', '반려')}</span>
+                                <span>{t('workflow.reject')}</span>
                               </UiButton>
                             </div>
                           );
@@ -1097,19 +1032,19 @@ export function WorkflowDagView() {
                       style={{ color: 'var(--mo-fg-muted)' }}
                     >
                       <span>
-                        {tr('Upstream:', '上游:', '상위:')}{' '}
+                        {t('workflow.upstream')}{' '}
                         {parsedGraph.edges
                           .filter((e) => e.to === inspectedNode.id)
                           .map((e) => nodeMap.get(e.from)?.label ?? e.from)
-                          .join(', ') || tr('None', '无', '없음')}
+                          .join(', ') || t('workflow.none')}
                       </span>
                       <ArrowRight className="h-3 w-3 opacity-50" />
                       <span>
-                        {tr('Downstream:', '下游:', '하위:')}{' '}
+                        {t('workflow.downstream')}{' '}
                         {parsedGraph.edges
                           .filter((e) => e.from === inspectedNode.id)
                           .map((e) => nodeMap.get(e.to)?.label ?? e.to)
-                          .join(', ') || tr('None', '无', '없음')}
+                          .join(', ') || t('workflow.none')}
                       </span>
                     </div>
                   </div>
@@ -1121,7 +1056,7 @@ export function WorkflowDagView() {
                     className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider"
                     style={{ color: 'var(--mo-fg-muted)' }}
                   >
-                    <span>{tr('Execution History', '运行历史', '실행 기록')}</span>
+                    <span>{t('workflow.execHistory')}</span>
                     <span>{runs.length}</span>
                   </div>
                   {runs.length === 0 ? (
@@ -1132,11 +1067,7 @@ export function WorkflowDagView() {
                         color: 'var(--mo-fg-muted)',
                       }}
                     >
-                      {tr(
-                        'No runs executed yet. Click "Execute Run" above to start.',
-                        '暂未执行过该流水线，点击右上角「执行流水线」立即运行。',
-                        '아직 실행 기록이 없습니다. 상단의 "실행하기"를 클릭하세요.',
-                      )}
+                      {t('workflow.noRuns')}
                     </div>
                   ) : (
                     runs.map((r) => {
@@ -1202,12 +1133,8 @@ export function WorkflowDagView() {
       <UiModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title={tr('New Workflow DAG', '新建工作流 DAG', '새 워크플로 DAG')}
-        subtitle={tr(
-          'Define topological nodes and edges or start from a template preset.',
-          '自定义多节点拓扑 JSON 或选择下方预设模板一键生成。',
-          '템플릿을 선택하거나 노드/엣지 JSON을 정의하세요.',
-        )}
+        title={t('workflow.modalTitle')}
+        subtitle={t('workflow.modalSubtitle')}
         size="lg"
         footer={
           <>
@@ -1217,7 +1144,7 @@ export function WorkflowDagView() {
               size="md"
               onClick={() => setCreateOpen(false)}
             >
-              {tr('Cancel', '取消', '취소')}
+              {t('workflow.cancel')}
             </UiButton>
             <UiButton
               type="button"
@@ -1228,7 +1155,7 @@ export function WorkflowDagView() {
               className="gap-1.5"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{tr('Validate & Save DAG', '验证并保存', '검증 후 저장')}</span>
+              <span>{t('workflow.validateSave')}</span>
             </UiButton>
           </>
         }
@@ -1236,7 +1163,7 @@ export function WorkflowDagView() {
         <div className="space-y-3.5 text-xs">
           <div className="space-y-1.5">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Quick Templates', '预设模板', '빠른 템플릿')}
+              {t('workflow.quickTemplates')}
             </span>
             <div className="flex flex-wrap gap-1.5">
               {DAG_PRESETS.map((preset) => (
@@ -1247,7 +1174,7 @@ export function WorkflowDagView() {
                   size="sm"
                   onClick={() => applyPreset(preset)}
                 >
-                  {isZh ? preset.nameZh : isKo ? preset.nameKo : preset.nameEn}
+                  {t(`workflow.preset.${preset.id}.name`)}
                 </UiButton>
               ))}
             </div>
@@ -1256,22 +1183,22 @@ export function WorkflowDagView() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Workflow Name', '工作流名称', '워크플로 이름')}
+                {t('workflow.nameLabel')}
               </span>
               <UiInput
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={tr('Release Gate', '发版审批流水线', '릴리스 게이트')}
+                placeholder={t('workflow.namePlaceholder')}
               />
             </label>
             <label className="space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Description (optional)', '简介（可选）', '설명 (선택)')}
+                {t('workflow.descLabel')}
               </span>
               <UiInput
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder={tr('Multi-stage validation...', '多阶段并发审核与人工门禁...', '다단계 검증...')}
+                placeholder={t('workflow.descPlaceholder')}
               />
             </label>
           </div>
@@ -1286,11 +1213,11 @@ export function WorkflowDagView() {
                 style={{ color: modalPreview.valid ? '#22c55e' : '#ef4444' }}
               >
                 {modalPreview.valid
-                  ? tr(
-                      `Valid · ${modalPreview.nodes.length} nodes · ${modalPreview.edges.length} edges · ${modalPreview.waves.length} waves`,
-                      `拓扑校验通过 · ${modalPreview.nodes.length} 节点 · ${modalPreview.edges.length} 连线 · ${modalPreview.waves.length} 波次`,
-                      `유효 · ${modalPreview.nodes.length} 노드 · ${modalPreview.edges.length} 엣지`,
-                    )
+                  ? t('workflow.validSummary', {
+                      nodes: modalPreview.nodes.length,
+                      edges: modalPreview.edges.length,
+                      waves: modalPreview.waves.length,
+                    })
                   : modalPreview.validationError}
               </span>
             </div>

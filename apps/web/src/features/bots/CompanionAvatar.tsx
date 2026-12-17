@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useI18n } from '../../i18n';
 import { COMPANION_AVATAR_COLORS, resolveCompanionColorPreset } from './companionTypes';
 import './companionAvatar.css';
 
@@ -195,17 +196,17 @@ export function AvatarPicker({
   emoji,
   color,
   name,
-  isZh,
   setEmoji,
   setColor,
 }: {
   emoji: string;
   color: string;
   name: string;
-  isZh: boolean;
+  isZh?: boolean;
   setEmoji: (v: string) => void;
   setColor: (v: string) => void;
 }) {
+  const { t } = useI18n();
   const current = findIcon(emoji);
   const tone = resolveCompanionColorPreset(color);
   return (
@@ -220,28 +221,24 @@ export function AvatarPicker({
         <div>
           <strong>
             {current
-              ? current[isZh ? 1 : 2]
+              ? t(`bots.icon.${current[0]}`)
               : emoji
-                ? isZh
-                  ? '自定义'
-                  : 'Custom'
-                : isZh
-                  ? '首字母'
-                  : 'Initial'}
+                ? t('bots.avatar.custom')
+                : t('bots.avatar.initial')}
           </strong>
-          <div>{isZh ? tone.labelZh : tone.labelEn}</div>
+          <div>{t(`bots.color.${tone.id}`)}</div>
         </div>
         <button type="button" onClick={() => setEmoji('')} aria-pressed={!emoji}>
-          {isZh ? '用首字母' : 'Use initial'}
+          {t('bots.avatar.useInitial')}
         </button>
       </div>
-      <div className="mate-grid" role="group" aria-label={isZh ? '伙伴图标' : 'Companion icons'}>
-        {icons.map(([key, zh, en]) => (
+      <div className="mate-grid" role="group" aria-label={t('bots.avatar.iconsAria')}>
+        {icons.map(([key]) => (
           <button
             type="button"
             key={key}
-            aria-label={isZh ? zh : en}
-            title={isZh ? zh : en}
+            aria-label={t(`bots.icon.${key}`)}
+            title={t(`bots.icon.${key}`)}
             aria-pressed={current?.[0] === key}
             onClick={() => setEmoji(key)}
           >
@@ -249,11 +246,11 @@ export function AvatarPicker({
           </button>
         ))}
       </div>
-      <div className="mate-tones" role="group" aria-label={isZh ? '主题色调' : 'Color themes'}>
+      <div className="mate-tones" role="group" aria-label={t('bots.avatar.tonesAria')}>
         {COMPANION_AVATAR_COLORS.map((c) => (
           <button type="button" key={c.id} aria-pressed={tone.id === c.id} onClick={() => setColor(c.id)}>
             <span style={{ background: `linear-gradient(145deg,${c.light},${c.mid} 52%,${c.dark})` }} />
-            {isZh ? c.labelZh : c.labelEn}
+            {t(`bots.color.${c.id}`)}
           </button>
         ))}
       </div>

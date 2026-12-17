@@ -1,4 +1,20 @@
 import { SidebarCompanionsSection } from './SidebarCompanionsSection';
+import { SidebarGroupedSessionsList } from './SidebarGroupedSessionsList';
+import { SidebarTaskMenu } from './SidebarTaskMenu';
+import {
+  computeVisibleUnreadIds,
+  effectiveSidebarSortTimestamp,
+  formatSidebarRelativeTime,
+  groupSessionsByProject,
+  readCollapsedProjects,
+  readGroupByProject,
+  readPinnedSessionIds,
+  readSidebarDensity,
+  reconcileRunningActivityAnchors,
+  writeCollapsedProjects,
+  writeGroupByProject,
+  writePinnedSessionIds,
+} from './sidebarTaskGrouping';
 import { CompanionAvatar } from '../features/bots/CompanionAvatar';
 import type { BotGroup } from '../features/bots/companionTypes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,18 +26,22 @@ import {
   Brain,
   Check,
   ChevronDown,
+  CircleDot,
   CirclePlus,
   Clock,
   Cpu,
   Ellipsis,
   EllipsisVertical,
+  FolderTree,
   GitFork,
   GitPullRequest,
   Inbox,
   Laptop,
   LayoutList,
   Link2,
+  Loader2,
   LogOut,
+  MailOpen,
   MessageSquare,
   PanelLeft,
   Pencil,
@@ -41,7 +61,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { apiRequest, resolveApiUrl, type AccountProfile, type LocaleCode } from '../lib/api';
+import { apiRequest, resolveApiUrl, type AccountProfile } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
   CONNECTION_CHANGED_EVENT,
@@ -50,6 +70,24 @@ import {
 } from '../lib/connection';
 import { isSettingsSection, sectionToPath, type NavSection } from '../lib/router';
 import { normalizeBotProfile } from '../features/bots/companionTypes';
+import {
+  STREAMING_SESSIONS_EVENT,
+  getActiveStreamingSessionIds,
+} from '../features/workspace/useStreamBuffer';
+import {
+  clearAllSessionUnread,
+  clearSessionUnread,
+  getHighestUnreadTone,
+  readUnreadSessionMap,
+  subscribeUnreadChanges,
+  toggleSessionUnread,
+  type SessionUnreadMeta,
+} from './sidebarUnread';
+import {
+  SidebarUnreadHeaderControls,
+  SidebarUnreadStatusIcon,
+  SidebarUnreadTag,
+} from './SidebarUnreadBadge';
 
 export interface SidebarBotSummary {
   id: string;
@@ -92,59 +130,8 @@ interface SidebarInboxGrouped {
 type TaskFilter = 'all' | 'inbox' | 'working' | 'snoozed' | 'archived';
 type SidebarDensity = 'compact' | 'detailed';
 
-const PINNED_STORAGE_KEY = 'mateone.pinnedSessions';
 const DENSITY_STORAGE_KEY = 'mateone.sidebarDensity';
-
-function readPinnedSessionIds(): string[] {
-  try {
-    const raw = localStorage.getItem(PINNED_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function writePinnedSessionIds(ids: string[]): void {
-  try {
-    localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(ids));
-  } catch {
-    // ignore storage limits
-  }
-}
-
-function readSidebarDensity(): SidebarDensity {
-  try {
-    return localStorage.getItem(DENSITY_STORAGE_KEY) === 'detailed' ? 'detailed' : 'compact';
-  } catch {
-    return 'compact';
-  }
-}
-
 const MORE_MENU_SECTIONS: NavSection[] = ['inbox', 'goals', 'orca', 'prs', 'workflows'];
-
-function formatRelativeTime(timestampMs: number, locale: LocaleCode): string {
-  const isZh = locale === 'zh-CN';
-  const isKo = locale === 'ko';
-  if (!timestampMs || timestampMs <= 0) return isZh ? '刚刚' : isKo ? '방금' : 'now';
-  const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
-  if (diffSec < 60) return isZh ? '刚刚' : isKo ? '방금' : 'now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return isZh ? `${diffMin} 分钟` : isKo ? `${diffMin}분` : `${diffMin}m`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return isZh ? `${diffHours} 小时` : isKo ? `${diffHours}시간` : `${diffHours}h`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return isZh ? `${diffDays} 天` : isKo ? `${diffDays}일` : `${diffDays}d`;
-  const diffMonths = Math.floor(diffDays / 30);
-  return isZh ? `${diffMonths} 个月` : isKo ? `${diffMonths}개월` : `${diffMonths}mo`;
-}
-
-function localizedText(locale: LocaleCode, en: string, zh: string, ko: string): string {
-  if (locale === 'zh-CN') return zh;
-  if (locale === 'ko') return ko;
-  return en;
-}
 
 export interface UnifiedSidebarProps {
   profile: AccountProfile;
@@ -160,6 +147,7 @@ export interface UnifiedSidebarProps {
   onExitSettings: () => void;
   onCollapseDesktop?: () => void;
   onCloseMobile?: () => void;
+  onUnreadSummaryChange?: (unreadCount: number) => void;
   onSignOut: () => void;
 }
 
@@ -177,13 +165,10 @@ export function UnifiedSidebar({
   onExitSettings,
   onCollapseDesktop,
   onCloseMobile,
+  onUnreadSummaryChange,
   onSignOut,
 }: UnifiedSidebarProps) {
   const { t, locale } = useI18n();
-  const lx = useCallback(
-    (en: string, zh: string, ko: string) => localizedText(locale, en, zh, ko),
-    [locale],
-  );
   const inSettingsMode = isSettingsSection(activeSection);
 
   const [bots, setBots] = useState<SidebarBotSummary[]>([]);
@@ -205,6 +190,16 @@ export function UnifiedSidebar({
   const [walletPlanTier, setWalletPlanTier] = useState<string>('starter');
   const [sidebarDensity, setSidebarDensity] = useState<SidebarDensity>(() => readSidebarDensity());
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => readPinnedSessionIds());
+  const [unreadMap, setUnreadMap] = useState<Record<string, SessionUnreadMeta>>(() =>
+    readUnreadSessionMap(),
+  );
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [groupByProject, setGroupByProject] = useState<boolean>(() => readGroupByProject());
+  const [collapsedProjectKeys, setCollapsedProjectKeys] = useState<string[]>(() =>
+    readCollapsedProjects(),
+  );
+  const [streamingIds, setStreamingIds] = useState<string[]>(() => getActiveStreamingSessionIds());
+  const runningAnchorsRef = useRef<Map<string, number>>(new Map());
   const [inlineSearchOpen, setInlineSearchOpen] = useState(false);
   const [inlineSearchQuery, setInlineSearchQuery] = useState('');
   const [taskMenu, setTaskMenu] = useState<{
@@ -344,6 +339,70 @@ export function UnifiedSidebar({
     [groupedSessions],
   );
 
+  const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const unreadSet = useMemo(() => new Set(Object.keys(unreadMap)), [unreadMap]);
+
+  useEffect(() => {
+    const syncUnread = () => setUnreadMap(readUnreadSessionMap());
+    const syncStreaming = () => setStreamingIds(getActiveStreamingSessionIds());
+    const unsubUnread = subscribeUnreadChanges(syncUnread);
+    window.addEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
+    return () => {
+      unsubUnread();
+      window.removeEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
+    };
+  }, []);
+  const streamingSet = useMemo(() => new Set(streamingIds), [streamingIds]);
+  const collapsedProjectsSet = useMemo(() => new Set(collapsedProjectKeys), [collapsedProjectKeys]);
+
+  // Anchor first-seen running timestamps so concurrent streaming doesn't jump sidebar order
+  const runningAnchors = useMemo(() => {
+    const updatedMap = new Map<string, number>();
+    for (const grp of [
+      groupedSessions.inbox,
+      groupedSessions.working,
+      groupedSessions.snoozed,
+      groupedSessions.archived,
+    ]) {
+      for (const item of grp) updatedMap.set(item.session.id, item.session.updatedAt || 0);
+    }
+    const next = reconcileRunningActivityAnchors(runningAnchorsRef.current, streamingSet, updatedMap);
+    runningAnchorsRef.current = next;
+    return next;
+  }, [groupedSessions, streamingSet]);
+
+  const { unreadCount, highestUnreadTone } = useMemo(() => {
+    const presentIds = computeVisibleUnreadIds(groupedSessions, unreadMap, taskFilter);
+    return {
+      unreadCount: presentIds.length,
+      highestUnreadTone: getHighestUnreadTone(unreadMap, presentIds),
+    };
+  }, [groupedSessions, unreadMap, taskFilter]);
+
+  useEffect(() => {
+    onUnreadSummaryChange?.(unreadCount);
+  }, [onUnreadSummaryChange, unreadCount]);
+
+  useEffect(() => {
+    if (unreadCount === 0 && unreadOnly) setUnreadOnly(false);
+  }, [unreadCount, unreadOnly]);
+
+  useEffect(() => {
+    const tryClearActive = () => {
+      if (
+        activeSection === 'chat' &&
+        activeSessionId &&
+        unreadMap[activeSessionId] &&
+        (typeof document === 'undefined' || !document.hidden)
+      ) {
+        setUnreadMap(clearSessionUnread(activeSessionId));
+      }
+    };
+    tryClearActive();
+    document.addEventListener('visibilitychange', tryClearActive);
+    return () => document.removeEventListener('visibilitychange', tryClearActive);
+  }, [activeSection, activeSessionId, unreadMap]);
+
   const visibleSessions = useMemo(() => {
     const raw =
       taskFilter === 'all'
@@ -360,10 +419,15 @@ export function UnifiedSidebar({
             : taskFilter === 'snoozed'
               ? groupedSessions.snoozed
               : groupedSessions.archived;
-    const sorted = [...raw].sort((a, b) => (b.session.updatedAt || 0) - (a.session.updatedAt || 0));
+    const sorted = [...raw].sort(
+      (a, b) =>
+        effectiveSidebarSortTimestamp(b.session.id, b.session.updatedAt, runningAnchors) -
+        effectiveSidebarSortTimestamp(a.session.id, a.session.updatedAt, runningAnchors),
+    );
+    const unreadFiltered = unreadOnly ? sorted.filter((item) => unreadSet.has(item.session.id)) : sorted;
     const q = inlineSearchQuery.trim().toLowerCase();
-    if (!q) return sorted;
-    return sorted.filter((item) => {
+    if (!q) return unreadFiltered;
+    return unreadFiltered.filter((item) => {
       const s = item.session;
       return (
         s.title.toLowerCase().includes(q) ||
@@ -372,9 +436,7 @@ export function UnifiedSidebar({
         (s.workingDir ?? '').toLowerCase().includes(q)
       );
     });
-  }, [groupedSessions, taskFilter, inlineSearchQuery]);
-
-  const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  }, [groupedSessions, taskFilter, inlineSearchQuery, unreadOnly, unreadSet, runningAnchors]);
 
   const { pinnedSessions, regularSessions } = useMemo(() => {
     const pinned: SidebarSessionView[] = [];
@@ -388,6 +450,11 @@ export function UnifiedSidebar({
     }
     return { pinnedSessions: pinned, regularSessions: regular };
   }, [visibleSessions, pinnedSet]);
+
+  const projectBuckets = useMemo(() => {
+    if (!groupByProject) return [];
+    return groupSessionsByProject(regularSessions, runningAnchors, t('sidebar.defaultProjectGroup'));
+  }, [groupByProject, regularSessions, runningAnchors, t]);
 
   const togglePinSession = (sid: string) => {
     setPinnedIds((prev) => {
@@ -486,7 +553,7 @@ export function UnifiedSidebar({
     all: t('sidebar.allTasks'),
     inbox: t('sidebar.filterInbox'),
     working: t('sidebar.filterWorking'),
-    snoozed: lx('Snoozed', '稍后处理', '다시 알림'),
+    snoozed: t('sidebar.filterSnoozed'),
     archived: t('sidebar.filterArchived'),
   };
 
@@ -521,6 +588,9 @@ export function UnifiedSidebar({
   const isMoreSectionActive = MORE_MENU_SECTIONS.includes(activeSection);
 
   const navigateAndCloseMobile = (section: NavSection, sessionId?: string | null, queryStr?: string) => {
+    if (section === 'chat' && sessionId && unreadSet.has(sessionId)) {
+      setUnreadMap(clearSessionUnread(sessionId));
+    }
     onSelectSection(section, sessionId, queryStr);
     onCloseMobile?.();
   };
@@ -630,6 +700,8 @@ export function UnifiedSidebar({
     const active = activeSection === 'chat' && activeSessionId === sid;
     const isEditing = editingSessionId === sid;
     const isMenuOpen = taskMenu?.item.session.id === sid;
+    const unreadMeta = !active ? unreadMap[sid] : undefined;
+    const isUnread = Boolean(unreadMeta);
     const subLabel =
       item.session.modelId ||
       (item.session.workingDir && item.session.workingDir !== '.'
@@ -685,8 +757,17 @@ export function UnifiedSidebar({
               }}
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
             >
-              <span className="flex w-3.5 shrink-0 items-center justify-center">
-                {isPinned ? (
+              <span className="relative flex w-3.5 shrink-0 items-center justify-center">
+                {streamingSet.has(sid) ? (
+                  <span title={t('sidebar.generatingReply')}>
+                    <Loader2
+                      data-testid={`sidebar-streaming-dot-${sid}`}
+                      className="h-3 w-3 animate-spin text-blue-500"
+                    />
+                  </span>
+                ) : isUnread && unreadMeta ? (
+                  <SidebarUnreadStatusIcon sid={sid} reason={unreadMeta.reason} t={t} />
+                ) : isPinned ? (
                   <Pin className="h-3 w-3 opacity-75" style={{ color: 'var(--mo-fg-muted)' }} />
                 ) : (
                   <MessageSquare className="h-3 w-3 opacity-60" style={{ color: 'var(--mo-fg-muted)' }} />
@@ -694,9 +775,9 @@ export function UnifiedSidebar({
               </span>
               <div className="min-w-0 flex-1">
                 <div
-                  className={`truncate text-[13px] ${active ? 'font-medium' : 'font-normal'}`}
+                  className={`truncate text-[13px] ${active ? 'font-medium' : isUnread ? 'font-semibold' : 'font-normal'}`}
                   style={{
-                    color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                    color: active || isUnread ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
                   }}
                 >
                   {item.session.title}
@@ -709,15 +790,22 @@ export function UnifiedSidebar({
               </div>
             </button>
 
-            <div className="relative ml-1 flex h-6 shrink-0 items-center justify-end">
-              <span
-                className={`text-[11px] tabular-nums ${
-                  isMenuOpen ? 'hidden' : 'group-hover:hidden group-focus-within:hidden'
+            <div className="relative ml-1 flex h-6 shrink-0 items-center justify-end gap-1">
+              <div
+                className={`items-center gap-1 ${
+                  isMenuOpen ? 'hidden' : 'flex group-hover:hidden group-focus-within:hidden'
                 }`}
-                style={{ color: 'var(--mo-fg-muted)' }}
               >
-                {formatRelativeTime(item.session.updatedAt, locale)}
-              </span>
+                {unreadMeta && (
+                  <SidebarUnreadTag sid={sid} reason={unreadMeta.reason} t={t} compact />
+                )}
+                <span
+                  className="text-[11px] tabular-nums"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                >
+                  {formatSidebarRelativeTime(item.session.updatedAt, t)}
+                </span>
+              </div>
               <div
                 className={`items-center gap-0.5 ${
                   isMenuOpen ? 'flex' : 'hidden group-hover:flex group-focus-within:flex'
@@ -733,13 +821,13 @@ export function UnifiedSidebar({
                   style={{ color: 'var(--mo-fg-muted)' }}
                   aria-label={
                     item.session.status === 'archived'
-                      ? lx('Restore', '恢复归档', '보관 복원')
-                      : lx('Archive', '归档', '보관')
+                      ? t('sidebar.restore')
+                      : t('sidebar.archive')
                   }
                   title={
                     item.session.status === 'archived'
-                      ? lx('Restore', '恢复归档', '보관 복원')
-                      : lx('Archive', '归档', '보관')
+                      ? t('sidebar.restore')
+                      : t('sidebar.archive')
                   }
                 >
                   {item.session.status === 'archived' ? (
@@ -761,8 +849,8 @@ export function UnifiedSidebar({
                   }}
                   className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full"
                   style={{ color: 'var(--mo-fg-muted)' }}
-                  aria-label={lx('Task actions', '更多任务操作', '작업 옵션')}
-                  title={lx('Task actions', '更多任务操作', '작업 옵션')}
+                  aria-label={t('sidebar.taskActions')}
+                  title={t('sidebar.taskActions')}
                 >
                   <EllipsisVertical className="h-3 w-3" />
                 </button>
@@ -1002,19 +1090,28 @@ export function UnifiedSidebar({
 
         {/* All Tasks Filter + Unified Conversations List */}
         <div className="mt-3 flex min-h-0 flex-1 flex-col">
-          <div className="relative flex items-center justify-between px-2" ref={filterPopoverRef}>
+          <div className="relative flex items-center justify-between gap-1 px-2" ref={filterPopoverRef}>
             <button
               type="button"
+              data-testid="sidebar-task-filter-btn"
               onClick={() => setFilterOpen((v) => !v)}
-              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium"
+              className="mo-hover inline-flex h-7 min-w-0 shrink cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap"
               style={{ color: 'var(--mo-fg-secondary)' }}
             >
-              <span>{filterLabels[taskFilter]}</span>
-              <span className="text-[10px] opacity-65 tabular-nums">{taskCounts[taskFilter]}</span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+              <span className="truncate">{filterLabels[taskFilter]}</span>
+              <span className="shrink-0 text-[10px] opacity-65 tabular-nums">{taskCounts[taskFilter]}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
             </button>
 
-            <div className="flex items-center gap-0.5">
+            <div className="flex shrink-0 items-center gap-0.5">
+              <SidebarUnreadHeaderControls
+                unreadCount={unreadCount}
+                unreadOnly={unreadOnly}
+                highestTone={highestUnreadTone}
+                onToggleUnreadOnly={() => setUnreadOnly((v) => !v)}
+                onMarkAllRead={() => setUnreadMap(clearAllSessionUnread())}
+                t={t}
+              />
               <button
                 type="button"
                 onClick={() => {
@@ -1025,28 +1122,49 @@ export function UnifiedSidebar({
                     setInlineSearchOpen(true);
                   }
                 }}
-                className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
+                className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-lg"
                 style={{
                   color: inlineSearchOpen || inlineSearchQuery ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
                   backgroundColor: inlineSearchOpen ? 'var(--mo-bg-elevated)' : 'transparent',
                 }}
-                title={lx('Filter conversations', '搜索会话', '대화 필터')}
-                aria-label={lx('Filter conversations', '搜索会话', '대화 필터')}
+                title={t('sidebar.filterConversations')}
+                aria-label={t('sidebar.filterConversations')}
               >
                 <Search className="h-3.5 w-3.5" />
               </button>
 
               <button
                 type="button"
+                data-testid="sidebar-group-project-btn"
+                onClick={() => {
+                  setGroupByProject((prev) => {
+                    const next = !prev;
+                    writeGroupByProject(next);
+                    return next;
+                  });
+                }}
+                className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-lg"
+                style={{
+                  color: groupByProject ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                  backgroundColor: groupByProject ? 'var(--mo-bg-elevated)' : 'transparent',
+                }}
+                title={groupByProject ? t('sidebar.flatList') : t('sidebar.groupByProject')}
+                aria-label={groupByProject ? t('sidebar.flatList') : t('sidebar.groupByProject')}
+              >
+                <FolderTree className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
                 onClick={toggleSidebarDensity}
-                className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
+                className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-lg"
                 style={{ color: 'var(--mo-fg-muted)' }}
                 title={
                   sidebarDensity === 'compact'
-                    ? lx('Switch to Detailed rows', '切换为详情双行视图', '상세 두 줄 보기로 전환')
-                    : lx('Switch to Compact rows', '切换为紧凑单行视图', '컴팩트 한 줄 보기로 전환')
+                    ? t('sidebar.switchDetailedRows')
+                    : t('sidebar.switchCompactRows')
                 }
-                aria-label={lx('Toggle row density', '切换列表密度', '목록 밀도 전환')}
+                aria-label={t('sidebar.toggleDensity')}
               >
                 {sidebarDensity === 'compact' ? (
                   <AlignJustify className="h-3.5 w-3.5" />
@@ -1062,10 +1180,10 @@ export function UnifiedSidebar({
                     onQuickCreateTask();
                     onCloseMobile?.();
                   }}
-                  className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
+                  className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-lg"
                   style={{ color: 'var(--mo-fg-muted)' }}
-                  title={lx('New task via chat (/task)', '通过对话新建任务 (/task)', '대화로 새 작업 만들기 (/task)')}
-                  aria-label={lx('New task via chat', '通过对话新建任务', '대화로 새 작업 만들기')}
+                  title={t('sidebar.newTaskViaChat')}
+                  aria-label={t('sidebar.newTaskViaChatShort')}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -1118,7 +1236,7 @@ export function UnifiedSidebar({
                       setInlineSearchOpen(false);
                     }
                   }}
-                  placeholder={lx('Filter by title, model...', '筛选标题、模型或引擎...', '제목, 모델, 엔진 검색...')}
+                  placeholder={t('sidebar.searchPlaceholder')}
                   className="min-w-0 flex-1 bg-transparent text-xs outline-none"
                   style={{ color: 'var(--mo-fg-primary)' }}
                 />
@@ -1128,7 +1246,7 @@ export function UnifiedSidebar({
                     onClick={() => setInlineSearchQuery('')}
                     className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full"
                     style={{ color: 'var(--mo-fg-muted)' }}
-                    aria-label={lx('Clear filter', '清空筛选', '필터 지우기')}
+                    aria-label={t('sidebar.clearFilter')}
                   >
                     <X className="h-2.5 w-2.5" />
                   </button>
@@ -1144,7 +1262,7 @@ export function UnifiedSidebar({
                 style={{ color: 'var(--mo-fg-muted)' }}
               >
                 <Pin className="h-3 w-3 shrink-0" />
-                <span>{lx('Pinned', '置顶', '고정됨')}</span>
+                <span>{t('sidebar.pinned')}</span>
               </div>
               {pinnedSessions.map((item) => renderSessionRow(item, true))}
             </div>
@@ -1162,130 +1280,50 @@ export function UnifiedSidebar({
             {regularSessions.length === 0 && pinnedSessions.length === 0 ? (
               <div className="px-3 py-4 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {inlineSearchQuery
-                  ? lx('No matching conversations', '没有匹配的会话', '일치하는 대화가 없습니다')
+                  ? t('sidebar.noMatchingConversations')
                   : t('sidebar.noConversations')}
               </div>
+            ) : groupByProject ? (
+              <SidebarGroupedSessionsList
+                buckets={projectBuckets}
+                collapsedProjects={collapsedProjectsSet}
+                onToggleCollapse={(key) =>
+                  setCollapsedProjectKeys((prev) => {
+                    const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+                    writeCollapsedProjects(next);
+                    return next;
+                  })
+                }
+                renderRow={(item) => renderSessionRow(item, false)}
+              />
             ) : (
               regularSessions.map((item) => renderSessionRow(item, false))
             )}
           </div>
 
           {/* Floating Viewport-Clamped Task Action Menu */}
-          {taskMenu && (() => {
-            const sid = taskMenu.item.session.id;
-            const isPinned = pinnedSet.has(sid);
-            const isArchived = taskMenu.item.session.status === 'archived';
-            const left =
-              typeof window !== 'undefined' ? Math.max(8, Math.min(taskMenu.x, window.innerWidth - 196)) : taskMenu.x;
-            const top =
-              typeof window !== 'undefined' ? Math.max(8, Math.min(taskMenu.y, window.innerHeight - 250)) : taskMenu.y;
-
-            return (
-              <div
-                ref={taskMenuRef}
-                role="menu"
-                className="mo-popover-panel fixed z-[75] w-44 rounded-2xl p-1 text-xs"
-                style={{ left: `${left}px`, top: `${top}px`, color: 'var(--mo-fg-primary)' }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    togglePinSession(sid);
-                    setTaskMenu(null);
-                  }}
-                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
-                >
-                  {isPinned ? <PinOff className="h-3.5 w-3.5 opacity-75" /> : <Pin className="h-3.5 w-3.5 opacity-75" />}
-                  <span>
-                    {isPinned
-                      ? lx('Unpin', '取消置顶', '고정 해제')
-                      : lx('Pin task', '置顶任务', '작업 고정')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setTaskMenu(null);
-                    void handleSnoozeSession(sid);
-                  }}
-                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
-                >
-                  <Clock className="h-3.5 w-3.5 opacity-75" />
-                  <span>{lx('Snooze (+2h)', '稍后处理 (+2h)', '다시 알림 (+2h)')}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setTaskMenu(null);
-                    setEditingSessionId(sid);
-                    setEditingTitle(taskMenu.item.session.title);
-                  }}
-                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
-                >
-                  <Pencil className="h-3.5 w-3.5 opacity-75" />
-                  <span>{lx('Rename', '重命名', '이름 변경')}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setTaskMenu(null);
-                    void handleCopyShareLink(sid);
-                  }}
-                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
-                >
-                  {copiedShareId === sid ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
-                  ) : (
-                    <Link2 className="h-3.5 w-3.5 opacity-75" />
-                  )}
-                  <span>
-                    {copiedShareId === sid
-                      ? lx('Link copied', '已复制链接', '링크 복사됨')
-                      : lx('Copy share link', '复制分享链接', '공유 링크 복사')}
-                  </span>
-                </button>
-                <div className="my-1 border-t" style={{ borderColor: 'var(--mo-border-default)' }} />
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setTaskMenu(null);
-                    void handleArchiveSession(sid, isArchived);
-                  }}
-                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
-                >
-                  {isArchived ? (
-                    <RotateCcw className="h-3.5 w-3.5 opacity-75" />
-                  ) : (
-                    <Archive className="h-3.5 w-3.5 opacity-75" />
-                  )}
-                  <span>
-                    {isArchived
-                      ? lx('Restore', '恢复归档', '보관 복원')
-                      : lx('Archive', '归档任务', '작업 보관')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setTaskMenu(null);
-                    void handleDeleteSession(sid);
-                  }}
-                  className="mo-hover flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left"
-                  style={{ color: 'var(--mo-status-error)' }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>{lx('Delete', '删除任务', '삭제')}</span>
-                </button>
-              </div>
-            );
-          })()}
+          {taskMenu && (
+            <SidebarTaskMenu
+              menuRef={taskMenuRef}
+              target={taskMenu.item.session}
+              x={taskMenu.x}
+              y={taskMenu.y}
+              isPinned={pinnedSet.has(taskMenu.item.session.id)}
+              isUnread={unreadSet.has(taskMenu.item.session.id)}
+              copiedShare={copiedShareId === taskMenu.item.session.id}
+              onTogglePin={() => togglePinSession(taskMenu.item.session.id)}
+              onToggleUnread={() => setUnreadMap(toggleSessionUnread(taskMenu.item.session.id))}
+              onSnooze={() => void handleSnoozeSession(taskMenu.item.session.id)}
+              onRename={() => {
+                setEditingSessionId(taskMenu.item.session.id);
+                setEditingTitle(taskMenu.item.session.title);
+              }}
+              onCopyShare={() => void handleCopyShareLink(taskMenu.item.session.id)}
+              onArchiveToggle={(isArch) => void handleArchiveSession(taskMenu.item.session.id, isArch)}
+              onDelete={() => void handleDeleteSession(taskMenu.item.session.id)}
+              onClose={() => setTaskMenu(null)}
+            />
+          )}
         </div>
       </div>
 
@@ -1319,11 +1357,11 @@ export function UnifiedSidebar({
               </div>
               <div className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {connMode === 'local'
-                  ? lx('Local Only', '纯本地引擎', '로컬 전용')
+                  ? t('sidebar.modeLocalOnly')
                   : connMode === 'backend'
-                    ? lx('Remote Backend', '远程后端', '원격 백엔드')
-                    : lx('Hybrid · Cloud+Local', '混合 · 远程+本地', '하이브리드 · 원격+로컬')}{' '}
-                · {t('auth.deviceCount').replace('{count}', String(profile.devices.length))}
+                    ? t('sidebar.modeRemoteBackend')
+                    : t('sidebar.modeHybrid')}{' '}
+                · {t('auth.deviceCount', { count: profile.devices.length })}
               </div>
             </div>
           </button>
@@ -1339,11 +1377,7 @@ export function UnifiedSidebar({
                   backgroundColor: 'var(--mo-bg-surface)',
                   color: 'var(--mo-fg-secondary)',
                 }}
-                title={lx(
-                  `MateOne Cloud Credits (${walletPlanTier.toUpperCase()})`,
-                  `MateOne AI 云端余额 (${walletPlanTier.toUpperCase()}) · 点击充值或管理模型`,
-                  `MateOne 클라우드 크레딧 (${walletPlanTier.toUpperCase()}) · 클릭하여 모델 관리`,
-                )}
+                title={t('sidebar.cloudCreditsTooltip', { tier: walletPlanTier.toUpperCase() })}
               >
                 <span>${(walletBalanceMicros / 1_000_000).toFixed(2)}</span>
               </button>

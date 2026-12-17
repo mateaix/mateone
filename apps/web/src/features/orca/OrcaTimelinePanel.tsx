@@ -8,6 +8,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiInput, UiStatusBadge } from '../../components/ui';
 import type { OrcaMessage } from './orcaTypes';
@@ -15,7 +16,7 @@ import type { OrcaMessage } from './orcaTypes';
 export interface OrcaTimelinePanelProps {
   messages: OrcaMessage[];
   lastSynthesis?: string | null;
-  isZh: boolean;
+  isZh?: boolean;
   onPostMessage: (kind: 'question' | 'gate' | 'system', content: string) => Promise<void>;
   onResolveGate: (messageId: string, approved: boolean) => Promise<void>;
   onCopySynthesis?: (text: string) => void;
@@ -24,11 +25,11 @@ export interface OrcaTimelinePanelProps {
 export function OrcaTimelinePanel({
   messages,
   lastSynthesis,
-  isZh,
   onPostMessage,
   onResolveGate,
   onCopySynthesis,
 }: OrcaTimelinePanelProps) {
+  const { t } = useI18n();
   const [noteText, setNoteText] = useState('');
   const [sending, setSending] = useState(false);
   const [copiedSyn, setCopiedSyn] = useState(false);
@@ -48,19 +49,19 @@ export function OrcaTimelinePanel({
   const kindLabel = (kind: OrcaMessage['kind']) => {
     switch (kind) {
       case 'plan':
-        return isZh ? '主控拆解' : 'Lead Plan';
+        return t('orca.kind.plan');
       case 'dispatch':
-        return isZh ? '任务分派' : 'Dispatch';
+        return t('orca.kind.dispatch');
       case 'report':
-        return isZh ? '成员汇报' : 'Report';
+        return t('orca.kind.report');
       case 'question':
-        return isZh ? '协作提问' : 'Question';
+        return t('orca.kind.question');
       case 'gate':
-        return isZh ? '审批闸门' : 'Approval Gate';
+        return t('orca.kind.gate');
       case 'synthesis':
-        return isZh ? '总控汇总' : 'Lead Synthesis';
+        return t('orca.kind.synthesis');
       default:
-        return isZh ? '系统事件' : 'System';
+        return t('orca.kind.system');
     }
   };
 
@@ -78,7 +79,7 @@ export function OrcaTimelinePanel({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--mo-border-default)' }}>
             <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{isZh ? '主控团队交付汇总（Lead Synthesis）' : 'Lead Team Synthesis'}</span>
+              <span>{t('orca.synthesisHeading')}</span>
             </div>
             <button
               type="button"
@@ -91,7 +92,7 @@ export function OrcaTimelinePanel({
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
               {copiedSyn ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              <span>{copiedSyn ? (isZh ? '已复制' : 'Copied') : isZh ? '复制汇报' : 'Copy'}</span>
+              <span>{copiedSyn ? t('orca.copied') : t('orca.copyReport')}</span>
             </button>
           </div>
           <RichAnswerCard content={lastSynthesis} />
@@ -109,9 +110,7 @@ export function OrcaTimelinePanel({
           <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             <MessageSquare className="h-3.5 w-3.5" />
             <span>
-              {isZh
-                ? `团队协同时间线与审批闸门 (${messages.length})`
-                : `Team Timeline & Human Gates (${messages.length})`}
+              {t('orca.timelineCount', { count: messages.length })}
             </span>
           </div>
         </div>
@@ -146,16 +145,10 @@ export function OrcaTimelinePanel({
                         active={m.gateStatus === 'approved'}
                         label={
                           m.gateStatus === 'pending'
-                            ? isZh
-                              ? '待审批'
-                              : 'Pending'
+                            ? t('orca.gateStatus.pending')
                             : m.gateStatus === 'approved'
-                              ? isZh
-                                ? '已放行'
-                                : 'Approved'
-                              : isZh
-                                ? '已驳回'
-                                : 'Rejected'
+                              ? t('orca.gateStatus.approved')
+                              : t('orca.gateStatus.rejected')
                         }
                       />
                     )}
@@ -179,7 +172,7 @@ export function OrcaTimelinePanel({
                       style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                     >
                       <X className="h-3 w-3" />
-                      <span>{isZh ? '驳回' : 'Reject'}</span>
+                      <span>{t('orca.reject')}</span>
                     </button>
                     <button
                       type="button"
@@ -189,7 +182,7 @@ export function OrcaTimelinePanel({
                       style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                     >
                       <ShieldCheck className="h-3 w-3" />
-                      <span>{isZh ? '批准放行' : 'Approve Gate'}</span>
+                      <span>{t('orca.approveGate')}</span>
                     </button>
                   </div>
                 )}
@@ -198,9 +191,7 @@ export function OrcaTimelinePanel({
           </div>
         ) : (
           <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh
-              ? '尚无团队协作记录。在上方执行自动拆解任务或发送消息/审批闸门即可实时记录。'
-              : 'No team timeline entries yet. Dispatch a mission or post a gate/note below.'}
+            {t('orca.timelineEmpty')}
           </p>
         )}
 
@@ -214,11 +205,7 @@ export function OrcaTimelinePanel({
                 void sendMsg('system');
               }
             }}
-            placeholder={
-              isZh
-                ? '向团队板发布协调说明，或发起人工审批闸门（Gate）...'
-                : 'Post a team note or raise a human approval gate...'
-            }
+            placeholder={t('orca.notePlaceholder')}
             className="h-8 min-w-[200px] flex-1"
           />
           <button
@@ -229,7 +216,7 @@ export function OrcaTimelinePanel({
             className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11px] font-medium disabled:opacity-45"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
           >
-            <span>{isZh ? '发布说明' : 'Post Note'}</span>
+            <span>{t('orca.postNote')}</span>
           </button>
           <button
             type="button"
@@ -240,7 +227,7 @@ export function OrcaTimelinePanel({
             style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
           >
             <ShieldAlert className="h-3 w-3" />
-            <span>{isZh ? '发起审批闸门' : 'Raise Gate'}</span>
+            <span>{t('orca.raiseGate')}</span>
           </button>
         </div>
       </div>

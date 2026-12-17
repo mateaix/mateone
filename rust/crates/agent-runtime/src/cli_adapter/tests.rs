@@ -53,6 +53,7 @@ fn builds_command_specs_for_all_cli_peers() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(cc.binary, "claude");
     assert!(cc.args.contains(&"--output-format".into()));
@@ -74,6 +75,7 @@ fn builds_command_specs_for_all_cli_peers() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(codex.binary, "codex");
     assert_eq!(codex.args[0], "exec");
@@ -93,6 +95,7 @@ fn builds_command_specs_for_all_cli_peers() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(kimi.binary, "kimi");
     assert!(!kimi.args.contains(&"--plan".into()));
@@ -113,6 +116,7 @@ fn builds_command_specs_for_all_cli_peers() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert!(!kimi_bypass.args.contains(&"--auto".into()));
     assert!(kimi_bypass.args.contains(&"-y".into()));
@@ -130,6 +134,7 @@ fn builds_command_specs_for_all_cli_peers() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(qoder.binary, "qodercli");
     assert!(qoder.args.contains(&"-f".into()));
@@ -148,6 +153,7 @@ fn builds_command_specs_for_all_cli_peers() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(cursor.binary, "cursor-agent");
     assert!(cursor.args.contains(&"--stream-partial-output".into()));
@@ -316,6 +322,7 @@ fn kimi_bridge_env_and_command_spec_and_error_classification() {
         base_url: Some("http://127.0.0.1:8081".into()),
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert!(!bridge_spec.args.contains(&"-m".into()));
 
@@ -518,6 +525,7 @@ fn deepseek_harness_env_command_spec_and_auth_classification() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(spec.binary, "dsh");
     assert_eq!(
@@ -613,6 +621,7 @@ fn workbuddy_codebuddy_taiyi_and_qoderclicn_integration_works() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(wb.binary, "workbuddy");
     assert!(wb.args.contains(&"--permission-mode".into()));
@@ -632,6 +641,7 @@ fn workbuddy_codebuddy_taiyi_and_qoderclicn_integration_works() {
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(ty.binary, "taiyi");
     assert_eq!(&ty.args[..4], &["exec", "--json", "--client", "mateone"]);
@@ -725,6 +735,7 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         base_url: None,
         api_key: None,
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(native_spec.args[0], "exec");
 
@@ -741,6 +752,7 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         base_url: Some("http://127.0.0.1:3425/v1".into()),
         api_key: Some("mateone-magpie-local".into()),
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(custom_fresh.args[0], "-c");
     assert_eq!(custom_fresh.args[1], "model_provider=\"mateone_custom\"");
@@ -761,6 +773,7 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         base_url: Some("http://127.0.0.1:3425".into()),
         api_key: Some("mateone-magpie-local".into()),
         binary_path: None,
+        reasoning_effort: None,
     });
     assert_eq!(custom_resume.args[0], "-c");
     assert_eq!(custom_resume.args[4], "exec");
@@ -800,4 +813,65 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         claude_custom.get("ANTHROPIC_API_KEY").map(String::as_str),
         Some("mateone-magpie-local")
     );
+}
+
+#[test]
+fn codex_and_claude_reasoning_effort_args() {
+    let codex_xhigh = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "codex".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Analyze lock contention".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: Some("gpt-5.4".into()),
+        permission_mode: Some("plan".into()),
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+        reasoning_effort: Some("xhigh".into()),
+    });
+    assert_eq!(codex_xhigh.args[0], "-c");
+    assert_eq!(codex_xhigh.args[1], "model_reasoning_effort=\"xhigh\"");
+    assert_eq!(codex_xhigh.args[2], "exec");
+
+    let codex_auto = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "codex".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Ping".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: None,
+        permission_mode: None,
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+        reasoning_effort: Some("auto".into()),
+    });
+    assert_eq!(codex_auto.args[0], "exec");
+
+    let claude_high = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "claude-code".into(),
+        cwd: "/tmp/repo".into(),
+        prompt: "Review diff".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: None,
+        permission_mode: None,
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        binary_path: None,
+        reasoning_effort: Some("high".into()),
+    });
+    let eff_idx = claude_high
+        .args
+        .iter()
+        .position(|a| a == "--effort")
+        .expect("--effort flag present");
+    assert_eq!(claude_high.args[eff_idx + 1], "high");
 }

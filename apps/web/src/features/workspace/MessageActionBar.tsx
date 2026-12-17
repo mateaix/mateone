@@ -71,12 +71,9 @@ export function MessageActionBar({
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
 
-  const forkLabel =
-    locale === 'zh-CN' ? '分支新会话' : locale === 'ko' ? '새 세션 분기' : 'Fork session';
-  const rewindLabel =
-    locale === 'zh-CN' ? '回退到此处重编' : locale === 'ko' ? '이 지점으로 되돌리기' : 'Rewind to here';
-  const threadLabel =
-    locale === 'zh-CN' ? '开启子线程' : locale === 'ko' ? '스레드 시작' : 'Start thread';
+  const forkLabel = t('msg.forkSession');
+  const rewindLabel = t('msg.rewindHere');
+  const threadLabel = t('msg.startThread');
 
   const handleCopy = () => {
     void copyTextToClipboard(copyText);
@@ -102,11 +99,7 @@ export function MessageActionBar({
     const costUsd = (badge.costUsdMicros ?? 0) / 1_000_000;
     const shortModel = formatModelShort(badge.model || badge.engine, locale);
     const metaLabel = !badge.live
-      ? locale === 'zh-CN'
-        ? '回退'
-        : locale === 'ko'
-          ? '폴백'
-          : 'Fallback'
+      ? t('msg.fallbackBadge')
       : costUsd > 0
         ? formatTurnCostUsd(costUsd)
         : totalTokens > 0

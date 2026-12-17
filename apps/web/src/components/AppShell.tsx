@@ -22,6 +22,7 @@ import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
 import type { NavSection } from '../lib/router';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { readUnreadSessionMap, subscribeUnreadChanges } from './sidebarUnread';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
 import { UnifiedSidebar, type SidebarBotSummary } from './UnifiedSidebar';
 
@@ -90,6 +91,14 @@ export function AppShell({
   const setMobileMenuOpen = onMobileMenuOpenChange ?? setInternalMobileOpen;
   const [cmdOpen, setCmdOpen] = useState(false);
   const [health, setHealth] = useState<HealthSummary | null>(null);
+  const [unreadCount, setUnreadCount] = useState<number>(
+    () => Object.keys(readUnreadSessionMap()).length,
+  );
+
+  useEffect(() => {
+    const sync = () => setUnreadCount(Object.keys(readUnreadSessionMap()).length);
+    return subscribeUnreadChanges(sync);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -131,8 +140,9 @@ export function AppShell({
   const activeNavLabel = navItems.find((i) => i.id === activeSection)?.label ?? activeSection;
 
   useEffect(() => {
-    document.title = `${activeNavLabel} · ${t('app.title')}`;
-  }, [activeNavLabel, t]);
+    const prefix = unreadCount > 0 ? `(${unreadCount}) ` : '';
+    document.title = `${prefix}${activeNavLabel} · ${t('app.title')}`;
+  }, [activeNavLabel, t, unreadCount]);
 
   const renderSidebar = (isMobile: boolean) => (
     <UnifiedSidebar
@@ -167,6 +177,7 @@ export function AppShell({
       }}
       onCollapseDesktop={!isMobile ? onToggleDesktopSidebar : undefined}
       onCloseMobile={isMobile ? () => setMobileMenuOpen(false) : undefined}
+      onUnreadSummaryChange={(count) => setUnreadCount(count)}
       onSignOut={onSignOut}
     />
   );
@@ -339,6 +350,7 @@ export function AppShell({
         navItems={navItems}
         onSelectSection={onSelectSection}
         onNewChat={onNewChat}
+        onStartCompanionChat={onStartCompanionChat}
       />
     </div>
   );

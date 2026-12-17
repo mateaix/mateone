@@ -9,12 +9,13 @@ import {
   MessageSquareMore,
   RefreshCw,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { ConsensusDebateState, DebateSlotResult } from './consensusDebate';
 
 export interface WorkspaceDebateSectionProps {
   debate: ConsensusDebateState;
-  isZh: boolean;
+  isZh?: boolean;
   streamElapsedSec: number;
   onRetryDebate: () => void;
   onAdoptConsensus: () => void;
@@ -22,7 +23,6 @@ export interface WorkspaceDebateSectionProps {
 
 function renderSlotBody(
   slot: DebateSlotResult,
-  isZh: boolean,
   streamElapsedSec: number,
   emptyLabel: string,
 ) {
@@ -73,18 +73,17 @@ function renderSlotBody(
           <span>{slot.latencyMs} ms</span>
         </div>
       )}
-      {isZh ? null : null}
     </div>
   );
 }
 
 export function WorkspaceDebateSection({
   debate,
-  isZh,
   streamElapsedSec,
   onRetryDebate,
   onAdoptConsensus,
 }: WorkspaceDebateSectionProps) {
+  const { t } = useI18n();
   const [critiqueExpanded, setCritiqueExpanded] = useState(true);
   const critiqueBusy = debate.critiqueA.streaming || debate.critiqueB.streaming;
   const critiqueDone = !critiqueBusy;
@@ -114,18 +113,18 @@ export function WorkspaceDebateSection({
               <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
             )}
             <MessageSquareMore className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
-            <span>{isZh ? '第 2 轮 · 互相检查对方的方案' : 'Round 2 · Cross-Critique'}</span>
+            <span>{t('debate.round2Title')}</span>
           </div>
           <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
             {critiqueBusy ? (
               <span className="inline-flex items-center gap-1.5">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                <span>{isZh ? '双方互审中...' : 'Peer reviewing...'}</span>
+                <span>{t('debate.peerReviewing')}</span>
               </span>
             ) : critiqueDone ? (
               <span className="inline-flex items-center gap-1">
                 <CheckCircle2 className="h-3 w-3" style={{ color: 'var(--mo-accent-primary)' }} />
-                <span>{isZh ? '交叉质询完成' : 'Critiques complete'}</span>
+                <span>{t('debate.critiquesComplete')}</span>
               </span>
             ) : null}
           </span>
@@ -134,8 +133,8 @@ export function WorkspaceDebateSection({
         {critiqueExpanded && (
           <div className="grid gap-3 border-t p-3.5 md:grid-cols-2" style={{ borderColor: 'var(--mo-border-default)' }}>
             {[
-              { key: 'a', tag: isZh ? 'A 质询 B' : 'A critiques B', slot: debate.critiqueA },
-              { key: 'b', tag: isZh ? 'B 质询 A' : 'B critiques A', slot: debate.critiqueB },
+              { key: 'a', tag: t('debate.aCritiquesB'), slot: debate.critiqueA },
+              { key: 'b', tag: t('debate.bCritiquesA'), slot: debate.critiqueB },
             ].map((item) => (
               <div
                 key={item.key}
@@ -158,9 +157,8 @@ export function WorkspaceDebateSection({
                 </div>
                 {renderSlotBody(
                   item.slot,
-                  isZh,
                   streamElapsedSec,
-                  isZh ? '正在审查对方提案...' : 'Reviewing peer proposal...',
+                  t('debate.reviewingPeer'),
                 )}
               </div>
             ))}
@@ -192,7 +190,7 @@ export function WorkspaceDebateSection({
           >
             <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
               <Gavel className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-              <span>{isZh ? '第 3 轮 · 汇总分歧与建议' : 'Round 3 · Consensus Council Verdict'}</span>
+              <span>{t('debate.round3Title')}</span>
               <span
                 className="rounded-full px-2 py-0.5 text-[10px] font-medium"
                 style={{
@@ -200,14 +198,14 @@ export function WorkspaceDebateSection({
                   color: 'var(--mo-fg-secondary)',
                 }}
               >
-                {isZh ? '裁判' : 'Judge'} · {debate.judgeLabel}
+                {t('composer.judgeLabel')} · {debate.judgeLabel}
               </span>
             </div>
             <div className="flex items-center gap-2">
               {debate.verdict.streaming ? (
                 <span className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  <span>{isZh ? '裁判汇总中...' : 'Synthesizing verdict...'}</span>
+                  <span>{t('debate.synthesizing')}</span>
                 </span>
               ) : debate.verdict.error ? (
                 <button
@@ -220,7 +218,7 @@ export function WorkspaceDebateSection({
                   }}
                 >
                   <RefreshCw className="h-3 w-3" />
-                  <span>{isZh ? '重跑共识裁决' : 'Retry Verdict'}</span>
+                  <span>{t('debate.retryVerdict')}</span>
                 </button>
               ) : null}
             </div>
@@ -228,9 +226,8 @@ export function WorkspaceDebateSection({
 
           {renderSlotBody(
             debate.verdict,
-            isZh,
             streamElapsedSec,
-            isZh ? '正在整理两份方案的共同点和分歧…' : 'Synthesizing final consensus verdict...',
+            t('debate.synthesizingDesc'),
           )}
 
           {!debate.verdict.streaming && debate.verdict.buffer.trim() && (
@@ -246,7 +243,7 @@ export function WorkspaceDebateSection({
                 }}
               >
                 <Check className="h-3.5 w-3.5" />
-                <span>{isZh ? '采纳共识裁决' : 'Adopt Consensus'}</span>
+                <span>{t('debate.adoptConsensus')}</span>
               </button>
             </div>
           )}

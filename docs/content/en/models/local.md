@@ -32,3 +32,11 @@ Load a model in Ollama or LM Studio first. Choose Import from local app and chec
 ![The sample has one model available in Ollama.](../../../public/screens/en-local.png)
 
 Default ports are Magpie 3425, Ollama 11434, LM Studio 1234 and llama.cpp 8088. If offline, check the service. If the count is zero, load a model and rescan. Saving an account connection also needs a backend.
+
+## Connect Magpie
+
+Start Magpie and enable a model or routing group. In Model Providers, import from local apps and choose Magpie. If it is already listed, select the provider and click **Sync Magpie Models**. Pick the returned ID in a new chat and send a short test without project files.
+
+Check `http://127.0.0.1:3425/api/hello` to identify the gateway. Discovery queries `/v1/models`. For a custom port, adjust the OpenAI-compatible base URL `http://127.0.0.1:3425/v1` and supply credentials if required. Magpie may forward requests to cloud services. Check the destination before sharing code. Install coding CLIs separately.
+
+[Magpie · Connect Magpie](https://usemagpie.ai/docs/integrate)

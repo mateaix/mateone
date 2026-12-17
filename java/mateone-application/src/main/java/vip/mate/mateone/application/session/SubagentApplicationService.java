@@ -9,6 +9,7 @@ import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class SubagentApplicationService {
@@ -48,7 +49,10 @@ public class SubagentApplicationService {
     public SubagentRun startRun(String accountId, String sessionId, StartSubagentRunCommand cmd) {
         requireOwnedSession(accountId, sessionId);
         if (cmd == null || cmd.prompt() == null || cmd.prompt().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Subagent prompt is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.subagent.prompt_required",
+                    "Subagent prompt is required");
         }
         String role = (cmd.role() == null || cmd.role().isBlank()) ? "research" : cmd.role().trim();
         String harness = (cmd.harnessKind() == null || cmd.harnessKind().isBlank()) ? "agentscope" : cmd.harnessKind().trim();
@@ -81,9 +85,15 @@ public class SubagentApplicationService {
     ) {
         requireOwnedSession(accountId, sessionId);
         subagentRepo.findRunByIdAndSessionId(runId, sessionId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Subagent run not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.subagent.run_not_found",
+                        "Subagent run not found"));
         if (cmd == null || cmd.content() == null) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Transcript content is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.subagent.transcript_required",
+                    "Transcript content is required");
         }
         List<SubagentTranscriptEntry> existing = subagentRepo.findTranscriptByRunId(runId);
         int nextSeq = existing.size() + 1;
@@ -103,7 +113,10 @@ public class SubagentApplicationService {
     public List<SubagentTranscriptEntry> getTranscript(String accountId, String sessionId, String runId) {
         requireOwnedSession(accountId, sessionId);
         subagentRepo.findRunByIdAndSessionId(runId, sessionId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Subagent run not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.subagent.run_not_found",
+                        "Subagent run not found"));
         return subagentRepo.findTranscriptByRunId(runId);
     }
 
@@ -115,7 +128,10 @@ public class SubagentApplicationService {
     ) {
         requireOwnedSession(accountId, sessionId);
         SubagentRun existing = subagentRepo.findRunByIdAndSessionId(runId, sessionId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Subagent run not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.subagent.run_not_found",
+                        "Subagent run not found"));
         String status = (cmd != null && cmd.status() != null && !cmd.status().isBlank())
                 ? cmd.status().trim().toLowerCase()
                 : "completed";
@@ -138,6 +154,10 @@ public class SubagentApplicationService {
 
     private void requireOwnedSession(String accountId, String sessionId) {
         sessionRepo.findByIdAndAccountId(sessionId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Session not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.session.not_found",
+                        Map.of("sessionId", String.valueOf(sessionId)),
+                        "Session not found"));
     }
 }

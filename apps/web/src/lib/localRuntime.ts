@@ -240,6 +240,31 @@ function shouldPreferLocal(): boolean {
   return getConnectionConfig().mode !== 'backend';
 }
 
+export interface WorkspaceFuzzyMatch {
+  relativePath: string;
+  score: number;
+}
+
+export async function fuzzyFindWorkspaceFiles(
+  root: string,
+  query: string,
+  limit = 14,
+): Promise<WorkspaceFuzzyMatch[]> {
+  const cfg = getConnectionConfig();
+  const raw = await fetchJsonWithTimeout<Array<{ relative_path: string; score: number }>>(
+    `${cfg.localRuntimeUrl}/v1/files/fuzzy`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ root, query, limit }),
+    },
+    4000,
+  );
+  return raw.map((item) => ({
+    relativePath: item.relative_path,
+    score: Number(item.score ?? 0),
+  }));
+}
+
 export async function fetchWorkspaceTree(
   root: string,
   maxDepth = 4,
@@ -696,11 +721,16 @@ export async function streamLocalCliTurn(
     baseUrl?: string;
     apiKey?: string;
     binaryPath?: string;
+    reasoningEffort?: string | null;
     signal?: AbortSignal;
   },
   callbacks: LocalStreamTurnCallbacks = {},
 ): Promise<LocalCliTurnSummary> {
   const cfg = getConnectionConfig();
+  const normalizedEffort =
+    params.reasoningEffort && params.reasoningEffort !== 'auto'
+      ? params.reasoningEffort
+      : undefined;
   const res = await fetch(`${cfg.localRuntimeUrl}/v1/cli/turns/stream`, {
     method: 'POST',
     headers: {
@@ -720,6 +750,7 @@ export async function streamLocalCliTurn(
       baseUrl: params.baseUrl,
       apiKey: params.apiKey,
       binaryPath: params.binaryPath?.trim() || undefined,
+      ...(normalizedEffort ? { reasoningEffort: normalizedEffort } : {}),
     }),
     signal: params.signal,
   });
@@ -854,11 +885,16 @@ export async function streamLocalModelChat(params: {
   messages: Array<{ role: string; content: string }>;
   apiKey?: string;
   protocol?: string;
+  reasoningEffort?: string | null;
   signal?: AbortSignal;
   onThinking?: (delta: string) => void;
   onDelta?: (delta: string) => void;
 }): Promise<{ content: string; inputTokens: number; outputTokens: number; engine: string }> {
   const cfg = getConnectionConfig();
+  const normalizedEffort =
+    params.reasoningEffort && params.reasoningEffort !== 'auto'
+      ? params.reasoningEffort
+      : undefined;
   const cleanBase = params.baseUrl.trim().replace(/\/+$/, '');
   const upstreamBase = cleanBase.endsWith('/v1') ? cleanBase.slice(0, -3) : cleanBase;
 
@@ -890,6 +926,7 @@ export async function streamLocalModelChat(params: {
       model: params.model,
       stream: true,
       messages: params.messages,
+      ...(normalizedEffort ? { reasoning_effort: normalizedEffort } : {}),
     }),
     signal: params.signal,
   });

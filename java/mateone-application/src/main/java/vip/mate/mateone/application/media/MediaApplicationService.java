@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 public class MediaApplicationService {
@@ -52,7 +53,10 @@ public class MediaApplicationService {
 
     public MediaBlob registerBlob(String accountId, RegisterBlobCommand cmd) {
         if (cmd == null || cmd.mimeType() == null || cmd.mimeType().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "mimeType is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.media.mime_required",
+                    "mimeType is required");
         }
         String mime = validateMimeType(cmd.mimeType());
         long byteSize = cmd.byteSize() == null ? 0L : Math.max(0L, cmd.byteSize());
@@ -61,7 +65,10 @@ public class MediaApplicationService {
             try {
                 decoded = Base64.getDecoder().decode(cmd.base64Data().trim());
             } catch (IllegalArgumentException ex) {
-                throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid base64Data");
+                throw new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.media.invalid_base64",
+                        "Invalid base64Data");
             }
             if (byteSize == 0L) {
                 byteSize = decoded.length;
@@ -87,7 +94,11 @@ public class MediaApplicationService {
 
     public MediaBlob getBlob(String accountId, String id) {
         return blobRepository.findByIdAndAccountId(id, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Media blob not found: " + id));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.media.blob_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "Media blob not found: " + id));
     }
 
     public void deleteBlob(String accountId, String id) {
@@ -98,7 +109,10 @@ public class MediaApplicationService {
     public MediaInvocationReceipt recordGenerationInvocation(String accountId, RecordInvocationCommand cmd) {
         if (cmd == null || cmd.mediaKind() == null || cmd.mediaKind().isBlank()
                 || cmd.prompt() == null || cmd.prompt().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "mediaKind and prompt are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.media.kind_prompt_required",
+                    "mediaKind and prompt are required");
         }
         String kind = cmd.mediaKind().trim().toLowerCase(Locale.ROOT);
         String defaultMime = switch (kind) {
@@ -112,7 +126,11 @@ public class MediaApplicationService {
                 ? validateMimeType(cmd.outputMimeType())
                 : defaultMime;
         if ("application/octet-stream".equals(mime)) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Unsupported mediaKind: " + kind);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.media.kind_unsupported",
+                    Map.of("kind", kind),
+                    "Unsupported mediaKind: " + kind);
         }
         long size = cmd.byteSize() == null || cmd.byteSize() <= 0L ? 4096L : cmd.byteSize();
         String id = UUID.randomUUID().toString();
@@ -138,7 +156,11 @@ public class MediaApplicationService {
         String mime = rawMime.trim().toLowerCase(Locale.ROOT);
         boolean allowed = ALLOWED_MIME_PREFIXES.stream().anyMatch(mime::startsWith);
         if (!allowed) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Forbidden media MIME type: " + mime);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.media.mime_forbidden",
+                    Map.of("mime", mime),
+                    "Forbidden media MIME type: " + mime);
         }
         return mime;
     }

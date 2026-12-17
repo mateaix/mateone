@@ -2,6 +2,7 @@ import { CompanionAvatar } from './CompanionAvatar';
 import { useEffect, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 import { UiInput, UiModal, UiTextarea } from '../../components/ui';
 import {
   normalizeBotProfile,
@@ -12,16 +13,16 @@ import {
 export function BotGroupCreateModal({
   open,
   bots,
-  isZh,
   onClose,
   onCreated,
 }: {
   open: boolean;
   bots: RawBotProfile[];
-  isZh: boolean;
+  isZh?: boolean;
   onClose: () => void;
   onCreated: (group: BotGroup) => Promise<void> | void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedBotIds, setSelectedBotIds] = useState<string[]>([]);
@@ -74,12 +75,8 @@ export function BotGroupCreateModal({
     <UiModal
       open={open}
       onClose={onClose}
-      title={isZh ? '新建智能体协作群' : 'Create Companion Group'}
-      subtitle={
-        isZh
-          ? '将多位不同专长的伙伴拉入同一协作频道，使用 @ 协同发言与推进多步骤计划'
-          : 'Bring specialized companions into one shared channel with @mentions and shared plans'
-      }
+      title={t('bots.groupCreate.title')}
+      subtitle={t('bots.groupCreate.subtitle')}
       size="md"
       footer={
         <>
@@ -89,7 +86,7 @@ export function BotGroupCreateModal({
             className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
-            {isZh ? '取消' : 'Cancel'}
+            {t('bots.cancel')}
           </button>
           <button
             type="button"
@@ -99,7 +96,7 @@ export function BotGroupCreateModal({
             style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>{isZh ? '创建协作群' : 'Create Group'}</span>
+            <span>{t('bots.groupCreate.createBtn')}</span>
           </button>
         </>
       }
@@ -107,34 +104,34 @@ export function BotGroupCreateModal({
       <div className="space-y-3.5 text-xs">
         <label className="block space-y-1">
           <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh ? '群名称' : 'Group Name'}
+            {t('bots.groupCreate.nameLabel')}
           </span>
           <UiInput
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={isZh ? '例如：架构与发布评审群' : 'Architecture & Release Guild'}
+            placeholder={t('bots.groupCreate.namePlaceholder')}
           />
         </label>
 
         <label className="block space-y-1">
           <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh ? '群协作目标（可选）' : 'Group Mission (optional)'}
+            {t('bots.groupCreate.missionLabel')}
           </span>
           <UiTextarea
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder={isZh ? '说明该协作群负责的模块或阶段任务...' : 'Describe what this team collaborates on...'}
+            placeholder={t('bots.groupCreate.missionPlaceholder')}
           />
         </label>
 
         <div className="space-y-1.5">
           <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh ? '选择初始伙伴成员' : 'Initial Companion Members'}
+            {t('bots.groupCreate.membersLabel')}
           </span>
           {bots.length === 0 ? (
             <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '请先在伙伴花名册创建至少 1 位伙伴。' : 'Create a companion first to add members.'}
+              {t('bots.groupCreate.noCompanions')}
             </p>
           ) : (
             <div className="flex flex-wrap gap-1.5">

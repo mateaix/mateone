@@ -17,21 +17,24 @@ import {
   type BotGroup,
   type RawBotProfile,
 } from '../features/bots/companionTypes';
+import { useI18n, type I18nParams } from '../i18n';
 import { apiRequest } from '../lib/api';
 import type { SidebarBotSummary } from './UnifiedSidebar';
 
-function formatShortTime(ts?: number | null): string {
+function formatShortTime(
+  ts: number | null | undefined,
+  t: (key: string, params?: I18nParams) => string,
+): string {
   if (!ts) return '';
   const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60_000));
-  if (diffMin < 1) return '刚刚';
-  if (diffMin < 60) return `${diffMin}m`;
+  if (diffMin < 1) return t('time.justNow');
+  if (diffMin < 60) return t('time.shortMinutes', { n: diffMin });
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
-  return `${Math.floor(diffHr / 24)}d`;
+  if (diffHr < 24) return t('time.shortHours', { n: diffHr });
+  return t('time.shortDays', { n: Math.floor(diffHr / 24) });
 }
 
 export function SidebarCompanionsSection({
-  isZh,
   bots,
   groups,
   searchQuery,
@@ -43,7 +46,7 @@ export function SidebarCompanionsSection({
   onCloseMobile,
   onMutated,
 }: {
-  isZh: boolean;
+  isZh?: boolean;
   bots: SidebarBotSummary[];
   groups: BotGroup[];
   searchQuery: string;
@@ -55,6 +58,7 @@ export function SidebarCompanionsSection({
   onCloseMobile?: () => void;
   onMutated: () => void;
 }) {
+  const { t } = useI18n();
   const [stripCollapsed, setStripCollapsed] = useState(false);
   const [expandedAll, setExpandedAll] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -152,10 +156,10 @@ export function SidebarCompanionsSection({
           onClick={() => setStripCollapsed((v) => !v)}
           className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium"
           style={{ color: 'var(--mo-fg-muted)' }}
-          title={isZh ? '点击折叠为单行头像条' : 'Toggle compact avatar strip'}
+          title={t('companions.toggleStrip')}
         >
           {stripCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-          <span>{isZh ? '伙伴与群聊' : 'Buddies & Groups'}</span>
+          <span>{t('companions.title')}</span>
           {visibleItems.length > 0 && (
             <span className="rounded-full px-1 text-[9px] tabular-nums opacity-75">
               {visibleItems.length}
@@ -170,7 +174,7 @@ export function SidebarCompanionsSection({
               onClick={() => setShowHidden((v) => !v)}
               className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md"
               style={{ color: 'var(--mo-fg-muted)' }}
-              title={isZh ? `显示已隐藏 (${hiddenBots.length})` : `Show hidden (${hiddenBots.length})`}
+              title={t('companions.showHiddenCount', { count: hiddenBots.length })}
             >
               {showHidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
             </button>
@@ -181,8 +185,8 @@ export function SidebarCompanionsSection({
             onClick={() => setPlusOpen((v) => !v)}
             className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md text-xs"
             style={{ color: 'var(--mo-fg-muted)' }}
-            title={isZh ? '新建伙伴 / 新建群聊' : 'New buddy / New group chat'}
-            aria-label="Buddies quick menu"
+            title={t('companions.newPlusTooltip')}
+            aria-label={t('companions.newPlusTooltip')}
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
@@ -200,7 +204,7 @@ export function SidebarCompanionsSection({
               className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '新建伙伴' : 'New Buddy'}</span>
+              <span>{t('companions.newBuddyAction')}</span>
             </button>
             <button
               type="button"
@@ -212,7 +216,7 @@ export function SidebarCompanionsSection({
               className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
             >
               <MessagesSquare className="h-3.5 w-3.5" />
-              <span>{isZh ? '新建群聊' : 'New Group Chat'}</span>
+              <span>{t('companions.newGroupChatAction')}</span>
             </button>
             <button
               type="button"
@@ -224,7 +228,7 @@ export function SidebarCompanionsSection({
               className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
             >
               <Settings2 className="h-3.5 w-3.5" />
-              <span>{isZh ? '管理全部伙伴' : 'Manage Buddies'}</span>
+              <span>{t('companions.manageAllAction')}</span>
             </button>
           </div>
         )}
@@ -304,7 +308,7 @@ export function SidebarCompanionsSection({
                         {entry.name}
                       </span>
                       <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {formatShortTime(entry.updatedAt)}
+                        {formatShortTime(entry.updatedAt, t)}
                       </span>
                     </button>
                   );
@@ -347,7 +351,7 @@ export function SidebarCompanionsSection({
                         className="shrink-0 text-[10px] tabular-nums group-hover:hidden"
                         style={{ color: 'var(--mo-fg-muted)' }}
                       >
-                        {formatShortTime(bot.updatedAt)}
+                        {formatShortTime(bot.updatedAt, t)}
                       </span>
                     </button>
 
@@ -356,7 +360,7 @@ export function SidebarCompanionsSection({
                         type="button"
                         onClick={() => void patchBotMeta(bot, { pinned: !norm.avatar.pinned })}
                         className="cursor-pointer rounded p-1 opacity-70 hover:opacity-100"
-                        title={norm.avatar.pinned ? (isZh ? '取消置顶' : 'Unpin') : isZh ? '置顶' : 'Pin'}
+                        title={norm.avatar.pinned ? t('companions.unpinAction') : t('companions.pinAction')}
                       >
                         {norm.avatar.pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
                       </button>
@@ -364,7 +368,7 @@ export function SidebarCompanionsSection({
                         type="button"
                         onClick={() => void patchBotMeta(bot, { hidden: true })}
                         className="cursor-pointer rounded p-1 opacity-70 hover:opacity-100"
-                        title={isZh ? '隐藏' : 'Hide'}
+                        title={t('companions.hideAction')}
                       >
                         <EyeOff className="h-3 w-3" />
                       </button>
@@ -375,7 +379,7 @@ export function SidebarCompanionsSection({
                           onCloseMobile?.();
                         }}
                         className="cursor-pointer rounded p-1 opacity-70 hover:opacity-100"
-                        title={isZh ? '伙伴设置' : 'Settings'}
+                        title={t('companions.buddySettingsTooltip')}
                       >
                         <Settings2 className="h-3 w-3" />
                       </button>
@@ -393,12 +397,8 @@ export function SidebarCompanionsSection({
                 >
                   <span>
                     {expandedAll
-                      ? isZh
-                        ? '收起部分'
-                        : 'Show fewer'
-                      : isZh
-                        ? `展开全部 ${visibleItems.length} 个`
-                        : `Show all ${visibleItems.length}`}
+                      ? t('companions.showFewer')
+                      : t('companions.showAllCount', { count: visibleItems.length })}
                   </span>
                 </button>
               )}
@@ -423,7 +423,7 @@ export function SidebarCompanionsSection({
                   MateOne
                 </div>
                 <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? '管理伙伴 / 对话招聘' : 'Manage Companions'}
+                  {t('companions.manageEmptySubtitle')}
                 </div>
               </div>
             </button>
@@ -432,7 +432,7 @@ export function SidebarCompanionsSection({
           {showHidden && hiddenBots.length > 0 && (
             <div className="mt-1 space-y-0.5 border-t pt-1" style={{ borderColor: 'var(--mo-border-default)' }}>
               <div className="px-2.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? `已隐藏 (${hiddenBots.length})` : `Hidden (${hiddenBots.length})`}
+                {t('companions.hiddenSectionLabel', { count: hiddenBots.length })}
               </div>
               {hiddenBots.map(({ raw, norm }) => (
                 <div key={raw.id} className="flex items-center justify-between px-2.5 py-0.5 text-xs opacity-75">
@@ -444,7 +444,7 @@ export function SidebarCompanionsSection({
                     type="button"
                     onClick={() => void patchBotMeta(raw, { hidden: false })}
                     className="mo-hover cursor-pointer rounded p-1"
-                    title={isZh ? '恢复显示' : 'Unhide'}
+                    title={t('companions.unhideAction')}
                   >
                     <Eye className="h-3 w-3" />
                   </button>

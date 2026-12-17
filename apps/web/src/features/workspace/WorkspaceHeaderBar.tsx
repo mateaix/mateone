@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Activity, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles, Users } from 'lucide-react';
+import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { UiSelect } from '../../components/ui';
 import {
@@ -10,7 +11,7 @@ import {
 import { HARNESS_OPTIONS, buildSuggestionSets } from './workspaceTypes';
 
 export interface WorkspaceHeaderBarProps {
-  t: (key: string) => string;
+  t?: (key: string, params?: I18nParams) => string;
   onOpenMobileMenu?: () => void;
   desktopSidebarCollapsed?: boolean;
   onToggleDesktopSidebar?: () => void;
@@ -30,7 +31,6 @@ export interface WorkspaceHeaderBarProps {
 }
 
 export function WorkspaceHeaderBar({
-  t,
   onOpenMobileMenu,
   desktopSidebarCollapsed,
   onToggleDesktopSidebar,
@@ -48,6 +48,7 @@ export function WorkspaceHeaderBar({
   glanceOpen,
   onToggleGlance,
 }: WorkspaceHeaderBarProps) {
+  const { t } = useI18n();
   return (
     <header
       className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
@@ -63,7 +64,7 @@ export function WorkspaceHeaderBar({
             onClick={onOpenMobileMenu}
             className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:hidden"
             style={{ borderColor: 'var(--mo-border-default)' }}
-            aria-label="Open navigation"
+            aria-label={t('headerBar.openNav')}
           >
             <Menu className="h-4 w-4" />
           </button>
@@ -112,7 +113,7 @@ export function WorkspaceHeaderBar({
             <Activity className="h-3 w-3 shrink-0" />
             <span>
               {telemetrySummary && telemetrySummary.totalTokens > 0
-                ? `${formatCompactTokens(telemetrySummary.totalTokens)} tok · ${formatUsdCost(telemetrySummary.costUsd)}${telemetrySummary.savedUsd >= 0.0005 ? ` (saved ${formatUsdCost(telemetrySummary.savedUsd)})` : ''} · ${telemetrySummary.contextPct}%`
+                ? `${formatCompactTokens(telemetrySummary.totalTokens)} tok · ${formatUsdCost(telemetrySummary.costUsd)}${telemetrySummary.savedUsd >= 0.0005 ? ` (${t('headerBar.savedCost', { amount: formatUsdCost(telemetrySummary.savedUsd).replace(/^\$/, '') })})` : ''} · ${telemetrySummary.contextPct}%`
                 : t('workspace.tab.monitor')}
             </span>
           </button>
@@ -127,7 +128,7 @@ export function WorkspaceHeaderBar({
               backgroundColor: glanceOpen ? 'var(--mo-bg-elevated)' : 'transparent',
               color: glanceOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
             }}
-            title="At a Glance (Todos & Outputs)"
+            title={t('headerBar.atAGlance')}
           >
             <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
           </button>
@@ -139,7 +140,7 @@ export function WorkspaceHeaderBar({
             onClick={onOpenInputHandoff}
             className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
             style={{ color: 'var(--mo-fg-muted)' }}
-            title="Zero-Leak Input Handoff (Passwords / 2FA)"
+            title={t('headerBar.zeroLeakHandoff')}
           >
             <KeyRound className="h-3.5 w-3.5 shrink-0" />
           </button>
@@ -154,7 +155,7 @@ export function WorkspaceHeaderBar({
               backgroundColor: collabOpen ? 'var(--mo-bg-elevated)' : 'transparent',
               color: collabOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
             }}
-            title="Collaboration Team (Lead + Workers)"
+            title={t('headerBar.collabTeam')}
           >
             <Users className="h-3.5 w-3.5 shrink-0" />
           </button>
@@ -179,8 +180,8 @@ export function WorkspaceHeaderBar({
 }
 
 export interface WorkspaceWelcomeHeroProps {
-  t: (key: string) => string;
-  isZh: boolean;
+  t?: (key: string, params?: I18nParams) => string;
+  isZh?: boolean;
   companionBannerNode?: ReactNode;
   composerNode: ReactNode;
   chatError: string | null;
@@ -192,8 +193,6 @@ export interface WorkspaceWelcomeHeroProps {
 }
 
 export function WorkspaceWelcomeHero({
-  t,
-  isZh,
   companionBannerNode,
   composerNode,
   chatError,
@@ -203,6 +202,7 @@ export function WorkspaceWelcomeHero({
   onFocusConnectCommand,
   onShuffleSuggestions,
 }: WorkspaceWelcomeHeroProps) {
+  const { t } = useI18n();
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10 pt-6">
       <div className="flex w-full max-w-[740px] flex-col items-center">
@@ -272,11 +272,7 @@ export function WorkspaceWelcomeHero({
                 className="h-3 w-3"
                 style={{ color: 'var(--mo-fg-secondary)' }}
               />
-              <span>
-                {isZh
-                  ? '/connect · /hire 创建伙伴 · /task 新建任务'
-                  : '/connect · /hire Companion · /task New Task'}
-              </span>
+              <span>{t('headerBar.heroShortcutHint')}</span>
             </button>
             <button
               type="button"

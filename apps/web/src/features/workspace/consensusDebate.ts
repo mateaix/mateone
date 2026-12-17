@@ -1,3 +1,4 @@
+import { translate } from '../../i18n';
 import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
 import { streamLocalCliTurn, streamLocalModelChat } from '../../lib/localRuntime';
@@ -53,7 +54,8 @@ export interface DebateEnvParams {
   workspaceRoot: string;
   activeHarness: string;
   providers: CustomProviderOption[];
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
 }
 
 export function buildCrossCritiquePrompt(params: {
@@ -62,44 +64,20 @@ export function buildCrossCritiquePrompt(params: {
   selfAnswer: string;
   peerLabel: string;
   peerAnswer: string;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
 }): { systemPrompt: string; userPrompt: string } {
-  const { originalPrompt, selfLabel, selfAnswer, peerLabel, peerAnswer, isZh } = params;
-  if (isZh) {
-    return {
-      systemPrompt:
-        '你是多智能体共识委员会中的审稿专家。请直接、客观、简明地审查对方回答，输出不超过 220 字，避免客套话。',
-      userPrompt: `原始问题：
-${originalPrompt}
-
-你的方案（${selfLabel}）：
-${selfAnswer.slice(0, 1800)}
-
-对方方案（${peerLabel}）：
-${peerAnswer.slice(0, 1800)}
-
-请仅用 3 条简短要点给出交叉质询结论：
-1. 对方优势与双方共识：
-2. 对方盲区、遗漏或潜在风险：
-3. 应保留并融合到最终答案的关键修正：`,
-    };
-  }
+  const { originalPrompt, selfLabel, selfAnswer, peerLabel, peerAnswer, locale, isZh } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
   return {
-    systemPrompt:
-      'You are an adversarial peer reviewer on a multi-agent consensus council. Be direct, rigorous, and concise (under 180 words).',
-    userPrompt: `Original Prompt:
-${originalPrompt}
-
-Your Proposal (${selfLabel}):
-${selfAnswer.slice(0, 1800)}
-
-Peer Proposal (${peerLabel}):
-${peerAnswer.slice(0, 1800)}
-
-Provide a concise 3-bullet cross-critique:
-1. Shared Strengths & Consensus:
-2. Blind Spots, Gaps, or Risks in Peer Proposal:
-3. Key Improvement to Merge into Final Verdict:`,
+    systemPrompt: translate(effLocale, 'ws.debate.critiqueSys'),
+    userPrompt: translate(effLocale, 'ws.debate.critiqueUser', {
+      originalPrompt,
+      selfLabel,
+      selfAnswer: selfAnswer.slice(0, 1800),
+      peerLabel,
+      peerAnswer: peerAnswer.slice(0, 1800),
+    }),
   };
 }
 
@@ -111,7 +89,8 @@ export function buildConsensusVerdictPrompt(params: {
   labelB: string;
   answerB: string;
   critiqueAByB: string;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
 }): { systemPrompt: string; userPrompt: string } {
   const {
     originalPrompt,
@@ -121,62 +100,22 @@ export function buildConsensusVerdictPrompt(params: {
     labelB,
     answerB,
     critiqueAByB,
+    locale,
     isZh,
   } = params;
-  if (isZh) {
-    return {
-      systemPrompt:
-        '你是多智能体共识仲裁官（Arbiter）。请综合 A、B 两轮提案与相互质询，消弭分歧、修正错误，给出用户可直接使用的最高质量最终裁决。使用简洁清晰的 Markdown 输出。',
-      userPrompt: `原始问题：
-${originalPrompt}
-
----
-[A 提案 · ${labelA}]
-${answerA.slice(0, 2000)}
-
-[A 对 B 的质询]
-${critiqueBByA.slice(0, 900) || '(无质询输出)'}
-
----
-[B 提案 · ${labelB}]
-${answerB.slice(0, 2000)}
-
-[B 对 A 的质询]
-${critiqueAByB.slice(0, 900) || '(无质询输出)'}
-
-请按以下 4 个小节输出最终共识裁决：
-### 核心共识
-### 分歧裁决
-### 最终综合方案
-### 评分与推荐
-（简短给出 A 与 B 的相对评分及综合依据）`,
-    };
-  }
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
+  const noneText = translate(effLocale, 'ws.debate.none');
   return {
-    systemPrompt:
-      'You are the Arbiter of a multi-agent Consensus Council. Synthesize both proposals and cross-critiques into one authoritative, verified final answer using clean Markdown.',
-    userPrompt: `Original Prompt:
-${originalPrompt}
-
----
-[Proposal A · ${labelA}]
-${answerA.slice(0, 2000)}
-
-[A's Critique of B]
-${critiqueBByA.slice(0, 900) || '(none)'}
-
----
-[Proposal B · ${labelB}]
-${answerB.slice(0, 2000)}
-
-[B's Critique of A]
-${critiqueAByB.slice(0, 900) || '(none)'}
-
-Synthesize the final Consensus Verdict using these 4 Markdown sections:
-### Shared Consensus
-### Key Disagreements & Resolution
-### Synthesized Consensus Answer
-### Scores & Verdict`,
+    systemPrompt: translate(effLocale, 'ws.debate.verdictSys'),
+    userPrompt: translate(effLocale, 'ws.debate.verdictUser', {
+      originalPrompt,
+      labelA,
+      answerA: answerA.slice(0, 2000),
+      critiqueBByA: critiqueBByA.slice(0, 900) || noneText,
+      labelB,
+      answerB: answerB.slice(0, 2000),
+      critiqueAByB: critiqueAByB.slice(0, 900) || noneText,
+    }),
   };
 }
 
@@ -215,10 +154,12 @@ export async function streamAnyRouteTurnPure(
     workspaceRoot,
     activeHarness,
     providers,
+    locale,
     isZh,
     onThinking,
     onDelta,
   } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
 
   const startedAt = performance.now();
   const overrides = routeOverride ?? resolveRoute(sel);
@@ -337,11 +278,7 @@ export async function streamAnyRouteTurnPure(
   }
 
   if (shouldUseLocalWorkspaceStore()) {
-    throw new Error(
-      isZh
-        ? '当前处于纯本地离线模式：请启动 Ollama / Magpie、授权本地 CLI，或在「模型供应商」中添加自定义 BYOK API。'
-        : 'Offline Local Mode: start Ollama/Magpie, sign in to a local CLI, or add a BYOK API provider in Model Providers.',
-    );
+    throw new Error(translate(effLocale, 'ws.common.offlineLocalMode'));
   }
 
   const scratch = await apiRequest<SessionView>('/api/v1/sessions', {
@@ -465,6 +402,7 @@ export async function runConsensusDebatePure<TTool>(
       selfAnswer: selfSlot.buffer,
       peerLabel: peerSlot.label,
       peerAnswer: peerSlot.buffer,
+      locale: env.locale,
       isZh: env.isZh,
     });
     const startedAt = performance.now();
@@ -545,6 +483,7 @@ export async function runConsensusDebatePure<TTool>(
     labelB: snapshot.right.label,
     answerB: snapshot.right.buffer,
     critiqueAByB,
+    locale: env.locale,
     isZh: env.isZh,
   });
 
@@ -603,14 +542,16 @@ export async function runConsensusDebatePure<TTool>(
 export async function adoptConsensusVerdictPure<TTool>(params: {
   arenaState: ArenaState<TTool>;
   activeHarness: string;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
   setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
   loadDetail: (id: string) => Promise<void>;
   setWallet: (w: AccountWalletView) => void;
   onSessionsMutated?: () => void;
 }): Promise<void> {
-  const { arenaState, activeHarness, isZh, setArenaState, loadDetail, setWallet, onSessionsMutated } =
+  const { arenaState, activeHarness, locale, isZh, setArenaState, loadDetail, setWallet, onSessionsMutated } =
     params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
   const debate = arenaState.debate;
   const verdict = debate?.verdict;
   if (!debate || !verdict || !verdict.buffer.trim()) return;
@@ -645,7 +586,7 @@ export async function adoptConsensusVerdictPure<TTool>(params: {
     body: JSON.stringify({
       role: 'assistant',
       harnessKind: activeHarness,
-      senderName: `${isZh ? '共识裁决' : 'Consensus Council'} · ${verdict.label}`,
+      senderName: `${translate(effLocale, 'ws.debate.councilBadge')} · ${verdict.label}`,
       contentText: mergeThinkingIntoContent(verdict.thinking, verdict.buffer),
       usageJson: JSON.stringify({
         inputTokens: totalInputTokens,

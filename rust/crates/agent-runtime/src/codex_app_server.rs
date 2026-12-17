@@ -886,6 +886,12 @@ pub async fn run_codex_app_server_turn(
     if let Some(m) = model {
         turn_params["model"] = json!(m);
     }
+    if let Some(eff) = req.reasoning_effort.as_deref().map(str::trim) {
+        let lower = eff.to_ascii_lowercase();
+        if matches!(lower.as_str(), "minimal" | "low" | "medium" | "high" | "xhigh" | "max") {
+            turn_params["effort"] = json!(lower);
+        }
+    }
 
     let turn_res = match proc
         .send_rpc_and_wait(

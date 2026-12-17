@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiInput, UiSelect } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import {
   collabHubApi,
   type CompanionGlanceState,
@@ -30,7 +31,6 @@ import type { DiscoveredLocalModel } from './workspaceTypes';
 
 export function SessionThreadSidePanel({
   open,
-  isZh,
   sessionId,
   activeThread,
   activeHarness,
@@ -43,7 +43,7 @@ export function SessionThreadSidePanel({
   onClose,
 }: {
   open: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   sessionId: string | null;
   activeThread: SessionThread | null;
   activeHarness: string;
@@ -55,6 +55,8 @@ export function SessionThreadSidePanel({
   onOpenSession?: (sessionId: string) => void;
   onClose: () => void;
 }) {
+  const { t, locale } = useI18n();
+  const preferZh = locale.startsWith('zh');
   const [replyDraft, setReplyDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -68,7 +70,7 @@ export function SessionThreadSidePanel({
     try {
       const afterUser = await collabHubApi.appendThreadMessage(sessionId, activeThread.id, {
         role: 'user',
-        senderName: 'You',
+        senderName: t('panels.youLabel'),
         contentText: text,
       });
       onThreadChange(afterUser);
@@ -85,7 +87,7 @@ export function SessionThreadSidePanel({
         cliHarnesses,
         cliPrefsMap,
         localModels,
-        isZh,
+        isZh: preferZh,
         signal: ac.signal,
       });
       const afterBot = await collabHubApi.appendThreadMessage(sessionId, activeThread.id, {
@@ -125,7 +127,7 @@ export function SessionThreadSidePanel({
           <div className="min-w-0">
             <div className="truncate font-semibold">{activeThread.title}</div>
             <div className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '子线程讨论（不污染主时间线）' : 'Side Thread'}
+              {t('panels.threadSubtitle')}
             </div>
           </div>
         </div>
@@ -138,7 +140,7 @@ export function SessionThreadSidePanel({
             style={{ borderColor: 'var(--mo-border-default)' }}
           >
             <ArrowUpRight className="h-3 w-3 shrink-0" />
-            <span>{isZh ? '晋升正式会话' : 'Promote'}</span>
+            <span>{t('panels.promoteBtn')}</span>
           </button>
           <button type="button" onClick={onClose} className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg">
             <X className="h-3.5 w-3.5" />
@@ -175,7 +177,7 @@ export function SessionThreadSidePanel({
               void handleSend();
             }
           }}
-          placeholder={isZh ? '在子线程中追问或细化...' : 'Reply in thread...'}
+          placeholder={t('panels.replyInThreadPlaceholder')}
         />
         <button
           type="button"
@@ -193,22 +195,22 @@ export function SessionThreadSidePanel({
 
 export function CompanionAtAGlanceDrawer({
   open,
-  isZh,
   botId,
   botName,
   onQuoteTodo,
   onClose,
 }: {
   open: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   botId: string | null;
   botName: string;
   onQuoteTodo: (text: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [glance, setGlance] = useState<CompanionGlanceState | null>(null);
   const [todoDraft, setTodoDraft] = useState('');
-  const [dueDraft, setDueDraft] = useState('Today');
+  const [dueDraft, setDueDraft] = useState(() => t('panels.dueDefault'));
   const [hostDraft, setHostDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -240,9 +242,9 @@ export function CompanionAtAGlanceDrawer({
         style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
       >
         <div className="min-w-0">
-          <div className="truncate font-semibold">{isZh ? `${botName} · 一览 (At a Glance)` : `${botName} · At a Glance`}</div>
+          <div className="truncate font-semibold">{t('panels.glanceTitle', { name: botName })}</div>
           <div className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh ? '主动待办巡检 · 产出物 · 运行主机' : 'Todos · Outputs · Host'}
+            {t('panels.glanceSubtitle')}
           </div>
         </div>
         <button type="button" onClick={onClose} className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg">
@@ -253,7 +255,7 @@ export function CompanionAtAGlanceDrawer({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
         {/* Host Ownership */}
         <section className="space-y-1.5 rounded-xl border p-2.5" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}>
-          <div className="font-semibold">{isZh ? '主运行电脑 (Main Computer)' : 'Main Computer'}</div>
+          <div className="font-semibold">{t('panels.mainComputerTitle')}</div>
           <div className="flex gap-1.5">
             <UiInput value={hostDraft} onChange={(e) => setHostDraft(e.target.value)} />
             <button
@@ -264,7 +266,7 @@ export function CompanionAtAGlanceDrawer({
               className="mo-hover shrink-0 cursor-pointer rounded-lg border px-2.5 text-[11px]"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              {isZh ? '迁移主机' : 'Move'}
+              {t('panels.moveHostBtn')}
             </button>
           </div>
         </section>
@@ -272,7 +274,7 @@ export function CompanionAtAGlanceDrawer({
         {/* Todos & Active Scan */}
         <section className="space-y-2 rounded-xl border p-2.5" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}>
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold">{isZh ? '待办清单 (Todos)' : 'Todos'}</span>
+            <span className="font-semibold">{t('panels.todosTitle')}</span>
             <button
               type="button"
               disabled={busy}
@@ -287,14 +289,14 @@ export function CompanionAtAGlanceDrawer({
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
               <RefreshCw className={`h-2.5 w-2.5 ${busy ? 'animate-spin' : ''}`} />
-              <span>{isZh ? '帮我查待办' : 'Check for me'}</span>
+              <span>{t('panels.checkForMeBtn')}</span>
             </button>
           </div>
 
           <label className="flex cursor-pointer items-center justify-between text-[11px]">
             <span className="inline-flex items-center gap-1" style={{ color: 'var(--mo-fg-muted)' }}>
               <CalendarClock className="h-3 w-3" />
-              {isZh ? '工作日 09:00 自动静默巡检' : 'Check every weekday 9:00'}
+              {t('panels.dailyTodoCheck')}
             </span>
             <input
               type="checkbox"
@@ -312,7 +314,7 @@ export function CompanionAtAGlanceDrawer({
             <UiInput
               value={todoDraft}
               onChange={(e) => setTodoDraft(e.target.value)}
-              placeholder={isZh ? '新增待办...' : 'Add todo...'}
+              placeholder={t('panels.addTodoPlaceholder')}
             />
             <UiInput value={dueDraft} onChange={(e) => setDueDraft(e.target.value)} className="w-20" />
             <button
@@ -354,7 +356,7 @@ export function CompanionAtAGlanceDrawer({
                   type="button"
                   onClick={() => onQuoteTodo(todo.title)}
                   className="mo-hover cursor-pointer p-0.5"
-                  title={isZh ? '引用到输入框' : 'Quote'}
+                  title={t('panels.quoteTodoTitle')}
                 >
                   <Quote className="h-3 w-3" />
                 </button>
@@ -374,11 +376,11 @@ export function CompanionAtAGlanceDrawer({
         <section className="space-y-1.5 rounded-xl border p-2.5" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}>
           <div className="flex items-center gap-1.5 font-semibold">
             <FileOutput className="h-3.5 w-3.5" />
-            <span>{isZh ? '近期产出物 (Outputs)' : 'Outputs'}</span>
+            <span>{t('panels.outputsTitle')}</span>
           </div>
           {(glance?.outputs ?? []).length === 0 ? (
             <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '对话交付的文件与报告将自动汇总于此。' : 'Generated deliverables appear here.'}
+              {t('panels.outputsEmpty')}
             </div>
           ) : (
             (glance?.outputs ?? []).map((out) => (
@@ -396,17 +398,17 @@ export function CompanionAtAGlanceDrawer({
 
 export function InputHandoffModal({
   open,
-  isZh,
   sessionId,
   botId,
   onClose,
 }: {
   open: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   sessionId: string | null;
   botId?: string | null;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [kind, setKind] = useState('otp_2fa');
   const [targetLabel, setTargetLabel] = useState('GitHub / Production SSH');
   const [secretValue, setSecretValue] = useState('');
@@ -436,8 +438,8 @@ export function InputHandoffModal({
         sessionId: sessionId ?? undefined,
         botId: botId ?? undefined,
         kind,
-        targetLabel: targetLabel.trim() || 'Protected Target',
-        prompt: isZh ? '由用户安全输入交接（模型不可见）' : 'Direct user input handoff',
+        targetLabel: targetLabel.trim() || t('panels.defaultTargetLabel'),
+        prompt: t('panels.directInputPrompt'),
       });
       await collabHubApi.submitInputHandoff(created.id, secretValue);
       setSecretValue('');
@@ -457,7 +459,7 @@ export function InputHandoffModal({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             <KeyRound className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-            <span>{isZh ? '安全输入交接 (Zero-Leak Input Handoff)' : 'Zero-Leak Input Handoff'}</span>
+            <span>{t('panels.zeroLeakTitle')}</span>
           </div>
           <button type="button" onClick={onClose} className="mo-hover cursor-pointer rounded-lg p-1">
             <X className="h-4 w-4" />
@@ -465,9 +467,7 @@ export function InputHandoffModal({
         </div>
 
         <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-          {isZh
-            ? '输入的密码、2FA 验证码或 Token 将经过污点隔离后仅保留 SHA-256 指纹回执，模型与对话记录全程不可见。'
-            : 'Credentials bypass model context completely and store only a SHA-256 taint receipt.'}
+          {t('panels.zeroLeakSubtitle')}
         </p>
 
         <div className="space-y-2">
@@ -476,21 +476,21 @@ export function InputHandoffModal({
             value={kind}
             onChange={setKind}
             options={[
-              { value: 'otp_2fa', label: isZh ? '2FA / 动态验证码' : '2FA / OTP Code' },
-              { value: 'password', label: isZh ? '系统 / SSH 密码' : 'Password / Passphrase' },
-              { value: 'api_token', label: isZh ? '临时访问令牌' : 'Temporary API Token' },
+              { value: 'otp_2fa', label: t('panels.kindOtp2fa') },
+              { value: 'password', label: t('panels.kindPassword') },
+              { value: 'api_token', label: t('panels.kindApiToken') },
             ]}
           />
           <UiInput
             value={targetLabel}
             onChange={(e) => setTargetLabel(e.target.value)}
-            placeholder={isZh ? '目标窗口或服务名' : 'Target window or host'}
+            placeholder={t('panels.targetPlaceholder')}
           />
           <UiInput
             type="password"
             value={secretValue}
             onChange={(e) => setSecretValue(e.target.value)}
-            placeholder={isZh ? '输入敏感口令（不会发送给大模型）' : 'Enter secret directly (isolated)'}
+            placeholder={t('panels.secretPlaceholder')}
           />
           <button
             type="button"
@@ -500,7 +500,7 @@ export function InputHandoffModal({
             style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
           >
             <Lock className="h-3.5 w-3.5" />
-            <span>{isZh ? '加密注入并生成污点回执' : 'Inject with Taint Receipt'}</span>
+            <span>{t('panels.injectBtn')}</span>
           </button>
         </div>
 
@@ -518,7 +518,7 @@ export function InputHandoffModal({
                     <span className="truncate">{item.targetLabel}</span>
                   </div>
                   <div className="font-mono" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {item.maskedReceipt ?? 'pending'} · {item.taintHash ?? ''}
+                    {item.maskedReceipt ?? t('panels.pendingReceipt')} · {item.taintHash ?? ''}
                   </div>
                 </div>
                 <span className="rounded-full px-1.5 py-0.5 text-[9px]" style={{ backgroundColor: 'var(--mo-pill-bg)' }}>

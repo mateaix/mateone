@@ -5,6 +5,7 @@ import { AvatarPicker, CompanionAvatar, findIcon } from './CompanionAvatar';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
   Check,
   Copy,
   CopyPlus,
@@ -17,7 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
+import { discoverLocalModelsDualPlane } from '../../lib/localRuntime';
+import { parseModelsJsonArray } from '../models/types';
 import { UiInput, UiSelect, UiTextarea } from '../../components/ui';
 import {
   buildBotUpsertPayload,
@@ -58,7 +62,6 @@ export function BotSettingsDrawer({
   open,
   bot,
   initialDraft,
-  isZh,
   onClose,
   onSaved,
   onDeleted,
@@ -76,12 +79,13 @@ export function BotSettingsDrawer({
     permissionPolicy: BotPermissionPolicy;
     starterPrompts: string[];
   }> | null;
-  isZh: boolean;
+  isZh?: boolean;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
   onDeleted: () => Promise<void> | void;
   onDuplicated: (created: RawBotProfile) => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [rolePrompt, setRolePrompt] = useState('');
   const [systemInstructions, setSystemInstructions] = useState('');
@@ -100,6 +104,7 @@ export function BotSettingsDrawer({
   const [starterPrompts, setStarterPrompts] = useState<string[]>([]);
   const [newStarter, setNewStarter] = useState('');
   const [availableSkills, setAvailableSkills] = useState<SkillOption[]>([]);
+  const [knownModels, setKnownModels] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -110,6 +115,30 @@ export function BotSettingsDrawer({
     apiRequest<SkillOption[]>('/api/v1/skills')
       .then((list) => setAvailableSkills(Array.isArray(list) ? list : []))
       .catch(() => setAvailableSkills([]));
+    Promise.all([
+      apiRequest<{ customProviders?: Array<{ enabled: boolean; modelsJson?: string | null }> }>(
+        '/api/v1/models/catalog',
+      ).catch(() => ({ customProviders: [] })),
+      apiRequest<Array<{ modelId: string; enabled: boolean }>>('/api/v1/billing/managed-models').catch(
+        () => [],
+      ),
+      discoverLocalModelsDualPlane().then((r) => r.report.models ?? []).catch(() => []),
+    ])
+      .then(([cat, cloud, locals]) => {
+        const ids = new Set<string>();
+        for (const p of cat.customProviders ?? []) {
+          if (!p.enabled) continue;
+          for (const m of parseModelsJsonArray(p.modelsJson ?? '')) ids.add(m);
+        }
+        for (const c of cloud ?? []) {
+          if (c.enabled && c.modelId) ids.add(c.modelId);
+        }
+        for (const l of locals ?? []) {
+          if (l.id) ids.add(l.id);
+        }
+        setKnownModels(ids.size > 0 ? Array.from(ids) : null);
+      })
+      .catch(() => setKnownModels(null));
   }, [open]);
 
   useEffect(() => {
@@ -297,7 +326,7 @@ export function BotSettingsDrawer({
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label={isZh ? '伙伴内核设置' : 'Companion Settings'}
+        aria-label={t('bots.drawer.ariaLabel')}
         className="flex h-full w-full max-w-xl flex-col border-l shadow-2xl"
         style={{
           backgroundColor: 'var(--mo-bg-canvas)',
@@ -317,14 +346,10 @@ export function BotSettingsDrawer({
               <h2 className="truncate text-sm font-semibold">
                 {bot
                   ? `${name || bot.name} · v${bot.version ?? 1}`
-                  : isZh
-                    ? '新建伙伴'
-                    : 'New AI Companion'}
+                  : t('bots.drawer.newTitle')}
               </h2>
               <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh
-                  ? '写清伙伴负责什么，选择执行引擎和允许的操作。'
-                  : 'Describe the job, choose an engine and set permissions.'}
+                {t('bots.drawer.subtitle')}
               </p>
             </div>
           </div>
@@ -349,41 +374,41 @@ export function BotSettingsDrawer({
           {/* Section 1: Identity & Avatar */}
           <section className="space-y-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '1. 名称与头像' : '1. Identity & Avatar'}
+              {t('bots.drawer.sec1')}
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '伙伴名称' : 'Companion Name'}
+                  {t('bots.drawer.nameLabel')}
                 </span>
                 <UiInput
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder={isZh ? '例如：架构顾问' : 'Architecture Advisor'}
+                  placeholder={t('bots.drawer.namePlaceholder')}
                 />
               </label>
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '自定义 Emoji' : 'Custom emoji'}
+                  {t('bots.drawer.customEmoji')}
                 </span>
                 <UiInput
                   value={icon ? '' : emoji}
                   onChange={(e) => setEmoji(e.target.value)}
-                  placeholder={icon ? icon[isZh ? 1 : 2] : isZh ? '输入表情或选用下方图标' : 'Type an emoji or pick below'}
+                  placeholder={icon ? t(`bots.icon.${icon[0]}`) : t('bots.drawer.customEmojiPlaceholder')}
                 />
               </label>
             </div>
 
-            <AvatarPicker {...{ emoji, color, name, isZh, setEmoji, setColor }} />
+            <AvatarPicker {...{ emoji, color, name, setEmoji, setColor }} />
 
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '定位简介' : 'Role Summary'}
+                {t('bots.drawer.roleLabel')}
               </span>
               <UiInput
                 value={rolePrompt}
                 onChange={(e) => setRolePrompt(e.target.value)}
-                placeholder={isZh ? '一句话描述职责与专长...' : 'Concise description of specialization...'}
+                placeholder={t('bots.drawer.rolePlaceholder')}
               />
             </label>
           </section>
@@ -391,16 +416,16 @@ export function BotSettingsDrawer({
           {/* Section 2: Harness, Model & Execution Policy */}
           <section className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--mo-border-default)' }}>
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '2. 引擎与权限' : '2. Harness, Model & Policy'}
+              {t('bots.drawer.sec2')}
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '默认引擎 (Harness)' : 'Default Harness'}
+                  {t('bots.drawer.harnessLabel')}
                 </span>
                 <UiSelect
                   variant="field"
-                  ariaLabel="Default Harness"
+                  ariaLabel={t('bots.drawer.harnessLabel')}
                   value={defaultHarness}
                   onChange={setDefaultHarness}
                   options={HARNESS_LIST.map((h) => ({ value: h, label: h }))}
@@ -408,19 +433,30 @@ export function BotSettingsDrawer({
               </label>
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '默认模型（可选）' : 'Default Model (optional)'}
+                  {t('bots.drawer.modelLabel')}
                 </span>
                 <UiInput
                   value={defaultModel}
                   onChange={(e) => setDefaultModel(e.target.value)}
                   placeholder="gpt-6.3-astra / claude-opus-5-5"
                 />
+                {defaultModel.trim() &&
+                  knownModels !== null &&
+                  knownModels.length > 0 &&
+                  !knownModels.some(
+                    (m) => m.toLowerCase() === defaultModel.trim().toLowerCase(),
+                  ) && (
+                    <div className="mt-1 flex items-center gap-1 text-[11px] text-amber-500">
+                      <AlertTriangle className="h-3 w-3 shrink-0" />
+                      <span>{t('bots.modelUnavailableWarning')}</span>
+                    </div>
+                  )}
               </label>
             </div>
 
             <div className="space-y-1.5">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '工具执行权限策略' : 'Permission Policy'}
+                {t('bots.drawer.policyLabel')}
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {(['default', 'plan', 'acceptEdits'] as BotPermissionPolicy[]).map((mode) => (
@@ -439,16 +475,10 @@ export function BotSettingsDrawer({
                     }}
                   >
                     {mode === 'default'
-                      ? isZh
-                        ? '默认审批'
-                        : 'Default Ask'
+                      ? t('bots.drawer.policyDefault')
                       : mode === 'plan'
-                        ? isZh
-                          ? 'Plan 只读规划'
-                          : 'Plan Only'
-                        : isZh
-                          ? 'Auto Edit 自动编辑'
-                          : 'Auto Edit'}
+                        ? t('bots.drawer.policyPlan')
+                        : t('bots.drawer.policyAutoEdit')}
                   </button>
                 ))}
               </div>
@@ -456,7 +486,7 @@ export function BotSettingsDrawer({
 
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '绑定默认工作区路径（可选）' : 'Linked Workspace Path (optional)'}
+                {t('bots.drawer.workspaceLabel')}
               </span>
               <UiInput
                 value={linkedWorkspace}
@@ -467,7 +497,6 @@ export function BotSettingsDrawer({
             </label>
 
             <CompanionFallbackChainEditor
-              isZh={isZh}
               primaryModel={defaultModel}
               fallbackModels={fallbackModels}
               onChangePrimary={setDefaultModel}
@@ -478,27 +507,23 @@ export function BotSettingsDrawer({
           {/* Section 3: System Instructions & Starters */}
           <section className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--mo-border-default)' }}>
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '3. 系统指令与开场快捷任务' : '3. System Instructions & Starters'}
+              {t('bots.drawer.sec3')}
             </h3>
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '系统指令 (System Instructions)' : 'System Instructions'}
+                {t('bots.drawer.instructionsLabel')}
               </span>
               <UiTextarea
                 rows={4}
                 value={systemInstructions}
                 onChange={(e) => setSystemInstructions(e.target.value)}
-                placeholder={
-                  isZh
-                    ? '该伙伴在单聊、@调用、群聊协作及计划步骤中均会严格遵守的系统指令...'
-                    : 'Core instructions enforced across direct chat, @mentions, group chat, and plan steps...'
-                }
+                placeholder={t('bots.drawer.instructionsPlaceholder')}
               />
             </label>
 
             <div className="space-y-1.5">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '开场快捷指令（Starter Prompts）' : 'Starter Prompts'}
+                {t('bots.drawer.startersLabel')}
               </span>
               <div className="flex gap-2">
                 <UiInput
@@ -510,7 +535,7 @@ export function BotSettingsDrawer({
                       addStarter();
                     }
                   }}
-                  placeholder={isZh ? '输入常用开场提示后回车添加...' : 'Add a quick starter prompt...'}
+                  placeholder={t('bots.drawer.startersPlaceholder')}
                 />
                 <button
                   type="button"
@@ -519,7 +544,7 @@ export function BotSettingsDrawer({
                   style={{ borderColor: 'var(--mo-border-default)' }}
                 >
                   <Plus className="h-3 w-3" />
-                  <span>{isZh ? '添加' : 'Add'}</span>
+                  <span>{t('bots.drawer.add')}</span>
                 </button>
               </div>
               {starterPrompts.length > 0 && (
@@ -554,10 +579,10 @@ export function BotSettingsDrawer({
           {/* Section 4: Capabilities & Lifecycle */}
           <section className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--mo-border-default)' }}>
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '4. 技能绑定、记忆与生命周期' : '4. Skills, Memory & Lifecycle'}
+              {t('bots.drawer.sec4')}
             </h3>
             <label className="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <span>{isZh ? '自动注入工作区长期记忆 (Memory)' : 'Inject Workspace Memories'}</span>
+              <span>{t('bots.drawer.memoryToggle')}</span>
               <input
                 type="checkbox"
                 checked={memoryEnabled}
@@ -567,7 +592,7 @@ export function BotSettingsDrawer({
             </label>
 
             <label className="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <span>{isZh ? '零泄露安全输入交接 (Input Handoff · 密码/OTP)' : 'Zero-Leak Input Handoff (Passwords / 2FA)'}</span>
+              <span>{t('bots.drawer.handoffToggle')}</span>
               <input
                 type="checkbox"
                 checked={inputHandoffEnabled}
@@ -578,7 +603,7 @@ export function BotSettingsDrawer({
 
             <div className="space-y-1.5">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '伙伴可用内置工具白名单' : 'Allowed Built-in Tools'}
+                {t('bots.drawer.toolsLabel')}
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {(['shell', 'files', 'git', 'search', 'browser'] as const).map((tool) => {
@@ -607,19 +632,18 @@ export function BotSettingsDrawer({
             </div>
 
             <CompanionMemoryPanel
-              isZh={isZh}
               botId={bot?.id}
               botName={name}
               rolePrompt={rolePrompt}
               systemInstructions={systemInstructions}
             />
 
-            <CompanionImBindingPanel isZh={isZh} botId={bot?.id} />
+            <CompanionImBindingPanel botId={bot?.id} />
 
             {availableSkills.length > 0 && (
               <div className="space-y-1.5">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '绑定技能 (Skills)' : 'Bound Skills'}
+                  {t('bots.drawer.skillsLabel')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {availableSkills.map((sk) => {
@@ -661,12 +685,8 @@ export function BotSettingsDrawer({
                   {status === 'paused' ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
                   <span>
                     {status === 'paused'
-                      ? isZh
-                        ? '状态：已暂停（点击恢复）'
-                        : 'Status: Paused (Resume)'
-                      : isZh
-                        ? '状态：运行中（点击暂停）'
-                        : 'Status: Active (Pause)'}
+                      ? t('bots.drawer.statusPaused')
+                      : t('bots.drawer.statusActive')}
                   </span>
                 </button>
                 <button
@@ -676,7 +696,7 @@ export function BotSettingsDrawer({
                   style={{ borderColor: 'var(--mo-border-default)' }}
                 >
                   <CopyPlus className="h-3 w-3" />
-                  <span>{isZh ? '克隆伙伴' : 'Duplicate'}</span>
+                  <span>{t('bots.drawer.duplicate')}</span>
                 </button>
                 <button
                   type="button"
@@ -686,7 +706,7 @@ export function BotSettingsDrawer({
                 >
                   {copiedMd ? <Check className="h-3 w-3" /> : <Download className="h-3 w-3" />}
                   <span>
-                    {copiedMd ? (isZh ? '已复制 MD' : 'Copied MD') : isZh ? '导出 Markdown' : 'Export MD'}
+                    {copiedMd ? t('bots.drawer.copiedMd') : t('bots.drawer.exportMd')}
                   </span>
                 </button>
                 {!confirmDelete ? (
@@ -696,7 +716,7 @@ export function BotSettingsDrawer({
                     className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-red-500/30 px-3 text-[11px] text-red-500 hover:bg-red-500/10"
                   >
                     <Trash2 className="h-3 w-3" />
-                    <span>{isZh ? '删除' : 'Delete'}</span>
+                    <span>{t('bots.drawer.delete')}</span>
                   </button>
                 ) : (
                   <button
@@ -705,7 +725,7 @@ export function BotSettingsDrawer({
                     className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-red-500 px-3 text-[11px] text-white"
                   >
                     <Trash2 className="h-3 w-3" />
-                    <span>{isZh ? '确认删除' : 'Confirm Delete'}</span>
+                    <span>{t('bots.drawer.confirmDelete')}</span>
                   </button>
                 )}
               </div>
@@ -724,7 +744,7 @@ export function BotSettingsDrawer({
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
           >
             <Copy className="h-3 w-3" />
-            <span>{isZh ? '复制档案 JSON' : 'Copy JSON'}</span>
+            <span>{t('bots.drawer.copyJson')}</span>
           </button>
           <div className="flex items-center gap-2">
             <button
@@ -733,7 +753,7 @@ export function BotSettingsDrawer({
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('bots.cancel')}
             </button>
             <button
               type="button"
@@ -745,12 +765,8 @@ export function BotSettingsDrawer({
               <Save className="h-3.5 w-3.5" />
               <span>
                 {bot
-                  ? isZh
-                    ? '保存新版本'
-                    : 'Save Version'
-                  : isZh
-                    ? '创建伙伴'
-                    : 'Create Companion'}
+                  ? t('bots.drawer.saveVersion')
+                  : t('bots.drawer.createCompanion')}
               </span>
             </button>
           </div>

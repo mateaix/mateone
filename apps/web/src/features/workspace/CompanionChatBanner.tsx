@@ -1,5 +1,6 @@
 import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { KeyRound, LayoutGrid, Settings2, Sparkles } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import {
   normalizeBotProfile,
 } from '../bots/companionTypes';
@@ -17,7 +18,6 @@ function harnessSlugMatchesRoute(harness: string, routeLabel: string): boolean {
 
 export function CompanionChatBanner({
   bot,
-  isZh,
   resolvedRouteLabel,
   onPickStarter,
   onOpenSettings,
@@ -25,13 +25,14 @@ export function CompanionChatBanner({
   onOpenInputHandoff,
 }: {
   bot: BotSummary;
-  isZh: boolean;
+  isZh?: boolean;
   resolvedRouteLabel?: string | null;
   onPickStarter: (prompt: string) => void;
   onOpenSettings?: (botId: string) => void;
   onOpenGlance?: () => void;
   onOpenInputHandoff?: () => void;
 }) {
+  const { t } = useI18n();
   const norm = normalizeBotProfile(bot);
   const routeSwitched =
     Boolean(resolvedRouteLabel) && !harnessSlugMatchesRoute(norm.defaultHarness, resolvedRouteLabel!);
@@ -62,9 +63,10 @@ export function CompanionChatBanner({
                 style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                 title={
                   routeSwitched
-                    ? isZh
-                      ? `预设引擎 ${norm.defaultHarness} 本机未就绪，已自动切换至 ${resolvedRouteLabel} 执行`
-                      : `Configured engine "${norm.defaultHarness}" unavailable locally; auto-routed to ${resolvedRouteLabel}`
+                    ? t('companionBanner.routeSwitched', {
+                        configured: norm.defaultHarness,
+                        resolved: resolvedRouteLabel ?? '',
+                      })
                     : undefined
                 }
               >
@@ -78,12 +80,8 @@ export function CompanionChatBanner({
                   style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
                 >
                   {norm.capabilities.permissionPolicy === 'plan'
-                    ? isZh
-                      ? '规划只读'
-                      : 'Plan Only'
-                    : isZh
-                      ? '自动应用'
-                      : 'Auto Edit'}
+                    ? t('companionBanner.planOnly')
+                    : t('companionBanner.autoEdit')}
                 </span>
               )}
             </div>
@@ -107,7 +105,7 @@ export function CompanionChatBanner({
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
               <LayoutGrid className="h-3 w-3" />
-              <span>{isZh ? '一览' : 'Glance'}</span>
+              <span>{t('companionBanner.glanceBtn')}</span>
             </button>
           )}
           {onOpenInputHandoff && (
@@ -118,7 +116,7 @@ export function CompanionChatBanner({
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
               <KeyRound className="h-3 w-3" />
-              <span>{isZh ? '安全输入' : 'Secret'}</span>
+              <span>{t('companionBanner.secretBtn')}</span>
             </button>
           )}
           {onOpenSettings && (
@@ -129,7 +127,7 @@ export function CompanionChatBanner({
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
               <Settings2 className="h-3 w-3" />
-              <span>{isZh ? '设置伙伴' : 'Settings'}</span>
+              <span>{t('companionBanner.settingsBtn')}</span>
             </button>
           )}
         </div>

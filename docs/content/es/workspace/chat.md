@@ -21,3 +21,11 @@ Si hay archivos con el mismo nombre, revisa la ruta. Con `/clear` borras el borr
 ## Pide pruebas
 
 Prueba con «Usa solo los dos archivos adjuntos. ¿Qué función genera el error de inicio de sesión? Indica qué información falta».
+
+## Pide a un compañero que revise los cambios
+
+Escribe `@`, elige un compañero y comprueba el motor que usará. Si eliges dos, cada uno responderá por separado. Para repartir archivos, usa [Orca](orca.md). Revisa la ruta antes de autorizar un comando.
+
+## Reintentar tras un error
+
+Comprueba `/diff` y el terminal. Reintentar reenvía el mensaje anterior y conserva los cambios previos. Puedes elegir otro modelo disponible. Si solo falló la prueba, pide que se repita únicamente esa prueba.

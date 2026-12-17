@@ -18,6 +18,7 @@ import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class MarketplaceApplicationService {
@@ -117,11 +118,18 @@ public class MarketplaceApplicationService {
         if (cmd == null || cmd.slug() == null || cmd.slug().isBlank()
                 || cmd.name() == null || cmd.name().isBlank()
                 || cmd.contentMarkdown() == null || cmd.contentMarkdown().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "slug, name, and contentMarkdown are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.marketplace.skill_fields_required",
+                    "slug, name, and contentMarkdown are required");
         }
         String slug = cmd.slug().trim().toLowerCase();
         if (skillRepository.findBySlug(slug).isPresent()) {
-            throw new DomainException(ErrorCode.CONFLICT, "Skill slug already exists: " + slug);
+            throw new DomainException(
+                    ErrorCode.CONFLICT,
+                    "error.marketplace.skill_slug_exists",
+                    Map.of("slug", slug),
+                    "Skill slug already exists: " + slug);
         }
         String author = (cmd.author() != null && !cmd.author().isBlank())
                 ? cmd.author().trim()
@@ -152,25 +160,40 @@ public class MarketplaceApplicationService {
 
     public SkillRecord getSkillBySlug(String slug) {
         return skillRepository.findBySlug(slug)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Skill not found: " + slug));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.skill_not_found",
+                        Map.of("id", String.valueOf(slug)),
+                        "Skill not found: " + slug));
     }
 
     public SkillRecord installSkill(String idOrSlug) {
         SkillRecord existing = skillRepository.findById(idOrSlug)
                 .or(() -> skillRepository.findBySlug(idOrSlug))
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Skill not found: " + idOrSlug));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.skill_not_found",
+                        Map.of("id", String.valueOf(idOrSlug)),
+                        "Skill not found: " + idOrSlug));
         return skillRepository.save(existing.withDownloads(existing.downloads() + 1L));
     }
 
     public void deleteSkill(String id) {
         SkillRecord existing = skillRepository.findById(id)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Skill not found: " + id));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.skill_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "Skill not found: " + id));
         skillRepository.deleteById(existing.id());
     }
 
     public PluginRecord installPlugin(String accountId, InstallPluginCommand cmd) {
         if (cmd == null) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Plugin manifest payload is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.marketplace.plugin_payload_required",
+                    "Plugin manifest payload is required");
         }
         int schemaVersion = cmd.schemaVersion() == null ? 0 : cmd.schemaVersion();
         GhostManifestValidator.validatePlugin(
@@ -182,7 +205,11 @@ public class MarketplaceApplicationService {
         );
         String normalizedPluginId = cmd.pluginId().trim();
         if (pluginRepository.findByPluginId(normalizedPluginId).isPresent()) {
-            throw new DomainException(ErrorCode.CONFLICT, "Ghost plugin already installed: " + normalizedPluginId);
+            throw new DomainException(
+                    ErrorCode.CONFLICT,
+                    "error.marketplace.ghost_plugin_exists",
+                    Map.of("pluginId", normalizedPluginId),
+                    "Ghost plugin already installed: " + normalizedPluginId);
         }
         boolean enabled = cmd.enabled() == null || cmd.enabled();
         PluginRecord record = new PluginRecord(
@@ -206,21 +233,32 @@ public class MarketplaceApplicationService {
     public PluginRecord togglePlugin(String id, boolean enabled) {
         PluginRecord existing = pluginRepository.findById(id)
                 .or(() -> pluginRepository.findByPluginId(id))
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Plugin not found: " + id));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.plugin_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "Plugin not found: " + id));
         return pluginRepository.save(existing.withEnabled(enabled));
     }
 
     public void uninstallPlugin(String id) {
         PluginRecord existing = pluginRepository.findById(id)
                 .or(() -> pluginRepository.findByPluginId(id))
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Plugin not found: " + id));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.plugin_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "Plugin not found: " + id));
         pluginRepository.deleteById(existing.id());
     }
 
     public McpServerView registerMcpServer(String accountId, CreateMcpServerCommand cmd) {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()
                 || cmd.endpointOrCommand() == null || cmd.endpointOrCommand().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "name, transport, and endpointOrCommand are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.marketplace.mcp_fields_required",
+                    "name, transport, and endpointOrCommand are required");
         }
         String transport = GhostManifestValidator.normalizeAndValidateTransport(cmd.transport());
         String envEncrypted = (cmd.envJson() != null && !cmd.envJson().isBlank())
@@ -248,13 +286,21 @@ public class MarketplaceApplicationService {
 
     public McpServerView toggleMcpServer(String accountId, String id, boolean enabled) {
         CustomMcpServer existing = mcpServerRepository.findByIdAndAccountId(id, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "MCP server not found: " + id));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.mcp_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "MCP server not found: " + id));
         return toView(mcpServerRepository.save(existing.withEnabled(enabled)));
     }
 
     public void deleteMcpServer(String accountId, String id) {
         CustomMcpServer existing = mcpServerRepository.findByIdAndAccountId(id, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "MCP server not found: " + id));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.mcp_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "MCP server not found: " + id));
         mcpServerRepository.deleteByIdAndAccountId(existing.id(), accountId);
     }
 
@@ -262,7 +308,10 @@ public class MarketplaceApplicationService {
         if (cmd == null || cmd.sessionId() == null || cmd.sessionId().isBlank()
                 || cmd.pluginId() == null || cmd.pluginId().isBlank()
                 || cmd.cardJson() == null || cmd.cardJson().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId, pluginId, and cardJson are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.marketplace.ghost_card_fields_required",
+                    "sessionId, pluginId, and cardJson are required");
         }
         return ghostCardRepository.save(new GhostCard(
                 UUID.randomUUID().toString(),
@@ -280,7 +329,11 @@ public class MarketplaceApplicationService {
 
     public GhostCard dispatchGhostCardAction(String id, GhostCardActionCommand cmd) {
         GhostCard existing = ghostCardRepository.findById(id)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Ghost card not found: " + id));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.marketplace.ghost_card_not_found",
+                        Map.of("id", String.valueOf(id)),
+                        "Ghost card not found: " + id));
         String nextStatus = (cmd != null && cmd.status() != null && !cmd.status().isBlank())
                 ? cmd.status().trim()
                 : ((cmd != null && cmd.action() != null && !cmd.action().isBlank())
@@ -294,7 +347,10 @@ public class MarketplaceApplicationService {
                 || cmd.pluginId() == null || cmd.pluginId().isBlank()
                 || cmd.viewKey() == null || cmd.viewKey().isBlank()
                 || cmd.stateJson() == null || cmd.stateJson().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId, pluginId, viewKey, and stateJson are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.marketplace.plugin_state_fields_required",
+                    "sessionId, pluginId, viewKey, and stateJson are required");
         }
         String sessionId = cmd.sessionId().trim();
         String pluginId = cmd.pluginId().trim();

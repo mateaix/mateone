@@ -336,9 +336,23 @@ pub fn build_cli_env_for_request(
     env
 }
 
+fn normalize_reasoning_effort(raw: Option<&str>) -> Option<&'static str> {
+    let normalized = raw.map(str::trim).unwrap_or("").to_ascii_lowercase();
+    match normalized.as_str() {
+        "minimal" => Some("minimal"),
+        "low" => Some("low"),
+        "medium" | "med" => Some("medium"),
+        "high" => Some("high"),
+        "xhigh" => Some("xhigh"),
+        "max" => Some("max"),
+        _ => None,
+    }
+}
+
 pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
     let canonical = normalize_harness_kind(&req.harness_kind);
     let model = req.model.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let effort = normalize_reasoning_effort(req.reasoning_effort.as_deref());
     let resume = req
         .resume_session_id
         .as_deref()
@@ -363,6 +377,15 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
             if let Some(m) = model {
                 args.push("--model".to_string());
                 args.push(m.to_string());
+            }
+            if let Some(eff) = effort {
+                let claude_eff = match eff {
+                    "xhigh" | "max" => "high",
+                    "minimal" => "low",
+                    other => other,
+                };
+                args.push("--effort".to_string());
+                args.push(claude_eff.to_string());
             }
             if let Some(sid) = resume {
                 args.push("--resume".to_string());
@@ -390,6 +413,10 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
         "codex" => {
             let mut args =
                 codex_custom_provider_config_args(req.credential_mode, req.base_url.as_deref());
+            if let Some(eff) = effort {
+                args.push("-c".to_string());
+                args.push(format!("model_reasoning_effort=\"{eff}\""));
+            }
             if let Some(sid) = resume {
                 args.extend([
                     "exec".to_string(),

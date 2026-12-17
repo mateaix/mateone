@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -46,11 +47,18 @@ public class GitLabRestClient implements GitHostingPort {
     @Override
     public ParsedPrRef parsePrUrl(String prUrl) {
         if (prUrl == null || prUrl.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "GitLab MR URL is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.git.gitlab_url_required",
+                    "GitLab MR URL is required");
         }
         Matcher m = GITLAB_MR_URL.matcher(prUrl.trim());
         if (!m.matches()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid GitLab MR URL: " + prUrl);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.git.gitlab_url_invalid",
+                    Map.of("prUrl", String.valueOf(prUrl)),
+                    "Invalid GitLab MR URL: " + prUrl);
         }
         String host = m.group(1);
         String projectPath = m.group(2);
@@ -184,13 +192,21 @@ public class GitLabRestClient implements GitHostingPort {
             }
             HttpResponse<String> resp = httpClient.send(req.build(), HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-                throw new DomainException(ErrorCode.UPSTREAM_ERROR, "GitLab API HTTP " + resp.statusCode());
+                throw new DomainException(
+                        ErrorCode.UPSTREAM_ERROR,
+                        "error.git.gitlab_api_http",
+                        Map.of("status", String.valueOf(resp.statusCode())),
+                        "GitLab API HTTP " + resp.statusCode());
             }
             return objectMapper.readTree(resp.body());
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
-            throw new DomainException(ErrorCode.UPSTREAM_ERROR, "GitLab REST call failed: " + e.getMessage());
+            throw new DomainException(
+                    ErrorCode.UPSTREAM_ERROR,
+                    "error.git.gitlab_call_failed",
+                    Map.of("detail", String.valueOf(e.getMessage())),
+                    "GitLab REST call failed: " + e.getMessage());
         }
     }
 }

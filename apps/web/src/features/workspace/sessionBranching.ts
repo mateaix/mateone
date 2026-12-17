@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { translate } from '../../i18n';
 import { apiRequest } from '../../lib/api';
 import { collabHubApi } from '../../lib/collabHubApi';
 import {
@@ -11,12 +12,15 @@ import {
 export async function forkSessionAtMessagePure(params: {
   detail: SessionDetailView;
   upToSeq: number;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
 }): Promise<{ id: string; title: string }> {
-  const { detail, upToSeq, isZh } = params;
+  const { detail, upToSeq, locale, isZh } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
   const srcSession = detail.session.session;
-  const suffix = isZh ? '(分支)' : '(Fork)';
-  const cleanTitle = srcSession.title.replace(/\s*\((Fork|分支)\)$/, '').trim() || 'Session';
+  const suffix = translate(effLocale, 'ws.branch.forkSuffix');
+  const cleanTitle =
+    srcSession.title.replace(/\s*\((Fork|分支|分岐|Bifurcación|분기)\)$/, '').trim() || 'Session';
   const created = await apiRequest<SessionView>('/api/v1/sessions', {
     method: 'POST',
     body: JSON.stringify({
@@ -65,7 +69,8 @@ export function useSessionBranching(params: {
   selectedId: string | null;
   detail: SessionDetailView | null;
   streaming: boolean;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
   setDetail: React.Dispatch<React.SetStateAction<SessionDetailView | null>>;
   selectSession: (sid: string | null) => void;
   onRestoreDraft: (text: string) => void;
@@ -75,6 +80,7 @@ export function useSessionBranching(params: {
     selectedId,
     detail,
     streaming,
+    locale,
     isZh,
     setDetail,
     selectSession,
@@ -87,11 +93,11 @@ export function useSessionBranching(params: {
   const handleForkFromMessage = useCallback(
     async (msg: SessionMessage) => {
       if (!detail || streaming) return;
-      const forked = await forkSessionAtMessagePure({ detail, upToSeq: msg.seq, isZh });
+      const forked = await forkSessionAtMessagePure({ detail, upToSeq: msg.seq, locale, isZh });
       onSessionsMutated?.();
       selectSession(forked.id);
     },
-    [detail, streaming, isZh, onSessionsMutated, selectSession],
+    [detail, streaming, locale, isZh, onSessionsMutated, selectSession],
   );
 
   const handleConfirmRewind = useCallback(async () => {

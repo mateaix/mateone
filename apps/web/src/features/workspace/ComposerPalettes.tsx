@@ -70,7 +70,11 @@ export function SlashCommandPopover({
                   )}
                   <span className="shrink-0 font-mono font-semibold">/{item.name}</span>
                   <span className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {locale === 'zh-CN' ? item.descriptionZh : item.description}
+                    {item.descKey
+                      ? t(item.descKey)
+                      : locale.startsWith('zh')
+                        ? item.descriptionZh
+                        : item.description}
                   </span>
                 </div>
                 <span
@@ -82,11 +86,9 @@ export function SlashCommandPopover({
                 >
                   {item.category === 'skill'
                     ? 'SkillHub'
-                    : locale === 'zh-CN'
-                      ? item.actionKind === 'action'
-                        ? '动作'
-                        : '模板'
-                      : item.actionKind}
+                    : item.actionKind === 'action'
+                      ? t('palette.kindAction')
+                      : t('palette.kindTemplate')}
                 </span>
               </button>
             );
@@ -115,17 +117,14 @@ export function AtMentionPopover({
   onSelect: (item: AtResourceItem) => void;
   placement?: 'above' | 'below';
 }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const posClass = placement === 'below' ? 'top-full mt-2' : 'bottom-full mb-2';
 
   const typeLabel = (type: AtResourceItem['type']) => {
-    if (locale === 'zh-CN') {
-      if (type === 'git-diff') return 'Git 变更';
-      if (type === 'bot') return '伙伴';
-      if (type === 'memory') return '记忆';
-      return '文件';
-    }
-    return type;
+    if (type === 'git-diff') return t('palette.type.gitDiff');
+    if (type === 'bot') return t('palette.type.bot');
+    if (type === 'memory') return t('palette.type.memory');
+    return t('palette.type.file');
   };
 
   return (

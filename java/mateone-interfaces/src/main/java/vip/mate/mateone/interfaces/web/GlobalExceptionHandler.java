@@ -17,7 +17,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ApiResponse<Void>> handleDomain(DomainException ex) {
-        String localized = I18nCatalog.translate(LocaleContext.get(), ex.i18nKey());
+        String localized = I18nCatalog.translate(LocaleContext.get(), ex.i18nKey(), ex.params());
         String msg = localized.equals(ex.i18nKey()) ? ex.getMessage() : localized;
         return ResponseEntity.status(ex.errorCode().httpStatus())
                 .body(ApiResponse.fail(ex.errorCode(), msg));

@@ -10,13 +10,14 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiInput, UiStatusBadge } from '../../components/ui';
 import type { OrcaWorkerView } from './orcaTypes';
 
 export interface OrcaWorkerCardProps {
   worker: OrcaWorkerView;
-  isZh: boolean;
+  isZh?: boolean;
   liveStream?: { buffer: string; toolsCount: number; engine: string };
   taskDraft: string;
   reportDraft: string;
@@ -34,7 +35,6 @@ export interface OrcaWorkerCardProps {
 
 export function OrcaWorkerCard({
   worker: w,
-  isZh,
   liveStream,
   taskDraft,
   reportDraft,
@@ -49,6 +49,7 @@ export function OrcaWorkerCard({
   onAcknowledge,
   onRemoveWorker,
 }: OrcaWorkerCardProps) {
+  const { t } = useI18n();
   const effectiveStatus = liveStream ? 'running' : w.status;
   const statusActive =
     effectiveStatus === 'running' || effectiveStatus === 'done' || effectiveStatus === 'waiting';
@@ -113,10 +114,10 @@ export function OrcaWorkerCard({
               onClick={onIsolateWorktree}
               className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px]"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-              title={isZh ? '为该 Worker 创建独立 Git Worktree' : 'Provision isolated Git worktree'}
+              title={t('orca.worker.worktreeTitle')}
             >
               <GitBranchPlus className="h-3 w-3" />
-              <span>{isZh ? '隔离 Worktree' : 'Worktree'}</span>
+              <span>{t('orca.worker.worktreeBtn')}</span>
             </button>
           ) : (
             <>
@@ -127,17 +128,17 @@ export function OrcaWorkerCard({
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
               >
                 <FileDiff className="h-3 w-3" />
-                <span>{isZh ? '查看 Diff' : 'Diff'}</span>
+                <span>{t('orca.worker.diffBtn')}</span>
               </button>
               <button
                 type="button"
                 onClick={onMergeWorktree}
-                title={isZh ? '提交工作树中的改动，合入原仓库当前分支并清理工作树' : 'Commit pending edits, merge into the active branch and clean up the worktree'}
+                title={t('orca.worker.mergeTitle')}
                 className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px]"
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
               >
                 <GitMerge className="h-3 w-3" />
-                <span>{isZh ? '合并并清理' : 'Merge & Cleanup'}</span>
+                <span>{t('orca.mergeCleanup')}</span>
               </button>
             </>
           )}
@@ -152,7 +153,7 @@ export function OrcaWorkerCard({
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <CheckCircle2 className="h-3 w-3" />
-              <span>{isZh ? '确认已读' : 'Acknowledge'}</span>
+              <span>{t('orca.worker.ackBtn')}</span>
             </button>
           )}
 
@@ -164,7 +165,7 @@ export function OrcaWorkerCard({
               style={{ borderColor: 'rgba(239, 68, 68, 0.35)' }}
             >
               <Square className="h-2.5 w-2.5 fill-current" />
-              <span>{isZh ? '停止' : 'Stop'}</span>
+              <span>{t('orca.worker.stopBtn')}</span>
             </button>
           )}
 
@@ -189,7 +190,7 @@ export function OrcaWorkerCard({
           }}
         >
           <span className="font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh ? '当前分派：' : 'Assigned: '}
+            {t('orca.worker.assigned')}
           </span>
           {w.assignedTask}
         </div>
@@ -208,7 +209,7 @@ export function OrcaWorkerCard({
             style={{ color: 'var(--mo-fg-muted)' }}
           >
             <span className="animate-pulse font-medium">
-              {liveStream.engine} · {isZh ? '实时执行中...' : 'Running live...'}
+              {liveStream.engine} · {t('orca.worker.runningLive')}
             </span>
             {liveStream.toolsCount > 0 && (
               <span className="font-mono">{liveStream.toolsCount} tools</span>
@@ -241,11 +242,10 @@ export function OrcaWorkerCard({
               onRunWorker();
             }
           }}
-          placeholder={
-            isZh
-              ? `直接派发任务给 ${w.name}（自动调 ${w.harnessKind} 执行）...`
-              : `Dispatch task to ${w.name}...`
-          }
+          placeholder={t('orca.worker.dispatchPlaceholder', {
+            name: w.name,
+            harness: w.harnessKind,
+          })}
           className="h-8 min-w-[200px] flex-1"
         />
         <button
@@ -256,13 +256,13 @@ export function OrcaWorkerCard({
           style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
         >
           <Play className="h-3 w-3" />
-          <span>{isZh ? '执行' : 'Run'}</span>
+          <span>{t('orca.worker.runBtn')}</span>
         </button>
         <div className="flex items-center gap-1">
           <UiInput
             value={reportDraft}
             onChange={(e) => onReportDraftChange(e.target.value)}
-            placeholder={isZh ? '手动汇报备注' : 'Manual note'}
+            placeholder={t('orca.worker.manualNotePlaceholder')}
             className="h-8 w-36"
           />
           <button
@@ -270,7 +270,7 @@ export function OrcaWorkerCard({
             onClick={onSubmitManualReport}
             className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-            title={isZh ? '提交进度汇报' : 'Submit progress report'}
+            title={t('orca.worker.submitReportTitle')}
           >
             <Send className="h-3 w-3" />
           </button>

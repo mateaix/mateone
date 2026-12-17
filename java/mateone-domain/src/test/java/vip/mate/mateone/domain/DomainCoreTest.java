@@ -248,4 +248,30 @@ class DomainCoreTest {
                 () -> vip.mate.mateone.domain.workflow.DagValidator.validateAndComputeWaves(nodes, cyclicEdges)
         );
     }
+
+    @Test
+    void i18nResourceBundlesHaveFullKeyParityAndParameterizedTranslation() {
+        var englishKeys = I18nCatalog.bundle(LocaleCode.EN).keySet();
+        assertTrue(englishKeys.size() >= 25);
+        for (LocaleCode loc : LocaleCode.supported()) {
+            var bundle = I18nCatalog.bundle(loc);
+            assertEquals(englishKeys, bundle.keySet(), "Key parity mismatch for " + loc.code());
+            for (var entry : bundle.entrySet()) {
+                assertFalse(entry.getValue().isBlank(), "Blank i18n value for " + loc.code() + ":" + entry.getKey());
+            }
+            String guidance = I18nCatalog.translate(loc, "session.cloud_unconfigured", Map.of("model", "gpt-6.3"));
+            assertTrue(guidance.contains("gpt-6.3"), "Expected model interpolation for " + loc.code());
+            assertFalse(guidance.equals("session.cloud_unconfigured"));
+        }
+        var domainEx = new vip.mate.mateone.domain.shared.DomainException(
+                vip.mate.mateone.domain.shared.ErrorCode.NOT_FOUND,
+                "error.session.not_found",
+                Map.of("sessionId", "sess_99"),
+                "Session missing"
+        );
+        assertEquals(
+                "Session sess_99 was not found",
+                I18nCatalog.translate(LocaleCode.EN, domainEx.i18nKey(), domainEx.params())
+        );
+    }
 }

@@ -52,7 +52,7 @@ public class BotGroupApplicationService {
 
     public BotGroup createGroup(String accountId, CreateGroupCommand cmd) {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Group name is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bot_group.name_required", "Group name is required");
         }
         long now = Instant.now().toEpochMilli();
         BotGroup group = new BotGroup(
@@ -73,7 +73,7 @@ public class BotGroupApplicationService {
     public BotGroupMember addMember(String accountId, String groupId, AddMemberCommand cmd) {
         requireOwnedGroup(accountId, groupId);
         if (cmd == null || cmd.botId() == null || cmd.botId().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "botId is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bot_group.bot_id_required", "botId is required");
         }
         String role = (cmd.role() == null || cmd.role().isBlank()) ? "member" : cmd.role().trim();
         return groupRepo.addMember(new BotGroupMember(
@@ -92,7 +92,7 @@ public class BotGroupApplicationService {
     public BotGroupMessage postMessage(String accountId, String groupId, PostGroupMessageCommand cmd) {
         requireOwnedGroup(accountId, groupId);
         if (cmd == null || cmd.contentText() == null || cmd.contentText().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "contentText is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bot_group.content_required", "contentText is required");
         }
         String senderType = (cmd.senderType() == null || cmd.senderType().isBlank()) ? "user" : cmd.senderType().trim();
         String senderId = (cmd.senderId() == null || cmd.senderId().isBlank()) ? accountId : cmd.senderId().trim();
@@ -120,7 +120,7 @@ public class BotGroupApplicationService {
     public PlanWithStepsView createPlan(String accountId, String groupId, CreatePlanCommand cmd) {
         requireOwnedGroup(accountId, groupId);
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Plan title is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bot_group.plan_title_required", "Plan title is required");
         }
         String planId = "gpln_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
         BotGroupPlan plan = groupRepo.savePlan(new BotGroupPlan(
@@ -166,14 +166,14 @@ public class BotGroupApplicationService {
     ) {
         requireOwnedGroup(accountId, groupId);
         if (status == null || status.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "status is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bot_group.status_required", "status is required");
         }
         return groupRepo.updatePlanStepStatus(planId, stepId, status.trim())
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Plan step not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.bot_group.plan_step_not_found", "Plan step not found"));
     }
 
     private BotGroup requireOwnedGroup(String accountId, String groupId) {
         return groupRepo.findGroupByIdAndAccountId(groupId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Bot group not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.bot_group.not_found", "Bot group not found"));
     }
 }

@@ -1,4 +1,13 @@
+import { translate } from '../../i18n/translate';
 import { apiRequest } from '../../lib/api';
+
+function activeUiLocale(): string {
+  try {
+    return localStorage.getItem('mateone.locale') || 'en';
+  } catch {
+    return 'en';
+  }
+}
 import { getConnectionConfig } from '../../lib/connection';
 import type { PendingPermissionItem, TurnChangeSetItem } from '../../lib/engineeringApi';
 import {
@@ -69,7 +78,8 @@ export interface ArenaSlotRunnerParams<TTool> {
   workspaceRoot: string;
   activeHarness: string;
   providers: CustomProviderOption[];
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
   upsertTool: (list: TTool[], ev: CliToolCallEvent) => TTool[];
   completeTool: (list: TTool[], ev: CliToolResultEvent) => TTool[];
   setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
@@ -96,11 +106,13 @@ export async function runArenaSlotPure<TTool>(
     workspaceRoot,
     activeHarness,
     providers,
+    locale,
     isZh,
     upsertTool,
     completeTool,
     setArenaState,
   } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
 
   const startedAt = performance.now();
   const overrides = routeOverride ?? resolveRoute(sel);
@@ -313,11 +325,7 @@ export async function runArenaSlotPure<TTool>(
     }
 
     if (shouldUseLocalWorkspaceStore()) {
-      throw new Error(
-        isZh
-          ? '当前处于纯本地离线模式：请启动 Ollama / Magpie、授权本地 CLI，或在「模型供应商」中添加自定义 BYOK API。'
-          : 'Offline Local Mode: start Ollama/Magpie, sign in to a local CLI, or add a BYOK API provider in Model Providers.',
-      );
+      throw new Error(translate(effLocale, 'ws.common.offlineLocalMode'));
     }
 
     const scratch = await apiRequest<SessionView>('/api/v1/sessions', {
@@ -439,6 +447,7 @@ export interface DualArenaSlotSpec {
   systemPrompt?: string;
   executionPromptOverride?: string;
   modelOverride?: string;
+  reasoningEffort?: string | null;
   permissionOverride?: 'default' | 'plan' | 'acceptEdits';
   companionName?: string;
   companionHarness?: string;
@@ -460,7 +469,8 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
   cliPermissionMode: 'default' | 'plan' | 'acceptEdits';
   workspaceRoot: string;
   providers: CustomProviderOption[];
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
   upsertTool: (list: TTool[], ev: CliToolCallEvent) => TTool[];
   completeTool: (list: TTool[], ev: CliToolResultEvent) => TTool[];
   fetchSessionDetail: (id: string) => Promise<SessionDetailView>;
@@ -485,6 +495,7 @@ export async function executeDualArenaDispatchPure<TTool>(params: {
     cliPermissionMode,
     workspaceRoot,
     providers,
+    locale,
     isZh,
     upsertTool,
     completeTool,
@@ -620,7 +631,8 @@ export async function retryArenaSlotsPure<TTool>(params: {
   workspaceRoot: string;
   activeHarness: string;
   providers: CustomProviderOption[];
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
   upsertTool: (list: TTool[], ev: CliToolCallEvent) => TTool[];
   completeTool: (list: TTool[], ev: CliToolResultEvent) => TTool[];
   setArenaState: React.Dispatch<React.SetStateAction<ArenaState<TTool> | null>>;
@@ -670,6 +682,7 @@ export async function executeCliTurnAndPersist(params: {
   composedPrompt: string;
   executionPromptOverride?: string;
   modelOverride?: string;
+  reasoningEffort?: string | null;
   permissionOverride?: 'default' | 'plan' | 'acceptEdits';
   companionMeta?: { name: string; harness: string };
   magpieBridge?: {
@@ -708,6 +721,7 @@ export async function executeCliTurnAndPersist(params: {
     composedPrompt,
     executionPromptOverride,
     modelOverride,
+    reasoningEffort,
     permissionOverride,
     companionMeta,
     magpieBridge,
@@ -775,6 +789,7 @@ export async function executeCliTurnAndPersist(params: {
           ? getConnectionConfig().localBridgeUrl
           : undefined,
       apiKey: magpieBridge ? 'mateone-magpie-local' : undefined,
+      reasoningEffort,
       signal,
     },
     {
@@ -829,6 +844,7 @@ export async function executeCliTurnAndPersist(params: {
           ? `local-cli/${cliKind}+magpie`
           : `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
         model: cliSummary.resolvedModel || modelOverride || pref?.defaultModel || undefined,
+        ...(reasoningEffort && reasoningEffort !== 'auto' ? { reasoningEffort } : {}),
         supplier: magpieBridge?.supplier,
         costUsdMicros: computedCostMicros,
         companionName: companionMeta?.name,
@@ -977,6 +993,7 @@ export async function executeLocalModelTurnAndPersist(params: {
   activeHarness: string;
   localBaseUrl: string;
   modelId: string;
+  reasoningEffort?: string | null;
   localModelMeta?: DiscoveredLocalModel;
   composedPrompt: string;
   executionPromptOverride?: string;
@@ -1022,6 +1039,7 @@ export async function executeLocalModelTurnAndPersist(params: {
       baseUrl: params.localBaseUrl,
       model: params.modelId,
       apiKey: isMagpieModel(params.localModelMeta) ? 'mateone-magpie-local' : undefined,
+      reasoningEffort: params.reasoningEffort,
       messages,
       signal: params.signal,
       onThinking: params.onThinking,
@@ -1030,7 +1048,7 @@ export async function executeLocalModelTurnAndPersist(params: {
     params.flushPendingStream();
     if (!localRes.content.trim()) {
       throw new Error(
-        `模型 "${params.modelId}" 未返回有效内容，请检查本地运行时 / Magpie 上游渠道状态，或切换其他模型重试。`,
+        translate(activeUiLocale(), 'ws.turn.emptyLocalResp', { model: params.modelId }),
       );
     }
     const parsedMagpie = params.localModelMeta
@@ -1057,6 +1075,9 @@ export async function executeLocalModelTurnAndPersist(params: {
         engine:
           params.localModelMeta?.runtime === 'magpie' ? 'magpie-router' : localRes.engine,
         model: params.modelId,
+        ...(params.reasoningEffort && params.reasoningEffort !== 'auto'
+          ? { reasoningEffort: params.reasoningEffort }
+          : {}),
         supplier: parsedMagpie?.supplierLabel ?? undefined,
         costUsdMicros,
         companionName: params.companionMeta?.name,
@@ -1136,7 +1157,7 @@ export async function executeCustomBridgeTurnAndPersist(params: {
   params.flushPendingStream();
   if (!customRes.content.trim()) {
     throw new Error(
-      `模型 "${customRes.modelId}" 未返回有效内容，请检查供应商配置或切换模型重试。`,
+      translate(activeUiLocale(), 'ws.turn.emptyCustomResp', { model: customRes.modelId }),
     );
   }
   await persistUserAndAssistantTurn({

@@ -46,26 +46,19 @@ import { ImDefaultsCard } from './ImDefaultsCard';
 import { ImConnectWizardModal, type ImWizardSubmitPayload } from './ImConnectWizardModal';
 
 export function ImHubView() {
-  const { locale } = useI18n();
-  const isZh = locale.startsWith('zh');
-  const isKo = locale.startsWith('ko');
-  const tr = useCallback(
-    (en: string, zh: string, ko?: string) => (isZh ? zh : isKo ? ko ?? en : en),
-    [isZh, isKo],
-  );
+  const { t } = useI18n();
 
   const platformLabel = useCallback(
     (platform: string) => {
       const entry = getCatalogEntry(platform);
-      return isZh ? entry.labelZh : isKo ? entry.labelKo : entry.labelEn;
+      return t(`im.cat.${entry.id}.name`);
     },
-    [isZh, isKo],
+    [t],
   );
 
   const platformTransport = useCallback(
-    (entry: PlatformCatalogEntry) =>
-      isZh ? entry.transportZh : isKo ? entry.transportKo : entry.transportEn,
-    [isZh, isKo],
+    (entry: PlatformCatalogEntry) => t(`im.cat.${entry.id}.transport`),
+    [t],
   );
 
   const [platforms, setPlatforms] = useState<PlatformDescriptor[]>(
@@ -149,7 +142,7 @@ export function ImHubView() {
           setMessages([]);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : tr('Failed to load IM channels', '加载 IM 渠道失败', 'IM 채널을 불러오지 못했습니다'));
+        setError(err instanceof Error ? err.message : t('im.errLoad'));
       } finally {
         setLoading(false);
       }
@@ -171,7 +164,7 @@ export function ImHubView() {
         // Keep cached defaults gracefully
       }
     },
-    [loadMessages, selectedId, tr],
+    [loadMessages, selectedId, t],
   );
 
   useEffect(() => {
@@ -192,24 +185,24 @@ export function ImHubView() {
 
   const botSelectOptions: UiSelectOption[] = useMemo(
     () => [
-      { value: '', label: tr('Unassigned (Auto)', '未指定（自动匹配）', '미지정 (자동)') },
+      { value: '', label: t('im.unassignedAuto') },
       ...bots.map((b) => ({
         value: b.id,
         label: b.name,
         description: b.defaultHarness,
       })),
     ],
-    [bots, tr],
+    [bots, t],
   );
 
   const platformSelectOptions: UiSelectOption[] = useMemo(
     () =>
       PLATFORM_CATALOG.map((p) => ({
         value: p.id,
-        label: isZh ? p.labelZh : isKo ? p.labelKo : p.labelEn,
-        description: isZh ? p.transportZh : isKo ? p.transportKo : p.transportEn,
+        label: t(`im.cat.${p.id}.name`),
+        description: t(`im.cat.${p.id}.transport`),
       })),
-    [isZh, isKo],
+    [t],
   );
 
   const openWizardForPlatform = (platformId: string, existingBinding?: ImBindingView | null) => {
@@ -250,7 +243,7 @@ export function ImHubView() {
         await refresh(created.id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : tr('Failed to save channel binding', '保存渠道绑定失败', '채널 바인딩 저장 실패'));
+      setError(err instanceof Error ? err.message : t('im.errSaveBinding'));
     } finally {
       setWizardSaving(false);
     }
@@ -286,7 +279,7 @@ export function ImHubView() {
       });
       await refresh(b.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : tr('Failed to update status', '更新状态失败', '상태 업데이트 실패'));
+      setError(err instanceof Error ? err.message : t('im.errUpdateStatus'));
     }
   };
 
@@ -304,7 +297,7 @@ export function ImHubView() {
       });
       await refresh(selected.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : tr('Failed to save channel routing', '保存渠道路由失败', '채널 라우팅 저장 실패'));
+      setError(err instanceof Error ? err.message : t('im.errSaveRouting'));
     } finally {
       setSavingRouting(false);
     }
@@ -316,7 +309,7 @@ export function ImHubView() {
       if (selectedId === id) setSelectedId(null);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : tr('Failed to delete binding', '删除绑定失败', '바인딩 삭제 실패'));
+      setError(err instanceof Error ? err.message : t('im.errDeleteBinding'));
     }
   };
 
@@ -347,7 +340,7 @@ export function ImHubView() {
       setOutboundText('');
       await loadMessages(selected.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : tr('Failed to send message', '发送消息失败', '메시지 전송 실패'));
+      setError(err instanceof Error ? err.message : t('im.errSendMessage'));
     } finally {
       setSendingOutbound(false);
     }
@@ -367,7 +360,7 @@ export function ImHubView() {
       setTestResult({
         ok: false,
         mode: 'error',
-        detail: err instanceof Error ? err.message : tr('Test failed', '测试失败', '테스트 실패'),
+        detail: err instanceof Error ? err.message : t('im.errTestFailed'),
       });
     } finally {
       setTestingConn(false);
@@ -395,33 +388,29 @@ export function ImHubView() {
     () => [
       {
         key: 'china' as const,
-        title: tr('China Ecosystem', '国内主流生态', '중국 메신저'),
+        title: t('im.groupChina'),
         items: PLATFORM_CATALOG.filter((p) => p.group === 'china'),
       },
       {
         key: 'global' as const,
-        title: tr('Global Platforms', '海外工作流生态', '글로벌 메신저'),
+        title: t('im.groupGlobal'),
         items: PLATFORM_CATALOG.filter((p) => p.group === 'global'),
       },
       {
         key: 'local' as const,
-        title: tr('Native Device Bridge', '本机系统直连', '로컬 기기 브리지'),
+        title: t('im.groupLocal'),
         items: PLATFORM_CATALOG.filter((p) => p.group === 'local'),
       },
     ],
-    [tr],
+    [t],
   );
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={<MessageSquare className="h-5 w-5" />}
-        title={tr('IM Bots & Messaging Gateway', 'IM 机器人与消息网关', 'IM 봇 및 메시징 게이트웨이')}
-        subtitle={tr(
-          '8 platforms with real Webhook / OpenAPI / iLink / AppleScript delivery, auto-chunking, and offline persistence.',
-          '覆盖 8 大通信平台（Webhook / OpenAPI / iLink / iMessage AppleScript），支持智能分段与纯本地离线运行。',
-          '8개 플랫폼(Webhook / OpenAPI / iLink / iMessage) 지원, 자동 분할 및 로컬 오프라인 영구 저장.',
-        )}
+        title={t('im.title')}
+        subtitle={t('im.subtitle')}
         actions={
           <>
             <UiButton
@@ -430,7 +419,7 @@ export function ImHubView() {
               size="sm"
               onClick={() => void refresh()}
               disabled={loading}
-              aria-label={tr('Refresh', '刷新', '새로 고침')}
+              aria-label={t('im.refresh')}
               className="!h-9 !w-9 !px-0"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -443,7 +432,7 @@ export function ImHubView() {
               className="gap-1.5"
             >
               <Plus className="h-4 w-4" />
-              {tr('Connect Channel', '接入新渠道', '채널 연결')}
+              {t('im.connectChannel')}
             </UiButton>
           </>
         }
@@ -451,12 +440,8 @@ export function ImHubView() {
 
       <SetupConciergeCard
         scope="im"
-        title={tr('Conversational IM Setup Agent', '对话式 IM 接入助手', '대화형 IM 설정 에이전트')}
-        subtitle={tr(
-          'Paste any webhook URL, Bot Token, AppId/Secret, or phone/Apple ID — detects platform and tests live connectivity.',
-          '用自然语言粘贴任意 Webhook、Bot Token、应用凭证或 iMessage 账号 — 自动识别平台并完成绑定测试。',
-          'Webhook URL, Bot 토큰 또는 계정을 붙여넣으면 플랫폼을 자동 감지해 연결 테스트까지 완료합니다.',
-        )}
+        title={t('im.conciergeTitle')}
+        subtitle={t('im.conciergeSubtitle')}
         onCompleted={(result) => {
           void refresh(result.createdId ?? undefined);
         }}
@@ -524,8 +509,8 @@ export function ImHubView() {
                           }}
                         >
                           {count > 0
-                            ? tr(`${count} bound`, `${count} 已绑定`, `${count} 연결됨`)
-                            : tr('Ready', '可接入', '준비됨')}
+                            ? t('im.countBound', { count })
+                            : t('im.statusReady')}
                         </span>
                       </div>
                       <div className="text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
@@ -538,7 +523,7 @@ export function ImHubView() {
                         className="font-mono text-[10px]"
                         style={{ color: 'var(--mo-fg-muted)' }}
                       >
-                        {charLimit} chars/msg
+                        {t('im.charsPerMsg', { count: charLimit })}
                       </span>
                       <UiButton
                         type="button"
@@ -549,8 +534,8 @@ export function ImHubView() {
                       >
                         <Plus className="h-3 w-3" />
                         {count > 0
-                          ? tr('Add', '新增', '추가')
-                          : tr('Connect', '接入', '연결')}
+                          ? t('im.btnAdd')
+                          : t('im.btnConnect')}
                       </UiButton>
                     </div>
                   </div>
@@ -569,7 +554,6 @@ export function ImHubView() {
         defaultsSavedAt={defaultsSavedAt}
         botSelectOptions={botSelectOptions}
         onSave={() => void handleSaveDefaults()}
-        tr={tr}
       />
 
       {/* Bound Channels Master-Detail View */}
@@ -585,19 +569,15 @@ export function ImHubView() {
             className="mb-2 flex items-center justify-between px-1 text-xs font-medium"
             style={{ color: 'var(--mo-fg-muted)' }}
           >
-            <span>{tr('Bound Channels', '已绑定渠道', '연결된 채널')}</span>
+            <span>{t('im.boundChannels')}</span>
             <span>{bindings.length}</span>
           </div>
 
           {bindings.length === 0 ? (
             <UiEmptyState
               icon={<MessageSquare className="h-5 w-5" />}
-              title={tr('No bound IM channels yet', '暂未绑定任何 IM 渠道', '아직 연결된 채널이 없습니다')}
-              description={tr(
-                'Pick a platform card above or paste credentials into the setup bar.',
-                '点击上方 8 大平台卡片中的「接入」，或在上方输入框粘贴凭证。',
-                '위 플랫폼 카드에서 연결을 누르거나 설정 창에 자격 증명을 입력하세요.',
-              )}
+              title={t('im.emptyTitle')}
+              description={t('im.emptyDesc')}
             />
           ) : (
             <div className="space-y-1.5">
@@ -648,7 +628,7 @@ export function ImHubView() {
                       style={{ color: 'var(--mo-fg-muted)' }}
                     >
                       <span className="truncate font-mono">
-                        {b.credentialsMasked || tr('simulated', '沙盒模拟', '시뮬레이션')}
+                        {b.credentialsMasked || t('im.simulatedTag')}
                       </span>
                       {botName && <span className="shrink-0 truncate">@{botName}</span>}
                     </div>
@@ -671,12 +651,8 @@ export function ImHubView() {
             <div className="py-12">
               <UiEmptyState
                 icon={<MessageSquare className="h-5 w-5" />}
-                title={tr('Select an IM channel', '请选择一个 IM 渠道', 'IM 채널을 선택하세요')}
-                description={tr(
-                  'Test connectivity, configure companion routing, and inspect inbound/outbound logs.',
-                  '在此测试真实连通性、配置伙伴/工作目录路由，或发送跨端消息。',
-                  '연결 테스트, 동반자 라우팅 설정, 송수신 로그 확인을 할 수 있습니다.',
-                )}
+                title={t('im.selectPromptTitle')}
+                description={t('im.selectPromptDesc')}
               />
             </div>
           ) : (
@@ -698,9 +674,9 @@ export function ImHubView() {
                     </span>
                   </div>
                   <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {tr('Session', '会话', '세션')}: {selected.sessionId || 'auto'} ·{' '}
-                    {tr('Credentials', '凭证', '자격 증명')}:{' '}
-                    {selected.credentialsMasked || tr('Simulated Sandbox', '未填写（模拟沙盒）', '시뮬레이션 모드')}
+                    {t('im.sessionLabel')}: {selected.sessionId || 'auto'} ·{' '}
+                    {t('im.credentialsLabel')}:{' '}
+                    {selected.credentialsMasked || t('im.simulatedSandbox')}
                   </div>
                 </div>
 
@@ -713,7 +689,7 @@ export function ImHubView() {
                     className="gap-1.5"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    {tr('Edit Credentials', '更新凭证', '자격 증명 수정')}
+                    {t('im.editCredentials')}
                   </UiButton>
                   <UiButton
                     type="button"
@@ -725,8 +701,8 @@ export function ImHubView() {
                   >
                     <Activity className={`h-3.5 w-3.5 ${testingConn ? 'animate-pulse' : ''}`} />
                     {testingConn
-                      ? tr('Testing...', '测试中...', '테스트 중...')
-                      : tr('Test Connection', '测试连通性', '연결 테스트')}
+                      ? t('im.testing')
+                      : t('im.testConnection')}
                   </UiButton>
                   <UiButton
                     type="button"
@@ -736,14 +712,14 @@ export function ImHubView() {
                     className="gap-1"
                   >
                     <Power className="h-3 w-3" />
-                    {selected.enabled ? tr('Enabled', '已启用', '활성') : tr('Paused', '已停用', '일시중지')}
+                    {selected.enabled ? t('im.enabled') : t('im.paused')}
                   </UiButton>
                   <UiButton
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => void handleDelete(selected.id)}
-                    aria-label={tr('Delete binding', '删除绑定', '바인딩 삭제')}
+                    aria-label={t('im.deleteBinding')}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </UiButton>
@@ -777,20 +753,20 @@ export function ImHubView() {
               >
                 <label className="block space-y-1 text-[11px]">
                   <span style={{ color: 'var(--mo-fg-muted)' }}>
-                    {tr('Assigned Companion', '绑定伙伴', '담당 동반자')}
+                    {t('im.assignedCompanion')}
                   </span>
                   <UiSelect
                     variant="field"
                     value={detailBotId}
                     onChange={setDetailBotId}
                     options={botSelectOptions}
-                    ariaLabel={tr('Assigned Companion', '绑定伙伴', '담당 동반자')}
+                    ariaLabel={t('im.assignedCompanion')}
                   />
                 </label>
 
                 <label className="block space-y-1 text-[11px]">
                   <span style={{ color: 'var(--mo-fg-muted)' }}>
-                    {tr('Working Directory', '绑定工作目录', '작업 디렉토리')}
+                    {t('im.workingDirectory')}
                   </span>
                   <div className="relative">
                     <UiInput
@@ -803,7 +779,7 @@ export function ImHubView() {
 
                 <div className="flex flex-col justify-between gap-1 text-[11px]">
                   <span style={{ color: 'var(--mo-fg-muted)' }}>
-                    {tr('Policy & Save', '策略与保存', '정책 및 저장')}
+                    {t('im.policyAndSave')}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <UiSegmentedControl<GroupPolicy>
@@ -811,7 +787,7 @@ export function ImHubView() {
                       onChange={setDetailPolicy}
                       options={[
                         { id: 'mention_only', label: '@' },
-                        { id: 'always', label: tr('All', '全', '전체') },
+                        { id: 'always', label: t('im.policyAllShort') },
                         { id: 'dm_only', label: 'DM' },
                       ]}
                     />
@@ -824,7 +800,7 @@ export function ImHubView() {
                       className="gap-1"
                     >
                       <Save className="h-3 w-3" />
-                      {savingRouting ? '...' : tr('Apply', '应用', '적용')}
+                      {savingRouting ? '...' : t('im.applyBtn')}
                     </UiButton>
                   </div>
                 </div>
@@ -840,11 +816,7 @@ export function ImHubView() {
               >
                 {messages.length === 0 ? (
                   <p className="py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {tr(
-                      'No messages recorded for this channel yet. Send a test message below.',
-                      '该渠道暂无消息流水，可在下方发送测试消息。',
-                      '이 채널에 기록된 메시지가 없습니다. 아래에서 테스트 메시지를 보내보세요.',
-                    )}
+                    {t('im.noMessages')}
                   </p>
                 ) : (
                   messages.map((m) => (
@@ -862,8 +834,8 @@ export function ImHubView() {
                       >
                         <span>
                           {m.direction === 'inbound'
-                            ? tr('INBOUND', '收到入站', '수신')
-                            : tr('OUTBOUND', '已发出站', '발신')}{' '}
+                            ? t('im.dirInbound')
+                            : t('im.dirOutbound')}{' '}
                           · {m.senderId}
                         </span>
                         <span className="font-mono">
@@ -892,11 +864,7 @@ export function ImHubView() {
                       void handleSendOutbound();
                     }
                   }}
-                  placeholder={tr(
-                    'Send message (auto-chunked & persisted via local or remote gateway)...',
-                    '输入测试回复内容，自动按平台上限分段并推送...',
-                    '메시지 입력 (플랫폼 한도에 맞춰 자동 분할 및 전송)...',
-                  )}
+                  placeholder={t('im.outboundPlaceholder')}
                   className="flex-1"
                 />
                 <UiButton
@@ -908,7 +876,7 @@ export function ImHubView() {
                   className="gap-1.5"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  {sendingOutbound ? tr('Sending...', '发送中...', '전송 중...') : tr('Send', '发送', '전송')}
+                  {sendingOutbound ? t('im.sending') : t('im.sendBtn')}
                 </UiButton>
               </div>
 
@@ -924,11 +892,7 @@ export function ImHubView() {
                   style={{ color: 'var(--mo-fg-secondary)' }}
                 >
                   <span>
-                    {tr(
-                      'Developer Webhook Inbound Simulator',
-                      '开发者调试 · 入站 Webhook 模拟',
-                      '개발자 도구 · 인바운드 웹훅 시뮬레이터',
-                    )}
+                    {t('im.debugTitle')}
                   </span>
                   {debugOpen ? (
                     <ChevronDown className="h-3.5 w-3.5" />
@@ -950,7 +914,7 @@ export function ImHubView() {
                       <UiInput
                         value={inboundText}
                         onChange={(e) => setInboundText(e.target.value)}
-                        placeholder={tr('Simulate inbound webhook text...', '输入模拟入站消息文本...', '수신 메시지 시뮬레이션...')}
+                        placeholder={t('im.debugInboundPlaceholder')}
                       />
                       <UiButton
                         type="button"
@@ -959,7 +923,7 @@ export function ImHubView() {
                         onClick={() => void handleSendInbound()}
                         disabled={!inboundText.trim()}
                       >
-                        {tr('Simulate', '模拟入站', '시뮬레이션')}
+                        {t('im.debugSimulateBtn')}
                       </UiButton>
                     </div>
                   </div>
@@ -980,9 +944,6 @@ export function ImHubView() {
         platformSelectOptions={platformSelectOptions}
         botSelectOptions={botSelectOptions}
         saving={wizardSaving}
-        isZh={isZh}
-        isKo={isKo}
-        tr={tr}
         platformLabel={platformLabel}
         platformTransport={platformTransport}
         onSubmit={handleSaveWizard}

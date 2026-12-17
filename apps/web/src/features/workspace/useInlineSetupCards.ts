@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '../../i18n';
 import {
   executeSetupPlan,
   isConversationalSetupPrompt,
@@ -11,6 +12,7 @@ export function useInlineSetupCards(params: {
   onSessionsMutated?: () => void;
 }) {
   const { onReloadModelsAndPalettes, onSessionsMutated } = params;
+  const { t, locale } = useI18n();
   const [inlineSetupCards, setInlineSetupCards] = useState<InlineSetupCardItem[]>([]);
 
   const handleExecuteInlineSetupCard = async (cardId: string) => {
@@ -20,7 +22,7 @@ export function useInlineSetupCards(params: {
       prev.map((c) => (c.id === cardId ? { ...c, executing: true, error: null } : c)),
     );
     try {
-      const execRes = await executeSetupPlan(target.plan, target.editedValues);
+      const execRes = await executeSetupPlan(target.plan, target.editedValues, locale);
       setInlineSetupCards((prev) =>
         prev.map((c) => (c.id === cardId ? { ...c, executing: false, result: execRes } : c)),
       );
@@ -34,7 +36,7 @@ export function useInlineSetupCards(params: {
             ? {
                 ...c,
                 executing: false,
-                error: err instanceof Error ? err.message : 'Execution failed',
+                error: err instanceof Error ? err.message : t('concierge.execFailed'),
               }
             : c,
         ),
@@ -44,7 +46,7 @@ export function useInlineSetupCards(params: {
 
   const tryStartConversationalSetup = async (displayPrompt: string): Promise<boolean> => {
     if (!isConversationalSetupPrompt(displayPrompt)) return false;
-    const parsedPlan = parseSetupIntent(displayPrompt, 'all');
+    const parsedPlan = parseSetupIntent(displayPrompt, 'all', undefined, locale);
     const cardId = parsedPlan.id;
     setInlineSetupCards((prev) => [
       ...prev,
@@ -60,7 +62,7 @@ export function useInlineSetupCards(params: {
     ]);
     if (parsedPlan.autoExecutable) {
       try {
-        const execRes = await executeSetupPlan(parsedPlan, {});
+        const execRes = await executeSetupPlan(parsedPlan, {}, locale);
         setInlineSetupCards((prev) =>
           prev.map((c) => (c.id === cardId ? { ...c, executing: false, result: execRes } : c)),
         );
@@ -72,7 +74,7 @@ export function useInlineSetupCards(params: {
               ? {
                   ...c,
                   executing: false,
-                  error: err instanceof Error ? err.message : 'Execution failed',
+                  error: err instanceof Error ? err.message : t('concierge.execFailed'),
                 }
               : c,
           ),

@@ -17,3 +17,7 @@ Descarta secretos y datos privados antes de usar `/review`. Para un solo archivo
 ## Verifica los hallazgos
 
 Pide el archivo, las condiciones y los pasos de reproducción. Lee el código, ejecuta las pruebas y revisa `/diff` antes de confirmar.
+
+## Comentar líneas del cambio
+
+En Diff, selecciona una línea y usa Mayús + clic para ampliar el intervalo. Guarda la nota con Cmd/Ctrl + Intro. Pásala al cuadro de texto para comprobar la ruta antes de enviarla. Preparar el mensaje de commit no ejecuta Git.

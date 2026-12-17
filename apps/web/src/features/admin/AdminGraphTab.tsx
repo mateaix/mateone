@@ -1,20 +1,20 @@
 import { Network, Plus } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { UiButton, UiEmptyState } from '../../components/ui';
 import type { MemoryEdge, MemoryNode } from './adminTypes';
 
 export function AdminGraphTab({
   graphNodes,
   graphEdges,
-  isZh,
-  t,
   onOpenEdgeModal,
 }: {
   graphNodes: MemoryNode[];
   graphEdges: MemoryEdge[];
-  isZh: boolean;
-  t: (key: string) => string;
+  isZh?: boolean;
+  t?: (key: string) => string;
   onOpenEdgeModal: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <section
       className="space-y-4 rounded-2xl border p-5"
@@ -25,8 +25,8 @@ export function AdminGraphTab({
           <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             <Network className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
             <span>
-              {t('admin.graphTitle')} ({graphNodes.length} {isZh ? '节点' : 'nodes'} · {graphEdges.length}{' '}
-              {isZh ? '连边' : 'edges'})
+              {t('admin.graphTitle')} ({graphNodes.length} {t('admin.graphNodesUnit')} · {graphEdges.length}{' '}
+              {t('admin.graphEdgesUnit')})
             </span>
           </h3>
           <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>

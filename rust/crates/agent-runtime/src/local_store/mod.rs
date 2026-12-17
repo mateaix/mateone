@@ -723,6 +723,26 @@ impl LocalWorkspaceStore {
         }
         Ok(removed)
     }
+
+    pub fn get_appearance(&self) -> LocalAppearancePrefs {
+        self.data.read().appearance.clone()
+    }
+
+    pub fn save_appearance(&self, req: UpdateLocalAppearanceReq) -> Result<LocalAppearancePrefs, String> {
+        let mut guard = self.data.write();
+        if let Some(locale) = req.locale.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+            guard.appearance.locale = Some(locale);
+        }
+        if let Some(mode) = req.theme_mode.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+            guard.appearance.theme_mode = Some(mode);
+        }
+        if let Some(theme_id) = req.theme_id.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+            guard.appearance.theme_id = Some(theme_id);
+        }
+        guard.appearance.updated_at = Utc::now().timestamp_millis();
+        self.persist_locked(&guard)?;
+        Ok(guard.appearance.clone())
+    }
 }
 
 fn build_session_view(session: LocalSession, message_count: usize, now_ms: i64) -> LocalSessionView {
@@ -917,6 +937,33 @@ mod tests {
 
         assert_eq!(store.list_bots().len(), 1);
         assert!(store.delete_bot(&bot.id).unwrap());
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn appearance_persists_across_reopen() {
+        let path = temp_store_path("appearance");
+        let _ = fs::remove_file(&path);
+
+        let store = LocalWorkspaceStore::open_at(&path);
+        assert_eq!(store.get_appearance().locale, None);
+
+        let saved = store
+            .save_appearance(UpdateLocalAppearanceReq {
+                locale: Some("ja".into()),
+                theme_mode: Some("dark".into()),
+                theme_id: Some("mateone-dark".into()),
+            })
+            .unwrap();
+        assert_eq!(saved.locale.as_deref(), Some("ja"));
+        assert!(saved.updated_at > 0);
+
+        let reopened = LocalWorkspaceStore::open_at(&path);
+        let reloaded = reopened.get_appearance();
+        assert_eq!(reloaded.locale.as_deref(), Some("ja"));
+        assert_eq!(reloaded.theme_mode.as_deref(), Some("dark"));
+        assert_eq!(reloaded.theme_id.as_deref(), Some("mateone-dark"));
 
         let _ = fs::remove_file(&path);
     }

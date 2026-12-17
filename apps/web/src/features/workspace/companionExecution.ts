@@ -1,3 +1,4 @@
+import { translate } from '../../i18n';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import {
   normalizeBotProfile,
@@ -133,37 +134,25 @@ export function buildCompanionSystemPrompt(params: {
   workspaceRoot: string;
   skills?: Array<Pick<SkillSummary, 'id' | 'slug' | 'name' | 'summary' | 'contentMarkdown'>>;
   memories?: Array<Pick<MemorySummary, 'title' | 'content'>>;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
 }): string {
-  const { bot, workspaceRoot, skills = [], memories = [], isZh } = params;
+  const { bot, workspaceRoot, skills = [], memories = [], locale, isZh } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
   const norm = params.normalized ?? normalizeBotProfile(bot);
   const roleDesc = norm.rolePrompt?.trim();
   const instructions = norm.systemInstructions?.trim();
   const rootPath = norm.avatar.linkedWorkspace || workspaceRoot.trim() || '.';
 
-  const lines: string[] = isZh
-    ? [
-        `你现在担任 MateOne 智能体伙伴「${norm.name}」（AI Companion）。`,
-        roleDesc
-          ? `角色定位：\n${roleDesc}`
-          : `你的默认引擎为 ${norm.defaultHarness}，请以专业数字伙伴的身份直接完成任务。`,
-        instructions ? `核心系统指令（必须严格遵守）：\n${instructions}` : '',
-        `当前工作区路径：${rootPath}`,
-        `执行准则：
-1. 直接以「${norm.name}」本人第一人称视角作答与执行，切勿将「${norm.name}」误认为外部工具或第三人称对象。
-2. 当用户要求评估、分析、审查、排查或修改当前项目时，优先结合真实仓库文件、目录结构与代码内容作答；绝不凭空编造评分表或泛化套话。`,
-      ].filter(Boolean)
-    : [
-        `You are acting directly as MateOne AI Companion "${norm.name}".`,
-        roleDesc
-          ? `Role Summary:\n${roleDesc}`
-          : `Your bound default harness is ${norm.defaultHarness}. Fulfill the request as a dedicated specialist collaborator.`,
-        instructions ? `Core System Instructions (strictly follow):\n${instructions}` : '',
-        `Active Workspace Root: ${rootPath}`,
-        `Execution Rules:
-1. Respond and execute in first-person AS "${norm.name}". Never refer to "${norm.name}" as an external tool or third-party product.
-2. Whenever the user asks to inspect, evaluate, review, debug, or edit this project, ground every finding in actual files, symbols, and workspace structure rather than generic fabricated prose.`,
-      ].filter(Boolean);
+  const lines: string[] = [
+    translate(effLocale, 'ws.comp.intro', { name: norm.name }),
+    roleDesc
+      ? translate(effLocale, 'ws.comp.roleDesc', { roleDesc })
+      : translate(effLocale, 'ws.comp.defaultRole', { harness: norm.defaultHarness }),
+    instructions ? translate(effLocale, 'ws.comp.instructions', { instructions }) : '',
+    translate(effLocale, 'ws.comp.root', { root: rootPath }),
+    translate(effLocale, 'ws.comp.rules', { name: norm.name }),
+  ].filter(Boolean);
 
   if (norm.skills.length > 0 && skills.length > 0) {
     const matchedSkills = skills
@@ -175,9 +164,7 @@ export function buildCompanionSystemPrompt(params: {
       });
     if (matchedSkills.length > 0) {
       lines.push(
-        isZh
-          ? `已绑定技能（Skills）：\n${matchedSkills.join('\n')}`
-          : `Bound Skills:\n${matchedSkills.join('\n')}`,
+        translate(effLocale, 'ws.comp.boundSkills', { skills: matchedSkills.join('\n') }),
       );
     }
   }
@@ -190,9 +177,7 @@ export function buildCompanionSystemPrompt(params: {
 
     if (cleanMemories.length > 0) {
       lines.push(
-        isZh
-          ? `相关长期记忆参考：\n${cleanMemories.join('\n')}`
-          : `Relevant Workspace Memories:\n${cleanMemories.join('\n')}`,
+        translate(effLocale, 'ws.comp.memories', { memories: cleanMemories.join('\n') }),
       );
     }
   }
@@ -296,7 +281,8 @@ export function resolveCompanionExecution(params: {
   memories?: Array<Pick<MemorySummary, 'title' | 'content'>>;
   resolveRoute: (sel: string) => ResolvedRoute;
   describeSelectionLabel: (sel: string) => string;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
 }): ResolvedCompanionExecution {
   const {
     bot,
@@ -310,6 +296,7 @@ export function resolveCompanionExecution(params: {
     memories,
     resolveRoute,
     describeSelectionLabel,
+    locale,
     isZh,
   } = params;
 
@@ -336,6 +323,7 @@ export function resolveCompanionExecution(params: {
     workspaceRoot,
     skills,
     memories,
+    locale,
     isZh,
   });
 

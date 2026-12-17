@@ -1,3 +1,4 @@
+import { translate } from '../../i18n';
 import { formatCompactTokens } from './sessionTelemetry';
 
 export interface UsageBadgeDetails {
@@ -95,15 +96,9 @@ export function formatModelShort(raw: string, locale = 'zh-CN'): string {
 
   let formatted = text;
   if (lower === 'consensus-debate') {
-    formatted =
-      locale === 'zh-CN' ? '共识辩论' : locale === 'ko' ? '합의 토론' : 'Consensus Debate';
+    formatted = translate(locale, 'ws.usage.consensusDebate');
   } else if (lower === 'cloud-unconfigured') {
-    formatted =
-      locale === 'zh-CN'
-        ? '云端未配置'
-        : locale === 'ko'
-          ? '클라우드 미설정'
-          : 'Cloud Unconfigured';
+    formatted = translate(locale, 'ws.usage.cloudUnconfigured');
   } else if (CLI_LABEL_MAP[lower]) {
     formatted = CLI_LABEL_MAP[lower];
   } else {
@@ -216,8 +211,6 @@ export function buildUsageTooltipLines(
   locale: string,
   detectedCliModels?: Record<string, string>,
 ): string[] {
-  const isZh = locale === 'zh-CN';
-  const isKo = locale === 'ko';
   const lines: string[] = [];
 
   const cliKind = extractCliHarnessKind(badge.engine);
@@ -231,31 +224,17 @@ export function buildUsageTooltipLines(
       : shortExact || shortEngine;
 
   if (modelLabel) {
-    lines.push(
-      isZh ? `模型：${modelLabel}` : isKo ? `모델: ${modelLabel}` : `Model: ${modelLabel}`,
-    );
+    lines.push(translate(locale, 'ws.usage.model', { model: modelLabel }));
   }
 
   if (badge.companionName) {
-    lines.push(
-      isZh
-        ? `伙伴：${badge.companionName}`
-        : isKo
-          ? `파트너: ${badge.companionName}`
-          : `Companion: ${badge.companionName}`,
-    );
+    lines.push(translate(locale, 'ws.usage.companion', { name: badge.companionName }));
   }
 
   const costUsd = (badge.costUsdMicros ?? 0) / 1_000_000;
   if (costUsd > 0) {
     const costStr = formatTurnCostUsd(costUsd);
-    lines.push(
-      isZh
-        ? `本轮消耗：${costStr}`
-        : isKo
-          ? `이번 턴 비용: ${costStr}`
-          : `Cost this turn: ${costStr}`,
-    );
+    lines.push(translate(locale, 'ws.usage.costTurn', { cost: costStr }));
   }
 
   const inTok = Math.max(0, badge.inputTokens ?? 0);
@@ -267,33 +246,21 @@ export function buildUsageTooltipLines(
       const inStr = formatCompactTokens(inTok);
       const outStr = formatCompactTokens(outTok);
       lines.push(
-        isZh
-          ? `Tokens：共 ${totalStr} · 输入 ${inStr} · 输出 ${outStr}`
-          : isKo
-            ? `Tokens: 총 ${totalStr} · 입력 ${inStr} · 출력 ${outStr}`
-            : `Tokens: ${totalStr} total · in ${inStr} · out ${outStr}`,
+        translate(locale, 'ws.usage.tokensSplit', {
+          total: totalStr,
+          input: inStr,
+          output: outStr,
+        }),
       );
     } else {
-      lines.push(
-        isZh
-          ? `Tokens：共 ${totalStr}`
-          : isKo
-            ? `Tokens: 총 ${totalStr}`
-            : `Tokens: ${totalStr} total`,
-      );
+      lines.push(translate(locale, 'ws.usage.tokensTotal', { total: totalStr }));
     }
   }
 
   if (!badge.live && badge.fallbackReason) {
-    lines.push(
-      isZh
-        ? `回退说明：${badge.fallbackReason}`
-        : isKo
-          ? `폴백 사유: ${badge.fallbackReason}`
-          : `Fallback: ${badge.fallbackReason}`,
-    );
+    lines.push(translate(locale, 'ws.usage.fallback', { reason: badge.fallbackReason }));
   } else if (badge.live && costUsd === 0 && totalTok > 0) {
-    lines.push(isZh ? '无计费消耗' : isKo ? '과금 없음' : 'No billed cost');
+    lines.push(translate(locale, 'ws.usage.noBilledCost'));
   }
 
   return lines;

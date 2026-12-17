@@ -76,7 +76,6 @@ const DAEMON_CLI_CMD =
 export function SettingsView() {
   const { t, locale, setLocale, locales } = useI18n();
   const { mode, setMode, themeId, setThemeId, presets } = useTheme();
-  const isZh = locale.startsWith('zh');
 
   // Dual-plane connection state
   const [connCfg, setConnCfg] = useState<ConnectionConfig>(() => getConnectionConfig());
@@ -162,11 +161,13 @@ export function SettingsView() {
   const handleModeChange = (nextMode: ExecutionMode) => {
     const updated = saveConnectionConfig({ mode: nextMode });
     setConnCfg(updated);
-    setSavedNotice(
-      isZh
-        ? `已切换运行模式：${nextMode === 'hybrid' ? '混合双平面 (远程控制 + 本地引擎)' : nextMode === 'backend' ? '仅远程 Java 后端' : '纯本地离线'}`
-        : `Switched execution mode to ${nextMode}`,
-    );
+    const modeName =
+      nextMode === 'hybrid'
+        ? t('settings.modeHybrid')
+        : nextMode === 'backend'
+          ? t('settings.modeBackend')
+          : t('settings.modeLocal');
+    setSavedNotice(t('settings.switchedModeNotice', { mode: modeName }));
   };
 
   const handleApplyBackendUrl = async (targetUrl?: string) => {
@@ -176,9 +177,9 @@ export function SettingsView() {
     setConnCfg(updated);
     await Promise.all([runDiagnostics(updated), loadPreferences()]);
     setSavedNotice(
-      isZh
-        ? `已应用控制面后端地址：${normalized || '默认同源代理'}`
-        : `Applied backend URL: ${normalized || 'Same-origin proxy'}`,
+      t('settings.appliedBackendNotice', {
+        url: normalized || t('settings.localProxyDefault'),
+      }),
     );
   };
 
@@ -244,11 +245,7 @@ export function SettingsView() {
       }),
     });
     setRegion(updated.region);
-    setSavedNotice(
-      isZh
-        ? `已保存区域 ${updated.activeEndpoint.name} 的辅助模型偏好`
-        : `Saved settings for region ${updated.activeEndpoint.name}`,
-    );
+    setSavedNotice(t('settings.savedRegionPrefsNotice', { region: updated.activeEndpoint.name }));
   };
 
   const onlineServices = (localProbe?.services ?? []).filter((s) => s.ok).length;
@@ -385,9 +382,7 @@ export function SettingsView() {
               <span>{t('settings.executionPlaneTitle')}</span>
             </h3>
             <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh
-                ? '实时拓扑一览 + 智能体一句话配置，告别繁琐端口和底层参数填写'
-                : 'Live health summary + conversational setup concierge without heavy manual forms'}
+              {t('settings.executionPlaneTagline')}
             </p>
           </div>
 
@@ -427,7 +422,7 @@ export function SettingsView() {
               </span>
             </div>
             <div className="mt-1.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {connCfg.backendUrl || (isZh ? '默认同源后端 (/api)' : 'Same-origin Proxy (/api)')}
+              {connCfg.backendUrl || t('settings.sameOriginProxy')}
             </div>
           </div>
 
@@ -453,9 +448,10 @@ export function SettingsView() {
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
               <span>
-                {isZh
-                  ? `就绪 CLI ${availableClis.length} 个 · 本地模型 ${localModelsCount} 个`
-                  : `${availableClis.length} CLI(s) ready · ${localModelsCount} local model(s)`}
+                {t('settings.cliReadyLocalModels', {
+                  clis: availableClis.length,
+                  models: localModelsCount,
+                })}
               </span>
               {availableClis.slice(0, 3).map((h) => (
                 <span
@@ -470,9 +466,10 @@ export function SettingsView() {
             {localStats && (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px]" style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}>
                 <span>
-                  {isZh
-                    ? `离线本地库：${localStats.sessionsCount} 个会话（${localStats.unsyncedSessionsCount} 待同步）`
-                    : `Local Store: ${localStats.sessionsCount} session(s) (${localStats.unsyncedSessionsCount} unsynced)`}
+                  {t('settings.localStoreSummary', {
+                    sessions: localStats.sessionsCount,
+                    unsynced: localStats.unsyncedSessionsCount,
+                  })}
                 </span>
                 {backendProbe?.ok && localStats.unsyncedSessionsCount > 0 && connCfg.mode !== 'local' && (
                   <UiButton
@@ -483,11 +480,7 @@ export function SettingsView() {
                       setSyncingLocal(true);
                       try {
                         const res = await syncLocalWorkspaceToBackend();
-                        setSavedNotice(
-                          isZh
-                            ? `已同步 ${res.syncedSessions} 个本地离线会话到远程控制面`
-                            : `Synced ${res.syncedSessions} local session(s) to backend`,
-                        );
+                        setSavedNotice(t('settings.syncedSessionsNotice', { count: res.syncedSessions }));
                         await runDiagnostics();
                       } finally {
                         setSyncingLocal(false);
@@ -495,7 +488,7 @@ export function SettingsView() {
                     }}
                   >
                     <RefreshCw className={`h-3 w-3 ${syncingLocal ? 'animate-spin' : ''}`} />
-                    <span>{isZh ? '同步到后端' : 'Sync to Backend'}</span>
+                    <span>{t('settings.syncToBackendBtn')}</span>
                   </UiButton>
                 )}
               </div>
@@ -532,12 +525,10 @@ export function SettingsView() {
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
               <Sliders className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-              <span>{isZh ? '高级与开发者设置' : 'Advanced & Developer Settings'}</span>
+              <span>{t('settings.advancedDevTitle')}</span>
             </div>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh
-                ? '手动编辑远程服务器清单、Rust 4 端口地址、区域节点与辅助模型微调（日常无需展开）'
-                : 'Manual server list, Rust 4-port endpoints, region routing, and auxiliary model overrides'}
+              {t('settings.advancedDevDesc')}
             </p>
           </div>
           {advancedOpen ? (
@@ -592,7 +583,7 @@ export function SettingsView() {
                             handleDeleteServer(srv.id);
                           }}
                           className="cursor-pointer rounded p-1 text-red-500 hover:bg-red-500/10"
-                          aria-label={`Remove ${srv.name}`}
+                          aria-label={t('settings.removeServerAria', { name: srv.name })}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -745,24 +736,24 @@ export function SettingsView() {
 
               <div className="grid gap-3 pt-1 sm:grid-cols-2">
                 <label className="space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-muted)' }}>Title Generation Model</span>
+                  <span style={{ color: 'var(--mo-fg-muted)' }}>{t('settings.titleModelLabel')}</span>
                   <UiInput value={titleModel} onChange={(e) => setTitleModel(e.target.value)} />
                 </label>
                 <label className="space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-muted)' }}>Context Compaction Model</span>
+                  <span style={{ color: 'var(--mo-fg-muted)' }}>{t('settings.compactionModelLabel')}</span>
                   <UiInput value={compactionModel} onChange={(e) => setCompactionModel(e.target.value)} />
                 </label>
                 <label className="space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-muted)' }}>Memory Consolidation Model</span>
+                  <span style={{ color: 'var(--mo-fg-muted)' }}>{t('settings.memoryModelLabel')}</span>
                   <UiInput value={memoryModel} onChange={(e) => setMemoryModel(e.target.value)} />
                 </label>
                 <label className="space-y-1 text-xs">
-                  <span style={{ color: 'var(--mo-fg-muted)' }}>Utility / Summary Model</span>
+                  <span style={{ color: 'var(--mo-fg-muted)' }}>{t('settings.utilityModelLabel')}</span>
                   <UiInput value={utilityModel} onChange={(e) => setUtilityModel(e.target.value)} />
                 </label>
                 <label className="space-y-1 text-xs sm:col-span-2">
                   <span style={{ color: 'var(--mo-fg-muted)' }}>
-                    Auto-Compact Context Window Threshold ({thresholdPct}%)
+                    {t('settings.autoCompactThresholdLabel', { pct: thresholdPct })}
                   </span>
                   <input
                     type="range"
@@ -815,12 +806,12 @@ export function SettingsView() {
               autoFocus
               value={newServerName}
               onChange={(e) => setNewServerName(e.target.value)}
-              placeholder="Production Cloud / LAN Java Server"
+              placeholder={t('settings.serverNamePlaceholder')}
             />
           </label>
           <label className="block space-y-1">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Server Base URL
+              {t('settings.serverBaseUrlLabel')}
             </span>
             <UiInput
               value={newServerUrl}

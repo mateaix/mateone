@@ -1,3 +1,5 @@
+import type { I18nParams } from '../../i18n';
+
 export const INBOX_HARNESS_OPTIONS = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'codex', label: 'Codex' },
@@ -20,40 +22,30 @@ export type SnoozePresetId = '30m' | '2h' | 'tomorrow9' | 'indefinite';
 
 export interface SnoozePresetOption {
   id: SnoozePresetId;
-  labelEn: string;
-  labelZh: string;
-  hintEn: string;
-  hintZh: string;
+  labelKey: string;
+  hintKey: string;
 }
 
 export const SNOOZE_PRESETS: SnoozePresetOption[] = [
   {
     id: '30m',
-    labelEn: 'In 30 min',
-    labelZh: '30 分钟后',
-    hintEn: 'Quick break',
-    hintZh: '短时专注后再看',
+    labelKey: 'inbox.snooze30m',
+    hintKey: 'inbox.snooze30mHint',
   },
   {
     id: '2h',
-    labelEn: 'In 2 hours',
-    labelZh: '2 小时后',
-    hintEn: 'Later today',
-    hintZh: '今日稍晚处理',
+    labelKey: 'inbox.snooze2hLabel',
+    hintKey: 'inbox.snooze2hHint',
   },
   {
     id: 'tomorrow9',
-    labelEn: 'Tomorrow 9:00 AM',
-    labelZh: '明早 9:00',
-    hintEn: 'Next morning',
-    hintZh: '次日清晨唤醒',
+    labelKey: 'inbox.snoozeTomorrowLabel',
+    hintKey: 'inbox.snoozeTomorrowHint2',
   },
   {
     id: 'indefinite',
-    labelEn: 'Next week',
-    labelZh: '暂定挂起',
-    hintEn: 'Hold 7 days',
-    hintZh: '延后 7 天再审',
+    labelKey: 'inbox.snoozeWeekLabel',
+    hintKey: 'inbox.snoozeWeekHint',
   },
 ];
 
@@ -99,19 +91,20 @@ function parseTimestampMs(raw: number | string | null | undefined): number | nul
 
 export function formatRelativeTime(
   raw: number | string | null | undefined,
-  isZh: boolean,
+  t: (key: string, params?: I18nParams) => string,
+  locale = 'en-US',
 ): string {
   const ms = parseTimestampMs(raw);
-  if (!ms) return isZh ? '刚刚' : 'just now';
+  if (!ms) return t('time.justNow');
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 45) return isZh ? '刚刚' : 'just now';
+  if (diffSec < 45) return t('time.justNow');
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return isZh ? `${diffMin} 分钟前` : `${diffMin}m ago`;
+  if (diffMin < 60) return t('time.minutesAgo', { count: diffMin });
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return isZh ? `${diffHr} 小时前` : `${diffHr}h ago`;
+  if (diffHr < 24) return t('time.hoursAgo', { count: diffHr });
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return isZh ? `${diffDay} 天前` : `${diffDay}d ago`;
-  return new Date(ms).toLocaleDateString(isZh ? 'zh-CN' : 'en-US', {
+  if (diffDay < 7) return t('time.daysAgo', { count: diffDay });
+  return new Date(ms).toLocaleDateString(locale, {
     month: 'short',
     day: 'numeric',
   });
@@ -119,17 +112,18 @@ export function formatRelativeTime(
 
 export function formatSnoozeLabel(
   snoozedUntil: number | string | null | undefined,
-  isZh: boolean,
+  t: (key: string, params?: I18nParams) => string,
+  locale = 'en-US',
 ): string | null {
   const ms = parseTimestampMs(snoozedUntil);
   if (!ms) return null;
-  const formatted = new Date(ms).toLocaleString(isZh ? 'zh-CN' : 'en-US', {
+  const formatted = new Date(ms).toLocaleString(locale, {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
-  return isZh ? `${formatted} 唤醒` : `Wakes ${formatted}`;
+  return t('inbox.wakesAt', { time: formatted });
 }
 
 export function pickNextSessionId(

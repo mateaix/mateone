@@ -25,48 +25,33 @@ const USD_TO_CNY = 7.2;
 
 const MODE_OPTIONS: Array<{
   id: AutopilotMode;
-  titleEn: string;
-  titleZh: string;
-  descEn: string;
-  descZh: string;
-  badgeEn: string;
-  badgeZh: string;
+  titleKey: string;
+  descKey: string;
+  badgeKey: string;
 }> = [
   {
     id: 'balanced',
-    titleEn: 'Balanced Autopilot',
-    titleZh: '均衡',
-    descEn: 'Choose a local, economy or frontier model based on task complexity.',
-    descZh: '按任务复杂度选择本地模型、经济型云模型或旗舰模型。',
-    badgeEn: 'Recommended',
-    badgeZh: '推荐',
+    titleKey: 'autopilot.mode.balanced.title',
+    descKey: 'autopilot.mode.balanced.desc',
+    badgeKey: 'autopilot.mode.balanced.badge',
   },
   {
     id: 'max_savings',
-    titleEn: 'Max Savings',
-    titleZh: '成本优先',
-    descEn: 'Prefer local and lower-cost cloud models. Costs depend on usage and provider rates.',
-    descZh: '优先使用本地模型或价格较低的云模型。实际费用取决于用量和供应商定价。',
-    badgeEn: 'Economy',
-    badgeZh: '经济',
+    titleKey: 'autopilot.mode.max_savings.title',
+    descKey: 'autopilot.mode.max_savings.desc',
+    badgeKey: 'autopilot.mode.max_savings.badge',
   },
   {
     id: 'privacy_first',
-    titleEn: 'Privacy First',
-    titleZh: '隐私优先',
-    descEn: 'Prefer an available local model. Remove secrets and check the endpoint before sending.',
-    descZh: '优先使用可用的本地模型。发送前请移除密钥，并确认实际调用的服务。',
-    badgeEn: 'Local first',
-    badgeZh: '本地优先',
+    titleKey: 'autopilot.mode.privacy_first.title',
+    descKey: 'autopilot.mode.privacy_first.desc',
+    badgeKey: 'autopilot.mode.privacy_first.badge',
   },
   {
     id: 'max_quality',
-    titleEn: 'Max Quality',
-    titleZh: '质量优先',
-    descEn: 'Prefer the selected frontier model. Check local routing rules for sensitive content.',
-    descZh: '优先使用所选旗舰模型。需要限制敏感内容的去向时，请检查下方的本地处理设置。',
-    badgeEn: 'Frontier',
-    badgeZh: '旗舰优先',
+    titleKey: 'autopilot.mode.max_quality.title',
+    descKey: 'autopilot.mode.max_quality.desc',
+    badgeKey: 'autopilot.mode.max_quality.badge',
   },
 ];
 
@@ -79,8 +64,7 @@ export function CostAutopilotPanel({
   rustBridgeHealthy: boolean;
   localEndpoints: LocalEndpointStatus[];
 }) {
-  const { locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t } = useI18n();
 
   const [summary, setSummary] = useState<AutopilotSummary | null>(null);
   const [fromBridge, setFromBridge] = useState<boolean>(false);
@@ -176,71 +160,53 @@ export function CostAutopilotPanel({
   const tierBadge = (tier: string) => {
     switch (tier) {
       case 'local-free':
-        return isZh ? '本地模型 · $0' : 'Local model · $0';
+        return t('autopilot.tier.localFree');
       case 'semantic-cache':
-        return isZh ? '语义缓存 · $0' : 'Semantic Cache · $0';
+        return t('autopilot.tier.cache');
       case 'economy-cloud':
-        return isZh ? '经济云 · 低成本' : 'Economy Cloud';
+        return t('autopilot.tier.economy');
       default:
-        return isZh ? '旗舰云' : 'Frontier Cloud';
+        return t('autopilot.tier.frontier');
     }
   };
 
   const complexityLabel = (c: string) => {
-    if (!isZh) return c;
-    if (c === 'simple') return '简单';
-    if (c === 'medium') return '中等';
-    if (c === 'complex') return '复杂';
+    if (c === 'simple') return t('autopilot.comp.simple');
+    if (c === 'medium') return t('autopilot.comp.medium');
+    if (c === 'complex') return t('autopilot.comp.complex');
     return c;
   };
 
   const localizeReason = (raw: string): string => {
-    if (!isZh) return raw;
     if (raw.startsWith('Privacy lock engaged')) {
       const m = raw.match(/\(([^)]+)\)/);
-      return `已触发隐私保护锁定（${m?.[1] ?? '敏感信号'}）：强制路由至本地运行时处理。`;
+      return t('autopilot.reason.privacyEngaged', { signal: m?.[1] ?? 'sensitive' });
     }
     if (raw.startsWith('Privacy lock triggered')) {
       const m = raw.match(/\(([^)]+)\)/);
-      return `检测到隐私信号（${m?.[1] ?? '敏感内容'}）：建议启动本地 Ollama / LM Studio 后执行。`;
+      return t('autopilot.reason.privacySuggested', { signal: m?.[1] ?? 'sensitive' });
     }
-    const table: Record<string, string> = {
-      'Cost Autopilot is paused; honoring requested model directly.':
-        '智能算力路由已暂停，直接沿用当前所选模型执行。',
-      'Matched Rust semantic cache; zero upstream token spend.':
-        '命中本地语义缓存，本次调用零云端 Token 开销。',
-      'Served from Rust semantic cache ($0)':
-        '命中本地语义缓存（$0 开销）',
-      'Privacy lock pinned sensitive turn to local runtime':
-        '隐私锁定已将敏感轮次固定至本地模型运行',
-      'Executed on local runtime ($0 cloud spend)':
-        '由本地模型直接执行（$0 云端费用）',
-      'Routed via economy cloud tier (~85% cheaper than frontier)':
-        '已分流至高性价比经济云端层（较旗舰模型节省约 85%）',
-      'Dispatched on frontier model tier':
-        '已分配至旗舰推理云端模型层处理',
-      'Max Quality mode keeps your selected frontier model without cost downgrade.':
-        '质量优先模式：保留所选旗舰模型，不进行降档分流。',
-      'Privacy-First mode routes workloads through your local model runtime at $0 cost.':
-        '隐私优先模式：工作负载全部路由至本地模型执行（$0 开销）。',
-      'No local runtime online; falling back to lowest-cost economy cloud tier.':
-        '当前未检测到在线本地运行时，自动回落至最低成本经济云端层。',
-      'Max Savings offloaded prompt to discovered local runtime ($0 upstream cost).':
-        '极限省费模式：已将简单请求分流至已发现的本地模型（零云端费用）。',
-      'Max Savings routed multi-step/tool prompt to high-value economy cloud tier.':
-        '极限省费模式：将多步工具请求路由至高性价比经济云端层。',
-      'Max Savings selected economy cloud tier (10x cheaper than frontier baseline).':
-        '极限省费模式：已启用经济云端层（成本约为旗舰基线的 1/10）。',
-      'Balanced Autopilot matched a simple prompt to your local runtime at $0 cost.':
-        '均衡路由模式：简单问答已匹配到本地模型直接处理（$0 费用）。',
-      'Balanced Autopilot routed simple prompt to economy cloud tier (no local runtime online).':
-        '均衡路由模式：未检测到本地在线运行时，简单问答分流至经济云端层。',
-      'Balanced Autopilot preserved high-reasoning frontier tier for complex/tool workload.':
-        '均衡路由模式：复杂任务或工具调用已自动保留旗舰高精度推理模型。',
-      'Balanced Autopilot selected economy cloud tier for standard reasoning with ~85% savings.':
-        '均衡路由模式：标准推理已选定高性价比经济云端层，预计节省约 85% 费用。',
+    const keyMap: Record<string, string> = {
+      'Cost Autopilot is paused; honoring requested model directly.': 'autopilot.r.paused',
+      'Matched Rust semantic cache; zero upstream token spend.': 'autopilot.r.cacheHit',
+      'Served from Rust semantic cache ($0)': 'autopilot.r.cacheShort',
+      'Privacy lock pinned sensitive turn to local runtime': 'autopilot.r.privacyPinned',
+      'Executed on local runtime ($0 cloud spend)': 'autopilot.r.localExec',
+      'Routed via economy cloud tier (~85% cheaper than frontier)': 'autopilot.r.economyShort',
+      'Dispatched on frontier model tier': 'autopilot.r.frontierShort',
+      'Max Quality mode keeps your selected frontier model without cost downgrade.': 'autopilot.r.maxQuality',
+      'Privacy-First mode routes workloads through your local model runtime at $0 cost.': 'autopilot.r.privacyFirst',
+      'No local runtime online; falling back to lowest-cost economy cloud tier.': 'autopilot.r.noLocalFallback',
+      'Max Savings offloaded prompt to discovered local runtime ($0 upstream cost).': 'autopilot.r.maxSavLocal',
+      'Max Savings routed multi-step/tool prompt to high-value economy cloud tier.': 'autopilot.r.maxSavTools',
+      'Max Savings selected economy cloud tier (10x cheaper than frontier baseline).': 'autopilot.r.maxSavEco',
+      'Balanced Autopilot matched a simple prompt to your local runtime at $0 cost.': 'autopilot.r.balLocal',
+      'Balanced Autopilot routed simple prompt to economy cloud tier (no local runtime online).': 'autopilot.r.balSimpleEco',
+      'Balanced Autopilot preserved high-reasoning frontier tier for complex/tool workload.': 'autopilot.r.balComplex',
+      'Balanced Autopilot selected economy cloud tier for standard reasoning with ~85% savings.': 'autopilot.r.balStandardEco',
     };
-    return table[raw] ?? raw;
+    const matched = keyMap[raw];
+    return matched ? t(matched) : raw;
   };
 
   return (
@@ -267,7 +233,7 @@ export function CostAutopilotPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                {isZh ? '自动路由与费用估算' : 'Automatic routing and cost estimates'}
+                {t('autopilot.title')}
               </h3>
               <span
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
@@ -284,19 +250,11 @@ export function CostAutopilotPanel({
                       fromBridge || rustBridgeHealthy ? 'var(--mo-accent-primary)' : 'var(--mo-fg-muted)',
                   }}
                 />
-                {fromBridge
-                  ? isZh
-                    ? 'Rust 账本实时同步'
-                    : 'Rust Ledger Synced'
-                  : isZh
-                    ? '离线策略缓存'
-                    : 'Offline Policy Cache'}
+                {fromBridge ? t('autopilot.rustSynced') : t('autopilot.offlineCache')}
               </span>
             </div>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh
-                ? '根据任务和下方规则选择模型。节省金额按旗舰模型的估算费用计算，实际扣费请查看供应商账单。'
-                : 'Choose a routing policy for each type of task. Savings compare estimated costs with a frontier model. Check your provider’s invoice for charges.'}
+              {t('autopilot.subtitle')}
             </p>
           </div>
         </div>
@@ -315,13 +273,7 @@ export function CostAutopilotPanel({
             }}
           >
             <Zap className="h-3.5 w-3.5" />
-            {config?.enabled
-              ? isZh
-                ? '自动路由已开启'
-                : 'Autopilot On'
-              : isZh
-                ? '自动路由已暂停'
-                : 'Autopilot Paused'}
+            {config?.enabled ? t('autopilot.enabledOn') : t('autopilot.enabledOff')}
           </button>
           <button
             type="button"
@@ -333,7 +285,7 @@ export function CostAutopilotPanel({
               borderColor: 'var(--mo-border-default)',
               color: 'var(--mo-fg-secondary)',
             }}
-            title={isZh ? '刷新账本' : 'Refresh ledger'}
+            title={t('autopilot.refreshTitle')}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -348,10 +300,10 @@ export function CostAutopilotPanel({
               borderColor: 'var(--mo-border-default)',
               color: 'var(--mo-fg-secondary)',
             }}
-            title={isZh ? '清空累计统计' : 'Reset savings ledger'}
+            title={t('autopilot.resetTitle')}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>{isZh ? '清零统计' : 'Reset'}</span>
+            <span>{t('autopilot.resetBtn')}</span>
           </button>
         </div>
       </div>
@@ -366,7 +318,7 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '预计累计节省' : 'Estimated savings'}</span>
+            <span>{t('autopilot.kpiSavings')}</span>
             <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
           </div>
           <div
@@ -381,12 +333,11 @@ export function CostAutopilotPanel({
           </div>
           <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
             {summary && summary.totalBaselineUsd > 0
-              ? isZh
-                ? `较旗舰基线节省 ${summary.savingsPct}%`
-                : `${summary.savingsPct}% saved vs ${config?.baselineModel ?? 'baseline'}`
-              : isZh
-                ? '等待首次桥接对话计费'
-                : 'Awaiting bridged turns'}
+              ? t('autopilot.savedVsBaseline', {
+                  pct: summary.savingsPct,
+                  model: config?.baselineModel ?? 'baseline',
+                })
+              : t('autopilot.awaitingTurns')}
           </div>
         </div>
 
@@ -398,7 +349,7 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '估算费用与旗舰模型对比' : 'Estimated cost vs frontier baseline'}</span>
+            <span>{t('autopilot.kpiActualCost')}</span>
             <Activity className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
           </div>
           <div className="mt-1.5 font-mono text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
@@ -408,7 +359,7 @@ export function CostAutopilotPanel({
             </span>
           </div>
           <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {summary?.totalTurns ?? 0} {isZh ? '次调用' : 'metered turns'}
+            {summary?.totalTurns ?? 0} {t('autopilot.meteredTurns')}
           </div>
         </div>
 
@@ -420,19 +371,20 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '本地运行与缓存命中' : 'Local & Cache Offload'}</span>
+            <span>{t('autopilot.kpiOffload')}</span>
             <Cpu className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
           </div>
           <div className="mt-1.5 font-mono text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             {(summary?.localTurns ?? 0) + (summary?.cacheHitTurns ?? 0)}
             <span className="ml-1.5 text-xs font-normal" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '次 $0 执行' : 'zero-cost runs'}
+              {t('autopilot.zeroCostRuns')}
             </span>
           </div>
           <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh
-              ? `本地在线 ${reachableLocals} · 缓存条目 ${summary?.cacheStats.entries ?? 0}`
-              : `${reachableLocals} local online · ${summary?.cacheStats.entries ?? 0} cache entries`}
+            {t('autopilot.offloadMeta', {
+              local: reachableLocals,
+              cache: summary?.cacheStats.entries ?? 0,
+            })}
           </div>
         </div>
 
@@ -444,23 +396,17 @@ export function CostAutopilotPanel({
           }}
         >
           <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <span>{isZh ? '敏感内容本地处理' : 'Local routing for sensitive data'}</span>
+            <span>{t('autopilot.kpiPrivacy')}</span>
             <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
           </div>
           <div className="mt-1.5 font-mono text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             {summary?.privacyPinnedTurns ?? 0}
             <span className="ml-1.5 text-xs font-normal" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '次触发本地处理规则' : 'rule matches'}
+              {t('autopilot.ruleMatches')}
             </span>
           </div>
           <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {config?.privacyPinLocal
-              ? isZh
-                ? '已启用密钥和内网 IP 检测'
-                : 'Keys & private IPs pinned local'
-              : isZh
-                ? '本地处理规则已关闭'
-                : 'Secret pinning disabled'}
+            {config?.privacyPinLocal ? t('autopilot.privacyOn') : t('autopilot.privacyOff')}
           </div>
         </div>
       </div>
@@ -476,7 +422,7 @@ export function CostAutopilotPanel({
         <div className="min-w-[220px] flex-1 space-y-1">
           <div className="flex items-center justify-between text-xs">
             <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '本月云端预算使用情况' : 'Monthly Cloud Budget Cap'}
+              {t('autopilot.budgetLabel')}
             </span>
             <span className="font-mono" style={{ color: 'var(--mo-fg-primary)' }}>
               {formatUsdCost(totalActualUsd)} / ${(config?.monthlyBudgetUsd ?? 30).toFixed(2)} (
@@ -498,7 +444,7 @@ export function CostAutopilotPanel({
         </div>
         <div className="flex items-center gap-2">
           <label className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh ? '预算上限 ($)' : 'Cap ($)'}
+            {t('autopilot.capLabel')}
           </label>
           <input
             type="number"
@@ -524,7 +470,7 @@ export function CostAutopilotPanel({
               color: 'var(--mo-fg-primary)',
             }}
           >
-            {isZh ? '应用' : 'Save'}
+            {t('autopilot.saveCapBtn')}
           </button>
         </div>
       </div>
@@ -532,7 +478,7 @@ export function CostAutopilotPanel({
       {/* 4 Routing Modes */}
       <div className="space-y-2">
         <div className="text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-          {isZh ? '选择路由策略' : 'Routing preference'}
+          {t('autopilot.routingPrefTitle')}
         </div>
         <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {MODE_OPTIONS.map((item) => {
@@ -553,7 +499,7 @@ export function CostAutopilotPanel({
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <span className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                    {isZh ? item.titleZh : item.titleEn}
+                    {t(item.titleKey)}
                   </span>
                   <span
                     className="rounded-full px-2 py-0.5 text-[10px] font-medium"
@@ -562,11 +508,11 @@ export function CostAutopilotPanel({
                       color: selected ? '#ffffff' : 'var(--mo-fg-secondary)',
                     }}
                   >
-                    {isZh ? item.badgeZh : item.badgeEn}
+                    {t(item.badgeKey)}
                   </span>
                 </div>
                 <span className="text-[11px] leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? item.descZh : item.descEn}
+                  {t(item.descKey)}
                 </span>
               </button>
             );
@@ -580,20 +526,17 @@ export function CostAutopilotPanel({
           {
             key: 'preferLocalForSimple' as const,
             active: config?.preferLocalForSimple ?? true,
-            labelEn: 'Offload simple prompts locally',
-            labelZh: '简单任务优先使用本地模型',
+            labelKey: 'autopilot.rule.simpleLocal',
           },
           {
             key: 'privacyPinLocal' as const,
             active: config?.privacyPinLocal ?? true,
-            labelEn: 'Pin secrets & private IPs offline',
-            labelZh: '检测到密钥或内网 IP 时仅在本地处理',
+            labelKey: 'autopilot.rule.privacyPin',
           },
           {
             key: 'semanticCacheEnabled' as const,
             active: config?.semanticCacheEnabled ?? true,
-            labelEn: 'Reuse Rust semantic cache',
-            labelZh: '复用已缓存的相似回答',
+            labelKey: 'autopilot.rule.semanticCache',
           },
         ].map((rule) => (
           <button
@@ -608,7 +551,7 @@ export function CostAutopilotPanel({
               color: 'var(--mo-fg-primary)',
             }}
           >
-            <span className="min-w-0 leading-snug">{isZh ? rule.labelZh : rule.labelEn}</span>
+            <span className="min-w-0 leading-snug">{t(rule.labelKey)}</span>
             <span
               className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
               style={{
@@ -633,12 +576,10 @@ export function CostAutopilotPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-              {isZh ? '试算一次请求' : 'Live Route & Cost Simulator'}
+              {t('autopilot.simTitle')}
             </div>
             <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh
-                ? '用一段不含敏感信息的示例试算，查看会选哪个模型、触发了哪些规则，以及预计费用。'
-                : 'Try a sample without private data to see the selected model, matching rules and estimated savings.'}
+              {t('autopilot.simSubtitle')}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -658,7 +599,7 @@ export function CostAutopilotPanel({
                 color: 'var(--mo-fg-secondary)',
               }}
             >
-              {isZh ? '简单问答' : 'Simple Q&A'}
+              {t('autopilot.presetSimple')}
             </button>
             <button
               type="button"
@@ -676,7 +617,7 @@ export function CostAutopilotPanel({
                 color: 'var(--mo-fg-secondary)',
               }}
             >
-              {isZh ? '含密钥/内网IP' : 'Secret / IP Key'}
+              {t('autopilot.presetSecret')}
             </button>
             <button
               type="button"
@@ -694,7 +635,7 @@ export function CostAutopilotPanel({
                 color: 'var(--mo-fg-secondary)',
               }}
             >
-              {isZh ? '复杂架构 + 工具' : 'Complex + Tools'}
+              {t('autopilot.presetComplex')}
             </button>
           </div>
         </div>
@@ -704,7 +645,7 @@ export function CostAutopilotPanel({
           rows={2}
           value={simPrompt}
           onChange={(e) => setSimPrompt(e.target.value)}
-          placeholder={isZh ? '输入测试提示词...' : 'Enter a prompt to preview routing decision...'}
+          placeholder={t('autopilot.simPlaceholder')}
           className="w-full rounded-xl border p-2.5 text-xs outline-none"
           style={{
             backgroundColor: 'var(--mo-bg-surface)',
@@ -716,7 +657,7 @@ export function CostAutopilotPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? '原计划模型:' : 'Requested:'}
+              {t('autopilot.requestedLabel')}
             </span>
             {SIMULATOR_MODELS.map((m) => (
               <button
@@ -748,7 +689,9 @@ export function CostAutopilotPanel({
                 color: simHasTools ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
               }}
             >
-              {isZh ? `工具调用: ${simHasTools ? '有' : '无'}` : `Tools: ${simHasTools ? 'Yes' : 'No'}`}
+              {t('autopilot.toolsToggle', {
+                state: simHasTools ? t('autopilot.toolsYes') : t('autopilot.toolsNo'),
+              })}
             </button>
           </div>
 
@@ -760,13 +703,7 @@ export function CostAutopilotPanel({
             className="mo-hover cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
             style={{ backgroundColor: 'var(--mo-accent-primary)' }}
           >
-            {simulating
-              ? isZh
-                ? '评估中...'
-                : 'Simulating...'
-              : isZh
-                ? '预览路由决策'
-                : 'Simulate Route'}
+            {simulating ? t('autopilot.simulatingBtn') : t('autopilot.simulateBtn')}
           </button>
         </div>
 
@@ -795,14 +732,16 @@ export function CostAutopilotPanel({
                   {tierBadge(decision.tier)}
                 </span>
                 <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? `复杂度：${complexityLabel(decision.complexity)}` : `complexity: ${decision.complexity}`}
+                  {t('autopilot.complexityLabel', { level: complexityLabel(decision.complexity) })}
                 </span>
               </div>
               <div className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-primary)' }}>
                 {formatUsdCost(decision.estimatedActualCostUsd)}{' '}
                 <span style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? '对比基线' : 'vs'} {formatUsdCost(decision.estimatedBaselineCostUsd)} ({isZh ? '省' : 'save'}{' '}
-                  {formatUsdCost(decision.estimatedSavedUsd)})
+                  {t('autopilot.vsBaseline', {
+                    baseline: formatUsdCost(decision.estimatedBaselineCostUsd),
+                    saved: formatUsdCost(decision.estimatedSavedUsd),
+                  })}
                 </span>
               </div>
             </div>
@@ -834,7 +773,7 @@ export function CostAutopilotPanel({
       {summary && summary.recentEvents.length > 0 && (
         <div className="space-y-2">
           <div className="text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh ? '最近自动分流明细 (最近 6 条)' : 'Recent Metered Turns (Latest 6)'}
+            {t('autopilot.recentEvents')}
           </div>
           <div className="space-y-1.5">
             {summary.recentEvents.slice(0, 6).map((ev) => (

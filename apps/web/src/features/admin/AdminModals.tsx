@@ -1,11 +1,12 @@
 import type { FormEvent } from 'react';
+import { useI18n } from '../../i18n';
 import { UiButton, UiInput, UiModal, UiSelect } from '../../components/ui';
 import type { ManagedCloudModelView } from '../models/types';
 import { SCOPE_PRESETS, type Tenant } from './adminTypes';
 
 export interface AdminModalsProps {
-  t: (key: string) => string;
-  isZh: boolean;
+  t?: (key: string) => string;
+  isZh?: boolean;
   selectedTenant: Tenant | null;
   submitting: boolean;
   tenantModalOpen: boolean;
@@ -76,7 +77,8 @@ export interface AdminModalsProps {
 }
 
 export function AdminModals(p: AdminModalsProps) {
-  const { t, isZh, selectedTenant, submitting } = p;
+  const { t } = useI18n();
+  const { selectedTenant, submitting } = p;
   return (
     <>
       <UiModal
@@ -384,8 +386,8 @@ export function AdminModals(p: AdminModalsProps) {
         open={p.saasModalOpen}
         onClose={() => p.setSaasModalOpen(false)}
         size="lg"
-        title={p.editingCloudModel ? (isZh ? '配置托管云端模型与密钥' : 'Configure Cloud Model') : isZh ? '新增托管云端模型' : 'Add Managed Cloud Model'}
-        subtitle={isZh ? 'API Key 将由 Boot 端 AES-GCM 加密保存，绝不会下发到客户端。' : 'Upstream API keys are encrypted at rest with AES-GCM on Boot and never exposed to browsers.'}
+        title={p.editingCloudModel ? t('admin.modalCloudConfigure') : t('admin.modalCloudAdd')}
+        subtitle={t('admin.modalCloudSub')}
         footer={
           <>
             <UiButton variant="secondary" size="sm" onClick={() => p.setSaasModalOpen(false)}>
@@ -412,7 +414,7 @@ export function AdminModals(p: AdminModalsProps) {
             </label>
             <label className="space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '展示名称' : 'Display Name'}
+                {t('admin.fieldDisplayName')}
               </span>
               <UiInput value={p.cmDisplayName} onChange={(e) => p.setCmDisplayName(e.target.value)} placeholder="GPT-5.4" />
             </label>
@@ -449,7 +451,7 @@ export function AdminModals(p: AdminModalsProps) {
           </label>
           <label className="block space-y-1">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              Upstream API Key {p.editingCloudModel ? (isZh ? '(留空则保留现有密钥)' : '(leave blank to keep existing)') : ''}
+              Upstream API Key {p.editingCloudModel ? t('admin.keepExistingKey') : ''}
             </span>
             <UiInput
               type="password"

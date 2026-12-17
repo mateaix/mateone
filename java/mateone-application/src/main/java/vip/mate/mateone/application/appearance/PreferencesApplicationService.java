@@ -66,7 +66,7 @@ public class PreferencesApplicationService {
 
     public WorkspacePreferencesView getWorkspacePreferences(String accountId) {
         Account account = accountRepo.findById(accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Account not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.auth.account_not_found", "Account not found"));
         long now = Instant.now().toEpochMilli();
         AppearancePreference pref = appearanceRepo.findByAccountId(accountId)
                 .orElseGet(() -> AppearancePreference.defaults(accountId, now));
@@ -77,7 +77,7 @@ public class PreferencesApplicationService {
 
     public WorkspacePreferencesView updateWorkspacePreferences(String accountId, UpdatePreferencesCommand cmd) {
         Account account = accountRepo.findById(accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Account not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.auth.account_not_found", "Account not found"));
         long now = Instant.now().toEpochMilli();
         AppearancePreference currentPref = appearanceRepo.findByAccountId(accountId)
                 .orElseGet(() -> AppearancePreference.defaults(accountId, now));

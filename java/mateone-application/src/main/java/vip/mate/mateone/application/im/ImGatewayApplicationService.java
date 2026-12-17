@@ -115,17 +115,26 @@ public class ImGatewayApplicationService {
     public ImBindingView createBinding(String accountId, CreateBindingCommand cmd) {
         if (cmd == null || cmd.platform() == null || cmd.platform().isBlank()
                 || cmd.externalChannelId() == null || cmd.externalChannelId().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "platform and externalChannelId are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.im.fields_required",
+                    "platform and externalChannelId are required");
         }
         String platform = cmd.platform().trim().toLowerCase(Locale.ROOT);
         if (!PLATFORM_SET.contains(platform)) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Unsupported IM platform: " + cmd.platform());
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.im.platform_unsupported",
+                    Map.of("platform", String.valueOf(cmd.platform())),
+                    "Unsupported IM platform: " + cmd.platform());
         }
         String channelId = cmd.externalChannelId().trim();
         imRepo.findBindingByAccountPlatformChannel(accountId, platform, channelId)
                 .ifPresent(existing -> {
                     throw new DomainException(
                             ErrorCode.CONFLICT,
+                            "error.im.channel_already_bound",
+                            Map.of("platform", platform, "channel", channelId),
                             "Channel already bound for platform=" + platform + " channel=" + channelId
                     );
                 });
@@ -175,10 +184,16 @@ public class ImGatewayApplicationService {
     public ImMessage ingestInboundMessage(String accountId, String bindingId, InboundMessageCommand cmd) {
         ImBinding binding = requireOwnedBinding(accountId, bindingId);
         if (!binding.enabled()) {
-            throw new DomainException(ErrorCode.CONFLICT, "IM binding is disabled");
+            throw new DomainException(
+                    ErrorCode.CONFLICT,
+                    "error.im.binding_disabled",
+                    "IM binding is disabled");
         }
         if (cmd == null) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Inbound message payload is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.im.inbound_payload_required",
+                    "Inbound message payload is required");
         }
 
         String extMsgId = cmd.externalMessageId();
@@ -200,7 +215,10 @@ public class ImGatewayApplicationService {
         }
 
         if (contentText == null || contentText.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "contentText is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.im.content_required",
+                    "contentText is required");
         }
 
         long now = Instant.now().toEpochMilli();
@@ -228,10 +246,16 @@ public class ImGatewayApplicationService {
     public List<ImMessage> sendOutboundMessage(String accountId, String bindingId, OutboundMessageCommand cmd) {
         ImBinding binding = requireOwnedBinding(accountId, bindingId);
         if (!binding.enabled()) {
-            throw new DomainException(ErrorCode.CONFLICT, "IM binding is disabled");
+            throw new DomainException(
+                    ErrorCode.CONFLICT,
+                    "error.im.binding_disabled",
+                    "IM binding is disabled");
         }
         if (cmd == null || cmd.contentText() == null || cmd.contentText().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "contentText is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.im.content_required",
+                    "contentText is required");
         }
         ImTransportPort adapter = transportsByPlatform.get(binding.platform());
         String decryptedCreds = decryptCredentials(binding);
@@ -289,6 +313,9 @@ public class ImGatewayApplicationService {
 
     private ImBinding requireOwnedBinding(String accountId, String bindingId) {
         return imRepo.findBindingByIdAndAccountId(bindingId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "IM binding not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.im.binding_not_found",
+                        "IM binding not found"));
     }
 }

@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import type { UiSelectOption } from '../../components/ui';
+import { translate } from '../../i18n';
 import { getStoredToken, resolveApiUrl } from '../../lib/api';
 import {
   fetchGitDiff,
@@ -155,7 +156,8 @@ export function resolveRouteForSelectionPure(params: {
 
 export function buildModelSourceOptions(params: {
   t: (key: string) => string;
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
   cloudModels: ManagedCloudModelView[];
   wallet: AccountWalletView | null;
   cliHarnesses: LocalCliHarnessInfo[];
@@ -168,6 +170,7 @@ export function buildModelSourceOptions(params: {
 }): UiSelectOption[] {
   const {
     t,
+    locale,
     isZh,
     cloudModels,
     wallet,
@@ -180,17 +183,24 @@ export function buildModelSourceOptions(params: {
     cachedSelectionLabel,
   } = params;
 
-  const locale = isZh ? 'zh-CN' : 'en';
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
+  const cloudSuffix = wallet
+    ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}`
+    : translate(effLocale, 'ws.route.payAsYouGo');
+  const cloudGroup = translate(effLocale, 'ws.route.cloudGroup', { suffix: cloudSuffix });
+  const cliGroup = translate(effLocale, 'ws.route.localCliGroup');
+  const magpieGroup = translate(effLocale, 'ws.route.magpieGroup');
+  const freeGroup = translate(effLocale, 'ws.route.localFreeGroup');
+  const customGroup = translate(effLocale, 'ws.route.customProvidersGroup');
+  const selectedGroup = translate(effLocale, 'ws.route.selectedModelGroup');
   const opts: UiSelectOption[] = [
     { value: 'auto', label: t('workspace.providerAuto') },
     ...cloudModels.map(
       (cm): UiSelectOption => ({
         value: `cloud::${cm.modelId}`,
-        label: formatModelShort(cm.displayName || cm.modelId, locale),
+        label: formatModelShort(cm.displayName || cm.modelId, effLocale),
         description: wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : cm.vendor,
-        group: isZh
-          ? `MateOne AI 云端 (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : '按量计费'})`
-          : `MateOne AI Cloud (${wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : 'Pay-as-you-go'})`,
+        group: cloudGroup,
       }),
     ),
     ...cliHarnesses
@@ -201,25 +211,20 @@ export function buildModelSourceOptions(params: {
       })
       .map((h): UiSelectOption => {
         const pref = cliPrefsMap[h.kind];
-        const regionTag = h.region === 'domestic' ? (isZh ? '国内' : 'CN') : '';
+        const regionTag =
+          h.region === 'domestic' ? translate(effLocale, 'ws.route.regionCn') : '';
         const statusPart = h.loggedIn
-          ? isZh
-            ? '已认证'
-            : 'Signed in'
+          ? translate(effLocale, 'ws.route.signedIn')
           : pref?.credentialMode === 'native'
-            ? isZh
-              ? '未登录 · 需认证'
-              : 'Login required'
-            : isZh
-              ? '自动 Bridge 代理'
-              : 'Auto Bridge';
+            ? translate(effLocale, 'ws.route.loginRequired')
+            : translate(effLocale, 'ws.route.autoBridge');
         const activeModel = pref?.defaultModel || h.detectedModel || '';
-        const modelPart = activeModel ? `${formatModelShort(activeModel, locale)} · ` : '';
+        const modelPart = activeModel ? `${formatModelShort(activeModel, effLocale)} · ` : '';
         return {
           value: `cli::${h.kind}`,
-          label: h.displayName || formatModelShort(h.kind, locale),
+          label: h.displayName || formatModelShort(h.kind, effLocale),
           description: [regionTag, `${modelPart}${statusPart}`].filter(Boolean).join(' · '),
-          group: isZh ? '本机 CLI 原生执行' : 'Local CLI Peers',
+          group: cliGroup,
         };
       }),
     ...(() => {
@@ -233,7 +238,7 @@ export function buildModelSourceOptions(params: {
       const magpieOpts = magpieLocals.map((m): UiSelectOption => {
         const parsed = parseMagpieModelDisplay(m);
         const rawClean = parsed.cleanName || m.displayName || m.id;
-        const cleanLabel = formatModelShort(rawClean, locale);
+        const cleanLabel = formatModelShort(rawClean, effLocale);
         const supplierText = magpieSuppliers.get(localModelIdentityKey(m)) || parsed.supplierLabel;
         const execTarget = resolveMagpieExecutionTarget(m, cliHarnesses, cliPrefsMap);
         const tier = resolvePriceTier(
@@ -250,12 +255,12 @@ export function buildModelSourceOptions(params: {
           badge: execTarget?.engineLabel ?? 'Magpie Bridge',
           priceTier: tier ?? undefined,
           icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
-          group: isZh ? 'Magpie · 本地智能路由' : 'Magpie Router',
+          group: magpieGroup,
         };
       });
 
       const freeOpts = freeLocals.map((m): UiSelectOption => {
-        const cleanLabel = formatModelShort(m.displayName || m.id, locale);
+        const cleanLabel = formatModelShort(m.displayName || m.id, effLocale);
         const runtimeLabel =
           m.runtime === 'ollama'
             ? 'Ollama'
@@ -269,11 +274,11 @@ export function buildModelSourceOptions(params: {
           value: buildStableLocalModelSelection(m),
           label: cleanLabel,
           sublabel: m.id !== cleanLabel ? m.id : undefined,
-          description: isZh ? '本地就绪' : 'Local Ready',
+          description: translate(effLocale, 'ws.route.localReady'),
           badge: runtimeLabel,
           priceTier: 'Free',
           icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
-          group: isZh ? '本机免费模型 (Ollama / LM Studio)' : 'Local Free Models',
+          group: freeGroup,
         };
       });
 
@@ -305,7 +310,7 @@ export function buildModelSourceOptions(params: {
               label: p.name,
               description: p.protocolType,
               icon: createElement(ProviderLogo, { brand: p.name, label: p.name, size: 15 }),
-              group: isZh ? '自定义供应商' : 'Custom Providers',
+              group: customGroup,
             },
           ];
         }
@@ -314,7 +319,7 @@ export function buildModelSourceOptions(params: {
           if (dm) {
             const parsed = parseMagpieModelDisplay(dm);
             const rawClean = parsed.cleanName || dm.displayName || mid;
-            const cleanLabel = formatModelShort(rawClean, locale);
+            const cleanLabel = formatModelShort(rawClean, effLocale);
             const supplierText = supplierMap.get(localModelIdentityKey(dm)) || parsed.supplierLabel;
             const execTarget = resolveMagpieExecutionTarget(dm, cliHarnesses, cliPrefsMap);
             const tier = resolvePriceTier(
@@ -331,10 +336,10 @@ export function buildModelSourceOptions(params: {
               badge: execTarget?.engineLabel ?? (p.protocolType || undefined),
               priceTier: tier ?? undefined,
               icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
-              group: isZh ? '自定义供应商' : 'Custom Providers',
+              group: customGroup,
             };
           }
-          const cleanLabel = formatModelShort(mid, locale);
+          const cleanLabel = formatModelShort(mid, effLocale);
           const brandKey = inferModelBrandKey(mid, cleanLabel, p.name, p.name);
           return {
             value: `custom::${p.id}::${mid}`,
@@ -343,7 +348,7 @@ export function buildModelSourceOptions(params: {
             description: p.name,
             badge: p.protocolType || undefined,
             icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
-            group: isZh ? '自定义供应商' : 'Custom Providers',
+            group: customGroup,
           };
         });
       });
@@ -357,10 +362,13 @@ export function buildModelSourceOptions(params: {
     currentSelection !== 'none' &&
     !opts.some((o) => o.value === currentSelection)
   ) {
+    const hasCatalogEntries = opts.length > 2;
     opts.splice(1, 0, {
       value: currentSelection,
       label: cachedSelectionLabel || formatFallbackSelectionLabel(currentSelection),
-      group: isZh ? '已选模型' : 'Selected Model',
+      badge: hasCatalogEntries ? translate(effLocale, 'ws.route.modelUnavailableBadge') : undefined,
+      description: hasCatalogEntries ? translate(effLocale, 'ws.route.modelUnavailableHint') : undefined,
+      group: selectedGroup,
     });
   }
 
@@ -371,14 +379,16 @@ export function reconcileLocalModelSelectionPure(
   selection: string,
   hasLocalModels: boolean,
   options: UiSelectOption[],
-  isZh: boolean,
+  localeOrIsZh: string | boolean,
 ): string | null {
   if (!selection.startsWith('local::') || !hasLocalModels) return null;
   const parts = selection.split('::');
   const targetModelId =
     parts.length >= 4 ? parts.slice(3).join('::') : parts.slice(2).join('::');
   if (!targetModelId) return null;
-  const placeholderGroup = isZh ? '已选模型' : 'Selected Model';
+  const effLocale =
+    typeof localeOrIsZh === 'string' ? localeOrIsZh : localeOrIsZh ? 'zh-CN' : 'en';
+  const placeholderGroup = translate(effLocale, 'ws.route.selectedModelGroup');
   if (options.some((o) => o.value === selection && o.group !== placeholderGroup)) {
     return null;
   }

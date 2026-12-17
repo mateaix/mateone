@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Check, Copy, Pencil, RefreshCw, Shuffle } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { UiSelect, type UiSelectOption } from '../../components/ui';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
@@ -8,7 +9,7 @@ import type { ResolvedRoute, SessionMessage } from './workspaceTypes';
 
 export interface WorkspaceErrorBannerProps {
   errText: string;
-  isZh: boolean;
+  isZh?: boolean;
   activeHarness: string;
   cliHarnesses: LocalCliHarnessInfo[];
   resolvedCliKind?: string;
@@ -28,7 +29,6 @@ export interface WorkspaceErrorBannerProps {
 
 export function WorkspaceErrorBanner({
   errText,
-  isZh,
   activeHarness,
   cliHarnesses,
   resolvedCliKind,
@@ -45,6 +45,7 @@ export function WorkspaceErrorBanner({
   onRetryWithModel,
   onEditPrompt,
 }: WorkspaceErrorBannerProps) {
+  const { t } = useI18n();
   const lower = errText.toLowerCase();
   const isCliAuthError =
     errText.includes('[CLI_LOGIN_REQUIRED]') ||
@@ -170,29 +171,17 @@ export function WorkspaceErrorBanner({
                 }}
               >
                 {isStallError
-                  ? isZh
-                    ? '回合超时保护 · Turn Stall Watchdog'
-                    : 'Turn Stall Watchdog'
+                  ? t('errorBanner.stallTag')
                   : isToolLoopError
-                    ? isZh
-                      ? '重复工具熔断 · Tool Loop Guard'
-                      : 'Tool Loop Guard'
-                    : isZh
-                      ? '本机服务未启动 · Loopback ECONNREFUSED'
-                      : 'Local Loopback Refused'}
+                    ? t('errorBanner.toolLoopTag')
+                    : t('errorBanner.loopbackTag')}
               </span>
               <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {isStallError
-                  ? isZh
-                    ? '长时间无输出已自动中止，避免任务卡死；可直接点击下方重试。'
-                    : 'Stopped automatically after prolonged silence to prevent hung turns.'
+                  ? t('errorBanner.stallDesc')
                   : isToolLoopError
-                    ? isZh
-                      ? '检测到相同参数工具连续重复调用，已熔断停止；建议换用模型或调整提示词。'
-                      : 'Halted repeated identical tool calls without progress.'
-                    : isZh
-                      ? '本机端口无服务监听（非云端服务故障），请检查 Ollama / Magpie 或本机代理是否运行。'
-                      : 'No process is listening on that local port (check Ollama / Magpie / local proxy).'}
+                    ? t('errorBanner.toolLoopDesc')
+                    : t('errorBanner.loopbackDesc')}
               </span>
             </div>
           )}
@@ -225,12 +214,8 @@ export function WorkspaceErrorBanner({
                 )}
                 <span>
                   {copiedLoginCmd
-                    ? isZh
-                      ? `已复制 ${loginCommand}`
-                      : `Copied ${loginCommand}`
-                    : isZh
-                      ? `复制登录命令 (${loginCommand})`
-                      : `Copy ${loginCommand}`}
+                    ? t('errorBanner.copiedCmd', { cmd: loginCommand })
+                    : t('errorBanner.copyCmdBtn', { cmd: loginCommand })}
                 </span>
               </button>
               <button
@@ -251,7 +236,7 @@ export function WorkspaceErrorBanner({
                 }}
               >
                 <Shuffle className="h-3 w-3" />
-                <span>{isZh ? '改用 Bridge 代理模式' : 'Switch to Bridge Proxy'}</span>
+                <span>{t('errorBanner.switchBridgeProxy')}</span>
               </button>
             </div>
           )}
@@ -269,7 +254,7 @@ export function WorkspaceErrorBanner({
                 }}
               >
                 <RefreshCw className="h-3 w-3" />
-                <span>{isZh ? '重试' : 'Retry'}</span>
+                <span>{t('errorBanner.retryBtn')}</span>
               </button>
 
               {onRetryWithModel && altOptions.length > 0 && altSelection && (
@@ -277,7 +262,7 @@ export function WorkspaceErrorBanner({
                   <div className="w-44">
                     <UiSelect
                       variant="toolbar"
-                      ariaLabel={isZh ? '选择其他模型重试' : 'Switch model to retry'}
+                      ariaLabel={t('errorBanner.pickAltAria')}
                       value={altSelection}
                       onChange={setAltSelection}
                       options={altOptions}
@@ -294,7 +279,7 @@ export function WorkspaceErrorBanner({
                     }}
                   >
                     <Shuffle className="h-3 w-3" />
-                    <span>{isZh ? '换模型重试' : 'Switch & Retry'}</span>
+                    <span>{t('errorBanner.switchRetryBtn')}</span>
                   </button>
                 </div>
               )}
@@ -311,7 +296,7 @@ export function WorkspaceErrorBanner({
                   }}
                 >
                   <Pencil className="h-3 w-3" />
-                  <span>{isZh ? '编辑问题' : 'Edit'}</span>
+                  <span>{t('errorBanner.editBtn')}</span>
                 </button>
               )}
             </div>

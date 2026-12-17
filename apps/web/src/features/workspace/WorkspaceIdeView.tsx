@@ -2,36 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { CONNECTION_CHANGED_EVENT, getConnectionConfig } from '../../lib/connection';
-import {
-  discoverLocalModelsDualPlane,
-  fetchWorkspaceTree,
-  probeLocalServices,
-  type LocalCliHarnessInfo,
-} from '../../lib/localRuntime';
+import { cancelLocalCliTurn, discoverLocalModelsDualPlane, fetchWorkspaceTree, probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
+import { markSessionUnread, shouldMarkSessionUnreadOnFinish } from '../../components/sidebarUnread';
 import { memoryApi, prependStartupMemoryContext } from '../../lib/localMemoryStore';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import type { UiSelectOption } from '../../components/ui';
-import {
-  CLI_PREFS_EVENT,
-  MODELS_PREFS_EVENT,
-  PREF_HIDDEN_KEY,
-  readJsonMap,
-  readLocalCliPrefs,
-  type LocalCliPeerPref,
-} from '../models/modelPrefs';
-import {
-  parseModelsJsonArray,
-  type AccountWalletView,
-  type ManagedCloudModelView,
-} from '../models/types';
-import {
-  type AttachedContextChip,
-  type BotSummary,
-  type MemorySummary,
-  type SkillSummary,
-} from './composerPalette';
+import { CLI_PREFS_EVENT, MODELS_PREFS_EVENT, PREF_HIDDEN_KEY, readJsonMap, readLocalCliPrefs, type LocalCliPeerPref } from '../models/modelPrefs';
+import { parseModelsJsonArray, type AccountWalletView, type ManagedCloudModelView } from '../models/types';
+import { type AttachedContextChip, type BotSummary, type MemorySummary, type SkillSummary } from './composerPalette';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   buildCliCompanionPrompt,
@@ -59,10 +39,11 @@ import {
 } from '../models/magpieSource';
 import { buildDetectedCliModelMap } from './usageDisplay';
 import { useSessionBranching } from './sessionBranching';
+import { useReasoningEffort } from './ComposerEffortControl';
 import { PendingQueuePanel } from './PendingQueuePanel';
 import { TurnPermissionCard } from './TurnPermissionCard';
 import { useInlineSetupCards } from './useInlineSetupCards';
-import { useStreamBuffer } from './useStreamBuffer';
+import { useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
 import { useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
@@ -242,31 +223,26 @@ export function WorkspaceIdeView({
   const [bots, setBots] = useState<BotSummary[]>([]);
   const [memories, setMemories] = useState<MemorySummary[]>([]);
   const [paletteFiles, setPaletteFiles] = useState<FileEntry[]>([]);
-  const [chatError, setChatError] = useState<string | null>(null);
   const [copiedLoginCmd, setCopiedLoginCmd] = useState(false);
 
   const {
     streaming,
-    setStreaming,
     streamingCompanionName,
-    setStreamingCompanionName,
     optimisticUserText,
-    setOptimisticUserText,
     streamBuffer,
     cliThinking,
     cliTools,
-    setCliTools,
     streamElapsedSec,
-    cliThinkingRef,
-    flushPendingStream,
-    appendStreamDelta,
-    appendThinkingDelta,
-    resetStreamingState,
-    beginStreamTurn,
-  } = useStreamBuffer();
+    chatError,
+    beginSessionStream,
+    stopSessionStream,
+    setSessionError,
+    clearPendingNewSessionView,
+  } = useStreamBuffer(selectedId);
 
-  const abortRef = useRef<AbortController | null>(null);
+  const arenaAbortRef = useRef<AbortController | null>(null);
   const activeCliTurnIdRef = useRef<string | null>(null);
+  const arenaHandleRef = useRef<SessionStreamHandle | null>(null);
   const externalCliSessionRef = useRef<Record<string, string>>({});
   const skipNextDetailLoadRef = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
@@ -314,7 +290,11 @@ export function WorkspaceIdeView({
     handleOpenFile,
     handleRunCommand,
     filteredFiles,
-  } = useWorkspaceInspector(workspaceRoot, inspectorOpen);
+  } = useWorkspaceInspector(workspaceRoot, inspectorOpen, {
+    onOpenInspector: () => setInspectorOpen(true),
+    onAttachFilePath: (p) =>
+      setAttachedChips((prev) => (prev.some((c) => c.path === p && c.type === 'file') ? prev : [...prev, { key: `file:${p}`, type: 'file', label: p, path: p }])),
+  });
 
   const eng = useWorkspaceEngineering({
     selectedId,
@@ -327,24 +307,20 @@ export function WorkspaceIdeView({
   });
 
   const resetToFreshChat = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    activeCliTurnIdRef.current = null;
+    clearPendingNewSessionView();
     selectedIdRef.current = null;
     setSelectedId(null);
     setDetail(null);
-    setChatError(null);
     setDraft(readDraftStorage(null));
     setQuotedText(null);
     setAttachedChips([]);
     resetArenaRef.current();
     setInlineSetupCards([]);
-    setOptimisticUserText(null);
     setShowCliOptions(false);
     setShowCwdEditor(false);
     setModelSelection(readModelSelectionStorage(null));
     setActiveHarness(readSavedHarness());
-  }, []);
+  }, [clearPendingNewSessionView]);
 
   // Sync external initialSessionId (e.g. from URL ?session= or clicking "⊕ 新建")
   useEffect(() => {
@@ -521,10 +497,10 @@ export function WorkspaceIdeView({
     void loadDetail(selectedId).catch(() => {
       setDetail(null);
       setSelectedId(null);
-      setChatError(null);
+      setSessionError(selectedId, null);
       onSessionChange?.(null);
     });
-  }, [selectedId, loadDetail, onSessionChange]);
+  }, [selectedId, loadDetail, onSessionChange, setSessionError]);
 
   useEffect(() => {
     if (!userPinnedBottomRef.current) return;
@@ -538,7 +514,6 @@ export function WorkspaceIdeView({
 
   const selectSession = useCallback(
     (sid: string | null) => {
-      setChatError(null);
       setSelectedId(sid);
       setDraft(readDraftStorage(sid));
       setModelSelection(readModelSelectionStorage(sid));
@@ -547,12 +522,13 @@ export function WorkspaceIdeView({
       clearArenaOnlyRef.current();
       setInlineSetupCards([]);
       if (!sid) {
+        clearPendingNewSessionView();
         setDetail(null);
       }
       onSessionChange?.(sid);
       setTimeout(() => textareaRef.current?.focus(), 0);
     },
-    [onSessionChange],
+    [onSessionChange, clearPendingNewSessionView],
   );
 
   const handleHandoff = async (targetHarness: string) => {
@@ -592,12 +568,13 @@ export function WorkspaceIdeView({
       }),
     [localModels, providers, hiddenModelMap, cliHarnesses, cliPrefsMap],
   );
+  const effortCtrl = useReasoningEffort(modelSelection, resolveRouteForSelection(modelSelection).localModelMeta?.supportedEfforts);
 
   const modelSourceOptions = useMemo<UiSelectOption[]>(
     () =>
       buildModelSourceOptions({
         t,
-        isZh,
+        locale,
         cloudModels,
         wallet,
         cliHarnesses,
@@ -608,7 +585,7 @@ export function WorkspaceIdeView({
         currentSelection: modelSelection,
         cachedSelectionLabel: readCachedModelLabel(modelSelection),
       }),
-    [cliHarnesses, cliPrefsMap, cloudModels, hiddenModelMap, isZh, localModels, modelSelection, providers, t, wallet],
+    [cliHarnesses, cliPrefsMap, cloudModels, hiddenModelMap, localModels, locale, modelSelection, providers, t, wallet],
   );
 
   const detectedCliModels = useMemo(
@@ -627,20 +604,20 @@ export function WorkspaceIdeView({
 
   useEffect(() => {
     const liveLabel = modelSourceOptions.find(
-      (o) => o.value === modelSelection && o.group !== (isZh ? '已选模型' : 'Selected Model'),
+      (o) => o.value === modelSelection && o.group !== t('ws.route.selectedModelGroup'),
     )?.label;
     if (liveLabel) writeCachedModelLabel(modelSelection, liveLabel);
     const nextLocal = reconcileLocalModelSelectionPure(
       modelSelection,
       localModels.length > 0,
       modelSourceOptions,
-      isZh,
+      locale,
     );
     if (nextLocal) {
       setModelSelection(nextLocal);
       writeModelSelectionStorage(nextLocal, selectedId, modelSourceOptions.find((o) => o.value === nextLocal)?.label);
     }
-  }, [isZh, localModels.length, modelSelection, modelSourceOptions, selectedId]);
+  }, [localModels.length, locale, modelSelection, modelSourceOptions, selectedId, t]);
 
   const describeSelectionLabel = (sel: string): string => {
     return modelSourceOptions.find((o) => o.value === sel)?.label ?? sel;
@@ -675,16 +652,16 @@ export function WorkspaceIdeView({
     cliPrefsMap,
     resolveRouteForSelection,
     resolveEffectiveCliCredentialMode,
-    isZh,
+    locale,
     priorMessages: detail?.messages ?? [],
-    abortRef,
-    setStreaming,
-    resetStreamingState,
-    upsertToolCall,
-    completeToolCall,
-    fetchSessionDetail,
-    applySessionDetail,
-    setOptimisticUserText,
+    abortRef: arenaAbortRef,
+    setStreaming: (v: boolean) => {
+      if (v) arenaHandleRef.current ??= beginSessionStream(selectedIdRef.current ?? '__pending_arena', null, null);
+      else { arenaHandleRef.current?.finish(); arenaHandleRef.current = null; }
+    },
+    resetStreamingState: () => { arenaHandleRef.current?.finish(); arenaHandleRef.current = null; },
+    upsertToolCall, completeToolCall, fetchSessionDetail, applySessionDetail,
+    setOptimisticUserText: (val: string | null) => { if (val === null) arenaHandleRef.current?.clearOptimisticUserText(); },
     loadDetail,
     setWallet,
     onSessionsMutated,
@@ -726,7 +703,7 @@ export function WorkspaceIdeView({
     const displayPrompt =
       rawUserText ||
       activeChips.map((c) => `@${c.label}`).join(' ') ||
-      (isZh ? '请协助跟进并处理这条引用内容。' : 'Please follow up on this quoted item.');
+      t('workspace.defaultQuotedPrompt');
 
     if (!promptOverride) {
       setDraft('');
@@ -737,7 +714,7 @@ export function WorkspaceIdeView({
         textareaRef.current.style.height = 'auto';
       }
     }
-    setChatError(null);
+    setSessionError(selectedId, null);
 
     if (activeChips.length === 0 && !activeQuote && (await tryStartConversationalSetup(displayPrompt))) {
       return;
@@ -746,15 +723,15 @@ export function WorkspaceIdeView({
     userPinnedBottomRef.current = true;
     setShowScrollBottom(false);
     const activeBotChipName = activeChips.find((c) => c.type === 'bot')?.label ?? null;
-    beginStreamTurn(
+    const streamKey = selectedId ?? `__pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const handle = beginSessionStream(
+      streamKey,
       skipUserPersistence ? null : displayPrompt,
       activeBotChipName ?? selectedCompanion?.name ?? findLastCompanionName(detail?.messages ?? []),
     );
-    eng.resetLiveEngineering();
-
-    const controller = new AbortController();
-    abortRef.current = controller;
     let activeTargetSessionId = selectedId;
+    let turnCompleted = false;
+    let turnFailed = false;
 
     try {
       const priorMessages = options?.priorMessagesOverride ?? detail?.messages ?? [];
@@ -797,7 +774,7 @@ export function WorkspaceIdeView({
               memories,
               resolveRoute: resolveRouteForSelection,
               describeSelectionLabel,
-              isZh,
+              locale,
             })
           : null;
       const overrides = singleCompanionExec?.effectiveRoute ?? baseRoute;
@@ -816,7 +793,7 @@ export function WorkspaceIdeView({
           }
         : undefined;
       if (singleCompanionExec) {
-        setStreamingCompanionName(singleCompanionExec.companion.name);
+        handle.setCompanionName(singleCompanionExec.companion.name);
       }
       let targetSessionId = selectedId;
 
@@ -836,16 +813,19 @@ export function WorkspaceIdeView({
         });
         targetSessionId = created.session.id;
         activeTargetSessionId = targetSessionId;
-        selectedIdRef.current = targetSessionId;
+        handle.rebindSession(targetSessionId);
         writeModelSelectionStorage(
           singleCompanionExec?.effectiveSelection ?? activeSelection,
           targetSessionId,
           describeSelectionLabel(singleCompanionExec?.effectiveSelection ?? activeSelection),
         );
-        skipNextDetailLoadRef.current = true;
-        setSelectedId(targetSessionId);
-        setDetail({ session: created, messages: [] });
-        onSessionChange?.(targetSessionId);
+        if (selectedIdRef.current === null) {
+          selectedIdRef.current = targetSessionId;
+          skipNextDetailLoadRef.current = true;
+          setSelectedId(targetSessionId);
+          setDetail({ session: created, messages: [] });
+          onSessionChange?.(targetSessionId);
+        }
         onSessionsMutated?.();
       }
 
@@ -866,7 +846,7 @@ export function WorkspaceIdeView({
                   memories,
                   resolveRoute: resolveRouteForSelection,
                   describeSelectionLabel,
-                  isZh,
+                  locale,
                 });
                 return {
                   label: `${bot.name} · ${ex.routeBadge}`,
@@ -881,15 +861,18 @@ export function WorkspaceIdeView({
                 };
               })
             : [activeSelection, compareSelection].map((sel) => ({ label: describeSelectionLabel(sel), selection: sel }));
-        await dispatchDualOrDebate({ targetSessionId, displayPrompt, composedPrompt, signal: controller.signal, leftSpec: dualSpecs[0], rightSpec: dualSpecs[1] });
+        arenaHandleRef.current = handle;
+        await dispatchDualOrDebate({ targetSessionId, displayPrompt, composedPrompt, signal: handle.abortController.signal, leftSpec: dualSpecs[0], rightSpec: dualSpecs[1] });
+        turnCompleted = true;
         return;
       }
 
       let effectiveSkipUserPersistence = skipUserPersistence;
       if (!skipUserPersistence && targetSessionId) {
-        const savedUpfront = await persistUserTurnUpfront({ targetSessionId, harnessKind: overrides.cliHarnessKind ?? activeHarness, composedPrompt, setDetail, setOptimisticUserText, onSessionsMutated });
+        const savedUpfront = await persistUserTurnUpfront({ targetSessionId, harnessKind: overrides.cliHarnessKind ?? activeHarness, composedPrompt, setDetail, setOptimisticUserText: () => handle.clearOptimisticUserText(), onSessionsMutated });
         if (savedUpfront) effectiveSkipUserPersistence = true;
       }
+      const guardActiveView = <T,>(fn: (ev: T) => void) => (ev: T) => { if (selectedIdRef.current === targetSessionId) fn(ev); };
 
       // Plane 2A: Local CLI Native / Bridge / Magpie Router Peer execution via Rust :8082
       const magpieTarget =
@@ -908,20 +891,24 @@ export function WorkspaceIdeView({
             targetSessionId, cliKind: activeCliKind, composedPrompt,
             executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
             modelOverride: overrides.modelId ?? singleCompanionExec?.modelOverride,
+            reasoningEffort: effortCtrl.effort,
             permissionOverride: singleCompanionExec?.permissionOverride,
             companionMeta,
             magpieBridge: magpieTarget?.mode === 'cli' ? { baseUrl: magpieTarget.baseUrl, supplier: magpieTarget.supplier, inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok, outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok } : undefined,
             priorMessages, skipUserPersistence: effectiveSkipUserPersistence, workspaceRoot: effectiveCwd, cliPermissionMode,
-            effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: controller.signal,
-            externalCliSessionRef, activeCliTurnIdRef, cliThinkingRef,
-            onThinking: (delta) => appendThinkingDelta(delta),
-            onToolCall: (ev) => setCliTools((prev) => upsertToolCall(prev, ev)),
-            onToolResult: (ev) => setCliTools((prev) => completeToolCall(prev, ev)),
-            onPermissionRequest: eng.handlePermissionRequest, onPermissionResolved: eng.handlePermissionResolved,
-            onUsageUpdate: eng.setLiveUsage, onTurnChangeSet: eng.handleTurnChangeSet,
-            onDelta: (delta) => appendStreamDelta(delta),
-            flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
+            effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: handle.abortController.signal,
+            externalCliSessionRef, activeCliTurnIdRef: handle.activeCliTurnIdRef, cliThinkingRef: handle.cliThinkingRef,
+            onThinking: handle.appendThinking,
+            onToolCall: handle.upsertTool,
+            onToolResult: handle.completeTool,
+            onPermissionRequest: guardActiveView(eng.handlePermissionRequest),
+            onPermissionResolved: guardActiveView(eng.handlePermissionResolved),
+            onUsageUpdate: guardActiveView(eng.setLiveUsage),
+            onTurnChangeSet: guardActiveView(eng.handleTurnChangeSet),
+            onDelta: handle.appendDelta,
+            flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail, resetStreamingState: handle.finish, onSessionsMutated,
           });
+          turnCompleted = true;
           return;
         } catch (cliErr) {
           const canBridgeFallback =
@@ -930,7 +917,7 @@ export function WorkspaceIdeView({
             Boolean(overrides.modelId) &&
             shouldFallbackMagpieCliToBridge(cliErr);
           if (!canBridgeFallback) throw cliErr;
-          resetStreamingState();
+          handle.clearOutputForFallback();
         }
       }
 
@@ -939,13 +926,16 @@ export function WorkspaceIdeView({
         magpieTarget?.mode === 'bridge' ? magpieTarget.baseUrl : overrides.localBaseUrl;
       if ((overrides.route === 'local' || magpieTarget) && bridgeBaseUrl && overrides.modelId) {
         const handled = await executeLocalModelTurnAndPersist({
-          targetSessionId, activeHarness, localBaseUrl: bridgeBaseUrl, modelId: overrides.modelId, localModelMeta: overrides.localModelMeta,
+          targetSessionId, activeHarness, localBaseUrl: bridgeBaseUrl, modelId: overrides.modelId, reasoningEffort: effortCtrl.effort, localModelMeta: overrides.localModelMeta,
           composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,
-          companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: controller.signal, cliThinkingRef,
-          onThinking: (delta) => appendThinkingDelta(delta), onDelta: (delta) => appendStreamDelta(delta),
-          flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
+          companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: handle.abortController.signal, cliThinkingRef: handle.cliThinkingRef,
+          onThinking: handle.appendThinking, onDelta: handle.appendDelta,
+          flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail, resetStreamingState: handle.finish, onSessionsMutated,
         });
-        if (handled) return;
+        if (handled) {
+          turnCompleted = true;
+          return;
+        }
       }
 
       // Plane 2C: Custom BYOK provider via Rust :8081 when in Local Offline mode or targeting a loopback/Magpie endpoint
@@ -959,19 +949,18 @@ export function WorkspaceIdeView({
         const handled = await executeCustomBridgeTurnAndPersist({
           targetSessionId, activeHarness, providerId: overrides.providerId, providers, explicitModelId: overrides.modelId,
           composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,
-          companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: controller.signal, cliThinkingRef,
-          onThinking: (delta) => appendThinkingDelta(delta), onDelta: (delta) => appendStreamDelta(delta),
-          flushPendingStream, fetchSessionDetail, applySessionDetail, resetStreamingState, onSessionsMutated,
+          companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: handle.abortController.signal, cliThinkingRef: handle.cliThinkingRef,
+          onThinking: handle.appendThinking, onDelta: handle.appendDelta,
+          flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail, resetStreamingState: handle.finish, onSessionsMutated,
         });
-        if (handled) return;
+        if (handled) {
+          turnCompleted = true;
+          return;
+        }
       }
 
       if (shouldUseLocalWorkspaceStore()) {
-        throw new Error(
-          isZh
-            ? '当前处于纯本地离线模式，未检测到可用的本地模型、本地 CLI 或离线 BYOK 供应商。请在左下角启动/配置本地模型或连接远程后端。'
-            : 'Offline Local Mode: no local model, local CLI, or offline BYOK provider is ready. Start Ollama/Magpie, configure a provider, or connect a remote backend in Settings.',
-        );
+        throw new Error(t('workspace.offlineLocalError'));
       }
 
       // Plane 1: Remote Boot SaaS Cloud (with balance debit), Custom BYOK, or Auto fallback
@@ -980,19 +969,21 @@ export function WorkspaceIdeView({
         composedPrompt,
         systemPrompt: singleCompanionExec?.systemPrompt,
         overrides,
-        signal: controller.signal,
-        onDelta: (delta) => appendStreamDelta(delta),
+        signal: handle.abortController.signal,
+        onDelta: handle.appendDelta,
         skipUserPersistence: effectiveSkipUserPersistence,
-        flushPendingStream,
+        flushPendingStream: handle.flush,
         fetchSessionDetail,
         applySessionDetail,
-        resetStreamingState,
+        resetStreamingState: handle.finish,
         setWallet,
         onSessionsMutated,
       });
+      turnCompleted = true;
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
-        setChatError(e instanceof Error ? e.message : 'Streaming failed');
+        turnFailed = true;
+        handle.setError(e instanceof Error ? e.message : 'Streaming failed');
       }
       if (activeTargetSessionId) {
         void fetchSessionDetail(activeTargetSessionId)
@@ -1000,10 +991,11 @@ export function WorkspaceIdeView({
           .catch(() => {});
       }
     } finally {
-      abortRef.current = null;
-      activeCliTurnIdRef.current = null;
-      setStreamingCompanionName(null);
-      resetStreamingState();
+      handle.finish();
+      if (activeTargetSessionId && shouldMarkSessionUnreadOnFinish(activeTargetSessionId, selectedIdRef.current)) {
+        if (turnCompleted) markSessionUnread(activeTargetSessionId, 'completed');
+        else if (turnFailed) markSessionUnread(activeTargetSessionId, 'error');
+      }
     }
   };
 
@@ -1025,7 +1017,7 @@ export function WorkspaceIdeView({
     if (nextSelection && nextSelection !== modelSelection) handleModelSelectionChange(nextSelection);
     const msgs = detail?.messages ?? [];
     const prior = msgs.length > 0 && msgs[msgs.length - 1].role === 'user' ? msgs.slice(0, -1) : msgs;
-    setChatError(null);
+    setSessionError(selectedId, null);
     void handleSendStream(prompt, [], { skipUserPersistence: true, priorMessagesOverride: prior, selectionOverride: nextSelection });
   };
 
@@ -1088,13 +1080,14 @@ export function WorkspaceIdeView({
 
   const collabPanels = useWorkspaceCollabPanels();
   const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind } =
-    useSessionBranching({ selectedId, detail, streaming, isZh, setDetail, selectSession, onRestoreDraft: handleEditMessage, onSessionsMutated });
+    useSessionBranching({ selectedId, detail, streaming, locale, setDetail, selectSession, onRestoreDraft: handleEditMessage, onSessionsMutated });
 
   const turnQueue = useTurnQueue({
     sessionId: selectedId,
     streaming,
     onAbortActiveStream: () => {
-      abortRef.current?.abort();
+      stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid));
+      arenaAbortRef.current?.abort();
     },
     onDispatchTurn: (entry) =>
       handleSendStream(entry.text, entry.chips, { quoteOverride: entry.quotedText }),
@@ -1199,6 +1192,9 @@ export function WorkspaceIdeView({
       modelSelection={modelSelection}
       onModelSelectionChange={handleModelSelectionChange}
       modelSourceOptions={modelSourceOptions}
+      reasoningEffort={effortCtrl.effort}
+      availableEfforts={effortCtrl.availableLevels}
+      onReasoningEffortChange={effortCtrl.setEffort}
       compareMode={compareMode}
       onCompareModeChange={setCompareMode}
       compareSelection={compareSelection}
@@ -1220,6 +1216,10 @@ export function WorkspaceIdeView({
       workspaceRoot={workspaceRoot}
       onWorkspaceRootChange={setWorkspaceRoot}
       streaming={streaming}
+      onStopStream={() => {
+        stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid));
+        arenaAbortRef.current?.abort();
+      }}
       onQueueWhileStreaming={handleQueueWhileStreaming}
       queueBannerNode={
         <PendingQueuePanel
@@ -1238,17 +1238,19 @@ export function WorkspaceIdeView({
             setTimeout(() => textareaRef.current?.focus(), 0);
           }}
           onSteer={turnQueue.steerQueuedTurn}
+          onMergeWithNext={turnQueue.mergeQueuedTurnWithNext}
+          onMergeAll={turnQueue.mergeAllQueuedTurns}
           onRemove={turnQueue.removeQueuedTurn}
           onClear={turnQueue.clearQueue}
         />
       }
       activeCliTurnIdRef={activeCliTurnIdRef}
-      abortRef={abortRef}
+      abortRef={arenaAbortRef}
     />
   );
 
   const renderChatErrorBanner = (errText: string) => (
-    <WorkspaceErrorBanner errText={errText} isZh={isZh} activeHarness={activeHarness} cliHarnesses={cliHarnesses} resolvedCliKind={resolveRouteForSelection(modelSelection).cliHarnessKind} copiedLoginCmd={copiedLoginCmd} onCopiedLoginCmdChange={setCopiedLoginCmd} onSetCliCredentialMode={setCliCredentialMode} onSetCliPrefsMap={setCliPrefsMap} onClearError={() => setChatError(null)} messages={detail?.messages ?? []} streaming={streaming} modelSelection={modelSelection} modelSourceOptions={modelSourceOptions} onRetryPrompt={(prompt) => handleRetryUnanswered(prompt)} onRetryWithModel={(prompt, sel) => handleRetryUnanswered(prompt, sel)} onEditPrompt={handleEditMessage} />
+    <WorkspaceErrorBanner errText={errText} isZh={isZh} activeHarness={activeHarness} cliHarnesses={cliHarnesses} resolvedCliKind={resolveRouteForSelection(modelSelection).cliHarnessKind} copiedLoginCmd={copiedLoginCmd} onCopiedLoginCmdChange={setCopiedLoginCmd} onSetCliCredentialMode={setCliCredentialMode} onSetCliPrefsMap={setCliPrefsMap} onClearError={() => setSessionError(selectedId, null)} messages={detail?.messages ?? []} streaming={streaming} modelSelection={modelSelection} modelSourceOptions={modelSourceOptions} onRetryPrompt={(prompt) => handleRetryUnanswered(prompt)} onRetryWithModel={(prompt, sel) => handleRetryUnanswered(prompt, sel)} onEditPrompt={handleEditMessage} />
   );
 
   const sessionTitle =
@@ -1347,6 +1349,7 @@ export function WorkspaceIdeView({
             liveUsage={eng.liveUsage}
             turnChangeSets={eng.turnChangeSets}
             onRevertChangeSet={eng.handleRevertTurnChangeSet}
+            onReapplyChangeSet={eng.handleReapplyTurnChangeSet}
             onInspectChangeSetDiff={() => {
               setInspectorOpen(true);
               setInspectorTab('diff');
@@ -1362,7 +1365,7 @@ export function WorkspaceIdeView({
             detectedCliModels={detectedCliModels}
             onSetModelSelection={handleModelSelectionChange}
             onRetryUnanswered={handleRetryUnanswered}
-            onClearError={() => setChatError(null)}
+            onClearError={() => setSessionError(selectedId, null)}
             onInspectAttachment={(kind, label) => {
               setInspectorOpen(true);
               if (kind === 'git-diff') {

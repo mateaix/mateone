@@ -1,27 +1,32 @@
-import { ArrowDown, ArrowUp, Pause, Pencil, Play, Trash2, Zap } from 'lucide-react';
+import { ArrowDown, ArrowUp, Merge, Pause, Pencil, Play, Trash2, Zap } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { QueuedTurnEntry } from './useTurnQueue';
 
 export function PendingQueuePanel({
   queue,
   queueHeld,
-  isZh,
   onToggleHold,
   onMove,
   onEdit,
   onSteer,
+  onMergeWithNext,
+  onMergeAll,
   onRemove,
   onClear,
 }: {
   queue: QueuedTurnEntry[];
   queueHeld: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   onToggleHold: () => void;
   onMove: (id: string, delta: -1 | 1) => void;
   onEdit: (id: string) => void;
   onSteer: (id: string) => void;
+  onMergeWithNext?: (id: string) => void;
+  onMergeAll?: () => void;
   onRemove: (id: string) => void;
   onClear: () => void;
 }) {
+  const { t } = useI18n();
   if (queue.length === 0) return null;
 
   return (
@@ -35,15 +40,28 @@ export function PendingQueuePanel({
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh ? `待发送队列 (${queue.length})` : `Queued Follow-ups (${queue.length})`}
+            {t('queue.header', { count: queue.length })}
           </span>
           {queueHeld && (
             <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-500">
-              {isZh ? '已暂停自动发送' : 'Paused'}
+              {t('queue.paused')}
             </span>
           )}
         </div>
         <div className="flex items-center gap-1">
+          {queue.length >= 2 && onMergeAll && (
+            <button
+              type="button"
+              data-testid="queue-merge-all"
+              onClick={onMergeAll}
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px]"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+              title={t('queue.mergeAllTitle')}
+            >
+              <Merge className="h-2.5 w-2.5" />
+              <span>{t('queue.mergeAll')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleHold}
@@ -51,7 +69,7 @@ export function PendingQueuePanel({
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
             {queueHeld ? <Play className="h-2.5 w-2.5" /> : <Pause className="h-2.5 w-2.5" />}
-            <span>{queueHeld ? (isZh ? '继续出队' : 'Resume') : isZh ? '暂停队列' : 'Hold'}</span>
+            <span>{queueHeld ? t('queue.resume') : t('queue.hold')}</span>
           </button>
           <button
             type="button"
@@ -59,7 +77,7 @@ export function PendingQueuePanel({
             className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-full px-2 text-[10px]"
             style={{ color: 'var(--mo-fg-muted)' }}
           >
-            {isZh ? '清空' : 'Clear'}
+            {t('queue.clear')}
           </button>
         </div>
       </div>
@@ -101,18 +119,32 @@ export function PendingQueuePanel({
                 onClick={() => onSteer(item.id)}
                 className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[10px] font-medium"
                 style={{ color: 'var(--mo-fg-primary)' }}
-                title={isZh ? '中断当前回复并立即发送此条' : 'Abort current stream & send now'}
+                title={t('queue.steerTitle')}
               >
                 <Zap className="h-2.5 w-2.5" />
-                <span>{isZh ? '插队发送' : 'Steer'}</span>
+                <span>{t('queue.steer')}</span>
               </button>
+              {idx < queue.length - 1 && onMergeWithNext && (
+                <button
+                  type="button"
+                  data-testid={`queue-merge-next-${idx}`}
+                  onClick={() => onMergeWithNext(item.id)}
+                  className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                  title={t('queue.mergeNext')}
+                  aria-label={t('queue.mergeNext')}
+                >
+                  <Merge className="h-3 w-3" />
+                </button>
+              )}
               <button
                 type="button"
                 disabled={idx === 0}
                 onClick={() => onMove(item.id, -1)}
                 className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full disabled:opacity-30"
                 style={{ color: 'var(--mo-fg-muted)' }}
-                aria-label="Move up"
+                aria-label={t('queue.moveUp')}
+                title={t('queue.moveUp')}
               >
                 <ArrowUp className="h-3 w-3" />
               </button>
@@ -122,7 +154,8 @@ export function PendingQueuePanel({
                 onClick={() => onMove(item.id, 1)}
                 className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full disabled:opacity-30"
                 style={{ color: 'var(--mo-fg-muted)' }}
-                aria-label="Move down"
+                aria-label={t('queue.moveDown')}
+                title={t('queue.moveDown')}
               >
                 <ArrowDown className="h-3 w-3" />
               </button>
@@ -131,7 +164,8 @@ export function PendingQueuePanel({
                 onClick={() => onEdit(item.id)}
                 className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
                 style={{ color: 'var(--mo-fg-muted)' }}
-                aria-label="Edit queued message"
+                aria-label={t('queue.edit')}
+                title={t('queue.edit')}
               >
                 <Pencil className="h-3 w-3" />
               </button>
@@ -139,7 +173,8 @@ export function PendingQueuePanel({
                 type="button"
                 onClick={() => onRemove(item.id)}
                 className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-red-500"
-                aria-label="Remove queued message"
+                aria-label={t('queue.remove')}
+                title={t('queue.remove')}
               >
                 <Trash2 className="h-3 w-3" />
               </button>

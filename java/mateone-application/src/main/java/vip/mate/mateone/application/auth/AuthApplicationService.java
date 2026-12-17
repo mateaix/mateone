@@ -79,15 +79,15 @@ public class AuthApplicationService {
 
     public AuthTokensResult register(RegisterCommand cmd) {
         if (cmd.username() == null || cmd.username().isBlank() || cmd.password() == null || cmd.password().length() < 6) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Username and password (>=6 chars) are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.auth.credentials_required", "Username and password (>=6 chars) are required");
         }
         String cleanUser = cmd.username().trim();
         if (accountRepository.existsByUsername(cleanUser)) {
-            throw new DomainException(ErrorCode.CONFLICT, "auth.username_taken", "Username is already registered");
+            throw new DomainException(ErrorCode.CONFLICT, "error.auth.username_exists", "Username is already registered");
         }
         String cleanEmail = (cmd.email() == null || cmd.email().isBlank()) ? null : cmd.email().trim();
         if (cleanEmail != null && accountRepository.existsByEmail(cleanEmail)) {
-            throw new DomainException(ErrorCode.CONFLICT, "auth.username_taken", "Email is already registered");
+            throw new DomainException(ErrorCode.CONFLICT, "error.auth.email_exists", "Email is already registered");
         }
 
         long now = Instant.now().toEpochMilli();
@@ -122,9 +122,9 @@ public class AuthApplicationService {
     public AuthTokensResult refresh(String refreshToken) {
         var claims = tokenIssuer.parseAndVerify(refreshToken)
                 .filter(c -> "refresh".equals(c.tokenType()))
-                .orElseThrow(() -> new DomainException(ErrorCode.UNAUTHORIZED, "auth.unauthorized", "Invalid refresh token"));
+                .orElseThrow(() -> new DomainException(ErrorCode.UNAUTHORIZED, "error.auth.invalid_refresh_token", "Invalid refresh token"));
         Account account = accountRepository.findById(claims.accountId())
-                .orElseThrow(() -> new DomainException(ErrorCode.UNAUTHORIZED, "auth.unauthorized", "Account not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.UNAUTHORIZED, "error.auth.account_not_found", "Account not found"));
         return issueSession(account);
     }
 
@@ -162,7 +162,7 @@ public class AuthApplicationService {
 
     public AccountProfile getProfile(String accountId) {
         Account account = accountRepository.findById(accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Account not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.auth.account_not_found", "Account not found"));
         return toProfile(account, deviceRepository.findByAccountId(account.id()));
     }
 

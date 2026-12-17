@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Filter } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { parseUserDisplayParts, stripThinkingTags, type SessionMessage } from './workspaceTypes';
 
 export function MessageNavRail({
   messages,
-  isZh,
   onJumpToMessage,
 }: {
   messages: SessionMessage[];
-  isZh: boolean;
+  isZh?: boolean;
   onJumpToMessage: (messageId: string) => void;
 }) {
+  const { t } = useI18n();
   const [onlyUser, setOnlyUser] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
@@ -28,17 +29,15 @@ export function MessageNavRail({
         isUser: m.role === 'user',
         speaker:
           m.role === 'user'
-            ? isZh
-              ? '我'
-              : 'You'
-            : m.senderName?.trim() || (isZh ? '助手' : 'Assistant'),
+            ? t('navRail.you')
+            : m.senderName?.trim() || t('navRail.assistant'),
         preview: cleanBody.replace(/\s+/g, ' ').trim().slice(0, 96) || '...',
         timeLabel: m.createdAt
           ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           : '',
       };
     });
-  }, [messages, onlyUser, isZh]);
+  }, [messages, onlyUser, t]);
 
   if (messages.length < 3) return null;
 
@@ -47,7 +46,7 @@ export function MessageNavRail({
   return (
     <div
       className="pointer-events-none fixed right-6 top-1/2 z-20 hidden -translate-y-1/2 xl:flex items-center gap-2"
-      aria-label={isZh ? '消息导航轨道' : 'Message navigation rail'}
+      aria-label={t('navRail.railAria')}
     >
       {hoveredEntry && (
         <div
@@ -81,7 +80,7 @@ export function MessageNavRail({
             backgroundColor: onlyUser ? 'var(--mo-send-bg)' : 'transparent',
             color: onlyUser ? 'var(--mo-send-fg)' : 'var(--mo-fg-muted)',
           }}
-          title={isZh ? '仅显示我的提问' : 'Toggle user prompts only'}
+          title={t('navRail.toggleUserOnly')}
         >
           <Filter className="h-2.5 w-2.5" />
         </button>

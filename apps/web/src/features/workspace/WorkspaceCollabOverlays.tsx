@@ -79,7 +79,7 @@ export function WorkspaceCollabOverlays({
   onQuoteTodo,
   onOpenSession,
 }: {
-  isZh: boolean;
+  isZh?: boolean;
   sessionId: string | null;
   sessionTitle: string | null;
   activeHarness: string;

@@ -5,6 +5,7 @@ import {
   fetchSessionChangeSetsSummary,
   isolateSessionWorktree,
   listGitWorktrees,
+  reapplyTurnChangeSet,
   resolveCliPermission,
   revertTurnChangeSet,
   type GitWorktreeItem,
@@ -13,6 +14,12 @@ import {
   type TurnChangeSetItem,
 } from '../../lib/engineeringApi';
 import { cancelLocalCliTurn } from '../../lib/localRuntime';
+import {
+  clearSessionUnread,
+  markSessionUnread,
+  readUnreadSessionMap,
+  shouldMarkSessionUnreadOnFinish,
+} from '../../components/sidebarUnread';
 import type { PermissionCardEntry } from './TurnPermissionCard';
 
 export function useWorkspaceEngineering(params: {
@@ -70,12 +77,19 @@ export function useWorkspaceEngineering(params: {
     };
   }, [selectedId]);
 
-  const handlePermissionRequest = useCallback((item: PendingPermissionItem) => {
-    setPermissionCards((prev) => {
-      if (prev.some((p) => p.requestId === item.requestId)) return prev;
-      return [...prev, { ...item, status: 'pending' }];
-    });
-  }, []);
+  const handlePermissionRequest = useCallback(
+    (item: PendingPermissionItem) => {
+      const targetSid = item.sessionId || selectedId;
+      if (targetSid && shouldMarkSessionUnreadOnFinish(targetSid, selectedId)) {
+        markSessionUnread(targetSid, 'awaiting', item.title);
+      }
+      setPermissionCards((prev) => {
+        if (prev.some((p) => p.requestId === item.requestId)) return prev;
+        return [...prev, { ...item, status: 'pending' }];
+      });
+    },
+    [selectedId],
+  );
 
   const handlePermissionResolved = useCallback(
     (ev: { requestId: string; decision: string }) => {
@@ -96,8 +110,11 @@ export function useWorkspaceEngineering(params: {
             : c,
         ),
       );
+      if (selectedId && readUnreadSessionMap()[selectedId]?.reason === 'awaiting') {
+        clearSessionUnread(selectedId);
+      }
     },
-    [t],
+    [selectedId, t],
   );
 
   const handleResolvePermission = useCallback(
@@ -129,6 +146,62 @@ export function useWorkspaceEngineering(params: {
     });
   }, []);
 
+  const refreshSessionChangeSets = useCallback(async (sid: string) => {
+    try {
+      const res = await fetchSessionChangeSetsSummary(sid);
+      setTurnChangeSets(res.changeSets);
+    } catch {
+      // keep current state on transient failure
+    }
+  }, []);
+
+  const broadcastChangeSetSync = useCallback((sid: string, turnId: string) => {
+    const payload = { sessionId: sid, turnId, ts: Date.now() };
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mateone:changeset-sync', { detail: payload }));
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel('mateone:changeset-sync');
+        ch.postMessage(payload);
+        ch.close();
+      } catch {
+        // ignore BroadcastChannel restrictions
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onWindowSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ sessionId?: string }>).detail;
+      if (detail?.sessionId === selectedId) {
+        void refreshSessionChangeSets(selectedId);
+        onRefreshDiff?.();
+      }
+    };
+    window.addEventListener('mateone:changeset-sync', onWindowSync);
+    let ch: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        ch = new BroadcastChannel('mateone:changeset-sync');
+        ch.onmessage = (msg) => {
+          const data = msg.data as { sessionId?: string } | null;
+          if (data?.sessionId === selectedId) {
+            void refreshSessionChangeSets(selectedId);
+            onRefreshDiff?.();
+          }
+        };
+      } catch {
+        ch = null;
+      }
+    }
+    return () => {
+      window.removeEventListener('mateone:changeset-sync', onWindowSync);
+      ch?.close();
+    };
+  }, [onRefreshDiff, refreshSessionChangeSets, selectedId]);
+
   const handleRevertTurnChangeSet = useCallback(
     async (turnId: string, path?: string) => {
       const sid = selectedId || turnChangeSets.find((c) => c.turnId === turnId)?.sessionId || turnId;
@@ -140,9 +213,30 @@ export function useWorkspaceEngineering(params: {
           return { ...item, revertedPaths: merged };
         }),
       );
+      broadcastChangeSetSync(sid, turnId);
       onRefreshDiff?.();
     },
-    [onRefreshDiff, selectedId, turnChangeSets, workspaceRoot],
+    [broadcastChangeSetSync, onRefreshDiff, selectedId, turnChangeSets, workspaceRoot],
+  );
+
+  const handleReapplyTurnChangeSet = useCallback(
+    async (turnId: string, path?: string) => {
+      const sid = selectedId || turnChangeSets.find((c) => c.turnId === turnId)?.sessionId || turnId;
+      const res = await reapplyTurnChangeSet(sid, turnId, workspaceRoot.trim() || '.', path);
+      const reappliedSet = new Set(res.reappliedPaths);
+      setTurnChangeSets((prev) =>
+        prev.map((item) => {
+          if (item.turnId !== turnId) return item;
+          return {
+            ...item,
+            revertedPaths: (item.revertedPaths ?? []).filter((p) => !reappliedSet.has(p)),
+          };
+        }),
+      );
+      broadcastChangeSetSync(sid, turnId);
+      onRefreshDiff?.();
+    },
+    [broadcastChangeSetSync, onRefreshDiff, selectedId, turnChangeSets, workspaceRoot],
   );
 
   const resetLiveEngineering = useCallback(() => {
@@ -244,6 +338,7 @@ export function useWorkspaceEngineering(params: {
     handleResolvePermission,
     handleTurnChangeSet,
     handleRevertTurnChangeSet,
+    handleReapplyTurnChangeSet,
     resetLiveEngineering,
     refreshWorktrees,
     handleIsolateWorktree,

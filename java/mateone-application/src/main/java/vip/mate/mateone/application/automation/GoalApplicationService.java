@@ -44,7 +44,7 @@ public class GoalApplicationService {
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()
                 || cmd.objective() == null || cmd.objective().isBlank()
                 || cmd.acceptanceCriteria() == null || cmd.acceptanceCriteria().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "title, objective, and acceptanceCriteria are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.goal.fields_required", "title, objective, and acceptanceCriteria are required");
         }
         String sessionId = (cmd.sessionId() == null || cmd.sessionId().isBlank())
                 ? "sess_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
@@ -82,7 +82,7 @@ public class GoalApplicationService {
     public SessionGoal recordCheckpoint(String accountId, String goalId, RecordCheckpointCommand cmd) {
         SessionGoal existing = requireOwnedGoal(accountId, goalId);
         if (cmd == null || cmd.note() == null || cmd.note().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Checkpoint note is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.goal.checkpoint_note_required", "Checkpoint note is required");
         }
         long now = Instant.now().toEpochMilli();
         int nextPct = cmd.progressPct() != null
@@ -103,7 +103,7 @@ public class GoalApplicationService {
     public SessionGoal recordVerdict(String accountId, String goalId, RecordVerdictCommand cmd) {
         SessionGoal existing = requireOwnedGoal(accountId, goalId);
         if (cmd == null || cmd.outcome() == null || cmd.outcome().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Verdict outcome is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.goal.verdict_outcome_required", "Verdict outcome is required");
         }
         String outcome = cmd.outcome().trim().toLowerCase();
         int pct = cmd.progressPct() != null
@@ -151,7 +151,7 @@ public class GoalApplicationService {
 
     private SessionGoal requireOwnedGoal(String accountId, String goalId) {
         return goalRepo.findByIdAndAccountId(goalId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Goal not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.goal.not_found", "Goal not found"));
     }
 
     protected static String appendJsonArrayItem(String existingArrayJson, String itemJson) {

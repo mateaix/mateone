@@ -76,7 +76,6 @@ type StatusFilter = 'all' | 'active' | 'paused';
 
 export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: string) => void } = {}) {
   const { t, locale } = useI18n();
-  const isZh = locale === 'zh-CN';
 
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -186,7 +185,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
 
   const openDuplicateModal = (s: Schedule) => {
     setEditingScheduleId(null);
-    setName(`${s.name} (${isZh ? '副本' : 'Copy'})`);
+    setName(`${s.name} (${t('scheduler.copySuffix')})`);
     const matchingPreset = FREQUENCY_PRESETS.find((p) => p.cronExpr === s.cronExpr);
     setFrequencyId(matchingPreset ? matchingPreset.id : 'custom');
     setCronExpr(s.cronExpr);
@@ -199,7 +198,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
 
   const openFromTemplate = (tpl: AutomationTemplate) => {
     setEditingScheduleId(null);
-    setName(isZh ? tpl.titleZh : tpl.titleEn);
+    setName(t(`scheduler.tpl.${tpl.id}.title`));
     const matchingPreset = FREQUENCY_PRESETS.find((p) => p.cronExpr === tpl.cronExpr);
     setFrequencyId(matchingPreset ? matchingPreset.id : 'custom');
     setCronExpr(tpl.cronExpr);
@@ -229,7 +228,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
       setCreateOpen(false);
       setEditingScheduleId(null);
       setSelectedId(updated.id);
-      setNotice(isZh ? `已更新自动化任务「${updated.name}」` : `Updated automation "${updated.name}".`);
+      setNotice(t('scheduler.noticeUpdated', { name: updated.name }));
     } else {
       const created = await apiRequest<Schedule>('/api/v1/schedules', {
         method: 'POST',
@@ -237,7 +236,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
       });
       setCreateOpen(false);
       setSelectedId(created.id);
-      setNotice(isZh ? `已创建自动化任务「${created.name}」` : `Created automation "${created.name}".`);
+      setNotice(t('scheduler.noticeCreated', { name: created.name }));
     }
     await refresh();
   };
@@ -261,13 +260,13 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
         worktreeHibernated,
       }),
     });
-    setNotice(isZh ? `已触发运行：${run.status} (${run.phase})` : `Run recorded: ${run.status} (${run.phase}).`);
+    setNotice(t('scheduler.noticeRun', { status: run.status, phase: run.phase }));
     await refresh();
   };
 
   const handleDelete = async (id: string) => {
     await apiRequest(`/api/v1/schedules/${id}`, { method: 'DELETE' });
-    setNotice(isZh ? '已删除自动化任务' : 'Deleted schedule.');
+    setNotice(t('scheduler.noticeDeleted'));
     await refresh();
   };
 
@@ -289,9 +288,9 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
 
   const renderTemplateGallery = () => {
     const categories: Array<{ id: AutomationTemplate['category']; title: string }> = [
-      { id: 'dev', title: isZh ? '研发与代码巡检' : 'Engineering & Code' },
-      { id: 'briefing', title: isZh ? '效率与摘要简报' : 'Briefings & Digests' },
-      { id: 'ops', title: isZh ? '监控与健康探测' : 'Monitoring & Probes' },
+      { id: 'dev', title: t('scheduler.catDev') },
+      { id: 'briefing', title: t('scheduler.catBriefing') },
+      { id: 'ops', title: t('scheduler.catOps') },
     ];
     return (
       <div className="space-y-5">
@@ -320,17 +319,17 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                          {isZh ? tpl.titleZh : tpl.titleEn}
+                          {t(`scheduler.tpl.${tpl.id}.title`)}
                         </span>
                         <span
                           className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium"
                           style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                         >
-                          {describeCron(tpl.cronExpr, isZh)}
+                          {describeCron(tpl.cronExpr, locale, t)}
                         </span>
                       </div>
                       <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {isZh ? tpl.descZh : tpl.descEn}
+                        {t(`scheduler.tpl.${tpl.id}.desc`)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -352,12 +351,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
     <div className="mx-auto flex h-full max-w-6xl flex-col overflow-y-auto p-6 space-y-5">
       <UiPageHeader
         icon={<Timer className="h-5 w-5 shrink-0" style={{ color: 'var(--mo-fg-primary)' }} />}
-        title={isZh ? '自动化' : 'Automations'}
-        subtitle={
-          isZh
-            ? '按计划或触发器自动运行代码巡检、每日简报与受控脚本任务。'
-            : 'Run scheduled repository audits, briefings, and webhook-triggered workflows automatically.'
-        }
+        title={t('scheduler.pageTitle')}
+        subtitle={t('scheduler.pageSubtitle')}
         actions={
           <>
             <button
@@ -371,7 +366,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
               }}
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '模板库' : 'Templates'}</span>
+              <span className="leading-none">{t('scheduler.templatesBtn')}</span>
             </button>
             <button
               type="button"
@@ -397,7 +392,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
               }}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '新建自动化' : 'New Automation'}</span>
+              <span className="leading-none">{t('scheduler.newBtn')}</span>
             </button>
           </>
         }
@@ -426,12 +421,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
       {schedules.length === 0 && !loading ? (
         <UiEmptyState
           icon={<Timer className="h-6 w-6" />}
-          title={isZh ? '让 MateOne 按计划自动帮你做事' : 'Automate recurring work'}
-          description={
-            isZh
-              ? '还没有创建自动化任务。你可以点击下方推荐模板一键初始化，或新建自定义定时任务。'
-              : 'Create scheduled tasks or pick a template below to run agent workflows automatically.'
-          }
+          title={t('scheduler.emptyTitle')}
+          description={t('scheduler.emptyDesc')}
           action={
             <button
               type="button"
@@ -443,7 +434,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '新建自动化' : 'New Automation'}</span>
+              <span>{t('scheduler.newBtn')}</span>
             </button>
           }
         >
@@ -478,7 +469,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={isZh ? '搜索自动化任务...' : 'Search automations...'}
+                  placeholder={t('scheduler.searchPlaceholder')}
                   className="w-full min-w-0 bg-transparent text-xs outline-none"
                 />
               </div>
@@ -487,15 +478,15 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                 value={statusFilter}
                 onChange={setStatusFilter}
                 options={[
-                  { id: 'all', label: isZh ? '全部' : 'All', count: schedules.length },
+                  { id: 'all', label: t('scheduler.filterAll'), count: schedules.length },
                   {
                     id: 'active',
-                    label: isZh ? '运行中' : 'Active',
+                    label: t('scheduler.filterActive'),
                     count: schedules.filter((s) => s.status === 'active').length,
                   },
                   {
                     id: 'paused',
-                    label: isZh ? '已暂停' : 'Paused',
+                    label: t('scheduler.filterPaused'),
                     count: schedules.filter((s) => s.status === 'paused').length,
                   },
                 ]}
@@ -505,7 +496,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
               {filteredSchedules.length === 0 ? (
                 <div className="py-10 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? '没有匹配的自动化任务' : 'No matching automations'}
+                  {t('scheduler.noMatches')}
                 </div>
               ) : (
                 filteredSchedules.map((s) => {
@@ -547,7 +538,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                         style={{ color: 'var(--mo-fg-muted)' }}
                       >
                         <Clock className="h-3 w-3 shrink-0" />
-                        <span>{describeCron(s.cronExpr, isZh)}</span>
+                        <span>{describeCron(s.cronExpr, locale, t)}</span>
                         <span>·</span>
                         <span className="truncate font-mono">{s.agentKind}</span>
                       </div>
@@ -572,7 +563,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                         className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
                         style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                       >
-                        {describeCron(selected.cronExpr, isZh)}
+                        {describeCron(selected.cronExpr, locale, t)}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
@@ -582,12 +573,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                         }`}
                       >
                         {selected.status === 'active'
-                          ? isZh
-                            ? '运行中'
-                            : 'Active'
-                          : isZh
-                            ? '已暂停'
-                            : 'Paused'}
+                          ? t('scheduler.filterActive')
+                          : t('scheduler.filterPaused')}
                       </span>
                     </div>
                     <div className="mt-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -607,7 +594,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                       }}
                     >
                       <Zap className="h-3.5 w-3.5" />
-                      <span>{isZh ? '立即运行' : 'Run Now'}</span>
+                      <span>{t('scheduler.runNow')}</span>
                     </button>
                     <button
                       type="button"
@@ -618,12 +605,12 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                       {selected.status === 'active' ? (
                         <>
                           <Pause className="h-3.5 w-3.5" />
-                          <span>{isZh ? '暂停' : 'Pause'}</span>
+                          <span>{t('scheduler.pause')}</span>
                         </>
                       ) : (
                         <>
                           <Play className="h-3.5 w-3.5" />
-                          <span>{isZh ? '恢复' : 'Resume'}</span>
+                          <span>{t('scheduler.resume')}</span>
                         </>
                       )}
                     </button>
@@ -634,7 +621,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                       style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      <span>{isZh ? '编辑' : 'Edit'}</span>
+                      <span>{t('scheduler.edit')}</span>
                     </button>
                     <button
                       type="button"
@@ -643,7 +630,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                       style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      <span>{isZh ? '复制' : 'Duplicate'}</span>
+                      <span>{t('scheduler.duplicate')}</span>
                     </button>
                     <button
                       type="button"
@@ -671,12 +658,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                     style={{ color: 'var(--mo-fg-muted)' }}
                   >
                     {selected.executionMode === 'script'
-                      ? isZh
-                        ? '执行脚本'
-                        : 'Script Command'
-                      : isZh
-                        ? '任务提示词'
-                        : 'Automation Prompt'}
+                      ? t('scheduler.scriptCommandLabel')
+                      : t('scheduler.promptLabel')}
                   </div>
                   <p className="whitespace-pre-wrap text-xs leading-relaxed" style={{ color: 'var(--mo-fg-primary)' }}>
                     {selected.promptOrCommand}
@@ -686,16 +669,14 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                 {/* Run History */}
                 <div className="space-y-2.5">
                   <h3 className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                    {isZh ? `运行历史 (${runs.length})` : `Run History (${runs.length})`}
+                    {t('scheduler.runHistory', { count: runs.length })}
                   </h3>
                   {runs.length === 0 ? (
                     <div
                       className="rounded-xl border border-dashed px-4 py-8 text-center text-xs"
                       style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
                     >
-                      {isZh
-                        ? '暂无运行记录，点击右上角「立即运行」或等待定时计划触发。'
-                        : 'No runs recorded yet. Click "Run Now" to trigger the first execution.'}
+                      {t('scheduler.noRuns')}
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -741,7 +722,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                                     className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
                                     style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-accent-primary)' }}
                                   >
-                                    <span>{isZh ? '查看完整会话' : 'Open Session'}</span>
+                                    <span>{t('scheduler.openSession')}</span>
                                     <ExternalLink className="h-2.5 w-2.5" />
                                   </button>
                                 )}
@@ -774,9 +755,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                     style={{ color: 'var(--mo-fg-secondary)' }}
                   >
                     <span>
-                      {isZh
-                        ? '高级设置（Webhook、前置休眠门禁与能力沙箱）'
-                        : 'Advanced Settings (Webhook, Defer Fences & Capability Sandbox)'}
+                      {t('scheduler.advancedSummary')}
                     </span>
                     {advancedOpen ? (
                       <ChevronDown className="h-4 w-4 shrink-0" />
@@ -797,7 +776,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                             checked={precheckPassed}
                             onChange={(e) => setPrecheckPassed(e.target.checked)}
                           />
-                          <span>{isZh ? '前置健康检查通过' : 'Precheck passed'}</span>
+                          <span>{t('scheduler.precheckPassed')}</span>
                         </label>
                         <label className="flex items-center gap-2">
                           <input
@@ -805,7 +784,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                             checked={worktreeHibernated}
                             onChange={(e) => setWorktreeHibernated(e.target.checked)}
                           />
-                          <span>{isZh ? 'Worktree 已休眠（触发延迟门禁）' : 'Worktree hibernated (defer)'}</span>
+                          <span>{t('scheduler.worktreeDefer')}</span>
                         </label>
                       </div>
 
@@ -849,7 +828,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                             style={{ borderColor: 'var(--mo-border-default)' }}
                           >
                             <Shield className="h-3.5 w-3.5" />
-                            <span>{isZh ? '校验权限' : 'Validate Sandbox'}</span>
+                            <span>{t('scheduler.validateSandbox')}</span>
                           </button>
                         </div>
                         {capResult && (
@@ -867,7 +846,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
               </div>
             ) : (
               <div className="my-auto text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '从左侧选择一个自动化任务查看详情与运行记录' : 'Select an automation on the left'}
+                {t('scheduler.selectPrompt')}
               </div>
             )}
           </section>
@@ -883,14 +862,10 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
         }}
         title={
           editingScheduleId
-            ? isZh
-              ? '编辑自动化任务'
-              : 'Edit Automation'
-            : isZh
-              ? '新建自动化任务'
-              : 'New Automation'
+            ? t('scheduler.editModalTitle')
+            : t('scheduler.newModalTitle')
         }
-        subtitle={isZh ? '设定执行频率与任务说明，MateOne 将自动在后台按计划执行。' : 'Choose a schedule cadence and describe what MateOne should run automatically.'}
+        subtitle={t('scheduler.modalSubtitle')}
         size="lg"
         footer={
           <>
@@ -919,9 +894,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
               <span>
                 {editingScheduleId
                   ? t('common.save')
-                  : isZh
-                    ? '创建自动化'
-                    : 'Create Automation'}
+                  : t('scheduler.createAutomation')}
               </span>
             </button>
           </>
@@ -930,7 +903,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
         <div className="space-y-4 text-xs">
           <label className="block space-y-1.5">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '工作目录 (Working Directory)' : 'Working Directory'}
+              {t('scheduler.workingDirLabel')}
             </span>
             <UiInput
               value={workingDir}
@@ -942,18 +915,18 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
 
           <label className="block space-y-1.5">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '任务名称' : 'Name'}
+              {t('scheduler.nameLabel')}
             </span>
             <UiInput
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={isZh ? '例如：每日早间仓库简报' : 'e.g. Daily Morning Repo Briefing'}
+              placeholder={t('scheduler.namePlaceholder')}
             />
           </label>
 
           <div className="space-y-1.5">
             <span className="block font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '执行周期' : 'Cadence'}
+              {t('scheduler.cadenceLabel')}
             </span>
             <div className="flex flex-wrap gap-1.5">
               {FREQUENCY_PRESETS.map((preset) => {
@@ -975,7 +948,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                       color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
                     }}
                   >
-                    {isZh ? preset.labelZh : preset.labelEn}
+                    {t(`scheduler.freq.${preset.id}`)}
                   </button>
                 );
               })}
@@ -993,7 +966,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1.5">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '执行引擎' : 'Agent Harness'}
+                {t('scheduler.harnessLabel')}
               </span>
               <UiSelect
                 variant="field"
@@ -1010,7 +983,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
             </label>
             <label className="space-y-1.5">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '执行模式' : 'Execution Mode'}
+                {t('scheduler.execModeLabel')}
               </span>
               <UiSelect
                 variant="field"
@@ -1018,8 +991,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
                 value={executionMode}
                 onChange={setExecutionMode}
                 options={[
-                  { value: 'agent', label: isZh ? '智能体对话任务 (Agent)' : 'Agent Prompt' },
-                  { value: 'script', label: isZh ? '受控终端命令 (Script)' : 'Guarded Script' },
+                  { value: 'agent', label: t('scheduler.modeAgent') },
+                  { value: 'script', label: t('scheduler.modeScript') },
                 ]}
               />
             </label>
@@ -1027,7 +1000,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
 
           <label className="block space-y-1.5">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '工作目录 (Working Directory)' : 'Working Directory'}
+              {t('scheduler.workingDirLabel')}
             </span>
             <UiInput
               value={workingDir}
@@ -1040,12 +1013,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
           <label className="block space-y-1.5">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               {executionMode === 'script'
-                ? isZh
-                  ? '终端脚本命令'
-                  : 'Script Command'
-                : isZh
-                  ? '要执行的任务描述'
-                  : 'Prompt Instructions'}
+                ? t('scheduler.scriptFieldLabel')
+                : t('scheduler.promptFieldLabel')}
             </span>
             <UiTextarea
               rows={4}
@@ -1054,9 +1023,7 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
               placeholder={
                 executionMode === 'script'
                   ? 'git status -s'
-                  : isZh
-                    ? '描述需要自动化完成的工作目标与输出格式...'
-                    : 'Describe what MateOne should inspect, run, and summarize...'
+                  : t('scheduler.promptFieldPlaceholder')
               }
             />
           </label>
@@ -1067,8 +1034,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
       <UiModal
         open={templatesOpen}
         onClose={() => setTemplatesOpen(false)}
-        title={isZh ? '自动化场景模板库' : 'Automation Templates'}
-        subtitle={isZh ? '选择任意模板快速预填并创建你的定时任务。' : 'Pick any preset to pre-fill and customize a new schedule.'}
+        title={t('scheduler.templatesModalTitle')}
+        subtitle={t('scheduler.templatesModalSubtitle')}
         size="xl"
       >
         {renderTemplateGallery()}

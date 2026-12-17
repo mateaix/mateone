@@ -13,7 +13,7 @@ use serde_json::json;
 use crate::permission_gate::{PermissionDecision, PermissionResolution};
 use crate::process_monitor::collect_runtime_resources;
 use crate::server::RuntimeAppState;
-use crate::worktree::create_isolated_session_worktree;
+use crate::worktree::{cleanup_worktree_safe, create_isolated_session_worktree};
 
 #[derive(Debug, Deserialize)]
 pub struct PendingPermissionsQuery {
@@ -44,6 +44,17 @@ pub struct IsolateWorktreeBody {
     pub slug: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CleanupWorktreeBody {
+    #[serde(alias = "repo_dir")]
+    repo_dir: String,
+    #[serde(alias = "worktree_path")]
+    worktree_path: String,
+    #[serde(default)]
+    force: bool,
+}
+
 pub fn engineering_router() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/cli/permissions/pending", get(list_pending_permissions))
@@ -59,7 +70,12 @@ pub fn engineering_router() -> Router<RuntimeAppState> {
             "/v1/sessions/{id}/change-sets/{turn_id}/revert",
             post(revert_turn_change_set),
         )
+        .route(
+            "/v1/sessions/{id}/change-sets/{turn_id}/reapply",
+            post(reapply_turn_change_set),
+        )
         .route("/v1/git/worktrees/isolate", post(isolate_session_worktree))
+        .route("/v1/git/worktrees/cleanup", post(cleanup_session_worktree))
         .route("/v1/runtime/resources", get(get_runtime_resources))
         .route("/v1/runtime/pools/evict", post(evict_runtime_pools))
 }
@@ -141,6 +157,29 @@ async fn revert_turn_change_set(
     }
 }
 
+async fn reapply_turn_change_set(
+    State(state): State<RuntimeAppState>,
+    Path((id, turn_id)): Path<(String, String)>,
+    Json(body): Json<RevertChangeSetBody>,
+) -> impl IntoResponse {
+    let repo_dir = PathBuf::from(body.repo_dir.trim());
+    let path_filter = body.path.clone();
+    let tracker = state.change_sets.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        tracker.reapply_turn_change_set(&repo_dir, &id, &turn_id, path_filter.as_deref())
+    })
+    .await;
+
+    match res {
+        Ok(Ok(reapplied)) => (StatusCode::OK, Json(serde_json::to_value(reapplied).unwrap())),
+        Ok(Err(msg)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        ),
+    }
+}
+
 async fn isolate_session_worktree(Json(body): Json<IsolateWorktreeBody>) -> impl IntoResponse {
     let repo_dir = PathBuf::from(body.repo_dir.trim());
     let slug = body.slug.clone();
@@ -148,6 +187,25 @@ async fn isolate_session_worktree(Json(body): Json<IsolateWorktreeBody>) -> impl
         .await;
     match res {
         Ok(Ok(wt)) => (StatusCode::CREATED, Json(serde_json::to_value(wt).unwrap())),
+        Ok(Err(err)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": err.to_string() })),
+        ),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        ),
+    }
+}
+
+async fn cleanup_session_worktree(Json(body): Json<CleanupWorktreeBody>) -> impl IntoResponse {
+    let repo_dir = PathBuf::from(body.repo_dir.trim());
+    let wt_path = PathBuf::from(body.worktree_path.trim());
+    let force = body.force;
+    let res = tokio::task::spawn_blocking(move || cleanup_worktree_safe(&repo_dir, &wt_path, force))
+        .await;
+    match res {
+        Ok(Ok(out)) => (StatusCode::OK, Json(serde_json::to_value(out).unwrap())),
         Ok(Err(err)) => (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": err.to_string() })),

@@ -7,6 +7,7 @@ import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.util.List;
+import java.util.Map;
 
 @Primary
 @Component
@@ -28,7 +29,11 @@ public class CompositeGitHostingClient implements GitHostingPort {
         return delegates.stream()
                 .filter(d -> d.supports(prUrl))
                 .findFirst()
-                .orElseThrow(() -> new DomainException(ErrorCode.BAD_REQUEST, "Unsupported PR/MR URL: " + prUrl))
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.git.unsupported_pr_url",
+                        Map.of("prUrl", String.valueOf(prUrl)),
+                        "Unsupported PR/MR URL: " + prUrl))
                 .parsePrUrl(prUrl);
     }
 
@@ -37,7 +42,11 @@ public class CompositeGitHostingClient implements GitHostingPort {
         return delegates.stream()
                 .filter(d -> d.supports(prUrl))
                 .findFirst()
-                .orElseThrow(() -> new DomainException(ErrorCode.BAD_REQUEST, "Unsupported PR/MR URL: " + prUrl))
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.git.unsupported_pr_url",
+                        Map.of("prUrl", String.valueOf(prUrl)),
+                        "Unsupported PR/MR URL: " + prUrl))
                 .fetchPullRequest(prUrl, authToken);
     }
 }

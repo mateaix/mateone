@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   GitBranch,
+  GripVertical,
   History,
   LayoutList,
   Plus,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { UiInput, UiSelect } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { apiRequest } from '../../lib/api';
 import {
   collabHubApi,
@@ -22,16 +24,42 @@ import {
   type CollabSettings,
   type SessionCollabState,
 } from '../../lib/collabHubApi';
-import { isolateSessionWorktree } from '../../lib/engineeringApi';
+import { cleanupWorktreeSafe, isolateSessionWorktree } from '../../lib/engineeringApi';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
 import type { OrcaTeam, OrcaTeamDetailView, OrcaWorkerView } from '../orca/orcaTypes';
 import { runSingleEnginePrompt } from '../orca/orcaWorkerExecutor';
 import { HARNESS_OPTIONS, type DiscoveredLocalModel } from './workspaceTypes';
 
+const WORKER_ORDER_STORAGE_KEY = 'mateone.orca.workerOrder.v1';
+
+function readSavedWorkerOrder(sessionId: string): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(WORKER_ORDER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const list = parsed?.[sessionId];
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedWorkerOrder(sessionId: string, ids: string[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(WORKER_ORDER_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+    const next = { ...(parsed && typeof parsed === 'object' ? parsed : {}), [sessionId]: ids };
+    localStorage.setItem(WORKER_ORDER_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function SessionCollabTeamDrawer({
   open,
-  isZh,
   sessionId,
   sessionTitle,
   workspaceRoot,
@@ -41,7 +69,7 @@ export function SessionCollabTeamDrawer({
   onClose,
 }: {
   open: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   sessionId: string | null;
   sessionTitle: string | null;
   workspaceRoot: string;
@@ -50,6 +78,8 @@ export function SessionCollabTeamDrawer({
   localModels: DiscoveredLocalModel[];
   onClose: () => void;
 }) {
+  const { t, locale } = useI18n();
+  const preferZh = locale.startsWith('zh');
   const [tab, setTab] = useState<'workers' | 'transcripts' | 'hosts'>('workers');
   const [layoutMode, setLayoutMode] = useState<'tabs' | 'dropdown'>('tabs');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -75,8 +105,18 @@ export function SessionCollabTeamDrawer({
   const [newHostAddr, setNewHostAddr] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
+  const [workerOrder, setWorkerOrder] = useState<string[]>(() =>
+    readSavedWorkerOrder(sessionId || 'draft-session'),
+  );
+  const [draggingWorkerId, setDraggingWorkerId] = useState<string | null>(null);
 
   const effectiveSessionId = sessionId || 'draft-session';
+
+  useEffect(() => {
+    setWorkerOrder(readSavedWorkerOrder(effectiveSessionId));
+    setCleanupNotice(null);
+  }, [effectiveSessionId]);
 
   const loadAll = useCallback(async () => {
     try {
@@ -112,10 +152,36 @@ export function SessionCollabTeamDrawer({
     if (open) void loadAll();
   }, [open, loadAll]);
 
+  const workers: OrcaWorkerView[] = useMemo(() => {
+    const raw = teamDetail?.workers ?? [];
+    if (workerOrder.length === 0 || raw.length <= 1) return raw;
+    const rank = new Map(workerOrder.map((id, idx) => [id, idx]));
+    return [...raw].sort((a, b) => {
+      const ra = rank.get(a.id);
+      const rb = rank.get(b.id);
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return 0;
+    });
+  }, [teamDetail, workerOrder]);
+
   if (!open) return null;
 
-  const workers: OrcaWorkerView[] = teamDetail?.workers ?? [];
   const activeWorker = workers.find((w) => w.id === selectedWorkerId) ?? workers[0] ?? null;
+
+  const handleReorderWorkers = (sourceId: string, targetId: string) => {
+    if (!sourceId || sourceId === targetId) return;
+    const ids = workers.map((w) => w.id);
+    const fromIdx = ids.indexOf(sourceId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const copy = [...ids];
+    const [moved] = copy.splice(fromIdx, 1);
+    copy.splice(toIdx, 0, moved);
+    setWorkerOrder(copy);
+    writeSavedWorkerOrder(effectiveSessionId, copy);
+  };
   const overSoftLimit = workers.length >= settings.softLimit;
   const atHardLimit = workers.length >= settings.hardLimit;
 
@@ -130,7 +196,7 @@ export function SessionCollabTeamDrawer({
           method: 'POST',
           body: JSON.stringify({
             sessionId: effectiveSessionId,
-            title: sessionTitle || (isZh ? '会话协同小队' : 'Session Collab Team'),
+            title: sessionTitle || t('collab.teamDefaultTitle'),
             leadHarness: 'claude-code',
           }),
         });
@@ -173,13 +239,13 @@ export function SessionCollabTeamDrawer({
       await collabHubApi.recordTranscript(effectiveSessionId, {
         workerId: w.id,
         workerName: w.name,
-        title: isZh ? 'Worker 初始化就绪' : 'Worker Spawned',
-        content: `Host: ${chosenHost?.label ?? spawnHostId} · Harness: ${spawnHarness} · Perm: ${spawnPerm}`,
+        title: t('collab.workerSpawnedTitle'),
+        content: `Host: ${chosenHost?.id === 'local' ? t('collab.thisComputerLocal') : chosenHost?.label ?? spawnHostId} · Harness: ${spawnHarness} · Perm: ${spawnPerm}`,
         observedEpoch: collabState?.rewindFenceEpoch ?? 0,
       });
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Spawn failed');
+      setError(e instanceof Error ? e.message : t('collab.spawnFailed'));
     } finally {
       setBusy(false);
     }
@@ -208,7 +274,7 @@ export function SessionCollabTeamDrawer({
         cliHarnesses,
         cliPrefsMap,
         localModels,
-        isZh,
+        isZh: preferZh,
         signal: ac.signal,
       });
       await collabHubApi.appendWorkerChat(effectiveSessionId, {
@@ -234,20 +300,56 @@ export function SessionCollabTeamDrawer({
 
   const handleArchiveWorker = async (workerId: string) => {
     if (!teamDetail) return;
+    const target = workers.find((w) => w.id === workerId);
     await apiRequest(
       `/api/v1/orca/teams/${encodeURIComponent(teamDetail.team.id)}/workers/${encodeURIComponent(workerId)}`,
       { method: 'DELETE' },
     );
+    if (target?.worktreePath && workspaceRoot) {
+      try {
+        const res = await cleanupWorktreeSafe(workspaceRoot, target.worktreePath, false);
+        setCleanupNotice(
+          res.cleaned
+            ? t('collab.worktreeCleanedNote', { count: 1 })
+            : res.reason === 'dirty_kept'
+              ? t('collab.worktreeDirtyKeptNote', { count: 1 })
+              : null,
+        );
+      } catch {
+        // non-fatal cleanup failure
+      }
+    }
     await loadAll();
   };
 
   const handleEndCollaboration = async () => {
+    const wtPaths = workers
+      .map((w) => w.worktreePath)
+      .filter((p): p is string => Boolean(p && p.trim()));
     if (teamDetail) {
       await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(teamDetail.team.id)}`, {
         method: 'DELETE',
       }).catch(() => {});
     }
     await collabHubApi.setSessionTeam(effectiveSessionId, null);
+    if (wtPaths.length > 0 && workspaceRoot) {
+      let cleanedCount = 0;
+      let dirtyKeptCount = 0;
+      for (const wt of wtPaths) {
+        try {
+          const res = await cleanupWorktreeSafe(workspaceRoot, wt, false);
+          if (res.cleaned) cleanedCount += 1;
+          else if (res.reason === 'dirty_kept') dirtyKeptCount += 1;
+        } catch {
+          // ignore
+        }
+      }
+      if (dirtyKeptCount > 0) {
+        setCleanupNotice(t('collab.worktreeDirtyKeptNote', { count: dirtyKeptCount }));
+      } else if (cleanedCount > 0) {
+        setCleanupNotice(t('collab.worktreeCleanedNote', { count: cleanedCount }));
+      }
+    }
     setConfirmEnd(false);
     setTeamDetail(null);
     await loadAll();
@@ -287,11 +389,15 @@ export function SessionCollabTeamDrawer({
           <Users className="h-4 w-4 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
           <div className="min-w-0">
             <div className="truncate font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-              {isZh ? '会话协同团队 (Team)' : 'In-Session Team'}
+              {t('collab.title')}
             </div>
             <div className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              {workers.length}/{settings.hardLimit} Workers · Soft {settings.softLimit} · Fence v
-              {collabState?.rewindFenceEpoch ?? 0}
+              {t('collab.subtitle', {
+                workers: workers.length,
+                hard: settings.hardLimit,
+                soft: settings.softLimit,
+                epoch: collabState?.rewindFenceEpoch ?? 0,
+              })}
             </div>
           </div>
         </div>
@@ -300,7 +406,7 @@ export function SessionCollabTeamDrawer({
             type="button"
             onClick={() => setSettingsOpen((v) => !v)}
             className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
-            title={isZh ? '上限与空闲释放策略' : 'Limits & Idle Policy'}
+            title={t('collab.limitsPolicyTitle')}
           >
             <Settings className="h-3.5 w-3.5" />
           </button>
@@ -308,7 +414,7 @@ export function SessionCollabTeamDrawer({
             type="button"
             onClick={onClose}
             className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
-            aria-label="Close Team"
+            aria-label={t('collab.closeTeamAria')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -317,9 +423,9 @@ export function SessionCollabTeamDrawer({
 
       <div className="flex items-center gap-1 border-b px-3 py-1.5" style={{ borderColor: 'var(--mo-border-default)' }}>
         {([
-          ['workers', isZh ? '成员协作' : 'Workers', Users],
-          ['transcripts', isZh ? '轨迹/围栏' : 'Transcript', History],
-          ['hosts', isZh ? '主机/SSH' : 'Hosts', Server],
+          ['workers', t('collab.tabWorkers'), Users],
+          ['transcripts', t('collab.tabTranscript'), History],
+          ['hosts', t('collab.tabHosts'), Server],
         ] as const).map(([id, label, Icon]) => (
           <button
             key={id}
@@ -344,7 +450,7 @@ export function SessionCollabTeamDrawer({
         >
           <div className="grid grid-cols-3 gap-2">
             <label className="space-y-0.5">
-              <span style={{ color: 'var(--mo-fg-muted)' }}>{isZh ? '软上限' : 'Soft'}</span>
+              <span style={{ color: 'var(--mo-fg-muted)' }}>{t('collab.softLabel')}</span>
               <UiInput
                 type="number"
                 min={1}
@@ -354,7 +460,7 @@ export function SessionCollabTeamDrawer({
               />
             </label>
             <label className="space-y-0.5">
-              <span style={{ color: 'var(--mo-fg-muted)' }}>{isZh ? '硬上限' : 'Hard'}</span>
+              <span style={{ color: 'var(--mo-fg-muted)' }}>{t('collab.hardLabel')}</span>
               <UiInput
                 type="number"
                 min={1}
@@ -364,7 +470,7 @@ export function SessionCollabTeamDrawer({
               />
             </label>
             <label className="space-y-0.5">
-              <span style={{ color: 'var(--mo-fg-muted)' }}>{isZh ? '空闲释放(分)' : 'Idle(m)'}</span>
+              <span style={{ color: 'var(--mo-fg-muted)' }}>{t('collab.idleLabel')}</span>
               <UiInput
                 type="number"
                 min={0}
@@ -382,7 +488,7 @@ export function SessionCollabTeamDrawer({
               className="mo-hover cursor-pointer rounded-lg border px-2 py-1 text-[10px]"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              {isZh ? '立即释放闲置 Worker' : 'Release Idle Now'}
+              {t('collab.releaseIdleNow')}
             </button>
             <button
               type="button"
@@ -390,9 +496,15 @@ export function SessionCollabTeamDrawer({
               className="cursor-pointer rounded-lg px-2.5 py-1 text-[10px] font-medium"
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
-              {isZh ? '保存上限策略' : 'Save Policy'}
+              {t('collab.savePolicy')}
             </button>
           </div>
+        </div>
+      )}
+
+      {cleanupNotice && (
+        <div className="mx-3 mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-600">
+          {cleanupNotice}
         </div>
       )}
 
@@ -410,12 +522,8 @@ export function SessionCollabTeamDrawer({
                 <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {atHardLimit
-                    ? isZh
-                      ? `已达硬上限 ${settings.hardLimit}，请先归档闲置成员。`
-                      : `Hard limit (${settings.hardLimit}) reached.`
-                    : isZh
-                      ? `已超过软上限 ${settings.softLimit}，注意上下文与并发成本。`
-                      : `Soft limit (${settings.softLimit}) exceeded.`}
+                    ? t('collab.hardLimitReached', { limit: settings.hardLimit })
+                    : t('collab.softLimitExceeded', { limit: settings.softLimit })}
                 </span>
               </div>
             )}
@@ -426,7 +534,7 @@ export function SessionCollabTeamDrawer({
               style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
             >
               <div className="flex items-center justify-between text-[11px] font-medium">
-                <span>{isZh ? '拉入协作 Worker' : 'Bring in Worker'}</span>
+                <span>{t('collab.bringInWorker')}</span>
                 <button
                   type="button"
                   onClick={() => setLayoutMode((m) => (m === 'tabs' ? 'dropdown' : 'tabs'))}
@@ -434,14 +542,14 @@ export function SessionCollabTeamDrawer({
                   style={{ color: 'var(--mo-fg-muted)' }}
                 >
                   <LayoutList className="h-3 w-3" />
-                  <span>{layoutMode === 'tabs' ? 'Tabs' : 'Dropdown'}</span>
+                  <span>{layoutMode === 'tabs' ? t('collab.layoutTabs') : t('collab.layoutDropdown')}</span>
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <UiInput
                   value={spawnName}
                   onChange={(e) => setSpawnName(e.target.value)}
-                  placeholder={isZh ? '角色名 (如 reviewer)' : 'Role name'}
+                  placeholder={t('collab.roleNamePlaceholder')}
                 />
                 <UiSelect
                   variant="field"
@@ -453,16 +561,19 @@ export function SessionCollabTeamDrawer({
                   variant="field"
                   value={spawnHostId}
                   onChange={setSpawnHostId}
-                  options={hosts.map((h) => ({ value: h.id, label: h.label }))}
+                  options={hosts.map((h) => ({
+                    value: h.id,
+                    label: h.id === 'local' ? t('collab.thisComputerLocal') : h.label,
+                  }))}
                 />
                 <UiSelect
                   variant="field"
                   value={spawnPerm}
                   onChange={(v) => setSpawnPerm(v as 'default' | 'plan' | 'acceptEdits')}
                   options={[
-                    { value: 'acceptEdits', label: isZh ? '自动编辑' : 'Auto Edit' },
-                    { value: 'plan', label: isZh ? '只读规划' : 'Plan Only' },
-                    { value: 'default', label: isZh ? '默认审批' : 'Ask' },
+                    { value: 'acceptEdits', label: t('collab.permAutoEdit') },
+                    { value: 'plan', label: t('collab.permPlanOnly') },
+                    { value: 'default', label: t('collab.permAsk') },
                   ]}
                 />
               </div>
@@ -475,7 +586,7 @@ export function SessionCollabTeamDrawer({
                     className="h-3.5 w-3.5 accent-current"
                   />
                   <GitBranch className="h-3 w-3" />
-                  <span>{isZh ? '独立 Worktree' : 'Create Worktree'}</span>
+                  <span>{t('collab.createWorktree')}</span>
                 </label>
                 <button
                   type="button"
@@ -486,7 +597,7 @@ export function SessionCollabTeamDrawer({
                   style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                 >
                   <Plus className="h-3 w-3" />
-                  <span>{isZh ? '加入协作' : 'Spawn Worker'}</span>
+                  <span>{t('collab.spawnWorker')}</span>
                 </button>
               </div>
             </div>
@@ -499,15 +610,30 @@ export function SessionCollabTeamDrawer({
                       <button
                         key={w.id}
                         type="button"
+                        draggable={workers.length > 1}
+                        onDragStart={() => setDraggingWorkerId(w.id)}
+                        onDragOver={(e) => {
+                          if (draggingWorkerId && draggingWorkerId !== w.id) e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (draggingWorkerId) handleReorderWorkers(draggingWorkerId, w.id);
+                          setDraggingWorkerId(null);
+                        }}
+                        onDragEnd={() => setDraggingWorkerId(null)}
+                        title={workers.length > 1 ? t('collab.dragReorderWorker') : w.name}
                         onClick={() => setSelectedWorkerId(w.id)}
-                        className="cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium"
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                          draggingWorkerId === w.id ? 'opacity-50' : ''
+                        }`}
                         style={{
                           backgroundColor: activeWorker?.id === w.id ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
                           color: activeWorker?.id === w.id ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
                           borderColor: 'var(--mo-border-default)',
                         }}
                       >
-                        {w.name}
+                        {workers.length > 1 && <GripVertical className="h-2.5 w-2.5 opacity-60" />}
+                        <span>{w.name}</span>
                       </button>
                     ))}
                   </div>
@@ -543,14 +669,14 @@ export function SessionCollabTeamDrawer({
                         style={{ borderColor: 'var(--mo-border-default)' }}
                       >
                         <Archive className="h-2.5 w-2.5" />
-                        <span>{isZh ? '归档' : 'Archive'}</span>
+                        <span>{t('collab.archiveWorker')}</span>
                       </button>
                     </div>
 
                     <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}>
                       {workerMessages.length === 0 ? (
                         <div className="py-3 text-center text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {isZh ? '直接向该 Worker 提问、纠偏或分配局部任务。' : 'Message this worker directly.'}
+                          {t('collab.messageWorkerEmpty')}
                         </div>
                       ) : (
                         workerMessages.map((msg) => (
@@ -576,7 +702,7 @@ export function SessionCollabTeamDrawer({
                             void handleMessageWorker();
                           }
                         }}
-                        placeholder={isZh ? `给 ${activeWorker.name} 发指令...` : `Instruct ${activeWorker.name}...`}
+                        placeholder={t('collab.instructWorkerPlaceholder', { name: activeWorker.name })}
                       />
                       <button
                         type="button"
@@ -598,7 +724,7 @@ export function SessionCollabTeamDrawer({
                       onClick={() => setConfirmEnd(true)}
                       className="mo-hover w-full cursor-pointer rounded-xl border border-red-500/30 py-1.5 text-[11px] font-medium text-red-500"
                     >
-                      {isZh ? '结束当前会话协作' : 'End Collaboration'}
+                      {t('collab.endCollaboration')}
                     </button>
                   ) : (
                     <div className="flex items-center gap-2">
@@ -607,7 +733,7 @@ export function SessionCollabTeamDrawer({
                         onClick={() => void handleEndCollaboration()}
                         className="flex-1 cursor-pointer rounded-xl bg-red-500 py-1.5 text-[11px] font-medium text-white"
                       >
-                        {isZh ? '确认终止全部 Worker' : 'Confirm Stop All'}
+                        {t('collab.confirmStopAll')}
                       </button>
                       <button
                         type="button"
@@ -615,7 +741,7 @@ export function SessionCollabTeamDrawer({
                         className="mo-hover cursor-pointer rounded-xl border px-3 py-1.5 text-[11px]"
                         style={{ borderColor: 'var(--mo-border-default)' }}
                       >
-                        {isZh ? '取消' : 'Cancel'}
+                        {t('collab.cancelEnd')}
                       </button>
                     </div>
                   )}
@@ -632,7 +758,7 @@ export function SessionCollabTeamDrawer({
               style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
             >
               <span>
-                {isZh ? '回滚观测围栏纪元：' : 'Rewind Fence Epoch:'}{' '}
+                {t('collab.rewindFenceEpoch')}{' '}
                 <strong className="font-mono">v{collabState?.rewindFenceEpoch ?? 0}</strong>
               </span>
               <button
@@ -643,12 +769,12 @@ export function SessionCollabTeamDrawer({
                 className="mo-hover cursor-pointer rounded-full border px-2.5 py-0.5 text-[10px]"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
-                {isZh ? '立起回滚围栏' : 'Trip Fence'}
+                {t('collab.tripFence')}
               </button>
             </div>
             {(collabState?.subagentTranscripts ?? []).length === 0 ? (
               <div className="py-6 text-center text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '暂无子代理执行轨迹记录' : 'No subagent transcripts recorded yet.'}
+                {t('collab.noTranscripts')}
               </div>
             ) : (
               (collabState?.subagentTranscripts ?? []).map((entry) => (
@@ -669,7 +795,7 @@ export function SessionCollabTeamDrawer({
                       className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px]"
                       style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                     >
-                      {entry.fenced ? (isZh ? '已隔离(回滚前)' : 'Fenced') : `v${entry.fenceEpoch}`}
+                      {entry.fenced ? t('collab.fencedTag') : `v${entry.fenceEpoch}`}
                     </span>
                   </summary>
                   <div className="mt-2 whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
@@ -684,11 +810,11 @@ export function SessionCollabTeamDrawer({
         {tab === 'hosts' && (
           <div className="space-y-2.5">
             <div className="space-y-1.5 rounded-xl border p-2.5" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}>
-              <div className="text-[11px] font-medium">{isZh ? '添加远程设备 / SSH 计算节点' : 'Add Remote / SSH Worker Host'}</div>
+              <div className="text-[11px] font-medium">{t('collab.addHostTitle')}</div>
               <UiInput
                 value={newHostLabel}
                 onChange={(e) => setNewHostLabel(e.target.value)}
-                placeholder={isZh ? '节点名称 (如 Mac Studio Dev)' : 'Host label'}
+                placeholder={t('collab.hostLabelPlaceholder')}
               />
               <UiInput
                 value={newHostAddr}
@@ -712,7 +838,7 @@ export function SessionCollabTeamDrawer({
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
                 <Sparkles className="h-3 w-3" />
-                <span>{isZh ? '登记远程节点' : 'Register Host'}</span>
+                <span>{t('collab.registerHost')}</span>
               </button>
             </div>
 
@@ -723,7 +849,9 @@ export function SessionCollabTeamDrawer({
                 style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
               >
                 <div className="min-w-0">
-                  <div className="font-medium">{h.label}</div>
+                  <div className="font-medium">
+                    {h.id === 'local' ? t('collab.thisComputerLocal') : h.label}
+                  </div>
                   <div className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                     {h.kind} · {h.address}
                   </div>
@@ -733,7 +861,7 @@ export function SessionCollabTeamDrawer({
                     type="button"
                     onClick={() => void collabHubApi.deleteHost(h.id).then(() => loadAll())}
                     className="cursor-pointer p-1 text-red-500"
-                    aria-label="Delete host"
+                    aria-label={t('collab.deleteHostAria')}
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>

@@ -24,7 +24,10 @@ public final class DagValidator {
             List<WorkflowEdge> edges
     ) {
         if (nodes == null || nodes.isEmpty()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Workflow DAG must contain at least one node");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.workflow.dag_empty",
+                    "Workflow DAG must contain at least one node");
         }
         Map<String, WorkflowNode> nodeMap = new LinkedHashMap<>();
         Map<String, Integer> inDegree = new LinkedHashMap<>();
@@ -32,15 +35,26 @@ public final class DagValidator {
 
         for (WorkflowNode node : nodes) {
             if (node == null || node.id() == null || node.id().isBlank()) {
-                throw new DomainException(ErrorCode.BAD_REQUEST, "Workflow node id is required");
+                throw new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.workflow.node_id_required",
+                        "Workflow node id is required");
             }
             String id = node.id().trim();
             if (nodeMap.containsKey(id)) {
-                throw new DomainException(ErrorCode.BAD_REQUEST, "Duplicate workflow node id: " + id);
+                throw new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.workflow.node_id_duplicate",
+                        Map.of("nodeId", id),
+                        "Duplicate workflow node id: " + id);
             }
             String type = node.nodeType() == null ? "AGENT" : node.nodeType().trim().toUpperCase();
             if (!VALID_NODE_TYPES.contains(type)) {
-                throw new DomainException(ErrorCode.BAD_REQUEST, "Unsupported workflow nodeType: " + node.nodeType());
+                throw new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.workflow.node_type_unsupported",
+                        Map.of("nodeType", String.valueOf(node.nodeType())),
+                        "Unsupported workflow nodeType: " + node.nodeType());
             }
             nodeMap.put(id, node);
             inDegree.put(id, 0);
@@ -51,15 +65,26 @@ public final class DagValidator {
             Set<String> seenEdges = new LinkedHashSet<>();
             for (WorkflowEdge edge : edges) {
                 if (edge == null || edge.fromNodeId() == null || edge.toNodeId() == null) {
-                    throw new DomainException(ErrorCode.BAD_REQUEST, "Workflow edge endpoints are required");
+                    throw new DomainException(
+                            ErrorCode.BAD_REQUEST,
+                            "error.workflow.edge_endpoints_required",
+                            "Workflow edge endpoints are required");
                 }
                 String from = edge.fromNodeId().trim();
                 String to = edge.toNodeId().trim();
                 if (!nodeMap.containsKey(from) || !nodeMap.containsKey(to)) {
-                    throw new DomainException(ErrorCode.BAD_REQUEST, "Workflow edge references unknown node: " + from + " -> " + to);
+                    throw new DomainException(
+                            ErrorCode.BAD_REQUEST,
+                            "error.workflow.edge_unknown_node",
+                            Map.of("from", from, "to", to),
+                            "Workflow edge references unknown node: " + from + " -> " + to);
                 }
                 if (from.equals(to)) {
-                    throw new DomainException(ErrorCode.BAD_REQUEST, "Self-loop edge not permitted on node: " + from);
+                    throw new DomainException(
+                            ErrorCode.BAD_REQUEST,
+                            "error.workflow.edge_self_loop",
+                            Map.of("nodeId", from),
+                            "Self-loop edge not permitted on node: " + from);
                 }
                 if (seenEdges.add(from + "->" + to)) {
                     adjacency.get(from).add(to);
@@ -92,7 +117,10 @@ public final class DagValidator {
         }
 
         if (visited != nodeMap.size()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Workflow DAG contains a cycle");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.workflow.cycle_detected",
+                    "Workflow DAG contains a cycle");
         }
         return waves;
     }

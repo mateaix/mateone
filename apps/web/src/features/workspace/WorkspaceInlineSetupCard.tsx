@@ -1,11 +1,12 @@
 import { AlertCircle, CheckCircle2, Loader2, Sparkles, X } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiButton, UiInput } from '../../components/ui';
 import type { InlineSetupCardItem } from './workspaceTypes';
 
 export interface WorkspaceInlineSetupCardProps {
   card: InlineSetupCardItem;
-  isZh: boolean;
+  isZh?: boolean;
   onDismiss: (cardId: string) => void;
   onEditField: (cardId: string, fieldKey: string, val: string) => void;
   onExecute: (cardId: string) => void;
@@ -15,13 +16,13 @@ export interface WorkspaceInlineSetupCardProps {
 
 export function WorkspaceInlineSetupCard({
   card,
-  isZh,
   onDismiss,
   onEditField,
   onExecute,
   onStartCompanionChat,
   onOpenSession,
 }: WorkspaceInlineSetupCardProps) {
+  const { t } = useI18n();
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
@@ -56,10 +57,10 @@ export function WorkspaceInlineSetupCard({
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                {isZh ? card.plan.titleZh : card.plan.title}
+                {card.plan.title}
               </div>
               <div className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? card.plan.summaryZh : card.plan.summary}
+                {card.plan.summary}
               </div>
             </div>
             <button
@@ -67,7 +68,7 @@ export function WorkspaceInlineSetupCard({
               onClick={() => onDismiss(card.id)}
               className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
               style={{ color: 'var(--mo-fg-muted)' }}
-              aria-label="Dismiss setup card"
+              aria-label={t('setupCard.closeCard')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -78,7 +79,7 @@ export function WorkspaceInlineSetupCard({
               {card.plan.fields.map((field) => (
                 <label key={field.key} className="space-y-1 text-[11px]">
                   <span className="block font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                    {isZh ? field.labelZh : field.label}
+                    {field.label}
                   </span>
                   <UiInput
                     type={field.masked ? 'password' : 'text'}
@@ -102,7 +103,7 @@ export function WorkspaceInlineSetupCard({
             >
               <div className="flex items-start gap-2 font-medium">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{isZh ? card.result.messageZh : card.result.message}</span>
+                <span>{card.result.message}</span>
               </div>
               {card.result.details && card.result.details.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5 pl-5">
@@ -126,9 +127,7 @@ export function WorkspaceInlineSetupCard({
                       onClick={() => onStartCompanionChat(card.result!.createdBot!)}
                     >
                       <span>
-                        {isZh
-                          ? `立即与「${card.result.createdBot.name}」对话`
-                          : `Chat with ${card.result.createdBot.name}`}
+                        {t('setupCard.chatWithBot', { name: card.result.createdBot.name })}
                       </span>
                     </UiButton>
                   )}
@@ -138,7 +137,7 @@ export function WorkspaceInlineSetupCard({
                       size="sm"
                       onClick={() => onOpenSession(card.result!.createdSessionId!)}
                     >
-                      <span>{isZh ? '打开任务工作区' : 'Open Task'}</span>
+                      <span>{t('setupCard.openTaskBtn')}</span>
                     </UiButton>
                   )}
                 </div>
@@ -164,19 +163,13 @@ export function WorkspaceInlineSetupCard({
                 {card.executing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>
                   {card.executing
-                    ? isZh
-                      ? '正在处理...'
-                      : 'Running...'
+                    ? t('setupCard.statusRunning')
                     : card.plan.kind === 'bot_create' ||
                         card.plan.kind === 'task_create' ||
                         card.plan.kind === 'goal_create' ||
                         card.plan.kind === 'schedule_create'
-                      ? isZh
-                        ? '确认并创建'
-                        : 'Confirm & Create'
-                      : isZh
-                        ? '确认并测试连接'
-                        : 'Confirm & Test'}
+                      ? t('setupCard.confirmCreate')
+                      : t('setupCard.confirmTest')}
                 </span>
               </UiButton>
             </div>

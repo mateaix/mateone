@@ -62,8 +62,7 @@ export function OrcaTeamsView({
 }: {
   onOpenSession?: (sessionId: string) => void;
 } = {}) {
-  const { locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t, locale } = useI18n();
 
   const [teams, setTeams] = useState<OrcaTeam[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
@@ -216,7 +215,7 @@ export function OrcaTeamsView({
         cliHarnesses,
         cliPrefsMap,
         localModels,
-        isZh,
+        locale,
         signal: controller.signal,
         onDelta: (delta) =>
           setLiveStreams((prev) =>
@@ -270,7 +269,7 @@ export function OrcaTeamsView({
     }
 
     const planCtrl = new AbortController();
-    setNotice(isZh ? '正在按角色分配任务…' : 'Lead coordinator decomposing mission...');
+    setNotice(t('orca.noticeDecomposing'));
     const { assignments, planSummary } = await runOrcaLeadPlan({
       teamTitle: detail.team.title,
       leadHarness: detail.team.leadHarness,
@@ -279,7 +278,7 @@ export function OrcaTeamsView({
       cliHarnesses,
       cliPrefsMap,
       localModels,
-      isZh,
+      locale,
       signal: planCtrl.signal,
     });
     await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/messages`, {
@@ -324,7 +323,7 @@ export function OrcaTeamsView({
           reportText: w.lastReportText!,
         }));
     if (reports.length === 0) {
-      setNotice(isZh ? '还没有成员提交报告' : 'No worker reports yet to synthesize');
+      setNotice(t('orca.noticeNoReports'));
       return;
     }
     setSynthesizing(true);
@@ -338,7 +337,7 @@ export function OrcaTeamsView({
         cliHarnesses,
         cliPrefsMap,
         localModels,
-        isZh,
+        locale,
         signal: ctrl.signal,
       });
       await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/synthesis`, {
@@ -346,7 +345,7 @@ export function OrcaTeamsView({
         body: JSON.stringify({ summary }),
       });
       await loadDetail(selectedTeamId);
-      setNotice(isZh ? '已汇总收到的报告' : 'Lead synthesis delivery generated');
+      setNotice(t('orca.noticeSynthesized'));
     } finally {
       setSynthesizing(false);
     }
@@ -362,7 +361,7 @@ export function OrcaTeamsView({
         body: JSON.stringify({ worktreePath: wt.path, worktreeBranch: wt.branch }),
       }).catch(() => null);
       await loadDetail(selectedTeamId);
-      setNotice(isZh ? `已为 ${w.name} 分配独立 Worktree：${wt.path}` : `Isolated worktree ready: ${wt.path}`);
+      setNotice(t('orca.noticeWorktreeReady', { name: w.name, path: wt.path }));
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Failed to isolate worktree');
     }
@@ -381,7 +380,7 @@ export function OrcaTeamsView({
       const json = (await res.json()) as { diff?: string; error?: string };
       setDiffModal({
         worker: w,
-        diffText: json.diff?.trim() || (isZh ? '没有未暂存的差异。请另查暂存区、新文件和提交记录。' : 'No unstaged changes in this worktree.'),
+        diffText: json.diff?.trim() || t('orca.diffNoUnstaged'),
         loading: false,
         merging: false,
       });
@@ -414,7 +413,7 @@ export function OrcaTeamsView({
       }).catch(() => null);
       setDiffModal(null);
       await loadDetail(selectedTeamId);
-      setNotice(res.summary || (isZh ? '已合入原仓库当前分支并清理工作树' : 'Merged worktree and cleaned up'));
+      setNotice(res.summary || t('orca.noticeMergedCleanup'));
     } catch (e) {
       setDiffModal((prev) => (prev ? { ...prev, merging: false } : prev));
       setNotice(e instanceof Error ? e.message : 'Failed to merge worktree');
@@ -434,7 +433,7 @@ export function OrcaTeamsView({
     setTeamTitle('');
     setCreateOpen(false);
     setSelectedTeamId(created.id);
-    setNotice(isZh ? `已组建 Orca 团队「${created.title}」` : `Created Orca team "${created.title}".`);
+    setNotice(t('orca.noticeTeamCreated', { title: created.title }));
     await refresh();
   };
 
@@ -475,7 +474,7 @@ export function OrcaTeamsView({
   };
 
   const handleStarterQuickCreate = async (starter: (typeof ORCA_STARTERS)[number]) => {
-    const title = isZh ? starter.titleZh : starter.titleEn;
+    const title = t(`orca.starter.${starter.id}.title`);
     const team = await apiRequest<OrcaTeam>('/api/v1/orca/teams', {
       method: 'POST',
       body: JSON.stringify({ title, leadHarness: starter.lead }),
@@ -512,12 +511,8 @@ export function OrcaTeamsView({
     <div className="mx-auto flex h-full max-w-6xl flex-col gap-3.5">
       <UiPageHeader
         icon={<Users className="h-5 w-5" style={{ color: 'var(--mo-fg-primary)' }} />}
-        title={isZh ? 'Orca 协同团队' : 'Orca Orchestration'}
-        subtitle={
-          isZh
-            ? '让成员分头处理任务，在时间线里查看汇报、回复问题和处理审批。'
-            : 'Divide the work among team members, then review reports, questions and approvals in the timeline.'
-        }
+        title={t('orca.pageTitle')}
+        subtitle={t('orca.pageSubtitle')}
         actions={
           <>
             <button
@@ -527,7 +522,7 @@ export function OrcaTeamsView({
               style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-primary)' }}
             >
               <Layers className="h-3.5 w-3.5" />
-              <span>{isZh ? '预设模板' : 'Presets'} ({savedTeams.length})</span>
+              <span>{t('orca.presetsBtn')} ({savedTeams.length})</span>
             </button>
             <button
               type="button"
@@ -536,7 +531,7 @@ export function OrcaTeamsView({
               style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-primary)' }}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>{isZh ? '刷新' : 'Refresh'}</span>
+              <span>{t('orca.refresh')}</span>
             </button>
             <button
               type="button"
@@ -546,7 +541,7 @@ export function OrcaTeamsView({
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '创建团队' : 'New Team'}</span>
+              <span>{t('orca.newTeam')}</span>
             </button>
           </>
         }
@@ -572,12 +567,8 @@ export function OrcaTeamsView({
         <div className="space-y-4">
           <UiEmptyState
             icon={<Users className="h-6 w-6" />}
-            title={isZh ? '尚未创建 Orca 协同团队' : 'No Orca teams yet'}
-            description={
-              isZh
-                ? '先选一个团队模板，或自己指定成员和职责。开始任务前，确认每位成员的引擎都能运行。'
-                : 'Choose a preset or define your own roles. Check each member’s engine before starting a task.'
-            }
+            title={t('orca.emptyTitle')}
+            description={t('orca.emptyDesc')}
             action={
               <button
                 type="button"
@@ -586,7 +577,7 @@ export function OrcaTeamsView({
                 style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{isZh ? '创建自定义团队' : 'Create Custom Team'}</span>
+                <span>{t('orca.createCustomTeam')}</span>
               </button>
             }
           />
@@ -599,13 +590,13 @@ export function OrcaTeamsView({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">{isZh ? s.titleZh : s.titleEn}</span>
+                    <span className="text-sm font-semibold">{t(`orca.starter.${s.id}.title`)}</span>
                     <span className="rounded-full px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)' }}>
                       Lead: {s.lead}
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh ? s.descZh : s.descEn}
+                    {t(`orca.starter.${s.id}.desc`)}
                   </p>
                 </div>
                 <button
@@ -615,7 +606,7 @@ export function OrcaTeamsView({
                   style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>{isZh ? '一键组建并试用' : 'Launch Starter'}</span>
+                  <span>{t('orca.launchStarter')}</span>
                 </button>
               </div>
             ))}
@@ -691,14 +682,12 @@ export function OrcaTeamsView({
                         active={pendingGatesCount === 0 && attentionCount === 0}
                         label={
                           pendingGatesCount > 0
-                            ? `${pendingGatesCount} ${isZh ? '待审批闸门' : 'Pending Gates'}`
+                            ? t('orca.badgePendingGates', { count: pendingGatesCount })
                             : attentionCount > 0
-                              ? `${attentionCount} ${isZh ? '待确认' : 'Needs Attention'}`
+                              ? t('orca.badgeNeedsAttention', { count: attentionCount })
                               : runningCount > 0
-                                ? `${runningCount} Running`
-                                : isZh
-                                  ? '团队就绪'
-                                  : 'Inbox Clear'
+                                ? t('orca.badgeRunning', { count: runningCount })
+                                : t('orca.badgeInboxClear')
                         }
                       />
                     </div>
@@ -716,7 +705,7 @@ export function OrcaTeamsView({
                         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                       >
                         <MessageSquare className="h-3 w-3" />
-                        <span>{isZh ? '关联对话' : 'Chat'}</span>
+                        <span>{t('orca.chat')}</span>
                       </button>
                     )}
                     <button
@@ -727,7 +716,7 @@ export function OrcaTeamsView({
                       style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                     >
                       <UserPlus className="h-3 w-3" />
-                      <span>{isZh ? '添加 Worker' : 'Spawn Worker'}</span>
+                      <span>{t('orca.spawnWorker')}</span>
                     </button>
                   </div>
                 </div>
@@ -742,8 +731,8 @@ export function OrcaTeamsView({
                       <div className="flex items-center gap-1">
                         {(
                           [
-                            { id: 'auto_plan', labelZh: '按角色分工', labelEn: 'Lead Auto-Plan + Synthesis' },
-                            { id: 'broadcast', labelZh: '发送相同任务', labelEn: 'Broadcast All' },
+                            { id: 'auto_plan', label: t('orca.modeAutoPlan') },
+                            { id: 'broadcast', label: t('orca.modeBroadcast') },
                           ] as const
                         ).map((modeOpt) => {
                           const active = missionMode === modeOpt.id;
@@ -759,7 +748,7 @@ export function OrcaTeamsView({
                                 color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
                               }}
                             >
-                              {isZh ? modeOpt.labelZh : modeOpt.labelEn}
+                              {modeOpt.label}
                             </button>
                           );
                         })}
@@ -774,7 +763,7 @@ export function OrcaTeamsView({
                         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
                       >
                         <Sparkles className="h-3 w-3" />
-                        <span>{synthesizing ? (isZh ? '汇总中...' : 'Synthesizing...') : isZh ? '汇总已有报告' : 'Synthesize'}</span>
+                        <span>{synthesizing ? t('orca.synthesizing') : t('orca.synthesize')}</span>
                       </button>
                     </div>
 
@@ -790,12 +779,8 @@ export function OrcaTeamsView({
                         }}
                         placeholder={
                           missionMode === 'auto_plan'
-                            ? isZh
-                              ? '写下目标和验收要求。点击「拆解并执行」后，成员会立即开始工作。'
-                              : 'Describe the mission — Lead splits per role and synthesizes results...'
-                            : isZh
-                              ? '每位成员都会收到这条指令。适合让多人独立审查同一份材料。'
-                              : 'Broadcast mission to all workers...'
+                            ? t('orca.missionPlaceholderAutoPlan')
+                            : t('orca.missionPlaceholderBroadcast')
                         }
                         className="min-w-[220px] flex-1"
                       />
@@ -806,7 +791,7 @@ export function OrcaTeamsView({
                           className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-red-500 px-3.5 text-xs font-medium text-white"
                         >
                           <Square className="h-3 w-3 fill-current" />
-                          <span>{isZh ? '全部停止' : 'Stop All'}</span>
+                          <span>{t('orca.stopAll')}</span>
                         </button>
                       ) : (
                         <button
@@ -817,7 +802,7 @@ export function OrcaTeamsView({
                           style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                         >
                           <Zap className="h-3.5 w-3.5" />
-                          <span>{missionMode === 'auto_plan' ? (isZh ? '拆解并执行' : 'Plan & Run') : isZh ? '并行广播' : 'Broadcast'}</span>
+                          <span>{missionMode === 'auto_plan' ? t('orca.planAndRun') : t('orca.broadcast')}</span>
                         </button>
                       )}
                     </div>
@@ -831,16 +816,13 @@ export function OrcaTeamsView({
                       className="rounded-xl border border-dashed p-6 text-center text-xs"
                       style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
                     >
-                      {isZh
-                        ? '尚未添加 Worker，点击右上角「添加 Worker」（或从已有伙伴一键导入）。'
-                        : 'No workers spawned yet. Click "Spawn Worker" above.'}
+                      {t('orca.noWorkers')}
                     </div>
                   ) : (
                     detail.workers.map((w) => (
                       <OrcaWorkerCard
                         key={w.id}
                         worker={w}
-                        isZh={isZh}
                         liveStream={liveStreams[w.id]}
                         taskDraft={workerTasks[w.id] ?? ''}
                         reportDraft={reportDrafts[w.id] ?? ''}
@@ -885,14 +867,13 @@ export function OrcaTeamsView({
                 <OrcaTimelinePanel
                   messages={detail.messages ?? []}
                   lastSynthesis={detail.lastSynthesis ?? detail.team.lastSynthesis}
-                  isZh={isZh}
                   onCopySynthesis={(text) => void copyTextToClipboard(text)}
                   onPostMessage={async (kind, content) => {
                     if (!selectedTeamId) return;
                     await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/messages`, {
                       method: 'POST',
                       body: JSON.stringify({
-                        senderName: isZh ? '人类协调员' : 'Coordinator',
+                        senderName: t('orca.coordinatorSender'),
                         kind,
                         content,
                       }),
@@ -909,15 +890,7 @@ export function OrcaTeamsView({
                       },
                     );
                     await loadDetail(selectedTeamId);
-                    setNotice(
-                      approved
-                        ? isZh
-                          ? '审批闸门已批准放行'
-                          : 'Gate approved'
-                        : isZh
-                          ? '审批闸门已驳回'
-                          : 'Gate rejected',
-                    );
+                    setNotice(approved ? t('orca.gateApproved') : t('orca.gateRejected'));
                   }}
                 />
               </>
@@ -930,7 +903,7 @@ export function OrcaTeamsView({
       <UiModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title={isZh ? '创建 Orca 协同团队' : 'Create Orca Team'}
+        title={t('orca.createModalTitle')}
         footer={
           <>
             <button
@@ -939,7 +912,7 @@ export function OrcaTeamsView({
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('orca.cancel')}
             </button>
             <button
               type="button"
@@ -948,7 +921,7 @@ export function OrcaTeamsView({
               className="h-8 cursor-pointer rounded-full px-4 text-xs font-medium"
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
-              {isZh ? '创建' : 'Create'}
+              {t('orca.create')}
             </button>
           </>
         }
@@ -957,7 +930,7 @@ export function OrcaTeamsView({
           <UiInput
             value={teamTitle}
             onChange={(e) => setTeamTitle(e.target.value)}
-            placeholder={isZh ? '团队名称（如：Auth Refactor Squad）' : 'Team title'}
+            placeholder={t('orca.teamTitlePlaceholder')}
           />
           <UiSelect
             variant="field"
@@ -978,12 +951,8 @@ export function OrcaTeamsView({
       <UiModal
         open={spawnOpen}
         onClose={() => setSpawnOpen(false)}
-        title={isZh ? '添加 Orca Worker' : 'Spawn Orca Worker'}
-        subtitle={
-          isZh
-            ? '可直接填写配置，或一键从已有「伙伴」导入角色设定、引擎与工作区。'
-            : 'Configure role, harness & permission policy, or import from an existing Companion.'
-        }
+        title={t('orca.spawnModalTitle')}
+        subtitle={t('orca.spawnModalSubtitle')}
         footer={
           <>
             <button
@@ -992,7 +961,7 @@ export function OrcaTeamsView({
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('orca.cancel')}
             </button>
             <button
               type="button"
@@ -1002,7 +971,7 @@ export function OrcaTeamsView({
               className="h-8 cursor-pointer rounded-full px-4 text-xs font-medium disabled:opacity-45"
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
-              {isZh ? '确认加入团队' : 'Spawn Worker'}
+              {t('orca.spawnConfirm')}
             </button>
           </>
         }
@@ -1011,7 +980,7 @@ export function OrcaTeamsView({
           {companions.length > 0 && (
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '从已有伙伴导入（可选）' : 'Import from Companion (optional)'}
+                {t('orca.importCompanionLabel')}
               </span>
               <UiSelect
                 variant="field"
@@ -1019,7 +988,7 @@ export function OrcaTeamsView({
                 value={selectedCompanionId}
                 onChange={handlePickCompanion}
                 options={[
-                  { value: '', label: isZh ? '自定义新 Worker...' : 'Custom Worker...' },
+                  { value: '', label: t('orca.customWorkerOpt') },
                   ...companions.map((b) => ({
                     value: b.id,
                     label: `${b.name} (${b.defaultHarness})`,
@@ -1032,7 +1001,7 @@ export function OrcaTeamsView({
             <UiInput
               value={workerName}
               onChange={(e) => setWorkerName(e.target.value)}
-              placeholder={isZh ? 'Worker 代号（如 rust-fixer）' : 'Worker name'}
+              placeholder={t('orca.workerNamePlaceholder')}
             />
             <UiSelect
               variant="field"
@@ -1043,10 +1012,10 @@ export function OrcaTeamsView({
                 setWorkerPermission(defaultPermissionForRole(r));
               }}
               options={[
-                { value: 'implementer', label: 'implementer (实现开发)' },
-                { value: 'reviewer', label: 'reviewer (代码审查)' },
-                { value: 'architect', label: 'architect (架构设计)' },
-                { value: 'researcher', label: 'researcher (调研分析)' },
+                { value: 'implementer', label: 'implementer' },
+                { value: 'reviewer', label: 'reviewer' },
+                { value: 'architect', label: 'architect' },
+                { value: 'researcher', label: 'researcher' },
               ]}
             />
           </div>
@@ -1061,19 +1030,19 @@ export function OrcaTeamsView({
             <UiInput
               value={workerModel}
               onChange={(e) => setWorkerModel(e.target.value)}
-              placeholder={isZh ? '指定模型（可选）' : 'Model ID (optional)'}
+              placeholder={t('orca.modelPlaceholder')}
             />
           </div>
           <div className="space-y-1">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '权限策略' : 'Permission Policy'}
+              {t('orca.permPolicyLabel')}
             </span>
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: 'default', label: isZh ? '标准审批 (default)' : 'default' },
-                  { id: 'plan', label: isZh ? '只读规划 (plan)' : 'plan (read-only)' },
-                  { id: 'acceptEdits', label: isZh ? '自动编辑 (acceptEdits)' : 'acceptEdits' },
+                  { id: 'default', label: t('orca.permDefault') },
+                  { id: 'plan', label: t('orca.permPlan') },
+                  { id: 'acceptEdits', label: t('orca.permAutoEdit') },
                 ] as const
               ).map((opt) => (
                 <button
@@ -1096,7 +1065,7 @@ export function OrcaTeamsView({
             <UiInput
               value={workerWorktree}
               onChange={(e) => setWorkerWorktree(e.target.value)}
-              placeholder={isZh ? 'Worktree 路径（可选）' : 'Worktree path (optional)'}
+              placeholder={t('orca.worktreePlaceholder')}
             />
             {devices.length > 0 && (
               <UiSelect
@@ -1105,7 +1074,7 @@ export function OrcaTeamsView({
                 value={workerHostDeviceId}
                 onChange={setWorkerHostDeviceId}
                 options={[
-                  { value: '', label: isZh ? '本机执行' : 'Local Host' },
+                  { value: '', label: t('orca.localHostOpt') },
                   ...devices.map((d) => ({ value: d.id, label: `${d.name} (${d.platform})` })),
                 ]}
               />
@@ -1121,7 +1090,7 @@ export function OrcaTeamsView({
         size="lg"
         title={
           diffModal
-            ? `${isZh ? '未暂存差异' : 'Unstaged changes'} · ${diffModal.worker.name}`
+            ? t('orca.diffModalTitle', { name: diffModal.worker.name })
             : ''
         }
         subtitle={diffModal?.worker.worktreePath ?? undefined}
@@ -1134,7 +1103,7 @@ export function OrcaTeamsView({
                 className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
-                {isZh ? '关闭' : 'Close'}
+                {t('orca.close')}
               </button>
               <button
                 type="button"
@@ -1145,13 +1114,7 @@ export function OrcaTeamsView({
               >
                 <GitMerge className="h-3.5 w-3.5" />
                 <span>
-                  {diffModal.merging
-                    ? isZh
-                      ? '正在合并...'
-                      : 'Merging...'
-                    : isZh
-                      ? '合并并清理'
-                      : 'Merge & Cleanup'}
+                  {diffModal.merging ? t('orca.merging') : t('orca.mergeCleanup')}
                 </span>
               </button>
             </>
@@ -1159,9 +1122,7 @@ export function OrcaTeamsView({
         }
       >
         <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-          {isZh
-            ? '这里仅显示未暂存差异。合并会提交工作树中的待提交改动，包括未忽略的新文件，合入原仓库当前分支后清理工作树。'
-            : 'Only unstaged changes are shown. Merge commits pending changes, including new non-ignored files, merges into the original checkout’s active branch and cleans up the worktree.'}
+          {t('orca.diffHint')}
         </p>
         {diffModal && (
           <div
@@ -1169,7 +1130,7 @@ export function OrcaTeamsView({
             style={{ backgroundColor: 'var(--mo-code-bg)', borderColor: 'var(--mo-border-default)' }}
           >
             {diffModal.loading ? (
-              <span style={{ color: 'var(--mo-fg-muted)' }}>{isZh ? '正在读取 Diff...' : 'Loading diff...'}</span>
+              <span style={{ color: 'var(--mo-fg-muted)' }}>{t('orca.loadingDiff')}</span>
             ) : (
               diffModal.diffText.split('\n').map((line, i) => (
                 <div
@@ -1195,7 +1156,7 @@ export function OrcaTeamsView({
         open={presetsOpen}
         onClose={() => setPresetsOpen(false)}
         size="lg"
-        title={isZh ? '团队拓扑预设' : 'Saved Team Presets'}
+        title={t('orca.presetsTitle')}
       >
         <div className="space-y-4 text-xs">
           <div className="space-y-2">
@@ -1221,7 +1182,7 @@ export function OrcaTeamsView({
                     className="h-7 cursor-pointer rounded-full px-3 text-[11px] font-medium"
                     style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                   >
-                    {isZh ? '一键拉起' : 'Launch'}
+                    {t('orca.launchPreset')}
                   </button>
                   <button
                     type="button"
@@ -1243,7 +1204,7 @@ export function OrcaTeamsView({
             <UiInput
               value={presetName}
               onChange={(e) => setPresetName(e.target.value)}
-              placeholder={isZh ? '新预设名称' : 'Preset name'}
+              placeholder={t('orca.presetNamePlaceholder')}
             />
             <UiTextarea
               rows={5}
@@ -1266,7 +1227,7 @@ export function OrcaTeamsView({
               className="h-8 cursor-pointer rounded-full px-4 text-xs font-medium"
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
-              {isZh ? '保存预设' : 'Save Preset'}
+              {t('orca.savePreset')}
             </button>
           </div>
         </div>

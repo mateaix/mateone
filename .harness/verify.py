@@ -258,6 +258,78 @@ def check_sse_no_buffering_headers() -> CheckResult:
     return CheckResult("sse-no-buffering-headers", ok, f"rust={rust_ok}, java={java_ok}")
 
 
+def check_i18n_locale_bundles() -> CheckResult:
+    web_dir = ROOT / "apps" / "web" / "src" / "i18n" / "locales"
+    java_dir = ROOT / "java" / "mateone-domain" / "src" / "main" / "resources" / "i18n"
+    locales = ["en", "zh-CN", "ja", "es", "ko"]
+
+    web_bundles: dict[str, dict[str, str]] = {}
+    for loc in locales:
+        path = web_dir / f"{loc}.json"
+        if not path.is_file():
+            return CheckResult("i18n-locale-bundles", False, f"missing web locale pack: {path.relative_to(ROOT)}")
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as err:
+            return CheckResult("i18n-locale-bundles", False, f"invalid JSON in {loc}.json: {err}")
+        if not isinstance(data, dict) or not data:
+            return CheckResult("i18n-locale-bundles", False, f"empty or non-object web locale: {loc}.json")
+        empty_keys = [k for k, v in data.items() if not isinstance(v, str) or not v.strip()]
+        if empty_keys:
+            return CheckResult("i18n-locale-bundles", False, f"blank web keys in {loc}.json: {', '.join(empty_keys[:5])}")
+        web_bundles[loc] = data
+
+    web_en_keys = set(web_bundles["en"].keys())
+    for loc in locales[1:]:
+        cur = set(web_bundles[loc].keys())
+        missing = sorted(web_en_keys - cur)
+        extra = sorted(cur - web_en_keys)
+        if missing or extra:
+            return CheckResult(
+                "i18n-locale-bundles",
+                False,
+                f"web {loc}.json parity mismatch (missing={len(missing)}, extra={len(extra)})",
+            )
+
+    java_bundles: dict[str, dict[str, str]] = {}
+    for loc in locales:
+        path = java_dir / f"messages_{loc}.properties"
+        if not path.is_file():
+            return CheckResult("i18n-locale-bundles", False, f"missing java bundle: {path.relative_to(ROOT)}")
+        parsed: dict[str, str] = {}
+        for idx, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            line = raw_line.strip()
+            if not line or line.startswith("#") or line.startswith("!"):
+                continue
+            if "=" not in line:
+                return CheckResult("i18n-locale-bundles", False, f"invalid line in {path.name}:{idx}")
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if not k or not v:
+                return CheckResult("i18n-locale-bundles", False, f"empty key/value in {path.name}:{idx}")
+            parsed[k] = v
+        java_bundles[loc] = parsed
+
+    java_en_keys = set(java_bundles["en"].keys())
+    for loc in locales[1:]:
+        cur = set(java_bundles[loc].keys())
+        missing = sorted(java_en_keys - cur)
+        extra = sorted(cur - java_en_keys)
+        if missing or extra:
+            return CheckResult(
+                "i18n-locale-bundles",
+                False,
+                f"java messages_{loc}.properties parity mismatch (missing={len(missing)}, extra={len(extra)})",
+            )
+
+    return CheckResult(
+        "i18n-locale-bundles",
+        True,
+        f"5 web packs ({len(web_en_keys)} keys each) + 5 java bundles ({len(java_en_keys)} keys each)",
+    )
+
+
 def probe_http_json(url: str, timeout_s: float = 5.0) -> tuple[bool, float, object | None, str]:
     t0 = time.perf_counter()
     try:
@@ -361,6 +433,7 @@ def main() -> int:
         check_required_cli_peers(),
         check_sse_no_buffering_headers(),
         check_max_file_lines(),
+        check_i18n_locale_bundles(),
     ]
 
     if args.bench:

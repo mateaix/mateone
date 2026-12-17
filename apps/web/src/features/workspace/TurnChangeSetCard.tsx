@@ -5,6 +5,7 @@ import {
   FileDiff,
   GitBranch,
   RotateCcw,
+  RotateCw,
 } from 'lucide-react';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 
@@ -13,6 +14,7 @@ export interface TurnChangeSetCardProps {
   t: (key: string) => string;
   onInspectDiff: () => void;
   onRevert?: (turnId: string, path?: string) => Promise<void>;
+  onReapply?: (turnId: string, path?: string) => Promise<void>;
 }
 
 export function TurnChangeSetCard({
@@ -20,6 +22,7 @@ export function TurnChangeSetCard({
   t,
   onInspectDiff,
   onRevert,
+  onReapply,
 }: TurnChangeSetCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
@@ -30,18 +33,24 @@ export function TurnChangeSetCard({
   if (!changeSet.files.length) return null;
 
   const revertedSet = new Set(changeSet.revertedPaths ?? []);
+  const hasAnyReverted = revertedSet.size > 0;
   const allReverted = changeSet.files.every((f) => revertedSet.has(f.path));
 
-  const runRevert = async (path?: string) => {
-    if (!onRevert) return;
-    const key = path ?? '__all__';
+  const runTurnAction = async (kind: 'revert' | 'reapply', path?: string) => {
+    const fn = kind === 'revert' ? onRevert : onReapply;
+    if (!fn) return;
+    const key = `${kind}:${path ?? '__all__'}`;
     setBusyKey(key);
     setRevertError(null);
     try {
-      await onRevert(changeSet.turnId, path);
-      setConfirmingTurnRevert(false);
+      await fn(changeSet.turnId, path);
+      if (kind === 'revert') setConfirmingTurnRevert(false);
     } catch (err) {
-      setRevertError(err instanceof Error ? err.message : 'Revert failed');
+      const fallback =
+        kind === 'revert'
+          ? t('eng.changeset.revertFailed')
+          : t('eng.changeset.reapplyFailed');
+      setRevertError(err instanceof Error ? err.message : fallback);
     } finally {
       setBusyKey(null);
     }
@@ -128,7 +137,7 @@ export function TurnChangeSetCard({
               <button
                 type="button"
                 disabled={busyKey !== null}
-                onClick={() => void runRevert(undefined)}
+                onClick={() => void runTurnAction('revert', undefined)}
                 className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium text-white disabled:opacity-50"
                 style={{ backgroundColor: '#dc2626' }}
               >
@@ -147,6 +156,22 @@ export function TurnChangeSetCard({
                 {t('eng.changeset.cancelRevert')}
               </button>
             </>
+          )}
+
+          {onReapply && hasAnyReverted && (
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() => void runTurnAction('reapply', undefined)}
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] disabled:opacity-50"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              <RotateCw className="h-3 w-3" />
+              <span>{t('eng.changeset.reapplyTurn')}</span>
+            </button>
           )}
 
           {allReverted && (
@@ -216,18 +241,34 @@ export function TurnChangeSetCard({
                     </span>
                   </button>
                   {isReverted ? (
-                    <span
-                      className="shrink-0 text-[10px]"
-                      style={{ color: 'var(--mo-fg-muted)' }}
-                    >
-                      {t('eng.changeset.reverted')}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className="text-[10px]"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                      >
+                        {t('eng.changeset.reverted')}
+                      </span>
+                      {onReapply && (
+                        <button
+                          type="button"
+                          disabled={busyKey !== null}
+                          onClick={() => void runTurnAction('reapply', file.path)}
+                          className="mo-hover shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[10px] disabled:opacity-50"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-fg-primary)',
+                          }}
+                        >
+                          {t('eng.changeset.reapplyFile')}
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     onRevert && (
                       <button
                         type="button"
                         disabled={busyKey !== null}
-                        onClick={() => void runRevert(file.path)}
+                        onClick={() => void runTurnAction('revert', file.path)}
                         className="mo-hover shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[10px] disabled:opacity-50"
                         style={{
                           borderColor: 'var(--mo-border-default)',

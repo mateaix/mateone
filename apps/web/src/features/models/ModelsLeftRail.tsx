@@ -9,14 +9,13 @@ import {
   Terminal,
   Upload,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import type { LocalCliPeerPref } from './modelPrefs';
 import type { UnifiedProviderEntry } from './ModelsViewHelpers';
 import { ProviderLogo } from './ProviderLogo';
 
 export function ModelsLeftRail({
-  isZh,
-  t,
   selectedRailKey,
   onSelectRailKey,
   cliHarnesses,
@@ -34,8 +33,8 @@ export function ModelsLeftRail({
   onOpenFileImport,
   onOpenLocalImport,
 }: {
-  isZh: boolean;
-  t: (key: string) => string;
+  isZh?: boolean;
+  t?: (key: string) => string;
   selectedRailKey: string;
   onSelectRailKey: (key: string) => void;
   cliHarnesses: LocalCliHarnessInfo[];
@@ -53,6 +52,7 @@ export function ModelsLeftRail({
   onOpenFileImport: () => void;
   onOpenLocalImport: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <aside
       className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border md:w-[236px]"
@@ -107,7 +107,7 @@ export function ModelsLeftRail({
             >
               <Terminal className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
             </span>
-            <span className="truncate">{isZh ? '本机 CLI 对端' : 'Local CLI Peers'}</span>
+            <span className="truncate">{t('models.localCliPeersRail')}</span>
           </span>
           <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
             {cliHarnesses.filter((h) => h.available || Boolean(cliPrefs[h.kind]?.customBinaryPath?.trim())).length}/
@@ -194,9 +194,7 @@ export function ModelsLeftRail({
               style={{ color: 'var(--mo-fg-muted)' }}
             >
               <span>
-                {isZh
-                  ? `更多内置供应商 (${filteredCatalogExtra.length})`
-                  : `More Built-in Providers (${filteredCatalogExtra.length})`}
+                {t('models.moreBuiltins', { count: filteredCatalogExtra.length })}
               </span>
               {showAllCatalogInRail || providerSearch.trim().length > 0 ? (
                 <ChevronDown className="h-3.5 w-3.5" />

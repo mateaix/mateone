@@ -40,8 +40,7 @@ export function BotsView({
 }: {
   onStartCompanionChat?: (bot: SidebarBotSummary) => void;
 }) {
-  const { locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t } = useI18n();
 
   const [bots, setBots] = useState<RawBotProfile[]>([]);
   const [activeTab, setActiveTab] = useState<'roster' | 'groups'>(() => {
@@ -142,14 +141,17 @@ export function BotsView({
     setDraftTemplate(
       tpl
         ? {
-            name: isZh ? tpl.nameZh : tpl.nameEn,
-            rolePrompt: isZh ? tpl.roleZh : tpl.roleEn,
+            name: t(`bots.tpl.${tpl.id}.name`),
+            rolePrompt: t(`bots.tpl.${tpl.id}.role`),
             systemInstructions: tpl.instructions,
             defaultHarness: tpl.harness,
             emoji: tpl.emoji,
             color: tpl.color,
             permissionPolicy: tpl.permissionPolicy,
-            starterPrompts: isZh ? tpl.starterPromptsZh : tpl.starterPromptsEn,
+            starterPrompts: [
+              t(`bots.tpl.${tpl.id}.starter1`),
+              t(`bots.tpl.${tpl.id}.starter2`),
+            ],
           }
         : null,
     );
@@ -214,20 +216,16 @@ export function BotsView({
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={activeTab === 'groups' ? <Users className="h-5 w-5 shrink-0" /> : <Bot className="h-5 w-5 shrink-0" />}
-        title={isZh ? '伙伴与协作群' : 'Companions & Groups'}
-        subtitle={
-          isZh
-            ? '把常用的工作要求存进伙伴档案。在对话里用 @ 找到它，或建一个协作群，分配不同的任务。'
-            : 'Save instructions for recurring tasks. Mention a companion with @ or create a group to share the work.'
-        }
+        title={t('bots.pageTitle')}
+        subtitle={t('bots.pageSubtitle')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <UiSegmentedControl
               value={activeTab}
               onChange={(v) => switchTab(v as 'roster' | 'groups')}
               options={[
-                { id: 'roster', label: isZh ? `伙伴 (${bots.length})` : `Companions (${bots.length})` },
-                { id: 'groups', label: isZh ? '协作群' : 'Groups' },
+                { id: 'roster', label: t('bots.tabRoster', { count: bots.length }) },
+                { id: 'groups', label: t('bots.tabGroups') },
               ]}
             />
             {activeTab === 'roster' && (
@@ -243,7 +241,7 @@ export function BotsView({
                   }}
                 >
                   <FileUp className="h-3.5 w-3.5 shrink-0" />
-                  <span className="leading-none">{isZh ? '导入 Markdown' : 'Import MD'}</span>
+                  <span className="leading-none">{t('bots.importMd')}</span>
                 </button>
                 <button
                   type="button"
@@ -254,7 +252,7 @@ export function BotsView({
                     borderColor: 'var(--mo-border-default)',
                     color: 'var(--mo-fg-secondary)',
                   }}
-                  aria-label={isZh ? '刷新' : 'Refresh'}
+                  aria-label={t('bots.refresh')}
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                 </button>
@@ -268,7 +266,7 @@ export function BotsView({
                   }}
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span className="leading-none">{isZh ? '创建伙伴' : 'New Companion'}</span>
+                  <span className="leading-none">{t('bots.newCompanion')}</span>
                 </button>
               </>
             )}
@@ -283,7 +281,7 @@ export function BotsView({
       )}
 
       {activeTab === 'groups' ? (
-        <BotGroupsPanel bots={bots} isZh={isZh} />
+        <BotGroupsPanel bots={bots} />
       ) : (
         <>
           <SetupConciergeCard
@@ -300,7 +298,7 @@ export function BotsView({
                 <UiInput
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={isZh ? '搜索伙伴名称、引擎或职责...' : 'Search companions...'}
+                  placeholder={t('bots.searchPlaceholder')}
                   className="pl-8"
                 />
               </div>
@@ -308,9 +306,9 @@ export function BotsView({
                 value={statusFilter}
                 onChange={(v) => setStatusFilter(v as 'all' | 'active' | 'paused')}
                 options={[
-                  { id: 'all', label: isZh ? '全部' : 'All' },
-                  { id: 'active', label: isZh ? '运行中' : 'Active' },
-                  { id: 'paused', label: isZh ? '已暂停' : 'Paused' },
+                  { id: 'all', label: t('bots.filterAll') },
+                  { id: 'active', label: t('bots.filterActive') },
+                  { id: 'paused', label: t('bots.filterPaused') },
                 ]}
               />
             </div>
@@ -319,12 +317,8 @@ export function BotsView({
           {bots.length === 0 && !loading ? (
             <UiEmptyState
               icon={<Bot className="h-6 w-6" />}
-              title={isZh ? '创建第一个伙伴' : 'Create your first AI Companion'}
-              description={
-                isZh
-                  ? '选一个接近你需求的模板，再调整职责、引擎和权限。'
-                  : 'Pick a template, then adjust the instructions, engine and permissions.'
-              }
+              title={t('bots.emptyTitle')}
+              description={t('bots.emptyDesc')}
               action={
                 <button
                   type="button"
@@ -333,7 +327,7 @@ export function BotsView({
                   style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>{isZh ? '创建伙伴' : 'New Companion'}</span>
+                  <span>{t('bots.newCompanion')}</span>
                 </button>
               }
             >
@@ -358,7 +352,7 @@ export function BotsView({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[13px] font-semibold">
-                            {isZh ? tpl.nameZh : tpl.nameEn}
+                            {t(`bots.tpl.${tpl.id}.name`)}
                           </span>
                           <span
                             className="rounded-full px-2 py-0.5 font-mono text-[10px]"
@@ -368,7 +362,7 @@ export function BotsView({
                           </span>
                         </div>
                         <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {isZh ? tpl.roleZh : tpl.roleEn}
+                          {t(`bots.tpl.${tpl.id}.role`)}
                         </p>
                       </div>
                     </button>
@@ -446,7 +440,7 @@ export function BotsView({
                             className="rounded-full px-2 py-0.5 text-[10px]"
                             style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
                           >
-                            {bot.skills.length} {isZh ? '技能' : 'skills'}
+                            {t('bots.skillsCount', { count: bot.skills.length })}
                           </span>
                         )}
                         {bot.avatar.starterPrompts.length > 0 && (
@@ -454,7 +448,7 @@ export function BotsView({
                             className="rounded-full px-2 py-0.5 text-[10px]"
                             style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
                           >
-                            {bot.avatar.starterPrompts.length} {isZh ? '开场词' : 'starters'}
+                            {t('bots.startersCount', { count: bot.avatar.starterPrompts.length })}
                           </span>
                         )}
                       </div>
@@ -469,7 +463,7 @@ export function BotsView({
                           style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                         >
                           <MessageSquare className="h-3 w-3" />
-                          <span>{isZh ? '对话' : 'Chat'}</span>
+                          <span>{t('bots.chat')}</span>
                         </button>
                       )}
                       <button
@@ -477,7 +471,7 @@ export function BotsView({
                         onClick={() => void handleTogglePause(bot.raw)}
                         className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border"
                         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                        title={isPaused ? (isZh ? '恢复伙伴' : 'Resume') : isZh ? '暂停伙伴' : 'Pause'}
+                        title={isPaused ? t('bots.resume') : t('bots.pause')}
                       >
                         {isPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
                       </button>
@@ -488,7 +482,7 @@ export function BotsView({
                         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                       >
                         <Settings2 className="h-3 w-3" />
-                        <span>{isZh ? '设置' : 'Settings'}</span>
+                        <span>{t('bots.settings')}</span>
                       </button>
                     </div>
                   </div>
@@ -503,7 +497,6 @@ export function BotsView({
         open={drawerOpen}
         bot={editingBot}
         initialDraft={draftTemplate}
-        isZh={isZh}
         onClose={() => {
           setDrawerOpen(false);
           if (window.location.search.includes('edit=')) {
@@ -521,7 +514,7 @@ export function BotsView({
       <UiModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title={isZh ? '从 Markdown 导入伙伴档案' : 'Import Companion from Markdown'}
+        title={t('bots.importModalTitle')}
         size="md"
         footer={
           <>
@@ -531,7 +524,7 @@ export function BotsView({
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('bots.cancel')}
             </button>
             <button
               type="button"
@@ -540,7 +533,7 @@ export function BotsView({
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
-              {isZh ? '确认导入' : 'Import Companion'}
+              {t('bots.confirmImport')}
             </button>
           </>
         }

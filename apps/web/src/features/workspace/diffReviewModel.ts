@@ -1,3 +1,5 @@
+import { translate } from '../../i18n';
+
 export type DiffLineKind = 'context' | 'add' | 'del' | 'meta';
 
 export interface ParsedDiffLine {
@@ -261,12 +263,12 @@ export function formatSingleDiffComment(comment: DiffReviewComment): string {
 
 export function formatDiffReviewFeedback(
   comments: readonly DiffReviewComment[],
-  isZh: boolean,
+  localeOrIsZh: string | boolean,
 ): string {
   if (comments.length === 0) return '';
-  const header = isZh
-    ? `请根据以下 ${comments.length} 条代码 Diff 审阅批注修改并完善变更：`
-    : `Please address these ${comments.length} inline diff review comment(s):`;
+  const effLocale =
+    typeof localeOrIsZh === 'string' ? localeOrIsZh : localeOrIsZh ? 'zh-CN' : 'en';
+  const header = translate(effLocale, 'ws.diff.feedbackHeader', { count: comments.length });
   const blocks = comments.map(formatSingleDiffComment).join('\n\n');
   return `${header}\n\n${blocks}`;
 }
@@ -274,8 +276,10 @@ export function formatDiffReviewFeedback(
 export function formatCommitDraftPrompt(
   files: readonly ParsedDiffFile[],
   branch: string,
-  isZh: boolean,
+  localeOrIsZh: string | boolean,
 ): string {
+  const effLocale =
+    typeof localeOrIsZh === 'string' ? localeOrIsZh : localeOrIsZh ? 'zh-CN' : 'en';
   const totalAdd = files.reduce((s, f) => s + f.additions, 0);
   const totalDel = files.reduce((s, f) => s + f.deletions, 0);
   const summaryLines = files
@@ -283,9 +287,13 @@ export function formatCommitDraftPrompt(
     .map((f) => `- [${f.status}] ${f.filePath} (+${f.additions} / -${f.deletions})`)
     .join('\n');
   const suffix = files.length > 20 ? `\n... +${files.length - 20} more files` : '';
-  return isZh
-    ? `请基于当前分支 \`${branch}\` 的以下变更（${files.length} 个文件，+${totalAdd} / -${totalDel}），为我草拟一条简洁规范的 Conventional Commits 提交说明（包含中文/英文要点说明）：\n\n${summaryLines}${suffix}`
-    : `Draft a concise Conventional Commits message and brief summary for branch \`${branch}\` (${files.length} files, +${totalAdd} / -${totalDel}):\n\n${summaryLines}${suffix}`;
+  return translate(effLocale, 'ws.diff.commitDraftPrompt', {
+    branch,
+    fileCount: files.length,
+    add: totalAdd,
+    del: totalDel,
+    summaryLines: `${summaryLines}${suffix}`,
+  });
 }
 
 function normalizeWorkspaceKey(workspaceRoot: string): string {

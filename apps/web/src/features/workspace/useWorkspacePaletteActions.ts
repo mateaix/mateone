@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
+import { useI18n } from '../../i18n';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   detectComposerTrigger,
@@ -52,6 +53,7 @@ export function useWorkspacePaletteActions(params: {
     handleHandoff,
     handleSendStream,
   } = params;
+  const { t } = useI18n();
 
   const [paletteIndex, setPaletteIndex] = useState(0);
 
@@ -175,7 +177,7 @@ export function useWorkspacePaletteActions(params: {
       } else if (cmd.name === 'review') {
         setDraft(nextText);
         setCaretPos(nextCaret);
-        void handleSendStream('请结合当前 Git Diff 进行全面代码审查并给出具体修改建议。', [
+        void handleSendStream(t('palette.cmd.review.prompt'), [
           { key: 'git-diff:workspace', type: 'git-diff', label: 'git-diff' },
         ]);
         return;
@@ -186,7 +188,7 @@ export function useWorkspacePaletteActions(params: {
       return;
     }
 
-    const inserted = `${cmd.template ?? ''}`;
+    const inserted = `${cmd.templateKey ? t(cmd.templateKey) : (cmd.template ?? '')}`;
     const res = replaceTriggerRange(draft, trigger, inserted);
     setDraft(res.nextText);
     setCaretPos(res.nextCaret);

@@ -59,6 +59,13 @@ pub struct RevertChangeSetResult {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReapplyChangeSetResult {
+    pub turn_id: String,
+    pub reapplied_paths: Vec<String>,
+    pub skipped_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SessionDiffAggregate {
     pub session_id: String,
     pub turn_count: usize,
@@ -70,6 +77,7 @@ pub struct SessionDiffAggregate {
 pub struct ChangeSetTracker {
     by_session: RwLock<HashMap<String, Vec<TurnChangeSet>>>,
     rollback_snapshots: RwLock<HashMap<(String, String), BTreeMap<String, Option<String>>>>,
+    reapply_snapshots: RwLock<HashMap<(String, String), BTreeMap<String, Option<String>>>>,
 }
 
 impl Default for ChangeSetTracker {
@@ -83,6 +91,7 @@ impl ChangeSetTracker {
         Self {
             by_session: RwLock::new(HashMap::new()),
             rollback_snapshots: RwLock::new(HashMap::new()),
+            reapply_snapshots: RwLock::new(HashMap::new()),
         }
     }
 
@@ -204,6 +213,7 @@ impl ChangeSetTracker {
         let mut before_files = BTreeMap::new();
         let mut after_files = BTreeMap::new();
         let mut rollback_map: BTreeMap<String, Option<String>> = BTreeMap::new();
+        let mut reapply_map: BTreeMap<String, Option<String>> = BTreeMap::new();
 
         for rel_path in candidate_paths.into_iter().take(MAX_SNAPSHOT_FILES) {
             if !is_safe_snapshot_path(&rel_path) {
@@ -220,6 +230,7 @@ impl ChangeSetTracker {
                 continue;
             }
             rollback_map.insert(rel_path.clone(), before.clone());
+            reapply_map.insert(rel_path.clone(), after.clone());
             if let Some(b) = before {
                 before_files.insert(rel_path.clone(), b);
             }
@@ -242,8 +253,42 @@ impl ChangeSetTracker {
             .write()
             .unwrap()
             .insert((session_id.to_string(), turn_id.to_string()), rollback_map);
+        self.reapply_snapshots
+            .write()
+            .unwrap()
+            .insert((session_id.to_string(), turn_id.to_string()), reapply_map);
 
         Some(self.record_turn_change_set(cs))
+    }
+
+    /// Records a change set from explicit before/after content maps and retains reversible
+    /// rollback/reapply snapshots so HTTP-recorded turns also support undo/reapply.
+    pub fn record_turn_change_set_with_snapshots(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+        before_files: &BTreeMap<String, String>,
+        after_files: &BTreeMap<String, String>,
+    ) -> TurnChangeSet {
+        let cs = Self::capture_snapshot(session_id, turn_id, before_files, after_files);
+        let mut rollback_map: BTreeMap<String, Option<String>> = BTreeMap::new();
+        let mut reapply_map: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for f in &cs.files {
+            if !is_safe_snapshot_path(&f.path) {
+                continue;
+            }
+            rollback_map.insert(f.path.clone(), before_files.get(&f.path).cloned());
+            reapply_map.insert(f.path.clone(), after_files.get(&f.path).cloned());
+        }
+        self.rollback_snapshots
+            .write()
+            .unwrap()
+            .insert((session_id.to_string(), turn_id.to_string()), rollback_map);
+        self.reapply_snapshots
+            .write()
+            .unwrap()
+            .insert((session_id.to_string(), turn_id.to_string()), reapply_map);
+        self.record_turn_change_set(cs)
     }
 
     pub fn revert_turn_change_set(
@@ -265,50 +310,8 @@ impl ChangeSetTracker {
             })?;
         drop(snapshots);
 
-        let filter = path_filter.map(str::trim).filter(|s| !s.is_empty());
-        let mut reverted_paths = Vec::new();
-        let mut skipped_paths = Vec::new();
-
-        for (rel_path, before_opt) in map {
-            if let Some(only) = filter {
-                if rel_path != only {
-                    continue;
-                }
-            }
-            if !is_safe_snapshot_path(&rel_path) {
-                skipped_paths.push(rel_path);
-                continue;
-            }
-            let target = canonical_root.join(&rel_path);
-            if !target.starts_with(&canonical_root) {
-                skipped_paths.push(rel_path);
-                continue;
-            }
-            match before_opt {
-                Some(before_text) => {
-                    if let Some(parent) = target.parent() {
-                        if let Err(e) = std::fs::create_dir_all(parent) {
-                            skipped_paths.push(format!("{rel_path}: {e}"));
-                            continue;
-                        }
-                    }
-                    match std::fs::write(&target, before_text.as_bytes()) {
-                        Ok(()) => reverted_paths.push(rel_path),
-                        Err(_) => skipped_paths.push(rel_path),
-                    }
-                }
-                None => {
-                    if target.exists() {
-                        match std::fs::remove_file(&target) {
-                            Ok(()) => reverted_paths.push(rel_path),
-                            Err(_) => skipped_paths.push(rel_path),
-                        }
-                    } else {
-                        reverted_paths.push(rel_path);
-                    }
-                }
-            }
-        }
+        let (reverted_paths, skipped_paths) =
+            apply_snapshot_map(&canonical_root, map, path_filter);
 
         if !reverted_paths.is_empty() {
             let mut guard = self.by_session.write().unwrap();
@@ -326,6 +329,44 @@ impl ChangeSetTracker {
         Ok(RevertChangeSetResult {
             turn_id: turn_id.to_string(),
             reverted_paths,
+            skipped_paths,
+        })
+    }
+
+    pub fn reapply_turn_change_set(
+        &self,
+        repo_dir: &Path,
+        session_id: &str,
+        turn_id: &str,
+        path_filter: Option<&str>,
+    ) -> Result<ReapplyChangeSetResult, String> {
+        let canonical_root = std::fs::canonicalize(repo_dir)
+            .map_err(|e| format!("Invalid repository directory: {e}"))?;
+
+        let snapshots = self.reapply_snapshots.read().unwrap();
+        let map = snapshots
+            .get(&(session_id.to_string(), turn_id.to_string()))
+            .cloned()
+            .ok_or_else(|| {
+                format!("No reapply snapshot stored for session '{session_id}' turn '{turn_id}'")
+            })?;
+        drop(snapshots);
+
+        let (reapplied_paths, skipped_paths) =
+            apply_snapshot_map(&canonical_root, map, path_filter);
+
+        if !reapplied_paths.is_empty() {
+            let mut guard = self.by_session.write().unwrap();
+            if let Some(sets) = guard.get_mut(session_id) {
+                if let Some(cs) = sets.iter_mut().find(|c| c.turn_id == turn_id) {
+                    cs.reverted_paths.retain(|p| !reapplied_paths.contains(p));
+                }
+            }
+        }
+
+        Ok(ReapplyChangeSetResult {
+            turn_id: turn_id.to_string(),
+            reapplied_paths,
             skipped_paths,
         })
     }
@@ -378,6 +419,58 @@ impl ChangeSetTracker {
             total_removed,
         }
     }
+}
+
+fn apply_snapshot_map(
+    canonical_root: &Path,
+    map: BTreeMap<String, Option<String>>,
+    path_filter: Option<&str>,
+) -> (Vec<String>, Vec<String>) {
+    let filter = path_filter.map(str::trim).filter(|s| !s.is_empty());
+    let mut applied = Vec::new();
+    let mut skipped = Vec::new();
+
+    for (rel_path, content_opt) in map {
+        if let Some(only) = filter {
+            if rel_path != only {
+                continue;
+            }
+        }
+        if !is_safe_snapshot_path(&rel_path) {
+            skipped.push(rel_path);
+            continue;
+        }
+        let target = canonical_root.join(&rel_path);
+        if !target.starts_with(canonical_root) {
+            skipped.push(rel_path);
+            continue;
+        }
+        match content_opt {
+            Some(text) => {
+                if let Some(parent) = target.parent() {
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        skipped.push(format!("{rel_path}: {e}"));
+                        continue;
+                    }
+                }
+                match std::fs::write(&target, text.as_bytes()) {
+                    Ok(()) => applied.push(rel_path),
+                    Err(_) => skipped.push(rel_path),
+                }
+            }
+            None => {
+                if target.exists() {
+                    match std::fs::remove_file(&target) {
+                        Ok(()) => applied.push(rel_path),
+                        Err(_) => skipped.push(rel_path),
+                    }
+                } else {
+                    applied.push(rel_path);
+                }
+            }
+        }
+    }
+    (applied, skipped)
 }
 
 fn fnv1a_hex(data: &[u8]) -> String {
@@ -577,6 +670,43 @@ mod tests {
 
         let stored = tracker.get_turn_change_set("sess_git", "turn_git_1").unwrap();
         assert_eq!(stored.reverted_paths.len(), 4);
+
+        // Reapply single file first (clean.rs)
+        let partial = tracker
+            .reapply_turn_change_set(&base, "sess_git", "turn_git_1", Some("clean.rs"))
+            .unwrap();
+        assert_eq!(partial.reapplied_paths, vec!["clean.rs".to_string()]);
+        assert_eq!(fs::read_to_string(base.join("clean.rs")).unwrap(), "fn clean_v2() {}\n");
+        let after_partial = tracker.get_turn_change_set("sess_git", "turn_git_1").unwrap();
+        assert_eq!(after_partial.reverted_paths.len(), 3);
+
+        // Reapply remaining files from turn_git_1
+        let full = tracker
+            .reapply_turn_change_set(&base, "sess_git", "turn_git_1", None)
+            .unwrap();
+        assert_eq!(full.reapplied_paths.len(), 4);
+        assert_eq!(fs::read_to_string(base.join("dirty.rs")).unwrap(), "fn dirty_after_turn() {}\n");
+        assert_eq!(fs::read_to_string(base.join("added.rs")).unwrap(), "pub fn brand_new() {}\n");
+        assert!(!base.join("gone.rs").exists());
+        let after_full = tracker.get_turn_change_set("sess_git", "turn_git_1").unwrap();
+        assert!(after_full.reverted_paths.is_empty());
+
+        // Also test HTTP snapshot path & unsafe path traversal filtering
+        let mut before_http = BTreeMap::new();
+        before_http.insert("clean.rs".to_string(), "before\n".to_string());
+        before_http.insert("../evil.rs".to_string(), "x".to_string());
+        let mut after_http = BTreeMap::new();
+        after_http.insert("clean.rs".to_string(), "after\n".to_string());
+        after_http.insert("../evil.rs".to_string(), "y".to_string());
+        let cs_http = tracker.record_turn_change_set_with_snapshots("sess_http", "t1", &before_http, &after_http);
+        assert_eq!(cs_http.turn_id, "t1");
+        let r1 = tracker.revert_turn_change_set(&base, "sess_http", "t1", None).unwrap();
+        assert_eq!(r1.reverted_paths, vec!["clean.rs".to_string()]);
+        assert_eq!(fs::read_to_string(base.join("clean.rs")).unwrap(), "before\n");
+        let r2 = tracker.reapply_turn_change_set(&base, "sess_http", "t1", None).unwrap();
+        assert_eq!(r2.reapplied_paths, vec!["clean.rs".to_string()]);
+        assert_eq!(fs::read_to_string(base.join("clean.rs")).unwrap(), "after\n");
+
         let _ = fs::remove_dir_all(&base);
     }
 }

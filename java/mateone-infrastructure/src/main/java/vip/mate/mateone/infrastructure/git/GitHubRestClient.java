@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,11 +45,18 @@ public class GitHubRestClient implements GitHostingPort {
     @Override
     public ParsedPrRef parsePrUrl(String prUrl) {
         if (prUrl == null || prUrl.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "GitHub PR URL is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.git.github_url_required",
+                    "GitHub PR URL is required");
         }
         Matcher m = GITHUB_PR_URL.matcher(prUrl.trim());
         if (!m.matches()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid GitHub PR URL: " + prUrl);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.git.github_url_invalid",
+                    Map.of("prUrl", String.valueOf(prUrl)),
+                    "Invalid GitHub PR URL: " + prUrl);
         }
         String host = m.group(1);
         String owner = m.group(2);
@@ -167,13 +175,21 @@ public class GitHubRestClient implements GitHostingPort {
             }
             HttpResponse<String> resp = httpClient.send(req.build(), HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-                throw new DomainException(ErrorCode.UPSTREAM_ERROR, "GitHub API HTTP " + resp.statusCode());
+                throw new DomainException(
+                        ErrorCode.UPSTREAM_ERROR,
+                        "error.git.github_api_http",
+                        Map.of("status", String.valueOf(resp.statusCode())),
+                        "GitHub API HTTP " + resp.statusCode());
             }
             return objectMapper.readTree(resp.body());
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
-            throw new DomainException(ErrorCode.UPSTREAM_ERROR, "GitHub REST call failed: " + e.getMessage());
+            throw new DomainException(
+                    ErrorCode.UPSTREAM_ERROR,
+                    "error.git.github_call_failed",
+                    Map.of("detail", String.valueOf(e.getMessage())),
+                    "GitHub REST call failed: " + e.getMessage());
         }
     }
 }

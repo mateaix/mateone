@@ -76,6 +76,12 @@ export interface RevertChangeSetResponse {
   skippedPaths: string[];
 }
 
+export interface ReapplyChangeSetResponse {
+  turnId: string;
+  reappliedPaths: string[];
+  skippedPaths: string[];
+}
+
 export interface GitWorktreeItem {
   path: string;
   head: string;
@@ -319,18 +325,15 @@ export async function fetchSessionChangeSetsSummary(
   };
 }
 
-export async function revertTurnChangeSet(
+async function postTurnChangeSetOp(
   sessionId: string,
   turnId: string,
+  op: 'revert' | 'reapply',
   repoDir: string,
   path?: string,
-): Promise<RevertChangeSetResponse> {
-  const raw = await runtimeFetchJson<{
-    turn_id?: string;
-    reverted_paths?: string[];
-    skipped_paths?: string[];
-  }>(
-    `/v1/sessions/${encodeURIComponent(sessionId)}/change-sets/${encodeURIComponent(turnId)}/revert`,
+): Promise<{ turn_id?: string; reverted_paths?: string[]; reapplied_paths?: string[]; skipped_paths?: string[] }> {
+  return runtimeFetchJson(
+    `/v1/sessions/${encodeURIComponent(sessionId)}/change-sets/${encodeURIComponent(turnId)}/${op}`,
     {
       method: 'POST',
       body: JSON.stringify({
@@ -339,9 +342,32 @@ export async function revertTurnChangeSet(
       }),
     },
   );
+}
+
+export async function revertTurnChangeSet(
+  sessionId: string,
+  turnId: string,
+  repoDir: string,
+  path?: string,
+): Promise<RevertChangeSetResponse> {
+  const raw = await postTurnChangeSetOp(sessionId, turnId, 'revert', repoDir, path);
   return {
     turnId: raw.turn_id ?? turnId,
     revertedPaths: raw.reverted_paths ?? [],
+    skippedPaths: raw.skipped_paths ?? [],
+  };
+}
+
+export async function reapplyTurnChangeSet(
+  sessionId: string,
+  turnId: string,
+  repoDir: string,
+  path?: string,
+): Promise<ReapplyChangeSetResponse> {
+  const raw = await postTurnChangeSetOp(sessionId, turnId, 'reapply', repoDir, path);
+  return {
+    turnId: raw.turn_id ?? turnId,
+    reappliedPaths: raw.reapplied_paths ?? [],
     skippedPaths: raw.skipped_paths ?? [],
   };
 }
@@ -373,6 +399,27 @@ export async function removeGitWorktree(
     body: JSON.stringify({
       repo_dir: repoDir,
       worktree_path: worktreePath,
+      force,
+    }),
+  });
+}
+
+export interface WorktreeCleanupResult {
+  cleaned: boolean;
+  reason: string;
+  branchDeleted: boolean;
+}
+
+export async function cleanupWorktreeSafe(
+  repoDir: string,
+  worktreePath: string,
+  force = false,
+): Promise<WorktreeCleanupResult> {
+  return runtimeFetchJson<WorktreeCleanupResult>('/v1/git/worktrees/cleanup', {
+    method: 'POST',
+    body: JSON.stringify({
+      repoDir,
+      worktreePath,
       force,
     }),
   });

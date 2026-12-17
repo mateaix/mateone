@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, RotateCcw, X } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { UiInput } from '../../components/ui';
 
 const PRESET_CANDIDATES = [
@@ -11,18 +12,18 @@ const PRESET_CANDIDATES = [
 ];
 
 export function CompanionFallbackChainEditor({
-  isZh,
   primaryModel,
   fallbackModels,
   onChangePrimary,
   onChangeFallbacks,
 }: {
-  isZh: boolean;
+  isZh?: boolean;
   primaryModel: string;
   fallbackModels: string[];
   onChangePrimary: (next: string) => void;
   onChangeFallbacks: (next: string[]) => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState('');
 
   const addFallback = (val: string) => {
@@ -50,14 +51,10 @@ export function CompanionFallbackChainEditor({
       <div className="flex items-center justify-between gap-2">
         <div>
           <div className="text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            {isZh
-              ? `备选模型自动降级链 (${fallbackModels.length}/5)`
-              : `Model Fallback Chain (${fallbackModels.length}/5)`}
+            {t('bots.fallback.title', { count: fallbackModels.length })}
           </div>
           <div className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh
-              ? '主模型限流或不可用时，按顺序自动切换下一个备选模型续跑。'
-              : 'Automatically rolls over to backup models when primary is unavailable.'}
+            {t('bots.fallback.subtitle')}
           </div>
         </div>
         {(primaryModel || fallbackModels.length > 0) && (
@@ -71,7 +68,7 @@ export function CompanionFallbackChainEditor({
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
             <RotateCcw className="h-2.5 w-2.5" />
-            <span>{isZh ? '恢复全局默认' : 'Restore Default'}</span>
+            <span>{t('bots.fallback.restoreDefault')}</span>
           </button>
         )}
       </div>
@@ -88,12 +85,8 @@ export function CompanionFallbackChainEditor({
           }}
           placeholder={
             fallbackModels.length >= 5
-              ? isZh
-                ? '已达 5 个备选上限'
-                : 'Max 5 backups reached'
-              : isZh
-                ? '添加备选模型 (如 claude-sonnet-5-5)...'
-                : 'Add backup model ID...'
+              ? t('bots.fallback.maxReached')
+              : t('bots.fallback.placeholder')
           }
           disabled={fallbackModels.length >= 5}
           className="font-mono"
@@ -106,7 +99,7 @@ export function CompanionFallbackChainEditor({
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <Plus className="h-3 w-3" />
-          <span>{isZh ? '添加' : 'Add'}</span>
+          <span>{t('bots.fallback.add')}</span>
         </button>
       </div>
 

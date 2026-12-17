@@ -1,129 +1,392 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LiveToolItem } from './workspaceTypes';
+import type { CliToolCallEvent, CliToolResultEvent } from './workspaceTurnExecutor';
+import {
+  completeToolCall,
+  upsertToolCall,
+  type LiveToolItem,
+} from './workspaceTypes';
 
-export function useStreamBuffer() {
-  const [streaming, setStreaming] = useState(false);
-  const [streamingCompanionName, setStreamingCompanionName] = useState<string | null>(null);
-  const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
-  const [streamBuffer, setStreamBuffer] = useState('');
-  const [cliThinking, setCliThinking] = useState('');
-  const [cliTools, setCliTools] = useState<LiveToolItem[]>([]);
-  const [streamElapsedSec, setStreamElapsedSec] = useState(0);
+export const STREAMING_SESSIONS_EVENT = 'mateone:streaming-sessions-changed';
 
-  const streamRafRef = useRef<number | null>(null);
-  const pendingDeltaRef = useRef('');
-  const pendingThinkingRef = useRef('');
-  const streamBufferRef = useRef('');
-  const cliThinkingRef = useRef('');
+const activeStreamingSet = new Set<string>();
 
-  const flushPendingStream = useCallback(() => {
-    streamRafRef.current = null;
-    if (pendingDeltaRef.current) {
-      streamBufferRef.current += pendingDeltaRef.current;
-      pendingDeltaRef.current = '';
-      setStreamBuffer(streamBufferRef.current);
+function syncGlobalStreamingIds(slots: Map<string, SessionStreamSlot>): void {
+  const nextIds = new Set<string>();
+  for (const [key, slot] of slots.entries()) {
+    if (slot.streaming) {
+      nextIds.add(key);
     }
-    if (pendingThinkingRef.current) {
-      cliThinkingRef.current += pendingThinkingRef.current;
-      pendingThinkingRef.current = '';
-      setCliThinking(cliThinkingRef.current);
+  }
+  let changed = nextIds.size !== activeStreamingSet.size;
+  if (!changed) {
+    for (const id of nextIds) {
+      if (!activeStreamingSet.has(id)) {
+        changed = true;
+        break;
+      }
     }
+  }
+  if (!changed) return;
+  activeStreamingSet.clear();
+  for (const id of nextIds) {
+    activeStreamingSet.add(id);
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(STREAMING_SESSIONS_EVENT));
+  }
+}
+
+export function getActiveStreamingSessionIds(): string[] {
+  return Array.from(activeStreamingSet);
+}
+
+interface SessionStreamSlot {
+  key: string;
+  streaming: boolean;
+  streamingCompanionName: string | null;
+  optimisticUserText: string | null;
+  streamBuffer: string;
+  cliThinking: string;
+  cliTools: LiveToolItem[];
+  startedAt: number | null;
+  pendingDelta: string;
+  pendingThinking: string;
+  rafId: number | null;
+  error: string | null;
+  abortController: AbortController;
+  activeCliTurnIdRef: { current: string | null };
+  cliThinkingRef: { current: string };
+}
+
+export interface SessionStreamView {
+  streaming: boolean;
+  streamingCompanionName: string | null;
+  optimisticUserText: string | null;
+  streamBuffer: string;
+  cliThinking: string;
+  cliTools: LiveToolItem[];
+  startedAt: number | null;
+  error: string | null;
+}
+
+const EMPTY_STREAM_VIEW: SessionStreamView = {
+  streaming: false,
+  streamingCompanionName: null,
+  optimisticUserText: null,
+  streamBuffer: '',
+  cliThinking: '',
+  cliTools: [],
+  startedAt: null,
+  error: null,
+};
+
+function snapshotSlot(slot: SessionStreamSlot): SessionStreamView {
+  return {
+    streaming: slot.streaming,
+    streamingCompanionName: slot.streamingCompanionName,
+    optimisticUserText: slot.optimisticUserText,
+    streamBuffer: slot.streamBuffer,
+    cliThinking: slot.cliThinking,
+    cliTools: slot.cliTools,
+    startedAt: slot.startedAt,
+    error: slot.error,
+  };
+}
+
+export interface SessionStreamHandle {
+  getKey: () => string;
+  rebindSession: (realSessionId: string) => void;
+  setCompanionName: (name: string | null) => void;
+  clearOptimisticUserText: () => void;
+  appendDelta: (delta: string) => void;
+  appendThinking: (delta: string) => void;
+  upsertTool: (ev: CliToolCallEvent) => void;
+  completeTool: (ev: CliToolResultEvent) => void;
+  clearOutputForFallback: () => void;
+  flush: () => void;
+  setError: (err: string | null) => void;
+  finish: () => void;
+  abortController: AbortController;
+  activeCliTurnIdRef: { current: string | null };
+  cliThinkingRef: { current: string };
+}
+
+export function useStreamBuffer(viewSessionId: string | null) {
+  const slotsRef = useRef<Map<string, SessionStreamSlot>>(new Map());
+  const pendingNewKeyRef = useRef<string | null>(null);
+  const [snapshots, setSnapshots] = useState<Record<string, SessionStreamView>>({});
+  const [pendingViewKey, setPendingViewKey] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => performance.now());
+
+  const publishSnapshots = useCallback(() => {
+    const next: Record<string, SessionStreamView> = {};
+    for (const [k, s] of slotsRef.current.entries()) {
+      next[k] = snapshotSlot(s);
+    }
+    setSnapshots(next);
+    syncGlobalStreamingIds(slotsRef.current);
   }, []);
 
-  const scheduleStreamFlush = useCallback(() => {
-    if (streamRafRef.current != null) return;
-    streamRafRef.current = window.requestAnimationFrame(flushPendingStream);
-  }, [flushPendingStream]);
-
-  const appendStreamDelta = useCallback(
-    (delta: string) => {
-      if (!delta) return;
-      pendingDeltaRef.current += delta;
-      scheduleStreamFlush();
+  const flushSlot = useCallback(
+    (key: string) => {
+      const slot = slotsRef.current.get(key);
+      if (!slot) return;
+      slot.rafId = null;
+      let mutated = false;
+      if (slot.pendingDelta) {
+        slot.streamBuffer += slot.pendingDelta;
+        slot.pendingDelta = '';
+        mutated = true;
+      }
+      if (slot.pendingThinking) {
+        slot.cliThinking += slot.pendingThinking;
+        slot.cliThinkingRef.current = slot.cliThinking;
+        slot.pendingThinking = '';
+        mutated = true;
+      }
+      if (mutated) {
+        publishSnapshots();
+      }
     },
-    [scheduleStreamFlush],
+    [publishSnapshots],
   );
 
-  const appendThinkingDelta = useCallback(
-    (delta: string) => {
-      if (!delta) return;
-      pendingThinkingRef.current += delta;
-      scheduleStreamFlush();
+  const scheduleFlush = useCallback(
+    (slot: SessionStreamSlot) => {
+      if (slot.rafId != null) return;
+      slot.rafId = window.requestAnimationFrame(() => flushSlot(slot.key));
     },
-    [scheduleStreamFlush],
+    [flushSlot],
   );
 
-  const resetStreamingState = useCallback(() => {
-    if (streamRafRef.current != null) {
-      window.cancelAnimationFrame(streamRafRef.current);
-      streamRafRef.current = null;
-    }
-    pendingDeltaRef.current = '';
-    pendingThinkingRef.current = '';
-    streamBufferRef.current = '';
-    cliThinkingRef.current = '';
-    setStreaming(false);
-    setOptimisticUserText(null);
-    setStreamBuffer('');
-    setCliThinking('');
-    setCliTools([]);
-    setStreamElapsedSec(0);
-  }, []);
+  const beginSessionStream = useCallback(
+    (
+      initialKey: string,
+      userText: string | null,
+      companionName: string | null,
+    ): SessionStreamHandle => {
+      const prev = slotsRef.current.get(initialKey);
+      if (prev?.rafId != null) {
+        window.cancelAnimationFrame(prev.rafId);
+      }
 
-  const beginStreamTurn = useCallback(
-    (userText: string | null, companionName: string | null) => {
-      streamBufferRef.current = '';
-      cliThinkingRef.current = '';
-      pendingDeltaRef.current = '';
-      pendingThinkingRef.current = '';
-      setOptimisticUserText(userText);
-      setStreamingCompanionName(companionName);
-      setStreaming(true);
-      setStreamBuffer('');
-      setCliThinking('');
-      setCliTools([]);
+      const abortController = new AbortController();
+      const activeCliTurnIdRef = { current: null as string | null };
+      const cliThinkingRef = { current: '' };
+
+      const slot: SessionStreamSlot = {
+        key: initialKey,
+        streaming: true,
+        streamingCompanionName: companionName,
+        optimisticUserText: userText,
+        streamBuffer: '',
+        cliThinking: '',
+        cliTools: [],
+        startedAt: performance.now(),
+        pendingDelta: '',
+        pendingThinking: '',
+        rafId: null,
+        error: null,
+        abortController,
+        activeCliTurnIdRef,
+        cliThinkingRef,
+      };
+      slotsRef.current.set(initialKey, slot);
+      if (initialKey.startsWith('__pending_')) {
+        pendingNewKeyRef.current = initialKey;
+        setPendingViewKey(initialKey);
+      }
+      publishSnapshots();
+
+      const handle: SessionStreamHandle = {
+        getKey: () => slot.key,
+        rebindSession: (realSessionId: string) => {
+          const oldKey = slot.key;
+          if (oldKey === realSessionId) return;
+          slotsRef.current.delete(oldKey);
+          slot.key = realSessionId;
+          slotsRef.current.set(realSessionId, slot);
+          if (pendingNewKeyRef.current === oldKey) {
+            pendingNewKeyRef.current = null;
+            setPendingViewKey(null);
+          }
+          publishSnapshots();
+        },
+        setCompanionName: (name: string | null) => {
+          slot.streamingCompanionName = name;
+          publishSnapshots();
+        },
+        clearOptimisticUserText: () => {
+          if (slot.optimisticUserText === null) return;
+          slot.optimisticUserText = null;
+          publishSnapshots();
+        },
+        appendDelta: (delta: string) => {
+          if (!delta) return;
+          slot.pendingDelta += delta;
+          scheduleFlush(slot);
+        },
+        appendThinking: (delta: string) => {
+          if (!delta) return;
+          slot.pendingThinking += delta;
+          scheduleFlush(slot);
+        },
+        upsertTool: (ev: CliToolCallEvent) => {
+          slot.cliTools = upsertToolCall(slot.cliTools, ev);
+          publishSnapshots();
+        },
+        completeTool: (ev: CliToolResultEvent) => {
+          slot.cliTools = completeToolCall(slot.cliTools, ev);
+          publishSnapshots();
+        },
+        clearOutputForFallback: () => {
+          if (slot.rafId != null) {
+            window.cancelAnimationFrame(slot.rafId);
+            slot.rafId = null;
+          }
+          slot.pendingDelta = '';
+          slot.pendingThinking = '';
+          slot.streamBuffer = '';
+          slot.cliThinking = '';
+          slot.cliThinkingRef.current = '';
+          slot.cliTools = [];
+          publishSnapshots();
+        },
+        flush: () => {
+          if (slot.rafId != null) {
+            window.cancelAnimationFrame(slot.rafId);
+            slot.rafId = null;
+          }
+          flushSlot(slot.key);
+        },
+        setError: (err: string | null) => {
+          slot.error = err;
+          publishSnapshots();
+        },
+        finish: () => {
+          if (slot.rafId != null) {
+            window.cancelAnimationFrame(slot.rafId);
+            slot.rafId = null;
+          }
+          slot.pendingDelta = '';
+          slot.pendingThinking = '';
+          slot.streaming = false;
+          slot.optimisticUserText = null;
+          slot.streamBuffer = '';
+          slot.cliThinking = '';
+          slot.cliThinkingRef.current = '';
+          slot.cliTools = [];
+          slot.startedAt = null;
+          slot.activeCliTurnIdRef.current = null;
+          if (pendingNewKeyRef.current === slot.key) {
+            pendingNewKeyRef.current = null;
+            setPendingViewKey((cur) => (cur === slot.key ? null : cur));
+          }
+          publishSnapshots();
+        },
+        abortController,
+        activeCliTurnIdRef,
+        cliThinkingRef,
+      };
+      return handle;
+    },
+    [flushSlot, publishSnapshots, scheduleFlush],
+  );
+
+  const stopSessionStream = useCallback(
+    (targetSessionId: string | null, cancelCli?: (turnId: string) => void) => {
+      const lookupKey = targetSessionId ?? pendingNewKeyRef.current;
+      if (!lookupKey) return;
+      const slot = slotsRef.current.get(lookupKey);
+      if (!slot || !slot.streaming) return;
+      if (slot.activeCliTurnIdRef.current) {
+        cancelCli?.(slot.activeCliTurnIdRef.current);
+      }
+      slot.abortController.abort();
     },
     [],
   );
 
+  const setSessionError = useCallback(
+    (targetSessionId: string | null, err: string | null) => {
+      const lookupKey = targetSessionId ?? pendingNewKeyRef.current;
+      if (!lookupKey) return;
+      const slot = slotsRef.current.get(lookupKey);
+      if (slot) {
+        slot.error = err;
+        publishSnapshots();
+        return;
+      }
+      if (err) {
+        slotsRef.current.set(lookupKey, {
+          key: lookupKey,
+          streaming: false,
+          streamingCompanionName: null,
+          optimisticUserText: null,
+          streamBuffer: '',
+          cliThinking: '',
+          cliTools: [],
+          startedAt: null,
+          pendingDelta: '',
+          pendingThinking: '',
+          rafId: null,
+          error: err,
+          abortController: new AbortController(),
+          activeCliTurnIdRef: { current: null },
+          cliThinkingRef: { current: '' },
+        });
+        publishSnapshots();
+      }
+    },
+    [publishSnapshots],
+  );
+
+  const clearPendingNewSessionView = useCallback(() => {
+    pendingNewKeyRef.current = null;
+    setPendingViewKey(null);
+  }, []);
+
+  const anyStreaming = Object.values(snapshots).some((s) => s.streaming);
+
+  useEffect(() => {
+    if (!anyStreaming) return;
+    setNowMs(performance.now());
+    const timer = window.setInterval(() => {
+      setNowMs(performance.now());
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [anyStreaming]);
+
   useEffect(() => {
     return () => {
-      if (streamRafRef.current != null) {
-        window.cancelAnimationFrame(streamRafRef.current);
+      for (const slot of slotsRef.current.values()) {
+        if (slot.rafId != null) {
+          window.cancelAnimationFrame(slot.rafId);
+        }
       }
+      activeStreamingSet.clear();
     };
   }, []);
 
-  useEffect(() => {
-    if (!streaming) {
-      setStreamElapsedSec(0);
-      return;
-    }
-    const startedAt = performance.now();
-    setStreamElapsedSec(0);
-    const timer = window.setInterval(() => {
-      setStreamElapsedSec((performance.now() - startedAt) / 1000);
-    }, 200);
-    return () => window.clearInterval(timer);
-  }, [streaming]);
+  const lookupKey = viewSessionId ?? pendingViewKey;
+  const activeView = (lookupKey ? snapshots[lookupKey] : undefined) ?? EMPTY_STREAM_VIEW;
+  const streamElapsedSec =
+    activeView.streaming && activeView.startedAt != null
+      ? Math.max(0, (nowMs - activeView.startedAt) / 1000)
+      : 0;
 
   return {
-    streaming,
-    setStreaming,
-    streamingCompanionName,
-    setStreamingCompanionName,
-    optimisticUserText,
-    setOptimisticUserText,
-    streamBuffer,
-    cliThinking,
-    cliTools,
-    setCliTools,
+    streaming: activeView.streaming,
+    streamingCompanionName: activeView.streamingCompanionName,
+    optimisticUserText: activeView.optimisticUserText,
+    streamBuffer: activeView.streamBuffer,
+    cliThinking: activeView.cliThinking,
+    cliTools: activeView.cliTools,
     streamElapsedSec,
-    cliThinkingRef,
-    flushPendingStream,
-    appendStreamDelta,
-    appendThinkingDelta,
-    resetStreamingState,
-    beginStreamTurn,
+    chatError: activeView.error,
+    beginSessionStream,
+    stopSessionStream,
+    setSessionError,
+    clearPendingNewSessionView,
   };
 }

@@ -41,8 +41,7 @@ import type {
 } from './adminTypes';
 
 export function AdminConsoleView() {
-  const { t, locale } = useI18n();
-  const isZh = locale.startsWith('zh');
+  const { t } = useI18n();
 
   const [tab, setTab] = useState<'rbac' | 'saas' | 'audit' | 'graph'>('rbac');
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -378,7 +377,7 @@ export function AdminConsoleView() {
       });
       setSaasModalOpen(false);
       await loadSaasCloud();
-      setSaasProbeMsg(isZh ? `已保存托管云端模型 ${cmModelId.trim()}` : `Saved cloud model ${cmModelId.trim()}`);
+      setSaasProbeMsg(t('admin.noticeSavedCloud', { id: cmModelId.trim() }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save cloud model');
     } finally {
@@ -409,15 +408,15 @@ export function AdminConsoleView() {
   }
 
   async function handleProbeCloudModel(m: ManagedCloudModelView) {
-    setSaasProbeMsg(isZh ? `正在探测 ${m.upstreamBaseUrl}...` : `Probing ${m.upstreamBaseUrl}...`);
+    setSaasProbeMsg(t('admin.noticeProbing', { url: m.upstreamBaseUrl }));
     const { result } = await probeProviderDualPlane({
       baseUrl: m.upstreamBaseUrl,
       protocol: m.protocolType,
     });
     setSaasProbeMsg(
       result.reachable
-        ? `${m.displayName}: ${isZh ? '上游可达' : 'Reachable'} (HTTP ${result.statusCode ?? 200})`
-        : `${m.displayName}: ${isZh ? '需要有效的 API Key 或检查网络' : 'Requires valid API key or endpoint check'} (${result.detectedProtocol})`,
+        ? `${m.displayName}: ${t('admin.probeReachable')} (HTTP ${result.statusCode ?? 200})`
+        : `${m.displayName}: ${t('admin.probeNeedsKey')} (${result.detectedProtocol})`,
     );
   }
 
@@ -430,7 +429,7 @@ export function AdminConsoleView() {
     ) : tab === 'saas' ? (
       <UiButton variant="primary" size="sm" onClick={() => openSaasModal(null)}>
         <Plus className="h-3.5 w-3.5" />
-        <span>{isZh ? '新增托管模型' : 'Add Cloud Model'}</span>
+        <span>{t('admin.addCloudModelBtn')}</span>
       </UiButton>
     ) : tab === 'audit' ? (
       <UiButton
@@ -482,7 +481,7 @@ export function AdminConsoleView() {
           onChange={(next) => setTab(next as 'rbac' | 'saas' | 'audit' | 'graph')}
           options={[
             { id: 'rbac', label: t('admin.tabRbac'), count: tenants.length },
-            { id: 'saas', label: isZh ? '云端模型与计费' : 'SaaS Cloud', count: managedModels.length },
+            { id: 'saas', label: t('admin.tabSaas'), count: managedModels.length },
             { id: 'audit', label: t('admin.tabAudit'), count: auditLogs.length },
             { id: 'graph', label: t('admin.tabGraph'), count: graphNodes.length },
           ]}
@@ -725,15 +724,13 @@ export function AdminConsoleView() {
               style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
             >
               <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? 'Boot 托管云端模型' : 'Managed Cloud Models'}
+                {t('admin.kpiModelsTitle')}
               </div>
               <div className="mt-1 text-xl font-semibold tabular-nums" style={{ color: 'var(--mo-fg-primary)' }}>
                 {managedModels.length}
               </div>
               <div className="mt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh
-                  ? `已启用 ${managedModels.filter((m) => m.enabled).length} 个`
-                  : `${managedModels.filter((m) => m.enabled).length} enabled`}
+                {t('admin.kpiModelsEnabled', { count: managedModels.filter((m) => m.enabled).length })}
               </div>
             </div>
 
@@ -742,13 +739,13 @@ export function AdminConsoleView() {
               style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
             >
               <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '上游 Key 就绪状态' : 'Configured Upstream Keys'}
+                {t('admin.kpiKeysTitle')}
               </div>
               <div className="mt-1 text-xl font-semibold tabular-nums" style={{ color: 'var(--mo-fg-primary)' }}>
                 {managedModels.filter((m) => m.configured).length} / {managedModels.length}
               </div>
               <div className="mt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? 'AES-GCM 加密落库或环境变量注入' : 'AES-GCM encrypted or env-injected'}
+                {t('admin.kpiKeysSub')}
               </div>
             </div>
 
@@ -757,13 +754,13 @@ export function AdminConsoleView() {
               style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-composer-border)' }}
             >
               <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '当前账号云端余额' : 'Active Account Balance'}
+                {t('admin.kpiBalanceTitle')}
               </div>
               <div className="mt-1 text-xl font-semibold tabular-nums text-emerald-500">
                 ${wallet ? (wallet.balanceUsdMicros / 1_000_000).toFixed(2) : '0.00'}
               </div>
               <div className="mt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {wallet ? `${wallet.planTier.toUpperCase()} · ${isZh ? '按 Token 自动扣费' : 'Pay-as-you-go'}` : 'Starter'}
+                {wallet ? `${wallet.planTier.toUpperCase()} · ${t('admin.payAsYouGo')}` : 'Starter'}
               </div>
             </div>
           </div>
@@ -788,12 +785,10 @@ export function AdminConsoleView() {
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                   <Coins className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
-                  <span>{isZh ? 'SaaS 运营级云端模型路由表' : 'SaaS Operator Managed Cloud Catalog'}</span>
+                  <span>{t('admin.saasCatalogTitle')}</span>
                 </h3>
                 <p className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh
-                    ? '统一配置运营端上游 Base URL、AES-GCM 加密 API Key 与百万 Token 计费单价，用户登录后即可按余额直接调用。'
-                    : 'Configure upstream URLs, encrypted API keys, and per-MTok rates billed directly from user wallets.'}
+                  {t('admin.saasCatalogDesc')}
                 </p>
               </div>
             </div>
@@ -831,12 +826,8 @@ export function AdminConsoleView() {
                         }`}
                       >
                         {m.configured
-                          ? isZh
-                            ? 'Key 已配置'
-                            : 'Key Ready'
-                          : isZh
-                            ? '待配上游 Key'
-                            : 'Needs API Key'}
+                          ? t('admin.keyReady')
+                          : t('admin.needsApiKey')}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -854,14 +845,14 @@ export function AdminConsoleView() {
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <UiButton variant="pill" onClick={() => void handleProbeCloudModel(m)}>
                       <Radar className="h-3 w-3" />
-                      <span>{isZh ? '探测' : 'Probe'}</span>
+                      <span>{t('admin.probeBtn')}</span>
                     </UiButton>
                     <UiButton variant="pill" onClick={() => openSaasModal(m)}>
                       <Pencil className="h-3 w-3" />
-                      <span>{isZh ? '配置 Key / 定价' : 'Configure'}</span>
+                      <span>{t('admin.configureBtn')}</span>
                     </UiButton>
                     <UiButton variant="pill" onClick={() => void handleToggleCloudModelEnabled(m)}>
-                      <span>{m.enabled ? (isZh ? '停用' : 'Disable') : isZh ? '启用' : 'Enable'}</span>
+                      <span>{m.enabled ? t('admin.disableBtn') : t('admin.enableBtn')}</span>
                     </UiButton>
                     <button
                       type="button"
@@ -901,7 +892,7 @@ export function AdminConsoleView() {
                 className="rounded-full px-2 py-0.5 text-[10px] tabular-nums"
                 style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
               >
-                {auditVerify?.entryCount ?? auditLogs.length} {isZh ? '条哈希记录' : 'entries'}
+                {auditVerify?.entryCount ?? auditLogs.length} {t('admin.auditEntriesUnit')}
               </span>
             </div>
 
@@ -979,8 +970,6 @@ export function AdminConsoleView() {
         <AdminGraphTab
           graphNodes={graphNodes}
           graphEdges={graphEdges}
-          isZh={isZh}
-          t={t}
           onOpenEdgeModal={() => setEdgeModalOpen(true)}
         />
       )}
@@ -988,7 +977,7 @@ export function AdminConsoleView() {
       {/* MODALS */}
       <AdminModals
         t={t}
-        isZh={isZh}
+        isZh={false}
         selectedTenant={selectedTenant}
         submitting={submitting}
         tenantModalOpen={tenantModalOpen}

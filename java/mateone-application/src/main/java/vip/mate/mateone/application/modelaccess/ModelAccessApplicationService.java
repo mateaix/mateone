@@ -208,7 +208,7 @@ public class ModelAccessApplicationService {
 
     public CustomProviderView createProvider(String accountId, UpsertProviderCommand cmd) {
         if (cmd.name() == null || cmd.name().isBlank() || cmd.baseUrl() == null || cmd.baseUrl().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Provider name and baseUrl are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.models.provider_fields_required", "Provider name and baseUrl are required");
         }
         long now = Instant.now().toEpochMilli();
         String id = "prov_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
@@ -226,7 +226,7 @@ public class ModelAccessApplicationService {
 
     public CustomProviderView updateProvider(String accountId, String providerId, UpsertProviderCommand cmd) {
         CustomProvider existing = providerRepo.findByIdAndAccountId(providerId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Provider not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.models.provider_not_found", "Provider not found"));
         long now = Instant.now().toEpochMilli();
         String encrypted = (cmd.apiKey() != null && !cmd.apiKey().isBlank())
                 ? secretVault.encrypt(cmd.apiKey())
@@ -254,7 +254,7 @@ public class ModelAccessApplicationService {
 
     public CustomProviderView toggleProviderShare(String accountId, String providerId, boolean shareEnabled) {
         CustomProvider existing = providerRepo.findByIdAndAccountId(providerId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Provider not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.models.provider_not_found", "Provider not found"));
         long now = Instant.now().toEpochMilli();
         CustomProvider updated = new CustomProvider(
                 existing.id(), existing.accountId(), existing.name(), existing.protocolType(),
@@ -271,13 +271,13 @@ public class ModelAccessApplicationService {
             String prompt
     ) {
         if (prompt == null || prompt.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "prompt is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.models.prompt_required", "prompt is required");
         }
         CustomProvider provider = providerRepo.findById(providerId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Provider not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.models.provider_not_found", "Provider not found"));
         boolean isOwner = provider.accountId().equals(callerAccountId);
         if (!provider.enabled() || (!isOwner && !provider.shareEnabled())) {
-            throw new DomainException(ErrorCode.FORBIDDEN, "error.forbidden", "Provider is not shared with caller");
+            throw new DomainException(ErrorCode.FORBIDDEN, "error.models.provider_not_shared", "Provider is not shared with caller");
         }
         String effectiveModel = (modelId == null || modelId.isBlank()) ? "default" : modelId.trim();
         AgentHarnessPort.TurnExecutionResult exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
@@ -304,7 +304,7 @@ public class ModelAccessApplicationService {
 
     public ModelFavorite addFavorite(String accountId, String providerId, String modelId) {
         if (providerId == null || providerId.isBlank() || modelId == null || modelId.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "providerId and modelId are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.models.provider_model_required", "providerId and modelId are required");
         }
         return favoriteRepo.findByAccountAndModel(accountId, providerId.trim(), modelId.trim())
                 .orElseGet(() -> favoriteRepo.save(new ModelFavorite(
@@ -326,7 +326,7 @@ public class ModelAccessApplicationService {
 
     public SubscriptionView createSubscription(String accountId, UpsertSubscriptionCommand cmd) {
         if (cmd.providerType() == null || cmd.providerType().isBlank() || cmd.label() == null || cmd.label().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "providerType and label are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.models.subscription_fields_required", "providerType and label are required");
         }
         long now = Instant.now().toEpochMilli();
         String id = "sub_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
@@ -343,11 +343,21 @@ public class ModelAccessApplicationService {
 
     public SubscriptionView updateSubscription(String accountId, String subId, UpsertSubscriptionCommand cmd) {
         SubscriptionAccount existing = subscriptionRepo.findByIdAndAccountId(subId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Subscription not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.models.subscription_not_found", "Subscription not found"));
         long now = Instant.now().toEpochMilli();
         String encrypted = (cmd.credentials() != null && !cmd.credentials().isBlank())
                 ? secretVault.encrypt(cmd.credentials())
                 : existing.credentialsEncrypted();
+        int nextQuota = Math.max(0, Math.min(100, cmd.quotaRemainingPct()));
+        long nextCooldown = Math.max(0, cmd.cooldownUntil());
+        if (nextCooldown <= now) {
+            nextCooldown = 0L;
+        } else if (existing.cooldownUntil() > now
+                && nextCooldown == existing.cooldownUntil()
+                && (nextQuota > existing.quotaRemainingPct() || nextQuota >= 50)) {
+            // Reconcile stale cooldown lock when quota refresh shows recovered headroom
+            nextCooldown = 0L;
+        }
         SubscriptionAccount updated = new SubscriptionAccount(
                 existing.id(),
                 accountId,
@@ -355,8 +365,8 @@ public class ModelAccessApplicationService {
                 cmd.label() != null && !cmd.label().isBlank() ? cmd.label().trim() : existing.label(),
                 encrypted,
                 cmd.planTier() != null && !cmd.planTier().isBlank() ? cmd.planTier().trim() : existing.planTier(),
-                Math.max(0, Math.min(100, cmd.quotaRemainingPct())),
-                Math.max(0, cmd.cooldownUntil()),
+                nextQuota,
+                nextCooldown,
                 cmd.priority(),
                 cmd.enabled(),
                 existing.createdAt(),
@@ -374,7 +384,7 @@ public class ModelAccessApplicationService {
         long now = Instant.now().toEpochMilli();
         List<SubscriptionAccount> candidates = subscriptionRepo.findByAccountId(accountId);
         SubscriptionAccount chosen = SubscriptionPoolSelector.selectBest(candidates, providerType, now)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "No healthy subscription account available"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.models.no_healthy_subscription", "No healthy subscription account available"));
         return toSubscriptionView(chosen);
     }
 
@@ -441,9 +451,11 @@ public class ModelAccessApplicationService {
     private SubscriptionView toSubscriptionView(SubscriptionAccount s) {
         String plain = s.credentialsEncrypted() == null || s.credentialsEncrypted().isEmpty()
                 ? "" : secretVault.decrypt(s.credentialsEncrypted());
+        long now = Instant.now().toEpochMilli();
+        long effectiveCooldown = (s.cooldownUntil() > 0 && s.cooldownUntil() > now) ? s.cooldownUntil() : 0L;
         return new SubscriptionView(
                 s.id(), s.providerType(), s.label(), secretVault.mask(plain),
-                s.planTier(), s.quotaRemainingPct(), s.cooldownUntil(), s.priority(),
+                s.planTier(), s.quotaRemainingPct(), effectiveCooldown, s.priority(),
                 s.enabled(), s.createdAt(), s.updatedAt()
         );
     }

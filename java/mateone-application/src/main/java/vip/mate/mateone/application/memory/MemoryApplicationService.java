@@ -105,7 +105,7 @@ public class MemoryApplicationService {
     public MemoryEntry createMemory(String accountId, UpsertMemoryCommand cmd) {
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()
                 || cmd.content() == null || cmd.content().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "title and content are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.memory.title_content_required", "title and content are required");
         }
         String scope = normalizeScope(cmd.scope());
         int importance = cmd.importance() != null ? Math.max(1, Math.min(10, cmd.importance())) : 5;
@@ -143,7 +143,7 @@ public class MemoryApplicationService {
             int limit
     ) {
         if (query == null || query.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Search query is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.memory.query_required", "Search query is required");
         }
         List<MemoryEntry> candidates = memoryRepo.findByAccountId(accountId, scope, scopeId);
         return HybridMemoryRanker.rank(query.trim(), candidates, limit);
@@ -151,7 +151,7 @@ public class MemoryApplicationService {
 
     public MemoryEntry updateMemory(String accountId, String id, UpsertMemoryCommand cmd) {
         MemoryEntry existing = memoryRepo.findByIdAndAccountId(id, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Memory entry not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.memory.not_found", Map.of("memoryId", id), "Memory entry not found"));
         String scope = (cmd != null && cmd.scope() != null && !cmd.scope().isBlank())
                 ? normalizeScope(cmd.scope())
                 : existing.scope();
@@ -178,7 +178,7 @@ public class MemoryApplicationService {
 
     public void deleteMemory(String accountId, String id) {
         memoryRepo.findByIdAndAccountId(id, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Memory entry not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.memory.not_found", Map.of("memoryId", id), "Memory entry not found"));
         memoryRepo.deleteByIdAndAccountId(id, accountId);
     }
 
@@ -196,7 +196,7 @@ public class MemoryApplicationService {
 
     public List<MemoryEntry> importMarkdown(String accountId, ImportMarkdownCommand cmd) {
         if (cmd == null || cmd.markdown() == null || cmd.markdown().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "markdown content is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.memory.markdown_required", "markdown content is required");
         }
         String defaultScope = normalizeScope(cmd.scope());
         String[] blocks = cmd.markdown().split("(?m)^##\\s+");
@@ -298,7 +298,7 @@ public class MemoryApplicationService {
 
     public MemoryEntry captureLearning(String accountId, CaptureLearningCommand cmd) {
         if (cmd == null || cmd.ruleSummary() == null || cmd.ruleSummary().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "ruleSummary is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.memory.rule_summary_required", "ruleSummary is required");
         }
         String scope = normalizeScope(cmd.scope());
         String scopeId = (cmd.scopeId() != null && !cmd.scopeId().isBlank())
@@ -327,14 +327,14 @@ public class MemoryApplicationService {
         if (cmd == null || cmd.sourceMemoryId() == null || cmd.sourceMemoryId().isBlank()
                 || cmd.targetMemoryId() == null || cmd.targetMemoryId().isBlank()
                 || cmd.relation() == null || cmd.relation().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "sourceMemoryId, targetMemoryId, and relation are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.memory.edge_fields_required", "sourceMemoryId, targetMemoryId, and relation are required");
         }
         String srcId = cmd.sourceMemoryId().trim();
         String tgtId = cmd.targetMemoryId().trim();
         memoryRepo.findByIdAndAccountId(srcId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Source memory not found: " + srcId));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.memory.source_not_found", Map.of("memoryId", srcId), "Source memory not found: " + srcId));
         memoryRepo.findByIdAndAccountId(tgtId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Target memory not found: " + tgtId));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.memory.target_not_found", Map.of("memoryId", tgtId), "Target memory not found: " + tgtId));
         double weight = cmd.weight() == null ? 1.0 : Math.max(0.05, Math.min(5.0, cmd.weight()));
         return edgeRepo.save(new MemoryEdge(
                 "edge_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14),
@@ -398,7 +398,7 @@ public class MemoryApplicationService {
 
     public DistillationReceipt distillFromSession(String accountId, DistillSessionCommand cmd) {
         if (cmd == null || cmd.sessionId() == null || cmd.sessionId().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.memory.session_id_required", "sessionId is required");
         }
         String sessionId = cmd.sessionId().trim();
         int maxInsights = cmd.maxInsights() == null ? 5 : Math.max(1, Math.min(20, cmd.maxInsights()));
@@ -487,7 +487,7 @@ public class MemoryApplicationService {
         }
         String normalized = raw.trim().toLowerCase();
         if (!VALID_SCOPES.contains(normalized)) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid memory scope: " + raw);
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.memory.invalid_scope", Map.of("scope", raw), "Invalid memory scope: " + raw);
         }
         return normalized;
     }

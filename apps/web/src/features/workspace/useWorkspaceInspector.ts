@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   execWorkspaceCommand,
   fetchGitContext,
@@ -15,7 +15,18 @@ import type {
   ShellExecResult,
 } from './workspaceTypes';
 
-export function useWorkspaceInspector(workspaceRoot: string, inspectorOpen: boolean) {
+export function useWorkspaceInspector(
+  workspaceRoot: string,
+  inspectorOpen: boolean,
+  options?: {
+    onOpenInspector?: () => void;
+    onAttachFilePath?: (path: string) => void;
+  },
+) {
+  const onOpenInspectorRef = useRef(options?.onOpenInspector);
+  onOpenInspectorRef.current = options?.onOpenInspector;
+  const onAttachFilePathRef = useRef(options?.onAttachFilePath);
+  onAttachFilePathRef.current = options?.onAttachFilePath;
   const [inspectorTab, setInspectorTab] = useState<'files' | 'diff' | 'terminal' | 'monitor'>('files');
   const [fileFilter, setFileFilter] = useState('');
   const [fileEntries, setFileEntries] = useState<FileEntry[]>([]);
@@ -89,6 +100,61 @@ export function useWorkspaceInspector(workspaceRoot: string, inspectorOpen: bool
     },
     [workspaceRoot],
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (workspaceRoot.trim()) {
+      window.localStorage.setItem('mateone.workspace.root', workspaceRoot.trim());
+    }
+  }, [workspaceRoot]);
+
+  useEffect(() => {
+    const applyQuickOpen = (detail?: { path?: string; mode?: 'open' | 'attach' }) => {
+      if (!detail?.path) return;
+      if (detail.mode === 'attach') {
+        onAttachFilePathRef.current?.(detail.path);
+      } else {
+        setInspectorTab('files');
+        onOpenInspectorRef.current?.();
+        void handleOpenFile(detail.path);
+      }
+    };
+    const applyTab = (tab?: 'files' | 'diff' | 'terminal' | 'monitor') => {
+      if (!tab) return;
+      setInspectorTab(tab);
+      onOpenInspectorRef.current?.();
+    };
+
+    const w = window as unknown as {
+      __mateonePendingQuickOpen?: { path: string; mode: 'open' | 'attach' };
+      __mateonePendingInspectorTab?: 'files' | 'diff' | 'terminal' | 'monitor';
+    };
+    if (w.__mateonePendingQuickOpen) {
+      const pending = w.__mateonePendingQuickOpen;
+      delete w.__mateonePendingQuickOpen;
+      applyQuickOpen(pending);
+    }
+    if (w.__mateonePendingInspectorTab) {
+      const pendingTab = w.__mateonePendingInspectorTab;
+      delete w.__mateonePendingInspectorTab;
+      applyTab(pendingTab);
+    }
+
+    const onQuickOpen = (ev: Event) => {
+      delete w.__mateonePendingQuickOpen;
+      applyQuickOpen((ev as CustomEvent<{ path: string; mode: 'open' | 'attach' }>).detail);
+    };
+    const onOpenTab = (ev: Event) => {
+      delete w.__mateonePendingInspectorTab;
+      applyTab((ev as CustomEvent<{ tab: 'files' | 'diff' | 'terminal' | 'monitor' }>).detail?.tab);
+    };
+    window.addEventListener('mateone:quick-open-file', onQuickOpen);
+    window.addEventListener('mateone:open-inspector-tab', onOpenTab);
+    return () => {
+      window.removeEventListener('mateone:quick-open-file', onQuickOpen);
+      window.removeEventListener('mateone:open-inspector-tab', onOpenTab);
+    };
+  }, [handleOpenFile]);
 
   const handleRunCommand = useCallback(
     async (cmdOverride?: string) => {

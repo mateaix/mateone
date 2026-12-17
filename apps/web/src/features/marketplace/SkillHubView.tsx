@@ -141,8 +141,8 @@ function parseManifestMeta(raw: string): {
 }
 
 export function SkillHubView() {
-  const { locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { locale, t } = useI18n();
+  const preferZh = locale.startsWith('zh');
 
   const [tab, setTab] = useState<'plugins' | 'skills' | 'mcp'>('plugins');
   const [pluginCategory, setPluginCategory] = useState<string>('all');
@@ -267,17 +267,18 @@ export function SkillHubView() {
         method: 'POST',
         body: JSON.stringify({
           slug: item.slug,
-          name: isZh ? item.nameZh : item.name,
-          summary: isZh ? item.summaryZh : item.summary,
+          name: preferZh ? item.nameZh : item.name,
+          summary: preferZh ? item.summaryZh : item.summary,
           contentMarkdown: item.contentMarkdown,
           tagsJson: JSON.stringify(item.tags),
           author: item.author,
         }),
       });
       setNotice(
-        isZh
-          ? `已导入技能「${item.nameZh}」，现在可在对话中输入 /${item.slug} 调用`
-          : `Imported skill "${item.name}". Use /${item.slug} in any chat.`,
+        t('marketplace.noticeImportedSkill', {
+          name: preferZh ? item.nameZh : item.name,
+          slug: item.slug,
+        }),
       );
       await loadAll();
     } catch (e) {
@@ -330,7 +331,7 @@ export function SkillHubView() {
         method: 'POST',
         body: JSON.stringify({
           pluginId: item.pluginId,
-          name: isZh ? item.nameZh : item.name,
+          name: preferZh ? item.nameZh : item.name,
           version: item.version,
           schemaVersion: item.schemaVersion,
           manifestJson: item.manifestJson,
@@ -338,9 +339,10 @@ export function SkillHubView() {
         }),
       });
       setNotice(
-        isZh
-          ? `已安装扩展插件「${item.nameZh} (${item.pluginId})」`
-          : `Installed plugin "${item.name} (${item.pluginId})".`,
+        t('marketplace.noticeInstalledPlugin', {
+          name: preferZh ? item.nameZh : item.name,
+          id: item.pluginId,
+        }),
       );
       await loadAll();
     } catch (e) {
@@ -390,7 +392,7 @@ export function SkillHubView() {
   async function connectCatalogMcp(item: CatalogMcpItem) {
     if (item.envHint) {
       setTab('mcp');
-      setMcpName(isZh ? item.nameZh : item.name);
+      setMcpName(preferZh ? item.nameZh : item.name);
       setMcpTransport((item.transport as 'stdio' | 'streamable_http' | 'sse') || 'stdio');
       setMcpEndpoint(item.endpointOrCommand);
       setMcpEnvJson(item.envHint);
@@ -403,16 +405,16 @@ export function SkillHubView() {
       await apiRequest<McpServerView>('/api/v1/mcp/servers', {
         method: 'POST',
         body: JSON.stringify({
-          name: isZh ? item.nameZh : item.name,
+          name: preferZh ? item.nameZh : item.name,
           transport: item.transport,
           endpointOrCommand: item.endpointOrCommand,
           enabled: true,
         }),
       });
       setNotice(
-        isZh
-          ? `已接入 MCP 服务「${item.nameZh}」`
-          : `Connected MCP server "${item.name}".`,
+        t('marketplace.noticeConnectedMcp', {
+          name: preferZh ? item.nameZh : item.name,
+        }),
       );
       await loadAll();
     } catch (e) {
@@ -437,29 +439,17 @@ export function SkillHubView() {
 
   const primaryCtaLabel =
     tab === 'skills'
-      ? isZh
-        ? '新建技能'
-        : 'New Skill'
+      ? t('marketplace.actionSkills')
       : tab === 'plugins'
-        ? isZh
-          ? '自定义插件'
-          : 'Custom Plugin'
-        : isZh
-          ? '添加 MCP'
-          : 'Add MCP Server';
+        ? t('marketplace.actionPlugins')
+        : t('marketplace.actionMcp');
 
   const modalTitle =
     tab === 'skills'
-      ? isZh
-        ? '发布 Markdown 技能'
-        : 'Publish Markdown Skill'
+      ? t('marketplace.modalSkillTitle')
       : tab === 'plugins'
-        ? isZh
-          ? '安装自定义插件 (Ghost v3)'
-          : 'Install Custom Plugin (Ghost v3)'
-        : isZh
-          ? '连接 MCP 服务'
-          : 'Connect MCP Server';
+        ? t('marketplace.modalPluginTitle')
+        : t('marketplace.modalMcpTitle');
 
   const qLower = query.trim().toLowerCase();
 
@@ -539,24 +529,20 @@ export function SkillHubView() {
   });
 
   const pluginCategories = [
-    { id: 'all', label: isZh ? '全部' : 'All' },
-    { id: 'runtime', label: isZh ? '运行时' : 'Runtime' },
-    { id: 'coding', label: isZh ? '编程协同' : 'Coding' },
-    { id: 'automation', label: isZh ? '自动化' : 'Automation' },
-    { id: 'collaboration', label: isZh ? 'IM 协作' : 'IM' },
-    { id: 'device', label: isZh ? '设备控制' : 'Device' },
+    { id: 'all', label: t('marketplace.catAll') },
+    { id: 'runtime', label: t('marketplace.catRuntime') },
+    { id: 'coding', label: t('marketplace.catCoding') },
+    { id: 'automation', label: t('marketplace.catAutomation') },
+    { id: 'collaboration', label: t('marketplace.catCollaboration') },
+    { id: 'device', label: t('marketplace.catDevice') },
   ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={<Plug className="h-5 w-5 shrink-0" />}
-        title={isZh ? '插件与技能市场' : 'Plugins, Skills & MCP'}
-        subtitle={
-          isZh
-            ? '内置 MateOne 开源插件包、系统/工程 Markdown 斜杠技能与即插即用 MCP 工具链（Apache-2.0）。'
-            : 'Bundled open-source Ghost v3 plugins, Markdown slash skills, and plug-and-play MCP tools.'
-        }
+        title={t('marketplace.pageTitle')}
+        subtitle={t('marketplace.pageSubtitle')}
         actions={
           <>
             <button
@@ -569,8 +555,8 @@ export function SkillHubView() {
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-secondary)',
               }}
-              aria-label={isZh ? '刷新' : 'Refresh'}
-              title={isZh ? '刷新' : 'Refresh'}
+              aria-label={t('marketplace.refresh')}
+              title={t('marketplace.refresh')}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -623,17 +609,17 @@ export function SkillHubView() {
           options={[
             {
               id: 'plugins',
-              label: isZh ? '扩展插件' : 'Plugins',
+              label: t('marketplace.tabPlugins'),
               count: plugins.length + availableCatalogPlugins.length,
             },
             {
               id: 'skills',
-              label: isZh ? '技能库' : 'Skills',
+              label: t('marketplace.tabSkills'),
               count: skills.length + availableCatalogSkills.length,
             },
             {
               id: 'mcp',
-              label: isZh ? 'MCP 工具' : 'MCP Tools',
+              label: t('marketplace.tabMcp'),
               count: servers.length + availableMcpTemplates.length,
             },
           ]}
@@ -650,7 +636,7 @@ export function SkillHubView() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isZh ? '搜索插件、技能或 MCP 工具...' : 'Search plugins, skills, or MCP...'}
+            placeholder={t('marketplace.searchPlaceholder')}
             className="w-full min-w-0 bg-transparent text-xs outline-none"
           />
         </div>
@@ -683,14 +669,14 @@ export function SkillHubView() {
           {filteredPlugins.length > 0 && (
             <div className="space-y-2.5">
               <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? `已安装插件 (${filteredPlugins.length})` : `Installed Plugins (${filteredPlugins.length})`}
+                {t('marketplace.installedPluginsCount', { count: filteredPlugins.length })}
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredPlugins.map((p) => {
                   const catItem = catalogByPluginId.get(p.pluginId);
                   const meta = parseManifestMeta(p.manifestJson);
-                  const title = isZh && catItem ? catItem.nameZh : p.name;
-                  const desc = isZh && catItem ? catItem.descriptionZh : catItem?.description ?? meta.description;
+                  const title = preferZh && catItem ? catItem.nameZh : p.name;
+                  const desc = preferZh && catItem ? catItem.descriptionZh : catItem?.description ?? meta.description;
                   const tools = catItem?.tools ?? meta.tools ?? [];
                   const sourceTag = catItem?.sourceModule ?? meta.sourceModule;
 
@@ -761,7 +747,7 @@ export function SkillHubView() {
                         </span>
                         <UiStatusToggle
                           enabled={p.enabled}
-                          label={p.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
+                          label={p.enabled ? t('marketplace.enabled') : t('marketplace.disabled')}
                           onClick={() => void togglePlugin(p)}
                           testId={`plugin-toggle-${p.pluginId}`}
                         />
@@ -778,9 +764,7 @@ export function SkillHubView() {
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
                 <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                 <span>
-                  {isZh
-                    ? `MateOne 开源精选插件库 (${availableCatalogPlugins.length})`
-                    : `Open-Source Plugin Catalog (${availableCatalogPlugins.length})`}
+                  {t('marketplace.catalogPluginsCount', { count: availableCatalogPlugins.length })}
                 </span>
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -797,7 +781,7 @@ export function SkillHubView() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-semibold">
-                            {isZh ? item.nameZh : item.name}
+                            {preferZh ? item.nameZh : item.name}
                           </div>
                           <div className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                             {item.pluginId}@{item.version}
@@ -811,7 +795,7 @@ export function SkillHubView() {
                         </span>
                       </div>
                       <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-                        {isZh ? item.descriptionZh : item.description}
+                        {preferZh ? item.descriptionZh : item.description}
                       </p>
                       {item.tools.length > 0 && (
                         <div className="flex flex-wrap gap-1">
@@ -840,7 +824,7 @@ export function SkillHubView() {
                         style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                       >
                         <Download className="h-3 w-3" />
-                        <span>{isZh ? '一键安装' : 'Install'}</span>
+                        <span>{t('marketplace.install')}</span>
                       </button>
                     </div>
                   </div>
@@ -852,12 +836,8 @@ export function SkillHubView() {
           {filteredPlugins.length === 0 && availableCatalogPlugins.length === 0 && !loading && (
             <UiEmptyState
               icon={<Plug className="h-6 w-6" />}
-              title={isZh ? '未找到匹配的扩展插件' : 'No matching plugins'}
-              description={
-                isZh
-                  ? '更换筛选条件或点击右上角安装自定义 Ghost v3 插件。'
-                  : 'Try another filter or install a custom Ghost v3 plugin.'
-              }
+              title={t('marketplace.noPluginsTitle')}
+              description={t('marketplace.noPluginsDesc')}
             />
           )}
         </div>
@@ -869,16 +849,14 @@ export function SkillHubView() {
           {skills.length > 0 && (
             <div className="space-y-2.5">
               <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh
-                  ? `已启用技能 · 对话中输入 /技能名 调用 (${skills.length})`
-                  : `Active Skills · Invoke with /slug in Chat (${skills.length})`}
+                {t('marketplace.activeSkillsCount', { count: skills.length })}
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {skills.map((skill) => {
                   const catSkill = catalogBySkillSlug.get(skill.slug.toLowerCase());
-                  const skillTitle = isZh && catSkill?.nameZh ? catSkill.nameZh : skill.name;
+                  const skillTitle = preferZh && catSkill?.nameZh ? catSkill.nameZh : skill.name;
                   const skillSummary =
-                    isZh && catSkill?.summaryZh
+                    preferZh && catSkill?.summaryZh
                       ? catSkill.summaryZh
                       : skill.summary || skill.contentMarkdown;
                   return (
@@ -934,7 +912,7 @@ export function SkillHubView() {
                         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                       >
                         <Eye className="h-3 w-3" />
-                        <span>{isZh ? '查看指令' : 'Inspect'}</span>
+                        <span>{t('marketplace.inspect')}</span>
                       </button>
                       <button
                         type="button"
@@ -958,9 +936,7 @@ export function SkillHubView() {
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
                 <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                 <span>
-                  {isZh
-                    ? `MateOne 开源技能模板库 (${availableCatalogSkills.length})`
-                    : `Open-Source Skills Catalog (${availableCatalogSkills.length})`}
+                  {t('marketplace.catalogSkillsCount', { count: availableCatalogSkills.length })}
                 </span>
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -977,7 +953,7 @@ export function SkillHubView() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-semibold">
-                            {isZh ? item.nameZh : item.name}
+                            {preferZh ? item.nameZh : item.name}
                           </div>
                           <div className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                             /{item.slug} · {item.sourceModule}
@@ -991,7 +967,7 @@ export function SkillHubView() {
                         </span>
                       </div>
                       <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-                        {isZh ? item.summaryZh : item.summary}
+                        {preferZh ? item.summaryZh : item.summary}
                       </p>
                     </div>
 
@@ -1000,7 +976,7 @@ export function SkillHubView() {
                         type="button"
                         onClick={() =>
                           setPreviewSkill({
-                            title: isZh ? item.nameZh : item.name,
+                            title: preferZh ? item.nameZh : item.name,
                             subtitle: `/${item.slug} · ${item.sourceModule} (${item.license})`,
                             markdown: item.contentMarkdown,
                           })
@@ -1009,7 +985,7 @@ export function SkillHubView() {
                         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                       >
                         <Eye className="h-3 w-3" />
-                        <span>{isZh ? '预览' : 'Preview'}</span>
+                        <span>{t('marketplace.preview')}</span>
                       </button>
                       <button
                         type="button"
@@ -1019,7 +995,7 @@ export function SkillHubView() {
                         style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                       >
                         <Download className="h-3 w-3" />
-                        <span>{isZh ? '导入技能库' : 'Import'}</span>
+                        <span>{t('marketplace.importSkill')}</span>
                       </button>
                     </div>
                   </div>
@@ -1047,11 +1023,9 @@ export function SkillHubView() {
                     <Wrench className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-primary)' }} />
                   </span>
                   <span>
-                    {isZh
-                      ? `Rust 本地 MCP 网关在线 · ${rustMcpTools.length} 个原生工具就绪`
-                      : `Local Rust MCP Gateway Online · ${rustMcpTools.length} native tools ready`}
+                    {t('marketplace.rustMcpBanner', { count: rustMcpTools.length })}
                   </span>
-                  <UiStatusBadge active label={isZh ? '在线' : 'Online'} />
+                  <UiStatusBadge active label={t('marketplace.online')} />
                 </div>
                 <span className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                   {getConnectionConfig().localMcpUrl}/mcp
@@ -1081,7 +1055,7 @@ export function SkillHubView() {
           {filteredServers.length > 0 && (
             <div className="space-y-2.5">
               <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? `已连接 MCP 服务 (${filteredServers.length})` : `Connected MCP Servers (${filteredServers.length})`}
+                {t('marketplace.connectedMcpCount', { count: filteredServers.length })}
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredServers.map((s) => (
@@ -1128,11 +1102,11 @@ export function SkillHubView() {
 
                     <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                       <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {s.hasEnvSecret ? (isZh ? '已加密密钥' : 'Encrypted env') : isZh ? '标准无密钥' : 'Standard'}
+                        {s.hasEnvSecret ? t('marketplace.encryptedEnv') : t('marketplace.standardEnv')}
                       </span>
                       <UiStatusToggle
                         enabled={s.enabled}
-                        label={s.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已停用' : 'Disabled'}
+                        label={s.enabled ? t('marketplace.enabled') : t('marketplace.disabled')}
                         onClick={() => void toggleMcp(s)}
                         testId={`mcp-toggle-${s.id}`}
                       />
@@ -1148,9 +1122,7 @@ export function SkillHubView() {
               <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
                 <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
                 <span>
-                  {isZh
-                    ? `开源 MCP 工具一键接入 (${availableMcpTemplates.length})`
-                    : `Open-Source MCP Templates (${availableMcpTemplates.length})`}
+                  {t('marketplace.catalogMcpCount', { count: availableMcpTemplates.length })}
                 </span>
               </div>
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1167,7 +1139,7 @@ export function SkillHubView() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-semibold">
-                            {isZh ? item.nameZh : item.name}
+                            {preferZh ? item.nameZh : item.name}
                           </div>
                           <span
                             className="mt-1 inline-block rounded-full px-2 py-0.5 font-mono text-[10px]"
@@ -1178,7 +1150,7 @@ export function SkillHubView() {
                         </div>
                       </div>
                       <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-                        {isZh ? item.descriptionZh : item.description}
+                        {preferZh ? item.descriptionZh : item.description}
                       </p>
                       <p className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                         {item.endpointOrCommand}
@@ -1196,12 +1168,8 @@ export function SkillHubView() {
                         <Plus className="h-3 w-3" />
                         <span>
                           {item.envHint
-                            ? isZh
-                              ? '填密钥接入'
-                              : 'Configure & Add'
-                            : isZh
-                              ? '一键接入'
-                              : 'One-Click Add'}
+                            ? t('marketplace.configureAdd')
+                            : t('marketplace.oneClickAdd')}
                         </span>
                       </button>
                     </div>
@@ -1227,7 +1195,7 @@ export function SkillHubView() {
             className="mo-hover h-8 cursor-pointer rounded-full border px-4 text-xs font-medium"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
           >
-            {isZh ? '关闭' : 'Close'}
+            {t('marketplace.close')}
           </button>
         }
       >
@@ -1252,7 +1220,7 @@ export function SkillHubView() {
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('marketplace.cancel')}
             </button>
             <button
               type="button"
@@ -1283,7 +1251,7 @@ export function SkillHubView() {
               </label>
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '显示名称' : 'Display Name'}
+                  {t('marketplace.fieldDisplayName')}
                 </span>
                 <UiInput
                   value={skillName}
@@ -1294,12 +1262,12 @@ export function SkillHubView() {
             </div>
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '简介' : 'Summary'}
+                {t('marketplace.fieldSummary')}
               </span>
               <UiInput
                 value={skillSummary}
                 onChange={(e) => setSkillSummary(e.target.value)}
-                placeholder={isZh ? '一句话说明这个技能做什么...' : 'Short summary'}
+                placeholder={t('marketplace.fieldSummaryPlaceholder')}
               />
             </label>
             <label className="block space-y-1">
@@ -1329,7 +1297,7 @@ export function SkillHubView() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '插件名称' : 'Plugin Name'}
+                  {t('marketplace.fieldPluginName')}
                 </span>
                 <UiInput
                   value={pluginName}
@@ -1339,7 +1307,7 @@ export function SkillHubView() {
               </label>
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '版本号' : 'Version'}
+                  {t('marketplace.fieldVersion')}
                 </span>
                 <UiInput
                   value={pluginVersion}
@@ -1356,7 +1324,7 @@ export function SkillHubView() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '服务名称' : 'Server Name'}
+                  {t('marketplace.fieldServerName')}
                 </span>
                 <UiInput
                   value={mcpName}
@@ -1366,7 +1334,7 @@ export function SkillHubView() {
               </label>
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '传输协议' : 'Transport'}
+                  {t('marketplace.fieldTransport')}
                 </span>
                 <UiSelect
                   variant="field"
@@ -1383,7 +1351,7 @@ export function SkillHubView() {
             </div>
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '命令或端点 URL' : 'Command or HTTP URL'}
+                {t('marketplace.fieldEndpoint')}
               </span>
               <UiInput
                 value={mcpEndpoint}
@@ -1394,7 +1362,7 @@ export function SkillHubView() {
             </label>
             <label className="block space-y-1">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '环境变量 JSON（加密存储，可选）' : 'Encrypted Env JSON (optional)'}
+                {t('marketplace.fieldEnvJson')}
               </span>
               <UiTextarea
                 rows={3}

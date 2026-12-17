@@ -8,9 +8,11 @@ export interface SlashCommandItem {
   name: string;
   description: string;
   descriptionZh: string;
+  descKey?: string;
   category: 'builtin' | 'skill';
   actionKind: 'action' | 'template';
   template?: string;
+  templateKey?: string;
 }
 
 export interface SkillSummary {
@@ -66,6 +68,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'new',
     description: 'Start a fresh conversation',
     descriptionZh: '开启一个新对话',
+    descKey: 'palette.cmd.new.desc',
     category: 'builtin',
     actionKind: 'action',
   },
@@ -74,6 +77,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'connect',
     description: 'Configure IM bots, model providers, or servers via conversation',
     descriptionZh: '用对话一键接入 IM 机器人、模型 API、远程后端或扫描本机引擎',
+    descKey: 'palette.cmd.connect.desc',
     category: 'builtin',
     actionKind: 'template',
     template: '/connect ',
@@ -83,6 +87,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'hire',
     description: 'Create an AI Companion / Digital Employee via conversation',
     descriptionZh: '用一句话创建智能体伙伴 / 数字员工并绑定引擎',
+    descKey: 'palette.cmd.hire.desc',
     category: 'builtin',
     actionKind: 'template',
     template: '/hire ',
@@ -92,6 +97,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'task',
     description: 'Create a tracked Task, Goal, or Schedule via conversation',
     descriptionZh: '用一句话新建任务、长期目标或定时巡检',
+    descKey: 'palette.cmd.task.desc',
     category: 'builtin',
     actionKind: 'template',
     template: '/task ',
@@ -101,6 +107,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'files',
     description: 'Open workspace Files browser on the right',
     descriptionZh: '在右侧打开工作区文件浏览器',
+    descKey: 'palette.cmd.files.desc',
     category: 'builtin',
     actionKind: 'action',
   },
@@ -109,6 +116,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'diff',
     description: 'Inspect current Git Diff changes',
     descriptionZh: '在右侧查看当前 Git Diff 变更',
+    descKey: 'palette.cmd.diff.desc',
     category: 'builtin',
     actionKind: 'action',
   },
@@ -117,6 +125,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'terminal',
     description: 'Open guarded workspace Terminal',
     descriptionZh: '在右侧打开受控工作区终端',
+    descKey: 'palette.cmd.terminal.desc',
     category: 'builtin',
     actionKind: 'action',
   },
@@ -125,6 +134,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'review',
     description: 'Attach @git-diff and run a code review',
     descriptionZh: '自动附带当前 Git Diff 并发起代码审查',
+    descKey: 'palette.cmd.review.desc',
     category: 'builtin',
     actionKind: 'action',
   },
@@ -133,6 +143,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'handoff',
     description: 'Cycle Agent Harness (Claude Code / Codex / Pi / ACP / AgentScope)',
     descriptionZh: '切换当前会话的 Agent Harness 引擎',
+    descKey: 'palette.cmd.handoff.desc',
     category: 'builtin',
     actionKind: 'action',
   },
@@ -141,6 +152,7 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'clear',
     description: 'Clear composer draft, quotes, and attached files',
     descriptionZh: '清空输入框草稿、引用和已附加文件',
+    descKey: 'palette.cmd.clear.desc',
     category: 'builtin',
     actionKind: 'action',
   },
@@ -149,8 +161,10 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'plan',
     description: 'Draft a step-by-step implementation & verification plan',
     descriptionZh: '插入分步实施与验证规划提示词',
+    descKey: 'palette.cmd.plan.desc',
     category: 'builtin',
     actionKind: 'template',
+    templateKey: 'palette.cmd.plan.tpl',
     template: '请先调研并制定一份分步骤的实施与验证计划（含风险点与关键文件路径）：',
   },
   {
@@ -158,8 +172,10 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'explain',
     description: 'Explain architecture, data flow, and key symbols',
     descriptionZh: '插入源码架构与数据流解析提示词',
+    descKey: 'palette.cmd.explain.desc',
     category: 'builtin',
     actionKind: 'template',
+    templateKey: 'palette.cmd.explain.tpl',
     template: '请结合代码结构详细解析关键模块职责、数据流转和边界条件：',
   },
   {
@@ -167,8 +183,10 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     name: 'test',
     description: 'Design unit/integration tests and verification commands',
     descriptionZh: '插入单测/集成测试设计与验证命令提示词',
+    descKey: 'palette.cmd.test.desc',
     category: 'builtin',
     actionKind: 'template',
+    templateKey: 'palette.cmd.test.tpl',
     template: '请为当前改动补充覆盖边界条件的单元测试与回归验证命令：',
   },
 ];

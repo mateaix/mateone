@@ -102,7 +102,7 @@ public class DeviceApplicationService {
 
     public Device registerDevice(String accountId, RegisterDeviceCommand cmd) {
         if (cmd == null || cmd.deviceName() == null || cmd.deviceName().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "deviceName is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.device.name_required", "deviceName is required");
         }
         long now = Instant.now().toEpochMilli();
         Device device = new Device(
@@ -149,10 +149,10 @@ public class DeviceApplicationService {
 
     public Device claimPairingToken(ClaimPairingCommand cmd) {
         if (cmd == null || cmd.pairingToken() == null || cmd.pairingToken().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "pairingToken is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.device.pairing_token_required", "pairingToken is required");
         }
         Device host = deviceRepo.findByPairingToken(cmd.pairingToken().trim())
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Invalid pairing token"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.device.invalid_pairing_token", "Invalid pairing token"));
         // Clear host token after single-use pairing claim
         long now = Instant.now().toEpochMilli();
         deviceRepo.save(new Device(
@@ -194,7 +194,7 @@ public class DeviceApplicationService {
     public SshHostView createSshHost(String accountId, UpsertSshHostCommand cmd) {
         if (cmd == null || cmd.alias() == null || cmd.alias().isBlank()
                 || cmd.hostname() == null || cmd.hostname().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "alias and hostname are required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.device.ssh_fields_required", "alias and hostname are required");
         }
         long now = Instant.now().toEpochMilli();
         String encrypted = (cmd.credentials() != null && !cmd.credentials().isBlank())
@@ -222,7 +222,7 @@ public class DeviceApplicationService {
 
     public SshHostView updateSshHost(String accountId, String hostId, UpsertSshHostCommand cmd) {
         SshHost existing = sshHostRepo.findByIdAndAccountId(hostId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "SSH host not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.device.ssh_not_found", "SSH host not found"));
         String encrypted = (cmd != null && cmd.credentials() != null && !cmd.credentials().isBlank())
                 ? secretVault.encrypt(cmd.credentials())
                 : existing.credentialsEncrypted();
@@ -248,7 +248,7 @@ public class DeviceApplicationService {
 
     public SshConnectionTestResult testSshConnection(String accountId, String hostId) {
         SshHost host = sshHostRepo.findByIdAndAccountId(hostId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "SSH host not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.device.ssh_not_found", "SSH host not found"));
         long start = System.currentTimeMillis();
         boolean reachable;
         String detail;
@@ -287,7 +287,7 @@ public class DeviceApplicationService {
 
     public CloudComputer provisionCloudComputer(String accountId, ProvisionCloudComputerCommand cmd) {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Cloud computer name is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.device.cloud_name_required", "Cloud computer name is required");
         }
         String id = "cc_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String region = (cmd.region() == null || cmd.region().isBlank()) ? "global" : cmd.region().trim();
@@ -304,7 +304,7 @@ public class DeviceApplicationService {
 
     public CloudComputer setCloudComputerStatus(String accountId, String computerId, String nextStatus) {
         CloudComputer existing = cloudRepo.findByIdAndAccountId(computerId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Cloud computer not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.device.cloud_not_found", "Cloud computer not found"));
         CloudComputer updated = new CloudComputer(
                 existing.id(), existing.accountId(), existing.name(), existing.region(),
                 existing.spec(), nextStatus, existing.endpointUrl(), existing.createdAt()
@@ -318,7 +318,7 @@ public class DeviceApplicationService {
 
     public DeviceSyncKeyBundle rotateSyncKey(String accountId, String deviceId, String publicKeyBase64, String algorithm) {
         if (publicKeyBase64 == null || publicKeyBase64.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "publicKeyBase64 is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.device.public_key_required", "publicKeyBase64 is required");
         }
         Device d = requireOwnedDevice(accountId, deviceId);
         int nextVersion = DeviceSyncKeyBundle.fromDeviceInfoJson(d.id(), d.deviceInfoJson())
@@ -351,6 +351,6 @@ public class DeviceApplicationService {
 
     protected Device requireOwnedDevice(String accountId, String deviceId) {
         return deviceRepo.findByIdAndAccountId(deviceId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Device not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.device.not_found", "Device not found"));
     }
 }

@@ -98,7 +98,10 @@ public class OrcaApplicationService {
 
     public OrcaTeam createTeam(String accountId, CreateTeamCommand cmd) {
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Team title is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.team_title_required",
+                    "Team title is required");
         }
         String sessionId = (cmd.sessionId() == null || cmd.sessionId().isBlank())
                 ? "sess_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
@@ -134,7 +137,10 @@ public class OrcaApplicationService {
 
     public OrcaTeam updateTeamStatus(String accountId, String teamId, String status) {
         if (status == null || status.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Team status is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.team_status_required",
+                    "Team status is required");
         }
         OrcaTeam team = requireTeamOwned(accountId, teamId);
         long now = Instant.now().toEpochMilli();
@@ -147,7 +153,10 @@ public class OrcaApplicationService {
     public OrcaWorkerView addWorker(String accountId, String teamId, AddWorkerCommand cmd) {
         requireTeamOwned(accountId, teamId);
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Worker name is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.worker_name_required",
+                    "Worker name is required");
         }
         long now = Instant.now().toEpochMilli();
         String role = (cmd.role() == null || cmd.role().isBlank()) ? "implementer" : cmd.role().trim();
@@ -173,7 +182,10 @@ public class OrcaApplicationService {
     public OrcaWorkerView submitWorkerReport(String accountId, String teamId, String workerId, SubmitReportCommand cmd) {
         requireTeamOwned(accountId, teamId);
         OrcaWorker worker = orcaRepo.findWorkerByIdAndTeamId(workerId, teamId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Worker not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.orca.worker_not_found",
+                        "Worker not found"));
         String status = (cmd != null && cmd.status() != null && !cmd.status().isBlank())
                 ? cmd.status().trim()
                 : "done";
@@ -190,7 +202,10 @@ public class OrcaApplicationService {
     public OrcaWorkerView acknowledgeWorkerAttention(String accountId, String teamId, String workerId) {
         requireTeamOwned(accountId, teamId);
         OrcaWorker worker = orcaRepo.findWorkerByIdAndTeamId(workerId, teamId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Worker not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.orca.worker_not_found",
+                        "Worker not found"));
         long ackAt = Math.max(Instant.now().toEpochMilli(), worker.updatedAt());
         OrcaWorker updated = new OrcaWorker(
                 worker.id(), worker.teamId(), worker.name(), worker.role(),
@@ -203,7 +218,10 @@ public class OrcaApplicationService {
     public ReviewStartReceipt recordReviewStartReceipt(RecordReviewReceiptCommand cmd) {
         if (cmd == null || cmd.sessionId() == null || cmd.sessionId().isBlank()
                 || cmd.reviewerWorkerId() == null || cmd.reviewerWorkerId().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId and reviewerWorkerId are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.review_fields_required",
+                    "sessionId and reviewerWorkerId are required");
         }
         String status = (cmd.status() == null || cmd.status().isBlank()) ? "started" : cmd.status().trim();
         ReviewStartReceipt receipt = new ReviewStartReceipt(
@@ -218,7 +236,10 @@ public class OrcaApplicationService {
 
     public List<ReviewStartReceipt> listReviewStartReceipts(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId query param is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.session_query_required",
+                    "sessionId query param is required");
         }
         return orcaRepo.findReviewStartReceiptsBySessionId(sessionId.trim());
     }
@@ -229,11 +250,17 @@ public class OrcaApplicationService {
 
     public OrcaSavedTeam createSavedTeam(String accountId, CreateSavedTeamCommand cmd) {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Saved team name is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.saved_team_name_required",
+                    "Saved team name is required");
         }
         OrcaTopologyCodecPort.TopologySpec parsed = topologyCodec.parseTopology(cmd.topologyJson());
         if (parsed.workers() == null || parsed.workers().isEmpty()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Saved team topology must define at least one worker");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.orca.topology_worker_required",
+                    "Saved team topology must define at least one worker");
         }
         OrcaSavedTeam savedTeam = new OrcaSavedTeam(
                 "preset_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16),
@@ -247,7 +274,10 @@ public class OrcaApplicationService {
 
     public OrcaTeamDetailView launchSavedTeam(String accountId, String savedTeamId, LaunchSavedTeamCommand cmd) {
         OrcaSavedTeam savedTeam = orcaRepo.findSavedTeamByIdAndAccountId(savedTeamId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Saved team preset not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.orca.preset_not_found",
+                        "Saved team preset not found"));
         OrcaTopologyCodecPort.TopologySpec spec = topologyCodec.parseTopology(savedTeam.topologyJson());
         String sessionId = cmd != null ? cmd.sessionId() : null;
         String title = (cmd != null && cmd.titleOverride() != null && !cmd.titleOverride().isBlank())
@@ -264,12 +294,18 @@ public class OrcaApplicationService {
 
     public void deleteSavedTeam(String accountId, String savedTeamId) {
         orcaRepo.findSavedTeamByIdAndAccountId(savedTeamId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Saved team preset not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.orca.preset_not_found",
+                        "Saved team preset not found"));
         orcaRepo.deleteSavedTeamByIdAndAccountId(savedTeamId, accountId);
     }
 
     private OrcaTeam requireTeamOwned(String accountId, String teamId) {
         return orcaRepo.findTeamByIdAndAccountId(teamId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Orca team not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.orca.team_not_found",
+                        "Orca team not found"));
     }
 }

@@ -17,3 +17,7 @@ Check for credentials or private data before using `/review` to attach the diff.
 ## Verify findings
 
 Ask for the file, trigger and reproduction steps for each issue. Read the referenced code, run the existing tests and check `/diff` again before committing.
+
+## Leave feedback on specific lines
+
+Open Diff in the inspector. Click a line, then Shift-click another to select a range. Add a note such as “Does this cancel the first timer? Add a two-note regression test.” Save with Cmd/Ctrl + Enter. Insert Prompt lets you check paths and notes before sending. Send forwards pending notes directly. Draft Commit fills the composer without making a Git commit.

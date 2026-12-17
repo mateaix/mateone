@@ -424,7 +424,7 @@ export function AddProviderModal({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-[11px] text-blue-500 hover:underline"
                   >
-                    <span>{locale.startsWith('zh') ? '获取 API Key / 控制台' : 'Get API Key / Console'}</span>
+                    <span>{t('models.getKeyConsole')}</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 )}

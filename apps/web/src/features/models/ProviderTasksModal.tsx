@@ -1,6 +1,6 @@
 import { ArrowUpRight, MessageSquare } from 'lucide-react';
 import { UiModal } from '../../components/ui';
-import { useI18n } from '../../i18n';
+import { useI18n, type I18nParams } from '../../i18n';
 import type { ModelDescriptor } from './types';
 
 export interface ProviderSessionSummary {
@@ -58,16 +58,19 @@ export function matchSessionsForProvider(
   });
 }
 
-function formatRelTime(ts: number, isZh: boolean): string {
-  if (!ts || ts <= 0) return isZh ? '刚刚' : 'just now';
+function formatRelTime(
+  ts: number,
+  t: (key: string, params?: I18nParams) => string,
+): string {
+  if (!ts || ts <= 0) return t('time.justNow');
   const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (sec < 60) return isZh ? '刚刚' : 'just now';
+  if (sec < 60) return t('time.justNow');
   const min = Math.floor(sec / 60);
-  if (min < 60) return isZh ? `${min} 分钟前` : `${min}m ago`;
+  if (min < 60) return t('time.minutesAgo', { count: min });
   const hr = Math.floor(min / 60);
-  if (hr < 24) return isZh ? `${hr} 小时前` : `${hr}h ago`;
+  if (hr < 24) return t('time.hoursAgo', { count: hr });
   const day = Math.floor(hr / 24);
-  return isZh ? `${day} 天前` : `${day}d ago`;
+  return t('time.daysAgo', { count: day });
 }
 
 export function ProviderTasksModal({
@@ -83,8 +86,7 @@ export function ProviderTasksModal({
   sessions: ProviderSessionSummary[];
   onOpenSession?: (sessionId: string) => void;
 }) {
-  const { t, locale } = useI18n();
-  const isZh = locale.startsWith('zh');
+  const { t } = useI18n();
 
   return (
     <UiModal
@@ -121,7 +123,7 @@ export function ProviderTasksModal({
                 <MessageSquare className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
                 <div className="min-w-0">
                   <div className="truncate text-xs font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                    {s.title || (isZh ? '未命名任务' : 'Untitled Task')}
+                    {s.title || t('models.untitledTask')}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                     <span
@@ -136,7 +138,7 @@ export function ProviderTasksModal({
                       {s.modelId || s.harnessKind}
                     </span>
                     <span>·</span>
-                    <span>{formatRelTime(s.updatedAt, isZh)}</span>
+                    <span>{formatRelTime(s.updatedAt, t)}</span>
                   </div>
                 </div>
               </div>

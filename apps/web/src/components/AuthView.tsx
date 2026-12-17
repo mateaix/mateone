@@ -30,16 +30,29 @@ interface AuthViewProps {
   onAuthenticated: (profile: AccountProfile) => void;
 }
 
-export function buildLocalOfflineProfile(): AccountProfile {
+export function buildLocalOfflineProfile(displayName = 'Local Mode (Offline)'): AccountProfile {
+  let savedLocale = 'zh-CN';
+  let savedMode: 'dark' | 'light' | 'system' = 'system';
+  let savedThemeId = 'mateone-light';
+  try {
+    const loc = localStorage.getItem('mateone.locale');
+    if (loc) savedLocale = loc;
+    const mode = localStorage.getItem('mateone.themeMode');
+    if (mode === 'dark' || mode === 'light' || mode === 'system') savedMode = mode;
+    const tid = localStorage.getItem('mateone.themeId');
+    if (tid) savedThemeId = tid;
+  } catch {
+    // ignore storage errors
+  }
   return {
     id: 'local-offline',
     username: 'local',
     email: null,
-    displayName: 'Local Mode (Offline)',
+    displayName,
     region: 'local',
-    locale: 'zh-CN',
-    themeMode: 'system',
-    themeId: 'mateone-light',
+    locale: savedLocale,
+    themeMode: savedMode,
+    themeId: savedThemeId,
     skipLoginLocal: true,
     role: 'local',
     devices: [
@@ -55,8 +68,7 @@ export function buildLocalOfflineProfile(): AccountProfile {
 }
 
 export function AuthView({ onAuthenticated }: AuthViewProps) {
-  const { t, locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -107,7 +119,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
       setStoredToken(res.accessToken);
       onAuthenticated(res.profile);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      setError(err instanceof Error ? err.message : t('auth.failed'));
     } finally {
       setBusy(false);
     }
@@ -130,7 +142,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
     } catch {
       // Allow true offline local desktop mode when remote Java backend is unreachable
       saveConnectionConfig({ mode: 'local' });
-      onAuthenticated(buildLocalOfflineProfile());
+      onAuthenticated(buildLocalOfflineProfile(t('auth.localOfflineTitle')));
     } finally {
       setBusy(false);
     }
@@ -246,8 +258,8 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                 type="button"
                 data-testid="auth-toggle-password"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? (isZh ? '隐藏密码' : 'Hide password') : (isZh ? '显示密码' : 'Show password')}
-                title={showPassword ? (isZh ? '隐藏密码' : 'Hide password') : (isZh ? '显示密码' : 'Show password')}
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                title={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                 className="mo-hover absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md transition-colors"
                 style={{ color: showPassword ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)' }}
               >
@@ -271,7 +283,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               </div>
               {mode === 'login' && (
                 <div className="pl-5 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? '首次使用还没有账号？' : 'First time connecting with no account yet?'}{' '}
+                  {t('auth.noAccountHint')}{' '}
                   <button
                     type="button"
                     data-testid="auth-switch-register-hint"
@@ -283,9 +295,9 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                     className="cursor-pointer font-medium underline underline-offset-2"
                     style={{ color: 'var(--mo-fg-primary)' }}
                   >
-                    {isZh ? '立即注册账号' : 'Create account'}
+                    {t('auth.createAccountNow')}
                   </button>
-                  {isZh ? '，或点击下方「跳过登录」。' : ' or skip login below.'}
+                  {t('auth.orSkipLogin')}
                 </div>
               )}
             </div>

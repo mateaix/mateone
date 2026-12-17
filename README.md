@@ -6,7 +6,9 @@
 
 When two models disagree about what a user should see, ask each to challenge the other’s assumptions. Once the rule is clear, have one companion trace the timer and another write a regression test. Review the patch against the steps that exposed the bug.
 
-[One bug, four workflows with Orca, Open WebUI, Aider and MateOne](docs/content/en/start/compare.md)
+Running Codex, Claude Code or Gemini CLI side by side? [Compare local CLI management in Orca, T3 Code, AionUi, cmux, Happy and MateOne](docs/content/en/start/compare.md).
+
+Already using Magpie? [Connect its gateway](docs/content/en/models/local.md#connect-magpie) to sync the models and routing groups you have enabled.
 
 > “The spec says I have ten seconds to undo a deletion. My button vanished after six.”
 

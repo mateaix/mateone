@@ -23,166 +23,46 @@ import {
 } from '../lib/setupConcierge';
 
 interface QuickSuggestion {
-  labelZh: string;
-  labelEn: string;
-  promptZh: string;
-  promptEn: string;
+  labelKey: string;
+  promptKey: string;
   autoRun?: boolean;
 }
 
 const SUGGESTIONS_BY_SCOPE: Record<SetupScope, QuickSuggestion[]> = {
   im: [
-    {
-      labelZh: '接入飞书机器人',
-      labelEn: 'Connect Feishu Bot',
-      promptZh: '帮我接入飞书机器人，群名「研发协作群」，Webhook：https://open.feishu.cn/open-apis/bot/v2/hook/',
-      promptEn: 'Connect Feishu bot "dev-group" with webhook https://open.feishu.cn/open-apis/bot/v2/hook/',
-    },
-    {
-      labelZh: '接入钉钉群机器人',
-      labelEn: 'Connect DingTalk',
-      promptZh: '帮我接入钉钉群机器人，群名「值班告警群」，Webhook：https://oapi.dingtalk.com/robot/send?access_token=',
-      promptEn: 'Connect DingTalk bot "alerts" with webhook https://oapi.dingtalk.com/robot/send?access_token=',
-    },
-    {
-      labelZh: '接入 Telegram Bot',
-      labelEn: 'Connect Telegram',
-      promptZh: '帮我接入 Telegram 机器人「my-bot」，Token：',
-      promptEn: 'Connect Telegram bot "my-bot" with token ',
-    },
-    {
-      labelZh: '接入 Slack Webhook',
-      labelEn: 'Connect Slack',
-      promptZh: '帮我接入 Slack 频道「#eng-ops」，Webhook：https://hooks.slack.com/services/',
-      promptEn: 'Connect Slack channel "#eng-ops" with webhook https://hooks.slack.com/services/',
-    },
+    { labelKey: 'concierge.s.im.1.l', promptKey: 'concierge.s.im.1.p' },
+    { labelKey: 'concierge.s.im.2.l', promptKey: 'concierge.s.im.2.p' },
+    { labelKey: 'concierge.s.im.3.l', promptKey: 'concierge.s.im.3.p' },
+    { labelKey: 'concierge.s.im.4.l', promptKey: 'concierge.s.im.4.p' },
   ],
   connection: [
-    {
-      labelZh: '一键体检全部连接',
-      labelEn: 'Scan All Engines',
-      promptZh: '一键扫描本机引擎和后端连接',
-      promptEn: 'Scan local engines and backend health',
-      autoRun: true,
-    },
-    {
-      labelZh: '切换混合模式',
-      labelEn: 'Hybrid Mode',
-      promptZh: '切换到混合模式',
-      promptEn: 'Switch to hybrid mode',
-    },
-    {
-      labelZh: '切换纯本地模式',
-      labelEn: 'Local-Only Mode',
-      promptZh: '切换到纯本地离线模式',
-      promptEn: 'Switch to local mode',
-    },
-    {
-      labelZh: '连接远程 Boot 后端',
-      labelEn: 'Connect Boot Server',
-      promptZh: '连接远程后端 https://api.mate.vip',
-      promptEn: 'Connect remote backend https://api.mate.vip',
-    },
+    { labelKey: 'concierge.s.conn.1.l', promptKey: 'concierge.s.conn.1.p', autoRun: true },
+    { labelKey: 'concierge.s.conn.2.l', promptKey: 'concierge.s.conn.2.p' },
+    { labelKey: 'concierge.s.conn.3.l', promptKey: 'concierge.s.conn.3.p' },
+    { labelKey: 'concierge.s.conn.4.l', promptKey: 'concierge.s.conn.4.p' },
   ],
   models: [
-    {
-      labelZh: '扫描本机 Ollama / CLI',
-      labelEn: 'Scan Local Models & CLIs',
-      promptZh: '扫描本机模型与 CLI 引擎',
-      promptEn: 'Scan local models and CLI harnesses',
-      autoRun: true,
-    },
-    {
-      labelZh: '接入 DeepSeek API',
-      labelEn: 'Connect DeepSeek',
-      promptZh: '接入 DeepSeek，Key：sk-',
-      promptEn: 'Connect DeepSeek with key sk-',
-    },
-    {
-      labelZh: '接入 OpenAI API',
-      labelEn: 'Connect OpenAI',
-      promptZh: '接入 OpenAI，Key：sk-',
-      promptEn: 'Connect OpenAI with key sk-',
-    },
-    {
-      labelZh: '接入 OpenRouter',
-      labelEn: 'Connect OpenRouter',
-      promptZh: '接入 OpenRouter，Key：sk-or-',
-      promptEn: 'Connect OpenRouter with key sk-or-',
-    },
+    { labelKey: 'concierge.s.models.1.l', promptKey: 'concierge.s.models.1.p', autoRun: true },
+    { labelKey: 'concierge.s.models.2.l', promptKey: 'concierge.s.models.2.p' },
+    { labelKey: 'concierge.s.models.3.l', promptKey: 'concierge.s.models.3.p' },
+    { labelKey: 'concierge.s.models.4.l', promptKey: 'concierge.s.models.4.p' },
   ],
   all: [
-    {
-      labelZh: '接入飞书机器人',
-      labelEn: 'Connect Feishu Bot',
-      promptZh: '帮我接入飞书机器人「研发群」Webhook https://open.feishu.cn/open-apis/bot/v2/hook/',
-      promptEn: 'Connect Feishu bot "dev-group" webhook https://open.feishu.cn/open-apis/bot/v2/hook/',
-    },
-    {
-      labelZh: '接入 DeepSeek',
-      labelEn: 'Connect DeepSeek',
-      promptZh: '接入 DeepSeek API Key sk-',
-      promptEn: 'Connect DeepSeek API key sk-',
-    },
-    {
-      labelZh: '一键扫描本机引擎',
-      labelEn: 'Scan Local Engines',
-      promptZh: '扫描本机引擎',
-      promptEn: 'Scan local engines',
-      autoRun: true,
-    },
-    {
-      labelZh: '每天 9 点代码巡检',
-      labelEn: 'Daily 9am Code Audit',
-      promptZh: '每天早上9点巡检代码仓库并发简报',
-      promptEn: 'Every day at 9am inspect repo status and summarize',
-    },
+    { labelKey: 'concierge.s.all.1.l', promptKey: 'concierge.s.all.1.p' },
+    { labelKey: 'concierge.s.all.2.l', promptKey: 'concierge.s.all.2.p' },
+    { labelKey: 'concierge.s.all.3.l', promptKey: 'concierge.s.all.3.p', autoRun: true },
+    { labelKey: 'concierge.s.all.4.l', promptKey: 'concierge.s.all.4.p' },
   ],
   companions: [
-    {
-      labelZh: '架构顾问（Codex）',
-      labelEn: 'Arch Advisor (Codex)',
-      promptZh: '创建一个伙伴「架构顾问」，专注系统架构设计与性能边界审计，默认用 codex',
-      promptEn: 'Create companion "Architecture Advisor" focused on modular architecture and performance using codex',
-    },
-    {
-      labelZh: 'PR 审查员工（Kimi Code）',
-      labelEn: 'PR Reviewer (Kimi Code)',
-      promptZh: '招募一个数字员工「PR 审查员」，负责逐行审核 Git Diff 与单测覆盖，用 kimi-code',
-      promptEn: 'Hire employee "PR Reviewer" focused on auditing git diffs and tests with kimi-code',
-    },
-    {
-      labelZh: '技术研报搭档（Gemini CLI）',
-      labelEn: 'Research Analyst (Gemini CLI)',
-      promptZh: '创建一个伙伴「研报分析师」，擅长技术对比调研与结构化决策简报，用 gemini-cli',
-      promptEn: 'Create companion "Research Analyst" for structured technical briefs with gemini-cli',
-    },
-    {
-      labelZh: '全自动发布助手（OpenCode）',
-      labelEn: 'Release Engineer (OpenCode)',
-      promptZh: '新建员工「发布工程师」，负责构建回归与发布清单核验，用 opencode',
-      promptEn: 'Create companion "Release Engineer" for build checks and release readiness using opencode',
-    },
+    { labelKey: 'concierge.s.comp.1.l', promptKey: 'concierge.s.comp.1.p' },
+    { labelKey: 'concierge.s.comp.2.l', promptKey: 'concierge.s.comp.2.p' },
+    { labelKey: 'concierge.s.comp.3.l', promptKey: 'concierge.s.comp.3.p' },
+    { labelKey: 'concierge.s.comp.4.l', promptKey: 'concierge.s.comp.4.p' },
   ],
   tasks: [
-    {
-      labelZh: '对话新建研发任务',
-      labelEn: 'Create Dev Task',
-      promptZh: '新建任务「排查接口超时与连接池问题」，用 opencode 处理',
-      promptEn: 'Create task "Investigate connection pool timeout" using opencode',
-    },
-    {
-      labelZh: '设定长期重构目标',
-      labelEn: 'Set Long-Horizon Goal',
-      promptZh: '创建长期目标「完成多端流式渲染与端到端回归覆盖」，每 15 分钟巡检',
-      promptEn: 'Create goal "Complete streaming E2E test coverage" every 15m',
-    },
-    {
-      labelZh: '每天 9 点自动巡检',
-      labelEn: 'Daily 9am Inspection',
-      promptZh: '每天早上9点检查仓库健康与未处理 PR 并生成摘要',
-      promptEn: 'Every day at 9am inspect repository health and open PRs',
-    },
+    { labelKey: 'concierge.s.tasks.1.l', promptKey: 'concierge.s.tasks.1.p' },
+    { labelKey: 'concierge.s.tasks.2.l', promptKey: 'concierge.s.tasks.2.p' },
+    { labelKey: 'concierge.s.tasks.3.l', promptKey: 'concierge.s.tasks.3.p' },
   ],
 };
 
@@ -209,8 +89,7 @@ export function SetupConciergeCard({
   onStartCompanion?: (bot: NonNullable<SetupExecutionResult['createdBot']>) => void;
   onOpenSession?: (sessionId: string) => void;
 }) {
-  const { locale } = useI18n();
-  const isZh = locale.startsWith('zh');
+  const { t, locale } = useI18n();
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const [input, setInput] = useState(initialInput ?? '');
@@ -235,83 +114,51 @@ export function SetupConciergeCard({
 
   const placeholderText =
     scope === 'im'
-      ? isZh
-        ? '直接粘贴飞书/钉钉/Slack Webhook，或说「帮我接入飞书研发群 https://...」'
-        : 'Paste a Feishu/Slack/Discord webhook or describe your IM bot to connect...'
+      ? t('concierge.phIm')
       : scope === 'connection'
-        ? isZh
-          ? '说一句话配置连接，如「连接后端 https://api.mate.vip」「切换混合模式」或「体检本机引擎」'
-          : 'Describe connection change: "connect backend https://...", "hybrid mode", or "scan local"...'
+        ? t('concierge.phConn')
         : scope === 'models'
-          ? isZh
-            ? '粘贴 API Key 或说「接入 DeepSeek sk-...」「扫描本机 Ollama / Magpie」'
-            : 'Paste API key or say "connect DeepSeek sk-..." or "scan local Ollama"...'
+          ? t('concierge.phModels')
           : scope === 'companions'
-            ? isZh
-              ? '例如，创建一个伙伴「架构顾问」，用 Codex 检查 Rust 模块之间的依赖。'
-              : 'Describe a companion to hire, e.g. "Create companion Arch Advisor for Rust using codex"...'
+            ? t('concierge.phCompanions')
             : scope === 'tasks'
-              ? isZh
-                ? '用一句话新建任务、长期目标或定时巡检，如「新建任务『排查超时』用 opencode」'
-                : 'Describe a task, goal, or schedule, e.g. "Create task Fix timeouts using opencode"...'
-              : isZh
-                ? '输入指令，如「创建伙伴…」「新建任务…」「接入飞书机器人」「扫描本机引擎」...'
-                : 'Ask to hire companions, create tasks, connect IM bots, model APIs, or scan engines...';
+              ? t('concierge.phTasks')
+              : t('concierge.phDefault');
 
   const defaultTitle =
     title ??
     (scope === 'im'
-      ? isZh
-        ? '连接并测试消息机器人'
-        : 'Connect a messaging bot'
+      ? t('concierge.titleIm')
       : scope === 'connection'
-        ? isZh
-          ? '添加模型或扫描本机引擎'
-          : 'Connect a model or scan local engines'
+        ? t('concierge.titleConn')
         : scope === 'companions'
-          ? isZh
-            ? '描述你需要的伙伴'
-            : 'Describe your companion'
+          ? t('concierge.titleCompanions')
           : scope === 'tasks'
-            ? isZh
-              ? '新建任务、目标或自动化'
-              : 'Create a task, goal or schedule'
-            : isZh
-              ? '你想设置什么？'
-              : 'What would you like to set up?');
+            ? t('concierge.titleTasks')
+            : t('concierge.titleDefault'));
 
   const defaultSubtitle =
     subtitle ??
     (scope === 'im'
-      ? isZh
-        ? '粘贴任意平台 Webhook、AppID/Secret 或 Bot Token，自动识别平台、完成绑定并实时测通。'
-        : 'Paste any webhook or token — platform detection, binding, and live probe happen in one step.'
+      ? t('concierge.subIm')
       : scope === 'connection'
-        ? isZh
-          ? '无需逐项填写端口与地址；直接说出目标后端、切换模式或体检本机环境即可生效。'
-          : 'Skip manual ports & inputs — switch modes, connect servers, or run diagnostics by conversation.'
+        ? t('concierge.subConn')
         : scope === 'companions'
-          ? isZh
-            ? '直接描述员工姓名、专精职责与常用 CLI 引擎，自动生成系统指令并立刻出现在左侧伙伴栏。'
-            : 'Describe name, role, and default CLI engine in plain language — ready to chat immediately.'
+          ? t('concierge.subCompanions')
           : scope === 'tasks'
-            ? isZh
-              ? '用一句话描述你要追踪的研发任务、周期目标或定时巡检，自动生成结构化任务卡片。'
-              : 'Turn plain prompts into tracked tasks, long-horizon goals, or scheduled automations.'
-            : isZh
-              ? '通过自然语言自动识别意图、预览参数，一键完成创建、测试与保存。'
-              : 'Parse intent automatically, preview extracted parameters, and execute with live verification.');
+            ? t('concierge.subTasks')
+            : t('concierge.subDefault'));
 
   const runExecute = async (targetPlan: SetupDraftPlan, edits: Record<string, string>) => {
     setExecuting(true);
     setErrorMsg(null);
     setResult(null);
     try {
-      const execRes = await executeSetupPlan(targetPlan, edits);
+      const execRes = await executeSetupPlan(targetPlan, edits, locale);
       setResult(execRes);
       onCompleted?.(execRes);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : isZh ? '执行连接操作失败' : 'Execution failed');
+      setErrorMsg(err instanceof Error ? err.message : t('concierge.execFailed'));
     } finally {
       setExecuting(false);
     }
@@ -322,7 +169,7 @@ export function SetupConciergeCard({
     if (!raw) return;
     setErrorMsg(null);
     setResult(null);
-    const parsed = parseSetupIntent(raw, scope, catalogProviders);
+    const parsed = parseSetupIntent(raw, scope, catalogProviders, locale);
     setPlan(parsed);
     setEditedValues({});
     setRevealedKeys({});
@@ -364,7 +211,7 @@ export function SetupConciergeCard({
             }}
             className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
             style={{ color: 'var(--mo-fg-muted)' }}
-            aria-label="Reset concierge"
+            aria-label={t('concierge.resetAria')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -397,7 +244,7 @@ export function SetupConciergeCard({
           disabled={!input.trim() || executing}
           className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-opacity disabled:cursor-not-allowed disabled:opacity-35"
           style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-          aria-label={isZh ? '智能识别并执行' : 'Analyze setup intent'}
+          aria-label={t('concierge.analyzeAria')}
         >
           {executing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}
         </button>
@@ -406,11 +253,11 @@ export function SetupConciergeCard({
       {/* Quick Conversational Prompt Pills */}
       <div className="flex flex-wrap gap-1.5">
         {suggestions.map((item) => {
-          const label = isZh ? item.labelZh : item.labelEn;
-          const prompt = isZh ? item.promptZh : item.promptEn;
+          const label = t(item.labelKey);
+          const prompt = t(item.promptKey);
           return (
             <button
-              key={label}
+              key={item.labelKey}
               type="button"
               onClick={() => {
                 setInput(prompt);
@@ -449,10 +296,10 @@ export function SetupConciergeCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                {isZh ? plan.titleZh : plan.title}
+                {plan.title}
               </div>
               <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? plan.summaryZh : plan.summary}
+                {plan.summary}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -464,7 +311,7 @@ export function SetupConciergeCard({
                   className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium text-blue-500 hover:underline"
                   style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
                 >
-                  <span>{isZh ? '获取 API Key' : 'Get API Key'}</span>
+                  <span>{t('concierge.getApiKey')}</span>
                   <ExternalLink className="h-2.5 w-2.5" />
                 </a>
               )}
@@ -486,7 +333,7 @@ export function SetupConciergeCard({
                 return (
                   <label key={field.key} className="space-y-1 text-[11px]">
                     <span className="block font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                      {isZh ? field.labelZh : field.label}
+                      {field.label}
                     </span>
                     <div className="relative flex items-center">
                       <UiInput
@@ -506,7 +353,7 @@ export function SetupConciergeCard({
                           }
                           className="mo-hover absolute right-1.5 cursor-pointer rounded p-1"
                           style={{ color: 'var(--mo-fg-muted)' }}
-                          aria-label="Toggle visibility"
+                          aria-label={t('concierge.toggleVisAria')}
                         >
                           {isRevealed ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                         </button>
@@ -518,9 +365,9 @@ export function SetupConciergeCard({
             </div>
           )}
 
-          {(plan.missingHintZh || plan.missingHint) && (
+          {plan.missingHint && (
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-600 dark:text-amber-300">
-              {isZh ? plan.missingHintZh : plan.missingHint}
+              {plan.missingHint}
             </div>
           )}
 
@@ -534,7 +381,7 @@ export function SetupConciergeCard({
                   setErrorMsg(null);
                 }}
               >
-                {isZh ? '取消' : 'Cancel'}
+                {t('common.cancel')}
               </UiButton>
               <UiButton
                 variant="primary"
@@ -545,19 +392,13 @@ export function SetupConciergeCard({
                 {executing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>
                   {executing
-                    ? isZh
-                      ? '正在创建并校验...'
-                      : 'Running...'
+                    ? t('setupCard.statusRunning')
                     : plan.kind === 'bot_create' ||
                         plan.kind === 'task_create' ||
                         plan.kind === 'goal_create' ||
                         plan.kind === 'schedule_create'
-                      ? isZh
-                        ? '确认并立即创建'
-                        : 'Confirm & Create'
-                      : isZh
-                        ? '确认并立即测试连接'
-                        : 'Confirm & Test Connection'}
+                      ? t('concierge.confirmCreate')
+                      : t('concierge.confirmTest')}
                 </span>
               </UiButton>
             </div>
@@ -580,7 +421,7 @@ export function SetupConciergeCard({
             ) : (
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             )}
-            <span>{isZh ? result.messageZh : result.message}</span>
+            <span>{result.message}</span>
           </div>
           {result.details && result.details.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1.5 pl-5">
@@ -602,7 +443,7 @@ export function SetupConciergeCard({
                   size="sm"
                   onClick={() => onStartCompanion(result.createdBot!)}
                 >
-                  <span>{isZh ? `立即与「${result.createdBot.name}」对话` : `Chat with ${result.createdBot.name}`}</span>
+                  <span>{t('setupCard.chatWithBot', { name: result.createdBot.name })}</span>
                 </UiButton>
               )}
               {result.createdSessionId && onOpenSession && (
@@ -611,7 +452,7 @@ export function SetupConciergeCard({
                   size="sm"
                   onClick={() => onOpenSession(result.createdSessionId!)}
                 >
-                  <span>{isZh ? '打开任务工作区' : 'Open Task'}</span>
+                  <span>{t('setupCard.openTaskBtn')}</span>
                 </UiButton>
               )}
             </div>

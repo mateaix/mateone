@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ThemeMode } from '../lib/api';
+import { getConnectionConfig } from '../lib/connection';
 
 export interface ThemeTokens {
   bgCanvas: string;
@@ -242,6 +243,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--mo-send-disabled-fg', t.sendDisabledFg);
   }, [activePreset, resolvedAppearance]);
 
+  const persistThemeToRuntime = useCallback((payload: { themeMode?: ThemeMode; themeId?: string }) => {
+    try {
+      const base = getConnectionConfig().localRuntimeUrl.replace(/\/+$/, '');
+      void fetch(`${base}/v1/local-store/appearance`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => undefined);
+    } catch {
+      // ignore offline
+    }
+  }, []);
+
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
     try {
@@ -249,7 +263,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
-  }, []);
+    persistThemeToRuntime({ themeMode: next });
+  }, [persistThemeToRuntime]);
 
   const setThemeId = useCallback((next: string) => {
     setThemeIdState(next);
@@ -261,13 +276,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       } catch {
         // ignore
       }
+      persistThemeToRuntime({ themeMode: preset.appearance, themeId: next });
+    } else {
+      persistThemeToRuntime({ themeId: next });
     }
     try {
       localStorage.setItem('mateone.themeId', next);
     } catch {
       // ignore
     }
-  }, []);
+  }, [persistThemeToRuntime]);
 
   const value = useMemo(
     () => ({

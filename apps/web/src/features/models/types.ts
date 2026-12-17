@@ -1,3 +1,5 @@
+import { translate } from '../../i18n/translate';
+
 export interface ModelCapabilitiesView {
   vision?: boolean;
   toolUse?: boolean;
@@ -233,12 +235,27 @@ export function resolvePriceTier(inputCost?: number, outputCost?: number, isLoca
   return '$$$';
 }
 
-export function effortDisplayLabel(effort: string, locale: string): string {
-  const isZh = locale.startsWith('zh');
-  const map: Record<string, string> = isZh
-    ? { minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '超高', max: '极高' }
-    : { minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max' };
-  return map[effort.toLowerCase()] ?? effort;
+export function effortDisplayLabel(
+  effort: string,
+  locale: string,
+  t?: (key: string) => string,
+): string {
+  const norm = effort.toLowerCase();
+  const keyMap: Record<string, string> = {
+    minimal: 'models.effort.min',
+    low: 'models.effort.low',
+    medium: 'models.effort.med',
+    high: 'models.effort.high',
+    xhigh: 'models.effort.xhigh',
+    max: 'models.effort.max',
+  };
+  if (t && keyMap[norm]) {
+    return t(keyMap[norm]);
+  }
+  if (keyMap[norm]) {
+    return translate(locale, keyMap[norm]);
+  }
+  return effort;
 }
 
 export function parseModelsJsonArray(raw: string): string[] {

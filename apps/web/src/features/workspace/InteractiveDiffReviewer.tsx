@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../../i18n';
 import {
   Check,
   ChevronDown,
@@ -29,7 +30,7 @@ export interface InteractiveDiffReviewerProps {
   workspaceRoot: string;
   branch: string;
   scope: 'unstaged' | 'staged';
-  isZh: boolean;
+  isZh?: boolean;
   streaming: boolean;
   emptyLabel: string;
   onSendFeedback?: (prompt: string, autoSend: boolean) => void;
@@ -59,8 +60,11 @@ function statusShortTag(status: DiffFileStatus): string {
   }
 }
 
-function locationTag(comment: Pick<DiffReviewComment, 'lineNumber' | 'startLine'>, isZh: boolean): string {
-  if (comment.lineNumber === 0) return isZh ? '文件级' : 'File';
+function locationTag(
+  comment: Pick<DiffReviewComment, 'lineNumber' | 'startLine'>,
+  fileLabel: string,
+): string {
+  if (comment.lineNumber === 0) return fileLabel;
   if (comment.startLine !== undefined && comment.startLine !== comment.lineNumber) {
     return `L${Math.min(comment.startLine, comment.lineNumber)}-L${Math.max(comment.startLine, comment.lineNumber)}`;
   }
@@ -72,11 +76,11 @@ export function InteractiveDiffReviewer({
   workspaceRoot,
   branch,
   scope,
-  isZh,
   streaming,
   emptyLabel,
   onSendFeedback,
 }: InteractiveDiffReviewerProps) {
+  const { t, locale } = useI18n();
   const files = useMemo(() => parseUnifiedGitDiff(diffText), [diffText]);
   const [comments, setComments] = useState<DiffReviewComment[]>(() =>
     readDiffComments(workspaceRoot),
@@ -237,7 +241,7 @@ export function InteractiveDiffReviewer({
 
   const handleDispatchComments = (targets: DiffReviewComment[], autoSend: boolean) => {
     if (targets.length === 0 || !onSendFeedback) return;
-    const prompt = formatDiffReviewFeedback(targets, isZh);
+    const prompt = formatDiffReviewFeedback(targets, locale);
     onSendFeedback(prompt, autoSend);
     const ids = new Set(targets.map((c) => c.id));
     const now = Date.now();
@@ -271,7 +275,7 @@ export function InteractiveDiffReviewer({
                 color: 'var(--mo-fg-primary)',
               }}
             >
-              {locationTag(c, isZh)}
+              {locationTag(c, t('diff.locationFile'))}
             </span>
             <span
               data-testid={`diff-comment-status-${c.id}`}
@@ -281,7 +285,7 @@ export function InteractiveDiffReviewer({
                 color: c.sentAt ? 'var(--mo-fg-muted)' : 'var(--mo-fg-primary)',
               }}
             >
-              {c.sentAt ? (isZh ? '已发送' : 'Sent') : isZh ? '待发送' : 'Pending'}
+              {c.sentAt ? t('diff.statusSent') : t('diff.statusPending')}
             </span>
           </div>
           <div className="flex items-center gap-1">
@@ -290,7 +294,7 @@ export function InteractiveDiffReviewer({
                 type="button"
                 disabled={streaming}
                 onClick={() => handleDispatchComments([c], true)}
-                title={isZh ? '仅发送此条批注给智能体' : 'Send this note to agent'}
+                title={t('diff.sendNoteTitle')}
                 className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded disabled:opacity-40"
                 style={{ color: 'var(--mo-fg-secondary)' }}
               >
@@ -303,7 +307,7 @@ export function InteractiveDiffReviewer({
                 setEditingId(c.id);
                 setEditingBody(c.body);
               }}
-              title={isZh ? '编辑批注' : 'Edit note'}
+              title={t('diff.editNoteTitle')}
               className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded"
               style={{ color: 'var(--mo-fg-secondary)' }}
             >
@@ -312,7 +316,7 @@ export function InteractiveDiffReviewer({
             <button
               type="button"
               onClick={() => handleDeleteComment(c.id)}
-              title={isZh ? '删除批注' : 'Delete note'}
+              title={t('diff.deleteNoteTitle')}
               className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded"
               style={{ color: 'var(--mo-fg-muted)' }}
             >
@@ -354,7 +358,7 @@ export function InteractiveDiffReviewer({
                 className="cursor-pointer rounded border px-2 py-0.5 text-[10px]"
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
               >
-                {isZh ? '取消' : 'Cancel'}
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -362,7 +366,7 @@ export function InteractiveDiffReviewer({
                 className="cursor-pointer rounded px-2 py-0.5 text-[10px] font-medium"
                 style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
               >
-                {isZh ? '保存' : 'Save'}
+                {t('common.save')}
               </button>
             </div>
           </div>
@@ -379,7 +383,7 @@ export function InteractiveDiffReviewer({
     if (!activeDraft) return null;
     const loc =
       activeDraft.lineNumber === 0
-        ? isZh ? `${activeDraft.filePath} (文件批注)` : `${activeDraft.filePath} (File note)`
+        ? t('diff.fileNoteLoc', { path: activeDraft.filePath })
         : activeDraft.startLine !== activeDraft.lineNumber
           ? `${activeDraft.filePath} · L${activeDraft.startLine}-L${activeDraft.lineNumber}`
           : `${activeDraft.filePath} · L${activeDraft.lineNumber}`;
@@ -394,12 +398,12 @@ export function InteractiveDiffReviewer({
       >
         <div className="mb-1 flex items-center justify-between text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
           <span className="truncate font-mono">{loc}</span>
-          <span>{isZh ? 'Cmd/Ctrl+Enter 保存' : 'Cmd/Ctrl+Enter to save'}</span>
+          <span>{t('diff.saveShortcut')}</span>
         </div>
         <textarea
           value={activeDraft.body}
           onChange={(e) => setActiveDraft((prev) => (prev ? { ...prev, body: e.target.value } : prev))}
-          placeholder={isZh ? '写下对这一行的修改意见或审查问题…' : 'Leave a review note on this line…'}
+          placeholder={t('diff.commentPlaceholder')}
           rows={2}
           autoFocus
           onKeyDown={(e) => {
@@ -419,7 +423,7 @@ export function InteractiveDiffReviewer({
         />
         <div className="mt-1.5 flex items-center justify-between gap-1.5">
           <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh ? 'Shift+点击另一行可选区段' : 'Shift+click another line for range'}
+            {t('diff.rangeHint')}
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -428,7 +432,7 @@ export function InteractiveDiffReviewer({
               className="cursor-pointer rounded border px-2 py-0.5 text-[10px]"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -438,7 +442,7 @@ export function InteractiveDiffReviewer({
               className="cursor-pointer rounded px-2.5 py-0.5 text-[10px] font-medium disabled:opacity-45"
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
-              {isZh ? '添加批注' : 'Add Note'}
+              {t('diff.addNoteBtn')}
             </button>
           </div>
         </div>
@@ -473,7 +477,7 @@ export function InteractiveDiffReviewer({
       >
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-            {files.length} {isZh ? '个文件' : files.length === 1 ? 'file' : 'files'}
+            {t('diff.filesCount', { count: files.length })}
           </span>
           <span className="font-mono text-[10.5px]" style={{ color: '#16a34a' }}>
             +{stats.additions}
@@ -482,23 +486,23 @@ export function InteractiveDiffReviewer({
             -{stats.deletions}
           </span>
           <span className="text-[10.5px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {stats.reviewed}/{files.length} {isZh ? '已审阅' : 'reviewed'}
+            {t('diff.reviewedCount', { reviewed: stats.reviewed, total: files.length })}
           </span>
         </div>
         {onSendFeedback && (
           <button
             type="button"
             disabled={streaming}
-            onClick={() => onSendFeedback(formatCommitDraftPrompt(files, branch, isZh), false)}
+            onClick={() => onSendFeedback(formatCommitDraftPrompt(files, branch, locale), false)}
             className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[10.5px] font-medium disabled:opacity-45"
             style={{
               borderColor: 'var(--mo-border-default)',
               color: 'var(--mo-fg-secondary)',
             }}
-            title={isZh ? '将变更摘要填入输入框以草拟 Commit 说明' : 'Draft commit message in composer'}
+            title={t('diff.draftCommitTitle')}
           >
             <GitCommitHorizontal className="h-3 w-3" />
-            <span>{isZh ? '草拟提交说明' : 'Draft Commit'}</span>
+            <span>{t('diff.draftCommitBtn')}</span>
           </button>
         )}
       </div>
@@ -515,12 +519,8 @@ export function InteractiveDiffReviewer({
         >
           <span style={{ color: 'var(--mo-fg-primary)' }}>
             {pendingComments.length > 0
-              ? isZh
-                ? `待发送批注 ${pendingComments.length} 条`
-                : `${pendingComments.length} pending review note(s)`
-              : isZh
-                ? `已发送批注 ${sentComments.length} 条`
-                : `${sentComments.length} sent note(s)`}
+              ? t('diff.pendingNotesCount', { count: pendingComments.length })
+              : t('diff.sentNotesCount', { count: sentComments.length })}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {pendingComments.length > 0 && onSendFeedback && (
@@ -536,7 +536,7 @@ export function InteractiveDiffReviewer({
                     color: 'var(--mo-fg-primary)',
                   }}
                 >
-                  <span>{isZh ? '填入输入框' : 'Insert Prompt'}</span>
+                  <span>{t('diff.insertPromptBtn')}</span>
                 </button>
                 <button
                   type="button"
@@ -550,7 +550,7 @@ export function InteractiveDiffReviewer({
                   }}
                 >
                   <Send className="h-3 w-3" />
-                  <span>{isZh ? `发送 (${pendingComments.length})` : `Send (${pendingComments.length})`}</span>
+                  <span>{t('diff.sendCountBtn', { count: pendingComments.length })}</span>
                 </button>
               </>
             )}
@@ -561,7 +561,7 @@ export function InteractiveDiffReviewer({
                 className="mo-hover inline-flex h-6 cursor-pointer items-center rounded border px-2 text-[10.5px]"
                 style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
               >
-                {isZh ? '清空已发送' : 'Clear sent'}
+                {t('diff.clearSentBtn')}
               </button>
             )}
           </div>
@@ -570,9 +570,7 @@ export function InteractiveDiffReviewer({
 
       {/* Hint bar */}
       <div className="px-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-        {isZh
-          ? '点击任意代码行添加行级审阅批注（Shift+点击可选区段），完成后一键发回智能体修改。'
-          : 'Click any diff line to annotate (Shift+click for range), then hand feedback back to your agent.'}
+        {t('diff.hintBar')}
       </div>
 
       {/* File Cards */}
@@ -676,7 +674,7 @@ export function InteractiveDiffReviewer({
                   <button
                     type="button"
                     onClick={() => handleOpenFileDraft(file.filePath)}
-                    title={isZh ? '添加文件级批注' : 'Add file-level note'}
+                    title={t('diff.addFileNoteTitle')}
                     className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded border"
                     style={{
                       borderColor: 'var(--mo-border-default)',
@@ -698,7 +696,7 @@ export function InteractiveDiffReviewer({
                     }}
                   >
                     <Check className="h-2.5 w-2.5" />
-                    <span>{isZh ? '已阅' : 'Reviewed'}</span>
+                    <span>{t('diff.reviewedBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -716,11 +714,11 @@ export function InteractiveDiffReviewer({
 
                   {file.isBinary ? (
                     <div className="px-3 py-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {isZh ? '二进制文件变更（无文本 Diff）' : 'Binary file changed'}
+                      {t('diff.binaryFile')}
                     </div>
                   ) : file.hunks.length === 0 ? (
                     <div className="px-3 py-2 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {isZh ? '仅文件模式或重命名变更' : 'Mode or rename change only'}
+                      {t('diff.modeRenameOnly')}
                     </div>
                   ) : (
                     file.hunks.map((hunk, hIdx) => (

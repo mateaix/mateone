@@ -1,3 +1,4 @@
+import { translate } from '../../i18n';
 import { getConnectionConfig } from '../../lib/connection';
 import {
   streamLocalCliTurn,
@@ -74,7 +75,8 @@ export async function runSingleEnginePrompt(params: {
   cliHarnesses: LocalCliHarnessInfo[];
   cliPrefsMap: Record<string, LocalCliPeerPref>;
   localModels: DiscoveredLocalModel[];
-  isZh: boolean;
+  isZh?: boolean;
+  locale?: string;
   signal: AbortSignal;
   onDelta?: (delta: string) => void;
   onToolActivity?: () => void;
@@ -90,10 +92,12 @@ export async function runSingleEnginePrompt(params: {
     cliPrefsMap,
     localModels,
     isZh,
+    locale,
     signal,
     onDelta,
     onToolActivity,
   } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
 
   const picked = pickReadyEngine(preferredHarness, cliHarnesses, cliPrefsMap, localModels);
   if (picked.cli) {
@@ -153,11 +157,7 @@ export async function runSingleEnginePrompt(params: {
     };
   }
 
-  throw new Error(
-    isZh
-      ? `未检测到可用的本地 CLI（${preferredHarness}）或本地模型。`
-      : `No ready local CLI (${preferredHarness}) or local model found.`,
-  );
+  throw new Error(translate(effLocale, 'orca.exec.noLocalCli', { harness: preferredHarness }));
 }
 
 export async function runOrcaWorkerTask(params: {
@@ -166,13 +166,25 @@ export async function runOrcaWorkerTask(params: {
   cliHarnesses: LocalCliHarnessInfo[];
   cliPrefsMap: Record<string, LocalCliPeerPref>;
   localModels: DiscoveredLocalModel[];
-  isZh: boolean;
+  isZh?: boolean;
+  locale?: string;
   signal: AbortSignal;
   onDelta: (delta: string) => void;
   onToolActivity?: () => void;
 }): Promise<OrcaWorkerRunResult> {
-  const { worker, prompt, cliHarnesses, cliPrefsMap, localModels, isZh, signal, onDelta, onToolActivity } =
-    params;
+  const {
+    worker,
+    prompt,
+    cliHarnesses,
+    cliPrefsMap,
+    localModels,
+    isZh,
+    locale,
+    signal,
+    onDelta,
+    onToolActivity,
+  } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
 
   const targetCwd = worker.worktreePath?.trim() || DEFAULT_CWD;
   const perm =
@@ -180,9 +192,17 @@ export async function runOrcaWorkerTask(params: {
       ? worker.permissionMode
       : 'default';
 
-  const systemPrompt = isZh
-    ? `[Orca 多智能体协同任务]\n团队：${worker.teamTitle}\n你的代号：${worker.workerName}（角色：${worker.workerRole} · 权限：${perm}）\n工作目录：${targetCwd}${worker.systemPrompt?.trim() ? `\n补充角色设定：${worker.systemPrompt.trim()}` : ''}\n请基于真实代码与上下文完成任务，并以清晰简洁的工程汇报格式输出结果。`
-    : `[Orca Multi-Agent Task]\nTeam: ${worker.teamTitle}\nWorker: ${worker.workerName} (Role: ${worker.workerRole} · Mode: ${perm})\nWorking directory: ${targetCwd}${worker.systemPrompt?.trim() ? `\nPersona: ${worker.systemPrompt.trim()}` : ''}\nReturn a crisp, concrete engineering status report.`;
+  const persona = worker.systemPrompt?.trim()
+    ? translate(effLocale, 'orca.exec.personaPrefix', { text: worker.systemPrompt.trim() })
+    : '';
+  const systemPrompt = translate(effLocale, 'orca.exec.workerSystem', {
+    team: worker.teamTitle,
+    worker: worker.workerName,
+    role: worker.workerRole,
+    perm,
+    cwd: targetCwd,
+    persona,
+  });
 
   return runSingleEnginePrompt({
     preferredHarness: worker.harnessKind,
@@ -194,7 +214,7 @@ export async function runOrcaWorkerTask(params: {
     cliHarnesses,
     cliPrefsMap,
     localModels,
-    isZh,
+    locale: effLocale,
     signal,
     onDelta,
     onToolActivity,
@@ -209,7 +229,8 @@ export async function runOrcaLeadPlan(params: {
   cliHarnesses: LocalCliHarnessInfo[];
   cliPrefsMap: Record<string, LocalCliPeerPref>;
   localModels: DiscoveredLocalModel[];
-  isZh: boolean;
+  isZh?: boolean;
+  locale?: string;
   signal: AbortSignal;
 }): Promise<{ assignments: Record<string, string>; planSummary: string }> {
   const {
@@ -221,20 +242,23 @@ export async function runOrcaLeadPlan(params: {
     cliPrefsMap,
     localModels,
     isZh,
+    locale,
     signal,
   } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
 
   const fallbackAssignments: Record<string, string> = {};
   for (const w of workers) {
-    fallbackAssignments[w.id] = isZh
-      ? `请以「${w.role}」视角完成以下总任务中属于你的部分：${mission}`
-      : `Execute the ${w.role} portion of this mission: ${mission}`;
+    fallbackAssignments[w.id] = translate(effLocale, 'orca.exec.fallbackAssign', {
+      role: w.role,
+      mission,
+    });
   }
 
   if (workers.length <= 1) {
     return {
       assignments: fallbackAssignments,
-      planSummary: isZh ? `单兵直派：${mission}` : `Direct dispatch: ${mission}`,
+      planSummary: translate(effLocale, 'orca.exec.directDispatch', { mission }),
     };
   }
 
@@ -242,9 +266,7 @@ export async function runOrcaLeadPlan(params: {
     .map((w) => `- id: "${w.id}", name: "${w.name}", role: "${w.role}", harness: "${w.harnessKind}"`)
     .join('\n');
 
-  const systemPrompt = isZh
-    ? '你是 Orca 团队主控协调官（Lead Coordinator）。请将总目标拆解为互不重叠、职责明确的子任务 JSON，仅返回 JSON 对象：{"planSummary":"一句话总策略","tasks":{"workerId":"具体可执行子任务"}}。'
-    : 'You are the Orca Team Lead Coordinator. Split the mission into crisp, non-overlapping subtasks per worker. Return ONLY JSON: {"planSummary":"short overview","tasks":{"workerId":"actionable subtask"}}.';
+  const systemPrompt = translate(effLocale, 'orca.exec.leadPlanSystem');
 
   const userPrompt = `Team: ${teamTitle}\nMission: ${mission}\nWorkers:\n${workerSpecs}`;
 
@@ -258,7 +280,7 @@ export async function runOrcaLeadPlan(params: {
       cliHarnesses,
       cliPrefsMap,
       localModels,
-      isZh,
+      locale: effLocale,
       signal,
     });
     const jsonMatch = res.text.match(/\{[\s\S]*\}/);
@@ -285,9 +307,7 @@ export async function runOrcaLeadPlan(params: {
 
   return {
     assignments: fallbackAssignments,
-    planSummary: isZh
-      ? `按角色自动拆解为 ${workers.length} 项并行子任务`
-      : `Decomposed mission into ${workers.length} parallel role subtasks`,
+    planSummary: translate(effLocale, 'orca.exec.decomposedSummary', { count: workers.length }),
   };
 }
 
@@ -299,7 +319,8 @@ export async function runOrcaLeadSynthesis(params: {
   cliHarnesses: LocalCliHarnessInfo[];
   cliPrefsMap: Record<string, LocalCliPeerPref>;
   localModels: DiscoveredLocalModel[];
-  isZh: boolean;
+  isZh?: boolean;
+  locale?: string;
   signal: AbortSignal;
 }): Promise<string> {
   const {
@@ -311,16 +332,16 @@ export async function runOrcaLeadSynthesis(params: {
     cliPrefsMap,
     localModels,
     isZh,
+    locale,
     signal,
   } = params;
+  const effLocale = locale ?? (isZh ? 'zh-CN' : 'en');
 
   const compiled = workers
     .map((w) => `### ${w.name} (${w.role} · ${w.harnessKind})\n${w.reportText.slice(0, 1800)}`)
     .join('\n\n');
 
-  const systemPrompt = isZh
-    ? '你是 Orca 团队主控协调官（Lead Coordinator）。请汇总各 Worker 的实际汇报，去除重复与冲突，输出精炼可交付的 Markdown 总结（包含：1. 总体结论 2. 各成员核心产出 3. 风险与下一步）。'
-    : 'You are the Orca Lead Coordinator. Synthesize all worker reports into one crisp, actionable Markdown delivery summary (Conclusion, Key Outputs, Risks & Next Steps).';
+  const systemPrompt = translate(effLocale, 'orca.exec.leadSynthesisSystem');
 
   const userPrompt = `Team: ${teamTitle}\nMission: ${mission || 'Team Summary'}\n\nWorker Reports:\n${compiled}`;
 
@@ -334,13 +355,11 @@ export async function runOrcaLeadSynthesis(params: {
       cliHarnesses,
       cliPrefsMap,
       localModels,
-      isZh,
+      locale: effLocale,
       signal,
     });
     return res.text;
   } catch {
-    return isZh
-      ? `### 团队汇总（${teamTitle}）\n\n${compiled}`
-      : `### Team Synthesis (${teamTitle})\n\n${compiled}`;
+    return translate(effLocale, 'orca.exec.synthesisFallback', { teamTitle, compiled });
   }
 }

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { cancelLocalCliTurn } from '../../lib/localRuntime';
+import { useI18n } from '../../i18n';
 import { UiSelect, type UiSelectOption } from '../../components/ui';
 import { saveLocalCliPref, type LocalCliPeerPref } from '../models/modelPrefs';
 import {
@@ -24,11 +25,15 @@ import {
   type SlashCommandItem,
 } from './composerPalette';
 import { AtMentionPopover, SlashCommandPopover } from './ComposerPalettes';
+import {
+  ComposerEffortControl,
+  type ReasoningEffortLevel,
+} from './ComposerEffortControl';
 
 export interface WorkspaceComposerProps {
   popoverPlacement: 'above' | 'below';
-  t: (key: string) => string;
-  isZh: boolean;
+  t?: (key: string) => string;
+  isZh?: boolean;
   trigger: ComposerTrigger;
   slashItems: SlashCommandItem[];
   atItems: AtResourceItem[];
@@ -54,6 +59,9 @@ export interface WorkspaceComposerProps {
   modelSelection: string;
   onModelSelectionChange: (val: string) => void;
   modelSourceOptions: UiSelectOption[];
+  reasoningEffort?: ReasoningEffortLevel;
+  availableEfforts?: ReasoningEffortLevel[];
+  onReasoningEffortChange?: (next: ReasoningEffortLevel) => void;
   compareMode: boolean;
   onCompareModeChange: React.Dispatch<React.SetStateAction<boolean>>;
   compareSelection: string;
@@ -75,6 +83,7 @@ export interface WorkspaceComposerProps {
   workspaceRoot: string;
   onWorkspaceRootChange: (next: string) => void;
   streaming: boolean;
+  onStopStream?: () => void;
   onQueueWhileStreaming?: () => void;
   queueBannerNode?: ReactNode;
   activeCliTurnIdRef: RefObject<string | null>;
@@ -82,10 +91,9 @@ export interface WorkspaceComposerProps {
 }
 
 export function WorkspaceComposer(props: WorkspaceComposerProps) {
+  const { t } = useI18n();
   const {
     popoverPlacement,
-    t,
-    isZh,
     trigger,
     slashItems,
     atItems,
@@ -111,6 +119,9 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     modelSelection,
     onModelSelectionChange,
     modelSourceOptions,
+    reasoningEffort = 'auto',
+    availableEfforts = ['auto', 'low', 'medium', 'high', 'xhigh'],
+    onReasoningEffortChange,
     compareMode,
     onCompareModeChange,
     compareSelection,
@@ -132,6 +143,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     workspaceRoot,
     onWorkspaceRootChange,
     streaming,
+    onStopStream,
     onQueueWhileStreaming,
     queueBannerNode,
     activeCliTurnIdRef,
@@ -148,16 +160,12 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
       : null;
   const permShort =
     cliPermissionMode === 'acceptEdits'
-      ? isZh
-        ? '自动编辑'
-        : 'Auto Edit'
+      ? t('composer.permAutoEditShort')
       : cliPermissionMode === 'plan'
         ? 'Plan'
-        : isZh
-          ? '标准'
-          : 'Default';
+        : t('composer.permDefaultShort');
   const credShort =
-    cliCredentialMode === 'bridge' ? 'Bridge' : isZh ? '原生' : 'Native';
+    cliCredentialMode === 'bridge' ? 'Bridge' : t('composer.credNativeShort');
 
   return (
     <div className="relative w-full">
@@ -242,9 +250,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   }}
                   title={
                     routeLabel
-                      ? isZh
-                        ? `将直接通过 ${routeLabel} 并注入伙伴角色人设执行`
-                        : `Executes via ${routeLabel} with Companion role instructions`
+                      ? t('composer.companionRouteTip', { route: routeLabel })
                       : undefined
                   }
                 >
@@ -413,8 +419,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 }}
                 className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center justify-self-end rounded-md"
                 style={{ color: 'var(--mo-fg-muted)' }}
-                aria-label={isZh ? '关闭对比 PK' : 'Close Arena PK'}
-                title={isZh ? '关闭对比 PK' : 'Close Arena PK'}
+                aria-label={t('composer.closeArena')}
+                title={t('composer.closeArena')}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -433,7 +439,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                     }}
                   >
                     <Scale className="h-3 w-3" />
-                    <span>{isZh ? '裁判' : 'Judge'}</span>
+                    <span>{t('composer.judgeLabel')}</span>
                   </span>
                   <UiSelect
                     variant="pill"
@@ -446,16 +452,14 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                     options={[
                       {
                         value: 'same-as-left',
-                        label: isZh ? '自动 (同模型 A)' : 'Auto (Same as A)',
+                        label: t('composer.judgeAutoSameAsA'),
                       },
                       ...modelSourceOptions,
                     ]}
                   />
                 </div>
                 <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh
-                    ? '1. 独立提案 → 2. 交叉质询 → 3. 共识裁决'
-                    : '1. Proposals → 2. Cross-Critique → 3. Consensus Verdict'}
+                  {t('composer.debateFlowHint')}
                 </span>
               </div>
             )}
@@ -498,16 +502,26 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             </div>
 
             {!compareMode && (
-              <UiSelect
-                variant="pill"
-                placement="auto"
-                minMenuWidth={270}
-                className="ml-0.5 min-w-0 max-w-[88px] shrink @[420px]:max-w-[132px] @[540px]:max-w-[152px] @[640px]:max-w-[172px]"
-                ariaLabel="Model Source"
-                value={modelSelection}
-                onChange={onModelSelectionChange}
-                options={modelSourceOptions}
-              />
+              <>
+                <UiSelect
+                  variant="pill"
+                  placement="auto"
+                  minMenuWidth={270}
+                  className="ml-0.5 min-w-0 max-w-[88px] shrink @[420px]:max-w-[132px] @[540px]:max-w-[152px] @[640px]:max-w-[172px]"
+                  ariaLabel="Model Source"
+                  value={modelSelection}
+                  onChange={onModelSelectionChange}
+                  options={modelSourceOptions}
+                />
+                {onReasoningEffortChange && (
+                  <ComposerEffortControl
+                    effort={reasoningEffort}
+                    availableLevels={availableEfforts}
+                    onChange={onReasoningEffortChange}
+                    popoverPlacement={popoverPlacement}
+                  />
+                )}
+              </>
             )}
 
             <button
@@ -520,14 +534,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 borderColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'transparent',
                 color: compareMode && !debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
               }}
-              title={
-                isZh
-                  ? '并排对比两个模型或 CLI 引擎的回答效果'
-                  : 'Compare two models or CLIs side-by-side'
-              }
+              title={t('composer.arenaTitle')}
             >
               <Columns2 className="h-3 w-3 shrink-0" />
-              <span className="hidden @[460px]:inline">{isZh ? 'PK' : 'Arena'}</span>
+              <span className="hidden @[460px]:inline">{t('composer.arenaShort')}</span>
             </button>
 
             <button
@@ -540,14 +550,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 borderColor: debateMode ? 'var(--mo-send-bg)' : 'transparent',
                 color: debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
               }}
-              title={
-                isZh
-                  ? '开启 3 轮跨 Agent 共识辩论（提案 → 交叉质询 → 裁判共识裁决）'
-                  : '3-stage Cross-Agent Consensus Debate (Proposals → Cross-Critique → Verdict)'
-              }
+              title={t('composer.debateTitle')}
             >
               <Scale className="h-3 w-3 shrink-0" />
-              <span className="hidden @[460px]:inline">{isZh ? '辩论' : 'Debate'}</span>
+              <span className="hidden @[460px]:inline">{t('composer.debateShort')}</span>
             </button>
 
             {hasCliSelection ? (
@@ -567,7 +573,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   borderColor: showCliOptions ? 'var(--mo-send-bg)' : 'transparent',
                   color: showCliOptions ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
                 }}
-                title={`${isZh ? 'CLI 权限与凭证路由设置' : 'CLI Permission & Credential'} · ${permShort} · ${credShort}`}
+                title={`${t('composer.cliSettingsTitle')} · ${permShort} · ${credShort}`}
                 aria-expanded={showCliOptions}
               >
                 <SlidersHorizontal className="h-3 w-3 shrink-0" />
@@ -584,7 +590,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   color: 'var(--mo-fg-secondary)',
                 }}
               >
-                {isZh ? '本地直连 · 免费' : 'Local · Free'}
+                {t('composer.localFreePill')}
               </span>
             ) : null}
 
@@ -624,15 +630,19 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                     borderColor: 'var(--mo-border-default)',
                     color: 'var(--mo-fg-primary)',
                   }}
-                  title={isZh ? '加入待发送队列（当前轮完成后自动发送）' : 'Queue follow-up turn'}
+                  title={t('composer.queueTitle')}
                 >
                   <ListPlus className="h-3 w-3 shrink-0" />
-                  <span className="hidden @[440px]:inline">{isZh ? '排队' : 'Queue'}</span>
+                  <span className="hidden @[440px]:inline">{t('composer.queueShort')}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => {
+                  if (onStopStream) {
+                    onStopStream();
+                    return;
+                  }
                   if (activeCliTurnIdRef.current) {
                     void cancelLocalCliTurn(activeCliTurnIdRef.current);
                   }
@@ -668,7 +678,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           >
             <div className="flex items-center gap-1.5">
               <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '权限模式' : 'Permission'}
+                {t('composer.permissionLabel')}
               </span>
               <div
                 className="inline-flex items-center rounded-lg border p-0.5"
@@ -679,9 +689,9 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               >
                 {(
                   [
-                    { id: 'default', label: isZh ? '标准权限' : 'Default' },
-                    { id: 'plan', label: isZh ? 'Plan 只读' : 'Plan Only' },
-                    { id: 'acceptEdits', label: isZh ? '自动编辑' : 'Auto Edit' },
+                    { id: 'default', label: t('composer.permDefault') },
+                    { id: 'plan', label: t('composer.permPlanOnly') },
+                    { id: 'acceptEdits', label: t('composer.permAutoEdit') },
                   ] as const
                 ).map((opt) => {
                   const active = cliPermissionMode === opt.id;
@@ -705,7 +715,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
             <div className="flex items-center gap-1.5">
               <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '凭证模式' : 'Credential'}
+                {t('composer.credentialLabel')}
               </span>
               <div
                 className="inline-flex items-center rounded-lg border p-0.5"
@@ -716,8 +726,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               >
                 {(
                   [
-                    { id: 'native', label: isZh ? '原生登录' : 'Native Auth' },
-                    { id: 'bridge', label: isZh ? 'Bridge 代理' : 'Rust Bridge' },
+                    { id: 'native', label: t('composer.credNative') },
+                    { id: 'bridge', label: t('composer.credBridge') },
                   ] as const
                 ).map((opt) => {
                   const active = cliCredentialMode === opt.id;

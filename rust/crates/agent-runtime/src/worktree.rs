@@ -1,13 +1,25 @@
+use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+const GIT_READ_TIMEOUT: Duration = Duration::from_secs(5);
+const GIT_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+const GIT_TIMEOUT_COOLDOWN: Duration = Duration::from_secs(60);
+
+static GIT_TIMEOUT_COOLDOWNS: OnceLock<Mutex<HashMap<PathBuf, Instant>>> = OnceLock::new();
 
 #[derive(Debug, Error)]
 pub enum GitError {
     #[error("git command failed: {0}")]
     CommandFailed(String),
+    #[error("git command timed out: {0}")]
+    TimedOut(String),
     #[error("invalid worktree branch or path: {0}")]
     InvalidInput(String),
     #[error("io error: {0}")]
@@ -50,17 +62,159 @@ pub struct WorktreeMergeResult {
     pub summary: String,
 }
 
-fn run_git(repo_dir: &Path, args: &[&str]) -> Result<String, GitError> {
-    let output = Command::new("git")
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeCleanupResult {
+    pub cleaned: bool,
+    pub reason: String,
+    pub branch_deleted: bool,
+}
+
+fn cooldown_map() -> &'static Mutex<HashMap<PathBuf, Instant>> {
+    GIT_TIMEOUT_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn check_read_cooldown(repo_dir: &Path) -> Option<u64> {
+    let Ok(mut guard) = cooldown_map().lock() else {
+        return None;
+    };
+    let now = Instant::now();
+    if let Some(until) = guard.get(repo_dir).copied() {
+        if now < until {
+            return Some((until - now).as_secs().max(1));
+        }
+        guard.remove(repo_dir);
+    }
+    None
+}
+
+fn record_timeout_cooldown(repo_dir: &Path) {
+    if let Ok(mut guard) = cooldown_map().lock() {
+        guard.insert(repo_dir.to_path_buf(), Instant::now() + GIT_TIMEOUT_COOLDOWN);
+    }
+}
+
+pub fn run_git_with_timeout(
+    repo_dir: &Path,
+    args: &[&str],
+    timeout: Duration,
+    is_read_probe: bool,
+) -> Result<String, GitError> {
+    if is_read_probe {
+        if let Some(rem) = check_read_cooldown(repo_dir) {
+            return Err(GitError::TimedOut(format!(
+                "git read probe skipped during {rem}s cooldown for {}",
+                repo_dir.display()
+            )));
+        }
+    }
+
+    let mut child = Command::new("git")
         .arg("-C")
         .arg(repo_dir)
         .args(args)
-        .output()?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(GitError::CommandFailed(stderr));
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let out_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = stdout_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = stderr_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let start = Instant::now();
+    let status = loop {
+        if let Some(st) = child.try_wait()? {
+            break st;
+        }
+        if start.elapsed() >= timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            if is_read_probe {
+                record_timeout_cooldown(repo_dir);
+            }
+            return Err(GitError::TimedOut(format!(
+                "git {} timed out after {}s",
+                args.join(" "),
+                timeout.as_secs()
+            )));
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    };
+
+    let stdout = out_handle.join().unwrap_or_default();
+    let stderr = err_handle.join().unwrap_or_default();
+    if !status.success() {
+        let stderr_text = String::from_utf8_lossy(&stderr).trim().to_string();
+        return Err(GitError::CommandFailed(stderr_text));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    Ok(String::from_utf8_lossy(&stdout).trim().to_string())
+}
+
+fn run_git(repo_dir: &Path, args: &[&str]) -> Result<String, GitError> {
+    let is_probe = matches!(
+        args.first().copied(),
+        Some("rev-parse" | "status" | "diff" | "worktree")
+    ) && args.get(1).copied() != Some("add")
+        && args.get(1).copied() != Some("remove");
+    let timeout = if is_probe {
+        GIT_READ_TIMEOUT
+    } else {
+        GIT_WRITE_TIMEOUT
+    };
+    run_git_with_timeout(repo_dir, args, timeout, is_probe)
+}
+
+pub fn cleanup_worktree_safe(
+    repo_dir: &Path,
+    worktree_path: &Path,
+    force: bool,
+) -> Result<WorktreeCleanupResult, GitError> {
+    if !worktree_path.exists() {
+        let _ = run_git(repo_dir, &["worktree", "prune"]);
+        return Ok(WorktreeCleanupResult {
+            cleaned: false,
+            reason: "not_found".to_string(),
+            branch_deleted: false,
+        });
+    }
+
+    let status = run_git(worktree_path, &["status", "--porcelain"])?;
+    if !status.trim().is_empty() && !force {
+        return Ok(WorktreeCleanupResult {
+            cleaned: false,
+            reason: "dirty_kept".to_string(),
+            branch_deleted: false,
+        });
+    }
+
+    let branch = run_git(worktree_path, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .ok()
+        .filter(|b| !b.is_empty() && b != "HEAD");
+    remove_worktree(repo_dir, worktree_path, force || status.trim().is_empty())?;
+    let mut branch_deleted = false;
+    if let Some(br) = branch {
+        if br.starts_with("mateone/") || br.starts_with("feat/") || br.starts_with("orca/") {
+            branch_deleted = run_git(repo_dir, &["branch", "-d", &br]).is_ok();
+        }
+    }
+    Ok(WorktreeCleanupResult {
+        cleaned: true,
+        reason: "cleaned".to_string(),
+        branch_deleted,
+    })
 }
 
 pub fn inspect_git_context(repo_dir: &Path) -> Result<GitContext, GitError> {
@@ -334,6 +488,24 @@ mod tests {
         assert!(merged.cleaned_up);
         assert!(repo.join("WORKER.md").exists());
         assert_eq!(list_worktrees(&repo).unwrap().len(), 1);
+
+        // Safe cleanup preserves dirty worktree when force=false, reclaims clean worktree + branch
+        let wt3 = repo.join(".mateone-worktrees/wt-dirty-check");
+        std::fs::create_dir_all(wt3.parent().unwrap()).unwrap();
+        create_worktree(&repo, &wt3, "mateone/wt-dirty-check").unwrap();
+        fs::write(wt3.join("UNCOMMITTED.txt"), "keep me\n").unwrap();
+        let kept = cleanup_worktree_safe(&repo, &wt3, false).unwrap();
+        assert!(!kept.cleaned);
+        assert_eq!(kept.reason, "dirty_kept");
+        assert!(wt3.exists());
+
+        fs::remove_file(wt3.join("UNCOMMITTED.txt")).unwrap();
+        let cleaned = cleanup_worktree_safe(&repo, &wt3, false).unwrap();
+        assert!(cleaned.cleaned);
+        assert_eq!(cleaned.reason, "cleaned");
+        assert!(cleaned.branch_deleted);
+        assert!(!wt3.exists());
+
         let _ = fs::remove_dir_all(&base);
     }
 }

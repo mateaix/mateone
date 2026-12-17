@@ -8,6 +8,7 @@ import {
   UiSelect,
   type UiSelectOption,
 } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import {
   getCatalogEntry,
   type GroupPolicy,
@@ -36,9 +37,6 @@ export function ImConnectWizardModal({
   platformSelectOptions,
   botSelectOptions,
   saving,
-  isZh,
-  isKo,
-  tr,
   platformLabel,
   platformTransport,
   onSubmit,
@@ -51,13 +49,11 @@ export function ImConnectWizardModal({
   platformSelectOptions: UiSelectOption[];
   botSelectOptions: UiSelectOption[];
   saving: boolean;
-  isZh: boolean;
-  isKo: boolean;
-  tr: (en: string, zh: string, ko?: string) => string;
   platformLabel: (platform: string) => string;
   platformTransport: (entry: PlatformCatalogEntry) => string;
   onSubmit: (payload: ImWizardSubmitPayload) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [wizardPlatform, setWizardPlatform] = useState('feishu');
   const [wizardChannel, setWizardChannel] = useState('');
   const [wizardMode, setWizardMode] = useState<WizardAuthMode>('webhook');
@@ -188,8 +184,8 @@ export function ImConnectWizardModal({
       onClose={onClose}
       title={
         wizardTargetId
-          ? tr(`Configure ${platformLabel(wizardPlatform)}`, `配置 ${platformLabel(wizardPlatform)} 凭证`, `${platformLabel(wizardPlatform)} 설정`)
-          : tr('Connect IM Channel', '接入 IM 渠道', 'IM 채널 연결')
+          ? t('im.wizardTitleEdit', { platform: platformLabel(wizardPlatform) })
+          : t('im.wizardTitleNew')
       }
       subtitle={platformTransport(selectedEntry)}
       size="lg"
@@ -198,7 +194,7 @@ export function ImConnectWizardModal({
         {!wizardTargetId && (
           <label className="block space-y-1 text-xs">
             <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Platform', 'IM 平台', '플랫폼')}
+              {t('im.platformLabel')}
             </span>
             <UiSelect
               variant="field"
@@ -209,14 +205,14 @@ export function ImConnectWizardModal({
                 setWizardMode(next.defaultMode);
               }}
               options={platformSelectOptions}
-              ariaLabel={tr('Platform', 'IM 平台', '플랫폼')}
+              ariaLabel={t('im.platformLabel')}
             />
           </label>
         )}
 
         <label className="block space-y-1 text-xs">
           <span style={{ color: 'var(--mo-fg-secondary)' }}>
-            {tr('Channel / Group / Recipient ID', '外部群聊 / 频道 / 接收账号 ID', '채널 / 그룹 / 수신자 ID')}
+            {t('im.channelIdLabel')}
           </span>
           <UiInput
             value={wizardChannel}
@@ -230,18 +226,18 @@ export function ImConnectWizardModal({
         {selectedEntry.modes.length > 1 && (
           <div className="space-y-1 text-xs">
             <span className="block" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Authentication Mode', '认证接入方式', '인증 방식')}
+              {t('im.authModeLabel')}
             </span>
             <UiSegmentedControl<WizardAuthMode>
               value={
-                selectedEntry.modes.some((m) => m.id === wizardMode)
+                selectedEntry.modes.includes(wizardMode)
                   ? wizardMode
                   : selectedEntry.defaultMode
               }
               onChange={setWizardMode}
               options={selectedEntry.modes.map((m) => ({
-                id: m.id,
-                label: isZh ? m.labelZh : isKo ? m.labelKo : m.labelEn,
+                id: m,
+                label: t(`im.cat.${selectedEntry.id}.mode.${m}`),
               }))}
             />
           </div>
@@ -252,7 +248,7 @@ export function ImConnectWizardModal({
             <div className="space-y-2.5">
               <label className="block space-y-1 text-xs">
                 <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {tr('Webhook URL (optional for sandbox)', 'Webhook 地址（留空则为沙盒模拟）', 'Webhook URL (비우면 시뮬레이션)')}
+                  {t('im.webhookOptionalLabel')}
                 </span>
                 <UiInput
                   value={wizardWebhookUrl}
@@ -266,7 +262,7 @@ export function ImConnectWizardModal({
               </label>
               <label className="block space-y-1 text-xs">
                 <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {tr('HMAC Signing Secret (optional)', '加签密钥 Secret（可选）', 'HMAC 서명 시크릿 (선택)')}
+                  {t('im.hmacSecretLabel')}
                 </span>
                 <UiInput
                   type="password"
@@ -304,7 +300,7 @@ export function ImConnectWizardModal({
         {wizardPlatform === 'wecom' && wizardMode === 'webhook' && (
           <label className="block space-y-1 text-xs">
             <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('WeCom Webhook URL', '企业微信群机器人 Webhook 地址', 'WeCom Webhook URL')}
+              {t('im.wecomWebhookLabel')}
             </span>
             <UiInput
               value={wizardWebhookUrl}
@@ -330,7 +326,7 @@ export function ImConnectWizardModal({
             </label>
             <label className="block space-y-1 text-xs">
               <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Department ID (optional)', '部门 ID toParty（可选）', '부서 ID (선택)')}
+                {t('im.deptIdLabel')}
               </span>
               <UiInput value={wizardToParty} onChange={(e) => setWizardToParty(e.target.value)} placeholder="1" />
             </label>
@@ -341,7 +337,7 @@ export function ImConnectWizardModal({
           <div className="space-y-2.5">
             <label className="block space-y-1 text-xs">
               <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('iLink Sidecar Gateway URL', 'iLink 协议网关地址', 'iLink 게이트웨이 URL')}
+                {t('im.ilinkGatewayLabel')}
               </span>
               <UiInput value={wizardWebhookUrl} onChange={(e) => setWizardWebhookUrl(e.target.value)} placeholder="http://127.0.0.1:8099/ilink/send" />
             </label>
@@ -390,7 +386,7 @@ export function ImConnectWizardModal({
             </label>
             <label className="block space-y-1 text-xs">
               <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                {tr('Custom API Base (optional)', '自定义代理 API（可选）', '커스텀 API Base (선택)')}
+                {t('im.customApiBaseLabel')}
               </span>
               <UiInput value={wizardApiBase} onChange={(e) => setWizardApiBase(e.target.value)} placeholder="https://api.telegram.org" />
             </label>
@@ -420,16 +416,8 @@ export function ImConnectWizardModal({
             }}
           >
             {wizardMode === 'imessage_live'
-              ? tr(
-                  'Delivers directly through macOS Messages.app via AppleScript using the recipient phone number or Apple ID above.',
-                  '通过本机 macOS 信息 App (Messages.app) AppleScript 直发，请确保系统「辅助功能/自动化」授权并填入对方手机号或 Apple ID。',
-                  '위의 전화번호 또는 Apple ID로 macOS 메시지 앱 AppleScript를 통해 직접 전송합니다.',
-                )
-              : tr(
-                  'Runs in sandbox simulation without invoking macOS Messages.app.',
-                  '以沙盒模拟模式运行，仅持久化聊天记录而不触发真实短信/iMessage 发送。',
-                  '실제 메시지 전송 없이 샌드박스 시뮬레이션으로 동작합니다.',
-                )}
+              ? t('im.imessageLiveHint')
+              : t('im.imessageSimHint')}
           </div>
         )}
 
@@ -442,20 +430,20 @@ export function ImConnectWizardModal({
         >
           <label className="block space-y-1 text-xs">
             <span className="flex items-center gap-1" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Route to Companion', '绑定处理伙伴', '연결 동반자')}
+              {t('im.routeToCompanion')}
             </span>
             <UiSelect
               variant="field"
               value={wizardBotId}
               onChange={setWizardBotId}
               options={botSelectOptions}
-              ariaLabel={tr('Route to Companion', '绑定处理伙伴', '연결 동반자')}
+              ariaLabel={t('im.routeToCompanion')}
             />
           </label>
           <label className="block space-y-1 text-xs">
             <span className="flex items-center gap-1" style={{ color: 'var(--mo-fg-secondary)' }}>
               <FolderGit2 className="h-3 w-3" />
-              {tr('Working Directory', '绑定工作区路径', '작업 폴더')}
+              {t('im.workingDirLabel')}
             </span>
             <UiInput
               value={wizardWorkingDir}
@@ -465,15 +453,15 @@ export function ImConnectWizardModal({
           </label>
           <div className="space-y-1 text-xs sm:col-span-2">
             <span className="block" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {tr('Group Policy', '群聊回复策略', '그룹 정책')}
+              {t('im.groupPolicyLabel')}
             </span>
             <UiSegmentedControl<GroupPolicy>
               value={wizardGroupPolicy}
               onChange={setWizardGroupPolicy}
               options={[
-                { id: 'mention_only', label: tr('@Mention Only', '仅 @ 触发', '@멘션만') },
-                { id: 'always', label: tr('All Messages', '全部响应', '모든 메시지') },
-                { id: 'dm_only', label: tr('Direct Only', '仅私聊', '1:1만') },
+                { id: 'mention_only', label: t('im.policyMentionOnly') },
+                { id: 'always', label: t('im.policyAllMessages') },
+                { id: 'dm_only', label: t('im.policyDirectOnly') },
               ]}
             />
           </div>
@@ -481,7 +469,7 @@ export function ImConnectWizardModal({
 
         <div className="flex justify-end gap-2 pt-1">
           <UiButton type="button" variant="secondary" size="md" onClick={onClose}>
-            {tr('Cancel', '取消', '취소')}
+            {t('im.cancel')}
           </UiButton>
           <UiButton
             type="submit"
@@ -490,10 +478,10 @@ export function ImConnectWizardModal({
             disabled={saving || (!wizardTargetId && !wizardChannel.trim())}
           >
             {saving
-              ? tr('Saving...', '保存中...', '저장 중...')
+              ? t('im.saving')
               : wizardTargetId
-                ? tr('Save Changes', '保存修改', '변경 저장')
-                : tr('Bind & Activate', '绑定并启用', '연결 및 활성화')}
+                ? t('im.saveChanges')
+                : t('im.bindAndActivate')}
           </UiButton>
         </div>
       </form>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, FileCode2, Pencil, RefreshCw, Shuffle } from 'lucide-react';
+import { useI18n, type I18nParams } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiSelect, type UiSelectOption } from '../../components/ui';
@@ -49,12 +50,13 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   liveUsage?: { inputTokens: number; outputTokens: number };
   turnChangeSets?: TurnChangeSetItem[];
   onRevertChangeSet?: (turnId: string, path?: string) => Promise<void>;
+  onReapplyChangeSet?: (turnId: string, path?: string) => Promise<void>;
   onInspectChangeSetDiff?: () => void;
   chatError: string | null;
   errorBannerNode: ReactNode;
   composerNode: ReactNode;
-  isZh: boolean;
-  t: (key: string) => string;
+  isZh?: boolean;
+  t?: (key: string, params?: I18nParams) => string;
   selectedId: string | null;
   modelSelection?: string;
   modelSourceOptions: UiSelectOption[];
@@ -112,12 +114,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     liveUsage,
     turnChangeSets = [],
     onRevertChangeSet,
+    onReapplyChangeSet,
     onInspectChangeSetDiff,
     chatError,
     errorBannerNode,
     composerNode,
-    isZh,
-    t,
     selectedId,
     modelSelection,
     modelSourceOptions,
@@ -147,6 +148,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onStartThreadFromMessage,
   } = props;
 
+  const { t } = useI18n();
   const lastMsg = persistedMessages.length > 0 ? persistedMessages[persistedMessages.length - 1] : null;
   const trailingUnansweredRaw =
     !streaming && !arenaState && !chatError && lastMsg?.role === 'user'
@@ -175,18 +177,12 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
 
   const runningTool = [...cliTools].reverse().find((item) => item.status === 'running');
   const phaseLabel = runningTool
-    ? `${isZh ? '正在执行工具' : 'Running tool'} · ${runningTool.name}`
+    ? `${t('stream.phaseRunningTool')} · ${runningTool.name}`
     : cliThinking && !streamBuffer
-      ? isZh
-        ? '正在深度思考'
-        : 'Reasoning'
+      ? t('stream.phaseReasoning')
       : streamBuffer
-        ? isZh
-          ? '正在生成回复'
-          : 'Generating'
-        : isZh
-          ? '正在连接模型'
-          : 'Connecting';
+        ? t('stream.phaseGenerating')
+        : t('stream.phaseConnecting');
 
   return (
     <>
@@ -263,7 +259,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                         </div>
                       )}
                       {parsedUser.quoteText && (
-                        <UserQuoteCard quoteText={parsedUser.quoteText} isZh={isZh} />
+                        <UserQuoteCard quoteText={parsedUser.quoteText} />
                       )}
                       <div>{parsedUser.bodyText}</div>
                     </div>
@@ -310,6 +306,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                           t={t}
                           onInspectDiff={() => onInspectChangeSetDiff?.()}
                           onRevert={onRevertChangeSet}
+                          onReapply={onReapplyChangeSet}
                         />
                       );
                     })()}
@@ -323,9 +320,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                         }}
                       >
                         <span className="min-w-0 flex-1">
-                          {isZh
-                            ? '云端模型未配置上游 Key（未扣费），可前往配置或切换本地引擎。'
-                            : 'Cloud upstream API key is not configured (not billed). Configure a key or switch to local Ollama / Auto.'}
+                          {t('stream.cloudKeyMissing')}
                         </span>
                         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                           {onNavigateSection && (
@@ -339,7 +334,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                                 color: 'var(--mo-fg-primary)',
                               }}
                             >
-                              <span>{isZh ? '前往模型配置' : 'Open Models'}</span>
+                              <span>{t('stream.openModelsBtn')}</span>
                             </button>
                           )}
                           <button
@@ -359,7 +354,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                           >
                             <Shuffle className="h-3 w-3" />
                             <span>
-                              {isZh ? '切到本地 Ollama / 自动' : 'Switch to Local Ollama / Auto'}
+                              {t('stream.switchLocalAutoBtn')}
                             </span>
                           </button>
                         </div>
@@ -387,7 +382,6 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
             {arenaState && (
               <WorkspaceArenaCard
                 arenaState={arenaState}
-                isZh={isZh}
                 streamElapsedSec={streamElapsedSec}
                 onRetryArenaSlots={onRetryArenaSlots}
                 onDismiss={onDismissArena}
@@ -404,7 +398,6 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               <WorkspaceInlineSetupCard
                 key={card.id}
                 card={card}
-                isZh={isZh}
                 onDismiss={onDismissSetupCard}
                 onEditField={onEditSetupField}
                 onExecute={onExecuteSetupCard}
@@ -498,7 +491,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               }}
             >
               <span className="mr-auto text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '这条提问尚未收到回复' : 'No reply received yet'}
+                {t('stream.unansweredHint')}
               </span>
               <button
                 type="button"
@@ -512,14 +505,14 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 }}
               >
                 <RefreshCw className="h-3 w-3" />
-                <span>{isZh ? '重试' : 'Retry'}</span>
+                <span>{t('stream.retryBtn')}</span>
               </button>
               {altUnansweredOptions.length > 0 && unansweredAlt && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <div className="w-40">
                     <UiSelect
                       variant="toolbar"
-                      ariaLabel={isZh ? '选择其他模型重发' : 'Switch model to resend'}
+                      ariaLabel={t('stream.pickAltModelAria')}
                       value={unansweredAlt}
                       onChange={setUnansweredAlt}
                       options={altUnansweredOptions}
@@ -536,7 +529,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     }}
                   >
                     <Shuffle className="h-3 w-3" />
-                    <span>{isZh ? '换模型重发' : 'Switch & Retry'}</span>
+                    <span>{t('stream.switchRetryBtn')}</span>
                   </button>
                 </div>
               )}
@@ -551,7 +544,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 }}
               >
                 <Pencil className="h-3 w-3" />
-                <span>{isZh ? '编辑' : 'Edit'}</span>
+                <span>{t('stream.editBtn')}</span>
               </button>
             </div>
           )}
@@ -559,12 +552,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         </div>
         <SelectionQuotePopover
           containerRef={scrollContainerRef}
-          isZh={isZh}
           onQuoteSelection={onQuote}
         />
         <MessageNavRail
           messages={persistedMessages}
-          isZh={isZh}
           onJumpToMessage={(msgId) => {
             const targetEl = scrollContainerRef.current?.querySelector(`[data-msg-id="${msgId}"]`);
             if (targetEl instanceof HTMLElement) {

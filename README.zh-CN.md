@@ -6,7 +6,9 @@
 
 **先确认用户该看到什么，再决定要改哪行代码。** 如果两份回答对按钮的数量都意见不一，先让双方互审。规则定了，再让一位伙伴查计时器，另一位按用户的操作写测试。到评审时，你手里既有代码差异，也有能复现问题的步骤。
 
-[同一个缺陷，怎样用 Orca、Open WebUI、Aider 和 MateOne 处理？](docs/content/zh-CN/start/compare.md)
+同时在用 Codex、Claude Code 或 Gemini CLI？[比较 Orca、T3 Code、AionUi、cmux、Happy 和 MateOne 怎样管理本机 CLI](docs/content/zh-CN/start/compare.md)。
+
+已经在 Magpie 里配置了模型和路由组，可以[直接接入 Magpie](docs/content/zh-CN/models/local.md#接入-magpie)，再从工作台同步模型列表。
 
 > 产品说明写着「删除后 10 秒内可撤销」。测试同事却说，第 6 秒按钮就没了。
 

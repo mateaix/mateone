@@ -26,7 +26,10 @@ public class JacksonWorkflowDefinitionCodec implements WorkflowDefinitionCodecPo
     @Override
     public ParsedDag parseDefinition(String definitionJson) {
         if (definitionJson == null || definitionJson.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "definitionJson must not be blank");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.workflow.definition_blank",
+                    "definitionJson must not be blank");
         }
         try {
             JsonNode root = objectMapper.readTree(definitionJson);
@@ -67,7 +70,11 @@ public class JacksonWorkflowDefinitionCodec implements WorkflowDefinitionCodecPo
         } catch (DomainException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid workflow definitionJson: " + ex.getMessage());
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.workflow.definition_invalid",
+                    Map.of("detail", String.valueOf(ex.getMessage())),
+                    "Invalid workflow definitionJson: " + ex.getMessage());
         }
     }
 
@@ -84,7 +91,10 @@ public class JacksonWorkflowDefinitionCodec implements WorkflowDefinitionCodecPo
             }
             return out;
         } catch (Exception ex) {
-            throw new DomainException(ErrorCode.INTERNAL_ERROR, "Failed to read node states");
+            throw new DomainException(
+                    ErrorCode.INTERNAL_ERROR,
+                    "error.workflow.node_states_read_failed",
+                    "Failed to read node states");
         }
     }
 
@@ -93,7 +103,10 @@ public class JacksonWorkflowDefinitionCodec implements WorkflowDefinitionCodecPo
         try {
             return objectMapper.writeValueAsString(nodeStates);
         } catch (Exception ex) {
-            throw new DomainException(ErrorCode.INTERNAL_ERROR, "Failed to serialize node states");
+            throw new DomainException(
+                    ErrorCode.INTERNAL_ERROR,
+                    "error.workflow.node_states_write_failed",
+                    "Failed to serialize node states");
         }
     }
 

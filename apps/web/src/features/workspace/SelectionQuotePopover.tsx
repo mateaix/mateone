@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Quote } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 interface QuoteAnchor {
   text: string;
@@ -11,13 +12,13 @@ interface QuoteAnchor {
 
 export function SelectionQuotePopover({
   containerRef,
-  isZh,
   onQuoteSelection,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
-  isZh: boolean;
+  isZh?: boolean;
   onQuoteSelection: (text: string) => void;
 }) {
+  const { t } = useI18n();
   const [anchor, setAnchor] = useState<QuoteAnchor | null>(null);
 
   useEffect(() => {
@@ -93,7 +94,7 @@ export function SelectionQuotePopover({
         }}
       >
         <Quote className="h-3 w-3" />
-        <span>{isZh ? '引用选中' : 'Quote Selection'}</span>
+        <span>{t('quotePopover.action')}</span>
       </button>
     </div>,
     document.body,

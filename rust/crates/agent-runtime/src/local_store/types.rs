@@ -459,6 +459,32 @@ pub(super) struct PersistedWorkspaceData {
     pub(super) skills: Vec<LocalSkillRecord>,
     #[serde(default)]
     pub(super) mcp_servers: Vec<LocalMcpServerRecord>,
+    #[serde(default)]
+    pub(super) appearance: LocalAppearancePrefs,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalAppearancePrefs {
+    #[serde(default)]
+    pub locale: Option<String>,
+    #[serde(default)]
+    pub theme_mode: Option<String>,
+    #[serde(default)]
+    pub theme_id: Option<String>,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateLocalAppearanceReq {
+    #[serde(default)]
+    pub locale: Option<String>,
+    #[serde(default)]
+    pub theme_mode: Option<String>,
+    #[serde(default)]
+    pub theme_id: Option<String>,
 }
 
 fn default_schema_version() -> u32 {

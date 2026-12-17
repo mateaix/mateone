@@ -15,6 +15,7 @@ import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class PrFollowupApplicationService {
@@ -101,11 +102,18 @@ public class PrFollowupApplicationService {
     public SessionPrRef attachPr(String accountId, AttachPrCommand cmd) {
         if (cmd == null || cmd.sessionId() == null || cmd.sessionId().isBlank()
                 || cmd.prUrl() == null || cmd.prUrl().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "sessionId and prUrl are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.pr.fields_required",
+                    "sessionId and prUrl are required");
         }
         String sessionId = cmd.sessionId().trim();
         sessionRepo.findByIdAndAccountId(sessionId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Session not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.session.not_found",
+                        Map.of("sessionId", sessionId),
+                        "Session not found"));
 
         String provider;
         String repoSlug;
@@ -121,7 +129,10 @@ public class PrFollowupApplicationService {
             normalizedUrl = parsed.normalizedUrl();
         } else {
             if (cmd.repoSlug() == null || cmd.repoSlug().isBlank() || cmd.prNumber() == null) {
-                throw new DomainException(ErrorCode.BAD_REQUEST, "Unsupported PR URL requires provider, repoSlug, and prNumber");
+                throw new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.pr.unsupported_url_fields",
+                        "Unsupported PR URL requires provider, repoSlug, and prNumber");
             }
             provider = (cmd.provider() == null || cmd.provider().isBlank()) ? "github" : cmd.provider().trim();
             repoSlug = cmd.repoSlug().trim();
@@ -150,7 +161,11 @@ public class PrFollowupApplicationService {
     public List<SessionPrRef> listPrs(String accountId, String sessionId) {
         if (sessionId != null && !sessionId.isBlank()) {
             sessionRepo.findByIdAndAccountId(sessionId.trim(), accountId)
-                    .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Session not found"));
+                    .orElseThrow(() -> new DomainException(
+                            ErrorCode.NOT_FOUND,
+                            "error.session.not_found",
+                            Map.of("sessionId", sessionId.trim()),
+                            "Session not found"));
             return prRepo.findPrRefsBySessionId(sessionId.trim());
         }
         List<String> sessionIds = sessionRepo.findByAccountId(accountId).stream()
@@ -189,7 +204,10 @@ public class PrFollowupApplicationService {
     public GithubObservation recordObservation(String accountId, String prRefId, RecordObservationCommand cmd) {
         SessionPrRef ref = requireOwnedPrRef(accountId, prRefId);
         if (cmd == null || cmd.observationType() == null || cmd.observationType().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "observationType is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.pr.observation_type_required",
+                    "observationType is required");
         }
         String payload = (cmd.payloadJson() == null || cmd.payloadJson().isBlank()) ? "{}" : cmd.payloadJson().trim();
         GithubObservation obs = new GithubObservation(
@@ -206,7 +224,10 @@ public class PrFollowupApplicationService {
     public GithubObservation resolveObservation(String accountId, String prRefId, String obsId) {
         SessionPrRef ref = requireOwnedPrRef(accountId, prRefId);
         GithubObservation obs = prRepo.findObservationByIdAndPrRefId(obsId, ref.id())
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Observation not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.pr.observation_not_found",
+                        "Observation not found"));
         return prRepo.saveObservation(new GithubObservation(
                 obs.id(), obs.prRefId(), obs.observationType(), obs.payloadJson(), true, obs.createdAt()
         ));
@@ -271,7 +292,10 @@ public class PrFollowupApplicationService {
             CompleteAutoReviewCommand cmd
     ) {
         if (cmd == null || cmd.verdict() == null || cmd.verdict().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "verdict is required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.pr.verdict_required",
+                    "verdict is required");
         }
         String verdict = cmd.verdict().trim().toLowerCase();
         AutoReviewProjection projection = upsertAutoReviewProjection(
@@ -291,9 +315,15 @@ public class PrFollowupApplicationService {
 
     protected SessionPrRef requireOwnedPrRef(String accountId, String prRefId) {
         SessionPrRef ref = prRepo.findPrRefById(prRefId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "PR reference not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.pr.not_found",
+                        "PR reference not found"));
         sessionRepo.findByIdAndAccountId(ref.sessionId(), accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "PR reference not found"));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.pr.not_found",
+                        "PR reference not found"));
         return ref;
     }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FolderSync, Plus, Search, Trash2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { UiInput, UiSelect } from '../../components/ui';
 import {
   collabHubApi,
@@ -8,26 +9,26 @@ import {
   type CompanionMemoryItem,
 } from '../../lib/collabHubApi';
 
-const CATEGORIES: Array<{ id: CompanionMemoryCategory; labelZh: string; labelEn: string }> = [
-  { id: 'about_user', labelZh: '关于你', labelEn: 'About you' },
-  { id: 'preferences', labelZh: '偏好习惯', labelEn: 'Preferences' },
-  { id: 'projects', labelZh: '项目背景', labelEn: 'Projects' },
-  { id: 'references', labelZh: '参考资料', labelEn: 'References' },
+const CATEGORY_IDS: CompanionMemoryCategory[] = [
+  'about_user',
+  'preferences',
+  'projects',
+  'references',
 ];
 
 export function CompanionMemoryPanel({
-  isZh,
   botId,
   botName,
   rolePrompt,
   systemInstructions,
 }: {
-  isZh: boolean;
+  isZh?: boolean;
   botId?: string;
   botName: string;
   rolePrompt: string;
   systemInstructions: string;
 }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<CompanionMemoryItem[]>([]);
   const [category, setCategory] = useState<'all' | CompanionMemoryCategory>('all');
   const [query, setQuery] = useState('');
@@ -60,9 +61,7 @@ export function CompanionMemoryPanel({
         className="rounded-xl border px-3 py-2 text-[11px]"
         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
       >
-        {isZh
-          ? '创建伙伴保存后，可在此管理专属 4 类隔离记忆与 SOUL.md 本地配置目录。'
-          : 'Save the companion first to manage its 4-category isolated memory and SOUL.md workspace folder.'}
+        {t('bots.mem.saveFirst')}
       </div>
     );
   }
@@ -106,12 +105,10 @@ export function CompanionMemoryPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            {isZh ? '伙伴独立隔离记忆 & 本地工作目录' : 'Isolated Companion Memory & SOUL.md Folder'}
+            {t('bots.mem.title')}
           </div>
           <div className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh
-              ? '按「关于你 / 偏好习惯 / 项目背景 / 参考资料」隔离存储，并可一键落盘为 SOUL.md / USER.md。'
-              : 'Isolated from global memory across 4 categories and synced to SOUL.md / USER.md.'}
+            {t('bots.mem.subtitle')}
           </div>
         </div>
         <button
@@ -122,7 +119,7 @@ export function CompanionMemoryPanel({
           style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
         >
           <FolderSync className="h-3 w-3" />
-          <span>{isZh ? '同步 SOUL.md 目录' : 'Sync SOUL.md Folder'}</span>
+          <span>{t('bots.mem.syncFolder')}</span>
         </button>
       </div>
 
@@ -151,21 +148,21 @@ export function CompanionMemoryPanel({
             borderColor: 'var(--mo-border-default)',
           }}
         >
-          {isZh ? '全部' : 'All'}
+          {t('bots.mem.catAll')}
         </button>
-        {CATEGORIES.map((c) => (
+        {CATEGORY_IDS.map((cid) => (
           <button
-            key={c.id}
+            key={cid}
             type="button"
-            onClick={() => setCategory(c.id)}
+            onClick={() => setCategory(cid)}
             className="cursor-pointer rounded-full border px-2.5 py-0.5 text-[10px]"
             style={{
-              backgroundColor: category === c.id ? 'var(--mo-send-bg)' : 'var(--mo-bg-canvas)',
-              color: category === c.id ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+              backgroundColor: category === cid ? 'var(--mo-send-bg)' : 'var(--mo-bg-canvas)',
+              color: category === cid ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
               borderColor: 'var(--mo-border-default)',
             }}
           >
-            {isZh ? c.labelZh : c.labelEn}
+            {t(`bots.mem.cat.${cid}`)}
           </button>
         ))}
       </div>
@@ -175,7 +172,7 @@ export function CompanionMemoryPanel({
         <UiInput
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={isZh ? '搜索该伙伴的隔离记忆...' : 'Search companion memories...'}
+          placeholder={t('bots.mem.searchPlaceholder')}
           className="pl-7"
         />
       </div>
@@ -185,7 +182,7 @@ export function CompanionMemoryPanel({
           variant="field"
           value={draftCat}
           onChange={(v) => setDraftCat(v as CompanionMemoryCategory)}
-          options={CATEGORIES.map((c) => ({ value: c.id, label: isZh ? c.labelZh : c.labelEn }))}
+          options={CATEGORY_IDS.map((cid) => ({ value: cid, label: t(`bots.mem.cat.${cid}`) }))}
         />
         <UiInput
           value={draftText}
@@ -196,7 +193,7 @@ export function CompanionMemoryPanel({
               void handleAdd();
             }
           }}
-          placeholder={isZh ? '新增该伙伴的专属记忆...' : 'Add an isolated memory item...'}
+          placeholder={t('bots.mem.addPlaceholder')}
         />
         <button
           type="button"
@@ -206,20 +203,20 @@ export function CompanionMemoryPanel({
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <Plus className="h-3 w-3" />
-          <span>{isZh ? '写入' : 'Add'}</span>
+          <span>{t('bots.mem.add')}</span>
         </button>
       </div>
 
       <div className="max-h-36 space-y-1 overflow-y-auto">
         {items.length === 0 ? (
           <div className="py-2 text-center text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh ? '暂无该分类的独立记忆' : 'No isolated memories recorded yet.'}
+            {t('bots.mem.empty')}
           </div>
         ) : (
           items.map((item) => {
-            const catLabel =
-              CATEGORIES.find((c) => c.id === item.category)?.[isZh ? 'labelZh' : 'labelEn'] ??
-              item.category;
+            const catLabel = CATEGORY_IDS.includes(item.category)
+              ? t(`bots.mem.cat.${item.category}`)
+              : item.category;
             return (
               <div
                 key={item.id}

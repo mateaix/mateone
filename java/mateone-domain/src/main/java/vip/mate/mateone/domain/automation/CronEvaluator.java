@@ -9,6 +9,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.BitSet;
+import java.util.Map;
 
 /**
  * Pure 5-field UTC cron expression parser & next-run evaluator.
@@ -44,11 +45,18 @@ public final class CronEvaluator {
 
     public static CronEvaluator parse(String expr) {
         if (expr == null || expr.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Cron expression must not be blank");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.automation.cron_blank",
+                    "Cron expression must not be blank");
         }
         String[] parts = expr.trim().split("\\s+");
         if (parts.length != 5) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Cron expression must have exactly 5 fields: " + expr);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.automation.cron_field_count",
+                    Map.of("expr", expr),
+                    "Cron expression must have exactly 5 fields: " + expr);
         }
         BitSet min = parseField(parts[0], 0, 59, false);
         BitSet hr = parseField(parts[1], 0, 23, false);
@@ -121,7 +129,10 @@ public final class CronEvaluator {
             }
             return cursor.toInstant().toEpochMilli();
         }
-        throw new DomainException(ErrorCode.BAD_REQUEST, "No upcoming cron execution found within 366 days");
+        throw new DomainException(
+                ErrorCode.BAD_REQUEST,
+                "error.automation.cron_no_upcoming",
+                "No upcoming cron execution found within 366 days");
     }
 
     private boolean matchesDay(ZonedDateTime dt) {
@@ -146,7 +157,11 @@ public final class CronEvaluator {
         for (String segment : token.split(",")) {
             String trimmed = segment.trim();
             if (trimmed.isEmpty()) {
-                throw new DomainException(ErrorCode.BAD_REQUEST, "Empty cron segment in: " + token);
+                throw new DomainException(
+                        ErrorCode.BAD_REQUEST,
+                        "error.automation.cron_empty_segment",
+                        Map.of("token", String.valueOf(token)),
+                        "Empty cron segment in: " + token);
             }
             int step = 1;
             String rangePart = trimmed;
@@ -155,7 +170,11 @@ public final class CronEvaluator {
                 rangePart = trimmed.substring(0, slash);
                 step = parseIntStrict(trimmed.substring(slash + 1), token);
                 if (step <= 0) {
-                    throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid cron step in: " + token);
+                    throw new DomainException(
+                            ErrorCode.BAD_REQUEST,
+                            "error.automation.cron_invalid_step",
+                            Map.of("token", String.valueOf(token)),
+                            "Invalid cron step in: " + token);
                 }
             }
             int start;
@@ -168,7 +187,11 @@ public final class CronEvaluator {
                 start = normalizeValue(parseIntStrict(bounds[0], token), min, max, mapSevenToZero);
                 end = normalizeValue(parseIntStrict(bounds[1], token), min, max, mapSevenToZero);
                 if (start > end) {
-                    throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid cron range in: " + token);
+                    throw new DomainException(
+                            ErrorCode.BAD_REQUEST,
+                            "error.automation.cron_invalid_range",
+                            Map.of("token", String.valueOf(token)),
+                            "Invalid cron range in: " + token);
                 }
             } else {
                 start = normalizeValue(parseIntStrict(rangePart, token), min, max, mapSevenToZero);
@@ -185,7 +208,11 @@ public final class CronEvaluator {
         try {
             return Integer.parseInt(s.trim());
         } catch (NumberFormatException e) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Invalid integer in cron field: " + context);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.automation.cron_invalid_int",
+                    Map.of("context", String.valueOf(context)),
+                    "Invalid integer in cron field: " + context);
         }
     }
 
@@ -194,7 +221,11 @@ public final class CronEvaluator {
             return 0;
         }
         if (v < min || v > max) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Cron value out of range: " + v);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.automation.cron_out_of_range",
+                    Map.of("value", String.valueOf(v)),
+                    "Cron value out of range: " + v);
         }
         return v;
     }

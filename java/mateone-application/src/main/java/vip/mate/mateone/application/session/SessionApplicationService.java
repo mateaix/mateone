@@ -20,11 +20,14 @@ import vip.mate.mateone.domain.session.TaskTag;
 import vip.mate.mateone.domain.session.TaskTagRepository;
 import vip.mate.mateone.domain.shared.DomainException;
 import vip.mate.mateone.domain.shared.ErrorCode;
+import vip.mate.mateone.domain.shared.I18nCatalog;
+import vip.mate.mateone.domain.shared.LocaleHolder;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -248,7 +251,7 @@ public class SessionApplicationService {
     public SessionMessage appendMessage(String accountId, String sessionId, AppendMessageCommand cmd) {
         AgentSession session = requireOwned(accountId, sessionId);
         if (cmd.role() == null || cmd.role().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Message role is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.session.role_required", "Message role is required");
         }
         long now = Instant.now().toEpochMilli();
         String nowIso = Instant.ofEpochMilli(now).toString();
@@ -384,7 +387,7 @@ public class SessionApplicationService {
     public int truncateMessagesFrom(String accountId, String sessionId, int fromSeq) {
         requireOwned(accountId, sessionId);
         if (fromSeq < 1) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "fromSeq must be >= 1");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.session.invalid_from_seq", "fromSeq must be >= 1");
         }
         return messageRepo.deleteBySessionIdAndSeqGreaterThanEqual(sessionId, fromSeq);
     }
@@ -411,7 +414,7 @@ public class SessionApplicationService {
     ) {
         AgentSession session = requireOwned(accountId, sessionId);
         if (prompt == null || prompt.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Turn prompt is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.session.prompt_required", "Turn prompt is required");
         }
         String trimmedPrompt = prompt.trim();
         String effectiveModel = (modelOverride != null && !modelOverride.isBlank())
@@ -502,8 +505,11 @@ public class SessionApplicationService {
                 String modelLabel = (effectiveModel != null && !effectiveModel.isBlank())
                         ? effectiveModel
                         : "cloud-model";
-                String guidanceText = "当前云端模型「" + modelLabel
-                        + "」尚未在 Boot 服务端配置上游 API Key（本次未扣费）。请在「模型配置」页面填写对应供应商的 API Key / 环境变量（如 MATEONE_CLOUD_*_API_KEY），或一键切换至本地 Ollama / CLI 引擎。";
+                String guidanceText = I18nCatalog.translate(
+                        LocaleHolder.get(),
+                        "session.cloud_unconfigured",
+                        Map.of("model", modelLabel)
+                );
                 exec = new AgentHarnessPort.TurnExecutionResult(
                         "turn_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
                         session.harnessKind(),
@@ -677,7 +683,7 @@ public class SessionApplicationService {
     public AgentHandoff handoffHarness(String accountId, String sessionId, String targetHarness, String summaryText) {
         AgentSession s = requireOwned(accountId, sessionId);
         if (targetHarness == null || targetHarness.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "targetHarness is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.session.harness_required", "targetHarness is required");
         }
         long now = Instant.now().toEpochMilli();
         String to = targetHarness.trim();
@@ -722,7 +728,7 @@ public class SessionApplicationService {
 
     public TaskTag createTag(String accountId, String name, String color) {
         if (name == null || name.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Tag name is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.session.tag_required", "Tag name is required");
         }
         String c = (color == null || color.isBlank()) ? "#3b82f6" : color.trim();
         TaskTag tag = new TaskTag(
@@ -768,12 +774,12 @@ public class SessionApplicationService {
 
     public PublicShareView resolvePublicShare(String shareToken) {
         SessionShare share = shareRepo.findByShareToken(shareToken)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Share link not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.session.share_not_found", "Share link not found"));
         if (share.isExpired(Instant.now().toEpochMilli())) {
-            throw new DomainException(ErrorCode.FORBIDDEN, "error.forbidden", "Share link has expired");
+            throw new DomainException(ErrorCode.FORBIDDEN, "error.session.share_expired", "Share link has expired");
         }
         AgentSession session = sessionRepo.findByIdAndAccountId(share.sessionId(), share.ownerAccountId())
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Shared session not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.session.not_found", Map.of("sessionId", share.sessionId()), "Shared session not found"));
         List<SessionMessage> msgs = messageRepo.findBySessionId(share.sessionId());
         return new PublicShareView(share, session.title(), session.harnessKind(), msgs);
     }
@@ -781,7 +787,7 @@ public class SessionApplicationService {
     public SessionView renameSession(String accountId, String sessionId, String newTitle) {
         AgentSession s = requireOwned(accountId, sessionId);
         if (newTitle == null || newTitle.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Session title must not be blank");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.session.title_blank", "Session title must not be blank");
         }
         String trimmed = newTitle.trim();
         if (trimmed.length() > 160) {
@@ -804,7 +810,7 @@ public class SessionApplicationService {
 
     private AgentSession requireOwned(String accountId, String sessionId) {
         return sessionRepo.findByIdAndAccountId(sessionId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Session not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.session.not_found", Map.of("sessionId", sessionId), "Session not found"));
     }
 
     private static SessionView toView(AgentSession s, long nowMs) {

@@ -42,34 +42,10 @@ interface CheckpointItem {
 }
 
 const GOAL_TEMPLATES = [
-  {
-    id: 'release',
-    titleZh: 'v1.0 生产发布就绪门禁',
-    titleEn: 'v1.0 Release Readiness Gate',
-    objectiveZh: '确保前后端单测、构建、架构守卫和关键端到端冒烟流程全部通过。',
-    objectiveEn: 'Ensure backend/frontend tests, production build, and smoke flows all pass.',
-    criteriaZh: '0 测试失败，[ARCH-OK]，无 P0 阻塞问题',
-    criteriaEn: 'Zero failing tests, [ARCH-OK], zero P0 blockers',
-  },
-  {
-    id: 'coverage',
-    titleZh: '核心引擎测试覆盖率提升',
-    titleEn: 'Core Runtime Test Coverage',
-    objectiveZh: '为协议桥接层与工作流状态机补充高价值单元测试与边界回归用例。',
-    objectiveEn: 'Add unit tests and edge-case coverage for protocol bridge and DAG runner.',
-    criteriaZh: '关键模块覆盖率 >= 85%',
-    criteriaEn: 'Core module test coverage >= 85%',
-  },
-  {
-    id: 'perf',
-    titleZh: '首屏渲染与响应延迟优化',
-    titleEn: 'Latency & Bundle Size Optimization',
-    objectiveZh: '审计慢查询与前端大体积 Chunk，通过懒加载与索引优化降低耗时。',
-    objectiveEn: 'Profile slow endpoints and large bundles, lowering TTFB and TTI.',
-    criteriaZh: '关键接口 P95 < 150ms',
-    criteriaEn: 'Key endpoints P95 latency < 150ms',
-  },
-];
+  { id: 'release' },
+  { id: 'coverage' },
+  { id: 'perf' },
+] as const;
 
 function parseCheckpoints(raw: string | null): CheckpointItem[] {
   if (!raw) return [];
@@ -82,8 +58,7 @@ function parseCheckpoints(raw: string | null): CheckpointItem[] {
 }
 
 export function GoalsView() {
-  const { locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t } = useI18n();
 
   const [goals, setGoals] = useState<SessionGoal[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -121,9 +96,9 @@ export function GoalsView() {
   const selected = goals.find((g) => g.id === selectedId) ?? null;
 
   const openFromTemplate = (tpl?: (typeof GOAL_TEMPLATES)[number]) => {
-    setTitle(tpl ? (isZh ? tpl.titleZh : tpl.titleEn) : '');
-    setObjective(tpl ? (isZh ? tpl.objectiveZh : tpl.objectiveEn) : '');
-    setAcceptanceCriteria(tpl ? (isZh ? tpl.criteriaZh : tpl.criteriaEn) : '');
+    setTitle(tpl ? t(`goals.tpl.${tpl.id}.title`) : '');
+    setObjective(tpl ? t(`goals.tpl.${tpl.id}.obj`) : '');
+    setAcceptanceCriteria(tpl ? t(`goals.tpl.${tpl.id}.crit`) : '');
     setCreateOpen(true);
   };
 
@@ -140,7 +115,7 @@ export function GoalsView() {
     });
     setCreateOpen(false);
     setSelectedId(created.id);
-    setNotice(isZh ? `已创建长期目标「${created.title}」` : `Created goal "${created.title}".`);
+    setNotice(t('goals.noticeCreated', { title: created.title }));
     await refresh();
   };
 
@@ -177,7 +152,7 @@ export function GoalsView() {
       method: 'POST',
       body: JSON.stringify({}),
     });
-    setNotice(isZh ? `已巡检 ${due.length} 个到期目标` : `Evaluated ${due.length} due active goal(s).`);
+    setNotice(t('goals.noticeEvaluated', { count: due.length }));
     await refresh();
   };
 
@@ -187,12 +162,8 @@ export function GoalsView() {
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={<Target className="h-5 w-5 shrink-0" />}
-        title={isZh ? '长期目标' : 'Goals'}
-        subtitle={
-          isZh
-            ? '设定跨会话的阶段性研发目标、验收标准、Checkpoint 检查点与最终达成裁定。'
-            : 'Autonomous session objectives, checkpoints, acceptance criteria, and final verdicts.'
-        }
+        title={t('goals.pageTitle')}
+        subtitle={t('goals.pageSubtitle')}
         actions={
           <>
             <button
@@ -206,7 +177,7 @@ export function GoalsView() {
               }}
             >
               <Play className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '检查到期目标' : 'Evaluate Due'}</span>
+              <span className="leading-none">{t('goals.evaluateDue')}</span>
             </button>
             <button
               type="button"
@@ -228,7 +199,7 @@ export function GoalsView() {
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '新建目标' : 'New Goal'}</span>
+              <span className="leading-none">{t('goals.newGoal')}</span>
             </button>
           </>
         }
@@ -247,12 +218,8 @@ export function GoalsView() {
       {goals.length === 0 && !loading ? (
         <UiEmptyState
           icon={<Target className="h-6 w-6" />}
-          title={isZh ? '尚未设定长期目标' : 'Set your first long-running goal'}
-          description={
-            isZh
-              ? '明确目标与可验证的验收标准后，MateOne 会在关键节点记录进度并在完结时给出达成结论。'
-              : 'Track multi-step initiatives with milestones and measurable acceptance criteria.'
-          }
+          title={t('goals.emptyTitle')}
+          description={t('goals.emptyDesc')}
           action={
             <button
               type="button"
@@ -261,7 +228,7 @@ export function GoalsView() {
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '新建目标' : 'New Goal'}</span>
+              <span>{t('goals.newGoal')}</span>
             </button>
           }
         >
@@ -275,13 +242,13 @@ export function GoalsView() {
                 style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
               >
                 <div>
-                  <div className="text-[13px] font-semibold">{isZh ? tpl.titleZh : tpl.titleEn}</div>
+                  <div className="text-[13px] font-semibold">{t(`goals.tpl.${tpl.id}.title`)}</div>
                   <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh ? tpl.objectiveZh : tpl.objectiveEn}
+                    {t(`goals.tpl.${tpl.id}.obj`)}
                   </p>
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {isZh ? tpl.criteriaZh : tpl.criteriaEn}
+                  {t(`goals.tpl.${tpl.id}.crit`)}
                 </div>
               </button>
             ))}
@@ -297,7 +264,7 @@ export function GoalsView() {
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
             <div className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? `目标列表 (${goals.length})` : `Goals (${goals.length})`}
+              {t('goals.listCount', { count: goals.length })}
             </div>
             {goals.map((g) => {
               const active = g.id === selectedId;
@@ -338,7 +305,7 @@ export function GoalsView() {
                   <div>
                     <h2 className="text-base font-semibold">{selected.title}</h2>
                     <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {selected.objective} · {isZh ? '验收条件：' : 'Criteria: '}
+                      {selected.objective} · {t('goals.criteriaPrefix')}
                       {selected.acceptanceCriteria}
                     </p>
                   </div>
@@ -350,7 +317,7 @@ export function GoalsView() {
                       style={{ borderColor: 'var(--mo-border-default)' }}
                     >
                       <XCircle className="h-3.5 w-3.5" />
-                      {isZh ? '终止目标' : 'Cancel Goal'}
+                      {t('goals.cancelGoal')}
                     </button>
                   )}
                 </div>
@@ -366,12 +333,12 @@ export function GoalsView() {
                 )}
 
                 <div className="rounded-xl border p-3.5 space-y-2.5" style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}>
-                  <div className="text-xs font-medium">{isZh ? '记录检查点进度' : 'Add Progress Checkpoint'}</div>
+                  <div className="text-xs font-medium">{t('goals.addCheckpoint')}</div>
                   <div className="flex flex-wrap gap-2">
                     <UiInput
                       value={cpNote}
                       onChange={(e) => setCpNote(e.target.value)}
-                      placeholder={isZh ? '当前阶段进展说明...' : 'Checkpoint note...'}
+                      placeholder={t('goals.checkpointPlaceholder')}
                       className="min-w-[180px] flex-1"
                     />
                     <UiInput
@@ -388,7 +355,7 @@ export function GoalsView() {
                       className="h-9 cursor-pointer rounded-lg px-3.5 text-xs font-medium"
                       style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                     >
-                      {isZh ? '保存节点' : 'Save Checkpoint'}
+                      {t('goals.saveCheckpoint')}
                     </button>
                   </div>
                 </div>
@@ -396,7 +363,7 @@ export function GoalsView() {
                 <div className="rounded-xl border p-3.5 space-y-2.5" style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}>
                   <div className="flex items-center gap-1.5 text-xs font-medium">
                     <Flag className="h-3.5 w-3.5 text-amber-500" />
-                    <span>{isZh ? '记录最终验收裁定' : 'Record Final Verdict'}</span>
+                    <span>{t('goals.recordVerdict')}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <UiSelect
@@ -415,7 +382,7 @@ export function GoalsView() {
                     <UiInput
                       value={verdictRationale}
                       onChange={(e) => setVerdictRationale(e.target.value)}
-                      placeholder={isZh ? '验收依据说明...' : 'Verdict rationale...'}
+                      placeholder={t('goals.verdictPlaceholder')}
                       className="min-w-[180px] flex-1"
                     />
                     <button
@@ -424,7 +391,7 @@ export function GoalsView() {
                       className="mo-hover h-9 cursor-pointer rounded-lg border px-3 text-xs font-medium"
                       style={{ borderColor: 'var(--mo-border-default)' }}
                     >
-                      {isZh ? '提交裁定' : 'Submit Verdict'}
+                      {t('goals.submitVerdict')}
                     </button>
                   </div>
                 </div>
@@ -456,7 +423,7 @@ export function GoalsView() {
       <UiModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title={isZh ? '新建长期目标' : 'New Long-Running Goal'}
+        title={t('goals.modalTitle')}
         size="md"
         footer={
           <>
@@ -466,7 +433,7 @@ export function GoalsView() {
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('goals.cancel')}
             </button>
             <button
               type="button"
@@ -476,7 +443,7 @@ export function GoalsView() {
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '创建目标' : 'Create Goal'}</span>
+              <span>{t('goals.createGoal')}</span>
             </button>
           </>
         }
@@ -484,7 +451,7 @@ export function GoalsView() {
         <div className="space-y-3 text-xs">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{isZh ? '目标标题' : 'Title'}</span>
+              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{t('goals.fieldTitle')}</span>
               <UiInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Goal title" />
             </label>
             <label className="space-y-1">
@@ -493,11 +460,11 @@ export function GoalsView() {
             </label>
           </div>
           <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{isZh ? '核心目标描述' : 'Objective'}</span>
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{t('goals.fieldObjective')}</span>
             <UiTextarea rows={3} value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="Objective..." />
           </label>
           <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{isZh ? '可验证的验收标准' : 'Acceptance Criteria'}</span>
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{t('goals.fieldCriteria')}</span>
             <UiInput
               value={acceptanceCriteria}
               onChange={(e) => setAcceptanceCriteria(e.target.value)}

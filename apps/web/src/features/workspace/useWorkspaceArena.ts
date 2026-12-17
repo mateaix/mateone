@@ -34,7 +34,8 @@ export interface UseWorkspaceArenaParams {
   cliPrefsMap: Record<string, LocalCliPeerPref>;
   resolveRouteForSelection: (sel: string) => ResolvedRoute;
   resolveEffectiveCliCredentialMode: (cliKind: string) => 'native' | 'bridge';
-  isZh: boolean;
+  locale?: string;
+  isZh?: boolean;
   priorMessages: SessionMessage[];
   abortRef: React.MutableRefObject<AbortController | null>;
   setStreaming: (v: boolean) => void;
@@ -61,6 +62,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
     cliPrefsMap,
     resolveRouteForSelection,
     resolveEffectiveCliCredentialMode,
+    locale,
     isZh,
     priorMessages,
     abortRef,
@@ -141,13 +143,14 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
     await adoptConsensusVerdictPure({
       arenaState,
       activeHarness,
+      locale,
       isZh,
       setArenaState,
       loadDetail,
       setWallet,
       onSessionsMutated,
     });
-  }, [arenaState, activeHarness, isZh, loadDetail, setWallet, onSessionsMutated]);
+  }, [arenaState, activeHarness, locale, isZh, loadDetail, setWallet, onSessionsMutated]);
 
   const handleRetryArenaSlots = useCallback(
     async (sides: Array<'left' | 'right'>) => {
@@ -168,6 +171,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
           workspaceRoot,
           activeHarness,
           providers,
+          locale,
           isZh,
           upsertTool: upsertToolCall,
           completeTool: completeToolCall,
@@ -190,6 +194,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
       workspaceRoot,
       activeHarness,
       providers,
+      locale,
       isZh,
       upsertToolCall,
       completeToolCall,
@@ -223,6 +228,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
           workspaceRoot,
           activeHarness,
           providers,
+          locale,
           isZh,
           setArenaState,
         });
@@ -246,6 +252,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
       workspaceRoot,
       activeHarness,
       providers,
+      locale,
       isZh,
       resetStreamingState,
     ],
@@ -279,6 +286,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
         cliPermissionMode,
         workspaceRoot,
         providers,
+        locale,
         isZh,
         upsertTool: upsertToolCall,
         completeTool: completeToolCall,
@@ -312,6 +320,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
           workspaceRoot,
           activeHarness,
           providers,
+          locale,
           isZh,
           setArenaState,
         });
@@ -329,6 +338,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
       cliPermissionMode,
       workspaceRoot,
       providers,
+      locale,
       isZh,
       upsertToolCall,
       completeToolCall,

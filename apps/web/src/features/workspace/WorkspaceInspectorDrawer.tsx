@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   FileCode2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { GitWorktreeItem, RuntimeResourceSnapshot } from '../../lib/engineeringApi';
 import type { ExecutionPlane } from '../../lib/localRuntime';
+import { useI18n } from '../../i18n';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
 import type { SessionTelemetrySummary } from './sessionTelemetry';
@@ -23,9 +25,46 @@ import type {
   ShellExecResult,
 } from './workspaceTypes';
 
+const INSPECTOR_WIDTHS_KEY = 'mateone.inspector.widths.v1';
+type InspectorTabId = 'files' | 'diff' | 'terminal' | 'monitor';
+const DEFAULT_INSPECTOR_WIDTHS: Record<InspectorTabId, number> = {
+  files: 384,
+  diff: 460,
+  terminal: 384,
+  monitor: 384,
+};
+
+function readInspectorWidths(): Record<InspectorTabId, number> {
+  if (typeof localStorage === 'undefined') return { ...DEFAULT_INSPECTOR_WIDTHS };
+  try {
+    const raw = localStorage.getItem(INSPECTOR_WIDTHS_KEY);
+    if (!raw) return { ...DEFAULT_INSPECTOR_WIDTHS };
+    const parsed = JSON.parse(raw) as Partial<Record<InspectorTabId, unknown>>;
+    const out = { ...DEFAULT_INSPECTOR_WIDTHS };
+    for (const k of ['files', 'diff', 'terminal', 'monitor'] as const) {
+      const v = parsed?.[k];
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        out[k] = Math.max(320, Math.min(760, Math.round(v)));
+      }
+    }
+    return out;
+  } catch {
+    return { ...DEFAULT_INSPECTOR_WIDTHS };
+  }
+}
+
+function writeInspectorWidths(widths: Record<InspectorTabId, number>): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(INSPECTOR_WIDTHS_KEY, JSON.stringify(widths));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export interface WorkspaceInspectorDrawerProps {
-  t: (key: string) => string;
-  isZh: boolean;
+  t?: (key: string) => string;
+  isZh?: boolean;
   inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
   onTabChange: (tab: 'files' | 'diff' | 'terminal' | 'monitor') => void;
   execPlane: ExecutionPlane;
@@ -67,9 +106,9 @@ export interface WorkspaceInspectorDrawerProps {
 }
 
 export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
+  const { t, locale } = useI18n();
+  const preferZh = locale.startsWith('zh');
   const {
-    t,
-    isZh,
     inspectorTab,
     onTabChange,
     execPlane,
@@ -110,16 +149,71 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
     onSendDiffFeedback,
   } = props;
 
+  const [tabWidths, setTabWidths] = useState<Record<InspectorTabId, number>>(() =>
+    readInspectorWidths(),
+  );
+  const draggingRef = useRef<{ startX: number; startWidth: number; tab: InspectorTabId } | null>(
+    null,
+  );
+  const activeWidth = tabWidths[inspectorTab] ?? DEFAULT_INSPECTOR_WIDTHS[inspectorTab];
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      const drag = draggingRef.current;
+      if (!drag) return;
+      const delta = drag.startX - e.clientX;
+      const nextWidth = Math.max(320, Math.min(760, Math.round(drag.startWidth + delta)));
+      setTabWidths((prev) => ({ ...prev, [drag.tab]: nextWidth }));
+    };
+    const onMouseUp = () => {
+      if (!draggingRef.current) return;
+      draggingRef.current = null;
+      setTabWidths((prev) => {
+        writeInspectorWidths(prev);
+        return prev;
+      });
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, []);
+
   return (
     <aside
-      className={`flex shrink-0 flex-col border-l transition-[width] ${
-        inspectorTab === 'diff' ? 'w-[460px] max-w-[46vw]' : 'w-96'
-      }`}
+      data-testid="workspace-inspector-drawer"
+      className="relative flex shrink-0 flex-col border-l"
       style={{
+        width: `${activeWidth}px`,
+        maxWidth: '58vw',
         backgroundColor: 'var(--mo-bg-surface)',
         borderColor: 'var(--mo-border-default)',
       }}
     >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        title={t('inspector.resizeHandleTitle')}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          draggingRef.current = {
+            startX: e.clientX,
+            startWidth: activeWidth,
+            tab: inspectorTab,
+          };
+        }}
+        onDoubleClick={() => {
+          const defW = DEFAULT_INSPECTOR_WIDTHS[inspectorTab];
+          setTabWidths((prev) => {
+            const next = { ...prev, [inspectorTab]: defW };
+            writeInspectorWidths(next);
+            return next;
+          });
+        }}
+        className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize hover:bg-blue-500/20"
+      />
       <div
         className="flex h-12 shrink-0 items-center gap-1 border-b px-2.5"
         style={{ borderColor: 'var(--mo-border-default)' }}
@@ -183,12 +277,8 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             />
             <span>
               {execPlane === 'local'
-                ? isZh
-                  ? '本地 Rust'
-                  : 'Local Rust'
-                : isZh
-                  ? '远程后端'
-                  : 'Remote'}
+                ? t('inspector.routeLocalRust')
+                : t('inspector.routeRemote')}
             </span>
           </span>
           <input
@@ -399,7 +489,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
               workspaceRoot={workspaceRoot}
               branch={gitContext?.branch ?? 'main'}
               scope={diffStaged ? 'staged' : 'unstaged'}
-              isZh={isZh}
+              isZh={preferZh}
               streaming={streaming}
               emptyLabel={t('workspace.diffClean')}
               onSendFeedback={onSendDiffFeedback}

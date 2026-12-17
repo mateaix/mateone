@@ -161,6 +161,37 @@ class ModelAccessControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.label").value("Healthy Pro"));
 
+        // 4b. Refreshing quota upward reconciles and clears stale cooldown lock (#20680)
+        String subsJson = mockMvc.perform(get("/api/v1/models/subscriptions")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String coolingSubId = com.jayway.jsonpath.JsonPath.read(subsJson, "$.data[?(@.label=='Cooling Down Max')].id").toString()
+                .replaceAll("[\\[\\]\"]", "");
+        mockMvc.perform(put("/api/v1/models/subscriptions/" + coolingSubId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "providerType": "anthropic",
+                                  "label": "Cooling Down Max",
+                                  "planTier": "max",
+                                  "quotaRemainingPct": 100,
+                                  "cooldownUntil": %d,
+                                  "priority": 10,
+                                  "enabled": true
+                                }
+                                """.formatted(futureCooldown)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cooldownUntil").value(0));
+
+        mockMvc.perform(post("/api/v1/models/subscriptions/select")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"providerType\":\"anthropic\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.label").value("Cooling Down Max"));
+
         // 5. Daily usage recording & aggregation
         String usagePayload = """
                 {

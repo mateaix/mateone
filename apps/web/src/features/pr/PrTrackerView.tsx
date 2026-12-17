@@ -76,8 +76,7 @@ interface SessionSummary {
 }
 
 export function PrTrackerView() {
-  const { locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t } = useI18n();
 
   const [prs, setPrs] = useState<SessionPrRef[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -125,10 +124,12 @@ export function PrTrackerView() {
         setDetail(null);
         setEvaluation(null);
       }
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : t('pr.emptyDesc'));
     } finally {
       setLoading(false);
     }
-  }, [loadDetail, selectedPrId, sessionId]);
+  }, [loadDetail, selectedPrId, sessionId, t]);
 
   useEffect(() => {
     void refresh();
@@ -143,7 +144,13 @@ export function PrTrackerView() {
     setPrUrl('');
     setAttachOpen(false);
     setSelectedPrId(created.id);
-    setNotice(`Attached ${created.provider.toUpperCase()} #${created.prNumber} (${created.repoSlug}).`);
+    setNotice(
+      t('pr.attachedNotice', {
+        provider: created.provider.toUpperCase(),
+        number: created.prNumber,
+        repo: created.repoSlug,
+      }),
+    );
     await refresh();
   };
 
@@ -168,19 +175,19 @@ export function PrTrackerView() {
       method: 'POST',
     });
     setEvaluation(ev);
-    setNotice(`Evaluated actions: ${ev.plan.actions.join(', ') || 'No immediate actions'}`);
+    setNotice(
+      t('pr.evaluatedNotice', {
+        actions: ev.plan.actions.join(', ') || t('pr.noImmediateActions'),
+      }),
+    );
   };
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={<GitPullRequest className="h-5 w-5 shrink-0" />}
-        title={isZh ? 'PR 跟踪' : 'Pull Requests'}
-        subtitle={
-          isZh
-            ? '自动跟踪 GitHub PR 与 GitLab MR 的 CI 构建状态、合并冲突、Review 意见与后续跟进动作。'
-            : 'Track GitHub PRs and GitLab MRs, CI gates, review observations, and merge readiness.'
-        }
+        title={t('pr.title')}
+        subtitle={t('pr.subtitle')}
         actions={
           <>
             <button
@@ -192,7 +199,7 @@ export function PrTrackerView() {
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-secondary)',
               }}
-              aria-label="Refresh"
+              aria-label={t('common.refresh')}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -203,7 +210,7 @@ export function PrTrackerView() {
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{isZh ? '关联 PR / MR' : 'Track PR / MR'}</span>
+              <span className="leading-none">{t('pr.trackBtn')}</span>
             </button>
           </>
         }
@@ -222,12 +229,8 @@ export function PrTrackerView() {
       {prs.length === 0 && !loading ? (
         <UiEmptyState
           icon={<GitPullRequest className="h-6 w-6" />}
-          title={isZh ? '暂无关联追踪的 PR / MR' : 'No Pull Requests tracked yet'}
-          description={
-            isZh
-              ? '将任意 GitHub Pull Request 或 GitLab Merge Request 链接关联到对话，自动监测 CI、冲突与评审意见。'
-              : 'Attach a GitHub PR or GitLab MR to monitor CI checks, conflicts, and review comments.'
-          }
+          title={t('pr.emptyTitle')}
+          description={t('pr.emptyDesc')}
           action={
             <button
               type="button"
@@ -236,7 +239,7 @@ export function PrTrackerView() {
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '关联 PR / MR' : 'Track PR / MR'}</span>
+              <span>{t('pr.trackBtn')}</span>
             </button>
           }
         />
@@ -250,7 +253,7 @@ export function PrTrackerView() {
             style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
           >
             <div className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-              {isZh ? `已跟踪 (${prs.length})` : `Tracked PRs (${prs.length})`}
+              {t('pr.trackedCount', { count: prs.length })}
             </div>
             {prs.map((p) => {
               const active = p.id === selectedPrId;
@@ -311,7 +314,7 @@ export function PrTrackerView() {
                     style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                   >
                     <Play className="h-3.5 w-3.5" />
-                    {isZh ? '评估跟进动作' : 'Evaluate Actions'}
+                    {t('pr.evaluateActions')}
                   </button>
                 </div>
 
@@ -321,7 +324,9 @@ export function PrTrackerView() {
                     style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium">Priority: {evaluation.plan.priority}</span>
+                      <span className="text-xs font-medium">
+                        {t('pr.priorityLabel', { priority: evaluation.plan.priority })}
+                      </span>
                       {evaluation.plan.actions.map((action) => (
                         <span
                           key={action}
@@ -336,7 +341,9 @@ export function PrTrackerView() {
                       ))}
                     </div>
                     <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      Agent wakeup: {evaluation.plan.requiresAgentWakeup ? 'yes' : 'no'}
+                      {t('pr.agentWakeupLabel', {
+                        val: evaluation.plan.requiresAgentWakeup ? t('pr.yes') : t('pr.no'),
+                      })}
                     </span>
                   </div>
                 )}
@@ -348,7 +355,7 @@ export function PrTrackerView() {
                   >
                     <div className="flex items-center gap-1.5 text-xs font-medium">
                       <ShieldCheck className="h-4 w-4 text-blue-500" />
-                      Auto-Review: {detail.autoReview.status}
+                      {t('pr.autoReviewLabel', { status: detail.autoReview.status })}
                     </div>
                     {detail.autoReview.summary && (
                       <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>{detail.autoReview.summary}</p>
@@ -358,12 +365,12 @@ export function PrTrackerView() {
 
                 <div className="space-y-2.5 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
                   <h3 className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                    Observations ({detail.observations.length})
+                    {t('pr.observationsCount', { count: detail.observations.length })}
                   </h3>
                   <div className="grid gap-2 sm:grid-cols-4">
                     <UiSelect
                       variant="field"
-                      ariaLabel="Observation Type"
+                      ariaLabel={t('pr.observationTypeLabel')}
                       value={obsType}
                       onChange={setObsType}
                       options={[
@@ -384,7 +391,7 @@ export function PrTrackerView() {
                       className="mo-hover h-9 cursor-pointer rounded-lg border px-2.5 text-xs font-medium"
                       style={{ borderColor: 'var(--mo-border-default)' }}
                     >
-                      Record Observation
+                      {t('pr.recordObservation')}
                     </button>
                   </div>
 
@@ -413,7 +420,7 @@ export function PrTrackerView() {
                           onClick={() => void handleResolveObservation(obs.id)}
                           className="cursor-pointer rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-500"
                         >
-                          Resolve
+                          {t('pr.resolveBtn')}
                         </button>
                       )}
                     </div>
@@ -429,7 +436,7 @@ export function PrTrackerView() {
       <UiModal
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
-        title={isZh ? '关联 GitHub PR / GitLab MR' : 'Attach PR / MR'}
+        title={t('pr.attachModalTitle')}
         size="md"
         footer={
           <>
@@ -439,7 +446,7 @@ export function PrTrackerView() {
               className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
             >
-              {isZh ? '取消' : 'Cancel'}
+              {t('pr.cancel')}
             </button>
             <button
               type="button"
@@ -449,22 +456,22 @@ export function PrTrackerView() {
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '开始追踪' : 'Track PR / MR'}</span>
+              <span>{t('pr.startTracking')}</span>
             </button>
           </>
         }
       >
         <div className="space-y-3 text-xs">
           <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{isZh ? '关联对话 Session' : 'Target Session'}</span>
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{t('pr.targetSession')}</span>
             <UiSelect
               variant="field"
-              ariaLabel="Session"
-              placeholder="Select session..."
+              ariaLabel={t('pr.targetSession')}
+              placeholder={t('pr.selectSessionPlaceholder')}
               value={sessionId}
               onChange={setSessionId}
               options={[
-                { value: '', label: 'Select session...' },
+                { value: '', label: t('pr.selectSessionPlaceholder') },
                 ...sessions.map((s) => ({
                   value: s.session.id,
                   label: `${s.session.title} (${s.session.id.slice(0, 10)})`,
@@ -473,7 +480,7 @@ export function PrTrackerView() {
             />
           </label>
           <label className="block space-y-1">
-            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>PR / MR URL</span>
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{t('pr.urlLabel')}</span>
             <UiInput
               value={prUrl}
               onChange={(e) => setPrUrl(e.target.value)}

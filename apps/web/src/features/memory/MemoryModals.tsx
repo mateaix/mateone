@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Pin, Plus, Save, Upload } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import type {
   MemoryEntry,
@@ -27,7 +28,7 @@ export interface MemoryEditorDraft {
 
 interface MemoryEditorModalProps {
   open: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   editingEntry: MemoryEntry | null;
   conflictEntry: MemoryEntry | null;
   saving: boolean;
@@ -38,7 +39,6 @@ interface MemoryEditorModalProps {
 
 export function MemoryEditorModal({
   open,
-  isZh,
   editingEntry,
   conflictEntry,
   saving,
@@ -46,6 +46,7 @@ export function MemoryEditorModal({
   onSubmit,
   onAcceptLatestConflict,
 }: MemoryEditorModalProps) {
+  const { t } = useI18n();
   const [scope, setScope] = useState<'user' | 'companion' | 'project' | 'session'>('project');
   const [scopeId, setScopeId] = useState('');
   const [category, setCategory] = useState('general');
@@ -85,21 +86,15 @@ export function MemoryEditorModal({
     }
   }, [open, editingEntry]);
 
-  const scopeLabel = (s: string) => {
-    if (!isZh) return s;
-    if (s === 'user') return '用户偏好';
-    if (s === 'companion') return '伙伴记忆';
-    if (s === 'project') return '项目规范';
-    if (s === 'session') return '会话摘要';
-    return s;
-  };
+  const scopeLabel = (s: string) =>
+    ['user', 'companion', 'project', 'session'].includes(s) ? t(`memory.scope.${s}`) : s;
 
   const categoryOptions = [
-    { value: 'general', label: isZh ? '通用记忆' : 'General' },
-    { value: 'preference', label: isZh ? '交互偏好' : 'Preference' },
-    { value: 'project_rule', label: isZh ? '项目规范' : 'Project Rule' },
-    { value: 'user_profile', label: isZh ? '用户画像' : 'User Profile' },
-    { value: 'reference', label: isZh ? '外部资料' : 'Reference' },
+    { value: 'general', label: t('memory.cat.general') },
+    { value: 'preference', label: t('memory.cat.preference') },
+    { value: 'project_rule', label: t('memory.cat.project_rule') },
+    { value: 'user_profile', label: t('memory.cat.user_profile') },
+    { value: 'reference', label: t('memory.cat.reference') },
   ];
 
   const handleSave = async (forceOverwrite = false) => {
@@ -127,12 +122,8 @@ export function MemoryEditorModal({
       onClose={onClose}
       title={
         editingEntry
-          ? isZh
-            ? '编辑长期记忆'
-            : 'Edit Memory Entry'
-          : isZh
-            ? '添加持久记忆'
-            : 'Add Memory Entry'
+          ? t('memory.modal.editTitle')
+          : t('memory.modal.addTitle')
       }
       size="md"
       footer={
@@ -143,7 +134,7 @@ export function MemoryEditorModal({
             className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
-            {isZh ? '取消' : 'Cancel'}
+            {t('memory.cancel')}
           </button>
           {conflictEntry ? (
             <button
@@ -154,7 +145,7 @@ export function MemoryEditorModal({
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Save className="h-3.5 w-3.5" />
-              <span>{isZh ? '强制覆盖保存' : 'Force Overwrite'}</span>
+              <span>{t('memory.modal.forceOverwrite')}</span>
             </button>
           ) : (
             <button
@@ -167,12 +158,8 @@ export function MemoryEditorModal({
               {editingEntry ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
               <span>
                 {editingEntry
-                  ? isZh
-                    ? '保存修改'
-                    : 'Save Changes'
-                  : isZh
-                    ? '保存记忆'
-                    : 'Save Memory'}
+                  ? t('memory.modal.saveChanges')
+                  : t('memory.modal.saveMemory')}
               </span>
             </button>
           )}
@@ -189,12 +176,10 @@ export function MemoryEditorModal({
             }}
           >
             <div className="font-semibold">
-              {isZh ? '检测到并发更新冲突' : 'Concurrent update detected'}
+              {t('memory.modal.conflictTitle')}
             </div>
             <p className="mt-1 opacity-80">
-              {isZh
-                ? `该条记忆已被其他任务更新为「${conflictEntry.title}」。你可以载入最新版本或强制覆盖。`
-                : `This entry was updated elsewhere ("${conflictEntry.title}"). Reload latest or force overwrite.`}
+              {t('memory.modal.conflictBody', { title: conflictEntry.title })}
             </p>
             <button
               type="button"
@@ -202,7 +187,7 @@ export function MemoryEditorModal({
               className="mo-hover mt-2 rounded-full border px-3 py-1 text-[11px] font-medium"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              {isZh ? '载入最新版本' : 'Load Latest Version'}
+              {t('memory.modal.loadLatest')}
             </button>
           </div>
         )}
@@ -210,7 +195,7 @@ export function MemoryEditorModal({
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '记忆作用域' : 'Scope'}
+              {t('memory.modal.scopeLabel')}
             </span>
             <UiSelect
               variant="field"
@@ -227,7 +212,7 @@ export function MemoryEditorModal({
           </label>
           <label className="space-y-1">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '记忆分类' : 'Category'}
+              {t('memory.modal.categoryLabel')}
             </span>
             <UiSelect
               variant="field"
@@ -242,7 +227,7 @@ export function MemoryEditorModal({
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '关联标识（可选）' : 'Scope ID (optional)'}
+              {t('memory.modal.scopeIdLabel')}
             </span>
             <UiInput
               value={scopeId}
@@ -252,7 +237,7 @@ export function MemoryEditorModal({
           </label>
           <label className="space-y-1">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? '标签（逗号分隔）' : 'Tags (comma-separated)'}
+              {t('memory.modal.tagsLabel')}
             </span>
             <UiInput
               value={tagsText}
@@ -264,35 +249,31 @@ export function MemoryEditorModal({
 
         <label className="block space-y-1">
           <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh ? '记忆标题' : 'Title'}
+            {t('memory.modal.titleLabel')}
           </span>
           <UiInput
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={isZh ? '例如：SQLite FTS5 检索规范' : 'Memory title'}
+            placeholder={t('memory.modal.titlePlaceholder')}
           />
         </label>
 
         <label className="block space-y-1">
           <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {isZh ? '记忆内容' : 'Content'}
+            {t('memory.modal.contentLabel')}
           </span>
           <UiTextarea
             rows={4}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder={
-              isZh
-                ? '写下需要长期记住的规则、偏好或关键事实...'
-                : 'Rules, preferences, or enduring project context...'
-            }
+            placeholder={t('memory.modal.contentPlaceholder')}
           />
         </label>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <label className="flex items-center gap-3">
             <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-              {isZh ? `优先级权重：${importance} / 10` : `Importance: ${importance} / 10`}
+              {t('memory.modal.importanceSlider', { val: importance })}
             </span>
             <input
               type="range"
@@ -314,7 +295,7 @@ export function MemoryEditorModal({
             }}
           >
             <Pin className="h-3 w-3" />
-            <span>{pinned ? (isZh ? '已置顶' : 'Pinned') : isZh ? '置顶记忆' : 'Pin entry'}</span>
+            <span>{pinned ? t('memory.modal.pinned') : t('memory.modal.pinEntry')}</span>
           </button>
         </div>
       </div>
@@ -324,7 +305,7 @@ export function MemoryEditorModal({
 
 interface MemoryMarkdownModalProps {
   open: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   value: string;
   onChange: (next: string) => void;
   onClose: () => void;
@@ -333,12 +314,12 @@ interface MemoryMarkdownModalProps {
 
 export function MemoryMarkdownModal({
   open,
-  isZh,
   value,
   onChange,
   onClose,
   onImport,
 }: MemoryMarkdownModalProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -353,12 +334,8 @@ export function MemoryMarkdownModal({
     <UiModal
       open={open}
       onClose={onClose}
-      title={isZh ? 'Markdown 导入与导出' : 'Markdown Sync'}
-      subtitle={
-        isZh
-          ? '可复制备份或编辑下方 Markdown 后直接导入写入 SQLite 记忆库。'
-          : 'Copy exported Markdown or paste formatted entries to import into SQLite memory.'
-      }
+      title={t('memory.md.title')}
+      subtitle={t('memory.md.subtitle')}
       size="lg"
       footer={
         <>
@@ -369,7 +346,7 @@ export function MemoryMarkdownModal({
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制全部' : 'Copy'}</span>
+            <span>{copied ? t('memory.md.copied') : t('memory.md.copyAll')}</span>
           </button>
           <button
             type="button"
@@ -377,7 +354,7 @@ export function MemoryMarkdownModal({
             className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
-            {isZh ? '关闭' : 'Close'}
+            {t('memory.md.close')}
           </button>
           <button
             type="button"
@@ -387,7 +364,7 @@ export function MemoryMarkdownModal({
             style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>{isZh ? '从文本导入' : 'Import Markdown'}</span>
+            <span>{t('memory.md.importBtn')}</span>
           </button>
         </>
       }
@@ -405,17 +382,17 @@ export function MemoryMarkdownModal({
 
 interface MemoryIndexPreviewModalProps {
   open: boolean;
-  isZh: boolean;
+  isZh?: boolean;
   snapshot: MemoryIndexSnapshot | null;
   onClose: () => void;
 }
 
 export function MemoryIndexPreviewModal({
   open,
-  isZh,
   snapshot,
   onClose,
 }: MemoryIndexPreviewModalProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -434,12 +411,8 @@ export function MemoryIndexPreviewModal({
     <UiModal
       open={open}
       onClose={onClose}
-      title={isZh ? 'MEMORY.md 索引快照预览' : 'MEMORY.md Index Snapshot'}
-      subtitle={
-        isZh
-          ? '对话启动时自动注入的紧凑索引摘要（软上限 4 KB / 硬上限 12 KB）。'
-          : 'Compact startup prompt index derived from SQLite (4 KB soft / 12 KB hard budget).'
-      }
+      title={t('memory.idx.title')}
+      subtitle={t('memory.idx.subtitle')}
       size="lg"
       footer={
         <>
@@ -450,7 +423,7 @@ export function MemoryIndexPreviewModal({
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制索引' : 'Copy Index'}</span>
+            <span>{copied ? t('memory.md.copied') : t('memory.idx.copyIndex')}</span>
           </button>
           <button
             type="button"
@@ -458,7 +431,7 @@ export function MemoryIndexPreviewModal({
             className="inline-flex h-8 cursor-pointer items-center rounded-full px-4 text-xs font-medium"
             style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
           >
-            {isZh ? '完成' : 'Done'}
+            {t('memory.idx.done')}
           </button>
         </>
       }
@@ -468,7 +441,7 @@ export function MemoryIndexPreviewModal({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs" style={{ color: 'var(--mo-fg-secondary)' }}>
               <span>
-                {isZh ? `共 ${snapshot.entryCount} 条已索引` : `${snapshot.entryCount} indexed entries`}
+                {t('memory.idx.count', { count: snapshot.entryCount })}
               </span>
               <span className="font-mono">
                 {snapshot.bytes} / {snapshot.hardLimitBytes} B ({pct}%)

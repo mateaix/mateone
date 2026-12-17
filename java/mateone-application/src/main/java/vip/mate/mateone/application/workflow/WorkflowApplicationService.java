@@ -45,7 +45,10 @@ public class WorkflowApplicationService {
     public WorkflowDag createDag(String accountId, CreateDagCommand cmd) {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()
                 || cmd.definitionJson() == null || cmd.definitionJson().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "name and definitionJson are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.workflow.fields_required",
+                    "name and definitionJson are required");
         }
         WorkflowDefinitionCodecPort.ParsedDag parsed = codec.parseDefinition(cmd.definitionJson());
         DagValidator.validateAndComputeWaves(parsed.nodes(), parsed.edges());
@@ -69,13 +72,21 @@ public class WorkflowApplicationService {
 
     public void deleteDag(String accountId, String dagId) {
         WorkflowDag dag = workflowRepository.findDagByIdAndAccountId(dagId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Workflow DAG not found: " + dagId));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.workflow.dag_not_found",
+                        Map.of("dagId", String.valueOf(dagId)),
+                        "Workflow DAG not found: " + dagId));
         workflowRepository.deleteDagByIdAndAccountId(dag.id(), accountId);
     }
 
     public WorkflowRunView startRun(String accountId, String dagId) {
         WorkflowDag dag = workflowRepository.findDagByIdAndAccountId(dagId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Workflow DAG not found: " + dagId));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.workflow.dag_not_found",
+                        Map.of("dagId", String.valueOf(dagId)),
+                        "Workflow DAG not found: " + dagId));
         WorkflowDefinitionCodecPort.ParsedDag parsed = codec.parseDefinition(dag.definitionJson());
         List<List<String>> waves = DagValidator.validateAndComputeWaves(parsed.nodes(), parsed.edges());
         Map<String, WorkflowNode> nodeById = parsed.nodes().stream()
@@ -104,9 +115,17 @@ public class WorkflowApplicationService {
 
     public WorkflowRunView approveNode(String accountId, String runId, String nodeId, boolean approved) {
         WorkflowRun run = workflowRepository.findRunByIdAndAccountId(runId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Workflow run not found: " + runId));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.workflow.run_not_found",
+                        Map.of("runId", String.valueOf(runId)),
+                        "Workflow run not found: " + runId));
         WorkflowDag dag = workflowRepository.findDagByIdAndAccountId(run.dagId(), accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Workflow DAG not found: " + run.dagId()));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.workflow.dag_not_found",
+                        Map.of("dagId", String.valueOf(run.dagId())),
+                        "Workflow DAG not found: " + run.dagId()));
         WorkflowDefinitionCodecPort.ParsedDag parsed = codec.parseDefinition(dag.definitionJson());
         List<List<String>> waves = DagValidator.validateAndComputeWaves(parsed.nodes(), parsed.edges());
         Map<String, WorkflowNode> nodeById = parsed.nodes().stream()
@@ -115,7 +134,11 @@ public class WorkflowApplicationService {
 
         String current = states.get(nodeId);
         if (!"WAITING_APPROVAL".equals(current)) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "Node is not awaiting approval: " + nodeId);
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.workflow.node_not_awaiting_approval",
+                    Map.of("nodeId", String.valueOf(nodeId)),
+                    "Node is not awaiting approval: " + nodeId);
         }
 
         long now = Instant.now().toEpochMilli();
@@ -138,9 +161,17 @@ public class WorkflowApplicationService {
 
     public WorkflowRunView getRun(String accountId, String runId) {
         WorkflowRun run = workflowRepository.findRunByIdAndAccountId(runId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Workflow run not found: " + runId));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.workflow.run_not_found",
+                        Map.of("runId", String.valueOf(runId)),
+                        "Workflow run not found: " + runId));
         WorkflowDag dag = workflowRepository.findDagByIdAndAccountId(run.dagId(), accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "Workflow DAG not found: " + run.dagId()));
+                .orElseThrow(() -> new DomainException(
+                        ErrorCode.NOT_FOUND,
+                        "error.workflow.dag_not_found",
+                        Map.of("dagId", String.valueOf(run.dagId())),
+                        "Workflow DAG not found: " + run.dagId()));
         WorkflowDefinitionCodecPort.ParsedDag parsed = codec.parseDefinition(dag.definitionJson());
         List<List<String>> waves = DagValidator.validateAndComputeWaves(parsed.nodes(), parsed.edges());
         return new WorkflowRunView(run, waves, codec.readNodeStates(run.nodeStatesJson()));

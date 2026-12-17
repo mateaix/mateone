@@ -2,7 +2,7 @@
 
 先看[产品介绍](content/zh-CN/start/product.md)，再从[图文用户手册](content/zh-CN/start/intro.md)开始，或按照[文档站启动说明](README.md)打开可搜索的交互版。
 
-在 [工具选型](content/zh-CN/start/compare.md) 里，用同一个缺陷比较 Orca、Open WebUI、Aider 和 MateOne 的处理方式。
+[工具选型](content/zh-CN/start/compare.md)比较 Orca、T3 Code、AionUi、cmux、Happy 和 MateOne 如何管理多个本机编程 CLI。已有模型和路由组可以[接入 Magpie](content/zh-CN/models/local.md#接入-magpie)。
 
 ## 常用入口
 

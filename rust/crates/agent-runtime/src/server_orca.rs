@@ -448,6 +448,7 @@ async fn merge_orca_worktree(Json(req): Json<MergeOrcaWorktreeRequest>) -> impl 
             let status = match err {
                 GitError::InvalidInput(_) => StatusCode::BAD_REQUEST,
                 GitError::CommandFailed(_) => StatusCode::UNPROCESSABLE_ENTITY,
+                GitError::TimedOut(_) => StatusCode::GATEWAY_TIMEOUT,
                 GitError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
             };
             (status, Json(json!({ "error": err.to_string() })))

@@ -390,7 +390,7 @@ export function ModelsProviderListSection({
                                 style={{ color: 'var(--mo-fg-muted)' }}
                                 title={t('models.cycleEffortHint')}
                               >
-                                <span>{effortDisplayLabel(currentEffort, locale)}</span>
+                                <span>{effortDisplayLabel(currentEffort, locale, t)}</span>
                                 <SlidersHorizontal className="h-3 w-3" />
                               </button>
                             ) : (

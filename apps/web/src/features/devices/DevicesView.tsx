@@ -55,8 +55,7 @@ interface CloudComputer {
 }
 
 export function DevicesView() {
-  const { t, locale } = useI18n();
-  const isZh = locale === 'zh-CN';
+  const { t } = useI18n();
 
   const [tab, setTab] = useState<'devices' | 'ssh' | 'cloud'>('devices');
   const [devices, setDevices] = useState<DeviceItem[]>([]);
@@ -133,7 +132,12 @@ export function DevicesView() {
     const updated = await apiRequest<DeviceItem>(`/api/v1/devices/${id}/pairing-token`, {
       method: 'POST',
     });
-    setNotice(`Pairing token for ${updated.deviceName}: ${updated.pairingToken}`);
+    setNotice(
+      t('devices.pairingTokenNotice', {
+        name: updated.deviceName,
+        token: updated.pairingToken ?? '',
+      }),
+    );
     await refresh();
   };
 
@@ -149,7 +153,12 @@ export function DevicesView() {
     });
     setPairTokenInput('');
     setCreateOpen(false);
-    setNotice(`Paired device ${paired.deviceName} (${paired.id})`);
+    setNotice(
+      t('devices.pairedNotice', {
+        name: paired.deviceName,
+        id: paired.id,
+      }),
+    );
     await refresh();
   };
 
@@ -178,7 +187,12 @@ export function DevicesView() {
       `/api/v1/ssh-hosts/${id}/test`,
       { method: 'POST' },
     );
-    setNotice(`SSH Probe: ${res.status} (${res.latencyMs}ms)`);
+    setNotice(
+      t('devices.sshProbeNotice', {
+        status: res.status,
+        latencyMs: res.latencyMs,
+      }),
+    );
     await refresh();
   };
 
@@ -199,27 +213,17 @@ export function DevicesView() {
 
   const primaryLabel =
     tab === 'devices'
-      ? isZh
-        ? '注册或配对设备'
-        : 'Add Device'
+      ? t('devices.addDevice')
       : tab === 'ssh'
-        ? isZh
-          ? '添加 SSH 主机'
-          : 'Add Host'
-        : isZh
-          ? '创建云电脑'
-          : 'Provision VM';
+        ? t('devices.addHost')
+        : t('devices.provisionVm');
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <UiPageHeader
         icon={<Laptop className="h-5 w-5 shrink-0" />}
-        title={isZh ? '远程与设备' : 'Remote & Devices'}
-        subtitle={
-          isZh
-            ? '统一管理已连接设备与远程桌面/控制权限、AES 加密 SSH 跳板机及云电脑实例。'
-            : 'Manage linked devices, remote control/desktop gates, SSH hosts, and cloud VMs.'
-        }
+        title={t('devices.title')}
+        subtitle={t('devices.subtitle')}
         actions={
           <>
             <button
@@ -262,9 +266,9 @@ export function DevicesView() {
         value={tab}
         onChange={setTab}
         options={[
-          { id: 'devices', label: isZh ? '互联设备' : 'Devices', count: devices.length },
-          { id: 'ssh', label: isZh ? 'SSH 主机' : 'SSH Hosts', count: sshHosts.length },
-          { id: 'cloud', label: isZh ? '云电脑' : 'Cloud Computers', count: clouds.length },
+          { id: 'devices', label: t('devices.tabDevices'), count: devices.length },
+          { id: 'ssh', label: t('devices.tabSsh'), count: sshHosts.length },
+          { id: 'cloud', label: t('devices.tabCloud'), count: clouds.length },
         ]}
       />
 
@@ -272,8 +276,8 @@ export function DevicesView() {
         devices.length === 0 && !loading ? (
           <UiEmptyState
             icon={<Laptop className="h-6 w-6" />}
-            title={isZh ? '暂无互联设备' : 'No linked devices'}
-            description={isZh ? '注册本机或通过配对令牌绑定另一台电脑/手机以开启远程调用。' : 'Register this workstation or claim a pairing token.'}
+            title={t('devices.emptyDevicesTitle')}
+            description={t('devices.emptyDevicesDesc')}
             action={
               <button
                 type="button"
@@ -345,8 +349,8 @@ export function DevicesView() {
         sshHosts.length === 0 && !loading ? (
           <UiEmptyState
             icon={<Server className="h-6 w-6" />}
-            title={isZh ? '暂无 SSH 主机' : 'No SSH hosts saved'}
-            description={isZh ? '保存加密凭据的远程服务器，一键探测连通性。' : 'Store encrypted SSH credentials and test reachability.'}
+            title={t('devices.emptySshTitle')}
+            description={t('devices.emptySshDesc')}
             action={
               <button
                 type="button"
@@ -404,8 +408,8 @@ export function DevicesView() {
         clouds.length === 0 && !loading ? (
           <UiEmptyState
             icon={<Cloud className="h-6 w-6" />}
-            title={isZh ? '暂无云电脑实例' : 'No cloud computers provisioned'}
-            description={isZh ? '按需开通远程沙箱主机执行长时编译与构建。' : 'Provision remote cloud sandboxes on demand.'}
+            title={t('devices.emptyCloudTitle')}
+            description={t('devices.emptyCloudDesc')}
             action={
               <button
                 type="button"
@@ -510,7 +514,7 @@ export function DevicesView() {
           <div className="space-y-4 text-xs">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>Device Name</span>
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{t('devices.deviceNameLabel')}</span>
                 <UiInput
                   value={devName}
                   onChange={(e) => setDevName(e.target.value)}
@@ -518,10 +522,10 @@ export function DevicesView() {
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>Platform</span>
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>{t('devices.platformLabel')}</span>
                 <UiSelect
                   variant="field"
-                  ariaLabel="Device Platform"
+                  ariaLabel={t('devices.devicePlatformAria')}
                   value={devPlatform}
                   onChange={setDevPlatform}
                   options={[
@@ -537,7 +541,7 @@ export function DevicesView() {
 
             <div className="border-t pt-3 space-y-2" style={{ borderColor: 'var(--mo-border-default)' }}>
               <span className="block font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {isZh ? '或者输入配对令牌认领设备' : 'Or claim an existing pairing token'}
+                {t('devices.claimPairHint')}
               </span>
               <div className="flex gap-2">
                 <UiInput
@@ -553,7 +557,7 @@ export function DevicesView() {
                   style={{ borderColor: 'var(--mo-border-default)' }}
                 >
                   <KeyRound className="h-3.5 w-3.5" />
-                  Claim Pair
+                  {t('devices.claimPairBtn')}
                 </button>
               </div>
             </div>
@@ -563,27 +567,27 @@ export function DevicesView() {
         {tab === 'ssh' && (
           <div className="space-y-3 text-xs">
             <div className="grid gap-3 sm:grid-cols-2">
-              <UiInput value={sshAlias} onChange={(e) => setSshAlias(e.target.value)} placeholder="Alias" />
-              <UiInput value={sshHost} onChange={(e) => setSshHost(e.target.value)} placeholder="Hostname / IP" />
-              <UiInput type="number" value={sshPort} onChange={(e) => setSshPort(Number(e.target.value))} placeholder="Port" />
-              <UiInput value={sshUser} onChange={(e) => setSshUser(e.target.value)} placeholder="Username" />
+              <UiInput value={sshAlias} onChange={(e) => setSshAlias(e.target.value)} placeholder={t('devices.sshAliasPlaceholder')} />
+              <UiInput value={sshHost} onChange={(e) => setSshHost(e.target.value)} placeholder={t('devices.sshHostPlaceholder')} />
+              <UiInput type="number" value={sshPort} onChange={(e) => setSshPort(Number(e.target.value))} placeholder={t('devices.sshPortPlaceholder')} />
+              <UiInput value={sshUser} onChange={(e) => setSshUser(e.target.value)} placeholder={t('devices.sshUserPlaceholder')} />
             </div>
             <UiInput
               type="password"
               value={sshCreds}
               onChange={(e) => setSshCreds(e.target.value)}
-              placeholder="Key / Passphrase"
+              placeholder={t('devices.sshCredsPlaceholder')}
             />
           </div>
         )}
 
         {tab === 'cloud' && (
           <div className="space-y-3 text-xs">
-            <UiInput value={cloudName} onChange={(e) => setCloudName(e.target.value)} placeholder="Instance Name" />
+            <UiInput value={cloudName} onChange={(e) => setCloudName(e.target.value)} placeholder={t('devices.cloudNamePlaceholder')} />
             <div className="grid gap-3 sm:grid-cols-2">
               <UiSelect
                 variant="field"
-                ariaLabel="Cloud Region"
+                ariaLabel={t('devices.cloudRegionAria')}
                 value={cloudRegion}
                 onChange={setCloudRegion}
                 options={[

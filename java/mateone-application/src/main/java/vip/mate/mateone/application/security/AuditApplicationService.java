@@ -35,7 +35,10 @@ public class AuditApplicationService {
         if (cmd == null || cmd.tenantId() == null || cmd.tenantId().isBlank()
                 || cmd.action() == null || cmd.action().isBlank()
                 || cmd.resourceType() == null || cmd.resourceType().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "tenantId, action, and resourceType are required");
+            throw new DomainException(
+                    ErrorCode.BAD_REQUEST,
+                    "error.audit.fields_required",
+                    "tenantId, action, and resourceType are required");
         }
         String tenantId = cmd.tenantId().trim();
         String prevHash = auditRepository.findLatestByTenantId(tenantId)

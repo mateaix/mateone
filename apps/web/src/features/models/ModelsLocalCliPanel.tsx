@@ -1,4 +1,5 @@
 import { Check, Copy, RefreshCw } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { UiInput, UiSegmentedControl, UiSelect, UiStatusBadge } from '../../components/ui';
@@ -7,7 +8,6 @@ import { ProviderLogo } from './ProviderLogo';
 import { ToggleSwitch } from './ModelsViewHelpers';
 
 export function ModelsLocalCliPanel({
-  isZh,
   scanningCli,
   onRescanCliPeers,
   cliRegionFilter,
@@ -19,7 +19,7 @@ export function ModelsLocalCliPanel({
   copiedInstallKind,
   setCopiedInstallKind,
 }: {
-  isZh: boolean;
+  isZh?: boolean;
   scanningCli: boolean;
   onRescanCliPeers: () => void;
   cliRegionFilter: 'all' | 'domestic' | 'global' | 'installed';
@@ -31,17 +31,16 @@ export function ModelsLocalCliPanel({
   copiedInstallKind: string | null;
   setCopiedInstallKind: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            {isZh ? `本机 CLI 引擎对端 (国内 & 全球 ${cliHarnesses.length} 款 CLI)` : `Local CLI Engine Peers (Domestic & Global ${cliHarnesses.length} CLIs)`}
+            {t('models.cli.header', { count: cliHarnesses.length })}
           </h2>
           <p className="mt-1 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-            {isZh
-              ? '支持国内 太一工作 / WorkBuddy / CodeBuddy / Kimi Code / DeepSeek Harness / Qoder / Qwen Code / iFlow / Trae 及全球 Claude Code / Codex / Gemini / Cursor / OpenCode / Pi，可配置默认模型、凭证模式与自定义二进制路径并直接接入对话。'
-              : 'Drive domestic (Taiyi Work, WorkBuddy, CodeBuddy, Kimi Code, DeepSeek Harness, Qoder, Qwen Code, iFlow, Trae) & global CLIs directly via Rust runtime with configurable models and custom binary paths.'}
+            {t('models.cli.desc')}
           </p>
         </div>
         <button
@@ -52,7 +51,7 @@ export function ModelsLocalCliPanel({
           style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${scanningCli ? 'animate-spin' : ''}`} />
-          <span>{isZh ? '重新扫描本机 CLI' : 'Re-scan Local CLIs'}</span>
+          <span>{t('models.cli.rescan')}</span>
         </button>
       </div>
 
@@ -61,20 +60,20 @@ export function ModelsLocalCliPanel({
           value={cliRegionFilter}
           onChange={setCliRegionFilter}
           options={[
-            { id: 'all', label: isZh ? '全部' : 'All', count: cliHarnesses.length },
+            { id: 'all', label: t('models.cli.filterAll'), count: cliHarnesses.length },
             {
               id: 'installed',
-              label: isZh ? '已就绪' : 'Ready',
+              label: t('models.cli.filterReady'),
               count: cliHarnesses.filter((h) => h.available || Boolean(cliPrefs[h.kind]?.customBinaryPath?.trim())).length,
             },
             {
               id: 'domestic',
-              label: isZh ? '国内 CLI' : 'Domestic',
+              label: t('models.cli.filterDomestic'),
               count: cliHarnesses.filter((h) => h.region === 'domestic').length,
             },
             {
               id: 'global',
-              label: isZh ? '海外 CLI' : 'Global',
+              label: t('models.cli.filterGlobal'),
               count: cliHarnesses.filter((h) => h.region !== 'domestic').length,
             },
           ]}
@@ -90,7 +89,7 @@ export function ModelsLocalCliPanel({
           const chatEnabled = isReady && pref.enabled !== false;
           const modelList = peer.defaultModels ?? [];
           const modelOptions = [
-            { value: '', label: isZh ? '自动 (CLI 默认模型)' : 'Auto (CLI Default)' },
+            { value: '', label: t('models.cli.autoDefault') },
             ...modelList.map((m) => ({ value: m, label: m })),
           ];
           if (pref.defaultModel && !modelOptions.some((o) => o.value === pref.defaultModel)) {
@@ -134,17 +133,17 @@ export function ModelsLocalCliPanel({
                         }`}
                       >
                         {peer.region === 'domestic'
-                          ? isZh ? '国内' : 'Domestic'
-                          : isZh ? '海外' : 'Global'}
+                          ? t('models.cli.tagDomestic')
+                          : t('models.cli.tagGlobal')}
                       </span>
                       <UiStatusBadge
                         active={isReady}
                         label={
                           peer.available
-                            ? peer.version || (isZh ? '已安装' : 'Installed')
+                            ? peer.version || t('models.cli.statusInstalled')
                             : hasCustomPath
-                              ? isZh ? '自定义路径' : 'Custom Path'
-                              : isZh ? '未检测到二进制' : 'Not installed'
+                              ? t('models.cli.statusCustomPath')
+                              : t('models.cli.statusMissing')
                         }
                       />
                       {isReady && (
@@ -165,8 +164,8 @@ export function ModelsLocalCliPanel({
                           }
                         >
                           {peer.loggedIn
-                            ? peer.authSummary || (isZh ? '已登录认证' : 'Authenticated')
-                            : isZh ? '未登录 · 需认证' : 'Login Required'}
+                            ? peer.authSummary || t('models.cli.authOk')
+                            : t('models.cli.authRequired')}
                         </span>
                       )}
                     </div>
@@ -180,7 +179,7 @@ export function ModelsLocalCliPanel({
 
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh ? '对话接入' : 'In Chat'}
+                    {t('models.cli.inChatLabel')}
                   </span>
                   <ToggleSwitch
                     checked={chatEnabled}
@@ -202,7 +201,7 @@ export function ModelsLocalCliPanel({
               >
                 <div className="min-w-0 space-y-1">
                   <div className="text-[10px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh ? '默认模型' : 'Default Model'}
+                    {t('models.cli.defaultModelLabel')}
                   </div>
                   <UiSelect
                     variant="field"
@@ -215,7 +214,7 @@ export function ModelsLocalCliPanel({
                 </div>
                 <div className="min-w-0 space-y-1">
                   <div className="text-[10px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh ? '凭证与路由' : 'Credential Mode'}
+                    {t('models.cli.credentialLabel')}
                   </div>
                   <UiSelect
                     variant="field"
@@ -228,14 +227,14 @@ export function ModelsLocalCliPanel({
                       );
                     }}
                     options={[
-                      { value: 'native', label: isZh ? '原生 CLI 认证' : 'Native CLI Auth' },
-                      { value: 'bridge', label: isZh ? 'Bridge 代理转发' : 'MateOne Bridge' },
+                      { value: 'native', label: t('models.cli.credNative') },
+                      { value: 'bridge', label: t('models.cli.credBridge') },
                     ]}
                   />
                 </div>
                 <div className="min-w-0 space-y-1">
                   <div className="text-[10px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {isZh ? '自定义二进制路径 (可选)' : 'Custom Binary Path'}
+                    {t('models.cli.customBinaryLabel')}
                   </div>
                   <UiInput
                     value={pref.customBinaryPath ?? ''}
@@ -258,7 +257,7 @@ export function ModelsLocalCliPanel({
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span style={{ color: 'var(--mo-fg-secondary)' }}>
-                      {isZh ? '本地 CLI 未登录，请执行' : 'CLI login required:'}
+                      {t('models.cli.loginRequiredPrefix')}
                     </span>
                     <code
                       className="rounded px-1.5 py-0.5 font-mono text-[10px]"
@@ -270,7 +269,7 @@ export function ModelsLocalCliPanel({
                       {peer.loginCommand}
                     </code>
                     <span style={{ color: 'var(--mo-fg-muted)' }}>
-                      {isZh ? '（或切换上方凭证模式为 Bridge 代理转发）' : '(or switch Credential Mode above to MateOne Bridge)'}
+                      {t('models.cli.orSwitchBridge')}
                     </span>
                   </div>
                   <button
@@ -294,8 +293,8 @@ export function ModelsLocalCliPanel({
                     )}
                     <span>
                       {copiedInstallKind === `login:${peer.kind}`
-                        ? isZh ? '已复制登录命令' : 'Copied'
-                        : isZh ? '复制登录命令' : 'Copy Login'}
+                        ? t('models.cli.copiedLogin')
+                        : t('models.cli.copyLogin')}
                     </span>
                   </button>
                 </div>
@@ -329,8 +328,8 @@ export function ModelsLocalCliPanel({
                     )}
                     <span>
                       {copiedInstallKind === peer.kind
-                        ? isZh ? '已复制安装命令' : 'Copied'
-                        : isZh ? '复制安装命令' : 'Copy Install'}
+                        ? t('models.cli.copiedInstall')
+                        : t('models.cli.copyInstall')}
                     </span>
                   </button>
                 </div>

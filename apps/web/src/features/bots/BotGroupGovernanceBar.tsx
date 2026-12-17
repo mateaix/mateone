@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Workflow,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { UiInput, UiSelect } from '../../components/ui';
 import { apiRequest } from '../../lib/api';
 import type { BotGroupGovernance } from '../../lib/collabHubApi';
@@ -42,16 +43,16 @@ export function defaultGroupGovernance(groupId: string): BotGroupGovernance {
 export function BotGroupGovernanceBar({
   groupId,
   governance,
-  isZh,
   onUpdate,
   onContinueRound,
 }: {
   groupId: string;
   governance: BotGroupGovernance;
-  isZh: boolean;
+  isZh?: boolean;
   onUpdate: (next: BotGroupGovernance) => Promise<void>;
   onContinueRound: () => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [projectDraft, setProjectDraft] = useState(governance.projectDir ?? '');
   const [automations, setAutomations] = useState<AutomationOptionItem[]>([]);
@@ -123,21 +124,13 @@ export function BotGroupGovernanceBar({
               backgroundColor: 'var(--mo-pill-bg)',
               color: 'var(--mo-fg-primary)',
             }}
-            title={
-              isZh
-                ? '切换未 @ 成员时的群内回复策略'
-                : 'Toggle reply policy when no companion is explicitly @mentioned'
-            }
+            title={t('bots.gov.unmentionedTitle')}
           >
             <Shield className="h-3 w-3" />
             <span>
               {governance.unmentionedPolicy === 'mentions_only'
-                ? isZh
-                  ? '仅 @ 回复'
-                  : '@Mentions Only'
-                : isZh
-                  ? '全员可答'
-                  : 'Anyone Replies'}
+                ? t('bots.gov.mentionsOnly')
+                : t('bots.gov.anyoneReplies')}
             </span>
           </button>
 
@@ -154,14 +147,10 @@ export function BotGroupGovernanceBar({
                 ? 'rgba(245, 158, 11, 0.1)'
                 : 'transparent',
             }}
-            title={
-              isZh
-                ? '群聊防刷屏熔断器：每轮最多 3 次调度 / 10 条回复，达到上限后暂停等待确认'
-                : 'Round circuit breaker: max 3 passes / 10 replies per round before pausing'
-            }
+            title={t('bots.gov.breakerTitle')}
           >
-            {governance.currentRoundPasses}/{governance.maxPassesPerRound} {isZh ? '轮' : 'passes'} ·{' '}
-            {governance.currentRoundMessages}/{governance.maxMessagesPerRound} {isZh ? '条' : 'msgs'}
+            {governance.currentRoundPasses}/{governance.maxPassesPerRound} {t('bots.gov.passesUnit')} ·{' '}
+            {governance.currentRoundMessages}/{governance.maxMessagesPerRound} {t('bots.gov.msgsUnit')}
           </span>
 
           {governance.pausedForContinue && (
@@ -176,7 +165,7 @@ export function BotGroupGovernanceBar({
               }}
             >
               <Play className="h-2.5 w-2.5" />
-              <span>{isZh ? '继续讨论' : 'Continue Discussion'}</span>
+              <span>{t('bots.gov.continueDiscussion')}</span>
             </button>
           )}
         </div>
@@ -192,7 +181,7 @@ export function BotGroupGovernanceBar({
           }}
         >
           <SlidersHorizontal className="h-3 w-3" />
-          <span>{isZh ? '群治理设置' : 'Governance'}</span>
+          <span>{t('bots.gov.governance')}</span>
         </button>
       </div>
 
@@ -205,7 +194,7 @@ export function BotGroupGovernanceBar({
           <div className="space-y-1.5">
             <label className="flex items-center gap-1 font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
               <FolderGit2 className="h-3 w-3" />
-              <span>{isZh ? '绑定项目目录 (Project Dir)' : 'Project Folder'}</span>
+              <span>{t('bots.gov.projectFolder')}</span>
             </label>
             <div className="flex items-center gap-1.5">
               <UiInput
@@ -235,7 +224,7 @@ export function BotGroupGovernanceBar({
               >
                 <GitFork className="h-3 w-3 shrink-0" />
                 <span>
-                  {isZh ? 'Step 自动 Worktree' : 'Auto Worktree'}:{' '}
+                  {t('bots.gov.autoWorktree')}:{' '}
                   {governance.autoWorktreePerStep ? 'ON' : 'OFF'}
                 </span>
               </button>
@@ -254,7 +243,7 @@ export function BotGroupGovernanceBar({
               >
                 <Workflow className="h-3 w-3 shrink-0" />
                 <span>
-                  {isZh ? 'Step Handoffs 自动接力' : 'Step Handoffs'}:{' '}
+                  {t('bots.gov.stepHandoffs')}:{' '}
                   {governance.stepHandoffs ? 'ON' : 'OFF'}
                 </span>
               </button>
@@ -269,7 +258,7 @@ export function BotGroupGovernanceBar({
                 style={{ color: 'var(--mo-fg-secondary)' }}
               >
                 <Settings2 className="h-3 w-3 shrink-0" />
-                <span>{isZh ? '外部成员权限与邀请' : 'External Access & Invite'}</span>
+                <span>{t('bots.gov.externalAccess')}</span>
               </span>
               <button
                 type="button"
@@ -279,7 +268,7 @@ export function BotGroupGovernanceBar({
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
                 {copiedInvite ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
-                <span>{copiedInvite ? (isZh ? '已复制链接' : 'Copied') : governance.inviteCode}</span>
+                <span>{copiedInvite ? t('bots.gov.copied') : governance.inviteCode}</span>
               </button>
             </div>
 
@@ -287,15 +276,15 @@ export function BotGroupGovernanceBar({
               <div className="min-w-0">
                 <UiSelect
                   variant="field"
-                  ariaLabel={isZh ? '外部成员访问权限' : 'External member access'}
+                  ariaLabel={t('bots.gov.accessAria')}
                   value={governance.externalMemberAccess}
                   onChange={(val) => void commit({ externalMemberAccess: val })}
                   options={[
-                    { value: 'owner_only', label: isZh ? '仅创建者可读' : 'Owner Only' },
-                    { value: 'group_chat_only', label: isZh ? '仅群聊对话' : 'Group Chat Only' },
+                    { value: 'owner_only', label: t('bots.gov.accessOwnerOnly') },
+                    { value: 'group_chat_only', label: t('bots.gov.accessGroupChatOnly') },
                     {
                       value: 'owner_authorized_tools',
-                      label: isZh ? '授权可使用工具' : 'Owner-Authorized Tools',
+                      label: t('bots.gov.accessAuthorizedTools'),
                     },
                   ]}
                 />
@@ -304,11 +293,11 @@ export function BotGroupGovernanceBar({
               <div className="min-w-0">
                 <UiSelect
                   variant="field"
-                  ariaLabel={isZh ? '定时任务投递到本群' : 'Scheduled task delivery'}
+                  ariaLabel={t('bots.gov.scheduleAria')}
                   value={governance.scheduledDeliveryAutomationId ?? ''}
                   onChange={(val) => void commit({ scheduledDeliveryAutomationId: val })}
                   options={[
-                    { value: '', label: isZh ? '定时投递：无' : 'Schedule: None' },
+                    { value: '', label: t('bots.gov.scheduleNone') },
                     ...automations.map((a) => ({
                       value: a.id,
                       label: a.title || a.name || a.id,

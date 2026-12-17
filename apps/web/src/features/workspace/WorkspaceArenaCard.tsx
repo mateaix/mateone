@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check, CheckCircle2, Columns2, Loader2, RefreshCw, Scale } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { UiSelectOption } from '../../components/ui';
 import { WorkspaceDebateSection } from './WorkspaceDebateSection';
@@ -7,7 +8,7 @@ import type { ArenaState } from './workspaceTypes';
 
 export interface WorkspaceArenaCardProps<TTool extends { status: string; name: string }> {
   arenaState: ArenaState<TTool>;
-  isZh: boolean;
+  isZh?: boolean;
   streamElapsedSec: number;
   onRetryArenaSlots: (sides: Array<'left' | 'right'>) => void;
   onDismiss: () => void;
@@ -21,7 +22,6 @@ export interface WorkspaceArenaCardProps<TTool extends { status: string; name: s
 
 export function WorkspaceArenaCard<TTool extends { status: string; name: string }>({
   arenaState,
-  isZh,
   streamElapsedSec,
   onRetryArenaSlots,
   onDismiss,
@@ -30,6 +30,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
   onAdoptConsensus,
   renderSlotTools,
 }: WorkspaceArenaCardProps<TTool>) {
+  const { t } = useI18n();
   const isDebateActive = arenaState.mode === 'debate' || Boolean(arenaState.debate);
   const proposalsReady =
     !arenaState.left.streaming &&
@@ -82,13 +83,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
               <Columns2 className="h-4 w-4" style={{ color: 'var(--mo-fg-secondary)' }} />
             )}
             <span>
-              {isDebateActive
-                ? isZh
-                  ? '三轮辩论'
-                  : 'Cross-Agent Consensus Debate'
-                : isZh
-                  ? '并排比较回答'
-                  : 'Side-by-Side Model / CLI Arena'}
+              {isDebateActive ? t('arena.debateTitle') : t('arena.sideBySideTitle')}
             </span>
             {anyDebateStreaming && (
               <span
@@ -113,7 +108,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                 }}
               >
                 <Scale className="h-3 w-3" />
-                <span>{isZh ? '发起共识辩论' : 'Start Consensus Debate'}</span>
+                <span>{t('arena.startDebate')}</span>
               </button>
             )}
             {(arenaState.left.error || arenaState.right.error) &&
@@ -134,7 +129,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                   }}
                 >
                   <RefreshCw className="h-3 w-3" />
-                  <span>{isZh ? '重跑失败项' : 'Retry Failed'}</span>
+                  <span>{t('arena.retryFailed')}</span>
                 </button>
               )}
             <button
@@ -143,7 +138,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
               className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-full border px-2.5 text-[11px]"
               style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
             >
-              {isZh ? '关闭对比' : 'Dismiss'}
+              {t('arena.dismiss')}
             </button>
           </div>
         </div>
@@ -151,9 +146,9 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
         {isDebateActive && (
           <div className="grid grid-cols-3 gap-2">
             {[
-              { step: 1, label: isZh ? '1. 独立提案' : '1. Proposals' },
-              { step: 2, label: isZh ? '2. 交叉质询' : '2. Cross-Critique' },
-              { step: 3, label: isZh ? '3. 共识裁决' : '3. Verdict' },
+              { step: 1, label: t('arena.stage1') },
+              { step: 2, label: t('arena.stage2') },
+              { step: 3, label: t('arena.stage3') },
             ].map((item) => {
               const active = activeStage >= item.step;
               return (
@@ -178,18 +173,12 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
             const slot = side === 'left' ? arenaState.left : arenaState.right;
             const runningSlotTool = [...slot.tools].reverse().find((item) => item.status === 'running');
             const slotPhase = runningSlotTool
-              ? `${isZh ? '执行工具' : 'Tools'} · ${runningSlotTool.name}`
+              ? `${t('arena.slotTools')} · ${runningSlotTool.name}`
               : slot.thinking && !slot.buffer
-                ? isZh
-                  ? '思考中'
-                  : 'Reasoning'
+                ? t('arena.slotReasoning')
                 : slot.buffer
-                  ? isZh
-                    ? '生成中'
-                    : 'Generating'
-                  : isZh
-                    ? '连接中'
-                    : 'Connecting';
+                  ? t('arena.slotGenerating')
+                  : t('arena.slotConnecting');
             return (
               <div
                 key={side}
@@ -282,7 +271,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                             }}
                           >
                             <RefreshCw className="h-2.5 w-2.5" />
-                            <span>{isZh ? '重试' : 'Retry'}</span>
+                            <span>{t('arena.slotRetry')}</span>
                           </button>
                         </div>
                       )}
@@ -303,7 +292,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                           <span />
                           <span />
                         </span>
-                        <span>{isZh ? '等待首字响应...' : 'Waiting for first token...'}</span>
+                        <span>{t('arena.waitingFirstToken')}</span>
                       </div>
                     </div>
                   )}
@@ -321,7 +310,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                       }}
                     >
                       <Check className="h-3 w-3" />
-                      <span>{isZh ? '采纳此回答' : 'Adopt Answer'}</span>
+                      <span>{t('arena.adoptAnswer')}</span>
                     </button>
                   </div>
                 )}
@@ -333,7 +322,6 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
         {arenaState.debate && onStartDebate && onAdoptConsensus && (
           <WorkspaceDebateSection
             debate={arenaState.debate}
-            isZh={isZh}
             streamElapsedSec={streamElapsedSec}
             onRetryDebate={() => onStartDebate()}
             onAdoptConsensus={onAdoptConsensus}

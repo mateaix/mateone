@@ -27,3 +27,7 @@ Try “Use only the two attached files. Where does the login error message come 
 Type `@` and choose a companion. Check the engine on its label before sharing files. Mention two companions for independent answers, or [split the work in Orca](orca.md) for separate assignments.
 
 Read the command and path before granting permission. For a one-time operation, choose **Allow Once**. Inspect the turn’s changes before reverting, especially if you edited the same files later. Open Monitor from the usage indicator to check context and cost.
+
+## Retry after a model error
+
+Check `/diff` and the terminal first. Retry resubmits the previous prompt. If another model is available, select it and choose Switch & Retry. Earlier edits remain in place. If only the test failed, ask to rerun just that test.

@@ -1,24 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { UiInput, UiSelect } from '../../components/ui';
 import { collabHubApi, type CompanionImBinding } from '../../lib/collabHubApi';
 
-const PLATFORMS = [
-  { value: 'feishu', label: '飞书 / Lark' },
-  { value: 'wecom', label: '企业微信 WeCom' },
-  { value: 'dingtalk', label: '钉钉 DingTalk' },
-  { value: 'telegram', label: 'Telegram' },
-  { value: 'discord', label: 'Discord' },
-  { value: 'wechat', label: '个人微信 WeChat' },
-];
+const PLATFORM_VALUES = ['feishu', 'wecom', 'dingtalk', 'telegram', 'discord', 'wechat'] as const;
 
 export function CompanionImBindingPanel({
-  isZh,
   botId,
 }: {
-  isZh: boolean;
+  isZh?: boolean;
   botId?: string;
 }) {
+  const { t } = useI18n();
   const [bindings, setBindings] = useState<CompanionImBinding[]>([]);
   const [platform, setPlatform] = useState('feishu');
   const [botName, setBotName] = useState('');
@@ -48,9 +42,7 @@ export function CompanionImBindingPanel({
         className="rounded-xl border px-3 py-2 text-[11px]"
         style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
       >
-        {isZh
-          ? '创建伙伴保存后，可为其绑定专属飞书 / 企微 / 钉钉 / Telegram 机器人并隔离 Owner 私聊。'
-          : 'Save the companion first to bind dedicated Feishu / WeCom / DingTalk / Telegram bots.'}
+        {t('bots.im.saveFirst')}
       </div>
     );
   }
@@ -93,12 +85,10 @@ export function CompanionImBindingPanel({
       <div>
         <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
           <Bot className="h-3.5 w-3.5" />
-          <span>{isZh ? '伙伴专属 IM 机器人与 Owner 鉴权' : 'Dedicated Companion IM Bot & Owner Guard'}</span>
+          <span>{t('bots.im.title')}</span>
         </div>
         <div className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-          {isZh
-            ? '支持绑定专属渠道、私聊仅 Owner 可呼出、群聊仅 @ 回复或全量旁听，以及单通道 Start Over 清空上下文。'
-            : 'Per-companion IM bots with Owner-only DM enforcement, group reply modes, and context Start Over.'}
+          {t('bots.im.subtitle')}
         </div>
       </div>
 
@@ -107,23 +97,23 @@ export function CompanionImBindingPanel({
           variant="field"
           value={platform}
           onChange={setPlatform}
-          options={PLATFORMS}
+          options={PLATFORM_VALUES.map((v) => ({ value: v, label: t(`bots.im.platform.${v}`) }))}
         />
         <UiInput
           value={botName}
           onChange={(e) => setBotName(e.target.value)}
-          placeholder={isZh ? '机器人显示名称 (如 @arch-buddy)' : 'Bot handle / display name'}
+          placeholder={t('bots.im.botHandlePlaceholder')}
         />
         <UiInput
           value={ownerId}
           onChange={(e) => setOwnerId(e.target.value)}
-          placeholder={isZh ? '绑定 Owner ID (如 ou_xxx)' : 'Bound Owner ID'}
+          placeholder={t('bots.im.ownerIdPlaceholder')}
         />
         <UiInput
           type="password"
           value={credential}
           onChange={(e) => setCredential(e.target.value)}
-          placeholder={isZh ? 'App Secret / Bot Token (脱敏保存)' : 'Bot Token / Secret (masked)'}
+          placeholder={t('bots.im.secretPlaceholder')}
         />
       </div>
 
@@ -138,7 +128,7 @@ export function CompanionImBindingPanel({
             />
             <span className="inline-flex items-center gap-1">
               <ShieldCheck className="h-3 w-3" />
-              {isZh ? '私聊仅限 Owner' : 'Owner-Only DM'}
+              {t('bots.im.ownerOnlyDm')}
             </span>
           </label>
           <div className="w-32">
@@ -147,8 +137,8 @@ export function CompanionImBindingPanel({
               value={groupPolicy}
               onChange={(v) => setGroupPolicy(v === 'always' ? 'always' : 'mentions_only')}
               options={[
-                { value: 'mentions_only', label: isZh ? '群内仅 @ 回复' : 'Group @ only' },
-                { value: 'always', label: isZh ? '群内旁听可答' : 'Always listen' },
+                { value: 'mentions_only', label: t('bots.im.groupMentionsOnly') },
+                { value: 'always', label: t('bots.im.groupAlways') },
               ]}
             />
           </div>
@@ -161,7 +151,7 @@ export function CompanionImBindingPanel({
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           <Plus className="h-3 w-3" />
-          <span>{isZh ? '绑定渠道' : 'Bind Bot'}</span>
+          <span>{t('bots.im.bindBot')}</span>
         </button>
       </div>
 
@@ -181,7 +171,7 @@ export function CompanionImBindingPanel({
                     className="rounded-full px-1.5 py-0.5 text-[9px]"
                     style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                   >
-                    {b.ownerOnlyDm ? (isZh ? '仅Owner' : 'Owner-only') : isZh ? '开放私聊' : 'Open DM'} ·{' '}
+                    {b.ownerOnlyDm ? t('bots.im.badgeOwnerOnly') : t('bots.im.badgeOpenDm')} ·{' '}
                     {b.groupReplyPolicy === 'always' ? 'Always' : '@Only'} · v{b.contextEpoch}
                   </span>
                 </div>
@@ -195,10 +185,10 @@ export function CompanionImBindingPanel({
                   onClick={() => void handleReset(b.id)}
                   className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[10px]"
                   style={{ borderColor: 'var(--mo-border-default)' }}
-                  title={isZh ? '清空通道上下文（保留历史）' : 'Start over context'}
+                  title={t('bots.im.startOverTitle')}
                 >
                   <RotateCcw className="h-2.5 w-2.5" />
-                  <span>{isZh ? 'Start over' : 'Start over'}</span>
+                  <span>{t('bots.im.startOver')}</span>
                 </button>
                 <button
                   type="button"

@@ -51,8 +51,7 @@ export function ModelAdvancedModal({
   onSave: (override: ModelOverride | null, nextEffort: string | null) => void;
   onRemoveManualModel?: () => void;
 }) {
-  const { t, locale } = useI18n();
-  const isZh = locale.startsWith('zh');
+  const { t } = useI18n();
 
   const [displayName, setDisplayName] = useState('');
   const [contextInput, setContextInput] = useState('');
@@ -89,23 +88,16 @@ export function ModelAdvancedModal({
       : ['low', 'medium', 'high', 'max'];
 
   const effortLabel = (lvl: string) => {
-    const mapZh: Record<string, string> = {
-      minimal: '极低',
-      low: '低',
-      medium: '中',
-      high: '高',
-      xhigh: '超高',
-      max: '极高',
+    const keyMap: Record<string, string> = {
+      minimal: 'models.effort.min',
+      low: 'models.effort.low',
+      medium: 'models.effort.med',
+      high: 'models.effort.high',
+      xhigh: 'models.effort.xhigh',
+      max: 'models.effort.max',
     };
-    const mapEn: Record<string, string> = {
-      minimal: 'Min',
-      low: 'Low',
-      medium: 'Med',
-      high: 'High',
-      xhigh: 'XHigh',
-      max: 'Max',
-    };
-    return (isZh ? mapZh : mapEn)[lvl.toLowerCase()] ?? lvl;
+    const key = keyMap[lvl.toLowerCase()];
+    return key ? t(key) : lvl;
   };
 
   const previewIn = parseOptionalNumber(inputPrice);
@@ -308,7 +300,7 @@ export function ModelAdvancedModal({
                 {t('models.contextLimitOverride')}
               </span>
               <span className="text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '预设默认' : 'Default'}: {formatContextWindow(model.contextWindow)}
+                {t('models.defaultPrefixLabel')}: {formatContextWindow(model.contextWindow)}
               </span>
             </div>
             <UiInput
@@ -349,7 +341,7 @@ export function ModelAdvancedModal({
             className="mo-hover cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px]"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
           >
-            {isZh ? '默认' : 'Default'}
+            {t('models.defaultChip')}
           </button>
         </div>
 

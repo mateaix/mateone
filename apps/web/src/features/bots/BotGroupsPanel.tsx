@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useI18n } from '../../i18n';
 import { collabHubApi, type BotGroupGovernance } from '../../lib/collabHubApi';
 import { getConnectionConfig } from '../../lib/connection';
 import { isolateSessionWorktree } from '../../lib/engineeringApi';
@@ -58,11 +59,12 @@ interface LiveGroupSpeaker {
 
 export function BotGroupsPanel({
   bots,
-  isZh,
 }: {
   bots: RawBotProfile[];
-  isZh: boolean;
+  isZh?: boolean;
 }) {
+  const { t, locale } = useI18n();
+  const isZh = locale === 'zh-CN';
   const [groups, setGroups] = useState<BotGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [members, setMembers] = useState<BotGroupMember[]>([]);
@@ -198,10 +200,10 @@ export function BotGroupsPanel({
 
   const describeSel = useCallback(
     (sel: string) => {
-      if (sel === 'auto') return isZh ? '自动路由' : 'Auto';
+      if (sel === 'auto') return t('bots.groups.autoRoute');
       return formatFallbackSelectionLabel(sel);
     },
-    [isZh],
+    [t],
   );
 
   const runCompanionReply = async (
@@ -226,7 +228,7 @@ export function BotGroupsPanel({
       memories,
       resolveRoute,
       describeSelectionLabel: describeSel,
-      isZh,
+      locale,
     });
 
     setRunningSpeakers((prev) => ({
@@ -253,9 +255,10 @@ export function BotGroupsPanel({
       createdAt: gm.createdAt,
     }));
 
-    const groupRule = isZh
-      ? `\n[群聊协作上下文]\n当前位于智能体协作群中，成员包含：${memberBots.map((m) => m.name).join('、')}。请以「${targetBot.name}」的身份简洁直接回复，与团队对齐。`
-      : `\n[Group Collaboration Context]\nYou are inside a companion group with: ${memberBots.map((m) => m.name).join(', ')}. Reply directly AS "${targetBot.name}".`;
+    const groupRule = t('bots.groups.groupRule', {
+      members: memberBots.map((m) => m.name).join(', '),
+      name: targetBot.name,
+    });
 
     const fullSysPrompt = `${exec.systemPrompt}${groupRule}`;
     let finalOutput = '';
@@ -330,11 +333,7 @@ export function BotGroupsPanel({
         outputTokens = res.outputTokens;
         engineName = res.engine;
       } else {
-        throw new Error(
-          isZh
-            ? `伙伴「${targetBot.name}」未匹配到可用的本地 CLI 或本地模型，请先在设置中绑定可用引擎。`
-            : `No ready local CLI or model available for "${targetBot.name}".`,
-        );
+        throw new Error(t('bots.groups.noLocalModelErr', { name: targetBot.name }));
       }
 
       if (finalOutput.trim()) {
@@ -386,11 +385,7 @@ export function BotGroupsPanel({
   const handleSendGroupMessage = async () => {
     if (!selectedGroupId || !draft.trim() || Object.keys(runningSpeakers).length > 0) return;
     if (governance?.pausedForContinue) {
-      setError(
-        isZh
-          ? '本轮协作已达到防刷屏熔断上限，请先点击上方“继续讨论”后再发送消息。'
-          : 'Round limit reached; click "Continue Discussion" above before dispatching.',
-      );
+      setError(t('bots.groups.roundLimitErr'));
       return;
     }
     const text = draft.trim();
@@ -496,9 +491,7 @@ export function BotGroupsPanel({
     abortRef.current = controller;
     let stepSucceeded = false;
     try {
-      const stepPrompt = isZh
-        ? `[协作计划步骤执行]\n请完成以下分配给你的步骤并给出清晰结果：${worktreeNote}\n${description}`
-        : `[Collaborative Plan Step]\nComplete your assigned step cleanly:${worktreeNote}\n${description}`;
+      const stepPrompt = t('bots.groups.stepPrompt', { worktreeNote, description });
       await runCompanionReply(selectedGroupId, bot, stepPrompt, messages, controller.signal);
       await apiRequest(
         `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planId)}/steps/${encodeURIComponent(stepId)}`,
@@ -542,9 +535,7 @@ export function BotGroupsPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-          {isZh
-            ? '在群聊中同时召唤多个智能体伙伴，用 @伙伴名 或 @all 并行讨论并逐步执行协作计划。'
-            : 'Coordinate multiple companions in one shared thread using @Name or @all and tracked multi-step plans.'}
+          {t('bots.groups.headerDesc')}
         </p>
         <button
           type="button"
@@ -553,19 +544,15 @@ export function BotGroupsPanel({
           style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>{isZh ? '新建协作群' : 'New Group'}</span>
+          <span>{t('bots.groups.newGroup')}</span>
         </button>
       </div>
 
       {groups.length === 0 ? (
         <UiEmptyState
           icon={<Users className="h-6 w-6" />}
-          title={isZh ? '还没有伙伴协作群' : 'No Companion Groups Yet'}
-          description={
-            isZh
-              ? '创建一个协作群，拉入架构顾问、PR 守护者等伙伴协同工作。'
-              : 'Create a group and add your companions to collaborate with @mentions and plans.'
-          }
+          title={t('bots.groups.emptyTitle')}
+          description={t('bots.groups.emptyDesc')}
           action={
             <button
               type="button"
@@ -574,7 +561,7 @@ export function BotGroupsPanel({
               style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? '新建协作群' : 'Create Group'}</span>
+              <span>{t('bots.groups.createGroup')}</span>
             </button>
           }
         />
@@ -584,7 +571,7 @@ export function BotGroupsPanel({
           <div className="space-y-4 rounded-2xl border p-3" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}>
             <div className="space-y-1">
               <div className="px-1 text-[11px] font-semibold uppercase" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? '协作群列表' : 'Groups'}
+                {t('bots.groups.listHeader')}
               </div>
               {groups.map((g) => (
                 <div
@@ -618,7 +605,7 @@ export function BotGroupsPanel({
 
             <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
               <div className="px-1 text-[11px] font-semibold uppercase" style={{ color: 'var(--mo-fg-muted)' }}>
-                {isZh ? `群成员 (${memberBots.length})` : `Members (${memberBots.length})`}
+                {t('bots.groups.membersCount', { count: memberBots.length })}
               </div>
               <div className="space-y-1">
                 {memberBots.map((mb) => {
@@ -628,7 +615,7 @@ export function BotGroupsPanel({
                         type="button"
                         onClick={() => setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@${mb.name} `)}
                         className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
-                        title={isZh ? '点击在输入框 @提及' : 'Click to @mention'}
+                        title={t('bots.groups.mentionTitle')}
                       >
                         <span
                           className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
@@ -679,7 +666,7 @@ export function BotGroupsPanel({
                     }}
                     className="mo-hover inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
                     style={{ borderColor: 'var(--mo-border-default)' }}
-                    title={isZh ? '加入成员' : 'Add Member'}
+                    title={t('bots.groups.addMemberTitle')}
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                   </button>
@@ -716,7 +703,6 @@ export function BotGroupsPanel({
               <BotGroupGovernanceBar
                 groupId={selectedGroupId}
                 governance={governance ?? defaultGroupGovernance(selectedGroupId)}
-                isZh={isZh}
                 onUpdate={async (next) => {
                   const saved = await collabHubApi.updateGroupGovernance(selectedGroupId, next);
                   setGovernance(saved);
@@ -738,9 +724,7 @@ export function BotGroupsPanel({
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
               {messages.length === 0 && activeSpeakersList.length === 0 && (
                 <div className="py-12 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh
-                    ? '发送一条消息开始协作，例如：@架构顾问 评估当前目录结构，或 @all 并行讨论'
-                    : 'Start collaborating by mentioning @CompanionName or @all'}
+                  {t('bots.groups.emptyChat')}
                 </div>
               )}
               {messages.map((m) => {
@@ -803,7 +787,7 @@ export function BotGroupsPanel({
                       <div className="mb-1 flex items-center gap-1.5 text-[11px]">
                         <span className="font-semibold">{sp.name}</span>
                         <span className="animate-pulse text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {sp.engine} · {isZh ? '生成中...' : 'Thinking...'}
+                          {sp.engine} · {t('bots.groups.thinking')}
                         </span>
                       </div>
                       {sp.buffer ? <RichAnswerCard content={sp.buffer} isStreaming /> : null}
@@ -837,7 +821,7 @@ export function BotGroupsPanel({
                       void handleSendGroupMessage();
                     }
                   }}
-                  placeholder={isZh ? '输入消息，使用 @伙伴名 或 @all 召唤回复...' : 'Message group (@Name or @all)...'}
+                  placeholder={t('bots.groups.messagePlaceholder')}
                 />
                 {activeSpeakersList.length > 0 ? (
                   <button
@@ -873,7 +857,7 @@ export function BotGroupsPanel({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold">
                 <ClipboardList className="h-3.5 w-3.5" />
-                <span>{isZh ? '群体协作计划' : 'Action Plans'}</span>
+                <span>{t('bots.groups.actionPlans')}</span>
               </div>
               <button
                 type="button"
@@ -882,7 +866,7 @@ export function BotGroupsPanel({
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
                 <Plus className="h-3 w-3" />
-                <span>{isZh ? '新建计划' : 'New Plan'}</span>
+                <span>{t('bots.groups.newPlan')}</span>
               </button>
             </div>
 
@@ -891,7 +875,7 @@ export function BotGroupsPanel({
                 <UiInput
                   value={planTitle}
                   onChange={(e) => setPlanTitle(e.target.value)}
-                  placeholder={isZh ? '计划标题（如：API 审查与加固）' : 'Plan title...'}
+                  placeholder={t('bots.groups.planTitlePlaceholder')}
                 />
                 {planSteps.map((st, idx) => (
                   <div key={idx} className="space-y-1">
@@ -902,7 +886,7 @@ export function BotGroupsPanel({
                           prev.map((row, i) => (i === idx ? { ...row, description: e.target.value } : row)),
                         )
                       }
-                      placeholder={isZh ? `步骤 ${idx + 1} 描述...` : `Step ${idx + 1}...`}
+                      placeholder={t('bots.groups.stepDescPlaceholder', { num: idx + 1 })}
                     />
                     {memberBots.length > 0 && (
                       <UiSelect
@@ -931,7 +915,7 @@ export function BotGroupsPanel({
                     className="mo-hover cursor-pointer text-[11px]"
                     style={{ color: 'var(--mo-fg-muted)' }}
                   >
-                    + {isZh ? '添加步骤' : 'Add Step'}
+                    + {t('bots.groups.addStep')}
                   </button>
                   <button
                     type="button"
@@ -939,7 +923,7 @@ export function BotGroupsPanel({
                     className="cursor-pointer rounded-full px-3 py-1 text-[11px] font-medium"
                     style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                   >
-                    {isZh ? '保存计划' : 'Create'}
+                    {t('bots.groups.createPlan')}
                   </button>
                 </div>
               </div>
@@ -948,7 +932,7 @@ export function BotGroupsPanel({
             <div className="space-y-2.5 overflow-y-auto">
               {plans.length === 0 ? (
                 <p className="py-6 text-center text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {isZh ? '暂无协作计划，可拆分任务并指派不同伙伴执行。' : 'Create a plan to delegate steps to companions.'}
+                  {t('bots.groups.noPlans')}
                 </p>
               ) : (
                 plans.map(({ plan, steps }) => (
@@ -982,7 +966,7 @@ export function BotGroupsPanel({
                                 {st.seq}. {st.description}
                               </div>
                               <div className="mt-0.5 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                                <span>{assignee?.name ?? (isZh ? '自动指派' : 'Auto')}</span>
+                                <span>{assignee?.name ?? t('bots.groups.autoAssign')}</span>
                                 <span>·</span>
                                 <span>{st.status}</span>
                               </div>
@@ -995,7 +979,7 @@ export function BotGroupsPanel({
                               }
                               className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px] disabled:opacity-40"
                               style={{ borderColor: 'var(--mo-border-default)' }}
-                              title={isZh ? '执行此步骤' : 'Run Step'}
+                              title={t('bots.groups.runStepTitle')}
                             >
                               {isDone ? (
                                 <CheckCircle2 className="h-3 w-3 text-emerald-500" />
@@ -1003,7 +987,7 @@ export function BotGroupsPanel({
                                 <Play className="h-2.5 w-2.5" />
                               )}
                               <span>
-                                {isRunning ? '...' : isDone ? (isZh ? '重跑' : 'Re-run') : isZh ? '执行' : 'Run'}
+                                {isRunning ? '...' : isDone ? t('bots.groups.rerun') : t('bots.groups.run')}
                               </span>
                             </button>
                           </div>
@@ -1021,7 +1005,6 @@ export function BotGroupsPanel({
       <BotGroupCreateModal
         open={createOpen}
         bots={bots}
-        isZh={isZh}
         onClose={() => setCreateOpen(false)}
         onCreated={async (grp) => {
           await loadGroups();

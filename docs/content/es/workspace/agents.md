@@ -21,3 +21,7 @@ Con `/task`, indica cuándo, qué fuente usar y qué entregar. Por ejemplo, resu
 Ejecuta ahora y revisa el historial. Pausa la programación antes de modificar las instrucciones o la fuente.
 
 Especifica archivo, comprobaciones y formato en la tarea. Por ejemplo, «Cita los pasos de README.md que no indican el directorio. Si no puedes leerlo, indica la ruta». Comprueba el resultado en el historial además de la hora de inicio.
+
+## Modelos de reserva
+
+En el perfil elige el modelo predeterminado y hasta cinco alternativas en orden de preferencia. Comprueba los permisos y el destino de los datos.

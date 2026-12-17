@@ -7,6 +7,7 @@ import vip.mate.mateone.domain.shared.ErrorCode;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class BotApplicationService {
@@ -32,7 +33,7 @@ public class BotApplicationService {
 
     public BotProfile createBot(String accountId, UpsertBotCommand cmd) {
         if (cmd == null || cmd.name() == null || cmd.name().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Bot name is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bot.name_required", "Bot name is required");
         }
         long now = Instant.now().toEpochMilli();
         String id = "bot_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
@@ -64,7 +65,7 @@ public class BotApplicationService {
 
     public BotProfile getBot(String accountId, String botId) {
         return botRepo.findByIdAndAccountId(botId, accountId)
-                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.not_found", "Bot profile not found"));
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "error.bot.not_found", Map.of("botId", botId), "Bot profile not found"));
     }
 
     public BotProfile updateBot(String accountId, String botId, UpsertBotCommand cmd) {
@@ -97,7 +98,7 @@ public class BotApplicationService {
 
     public BotProfile importBotMarkdown(String accountId, String markdown) {
         if (markdown == null || markdown.isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bad_request", "Markdown content is required");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.bot.markdown_required", "Markdown content is required");
         }
         String name = null;
         String harness = "pi";

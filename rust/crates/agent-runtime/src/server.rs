@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
 use crate::audit_trace::AuditTraceStore;
-use crate::change_set::{ChangeSetTracker, TurnChangeSet};
+use crate::change_set::ChangeSetTracker;
 use crate::cli_adapter::{
     inspect_local_cli_harnesses, spawn_cli_turn_stream, ActiveCliTurns, CliTurnStreamRequest,
 };
@@ -32,7 +32,8 @@ use crate::im_gateway::{
 use crate::local_store::{
     AppendLocalMessageReq, CreateLocalImBindingReq, CreateLocalSessionReq, HandoffLocalSessionReq,
     LocalWorkspaceStore, PatchLocalImBindingReq, PatchLocalSessionReq, SnoozeLocalSessionReq,
-    ToggleLocalFavoriteReq, UpdateLocalImDefaultsReq, UpsertLocalBotReq, UpsertLocalGoalReq,
+    ToggleLocalFavoriteReq, UpdateLocalAppearanceReq, UpdateLocalImDefaultsReq,
+    UpsertLocalBotReq, UpsertLocalGoalReq,
     UpsertLocalProviderReq,
 };
 use crate::orca::OrcaOrchestrator;
@@ -297,6 +298,10 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/policy/evaluate", post(evaluate_policy))
         // Persistent Local-First Offline Workspace Store (~/.mateone/local-workspace.json)
         .route("/v1/local-store/health", get(local_store_health))
+        .route(
+            "/v1/local-store/appearance",
+            get(local_store_get_appearance).put(local_store_put_appearance),
+        )
         .route("/v1/local-store/sessions/inbox", get(local_store_inbox))
         .route(
             "/v1/local-store/sessions",
@@ -624,6 +629,7 @@ fn map_git_error(err: GitError) -> (StatusCode, Json<serde_json::Value>) {
     let status = match err {
         GitError::InvalidInput(_) => StatusCode::BAD_REQUEST,
         GitError::CommandFailed(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        GitError::TimedOut(_) => StatusCode::GATEWAY_TIMEOUT,
         GitError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (status, Json(serde_json::json!({ "error": err.to_string() })))
@@ -726,9 +732,12 @@ async fn record_change_set(
     Path(id): Path<String>,
     Json(req): Json<RecordChangeSetRequest>,
 ) -> impl IntoResponse {
-    let cs: TurnChangeSet =
-        ChangeSetTracker::capture_snapshot(&id, &req.turn_id, &req.before_files, &req.after_files);
-    let stored = state.change_sets.record_turn_change_set(cs);
+    let stored = state.change_sets.record_turn_change_set_with_snapshots(
+        &id,
+        &req.turn_id,
+        &req.before_files,
+        &req.after_files,
+    );
     (StatusCode::CREATED, Json(stored))
 }
 
@@ -850,6 +859,20 @@ async fn local_store_health(State(state): State<RuntimeAppState>) -> impl IntoRe
         stats.memories_count = ms.total_entries;
     }
     Json(stats)
+}
+
+async fn local_store_get_appearance(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    Json(state.local_store.get_appearance())
+}
+
+async fn local_store_put_appearance(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpdateLocalAppearanceReq>,
+) -> impl IntoResponse {
+    match state.local_store.save_appearance(req) {
+        Ok(prefs) => (StatusCode::OK, Json(serde_json::to_value(prefs).unwrap())),
+        Err(e) => store_err(e),
+    }
 }
 
 async fn local_store_inbox(State(state): State<RuntimeAppState>) -> impl IntoResponse {

@@ -351,10 +351,8 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     list.push({
       key: 'mateone-personal',
       kind: 'personal',
-      title: isZh ? 'MateOne AI · 云端' : 'MateOne AI · Cloud',
-      subtitle: isZh
-        ? 'Boot 托管云端模型网关 · 充值按 Token 自动扣费'
-        : 'Boot-hosted SaaS model gateway · Pay-as-you-go token credits',
+      title: t('models.cloudTitle'),
+      subtitle: t('models.cloudSubtitle'),
       badgeText: walletBadge,
       brand: 'mateone',
       protocol: 'multi',
@@ -857,7 +855,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
         method: 'POST',
         body: JSON.stringify({
           amountUsdMicros: Math.round(usdDollars * 1_000_000),
-          note: isZh ? `演示充值 +$${usdDollars.toFixed(2)}` : `Demo top-up +$${usdDollars.toFixed(2)}`,
+          note: t('models.demoTopUpNote', { amount: usdDollars.toFixed(2) }),
         }),
       });
       setWallet(nextWallet);
@@ -865,9 +863,10 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
       const nextLedger = await apiRequest<CreditLedgerEntryView[]>('/api/v1/billing/ledger?limit=20');
       setLedger(nextLedger);
       setStatusMessage(
-        isZh
-          ? `已充值 $${usdDollars.toFixed(2)}，当前余额 $${(nextWallet.balanceUsdMicros / 1_000_000).toFixed(2)}`
-          : `Recharged $${usdDollars.toFixed(2)}. New balance: $${(nextWallet.balanceUsdMicros / 1_000_000).toFixed(2)}`,
+        t('models.rechargedStatus', {
+          amount: usdDollars.toFixed(2),
+          balance: (nextWallet.balanceUsdMicros / 1_000_000).toFixed(2),
+        }),
       );
     } finally {
       setRecharging(false);
@@ -942,7 +941,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
             }}
           >
             <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
-            <span>{isZh ? '对话接入' : 'Chat Setup'}</span>
+            <span>{t('models.chatSetupBtn')}</span>
           </button>
           <button
             type="button"
@@ -1114,7 +1113,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
                         color: 'var(--mo-accent-primary)',
                       }}
                     >
-                      <span>{isZh ? '获取 Key / 控制台' : 'Get Key / Console'}</span>
+                      <span>{t('models.getKeyConsole')}</span>
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   )}

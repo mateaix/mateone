@@ -208,15 +208,24 @@ pub fn read_workspace_file(
     })
 }
 
-/// Zed-inspired subsequence fuzzy path scorer rewarding boundary matches, consecutive runs,
-/// and basename matches while penalizing path length.
+/// Orca-grade tiered filename + subsequence path scorer:
+/// exact basename (+2000) > exact stem (+1500) > basename prefix (+1000) > basename substring (+500)
+/// combined with boundary/consecutive subsequence matching and shallow-path preference.
 pub fn fuzzy_score_path(query: &str, candidate: &str) -> Option<i32> {
-    let q: Vec<char> = query.trim().to_lowercase().chars().collect();
+    let q_str = query.trim().to_lowercase();
+    let q: Vec<char> = q_str.chars().collect();
     if q.is_empty() {
         return Some(0);
     }
-    let c: Vec<char> = candidate.to_lowercase().chars().collect();
+    let c_str = candidate.to_lowercase();
+    let c: Vec<char> = c_str.chars().collect();
     let basename_start = candidate.rfind('/').map(|i| i + 1).unwrap_or(0);
+    let basename_lower = &c_str[basename_start..];
+    let stem_lower = basename_lower
+        .rsplit_once('.')
+        .filter(|(stem, _)| !stem.is_empty())
+        .map(|(stem, _)| stem)
+        .unwrap_or(basename_lower);
 
     let mut qi = 0usize;
     let mut score = 0i32;
@@ -242,11 +251,23 @@ pub fn fuzzy_score_path(query: &str, candidate: &str) -> Option<i32> {
         }
     }
 
-    if qi == q.len() {
-        Some(score - (c.len() as i32 / 4))
-    } else {
-        None
+    if qi != q.len() {
+        return None;
     }
+
+    let tier_bonus = if basename_lower == q_str {
+        2000
+    } else if stem_lower == q_str {
+        1500
+    } else if basename_lower.starts_with(&q_str) {
+        1000
+    } else if basename_lower.contains(&q_str) {
+        500
+    } else {
+        0
+    };
+    let depth = candidate.bytes().filter(|&b| b == b'/').count() as i32;
+    Some(score + tier_bonus - (c.len() as i32 / 4) - (depth * 3))
 }
 
 pub fn fuzzy_find_files(
@@ -339,6 +360,28 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].line_number, 2);
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ranks_exact_filename_stem_prefix_and_contains_above_subsequence() {
+        let dir = std::env::temp_dir().join(format!(
+            "mateone_fb_rank_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(dir.join("src/routes")).unwrap();
+        fs::write(dir.join("src/routes/user.rs"), "// subseq r-o-u-t-e-r\n").unwrap();
+        fs::write(dir.join("src/my_router_helper.rs"), "// contains\n").unwrap();
+        fs::write(dir.join("src/router_config.rs"), "// prefix\n").unwrap();
+        fs::write(dir.join("src/router.rs"), "// exact stem\n").unwrap();
+        fs::write(dir.join("router"), "// exact filename\n").unwrap();
+
+        let ranked = fuzzy_find_files(&dir, "router", 10).unwrap();
+        let paths: Vec<&str> = ranked.iter().map(|m| m.relative_path.as_str()).collect();
+        assert_eq!(paths[0], "router");
+        assert_eq!(paths[1], "src/router.rs");
+        assert_eq!(paths[2], "src/router_config.rs");
+        assert_eq!(paths[3], "src/my_router_helper.rs");
         let _ = fs::remove_dir_all(&dir);
     }
 }

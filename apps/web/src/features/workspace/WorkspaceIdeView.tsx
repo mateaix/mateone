@@ -696,7 +696,7 @@ export function WorkspaceIdeView({
       sessionIdOverride?: string | null;
     },
   ) => {
-    const rawUserText = (promptOverride ?? draft).trim();
+    const rawInput = promptOverride ?? draft; const rawUserText = rawInput.trim();
     const activeChips = extraChips ?? attachedChips;
     const activeQuote = options?.quoteOverride !== undefined ? options.quoteOverride : (promptOverride ? null : quotedText);
     const skipUserPersistence = Boolean(options?.skipUserPersistence);
@@ -722,8 +722,8 @@ export function WorkspaceIdeView({
       setSessionError(effectiveSelectedId, null);
     }
 
-    const canTrySetup = activeChips.length === 0 && (!activeQuote || displayPrompt.startsWith('/') || displayPrompt.startsWith('>'));
-    if (canTrySetup && (await tryStartConversationalSetup(displayPrompt, activeQuote))) {
+    const canTrySetup = activeChips.length === 0 && (!activeQuote || rawUserText.startsWith('/') || rawUserText.startsWith('>'));
+    if (canTrySetup && (await tryStartConversationalSetup(rawInput, activeQuote))) {
       return;
     }
 
@@ -1098,7 +1098,7 @@ export function WorkspaceIdeView({
     skills,
     bots,
     memories,
-    paletteFiles,
+    paletteFiles, workspaceRoot,
     activeHarness,
     selectSession,
     setInspectorOpen,

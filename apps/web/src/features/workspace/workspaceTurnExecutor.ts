@@ -773,76 +773,124 @@ export async function executeCliTurnAndPersist(params: {
 
   const changeSetRef: { current: TurnChangeSetItem | null } = { current: null };
   const capturedTools: PersistedToolCallItem[] = [];
-  const cliSummary = await streamLocalCliTurn(
-    {
-      harnessKind: cliKind,
-      cwd: workspaceRoot.trim() || '.',
-      prompt: cliPrompt,
-      sessionId: targetSessionId,
-      interactivePermissions: true,
-      model: modelOverride || pref?.defaultModel || undefined,
-      binaryPath: pref?.customBinaryPath?.trim() || undefined,
-      permissionMode: permissionOverride ?? cliPermissionMode,
-      resumeSessionId: existingResumeId,
-      credentialMode: magpieBridge ? 'custom' : effCredentialMode,
-      baseUrl: magpieBridge
-        ? magpieBridge.baseUrl
-        : effCredentialMode === 'bridge'
-          ? getConnectionConfig().localBridgeUrl
-          : undefined,
-      apiKey: magpieBridge ? 'mateone-magpie-local' : undefined,
-      reasoningEffort,
-      signal,
-    },
-    {
-      onStart: (meta) => {
-        activeCliTurnIdRef.current = meta.turnId;
+  let streamedText = '';
+  let cliSummary;
+  try {
+    cliSummary = await streamLocalCliTurn(
+      {
+        harnessKind: cliKind,
+        cwd: workspaceRoot.trim() || '.',
+        prompt: cliPrompt,
+        sessionId: targetSessionId,
+        interactivePermissions: true,
+        model: modelOverride || pref?.defaultModel || undefined,
+        binaryPath: pref?.customBinaryPath?.trim() || undefined,
+        permissionMode: permissionOverride ?? cliPermissionMode,
+        resumeSessionId: existingResumeId,
+        credentialMode: magpieBridge ? 'custom' : effCredentialMode,
+        baseUrl: magpieBridge
+          ? magpieBridge.baseUrl
+          : effCredentialMode === 'bridge'
+            ? getConnectionConfig().localBridgeUrl
+            : undefined,
+        apiKey: magpieBridge ? 'mateone-magpie-local' : undefined,
+        reasoningEffort,
+        signal,
       },
-      onThinking,
-      onToolCall: (ev) => {
-        const entry: PersistedToolCallItem = {
-          toolCallId: ev.toolCallId,
-          toolName: ev.toolName,
-          inputPreview: ev.inputPreview.slice(0, 240),
-          status: 'done',
-        };
-        const idx = capturedTools.findIndex((t) => t.toolCallId === ev.toolCallId);
-        if (idx >= 0) {
-          capturedTools[idx] = { ...capturedTools[idx], ...entry };
-        } else {
-          capturedTools.push(entry);
-        }
-        onToolCall(ev);
-      },
-      onToolResult: (ev) => {
-        const idx = capturedTools.findIndex((t) => t.toolCallId === ev.toolCallId);
-        if (idx >= 0) {
-          capturedTools[idx] = {
-            ...capturedTools[idx],
-            outputPreview: ev.outputPreview.slice(0, 320),
-            status: ev.isError ? 'error' : 'done',
-          };
-        } else {
-          capturedTools.push({
+      {
+        onStart: (meta) => {
+          activeCliTurnIdRef.current = meta.turnId;
+        },
+        onThinking,
+        onToolCall: (ev) => {
+          const entry: PersistedToolCallItem = {
             toolCallId: ev.toolCallId,
             toolName: ev.toolName,
-            inputPreview: '',
-            outputPreview: ev.outputPreview.slice(0, 320),
-            status: ev.isError ? 'error' : 'done',
-          });
-        }
-        onToolResult(ev);
+            inputPreview: ev.inputPreview.slice(0, 240),
+            status: 'done',
+          };
+          const idx = capturedTools.findIndex((t) => t.toolCallId === ev.toolCallId);
+          if (idx >= 0) {
+            capturedTools[idx] = { ...capturedTools[idx], ...entry };
+          } else {
+            capturedTools.push(entry);
+          }
+          onToolCall(ev);
+        },
+        onToolResult: (ev) => {
+          const idx = capturedTools.findIndex((t) => t.toolCallId === ev.toolCallId);
+          if (idx >= 0) {
+            capturedTools[idx] = {
+              ...capturedTools[idx],
+              outputPreview: ev.outputPreview.slice(0, 320),
+              status: ev.isError ? 'error' : 'done',
+            };
+          } else {
+            capturedTools.push({
+              toolCallId: ev.toolCallId,
+              toolName: ev.toolName,
+              inputPreview: '',
+              outputPreview: ev.outputPreview.slice(0, 320),
+              status: ev.isError ? 'error' : 'done',
+            });
+          }
+          onToolResult(ev);
+        },
+        onPermissionRequest,
+        onPermissionResolved,
+        onUsageUpdate,
+        onTurnChangeSet: (cs) => {
+          changeSetRef.current = cs;
+          onTurnChangeSet?.(cs);
+        },
+        onDelta: (delta) => {
+          streamedText += delta;
+          onDelta(delta);
+        },
       },
-      onPermissionRequest,
-      onPermissionResolved,
-      onUsageUpdate,
-      onTurnChangeSet: (cs) => {
-        changeSetRef.current = cs;
-        onTurnChangeSet?.(cs);
-      },
-      onDelta,
-    },
-  );
+    );
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError' || signal.aborted) {
+      flushPendingStream();
+      activeCliTurnIdRef.current = null;
+      await userPersistPromise;
+      const hasPartial =
+        Boolean(streamedText.trim()) ||
+        Boolean(cliThinkingRef.current.trim()) ||
+        capturedTools.length > 0 ||
+        Boolean(changeSetRef.current?.files?.length);
+      if (hasPartial) {
+        await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({
+            role: 'assistant',
+            harnessKind: cliKind,
+            senderName: companionMeta?.name ?? cliKind,
+            contentText: mergeThinkingIntoContent(cliThinkingRef.current, streamedText),
+            toolCallsJson: capturedTools.length > 0 ? JSON.stringify(capturedTools) : undefined,
+            usageJson: JSON.stringify({
+              engine: magpieBridge
+                ? `local-cli/${cliKind}+magpie`
+                : `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
+              model: modelOverride || pref?.defaultModel || undefined,
+              supplier: magpieBridge?.supplier,
+              companionName: companionMeta?.name,
+              companionHarness: companionMeta?.harness,
+              live: true,
+              stopped: true,
+              changeSet: changeSetRef.current,
+            }),
+          }),
+        }).catch(() => null);
+        const freshDetail = await fetchSessionDetail(targetSessionId);
+        applySessionDetail(freshDetail);
+        resetStreamingState();
+        onSessionsMutated?.();
+        return;
+      }
+    }
+    throw err;
+  }
 
   flushPendingStream();
   activeCliTurnIdRef.current = null;
@@ -1053,6 +1101,7 @@ export async function executeLocalModelTurnAndPersist(params: {
   resetStreamingState: () => void;
   onSessionsMutated?: () => void;
 }): Promise<boolean> {
+  let streamedLocalText = '';
   try {
     const history = params.priorMessages
       .filter((m) => m.contentText?.trim())
@@ -1079,7 +1128,10 @@ export async function executeLocalModelTurnAndPersist(params: {
       messages,
       signal: params.signal,
       onThinking: params.onThinking,
-      onDelta: params.onDelta,
+      onDelta: (delta) => {
+        streamedLocalText += delta;
+        params.onDelta(delta);
+      },
     });
     params.flushPendingStream();
     if (!localRes.content.trim()) {
@@ -1127,9 +1179,45 @@ export async function executeLocalModelTurnAndPersist(params: {
     });
     return true;
   } catch (localErr) {
+    const isAborted = (localErr as Error)?.name === 'AbortError' || params.signal.aborted;
+    if (isAborted) {
+      params.flushPendingStream();
+      const partialAssistant = mergeThinkingIntoContent(
+        params.cliThinkingRef.current,
+        streamedLocalText,
+      );
+      if (partialAssistant.trim()) {
+        const parsedMagpie = params.localModelMeta
+          ? parseMagpieModelDisplay(params.localModelMeta)
+          : null;
+        await persistUserAndAssistantTurn({
+          targetSessionId: params.targetSessionId,
+          harnessKind: params.activeHarness,
+          senderName: params.companionMeta?.name ?? parsedMagpie?.cleanName ?? params.modelId,
+          composedPrompt: params.composedPrompt,
+          skipUserPersistence: params.skipUserPersistence,
+          assistantContent: partialAssistant,
+          usageJson: JSON.stringify({
+            engine:
+              params.localModelMeta?.runtime === 'magpie' ? 'magpie-router' : 'local-model',
+            model: params.modelId,
+            supplier: parsedMagpie?.supplierLabel ?? undefined,
+            companionName: params.companionMeta?.name,
+            companionHarness: params.companionMeta?.harness,
+            live: true,
+            stopped: true,
+          }),
+          fetchSessionDetail: params.fetchSessionDetail,
+          applySessionDetail: params.applySessionDetail,
+          resetStreamingState: params.resetStreamingState,
+          onSessionsMutated: params.onSessionsMutated,
+        }).catch(() => null);
+        return true;
+      }
+    }
     const errMsg = localErr instanceof Error ? localErr.message : '';
     const isBridgeUnreachable =
-      (localErr as Error).name !== 'AbortError' &&
+      !isAborted &&
       (errMsg.includes('Failed to fetch') || errMsg.includes('NetworkError'));
     if (!isBridgeUnreachable) {
       if (!params.skipUserPersistence) {

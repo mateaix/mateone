@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 import { useI18n } from '../../i18n';
+import { fuzzyFindWorkspaceFiles } from '../../lib/localRuntime';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   detectComposerTrigger,
@@ -27,6 +28,7 @@ export function useWorkspacePaletteActions(params: {
   bots: BotSummary[];
   memories: MemorySummary[];
   paletteFiles: FileEntry[];
+  workspaceRoot?: string;
   activeHarness: string;
   selectSession: (sid: string | null) => void;
   setInspectorOpen: (open: boolean) => void;
@@ -46,6 +48,7 @@ export function useWorkspacePaletteActions(params: {
     bots,
     memories,
     paletteFiles,
+    workspaceRoot,
     activeHarness,
     selectSession,
     setInspectorOpen,
@@ -56,6 +59,7 @@ export function useWorkspacePaletteActions(params: {
   const { t } = useI18n();
 
   const [paletteIndex, setPaletteIndex] = useState(0);
+  const [fuzzyFiles, setFuzzyFiles] = useState<AtResourceItem[]>([]);
 
   const handleAttachLocalFiles = useCallback(
     async (fileList: FileList | null) => {
@@ -80,6 +84,38 @@ export function useWorkspacePaletteActions(params: {
 
   const trigger = useMemo(() => detectComposerTrigger(draft, caretPos), [draft, caretPos]);
 
+  useEffect(() => {
+    const query = trigger.kind === 'at' ? trigger.query.trim() : '';
+    const root = workspaceRoot?.trim() ?? '';
+    if (trigger.kind !== 'at' || !query || !root) {
+      setFuzzyFiles([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void fuzzyFindWorkspaceFiles(root, query, 16)
+        .then((matches) => {
+          if (cancelled) return;
+          setFuzzyFiles(
+            matches.map((m) => ({
+              key: `file:${m.relativePath}`,
+              type: 'file' as const,
+              name: m.relativePath.split('/').pop() || m.relativePath,
+              relPath: m.relativePath,
+              subtitle: m.relativePath,
+            })),
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setFuzzyFiles([]);
+        });
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trigger, workspaceRoot]);
+
   const slashItems = useMemo(() => {
     if (trigger.kind !== 'slash') return [];
     return mergeAndFilterSlashCommands(skills, trigger.query);
@@ -95,13 +131,25 @@ export function useWorkspacePaletteActions(params: {
         subtitle: 'Current working tree diff',
       },
     ];
-    const fileItems: AtResourceItem[] = paletteFiles.map((f) => ({
-      key: `file:${f.relativePath}`,
-      type: 'file',
-      name: f.name,
-      relPath: f.relativePath,
-      subtitle: f.relativePath,
-    }));
+    const fileItems: AtResourceItem[] = [];
+    const seenFileKeys = new Set<string>();
+    for (const f of paletteFiles) {
+      const key = `file:${f.relativePath}`;
+      seenFileKeys.add(key);
+      fileItems.push({
+        key,
+        type: 'file',
+        name: f.name,
+        relPath: f.relativePath,
+        subtitle: f.relativePath,
+      });
+    }
+    for (const f of fuzzyFiles) {
+      if (!seenFileKeys.has(f.key)) {
+        seenFileKeys.add(f.key);
+        fileItems.push(f);
+      }
+    }
     const botItems: AtResourceItem[] = bots
       .map((b) => ({ raw: b, norm: normalizeBotProfile(b) }))
       .filter(({ norm }) => norm.avatar.status === 'active')
@@ -122,7 +170,7 @@ export function useWorkspacePaletteActions(params: {
       content: m.content,
     }));
     return [...fixed, ...fileItems, ...botItems, ...memItems];
-  }, [paletteFiles, bots, memories]);
+  }, [paletteFiles, fuzzyFiles, bots, memories]);
 
   const atItems = useMemo(() => {
     if (trigger.kind !== 'at') return [];

@@ -11,10 +11,14 @@ import type { InlineSetupCardItem } from './workspaceTypes';
 export function extractLeadingBlockquoteAndCommand(raw: string): {
   commandText: string;
   inlineQuote: string | null;
+  indentedCodeBlock: boolean;
 } {
   const normalized = raw.replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
   let i = 0;
+  while (i < lines.length && lines[i].trim() === '') {
+    i += 1;
+  }
   const quoteLines: string[] = [];
   let sawQuote = false;
   while (i < lines.length) {
@@ -31,23 +35,27 @@ export function extractLeadingBlockquoteAndCommand(raw: string): {
     }
     break;
   }
-  if (!sawQuote || i >= lines.length) {
-    return { commandText: normalized.trim(), inlineQuote: null };
+  if (i >= lines.length) {
+    return { commandText: normalized.trim(), inlineQuote: null, indentedCodeBlock: false };
   }
   const restLines = lines.slice(i);
   const firstCmdLine = restLines[0] ?? '';
-  // Reject >= 4 spaces indentation so indented Markdown code blocks stay literal text
-  if (/^ {4,}|\t/.test(firstCmdLine)) {
-    return { commandText: normalized.trim(), inlineQuote: null };
+  // Reject >= 4 spaces or tab indentation so indented Markdown code blocks stay literal text
+  if (/^(?: {4,}|\t)/.test(firstCmdLine)) {
+    return { commandText: '', inlineQuote: null, indentedCodeBlock: true };
+  }
+  if (!sawQuote) {
+    return { commandText: normalized.trim(), inlineQuote: null, indentedCodeBlock: false };
   }
   const restTrimmed = restLines.join('\n').trim();
   if (!restTrimmed.startsWith('/')) {
-    return { commandText: normalized.trim(), inlineQuote: null };
+    return { commandText: normalized.trim(), inlineQuote: null, indentedCodeBlock: false };
   }
   const cleanedQuote = quoteLines.join('\n').trim();
   return {
     commandText: restTrimmed,
     inlineQuote: cleanedQuote || null,
+    indentedCodeBlock: false,
   };
 }
 
@@ -130,11 +138,11 @@ export function useInlineSetupCards(params: {
   };
 
   const tryStartConversationalSetup = async (
-    displayPrompt: string,
+    rawPrompt: string,
     quotedContext?: string | null,
   ): Promise<boolean> => {
-    const { commandText, inlineQuote } = extractLeadingBlockquoteAndCommand(displayPrompt);
-    if (!isConversationalSetupPrompt(commandText)) return false;
+    const { commandText, inlineQuote, indentedCodeBlock } = extractLeadingBlockquoteAndCommand(rawPrompt);
+    if (indentedCodeBlock || !commandText || !isConversationalSetupPrompt(commandText)) return false;
     const effectiveQuote =
       [quotedContext?.trim(), inlineQuote?.trim()].filter(Boolean).join('\n\n') || null;
     const connectInput =
@@ -150,7 +158,7 @@ export function useInlineSetupCards(params: {
       ...prev,
       {
         id: cardId,
-        userPrompt: displayPrompt,
+        userPrompt: rawPrompt.trim(),
         plan: parsedPlan,
         editedValues: {},
         executing: Boolean(parsedPlan.autoExecutable),

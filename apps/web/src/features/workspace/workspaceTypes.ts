@@ -514,8 +514,129 @@ export function mergeThinkingIntoContent(thinking: string, content: string): str
   return `<think>\n${cleanThinking}\n</think>\n\n${content}`;
 }
 
+export interface ThinkingSegment {
+  text: string;
+  closed: boolean;
+}
+
+function countRun(str: string, start: number, ch: string): number {
+  let n = 0;
+  while (start + n < str.length && str[start + n] === ch) n += 1;
+  return n;
+}
+
+function findMatchingInlineBackticks(str: string, openEnd: number, tickLen: number): number {
+  let j = openEnd;
+  while (j < str.length) {
+    if (str[j] === '\n' && (str[j + 1] === '\n' || (str[j + 1] === '\r' && str[j + 2] === '\n'))) {
+      return -1;
+    }
+    if (str[j] === '`') {
+      const run = countRun(str, j, '`');
+      if (run === tickLen) return j + run;
+      j += run;
+      continue;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+export function splitThinkingSegments(raw: string): {
+  thinkingBlocks: ThinkingSegment[];
+  body: string;
+} {
+  const thinkingBlocks: ThinkingSegment[] = [];
+  const remaining: string[] = [];
+  let lastEmit = 0;
+  let i = 0;
+  let fenceChar: '`' | '~' | null = null;
+  let fenceLen = 0;
+
+  while (i < raw.length) {
+    const atLineStart = i === 0 || raw[i - 1] === '\n';
+    if (atLineStart) {
+      let indent = 0;
+      while (indent < 3 && i + indent < raw.length && raw[i + indent] === ' ') indent += 1;
+      const pos = i + indent;
+      const fc = raw[pos];
+      if (fc === '`' || fc === '~') {
+        const run = countRun(raw, pos, fc);
+        if (run >= 3) {
+          const lineEnd = raw.indexOf('\n', pos + run);
+          const restOfLine = raw.slice(pos + run, lineEnd === -1 ? raw.length : lineEnd);
+          if (fenceChar === null && (fc === '~' || !restOfLine.includes('`'))) {
+            fenceChar = fc;
+            fenceLen = run;
+            i = lineEnd === -1 ? raw.length : lineEnd + 1;
+            continue;
+          }
+          if (fenceChar === fc && run >= fenceLen && restOfLine.trim() === '') {
+            fenceChar = null;
+            fenceLen = 0;
+            i = lineEnd === -1 ? raw.length : lineEnd + 1;
+            continue;
+          }
+        }
+      }
+    }
+
+    if (fenceChar === null && raw[i] === '`') {
+      const run = countRun(raw, i, '`');
+      const matchEnd = findMatchingInlineBackticks(raw, i + run, run);
+      if (matchEnd !== -1) {
+        i = matchEnd;
+        continue;
+      }
+      i += run;
+      continue;
+    }
+
+    if (
+      fenceChar === null &&
+      raw.startsWith('<think>', i) &&
+      (i === 0 || !/[A-Za-z0-9_]/.test(raw[i - 1]))
+    ) {
+      if (i > lastEmit) {
+        remaining.push(raw.slice(lastEmit, i));
+      }
+      const contentStart = i + '<think>'.length;
+      const closeIdx = raw.indexOf('</think>', contentStart);
+      if (closeIdx === -1) {
+        const txt = raw.slice(contentStart).trim();
+        if (txt) thinkingBlocks.push({ text: txt, closed: false });
+        lastEmit = raw.length;
+        break;
+      }
+      const txt = raw.slice(contentStart, closeIdx).trim();
+      if (txt) thinkingBlocks.push({ text: txt, closed: true });
+      i = closeIdx + '</think>'.length;
+      while (i < raw.length && (raw[i] === ' ' || raw[i] === '\t' || raw[i] === '\r' || raw[i] === '\n')) {
+        if (raw[i] === '\n') {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      lastEmit = i;
+      continue;
+    }
+
+    i += 1;
+  }
+
+  if (lastEmit < raw.length) {
+    remaining.push(raw.slice(lastEmit));
+  }
+
+  return {
+    thinkingBlocks,
+    body: remaining.join('').trim(),
+  };
+}
+
 export function stripThinkingTags(raw: string): string {
-  return raw.replace(/<think>[\s\S]*?<\/think>\s*/g, '').trim();
+  return splitThinkingSegments(raw).body;
 }
 
 export function deriveSessionTitle(prompt: string): string {

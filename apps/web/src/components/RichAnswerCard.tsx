@@ -21,6 +21,7 @@ import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
 import 'katex/dist/katex.min.css';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { splitThinkingSegments } from '../features/workspace/workspaceTypes';
 import {
   normalizeBareLatexMath,
   protectCurrencyAndShellDollars,
@@ -105,34 +106,7 @@ interface ParsedAnswerSegments {
 }
 
 function extractThinkingBlocks(raw: string): ParsedAnswerSegments {
-  const thinkingBlocks: Array<{ text: string; closed: boolean }> = [];
-  const remaining: string[] = [];
-  let cursor = 0;
-
-  while (cursor < raw.length) {
-    const openIdx = raw.indexOf('<think>', cursor);
-    if (openIdx === -1) {
-      remaining.push(raw.slice(cursor));
-      break;
-    }
-    if (openIdx > cursor) {
-      remaining.push(raw.slice(cursor, openIdx));
-    }
-    const contentStart = openIdx + '<think>'.length;
-    const closeIdx = raw.indexOf('</think>', contentStart);
-    if (closeIdx === -1) {
-      thinkingBlocks.push({ text: raw.slice(contentStart).trim(), closed: false });
-      cursor = raw.length;
-    } else {
-      thinkingBlocks.push({ text: raw.slice(contentStart, closeIdx).trim(), closed: true });
-      cursor = closeIdx + '</think>'.length;
-    }
-  }
-
-  return {
-    thinkingBlocks: thinkingBlocks.filter((b) => b.text.length > 0),
-    body: remaining.join('').trim(),
-  };
+  return splitThinkingSegments(raw);
 }
 
 export function ThinkingBlockCard({

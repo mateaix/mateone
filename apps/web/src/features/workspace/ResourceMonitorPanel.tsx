@@ -88,13 +88,19 @@ export function ResourceMonitorPanel({
 
         {(() => {
           const bd = telemetry.contextBreakdown;
-          const bdSum = bd.userTokens + bd.assistantTokens + bd.thinkingTokens + bd.attachmentTokens;
+          const bdSum =
+            bd.userTokens +
+            bd.assistantTokens +
+            bd.thinkingTokens +
+            bd.attachmentTokens +
+            bd.systemTokens;
           if (bdSum <= 0) return null;
           const segs = [
             { key: 'user', label: t('eng.telemetry.breakdownUser'), value: bd.userTokens, color: '#3b82f6' },
             { key: 'assistant', label: t('eng.telemetry.breakdownAssistant'), value: bd.assistantTokens, color: '#10b981' },
             { key: 'thinking', label: t('eng.telemetry.breakdownThinking'), value: bd.thinkingTokens, color: '#8b5cf6' },
             { key: 'ctx', label: t('eng.telemetry.breakdownContext'), value: bd.attachmentTokens, color: '#f59e0b' },
+            { key: 'system', label: t('eng.telemetry.breakdownSystem'), value: bd.systemTokens, color: '#64748b' },
           ].filter((s) => s.value > 0);
           return (
             <div className="mt-2 space-y-1.5" data-testid="context-breakdown-bar">

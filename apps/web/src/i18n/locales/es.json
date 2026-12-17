@@ -2053,6 +2053,7 @@
   "eng.telemetry.breakdownAssistant": "Respuesta",
   "eng.telemetry.breakdownThinking": "Pensar",
   "eng.telemetry.breakdownContext": "Archivos",
+  "eng.telemetry.breakdownSystem": "Sistema",
   "eng.telemetry.contextHighHint": "El contexto supera el 80 %; considera bifurcar la sesión o quitar adjuntos.",
   "models.cli.readOnlyInstall": "Solo lectura",
   "models.cli.readOnlyInstallTip": "La ruta de instalación es de solo lectura para este usuario; actualiza con tu gestor de paquetes.",

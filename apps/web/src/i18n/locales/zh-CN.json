@@ -2053,6 +2053,7 @@
   "eng.telemetry.breakdownAssistant": "回复",
   "eng.telemetry.breakdownThinking": "思考",
   "eng.telemetry.breakdownContext": "上下文",
+  "eng.telemetry.breakdownSystem": "系统/工具",
   "eng.telemetry.contextHighHint": "上下文占用已超过 80%，建议创建分支会话或清理多余文件芯片。",
   "models.cli.readOnlyInstall": "只读安装",
   "models.cli.readOnlyInstallTip": "当前用户对该 CLI 安装目录无写入权限，请通过对应包管理器或管理员权限升级。",

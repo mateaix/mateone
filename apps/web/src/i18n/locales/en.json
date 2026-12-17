@@ -2053,6 +2053,7 @@
   "eng.telemetry.breakdownAssistant": "Reply",
   "eng.telemetry.breakdownThinking": "Think",
   "eng.telemetry.breakdownContext": "Files",
+  "eng.telemetry.breakdownSystem": "System",
   "eng.telemetry.contextHighHint": "Context window exceeds 80%; consider branching or clearing unused file attachments.",
   "models.cli.readOnlyInstall": "Read-only",
   "models.cli.readOnlyInstallTip": "This CLI install path is read-only for the current user; upgrade with its package manager or sudo.",

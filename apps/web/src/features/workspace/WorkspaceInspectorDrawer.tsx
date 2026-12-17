@@ -232,6 +232,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             <button
               key={tab.id}
               type="button"
+              data-testid={`inspector-tab-${tab.id}`}
               onClick={() => onTabChange(tab.id)}
               className={`inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium whitespace-nowrap ${
                 active ? '' : 'mo-hover'

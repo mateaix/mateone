@@ -5,12 +5,14 @@ export interface ContextBreakdown {
   assistantTokens: number;
   thinkingTokens: number;
   attachmentTokens: number;
+  systemTokens: number;
 }
 
 export interface SessionTelemetrySummary {
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
+  latestContextTokens: number;
   turnCount: number;
   costUsd: number;
   baselineCostUsd: number;
@@ -73,6 +75,7 @@ export function computeSessionTelemetry(
   let outputTokens = 0;
   let turnCount = 0;
   let costUsd = 0;
+  let latestContextTokens = 0;
   let lastModelHint = live?.activeModelId ?? '';
 
   let userChars = 0;
@@ -103,6 +106,9 @@ export function computeSessionTelemetry(
       const outTok = typeof parsed.outputTokens === 'number' ? Math.max(0, parsed.outputTokens) : 0;
       inputTokens += inTok;
       outputTokens += outTok;
+      if (inTok + outTok > 0) {
+        latestContextTokens = inTok + outTok;
+      }
       if (typeof parsed.costUsdMicros === 'number' && parsed.costUsdMicros > 0) {
         costUsd += parsed.costUsdMicros / 1_000_000;
       } else if (inTok > 0 || outTok > 0) {
@@ -117,6 +123,7 @@ export function computeSessionTelemetry(
   if (live && (live.inputTokens > 0 || live.outputTokens > 0)) {
     inputTokens += live.inputTokens;
     outputTokens += live.outputTokens;
+    latestContextTokens = live.inputTokens + live.outputTokens;
     const rates = estimateTokenRatePer1k(live.activeModelId ?? lastModelHint, '');
     costUsd += (live.inputTokens / 1000) * rates.inUsd + (live.outputTokens / 1000) * rates.outUsd;
   }
@@ -128,27 +135,55 @@ export function computeSessionTelemetry(
   );
   const savedUsd = Math.max(0, baselineCostUsd - costUsd);
   const contextLimit = resolveContextLimit(live?.activeModelId ?? lastModelHint);
-  const contextPct =
-    totalTokens > 0 ? Math.min(100, Math.round((totalTokens / contextLimit) * 1000) / 10) : 0;
   const tokensPerSec =
     live && live.elapsedSec > 0.3 && live.outputTokens > 0
       ? Math.round((live.outputTokens / live.elapsedSec) * 10) / 10
       : null;
 
-  const rawCharSum = userChars + assistantChars + thinkingChars + attachmentChars;
-  const estTotal = Math.max(totalTokens, Math.round(rawCharSum / 4));
-  const scale = rawCharSum > 0 ? estTotal / rawCharSum : 0;
-  const contextBreakdown: ContextBreakdown = {
-    userTokens: Math.round(userChars * scale),
-    assistantTokens: Math.round(assistantChars * scale),
-    thinkingTokens: Math.round(thinkingChars * scale),
-    attachmentTokens: Math.round(attachmentChars * scale),
-  };
+  const estUser = userChars > 0 ? Math.max(1, Math.round(userChars / 4)) : 0;
+  const estAssistant = assistantChars > 0 ? Math.max(1, Math.round(assistantChars / 4)) : 0;
+  const estThinking = thinkingChars > 0 ? Math.max(1, Math.round(thinkingChars / 4)) : 0;
+  const estAttachment = attachmentChars > 0 ? Math.max(1, Math.round(attachmentChars / 4)) : 0;
+  const visibleSum = estUser + estAssistant + estThinking + estAttachment;
+  const effectiveContextTokens = latestContextTokens > 0 ? latestContextTokens : visibleSum;
+  const contextPct =
+    effectiveContextTokens > 0
+      ? Math.min(100, Math.round((effectiveContextTokens / contextLimit) * 1000) / 10)
+      : 0;
+
+  let contextBreakdown: ContextBreakdown;
+  if (effectiveContextTokens > visibleSum) {
+    contextBreakdown = {
+      userTokens: estUser,
+      assistantTokens: estAssistant,
+      thinkingTokens: estThinking,
+      attachmentTokens: estAttachment,
+      systemTokens: effectiveContextTokens - visibleSum,
+    };
+  } else if (visibleSum > 0 && effectiveContextTokens > 0 && effectiveContextTokens < visibleSum) {
+    const ratio = effectiveContextTokens / visibleSum;
+    contextBreakdown = {
+      userTokens: Math.round(estUser * ratio),
+      assistantTokens: Math.round(estAssistant * ratio),
+      thinkingTokens: Math.round(estThinking * ratio),
+      attachmentTokens: Math.round(estAttachment * ratio),
+      systemTokens: 0,
+    };
+  } else {
+    contextBreakdown = {
+      userTokens: estUser,
+      assistantTokens: estAssistant,
+      thinkingTokens: estThinking,
+      attachmentTokens: estAttachment,
+      systemTokens: 0,
+    };
+  }
 
   return {
     inputTokens,
     outputTokens,
     totalTokens,
+    latestContextTokens: effectiveContextTokens,
     turnCount,
     costUsd,
     baselineCostUsd,

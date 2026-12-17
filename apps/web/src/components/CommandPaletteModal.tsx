@@ -98,6 +98,19 @@ export function CommandPaletteModal({
 
   useEffect(() => {
     if (!open) return;
+    const onWinKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onWinKeyDown, true);
+    return () => window.removeEventListener('keydown', onWinKeyDown, true);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
     setQuery('');
     setScope('all');
     setFileMatches([]);

@@ -218,6 +218,11 @@ export function MessageActionBar({
         <>
           {actionCluster}
           {timeNode}
+          {timeNode && usageMeta && (
+            <span aria-hidden="true" className="ml-1.5 opacity-45">
+              ·
+            </span>
+          )}
           {usageMeta && (
             <span
               tabIndex={0}

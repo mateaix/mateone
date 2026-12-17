@@ -2053,6 +2053,7 @@
   "eng.telemetry.breakdownAssistant": "応答",
   "eng.telemetry.breakdownThinking": "思考",
   "eng.telemetry.breakdownContext": "コンテキスト",
+  "eng.telemetry.breakdownSystem": "システム",
   "eng.telemetry.contextHighHint": "コンテキスト使用率が 80% を超えています。ブランチ会話や不要な添付の整理をおすすめします。",
   "models.cli.readOnlyInstall": "読み取り専用",
   "models.cli.readOnlyInstallTip": "現在のユーザーはこの CLI のインストール先に書き込み権限がありません。パッケージマネージャーで更新してください。",

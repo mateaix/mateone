@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  cleanupWorktreeSafe,
   evictRuntimePools,
   fetchRuntimeResources,
   fetchSessionChangeSetsSummary,
@@ -51,6 +52,11 @@ export function useWorkspaceEngineering(params: {
   const [worktrees, setWorktrees] = useState<GitWorktreeItem[]>([]);
   const [worktreeBusy, setWorktreeBusy] = useState(false);
   const [worktreeError, setWorktreeError] = useState<string | null>(null);
+  const [pendingForceCleanup, setPendingForceCleanup] = useState<{
+    path: string;
+    branch: string;
+    reason: string;
+  } | null>(null);
 
   const [resourceSnapshot, setResourceSnapshot] = useState<RuntimeResourceSnapshot | null>(null);
   const [resourceLoading, setResourceLoading] = useState(false);
@@ -275,6 +281,34 @@ export function useWorkspaceEngineering(params: {
     [onRefreshDiff, onWorkspaceRootChange, refreshWorktrees, selectedId, workspaceRoot],
   );
 
+  const handleCleanupWorktree = useCallback(
+    async (wtPath: string, force = false) => {
+      const primaryPath = worktrees[0]?.path || workspaceRoot.trim() || '.';
+      const branch =
+        worktrees.find((w) => w.path === wtPath)?.branch || wtPath.split('/').pop() || wtPath;
+      setWorktreeBusy(true);
+      setWorktreeError(null);
+      try {
+        const res = await cleanupWorktreeSafe(primaryPath, wtPath, force);
+        if (!res.cleaned && !force) {
+          setPendingForceCleanup({ path: wtPath, branch, reason: res.reason });
+          return;
+        }
+        setPendingForceCleanup(null);
+        await refreshWorktrees();
+        if (workspaceRoot.trim() === wtPath) {
+          onWorkspaceRootChange(primaryPath);
+          onRefreshDiff?.();
+        }
+      } catch (err) {
+        setWorktreeError(err instanceof Error ? err.message : 'Failed to remove worktree');
+      } finally {
+        setWorktreeBusy(false);
+      }
+    },
+    [onRefreshDiff, onWorkspaceRootChange, refreshWorktrees, worktrees, workspaceRoot],
+  );
+
   const refreshResources = useCallback(async () => {
     setResourceLoading(true);
     setResourceError(null);
@@ -329,6 +363,9 @@ export function useWorkspaceEngineering(params: {
     worktrees,
     worktreeBusy,
     worktreeError,
+    pendingForceCleanup,
+    setPendingForceCleanup,
+    handleCleanupWorktree,
     resourceSnapshot,
     resourceLoading,
     resourceError,

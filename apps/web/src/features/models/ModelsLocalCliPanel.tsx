@@ -1,7 +1,13 @@
-import { Check, Copy, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpCircle, Check, Copy, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
-import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
+import {
+  checkLocalCliUpdates,
+  runLocalCliUpdate,
+  type CliUpdateCheckItem,
+  type LocalCliHarnessInfo,
+} from '../../lib/localRuntime';
 import { UiInput, UiSegmentedControl, UiSelect, UiStatusBadge } from '../../components/ui';
 import { saveLocalCliPref, type LocalCliPeerPref } from './modelPrefs';
 import { ProviderLogo } from './ProviderLogo';
@@ -32,6 +38,74 @@ export function ModelsLocalCliPanel({
   setCopiedInstallKind: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   const { t } = useI18n();
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updateMap, setUpdateMap] = useState<Record<string, CliUpdateCheckItem>>({});
+  const [updatingKind, setUpdatingKind] = useState<string | null>(null);
+  const [updateFeedback, setUpdateFeedback] = useState<
+    Record<string, { ok: boolean; message: string }>
+  >({});
+  const [checkError, setCheckError] = useState<string | null>(null);
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdates(true);
+    setCheckError(null);
+    try {
+      const items = await checkLocalCliUpdates();
+      const map: Record<string, CliUpdateCheckItem> = {};
+      for (const item of items) {
+        map[item.kind] = item;
+      }
+      setUpdateMap(map);
+    } catch (err) {
+      setCheckError(err instanceof Error ? err.message : 'Failed to check CLI updates');
+    } finally {
+      setCheckingUpdates(false);
+    }
+  };
+
+  const handleRunUpdate = async (kind: string) => {
+    setUpdatingKind(kind);
+    setUpdateFeedback((prev) => {
+      const next = { ...prev };
+      delete next[kind];
+      return next;
+    });
+    try {
+      const res = await runLocalCliUpdate(kind);
+      if (res.ok) {
+        setUpdateFeedback((prev) => ({
+          ...prev,
+          [kind]: {
+            ok: true,
+            message: t('models.cli.updateSuccess', {
+              version: res.newVersion || res.previousVersion || 'latest',
+            }),
+          },
+        }));
+        onRescanCliPeers();
+        void handleCheckUpdates();
+      } else {
+        setUpdateFeedback((prev) => ({
+          ...prev,
+          [kind]: {
+            ok: false,
+            message: res.error || res.output || `Update failed (${res.command})`,
+          },
+        }));
+      }
+    } catch (err) {
+      setUpdateFeedback((prev) => ({
+        ...prev,
+        [kind]: {
+          ok: false,
+          message: err instanceof Error ? err.message : 'CLI update failed',
+        },
+      }));
+    } finally {
+      setUpdatingKind(null);
+    }
+  };
+
   return (
     <div className="space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -43,17 +117,37 @@ export function ModelsLocalCliPanel({
             {t('models.cli.desc')}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={scanningCli}
-          onClick={onRescanCliPeers}
-          className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
-          style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${scanningCli ? 'animate-spin' : ''}`} />
-          <span>{t('models.cli.rescan')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="cli-check-updates-btn"
+            disabled={checkingUpdates || scanningCli}
+            onClick={() => void handleCheckUpdates()}
+            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+          >
+            <ArrowUpCircle className={`h-3.5 w-3.5 ${checkingUpdates ? 'animate-pulse' : ''}`} />
+            <span>
+              {checkingUpdates ? t('models.cli.checkingUpdates') : t('models.cli.checkUpdates')}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={scanningCli}
+            onClick={onRescanCliPeers}
+            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${scanningCli ? 'animate-spin' : ''}`} />
+            <span>{t('models.cli.rescan')}</span>
+          </button>
+        </div>
       </div>
+      {checkError && (
+        <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-1.5 text-xs text-red-400">
+          {checkError}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <UiSegmentedControl
@@ -86,6 +180,9 @@ export function ModelsLocalCliPanel({
           const pref = cliPrefs[peer.kind] ?? {};
           const hasCustomPath = Boolean(pref.customBinaryPath?.trim());
           const isReady = peer.available || hasCustomPath;
+          const updateInfo = updateMap[peer.kind];
+          const feedback = updateFeedback[peer.kind];
+          const isUpdating = updatingKind === peer.kind;
           const chatEnabled = isReady && pref.enabled !== false;
           const modelList = peer.defaultModels ?? [];
           const modelOptions = [
@@ -198,6 +295,32 @@ export function ModelsLocalCliPanel({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
+                  {isReady && updateInfo?.updateAvailable && updateInfo.latestVersion && (
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-amber-500">
+                      → {updateInfo.latestVersion}
+                    </span>
+                  )}
+                  {isReady && updateInfo && !updateInfo.updateAvailable && updateInfo.latestVersion && (
+                    <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
+                      {t('models.cli.upToDate')}
+                    </span>
+                  )}
+                  {isReady && updateInfo?.updateAvailable && updateInfo.canAutoUpdate && (
+                    <button
+                      type="button"
+                      data-testid={`cli-update-btn-${peer.kind}`}
+                      disabled={isUpdating || updatingKind !== null}
+                      onClick={() => void handleRunUpdate(peer.kind)}
+                      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[10.5px] font-medium disabled:opacity-50"
+                      style={{
+                        backgroundColor: 'var(--mo-send-bg)',
+                        color: 'var(--mo-send-fg)',
+                      }}
+                    >
+                      <ArrowUpCircle className={`h-3 w-3 ${isUpdating ? 'animate-spin' : ''}`} />
+                      <span>{isUpdating ? t('models.cli.updatingBtn') : t('models.cli.updateBtn')}</span>
+                    </button>
+                  )}
                   <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                     {t('models.cli.inChatLabel')}
                   </span>
@@ -364,6 +487,58 @@ export function ModelsLocalCliPanel({
                   {caps.worktrees && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Worktree</span>}
                   {caps.customBaseUrl && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Custom Bridge URL</span>}
                   {caps.cancel && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Kill/Cancel</span>}
+                </div>
+              )}
+              {updateInfo && !updateInfo.canAutoUpdate && (updateInfo.readOnlyReason || updateInfo.updateCommand) && (
+                <div
+                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-composer-bg)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    {updateInfo.readOnlyReason && (
+                      <div>{t('models.cli.readOnlyExplain', { reason: updateInfo.readOnlyReason })}</div>
+                    )}
+                    {updateInfo.updateCommand && (
+                      <code className="block truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {updateInfo.updateCommand}
+                      </code>
+                    )}
+                  </div>
+                  {updateInfo.updateCommand && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const key = `upd:${peer.kind}`;
+                        void copyTextToClipboard(updateInfo.updateCommand ?? '');
+                        setCopiedInstallKind(key);
+                        setTimeout(() => setCopiedInstallKind((cur) => (cur === key ? null : cur)), 1500);
+                      }}
+                      className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium"
+                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                    >
+                      {copiedInstallKind === `upd:${peer.kind}` ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{t('models.cli.copyUpdateCmd')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {feedback && (
+                <div
+                  className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                    feedback.ok
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500'
+                      : 'border-red-500/35 bg-red-500/10 text-red-400'
+                  }`}
+                >
+                  {feedback.message}
                 </div>
               )}
             </div>

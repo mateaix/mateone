@@ -61,6 +61,30 @@ export interface LocalCliHarnessInfo {
   capabilities?: LocalCliCapabilities;
 }
 
+export interface CliUpdateCheckItem {
+  kind: string;
+  displayName: string;
+  currentVersion: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  installSource: string | null;
+  writable: boolean;
+  canAutoUpdate: boolean;
+  updateCommand: string | null;
+  readOnlyReason: string | null;
+  checkError: string | null;
+}
+
+export interface CliUpdateRunResult {
+  kind: string;
+  ok: boolean;
+  command: string;
+  previousVersion: string | null;
+  newVersion: string | null;
+  output: string;
+  error: string | null;
+}
+
 export interface DesktopRuntimeInfo {
   isDesktop: boolean;
   platform: string;
@@ -1052,4 +1076,22 @@ export async function streamLocalModelChat(params: {
     outputTokens: outputTokens || Math.max(1, Math.round(content.length / 4)),
     engine: 'rust-llm-bridge/local',
   };
+}
+
+export async function checkLocalCliUpdates(): Promise<CliUpdateCheckItem[]> {
+  const cfg = getConnectionConfig();
+  return fetchJsonWithTimeout<CliUpdateCheckItem[]>(
+    `${cfg.localRuntimeUrl}/v1/harnesses/local-cli/check-updates`,
+    { method: 'POST' },
+    15_000,
+  );
+}
+
+export async function runLocalCliUpdate(kind: string): Promise<CliUpdateRunResult> {
+  const cfg = getConnectionConfig();
+  return fetchJsonWithTimeout<CliUpdateRunResult>(
+    `${cfg.localRuntimeUrl}/v1/harnesses/local-cli/${encodeURIComponent(kind)}/update`,
+    { method: 'POST' },
+    190_000,
+  );
 }

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShieldAlert,
   Terminal,
+  X,
 } from 'lucide-react';
 import type { GitWorktreeItem, RuntimeResourceSnapshot } from '../../lib/engineeringApi';
 import type { ExecutionPlane } from '../../lib/localRuntime';
@@ -92,6 +93,9 @@ export interface WorkspaceInspectorDrawerProps {
   worktrees?: GitWorktreeItem[];
   worktreeBusy?: boolean;
   worktreeError?: string | null;
+  pendingForceCleanup?: { path: string; branch: string; reason: string } | null;
+  onCancelForceCleanup?: () => void;
+  onCleanupWorktree?: (path: string, force?: boolean) => void;
   onIsolateWorktree?: () => void;
   telemetry?: SessionTelemetrySummary;
   resourceSnapshot?: RuntimeResourceSnapshot | null;
@@ -136,6 +140,9 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
     worktrees = [],
     worktreeBusy = false,
     worktreeError = null,
+    pendingForceCleanup = null,
+    onCancelForceCleanup,
+    onCleanupWorktree,
     onIsolateWorktree,
     telemetry,
     resourceSnapshot = null,
@@ -463,14 +470,12 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             {worktrees.length > 1 && (
               <div className="flex flex-wrap items-center gap-1 text-[10px]">
                 <span style={{ color: 'var(--mo-fg-muted)' }}>{t('eng.worktree.active')}:</span>
-                {worktrees.map((wt) => {
+                {worktrees.map((wt, idx) => {
                   const activeWt = workspaceRoot.trim() === wt.path;
                   return (
-                    <button
+                    <span
                       key={wt.path}
-                      type="button"
-                      onClick={() => onWorkspaceRootChange(wt.path)}
-                      className="cursor-pointer rounded-full border px-2 py-0.5 font-mono"
+                      className="inline-flex items-center gap-0.5 rounded-full border pl-2 pr-1 py-0.5 font-mono"
                       style={{
                         borderColor: activeWt
                           ? 'var(--mo-composer-border-focus)'
@@ -479,10 +484,60 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                         color: activeWt ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
                       }}
                     >
-                      {wt.branch || wt.path.split('/').pop()}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onWorkspaceRootChange(wt.path)}
+                        className="cursor-pointer pr-1"
+                      >
+                        {wt.branch || wt.path.split('/').pop()}
+                      </button>
+                      {idx > 0 && onCleanupWorktree && (
+                        <button
+                          type="button"
+                          data-testid="worktree-cleanup-btn"
+                          disabled={worktreeBusy}
+                          title={t('eng.worktree.cleanupTitle')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCleanupWorktree(wt.path, false);
+                          }}
+                          className="cursor-pointer rounded-full p-0.5 opacity-65 hover:bg-red-500/15 hover:text-red-400 hover:opacity-100 disabled:opacity-40"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                    </span>
                   );
                 })}
+              </div>
+            )}
+            {pendingForceCleanup && onCleanupWorktree && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px]">
+                <span className="min-w-0 flex-1 text-amber-500">
+                  {t('eng.worktree.forceConfirm', {
+                    branch: pendingForceCleanup.branch,
+                    reason: pendingForceCleanup.reason,
+                  })}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onCancelForceCleanup?.()}
+                    className="cursor-pointer rounded border px-2 py-0.5 text-[10px]"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="worktree-force-cleanup-btn"
+                    disabled={worktreeBusy}
+                    onClick={() => onCleanupWorktree(pendingForceCleanup.path, true)}
+                    className="cursor-pointer rounded bg-red-600 px-2 py-0.5 text-[10px] font-medium text-white disabled:opacity-50"
+                  >
+                    {t('eng.worktree.forceBtn')}
+                  </button>
+                </div>
               </div>
             )}
             <InteractiveDiffReviewer

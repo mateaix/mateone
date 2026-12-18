@@ -1447,21 +1447,11 @@ export function WorkspaceIdeView({
       {inspectorOpen && (
         <WorkspaceInspectorDrawer
           t={t}
-          isZh={isZh}
-          inspectorTab={inspectorTab}
-          onTabChange={setInspectorTab}
-          execPlane={execPlane}
-          workspaceRoot={workspaceRoot}
-          onWorkspaceRootChange={setWorkspaceRoot}
-          fileFilter={fileFilter}
-          onFileFilterChange={setFileFilter}
-          onRefreshFiles={() => void loadFiles()}
-          filesError={filesError}
-          filteredFiles={filteredFiles}
-          selectedFile={selectedFile}
-          onOpenFile={(rel) => void handleOpenFile(rel)}
-          diffStaged={diffStaged}
-          onSetDiffStaged={setDiffStaged}
+          isZh={isZh} inspectorTab={inspectorTab} onTabChange={setInspectorTab}
+          execPlane={execPlane} workspaceRoot={workspaceRoot} onWorkspaceRootChange={setWorkspaceRoot}
+          fileFilter={fileFilter} onFileFilterChange={setFileFilter} onRefreshFiles={() => void loadFiles()}
+          filesError={filesError} filteredFiles={filteredFiles} selectedFile={selectedFile}
+          onOpenFile={(rel) => void handleOpenFile(rel)} diffStaged={diffStaged} onSetDiffStaged={setDiffStaged}
           onRefreshDiff={() => void loadGitDiff(diffStaged)}
           gitContext={gitContext}
           diffError={diffError}
@@ -1475,6 +1465,9 @@ export function WorkspaceIdeView({
           worktrees={eng.worktrees}
           worktreeBusy={eng.worktreeBusy}
           worktreeError={eng.worktreeError}
+          pendingForceCleanup={eng.pendingForceCleanup}
+          onCancelForceCleanup={() => eng.setPendingForceCleanup(null)}
+          onCleanupWorktree={(p, f) => void eng.handleCleanupWorktree(p, f)}
           onIsolateWorktree={() => void eng.handleIsolateWorktree(sessionTitle)}
           telemetry={telemetrySummary}
           resourceSnapshot={eng.resourceSnapshot}
@@ -1486,11 +1479,9 @@ export function WorkspaceIdeView({
           onStopTurn={(tid) => void eng.handleCancelTurnFromMonitor(tid)}
           streaming={streaming}
           onSendDiffFeedback={(prompt, autoSend) => {
-            if (autoSend && !streaming) {
-              void handleSendStream(prompt);
-            } else {
-              setDraft((cur) => (cur.trim() ? `${cur}\n\n${prompt}` : prompt));
-            }
+            if (autoSend && !streaming) void handleSendStream(prompt);
+            else if (autoSend && streaming) turnQueue.enqueueTurn({ text: prompt, chips: [], quotedText: null });
+            else setDraft((cur) => (cur.trim() ? `${cur}\n\n${prompt}` : prompt));
           }}
         />
       )}

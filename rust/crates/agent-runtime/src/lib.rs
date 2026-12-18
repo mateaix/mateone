@@ -2,6 +2,7 @@ pub mod acp_client;
 pub mod audit_trace;
 pub mod change_set;
 pub mod cli_adapter;
+pub mod cli_updater;
 pub mod codex_app_server;
 pub mod collab_hub;
 pub mod exec;

@@ -541,16 +541,19 @@ export function InteractiveDiffReviewer({
                 <button
                   type="button"
                   data-testid="diff-send-agent-btn"
-                  disabled={streaming}
                   onClick={() => handleDispatchComments(pendingComments, true)}
-                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-[10.5px] font-medium disabled:opacity-45"
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-[10.5px] font-medium"
                   style={{
                     backgroundColor: 'var(--mo-send-bg)',
                     color: 'var(--mo-send-fg)',
                   }}
                 >
                   <Send className="h-3 w-3" />
-                  <span>{t('diff.sendCountBtn', { count: pendingComments.length })}</span>
+                  <span>
+                    {streaming
+                      ? t('diff.queueCountBtn', { count: pendingComments.length })
+                      : t('diff.sendCountBtn', { count: pendingComments.length })}
+                  </span>
                 </button>
               </>
             )}

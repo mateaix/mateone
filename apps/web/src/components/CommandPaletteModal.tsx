@@ -207,22 +207,22 @@ export function CommandPaletteModal({
       setSearchingSessions(false);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setSearchingSessions(true);
     const timer = window.setTimeout(() => {
-      searchLocalSessions(trimmed, scope === 'sessions' ? 20 : 8)
+      searchLocalSessions(trimmed, scope === 'sessions' ? 20 : 8, controller.signal)
         .then((hits) => {
-          if (!cancelled) setSessionHits(hits);
+          if (!controller.signal.aborted) setSessionHits(hits);
         })
         .catch(() => {
-          if (!cancelled) setSessionHits([]);
+          if (!controller.signal.aborted) setSessionHits([]);
         })
         .finally(() => {
-          if (!cancelled) setSearchingSessions(false);
+          if (!controller.signal.aborted) setSearchingSessions(false);
         });
     }, 120);
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [open, query, scope]);

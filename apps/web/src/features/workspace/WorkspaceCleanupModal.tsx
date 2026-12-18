@@ -64,6 +64,18 @@ export function WorkspaceCleanupModal({
     void runScan();
   }, [open, runScan]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   const candidates = scan?.candidates ?? [];
   const selectedBytes = useMemo(
     () =>
@@ -102,6 +114,7 @@ export function WorkspaceCleanupModal({
       const nextScan = await scanWorkspaceCleanup(scan.root || workspaceRoot);
       setScan(nextScan);
       setSelectedIds(new Set(selectDefaultSafeCandidateIds(nextScan.candidates)));
+      setAllowDirty(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -201,14 +214,31 @@ export function WorkspaceCleanupModal({
           )}
 
           {result && (
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-500">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>
-                {t('workspace.cleanup.completed', {
-                  count: result.removedIds.length,
-                  freed: formatBytesCompact(result.freedBytes),
-                })}
-              </span>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-500">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  {t('workspace.cleanup.completed', {
+                    count: result.removedIds.length,
+                    freed: formatBytesCompact(result.freedBytes),
+                  })}
+                </span>
+              </div>
+              {result.skipped.length > 0 && (
+                <div
+                  data-testid="workspace-cleanup-skipped-banner"
+                  className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-500"
+                >
+                  <div className="font-medium">
+                    {t('workspace.cleanup.skippedSummary', { count: result.skipped.length })}
+                  </div>
+                  {result.skipped.map((item) => (
+                    <div key={item.id} className="truncate font-mono text-[10px]">
+                      {item.id}: {item.reason}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -261,7 +291,7 @@ export function WorkspaceCleanupModal({
                         <span className="rounded border px-1 py-0.2" style={{ borderColor: 'var(--mo-border-default)' }}>
                           {c.category}
                         </span>
-                        <span>{c.fileCount} files</span>
+                        <span>{t('workspace.cleanup.filesCount', { count: c.fileCount })}</span>
                         {!c.safeDefault && (
                           <span className="inline-flex items-center gap-1 text-amber-500">
                             <AlertTriangle className="h-3 w-3" />

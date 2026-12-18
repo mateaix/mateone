@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   needsWorkspaceTrustPrompt,
   normalizeWorkspacePath,
@@ -20,45 +20,46 @@ export function useWorkspaceTrustGate(params: {
   onDispatchTurn: (payload: PendingTrustPayload, trustBypass?: boolean) => void;
 }) {
   const [pending, setPending] = useState<PendingTrustPayload | null>(null);
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
 
-  const checkOrPrompt = useCallback(
-    (payload: PendingTrustPayload): boolean => {
-      const sel = (payload.options?.selectionOverride as string | undefined) ?? params.activeSelection;
-      const perm =
-        (payload.options?.permissionOverride as string | undefined) ?? params.cliPermissionMode;
-      if (
-        needsWorkspaceTrustPrompt({
-          workspaceRoot: params.workspaceRoot,
-          isLocalCliOrTool: params.isCliTurnForSelection(sel),
-          permissionMode: perm,
-        })
-      ) {
-        setPending(payload);
-        return false;
-      }
-      return true;
-    },
-    [params],
-  );
+  const checkOrPrompt = useCallback((payload: PendingTrustPayload): boolean => {
+    const p = paramsRef.current;
+    const sel = (payload.options?.selectionOverride as string | undefined) ?? p.activeSelection;
+    const perm = (payload.options?.permissionOverride as string | undefined) ?? p.cliPermissionMode;
+    if (
+      needsWorkspaceTrustPrompt({
+        workspaceRoot: p.workspaceRoot,
+        isLocalCliOrTool: p.isCliTurnForSelection(sel),
+        permissionMode: perm,
+      })
+    ) {
+      setPending(payload);
+      return false;
+    }
+    return true;
+  }, []);
 
   const trustAndContinue = useCallback(() => {
     if (!pending) return;
-    trustWorkspace(params.workspaceRoot);
+    const p = paramsRef.current;
+    trustWorkspace(p.workspaceRoot);
     const copy = pending;
     setPending(null);
-    params.onDispatchTurn(copy, true);
-  }, [params, pending]);
+    p.onDispatchTurn(copy, true);
+  }, [pending]);
 
   const planModeAndContinue = useCallback(() => {
     if (!pending) return;
-    params.onSetPermissionMode('plan');
+    const p = paramsRef.current;
+    p.onSetPermissionMode('plan');
     const copy: PendingTrustPayload = {
       ...pending,
       options: { ...(pending.options ?? {}), permissionOverride: 'plan' },
     };
     setPending(null);
-    params.onDispatchTurn(copy, true);
-  }, [params, pending]);
+    p.onDispatchTurn(copy, true);
+  }, [pending]);
 
   const cancelTrust = useCallback(() => setPending(null), []);
 

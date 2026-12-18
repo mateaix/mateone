@@ -7,24 +7,32 @@ export function useWorkspaceNotifications(params: {
   pendingPermissions: PendingPermissionItem[];
   onSelectSession?: (sessionId: string) => void;
 }) {
+  const { pendingPermissions, onSelectSession } = params;
   const { t } = useI18n();
   const seenPermissionIdsRef = useRef<Set<string>>(new Set());
+  const onSelectSessionRef = useRef(onSelectSession);
+  onSelectSessionRef.current = onSelectSession;
 
   useEffect(() => {
-    for (const perm of params.pendingPermissions) {
-      if (seenPermissionIdsRef.current.has(perm.requestId)) continue;
-      seenPermissionIdsRef.current.add(perm.requestId);
+    const seen = seenPermissionIdsRef.current;
+    for (const perm of pendingPermissions) {
+      if (seen.has(perm.requestId)) continue;
+      seen.add(perm.requestId);
+      if (seen.size > 200) {
+        const oldest = seen.values().next().value;
+        if (oldest) seen.delete(oldest);
+      }
       dispatchDesktopAlert({
         kind: 'permission',
         title: t('notifications.permissionTitle'),
         body: `${perm.harness}: ${perm.title}`,
         dedupeKey: `perm:${perm.requestId}`,
         onClick: perm.sessionId
-          ? () => params.onSelectSession?.(perm.sessionId!)
+          ? () => onSelectSessionRef.current?.(perm.sessionId!)
           : undefined,
       });
     }
-  }, [params, t]);
+  }, [pendingPermissions, t]);
 
   const notifyTurnOutcome = useCallback(
     (opts: {
@@ -40,7 +48,7 @@ export function useWorkspaceNotifications(params: {
           body: opts.title || t('notifications.completeBodyFallback'),
           dedupeKey: `done:${opts.sessionId ?? 'active'}`,
           onClick: opts.sessionId
-            ? () => params.onSelectSession?.(opts.sessionId!)
+            ? () => onSelectSessionRef.current?.(opts.sessionId!)
             : undefined,
         });
       } else {
@@ -50,12 +58,12 @@ export function useWorkspaceNotifications(params: {
           body: opts.errorMessage || opts.title || t('notifications.errorBodyFallback'),
           dedupeKey: `err:${opts.sessionId ?? 'active'}`,
           onClick: opts.sessionId
-            ? () => params.onSelectSession?.(opts.sessionId!)
+            ? () => onSelectSessionRef.current?.(opts.sessionId!)
             : undefined,
         });
       }
     },
-    [params, t],
+    [t],
   );
 
   return { notifyTurnOutcome };

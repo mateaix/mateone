@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { FolderCheck, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
@@ -15,6 +16,19 @@ export function WorkspaceTrustModal({
   onCancel: () => void;
 }) {
   const { t } = useI18n();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onCancel]);
+
   if (!open) return null;
 
   return (

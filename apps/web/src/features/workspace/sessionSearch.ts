@@ -55,11 +55,17 @@ export function formatCompactMatchCount(count: number): string {
 export async function searchLocalSessions(
   query: string,
   limit = 16,
+  externalSignal?: AbortSignal,
 ): Promise<SessionSearchHit[]> {
   const clean = query.trim();
   if (clean.length < 2) return [];
   const cfg = getConnectionConfig();
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) return [];
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
     const res = await fetch(
@@ -73,5 +79,8 @@ export async function searchLocalSessions(
     return [];
   } finally {
     clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }

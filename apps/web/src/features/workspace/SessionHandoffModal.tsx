@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRightCircle, RefreshCw, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiSelect } from '../../components/ui';
@@ -80,16 +80,31 @@ export function SessionHandoffModal({
   const [generating, setGenerating] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const userEditedRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
+    userEditedRef.current = false;
     setTargetHarness(currentHarness || 'codex');
     setError(null);
   }, [open, currentHarness]);
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    userEditedRef.current = false;
+    const controller = new AbortController();
     const localFallback = buildLocalHandoffBrief({
       sessionTitle,
       fromHarness: currentHarness,
@@ -99,7 +114,10 @@ export function SessionHandoffModal({
       depth,
     });
     setBrief(localFallback);
-    if (!sessionId) return;
+    if (!sessionId) {
+      setGenerating(false);
+      return () => controller.abort();
+    }
 
     setGenerating(true);
     const cfg = getConnectionConfig();
@@ -107,6 +125,7 @@ export function SessionHandoffModal({
       `${cfg.localRuntimeUrl}/v1/local/sessions/${encodeURIComponent(sessionId)}/handoff-brief`,
       {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           targetHarness,
@@ -122,7 +141,7 @@ export function SessionHandoffModal({
       })
       .then((data) => {
         const prompt = data?.contextPrompt ?? data?.context_prompt;
-        if (!cancelled && prompt && prompt.trim()) {
+        if (!controller.signal.aborted && !userEditedRef.current && prompt && prompt.trim()) {
           setBrief(prompt);
         }
       })
@@ -130,10 +149,10 @@ export function SessionHandoffModal({
         // retain local fallback brief
       })
       .finally(() => {
-        if (!cancelled) setGenerating(false);
+        if (!controller.signal.aborted) setGenerating(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [open, sessionId, sessionTitle, currentHarness, targetHarness, workingDir, messages, depth]);
 
@@ -249,7 +268,10 @@ export function SessionHandoffModal({
               data-testid="session-handoff-brief"
               rows={8}
               value={brief}
-              onChange={(e) => setBrief(e.target.value)}
+              onChange={(e) => {
+                userEditedRef.current = true;
+                setBrief(e.target.value);
+              }}
               className="w-full rounded-xl border p-2.5 font-mono text-[11px] outline-none"
               style={{
                 backgroundColor: 'var(--mo-bg-canvas)',

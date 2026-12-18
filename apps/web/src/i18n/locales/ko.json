@@ -2175,5 +2175,7 @@
   "settings.diagnostics.collectBtn": "수집 및 미리보기",
   "settings.diagnostics.copyBtn": "요약 복사",
   "settings.diagnostics.copiedBtn": "복사됨",
-  "settings.diagnostics.downloadBtn": "번들 다운로드 (.json)"
+  "settings.diagnostics.downloadBtn": "번들 다운로드 (.json)",
+  "workspace.cleanup.filesCount": "파일 {count}개",
+  "workspace.cleanup.skippedSummary": "{count}개 항목을 건너뛰었습니다:"
 }

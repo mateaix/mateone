@@ -36,4 +36,10 @@ describe('WorkspaceCleanupModal helpers', () => {
     ]);
     expect(ids).toEqual(['cache:.vite']);
   });
+
+  it('handles edge-case byte sizes safely', () => {
+    expect(formatBytesCompact(Number.NaN)).toBe('0 B');
+    expect(formatBytesCompact(-100)).toBe('0 B');
+    expect(formatBytesCompact(1024 * 1024 * 1024)).toBe('1.00 GB');
+  });
 });

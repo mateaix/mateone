@@ -2175,5 +2175,7 @@
   "settings.diagnostics.collectBtn": "Generar vista previa",
   "settings.diagnostics.copyBtn": "Copiar resumen",
   "settings.diagnostics.copiedBtn": "Copiado",
-  "settings.diagnostics.downloadBtn": "Descargar JSON"
+  "settings.diagnostics.downloadBtn": "Descargar JSON",
+  "workspace.cleanup.filesCount": "{count} archivos",
+  "workspace.cleanup.skippedSummary": "Se omitieron {count} elementos:"
 }

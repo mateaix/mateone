@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -44,17 +44,30 @@ export function WorkspacePortsSection({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmKill, setConfirmKill] = useState<{ pid: number; port: number } | null>(null);
   const [killingKey, setKillingKey] = useState<string | null>(null);
+  const scanReqIdRef = useRef(0);
+
+  useEffect(() => {
+    setConfirmKill(null);
+    setWorkspaceOnly(false);
+  }, [workspaceRoot]);
 
   const loadPorts = useCallback(async () => {
+    const reqId = ++scanReqIdRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await fetchWorkspacePorts(workspaceRoot);
-      setPorts(Array.isArray(res.ports) ? res.ports : []);
+      if (scanReqIdRef.current === reqId) {
+        setPorts(Array.isArray(res.ports) ? res.ports : []);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (scanReqIdRef.current === reqId) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setLoading(false);
+      if (scanReqIdRef.current === reqId) {
+        setLoading(false);
+      }
     }
   }, [workspaceRoot]);
 
@@ -132,7 +145,7 @@ export function WorkspacePortsSection({
 
         {!collapsed && (
           <div className="flex items-center gap-1">
-            {workspaceCount > 0 && (
+            {(workspaceCount > 0 || workspaceOnly) && (
               <button
                 type="button"
                 data-testid="workspace-ports-filter-btn"

@@ -2175,5 +2175,7 @@
   "settings.diagnostics.collectBtn": "Collect & Preview",
   "settings.diagnostics.copyBtn": "Copy Summary",
   "settings.diagnostics.copiedBtn": "Copied",
-  "settings.diagnostics.downloadBtn": "Download Bundle (.json)"
+  "settings.diagnostics.downloadBtn": "Download Bundle (.json)",
+  "workspace.cleanup.filesCount": "{count} files",
+  "workspace.cleanup.skippedSummary": "Skipped {count} items:"
 }

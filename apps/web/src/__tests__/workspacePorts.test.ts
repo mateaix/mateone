@@ -51,4 +51,9 @@ describe('filterWorkspacePorts', () => {
     const filtered = filterWorkspacePorts(SAMPLE_PORTS, true);
     expect(filtered.map((p) => p.port)).toEqual([4173, 8082]);
   });
+
+  it('returns empty array cleanly when workspaceOnly has no matches', () => {
+    const externalOnly = SAMPLE_PORTS.filter((p) => !p.inWorkspace);
+    expect(filterWorkspacePorts(externalOnly, true)).toEqual([]);
+  });
 });

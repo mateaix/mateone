@@ -2175,5 +2175,7 @@
   "settings.diagnostics.collectBtn": "収集してプレビュー",
   "settings.diagnostics.copyBtn": "サマリーをコピー",
   "settings.diagnostics.copiedBtn": "コピー済み",
-  "settings.diagnostics.downloadBtn": "バンドルを保存 (.json)"
+  "settings.diagnostics.downloadBtn": "バンドルを保存 (.json)",
+  "workspace.cleanup.filesCount": "{count} ファイル",
+  "workspace.cleanup.skippedSummary": "{count} 件をスキップしました:"
 }

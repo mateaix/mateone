@@ -756,6 +756,7 @@ export function WorkspaceIdeView({
     let activeTargetSessionId = effectiveSelectedId;
     let turnCompleted = false;
     let turnFailed = false;
+    let turnErrorMsg: string | undefined;
     let didAutoFailover = false;
     const resolvedPriorMessages = options?.priorMessagesOverride ?? detail?.messages ?? [];
 
@@ -1018,7 +1019,8 @@ export function WorkspaceIdeView({
       }
       if ((e as Error).name !== 'AbortError') {
         turnFailed = true;
-        handle.setError(e instanceof Error ? e.message : 'Streaming failed');
+        turnErrorMsg = e instanceof Error ? e.message : 'Streaming failed';
+        handle.setError(turnErrorMsg);
       }
       if (activeTargetSessionId) {
         void fetchSessionDetail(activeTargetSessionId).then(applySessionDetail).catch(() => {});
@@ -1032,7 +1034,7 @@ export function WorkspaceIdeView({
         else if (turnFailed) markSessionUnread(activeTargetSessionId, 'error');
       }
       if (turnCompleted || turnFailed) {
-        notifyTurnOutcome({ sessionId: activeTargetSessionId, title: sessionTitle, outcome: turnCompleted ? 'completed' : 'error', errorMessage: turnFailed ? (chatError ?? undefined) : undefined });
+        notifyTurnOutcome({ sessionId: activeTargetSessionId, title: sessionTitle, outcome: turnCompleted ? 'completed' : 'error', errorMessage: turnFailed ? turnErrorMsg : undefined });
       }
     }
   };

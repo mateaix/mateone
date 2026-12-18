@@ -1,6 +1,8 @@
 [![MateOne · Many agents. One workspace.](docs/public/readme/en-cover.png)](docs/public/readme/en-cover.svg)
 
-**English** · [简体中文](README.zh-CN.md)　｜　[Meet MateOne](docs/content/en/start/product.md) · [Quick start](#quick-start) · [Desktop app](docs/content/en/start/desktop.md) · [Dual-plane architecture](#dual-plane-architecture)
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)　｜　[Meet MateOne](docs/content/en/start/product.md) · [Quick start](#quick-start) · [Desktop app](docs/content/en/start/desktop.md) · [Dual-plane architecture](#dual-plane-architecture)
+
+> Zero-Java personal mode (~15s start) · 15 local coding CLIs · 5-language UI · Apache 2.0
 
 **MateOne is an open-source AI workspace.** Compare two reviews of a product brief in the browser. On desktop, ask a companion to inspect a local checkout, review the diff or split implementation and testing across a team.
 
@@ -12,7 +14,7 @@ Already using Magpie? [Connect its gateway](docs/content/en/models/local.md#conn
 
 > “The spec says I have ten seconds to undo a deletion. My button vanished after six.”
 
-## L3 · Compare ideas
+## 1 · Compare ideas
 
 **Delete Report at 0 seconds, then Budget at 6. At 9 seconds, press Undo. Which note can you get back?**
 
@@ -31,7 +33,7 @@ When both answers are in, choose **Start Consensus Debate** to let each side cri
 
 [Try a design review](docs/content/en/start/intro.md) · [Compare models](docs/content/en/workspace/arena.md)
 
-## L4 · Build together
+## 2 · Build together
 
 Open the repository in the desktop app. Give a coding agent the rule and ask a question the code can settle.
 
@@ -49,7 +51,7 @@ Use `/diff` to see whether each note has its own timer and whether the test cove
 
 [Local tools](docs/content/en/models/local.md) · [Code review](docs/content/en/workspace/review.md)
 
-## L5 · Deliver as a team
+## 3 · Deliver as a team
 
 **Should Undo survive a page refresh?** The implementation and the tests may both assume the button disappears. Passing tests still leave a product decision for the release owner.
 
@@ -69,7 +71,7 @@ Pick the setup that matches how you plan to use MateOne.
 
 ### Option A · Use it personally (no Java, no database)
 
-Everything below runs on your own machine: chat, coding CLIs, Ollama/Magpie, file & Diff review, local memory, companions, and background Cron schedules.
+Everything below runs on your own machine: chat, 15 local coding CLIs, Ollama/Magpie, file & Diff review, local memory, companions, and background Cron schedules.
 
 - **Desktop App (`.dmg` / `.exe` / `.deb`)**: Download from [GitHub Releases](https://github.com/mateai/mateone/releases) and see the [desktop guide](docs/content/en/start/desktop.md) for first-launch notes.
 - **Terminal / Single Binary**:
@@ -123,9 +125,9 @@ Once [MateOne](http://127.0.0.1:3000) opens, sign in (or click **Skip Sign-In (L
 
 | Setup | Mode | Where work happens |
 | --- | --- | --- |
-| Team account and a local checkout | Hybrid | Java manages team sessions and workflows. The local Rust engine handles files and Git. |
-| Browser access or Compose alone | Remote Backend Only | The backend uses the services and directories it can reach. |
-| Chats stored on your computer | Local Offline | Supported chat operations use local storage. Offline availability depends on the model and CLI. |
+| Solo on your computer (no Java, no database) | Local (Zero-Java) | Everything runs locally: 15 CLIs, Ollama/Magpie, Git diffs, local memory, companions, and background Cron tasks in `~/.mateone/`. |
+| Team account and a local checkout | Hybrid | Java manages team accounts, shared sessions, and approvals. Your local Rust engine handles files, Git, and CLIs. |
+| Browser access or containers alone | Remote Backend Only | The team backend uses the services and directories it can reach. |
 
 [Connection settings](docs/content/en/start/settings.md) · [Local data and backups](docs/content/en/engineering/storage.md)
 
@@ -141,8 +143,8 @@ Both desktop and Compose use unified Rust ports `8081–8084`. If `/diff` fails,
 
 ## Learn more
 
-- **Use the workspace** · [User guide (Chinese)](docs/USER_GUIDE.md) · [Local CLIs and model bridge (Chinese)](docs/CLI_AND_BRIDGE.md)
-- **Deploy and integrate** · [Local development, desktop and team deployment (Chinese)](docs/DEPLOYMENT.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
+- **Use the workspace** · [Documentation home](docs/content/en/start/home.md) · [Local CLIs and model bridge](docs/content/en/models/local.md) · [Complete Chinese reference](docs/USER_GUIDE.md)
+- **Deploy and integrate** · [Install and quick start](docs/content/en/start/install.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
 
 MateOne is licensed under [Apache 2.0](LICENSE) (see [NOTICE](NOTICE)).

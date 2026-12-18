@@ -1,6 +1,8 @@
 [![MateOne · 多个智能体，一个工作台。](docs/public/readme/zh-CN-cover.png)](docs/public/readme/zh-CN-cover.svg)
 
-[English](README.md) · **简体中文**　｜　[产品介绍](docs/content/zh-CN/start/product.md) · [快速开始](#快速开始) · [桌面应用](docs/content/zh-CN/start/desktop.md) · [双平面系统架构](#双平面系统架构)
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)　｜　[产品介绍](docs/content/zh-CN/start/product.md) · [快速开始](#快速开始) · [桌面应用](docs/content/zh-CN/start/desktop.md) · [双平面系统架构](#双平面系统架构)
+
+> 个人免 Java 15 秒启动 · 支持 15 个本机编程 CLI · 5 语种界面 · Apache 2.0
 
 **MateOne 是一个开源 AI 工作台。** 在浏览器里，你可以请两个模型分别评审一份需求。在桌面端，你可以让伙伴读本机仓库、查 Git 差异，也可以让一位伙伴改代码，另一位写测试。
 
@@ -12,7 +14,7 @@
 
 > 产品说明写着「删除后 10 秒内可撤销」。测试同事却说，第 6 秒按钮就没了。
 
-## L3 · 比较方案
+## 1 · 比较方案
 
 **第 0 秒删掉「周报」，第 6 秒又删掉「预算」。第 9 秒点撤销，能找回哪一条？**
 
@@ -31,7 +33,7 @@
 
 [试一次需求评审](docs/content/zh-CN/start/intro.md) · [模型对比](docs/content/zh-CN/workspace/arena.md)
 
-## L4 · 协同开发
+## 2 · 协同开发
 
 **把刚才的决定带进仓库。** 在桌面端选好工作目录，把验收标准交给编程智能体。先问一个能用代码回答的问题。
 
@@ -41,7 +43,7 @@
 先写一条能复现问题的测试，等我确认后再改实现。
 ```
 
-只查计时器时，用 `@` 选取相关文件就够了。需要分工时，在[多智能体协同团队](docs/content/zh-CN/workspace/orca.md)里给两位成员不同的任务。一位查删除逻辑，另一位从用户操作写回归测试。点「拆解并执行」后，两位成员就会开始工作。需要隔离改动时，先给各自分配工作树。
+只查计时器时，用 `@` 选取相关文件就够了。需要分工时，在[智能体团队](docs/content/zh-CN/workspace/orca.md)里给两位成员不同的任务。一位查删除逻辑，另一位从用户操作写回归测试。点「拆解并执行」后，两位成员就会开始工作。需要隔离改动时，先给各自分配工作树。
 
 [![代码审查 · 在工作台右侧检查 Git 差异](docs/public/readme/zh-CN-diff.png)](docs/public/screens/zh-CN-diff.png)
 
@@ -49,7 +51,7 @@
 
 [本机工具](docs/content/zh-CN/models/local.md) · [代码审查](docs/content/zh-CN/workspace/review.md)
 
-## L5 · 团队交付
+## 3 · 团队交付
 
 **删完「周报」后刷新页面，撤销按钮还要留着吗？** 如果实现和测试都默认刷新会清空提示，测试全绿也回答不了这个问题。发布前把决定交给负责人，并留下可追溯的记录。
 
@@ -123,9 +125,9 @@ make dev        # 全栈开发模式（Rust :8081-8084 + Java :18080 + Web :5173
 
 | 你的环境 | 选择模式 | 工作在哪里完成 |
 | --- | --- | --- |
-| 团队账号，电脑上有自己的仓库 | 混合模式 | Java 管理团队会话和流程，本机 Rust 引擎处理本地文件与 Git。 |
-| 只有浏览器，或只运行了 Compose | 仅远程后端 | 后端调用它能访问的服务和工作目录。 |
-| 在电脑上保存工作记录 | 纯本地离线 | 支持的会话操作使用本地存储。能否断网运行还取决于模型和 CLI。 |
+| 自己电脑上用（免 Java / 免数据库） | 纯本地模式（免 Java） | 对话、15 个本机 CLI、Ollama/Magpie、文件与 Diff、本地记忆、伙伴协同与 Cron 后台定时任务全部在 `~/.mateone/` 本地完成。 |
+| 团队账号，电脑上有自己的仓库 | 混合模式 | Java 管理团队账号、共享会话和审批；本机 Rust 引擎处理本地文件、Git 与 CLI。 |
+| 只有浏览器，或只运行了容器服务端 | 仅远程后端 | 团队后端调用它自己能访问的模型与目录。 |
 
 [连接设置](docs/content/zh-CN/start/settings.md) · [本地数据与备份](docs/content/zh-CN/engineering/storage.md)
 

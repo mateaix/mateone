@@ -89,7 +89,11 @@ hdiutil verify "$bundle"/dmg/*.dmg
 codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 ```
 
-`hdiutil verify` 检查镜像本身。即使镜像校验通过，应用仍可能缺少有效签名。若看到 `code has no resources but signature indicates they must be present`，先暂停分发，核对最终应用、内嵌程序和签名顺序，再重新构建。公开分发还需按目标系统完成签名和必要的公证。
+`hdiutil verify` 检查镜像本身。即使镜像校验通过，应用仍可能缺少有效签名。若看到 `code has no resources but signature indicates they must be present`，先暂停分发，核对最终应用、内嵌程序和签名顺序，再重新构建。公开分发前还需核对三件事：
+
+- **版本与身份锁死**：公开版需在发布前统一 `tauri.conf.json`、`apps/desktop/package.json`、`rust/Cargo.toml`、`apps/web/package.json` 与 `java/pom.xml` 的版本号并提交 `apps/desktop/package-lock.json`；`identifier` 一经发布不要再改。
+- **冷机清理与 CLI 发现**：从 Finder/开始菜单双击启动后，确认能识别 Homebrew / npm / nvm 下安装的本机 CLI；彻底退出桌面应用后 `ps` 中不应残留 `mateone` 后台进程。
+- **签名与公证**：macOS 需配置 Apple Developer 签名与公证凭证、Windows 需配置代码签名证书；若仅发未公证预览包，必须在发行说明里附带一次性放行命令（如 `xattr -dr com.apple.quarantine /Applications/MateOne.app`）。
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

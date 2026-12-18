@@ -6,11 +6,22 @@ A browser is enough for team models. Use the desktop app for local files, Git an
 
 [GitHub · Source code](https://github.com/mateai/mateone) · [GitHub Releases · Desktop releases](https://github.com/mateai/mateone/releases)
 
-Both public URLs currently return 404. No public installer could be verified. If your team supplied a build, choose the package for your OS and processor. With a source checkout, follow the steps below.
+Pick the package matching your OS and CPU architecture and verify against `SHA256SUMS.txt` from Releases:
+
+| Platform & CPU | Installer | First-launch note |
+| --- | --- | --- |
+| macOS (Apple Silicon M1–M4) | `.dmg` (`aarch64`) | Drag into Applications; for unsigned preview builds blocked by Gatekeeper, run `xattr -dr com.apple.quarantine /Applications/MateOne.app` once |
+| macOS (Intel) | `.dmg` (`x86_64`) | Same Gatekeeper note for unsigned preview builds |
+| Windows (64-bit) | `.exe` (NSIS, optional `.msi`) | Double-click to install; for unsigned preview builds click **More info → Run anyway** on SmartScreen |
+| Linux (64-bit) | `.deb` / `.AppImage` (`x86_64`) | Install `.deb` via `apt` on Debian/Ubuntu, or `chmod +x` and run `.AppImage` |
+
+From a source checkout, follow **Run from source** below or run `mateone start --open`.
 
 ## First launch
 
-For a team account, expand Remote Java Backend on the login screen, check the server and sign in. To try local tools, choose Continue Locally. The app does not install models or start the team Java backend.
+For solo work on your own computer, click **Skip Sign-In (Local Mode)**—no Java or database required. Files, Git diffs, 15 local CLIs, Ollama/Magpie, local memory, and background Cron schedules all work locally.
+
+For a team account, expand **Remote Java Backend** on the login screen, confirm the server URL, and sign in. The desktop app does not download model weights or start your team's Java backend.
 
 ![Check local services under Settings → General and Appearance.](../../../public/screens/en-settings.png)
 

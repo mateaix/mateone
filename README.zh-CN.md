@@ -71,6 +71,9 @@
 
 对话、15 个本机编程 CLI、Ollama/Magpie、文件与 Git 差异审阅、本机记忆、伙伴协作和后台 Cron 定时任务，全部只跑在你自己的电脑上：
 
+- **桌面安装包（`.dmg` / `.exe` / `.deb`）**：前往 [Releases 页面](https://github.com/mateai/mateone/releases) 下载对应系统安装包，首次打开说明见[桌面应用指南](docs/content/zh-CN/start/desktop.md)。
+- **终端单文件启动**：
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
 mateone start --open

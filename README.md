@@ -71,6 +71,9 @@ Pick the setup that matches how you plan to use MateOne.
 
 Everything below runs on your own machine: chat, coding CLIs, Ollama/Magpie, file & Diff review, local memory, companions, and background Cron schedules.
 
+- **Desktop App (`.dmg` / `.exe` / `.deb`)**: Download from [GitHub Releases](https://github.com/mateai/mateone/releases) and see the [desktop guide](docs/content/en/start/desktop.md) for first-launch notes.
+- **Terminal / Single Binary**:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
 mateone start --open

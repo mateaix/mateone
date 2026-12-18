@@ -6,11 +6,22 @@ Para los modelos del equipo basta el navegador. La aplicación de escritorio per
 
 [GitHub · Código fuente](https://github.com/mateai/mateone) · [GitHub Releases · Versiones](https://github.com/mateai/mateone/releases)
 
-Las dos direcciones públicas devuelven 404. No se pudo verificar ningún instalador público. Si tu equipo te dio un paquete, elige el de tu sistema y procesador. También puedes usar el código fuente.
+Descarga el paquete que corresponda a tu sistema y procesador, y verifica el hash con `SHA256SUMS.txt`:
+
+| Sistema y CPU | Paquete | Nota del primer inicio |
+| --- | --- | --- |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Arrastra a Aplicaciones; en versiones preliminares sin notarizar ejecuta una vez `xattr -dr com.apple.quarantine /Applications/MateOne.app` |
+| macOS (Intel) | `.dmg` (`x86_64`) | Misma indicación para versiones preliminares sin notarizar |
+| Windows (64 bits) | `.exe` (NSIS / `.msi`) | Si aparece SmartScreen en compilaciones sin firma, elige **Más información → Ejecutar de todas formas** |
+| Linux (64 bits) | `.deb` / `.AppImage` (`x86_64`) | Instala `.deb` en Debian/Ubuntu o da permiso de ejecución al `.AppImage` |
+
+Si tienes el código fuente, también puedes seguir los pasos inferiores o usar `mateone start --open`.
 
 ## Primer inicio
 
-Para usar tu cuenta, revisa el servidor Java en la pantalla de acceso. Para probar herramientas locales, continúa sin iniciar sesión. Los modelos y el servidor Java se instalan por separado.
+Para uso individual basta con pulsar **Omitir inicio de sesión (Modo local)**: no requiere Java ni base de datos, y podrás usar archivos locales, 15 CLI, Ollama/Magpie, memoria local y tareas Cron en segundo plano.
+
+Para usar tu cuenta del equipo, revisa la dirección del servidor Java en la pantalla de acceso. Los modelos y el servidor Java se instalan aparte.
 
 ![Revisa los servicios locales en Ajustes.](../../../public/screens/es-settings.png)
 

@@ -80,7 +80,11 @@ hdiutil verify "$bundle"/dmg/*.dmg
 codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 ```
 
-La verificación del DMG no valida la firma de la aplicación. Si falla la firma, revisa el orden de firma y el ejecutable incluido antes de recompilar. Completa la firma y la notarización que correspondan.
+La verificación del DMG no valida la firma de la aplicación. Si falla la firma, revisa el orden de firma y el ejecutable incluido antes de recompilar. Antes de publicar una etiqueta oficial, comprueba tres puntos más:
+
+- **Versiones y lockfile**: Alinea la versión entre `tauri.conf.json`, `apps/desktop/package.json`, `rust/Cargo.toml`, `apps/web/package.json` y `java/pom.xml`, guarda `apps/desktop/package-lock.json` y no cambies `identifier` tras el lanzamiento.
+- **Cierre limpio y CLI**: Abre la app desde el lanzador gráfico para confirmar que detecta CLI instaladas con Homebrew/npm y comprueba que al salir no quedan procesos `mateone`.
+- **Firma y notarización**: Configura credenciales de firma/notarización en CI o documenta claramente en las notas de versión cómo abrir compilaciones preliminares sin firmar (`xattr -dr com.apple.quarantine /Applications/MateOne.app`).
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

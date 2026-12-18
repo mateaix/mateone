@@ -82,7 +82,11 @@ hdiutil verify "$bundle"/dmg/*.dmg
 codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 ```
 
-A valid disk image can still contain an incorrectly signed app. If verification fails, check the embedded executable and signing order, rebuild and verify again. Complete platform signing and macOS notarization as applicable before distribution.
+A valid disk image can still contain an incorrectly signed app. If verification fails, check the embedded executable and signing order, rebuild and verify again. Before tagging a public release, verify three final items:
+
+- **Versions & lockfiles**: Align versions across `tauri.conf.json`, `apps/desktop/package.json`, `rust/Cargo.toml`, `apps/web/package.json`, and `java/pom.xml`, commit `apps/desktop/package-lock.json`, and keep `identifier` unchanged after launch.
+- **Clean exit & GUI PATH**: Launch from Finder/Start menu and confirm Homebrew/npm/nvm CLIs are discovered; quit completely and verify no `mateone` background process remains.
+- **Signing & notarization**: Provide Apple Developer signing/notarization secrets (macOS) and a Windows code-signing cert in CI—or clearly document unsigned preview steps (such as `xattr -dr com.apple.quarantine /Applications/MateOne.app`) in the release notes.
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

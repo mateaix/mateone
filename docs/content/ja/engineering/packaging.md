@@ -80,7 +80,11 @@ hdiutil verify "$bundle"/dmg/*.dmg
 codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 ```
 
-DMG の検証だけではアプリの署名を確認できません。署名エラー時は同梱ファイルと署名順を見直し、再ビルドしてください。公開時は署名と必要な公証を済ませます。
+DMG の検証だけではアプリの署名を確認できません。署名エラー時は同梱ファイルと署名順を見直し、再ビルドしてください。公開タグを打つ前に次の 3 点も確認します。
+
+- **バージョンと識別子の固定**：`tauri.conf.json`、`apps/desktop/package.json`、`rust/Cargo.toml`、`apps/web/package.json`、`java/pom.xml` の版数を揃え、`apps/desktop/package-lock.json` を管理下に置き、`identifier` は公開後に変更しません。
+- **完全終了と CLI 検出**：Finder など GUI から起動して Homebrew/npm 経由の CLI を認識でき、アプリ終了後に `mateone` プロセスが残らないことを確かめます。
+- **署名・公証の明記**：公開時は Apple 公証や Windows 署名の資格情報を設定するか、未署名プレビュー版である旨と回避コマンド（`xattr -dr com.apple.quarantine /Applications/MateOne.app`）をリリースノートに必ず記載します。
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

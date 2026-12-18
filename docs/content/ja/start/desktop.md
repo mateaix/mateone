@@ -6,11 +6,22 @@
 
 [GitHub · ソースコード](https://github.com/mateai/mateone) · [GitHub Releases · リリース](https://github.com/mateai/mateone/releases)
 
-どちらの公開 URL も現在 404 で、公開インストーラーを確認できません。チーム配布版は OS と CPU に合わせて選んでください。ソースがあれば下の手順で起動できます。
+お使いの OS・CPU に合うパッケージを選び、配布ページの `SHA256SUMS.txt` で整合性を確認してください。
+
+| OS・CPU | 形式 | 初回起動時の補足 |
+| --- | --- | --- |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Applications にコピーして起動します。未公証のプレビュー版で警告が出る場合は一度 `xattr -dr com.apple.quarantine /Applications/MateOne.app` を実行します |
+| macOS (Intel) | `.dmg` (`x86_64`) | 同上の手順で起動できます |
+| Windows (64-bit) | `.exe` (NSIS / `.msi`) | SmartScreen が表示された場合は「詳細情報 → 実行」を選びます |
+| Linux (64-bit) | `.deb` / `.AppImage` (`x86_64`) | Debian/Ubuntu は `.deb`、その他は実行権限を付けて `.AppImage` を起動します |
+
+ソースがある場合は下の手順か `mateone start --open` でも起動できます。
 
 ## 初回起動
 
-チーム利用時はログイン画面で Java サーバーの URL を確認します。ローカルだけならログインをスキップできます。モデルや Java サーバーは別途用意します。
+自分だけで使う場合はログイン画面で「ローカルモードでスキップ」を選ぶだけで開始できます（Java や DB は不要で、15 種類の CLI、Ollama/Magpie、Git 差分、ローカル記憶、Cron 定期実行が手元で動きます）。
+
+チーム利用時はログイン画面で Java サーバーの URL を確認してサインインします。モデルや Java サーバーは別途用意してください。
 
 ![設定でローカルサービスの接続状態を確認します。](../../../public/screens/ja-settings.png)
 

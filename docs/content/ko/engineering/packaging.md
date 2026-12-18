@@ -80,7 +80,11 @@ hdiutil verify "$bundle"/dmg/*.dmg
 codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 ```
 
-DMG 검증이 성공해도 앱 서명은 실패할 수 있습니다. 내장 실행 파일과 서명 순서를 확인하고 다시 빌드하세요. 배포 전에 필요한 서명과 공증을 완료합니다.
+DMG 검증이 성공해도 앱 서명은 실패할 수 있습니다. 내장 실행 파일과 서명 순서를 확인하고 다시 빌드하세요. 공개 태그를 배포하기 전 아래 세 가지도 함께 점검하세요.
+
+- **버전 통일과 식별자 고정**: `tauri.conf.json`, `apps/desktop/package.json`, `rust/Cargo.toml`, `apps/web/package.json`, `java/pom.xml`의 버전을 맞추고 `apps/desktop/package-lock.json`을 커밋하며, 첫 배포 이후 `identifier`를 바꾸지 마세요.
+- **종료 정리와 CLI 탐색**: GUI 런처에서 실행했을 때 Homebrew/npm 경로의 CLI가 인식되는지, 앱을 완전히 종료한 뒤 `mateone` 백그라운드 프로세스가 남지 않는지 확인하세요.
+- **서명·공증 또는 안내**: CI에 macOS 공증 및 Windows 코드 서명 인증서를 등록하거나, 미서명 프리뷰 빌드라면 릴리스 노트에 실행 허용 명령(`xattr -dr com.apple.quarantine /Applications/MateOne.app`)을 꼭 적으세요.
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

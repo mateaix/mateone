@@ -86,46 +86,220 @@ fn redact_prefixed_tokens(input: &str) -> String {
     out
 }
 
-fn redact_bearer_and_jwts(input: &str) -> String {
-    let mut tokens: Vec<String> = Vec::new();
-    let mut prev_was_bearer = false;
+fn redact_pem_blocks(input: &str) -> String {
+    let mut out = input.to_string();
+    while let Some(begin) = out.find("-----BEGIN ") {
+        let rest = &out[begin..];
+        let Some(header_end) = rest.find("PRIVATE KEY-----") else {
+            break;
+        };
+        let after_header = begin + header_end + "PRIVATE KEY-----".len();
+        let end_pos = if let Some(end_rel) = out[after_header..].find("-----END ") {
+            let after_end_kw = after_header + end_rel;
+            out[after_end_kw..]
+                .find("-----")
+                .map(|tail| {
+                    let first = after_end_kw + tail + 5;
+                    out[first..]
+                        .find("-----")
+                        .map(|tail2| first + tail2 + 5)
+                        .unwrap_or(out.len())
+                })
+                .unwrap_or(out.len())
+        } else {
+            out.len()
+        };
+        out.replace_range(begin..end_pos, "[redacted-private-key]");
+    }
+    out
+}
 
-    for word in input.split(' ') {
-        let clean = word.trim();
-        let lower = clean.to_lowercase();
-        if prev_was_bearer && clean.len() >= 10 {
-            tokens.push("[redacted-token]".to_string());
-            prev_was_bearer = false;
-            continue;
+fn redact_credentialed_urls(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut cursor = 0;
+    while let Some(rel) = input[cursor..].find("://") {
+        let scheme_end = cursor + rel + 3;
+        out.push_str(&input[cursor..scheme_end]);
+        let rest = &input[scheme_end..];
+        let boundary = rest
+            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '"' | '\'' | '<' | '>' | ')'))
+            .unwrap_or(rest.len());
+        let authority = &rest[..boundary];
+        if let Some(at_pos) = authority.rfind('@') {
+            if authority[..at_pos].contains(':') {
+                out.push_str("[redacted-credential]@");
+                out.push_str(&authority[at_pos + 1..]);
+                cursor = scheme_end + boundary;
+                continue;
+            }
         }
-        prev_was_bearer = lower == "bearer";
+        out.push_str(authority);
+        cursor = scheme_end + boundary;
+    }
+    out.push_str(&input[cursor..]);
+    out
+}
 
-        if clean.starts_with("eyJ") && clean.matches('.').count() >= 2 && clean.len() >= 24 {
-            tokens.push("[redacted-jwt]".to_string());
-            continue;
-        }
+fn looks_like_secret_key(raw_key: &str) -> bool {
+    let lower = raw_key
+        .trim()
+        .trim_matches(|c| matches!(c, '"' | '\'' | ',' | '{' | '('))
+        .to_lowercase();
+    lower.contains("api_key")
+        || lower.contains("apikey")
+        || lower.contains("access_token")
+        || lower.contains("refresh_token")
+        || lower.contains("client_secret")
+        || lower.contains("private_key")
+        || lower.ends_with("token")
+        || lower.ends_with("secret")
+        || lower.ends_with("password")
+        || lower == "jwt"
+        || lower.ends_with("_jwt")
+}
 
-        if let Some(eq_idx) = clean.find('=') {
-            let key_lower = clean[..eq_idx].to_lowercase();
-            let val = &clean[eq_idx + 1..];
-            if !val.is_empty()
-                && (key_lower.contains("api_key")
-                    || key_lower.contains("apikey")
-                    || key_lower.contains("token")
-                    || key_lower.contains("secret")
-                    || key_lower.contains("password")
-                    || key_lower.contains("jwt")
-                    || (val.starts_with("eyJ") && val.matches('.').count() >= 2 && val.len() >= 24))
-            {
-                tokens.push(format!("{}=[redacted]", &clean[..eq_idx]));
+fn redact_secret_assignments_and_jwts(input: &str) -> String {
+    // 1. Scan for whitespace- or punctuation-delimited Bearer <token> and eyJ... JWTs.
+    let mut out = String::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        // Bearer <token> (case-insensitive)
+        if i + 6 < bytes.len()
+            && input[i..].get(..6).is_some_and(|s| s.eq_ignore_ascii_case("bearer"))
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+            && bytes[i + 6].is_ascii_whitespace()
+        {
+            let mut j = i + 6;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            let tok_start = j;
+            while j < bytes.len() && is_token_char(bytes[j]) {
+                j += 1;
+            }
+            if j.saturating_sub(tok_start) >= 10 {
+                out.push_str(&input[i..tok_start]);
+                out.push_str("[redacted-token]");
+                i = j;
                 continue;
             }
         }
 
-        tokens.push(word.to_string());
+        // Bare/prefixed JWT `eyJ...`
+        if bytes[i..].starts_with(b"eyJ") && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric()) {
+            let mut j = i;
+            let mut dots = 0usize;
+            while j < bytes.len() && is_token_char(bytes[j]) {
+                if bytes[j] == b'.' {
+                    dots += 1;
+                }
+                j += 1;
+            }
+            if dots >= 2 && j.saturating_sub(i) >= 24 {
+                out.push_str("[redacted-jwt]");
+                i = j;
+                continue;
+            }
+        }
+
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
     }
 
-    tokens.join(" ")
+    // 2. Redact `key=value`, `key="value"`, and JSON `"key": "value"` assignments preserving delimiters.
+    let mut result = String::with_capacity(out.len());
+    let mut cur = 0;
+    let out_bytes = out.as_bytes();
+    while cur < out_bytes.len() {
+        let sep_pos = out[cur..].find(['=', ':']);
+        let Some(rel_sep) = sep_pos else {
+            result.push_str(&out[cur..]);
+            break;
+        };
+        let sep_idx = cur + rel_sep;
+        let sep_char = out_bytes[sep_idx] as char;
+
+        // Walk back to start of key identifier (skipping optional closing quote before `:` or `=`).
+        let mut key_end = sep_idx;
+        while key_end > cur && out_bytes[key_end - 1] == b' ' {
+            key_end -= 1;
+        }
+        let mut key_start = key_end;
+        if key_start > cur && matches!(out_bytes[key_start - 1], b'"' | b'\'') {
+            let quote = out_bytes[key_start - 1];
+            if let Some(open_q) = out[cur..key_start - 1].rfind(quote as char) {
+                key_start = cur + open_q;
+            }
+        } else {
+            while key_start > cur
+                && (out_bytes[key_start - 1].is_ascii_alphanumeric()
+                    || matches!(out_bytes[key_start - 1], b'_' | b'-'))
+            {
+                key_start -= 1;
+            }
+        }
+
+        let key_slice = &out[key_start..key_end];
+        if !looks_like_secret_key(key_slice) || (sep_char == ':' && out[sep_idx..].starts_with("://"))
+        {
+            result.push_str(&out[cur..sep_idx + 1]);
+            cur = sep_idx + 1;
+            continue;
+        }
+
+        // Preserve optional whitespace after `=` or `:`
+        let mut val_start = sep_idx + 1;
+        while val_start < out_bytes.len() && out_bytes[val_start] == b' ' {
+            val_start += 1;
+        }
+        if val_start >= out_bytes.len() {
+            result.push_str(&out[cur..]);
+            break;
+        }
+
+        let val_end = if matches!(out_bytes[val_start], b'"' | b'\'') {
+            let quote = out_bytes[val_start];
+            let mut k = val_start + 1;
+            while k < out_bytes.len() && out_bytes[k] != quote {
+                if out_bytes[k] == b'\\' && k + 1 < out_bytes.len() {
+                    k += 2;
+                } else {
+                    k += 1;
+                }
+            }
+            if k < out_bytes.len() {
+                k + 1
+            } else {
+                k
+            }
+        } else {
+            let mut k = val_start;
+            while k < out_bytes.len()
+                && !out_bytes[k].is_ascii_whitespace()
+                && !matches!(out_bytes[k], b'&' | b',' | b';' | b'}' | b')' | b'>')
+            {
+                k += 1;
+            }
+            k
+        };
+
+        if val_end > val_start {
+            result.push_str(&out[cur..val_start]);
+            if matches!(out_bytes[val_start], b'"' | b'\'') {
+                result.push_str("\"[redacted]\"");
+            } else {
+                result.push_str("[redacted]");
+            }
+            cur = val_end;
+        } else {
+            result.push_str(&out[cur..sep_idx + 1]);
+            cur = sep_idx + 1;
+        }
+    }
+
+    result
 }
 
 pub fn redact_sensitive_text(input: &str) -> String {
@@ -142,8 +316,10 @@ pub fn redact_sensitive_text(input: &str) -> String {
             redacted = redacted.replace(trimmed, "~");
         }
     }
+    redacted = redact_pem_blocks(&redacted);
+    redacted = redact_credentialed_urls(&redacted);
     redacted = redact_prefixed_tokens(&redacted);
-    redact_bearer_and_jwts(&redacted)
+    redact_secret_assignments_and_jwts(&redacted)
 }
 
 fn read_redacted_daemon_log_tail(max_lines: usize) -> Vec<String> {
@@ -240,5 +416,28 @@ mod tests {
         }
         assert!(cleaned.contains("[redacted-secret]"));
         assert!(cleaned.contains("[redacted-token]"));
+    }
+
+    #[test]
+    fn scrubs_json_query_urls_tabs_and_pem_blocks() {
+        let pem = format!(
+            "-----BEGIN RSA {}-----\nMIIEowIBAAKCAQE...\n-----END RSA {}-----",
+            "PRIVATE KEY", "PRIVATE KEY"
+        );
+        let input = format!(
+            "url=https://alice:s3cr3tPass@example.com/repo?api_key=val123&ok=1\n\
+             header:\tBearer\tmySecretBearerTok999\n\
+             {{\"accessToken\":\"tok_value_999\",\"note\":\"ok\"}}\n\
+             {pem}"
+        );
+        let cleaned = redact_sensitive_text(&input);
+        assert!(!cleaned.contains("s3cr3tPass"));
+        assert!(!cleaned.contains("val123"));
+        assert!(!cleaned.contains("mySecretBearerTok999"));
+        assert!(!cleaned.contains("tok_value_999"));
+        assert!(!cleaned.contains("MIIEowIBAAKCAQE"));
+        assert!(cleaned.contains("[redacted-credential]@example.com/repo"));
+        assert!(cleaned.contains("&ok=1"));
+        assert!(cleaned.contains("[redacted-private-key]"));
     }
 }

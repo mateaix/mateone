@@ -107,7 +107,14 @@ fn collect_package_json_scripts(
             }
         };
         let command = match rel_prefix {
-            Some(prefix) => format!("cd {prefix} && {base_cmd}"),
+            Some(prefix) => {
+                if prefix.contains(char::is_whitespace) {
+                    let quoted = prefix.replace('"', "\\\"");
+                    format!("cd \"{quoted}\" && {base_cmd}")
+                } else {
+                    format!("cd {prefix} && {base_cmd}")
+                }
+            }
             None => base_cmd,
         };
         let label = match rel_prefix {
@@ -131,15 +138,17 @@ fn collect_makefile_targets(root: &Path, out: &mut Vec<QuickCommandItem>) {
         return;
     };
     let mut seen = HashSet::new();
-    for line in raw.lines() {
-        if line.starts_with('\t') || line.starts_with(' ') || line.starts_with('#') {
+    for raw_line in raw.lines() {
+        if raw_line.starts_with('\t') || raw_line.starts_with(' ') || raw_line.starts_with('#') {
             continue;
         }
-        let Some((lhs, _rhs)) = line.split_once(':') else {
+        let line = raw_line.split('#').next().unwrap_or("").trim_end();
+        let Some((lhs, rhs)) = line.split_once(':') else {
             continue;
         };
-        // Skip variable assignments like `FOO := bar` or `FOO ?= bar`
-        if line.contains(":=") || line.contains("?=") || line.contains("+=") {
+        // Skip variable assignments like `FOO := bar`, `FOO ?= bar`, `FOO += bar`, `FOO = bar`.
+        if lhs.ends_with(['?', '+', ':']) || rhs.trim_start().starts_with('=') || lhs.contains('=')
+        {
             continue;
         }
         let target = lhs.trim();
@@ -338,5 +347,27 @@ mod tests {
         let cmds: Vec<&str> = res.commands.iter().map(|c| c.command.as_str()).collect();
         assert!(cmds.contains(&"cd apps/web && npm test"));
         assert!(cmds.contains(&"pytest"));
+    }
+
+    #[test]
+    fn handles_makefile_comments_and_spaced_subfolders() {
+        let dir = TestDir::new();
+        let root = dir.path();
+        std::fs::write(
+            root.join("Makefile"),
+            "VAR := foo\nbuild: deps # inline := comment\n\techo build\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join("apps/my app")).unwrap();
+        std::fs::write(
+            root.join("apps/my app/package.json"),
+            r#"{"scripts":{"lint":"eslint ."}}"#,
+        )
+        .unwrap();
+
+        let res = discover_workspace_quick_commands(root);
+        let cmds: Vec<&str> = res.commands.iter().map(|c| c.command.as_str()).collect();
+        assert!(cmds.contains(&"make build"));
+        assert!(cmds.contains(&"cd \"apps/my app\" && npm run lint"));
     }
 }

@@ -64,24 +64,33 @@ pub fn normalize_connect_host(bind_host: &str) -> String {
     }
 }
 
+pub fn format_listener_url(connect_host: &str, port: u16) -> String {
+    let scheme = if port == 443 { "https" } else { "http" };
+    if connect_host.contains(':') {
+        format!("{scheme}://[{connect_host}]:{port}")
+    } else {
+        format!("{scheme}://{connect_host}:{port}")
+    }
+}
+
 pub fn unescape_lsof_field(raw: &str) -> String {
     let bytes = raw.as_bytes();
-    let mut out = String::with_capacity(raw.len());
+    let mut decoded: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if i + 3 < bytes.len() && bytes[i] == b'\\' && bytes[i + 1] == b'x' {
             if let Ok(hex) = std::str::from_utf8(&bytes[i + 2..i + 4]) {
                 if let Ok(val) = u8::from_str_radix(hex, 16) {
-                    out.push(val as char);
+                    decoded.push(val);
                     i += 4;
                     continue;
                 }
             }
         }
-        out.push(bytes[i] as char);
+        decoded.push(bytes[i]);
         i += 1;
     }
-    out
+    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 pub fn parse_address_and_port(raw: &str) -> Option<(String, String, u16, bool)> {
@@ -381,9 +390,8 @@ pub fn scan_listening_ports(workspace_root: Option<&Path>) -> WorkspacePortScanR
                 }
             }
 
-            let is_mateone = is_mateone_core_port(s.port);
-            let scheme = if s.port == 443 { "https" } else { "http" };
-            let url = format!("{scheme}://{}:{}", s.connect_host, s.port);
+            let is_mateone = is_mateone_core_port(s.port) || s.pid == std::process::id();
+            let url = format_listener_url(&s.connect_host, s.port);
 
             WorkspacePortEntry {
                 port: s.port,
@@ -426,11 +434,13 @@ pub fn kill_listening_port(pid: u32, port: u16) -> Result<KillPortResult, String
     }
 
     let current = scan_listening_ports(None);
-    let still_listening = current.ports.iter().any(|p| p.pid == pid && p.port == port);
-    if !still_listening {
-        return Err(format!(
-            "PID {pid} is no longer listening on port {port}."
-        ));
+    let matched = current
+        .ports
+        .iter()
+        .find(|p| p.pid == pid && p.port == port)
+        .ok_or_else(|| format!("PID {pid} is no longer listening on port {port}."))?;
+    if matched.is_mateone {
+        return Err(format!("Port {port} belongs to a core MateOne process."));
     }
 
     #[cfg(unix)]
@@ -521,5 +531,13 @@ LISTEN 0 128 [::]:8099 [::]:* users:((\"uvicorn\",pid=5151,fd=9))
         assert!(kill_listening_port(1, 3000).is_err());
         assert!(kill_listening_port(std::process::id(), 3000).is_err());
         assert!(kill_listening_port(99999, 8082).is_err());
+    }
+
+    #[test]
+    fn preserves_utf8_cjk_lsof_escapes_and_brackets_ipv6_urls() {
+        let escaped = r"dev\x20\xe9\xa1\xb9\xe7\x9b\xae";
+        assert_eq!(unescape_lsof_field(escaped), "dev 项目");
+        assert_eq!(format_listener_url("fe80::1", 5173), "http://[fe80::1]:5173");
+        assert_eq!(format_listener_url("127.0.0.1", 443), "https://127.0.0.1:443");
     }
 }

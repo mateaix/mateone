@@ -205,6 +205,7 @@ pub fn execute_workspace_cleanup(
     let mut removed_ids = Vec::new();
     let mut skipped = Vec::new();
     let mut freed_bytes: u64 = 0;
+    let mut pruned_worktree = false;
 
     for candidate in scan.candidates {
         if !requested.contains(candidate.id.as_str()) {
@@ -230,18 +231,36 @@ pub fn execute_workspace_cleanup(
         };
 
         let remove_res = if candidate.category == "worktree" {
-            let mut args = vec!["-C", &scan.root, "worktree", "remove"];
-            if allow_dirty {
-                args.push("--force");
-            }
-            let target_str = canon.to_string_lossy().to_string();
-            args.push(&target_str);
-            match Command::new("git").args(&args).output() {
-                Ok(out) if out.status.success() => Ok(()),
-                _ => std::fs::remove_dir_all(&canon),
+            if !allow_dirty && is_worktree_dirty(&canon) {
+                Err("Worktree gained uncommitted changes before removal.".to_string())
+            } else if canon.join(".git").exists() {
+                let mut args = vec!["-C", &scan.root, "worktree", "remove"];
+                if allow_dirty {
+                    args.push("--force");
+                }
+                let target_str = canon.to_string_lossy().to_string();
+                args.push(&target_str);
+                match Command::new("git").args(&args).output() {
+                    Ok(out) if out.status.success() => {
+                        pruned_worktree = true;
+                        Ok(())
+                    }
+                    Ok(out) => {
+                        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        Err(if stderr.is_empty() {
+                            "git worktree remove failed".to_string()
+                        } else {
+                            stderr
+                        })
+                    }
+                    Err(e) => Err(format!("Failed to execute git worktree remove: {e}")),
+                }
+            } else {
+                // Only remove unregistered orphaned directory lacking a .git worktree link.
+                std::fs::remove_dir_all(&canon).map_err(|e| format!("Removal failed: {e}"))
             }
         } else {
-            std::fs::remove_dir_all(&canon)
+            std::fs::remove_dir_all(&canon).map_err(|e| format!("Removal failed: {e}"))
         };
 
         match remove_res {
@@ -249,13 +268,19 @@ pub fn execute_workspace_cleanup(
                 freed_bytes = freed_bytes.saturating_add(candidate.size_bytes);
                 removed_ids.push(candidate.id);
             }
-            Err(err) => {
+            Err(reason) => {
                 skipped.push(CleanupSkippedItem {
                     id: candidate.id,
-                    reason: format!("Removal failed: {err}"),
+                    reason,
                 });
             }
         }
+    }
+
+    if pruned_worktree {
+        let _ = Command::new("git")
+            .args(["-C", &scan.root, "worktree", "prune"])
+            .output();
     }
 
     Ok(WorkspaceCleanupResult {
@@ -314,5 +339,41 @@ mod tests {
         assert!(!vite_cache.exists());
         assert!(dist_dir.exists());
         assert!(src_dir.join("main.ts").exists());
+    }
+
+    #[test]
+    fn ignores_symlinks_and_skips_dirty_or_failed_worktrees() {
+        let dir = TestDir::new();
+        let root = dir.path();
+
+        let outside = TestDir::new();
+        std::fs::write(outside.path().join("keep.txt"), "do not touch").unwrap();
+
+        #[cfg(unix)]
+        {
+            std::fs::create_dir_all(root.join("node_modules")).unwrap();
+            std::os::unix::fs::symlink(outside.path(), root.join("node_modules/.cache")).unwrap();
+        }
+
+        // Unregistered worktree with a `.git` file that fails `git worktree remove` must be skipped, not rm -rf'd
+        let fake_wt = root.join(".mateone-worktrees/dirty-wt");
+        std::fs::create_dir_all(&fake_wt).unwrap();
+        std::fs::write(fake_wt.join(".git"), "gitdir: /nonexistent").unwrap();
+        std::fs::write(fake_wt.join("wip.rs"), "pub fn wip() {}").unwrap();
+
+        let scan = scan_workspace_cleanup(root).unwrap();
+        assert!(!scan.candidates.iter().any(|c| c.id == "cache:node_modules/.cache"));
+        let wt_cand = scan
+            .candidates
+            .iter()
+            .find(|c| c.category == "worktree")
+            .expect("worktree candidate");
+        assert!(!wt_cand.safe_default);
+
+        let res = execute_workspace_cleanup(root, std::slice::from_ref(&wt_cand.id), false).unwrap();
+        assert!(res.removed_ids.is_empty());
+        assert_eq!(res.skipped.len(), 1);
+        assert!(fake_wt.join("wip.rs").exists());
+        assert!(outside.path().join("keep.txt").exists());
     }
 }

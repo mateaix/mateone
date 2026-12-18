@@ -1,0 +1,92 @@
+# Prebuilt image deployment (no local Rust/Java/Node compilation required).
+#
+# Personal / Zero-Java mode (Rust + Web + Ollama):
+#   docker compose -f docker-compose.prebuilt.yml up -d mateone-rust mateone-web
+#
+# Full Team / SaaS mode (Postgres + Rust + Java + Web):
+#   cp .env.example .env
+#   docker compose -f docker-compose.prebuilt.yml up -d
+#
+# Optional local Ollama container:
+#   docker compose -f docker-compose.prebuilt.yml --profile ollama up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mateone
+      POSTGRES_USER: mateone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mateone_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - mateone_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mateone"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mateone-rust:
+    image: ghcr.io/${MATEONE_IMAGE_OWNER:-mateai}/mateone-rust:${MATEONE_VERSION:-latest}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      MATEONE_IN_CONTAINER: "1"
+      MATEONE_OLLAMA_BASE_URL: ${MATEONE_OLLAMA_BASE_URL:-}
+    ports:
+      - "8081:8081"
+      - "8082:8082"
+      - "8083:8083"
+      - "8084:8084"
+    volumes:
+      - mateone_localdata:/root/.mateone
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/health >/dev/null && curl -fsS http://127.0.0.1:8082/health >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mateone-java:
+    image: ghcr.io/${MATEONE_IMAGE_OWNER:-mateai}/mateone-java:${MATEONE_VERSION:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mateone-rust:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/mateone
+      SPRING_DATASOURCE_USERNAME: mateone
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-mateone_dev_password}
+      MATEONE_CORS_ALLOWED_ORIGINS: ${MATEONE_CORS_ALLOWED_ORIGINS:-*}
+      MATEONE_JWT_SECRET: ${MATEONE_JWT_SECRET:-mateone-dev-jwt-secret-change-in-production-256bit-key!}
+      MATEONE_CRYPTO_KEY: ${MATEONE_CRYPTO_KEY:-mateone-dev-aes256-master-key-change-prod}
+      MATEONE_CLOUD_OPENAI_API_KEY: ${MATEONE_CLOUD_OPENAI_API_KEY:-}
+      MATEONE_CLOUD_ANTHROPIC_API_KEY: ${MATEONE_CLOUD_ANTHROPIC_API_KEY:-}
+      MATEONE_CLOUD_DEEPSEEK_API_KEY: ${MATEONE_CLOUD_DEEPSEEK_API_KEY:-}
+      MATEONE_CLOUD_GEMINI_API_KEY: ${MATEONE_CLOUD_GEMINI_API_KEY:-}
+      MATEONE_RUST_BRIDGE_URL: http://mateone-rust:8081
+      MATEONE_RUST_RUNTIME_URL: http://mateone-rust:8082
+      MATEONE_RUST_RELAY_URL: http://mateone-rust:8083
+      MATEONE_RUST_MCP_URL: http://mateone-rust:8084
+    ports:
+      - "8080:8080"
+
+  mateone-web:
+    image: ghcr.io/${MATEONE_IMAGE_OWNER:-mateai}/mateone-web:${MATEONE_VERSION:-latest}
+    ports:
+      - "3000:80"
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - mateone_ollama_data:/root/.ollama
+
+volumes:
+  mateone_pgdata:
+  mateone_localdata:
+  mateone_ollama_data:

@@ -58,6 +58,7 @@ pub struct RuntimeAppState {
     pub local_store: Arc<LocalWorkspaceStore>,
     pub memory_store: Arc<crate::memory_sqlite::SqliteMemoryStore>,
     pub collab_hub: Arc<crate::collab_hub::CollabHubStore>,
+    pub scheduler: Arc<crate::local_scheduler::LocalSchedulerStore>,
     pub http: reqwest::Client,
 }
 
@@ -70,6 +71,7 @@ impl RuntimeAppState {
         let mem_db_path = local_store.db_path().with_file_name("memory.db");
         let orca_path = local_store.db_path().with_file_name("orca-teams.json");
         let collab_path = local_store.db_path().with_file_name("collab-hub.json");
+        let schedules_path = local_store.db_path().with_file_name("schedules.json");
         let memory_store = crate::memory_sqlite::SqliteMemoryStore::open_at(&mem_db_path)
             .expect("open sqlite memory store");
         let _ = memory_store.migrate_legacy_memories(&local_store.list_memories());
@@ -88,6 +90,7 @@ impl RuntimeAppState {
             local_store,
             memory_store: Arc::new(memory_store),
             collab_hub: Arc::new(crate::collab_hub::CollabHubStore::open_at(collab_path)),
+            scheduler: Arc::new(crate::local_scheduler::LocalSchedulerStore::open_at(schedules_path)),
             http,
         }
     }
@@ -381,6 +384,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .merge(crate::server_companions::companion_routes())
         .merge(crate::server_marketplace::marketplace_routes())
         .merge(crate::server_memory::memory_routes())
+        .merge(crate::server_schedules::schedule_routes())
         .layer(axum::middleware::from_fn(
             crate::server_security::enforce_local_http_security,
         ))

@@ -21,13 +21,19 @@
 ### 1. 一键环境自检与一键启动（推荐）
 
 ```bash
+# 一键个人免 Java 快速启动（推荐个人用户）
+curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
+mateone start --open
+# 或从源码一键构建静态前端并启动：
+make start
+
 # 检查本地工具链、端口占用与本机 Ollama / CLI 对端状态
 make doctor
 
 # 全栈联调一键拉起（Rust 8081-8084 + Java 18080 + React Web 5173）
 make dev
 
-# 仅使用本地工作台（无需安装 JDK / Maven，仅启动 Rust + Web）
+# 仅使用本地工作台（无需安装 JDK / Maven，仅启动 Rust + Web，含本地持久化 Cron 后台调度）
 make dev-local
 ```
 

@@ -31,6 +31,15 @@ jobs:
           npm ci
           npm test
           npm run build
+      - name: Package static Web UI archive
+        shell: bash
+        run: |
+          mkdir -p dist-web
+          tar -czf dist-web/mateone-web-dist.tar.gz -C apps/web/dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mateone-web-dist
+          path: dist-web/mateone-web-dist.tar.gz
 
   build-rust-cli:
     needs: verify

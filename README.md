@@ -65,22 +65,45 @@ Coming back later? Look for **Needs input** in the task inbox. Snooze lower-prio
 
 ## Quick start
 
-Have a team workspace? Sign in, select a model and try the question above. Already using Codex or another coding CLI? Follow the [desktop guide](docs/content/en/start/desktop.md) to work with a local repository.
+### Option A · Personal Mode in 15 seconds (Zero-Java / Zero-Node)
 
-For a self-hosted workspace, install Docker with Compose and run this from the repository root:
+Install the prebuilt binary or build the single `mateone` CLI to run the unified Rust stack (`:8081–:8084`, including persistent local Cron schedules) + prebuilt Web UI with no JDK required:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
+mateone start --open
+```
+
+Or from a source checkout:
+
+```bash
+make start      # Builds Web dist if needed and starts `mateone start` on http://127.0.0.1:5173/chat?mode=local
+make dev-local  # Live Vite HMR + Rust stack (zero JDK)
+```
+
+### Option B · Self-Hosted Team / SaaS Workspace (Docker Compose)
+
+For fast prebuilt images without compiling locally:
+
+```bash
+docker compose -f docker-compose.prebuilt.yml up -d
+```
+
+Or build from source with Docker Compose:
 
 ```bash
 cp .env.example .env
 docker compose up --build -d
 ```
 
-For local source development (with automatic workspace detection and unified `:8081–8084` ports):
+For full-stack local development (with automatic workspace detection and unified `:8081–8084` ports):
 
 ```bash
 make doctor     # Check toolchains, ports, Ollama & local CLIs
 make dev        # Full-stack (Rust + Java :18080 + Web :5173)
-make dev-local  # Zero-JDK local-only mode (Rust + Web :5173)
 ```
+
+Have a team workspace? Sign in, select a model and try the question above. Already using Codex or another coding CLI? Follow the [desktop guide](docs/content/en/start/desktop.md) to work with a local repository.
 
 Open [MateOne](http://127.0.0.1:3000), register or sign in, and [connect a model](docs/content/en/models/models.md) under **Settings → Model Providers**. Start a new chat. One model is enough to try the prompt.
 

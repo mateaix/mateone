@@ -309,10 +309,14 @@ export function makeSessionView(s: StoredSessionRecord, msgCount: number, now = 
   };
 }
 
-export async function runtimeStoreFetch<T>(subpath: string, init: RequestInit = {}): Promise<T> {
+export async function runtimeStoreFetch<T>(
+  subpath: string,
+  init: RequestInit = {},
+  timeoutMs = RUNTIME_TIMEOUT_MS,
+): Promise<T> {
   const cfg = getConnectionConfig();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), RUNTIME_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');

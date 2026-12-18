@@ -1,4 +1,4 @@
-.PHONY: all harness harness-bench harness-full doctor oss-audit dev dev-local build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge run-daemon dev-web clean
+.PHONY: all harness harness-bench harness-full doctor oss-audit dev dev-local start build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge run-daemon dev-web clean
 
 all: check-arch build test
 
@@ -22,6 +22,10 @@ dev:
 
 dev-local:
 	./scripts/dev.sh --local-only
+
+start:
+	test -f apps/web/dist/index.html || npm --prefix apps/web run build
+	cargo run --manifest-path rust/Cargo.toml -p mateone-cli -- start --web-dir apps/web/dist
 
 check-arch:
 	python3 .harness/verify.py --static

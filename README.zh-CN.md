@@ -65,22 +65,45 @@
 
 ## 快速开始
 
-已有团队地址，直接登录，选择一个可用模型就能试上面的需求。已有 Codex 或其他编程 CLI，按[桌面应用指南](docs/content/zh-CN/start/desktop.md)连接本机项目。
+### 方式 A · 个人免 Java 15 秒启动（单二进制）
 
-自行部署时，安装带 Compose 的 Docker，在仓库根目录运行以下命令：
+通过预编译安装包或 `mateone start`，无需安装 JDK 与 PostgreSQL，即可一站拉起 Rust 四合一守护进程（含本地持久化 Cron 后台调度）与静态 Web 工作台：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
+mateone start --open
+```
+
+或在源码仓库中直接运行：
+
+```bash
+make start      # 自动构建静态前端并启动 `mateone start`（http://127.0.0.1:5173/chat?mode=local）
+make dev-local  # 无需 JDK 的纯本地开发模式（Rust + Vite 热更新）
+```
+
+### 方式 B · 团队 / SaaS 自托管部署（Docker Compose）
+
+使用预构建镜像（30 秒启动，无需本机编译）：
+
+```bash
+docker compose -f docker-compose.prebuilt.yml up -d
+```
+
+或从源码自行构建启动：
 
 ```bash
 cp .env.example .env
 docker compose up --build -d
 ```
 
-本地源码开发（一键环境自检与统一 `:8081–8084` 端口拉起）：
+全栈源码联调（自动探测环境与统一 `:8081–8084` 端口）：
 
 ```bash
 make doctor     # 检查工具链、端口占用、Ollama 与本机 CLI
 make dev        # 全栈开发（Rust + Java :18080 + Web :5173）
-make dev-local  # 无需 JDK 的纯本地模式（Rust + Web :5173）
 ```
+
+已有团队地址，直接登录，选择一个可用模型就能试上面的需求。已有 Codex 或其他编程 CLI，按[桌面应用指南](docs/content/zh-CN/start/desktop.md)连接本机项目。
 
 打开 [MateOne 工作台](http://127.0.0.1:3000)，注册或登录。在「设置 → 模型供应商」中[接入模型](docs/content/zh-CN/models/models.md)，新建对话。只有一个模型时也可以直接试问。
 

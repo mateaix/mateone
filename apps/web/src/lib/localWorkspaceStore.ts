@@ -1113,7 +1113,7 @@ async function dispatchLocalOfflineApiRequest(
 
   // ---- Local Offline Schedules ----
   if (path.startsWith('/api/v1/schedules')) {
-    const schedResult = handleLocalScheduleApiRequest(path, method, body);
+    const schedResult = await handleLocalScheduleApiRequest(path, method, body);
     if (schedResult.handled) return schedResult.data;
   }
 

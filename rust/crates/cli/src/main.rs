@@ -1,6 +1,8 @@
 use std::net::SocketAddr;
 
+use mateone_agent_runtime::local_scheduler::LocalSchedulerStore;
 use mateone_agent_runtime::server::{build_router as build_runtime_router, RuntimeAppState};
+use mateone_cli::web_server::{build_web_router, resolve_web_dist_dir};
 use mateone_cli::{parse_args, run_headless, run_probe, CliCommand};
 use mateone_llm_bridge::server::{build_router as build_bridge_router, BridgeState};
 use mateone_mcp_gateway::server::{build_router as build_mcp_router, McpGatewayState};
@@ -67,6 +69,7 @@ fn print_help() {
            mateone relay [--host 127.0.0.1] [--port 8083]\n  \
            mateone mcp [--host 127.0.0.1] [--port 8084]\n  \
            mateone daemon [--host 127.0.0.1] [--bridge-port 8081] [--runtime-port 8082] [--relay-port 8083] [--mcp-port 8084]\n  \
+           mateone start [--host 127.0.0.1] [--web-port 5173] [--web-dir <path>] [--open]\n  \
            mateone version",
         env!("CARGO_PKG_VERSION")
     );
@@ -113,6 +116,8 @@ async fn main() {
             runtime_state.active_cli_turns.spawn_pool_reaper();
             let shutdown_turns = runtime_state.active_cli_turns.clone();
             let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            let _scheduler_handle =
+                LocalSchedulerStore::spawn_background_loop(runtime_state.clone(), shutdown_rx.clone());
             tokio::spawn(async move {
                 shutdown_signal().await;
                 let killed = shutdown_turns.shutdown_all().await;
@@ -173,6 +178,8 @@ async fn main() {
             runtime_state.active_cli_turns.spawn_pool_reaper();
 
             let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            let _scheduler_handle =
+                LocalSchedulerStore::spawn_background_loop(runtime_state.clone(), shutdown_rx.clone());
             let shutdown_turns = runtime_state.active_cli_turns.clone();
             tokio::spawn(async move {
                 shutdown_signal().await;
@@ -208,7 +215,103 @@ async fn main() {
             tokio::try_join!(bridge, runtime, relay, mcp).expect("daemon listener failed");
             let _ = runtime_state.active_cli_turns.shutdown_all().await;
         }
+        CliCommand::Start {
+            host,
+            bridge_port,
+            runtime_port,
+            relay_port,
+            mcp_port,
+            web_port,
+            web_dir,
+            open_browser,
+        } => {
+            init_tracing();
+            let runtime_state = RuntimeAppState::new();
+            runtime_state.active_cli_turns.spawn_pool_reaper();
+
+            let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+            let _scheduler_handle =
+                LocalSchedulerStore::spawn_background_loop(runtime_state.clone(), shutdown_rx.clone());
+            let shutdown_turns = runtime_state.active_cli_turns.clone();
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                let killed = shutdown_turns.shutdown_all().await;
+                tracing::info!("start shutdown cleaned {killed} pooled CLI processes");
+                let _ = shutdown_tx.send(true);
+            });
+
+            let resolved_web_dir = resolve_web_dist_dir(web_dir.as_deref());
+            let display_host = if host == "0.0.0.0" || host == "::" {
+                "127.0.0.1"
+            } else {
+                host.as_str()
+            };
+            let local_url = format!("http://{display_host}:{web_port}/chat?mode=local");
+            println!("\n  MateOne Personal Mode ready (Zero-Java Rust Stack)");
+            println!("  Web UI:      {local_url}");
+            match &resolved_web_dir {
+                Some(dir) => println!("  Bundle dir:  {}", dir.display()),
+                None => println!(
+                    "  Bundle dir:  not found (run `npm --prefix apps/web run build` or pass --web-dir <path>)"
+                ),
+            }
+            println!(
+                "  Rust APIs:   bridge :{bridge_port} · runtime :{runtime_port} · relay :{relay_port} · mcp :{mcp_port}\n"
+            );
+
+            if open_browser {
+                let open_url = local_url.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                    open_url_in_browser(&open_url);
+                });
+            }
+
+            let bridge = serve_router(
+                bind_addr(&host, bridge_port),
+                build_bridge_router(BridgeState::default()),
+                "mateone-llm-bridge",
+                shutdown_rx.clone(),
+            );
+            let runtime = serve_router(
+                bind_addr(&host, runtime_port),
+                build_runtime_router(runtime_state.clone()),
+                "mateone-agent-runtime",
+                shutdown_rx.clone(),
+            );
+            let relay = serve_router(
+                bind_addr(&host, relay_port),
+                build_relay_router(RelayAppState::new()),
+                "mateone-relay",
+                shutdown_rx.clone(),
+            );
+            let mcp = serve_router(
+                bind_addr(&host, mcp_port),
+                build_mcp_router(McpGatewayState::new()),
+                "mateone-mcp-gateway",
+                shutdown_rx.clone(),
+            );
+            let web = serve_router(
+                bind_addr(&host, web_port),
+                build_web_router(resolved_web_dir),
+                "mateone-web-static",
+                shutdown_rx,
+            );
+            tokio::try_join!(bridge, runtime, relay, mcp, web).expect("start listener failed");
+            let _ = runtime_state.active_cli_turns.shutdown_all().await;
+        }
     }
+}
+
+fn open_url_in_browser(url: &str) {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
 }
 
 fn init_tracing() {

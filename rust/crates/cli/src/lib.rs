@@ -1,3 +1,7 @@
+pub mod web_server;
+
+use std::path::PathBuf;
+
 use mateone_agent_runtime::harness::{HarnessKind, TurnRequest};
 use mateone_agent_runtime::registry::SessionRegistry;
 use mateone_core::platform::PlatformAdapter;
@@ -8,6 +12,7 @@ pub const DEFAULT_BRIDGE_PORT: u16 = 8081;
 pub const DEFAULT_RUNTIME_PORT: u16 = 8082;
 pub const DEFAULT_RELAY_PORT: u16 = 8083;
 pub const DEFAULT_MCP_PORT: u16 = 8084;
+pub const DEFAULT_WEB_PORT: u16 = 5173;
 
 fn default_port_from_env_with<F>(var: &str, fallback: u16, lookup: F) -> u16
 where
@@ -66,6 +71,16 @@ pub enum CliCommand {
         runtime_port: u16,
         relay_port: u16,
         mcp_port: u16,
+    },
+    Start {
+        host: String,
+        bridge_port: u16,
+        runtime_port: u16,
+        relay_port: u16,
+        mcp_port: u16,
+        web_port: u16,
+        web_dir: Option<PathBuf>,
+        open_browser: bool,
     },
     Headless {
         prompt: String,
@@ -189,6 +204,73 @@ where
                 runtime_port,
                 relay_port,
                 mcp_port,
+            })
+        }
+        "start" => {
+            let mut host = validate_bind_host(&default_bind_host())?;
+            let mut bridge_port =
+                default_port_from_env("MATEONE_BRIDGE_PORT", DEFAULT_BRIDGE_PORT);
+            let mut runtime_port =
+                default_port_from_env("MATEONE_RUNTIME_PORT", DEFAULT_RUNTIME_PORT);
+            let mut relay_port = default_port_from_env("MATEONE_RELAY_PORT", DEFAULT_RELAY_PORT);
+            let mut mcp_port = default_port_from_env("MATEONE_MCP_PORT", DEFAULT_MCP_PORT);
+            let mut web_port = default_port_from_env("MATEONE_WEB_PORT", DEFAULT_WEB_PORT);
+            let mut web_dir = std::env::var("MATEONE_WEB_DIR")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from);
+            let mut open_browser = false;
+            let mut i = 1;
+            while i < items.len() {
+                match items[i].as_str() {
+                    "--host" | "-H" => {
+                        host = parse_host(&items[i], i)?;
+                        i += 2;
+                    }
+                    "--bridge-port" => {
+                        bridge_port = parse_port("--bridge-port", i)?;
+                        i += 2;
+                    }
+                    "--runtime-port" => {
+                        runtime_port = parse_port("--runtime-port", i)?;
+                        i += 2;
+                    }
+                    "--relay-port" => {
+                        relay_port = parse_port("--relay-port", i)?;
+                        i += 2;
+                    }
+                    "--mcp-port" => {
+                        mcp_port = parse_port("--mcp-port", i)?;
+                        i += 2;
+                    }
+                    "--web-port" => {
+                        web_port = parse_port("--web-port", i)?;
+                        i += 2;
+                    }
+                    "--web-dir" => {
+                        let val = items
+                            .get(i + 1)
+                            .ok_or_else(|| "Missing value for --web-dir".to_string())?;
+                        web_dir = Some(PathBuf::from(val));
+                        i += 2;
+                    }
+                    "--open" => {
+                        open_browser = true;
+                        i += 1;
+                    }
+                    other => return Err(format!("Unknown start argument: {other}")),
+                }
+            }
+            Ok(CliCommand::Start {
+                host,
+                bridge_port,
+                runtime_port,
+                relay_port,
+                mcp_port,
+                web_port,
+                web_dir,
+                open_browser,
             })
         }
         "headless" => {
@@ -330,6 +412,28 @@ mod tests {
                 prompt: "check status".to_string(),
             }
         );
+        assert_eq!(
+            parse_args([
+                "start".to_string(),
+                "--web-port".to_string(),
+                "3001".to_string(),
+                "--web-dir".to_string(),
+                "/tmp/dist".to_string(),
+                "--open".to_string(),
+            ])
+            .unwrap(),
+            CliCommand::Start {
+                host: DEFAULT_BIND_HOST.to_string(),
+                bridge_port: DEFAULT_BRIDGE_PORT,
+                runtime_port: DEFAULT_RUNTIME_PORT,
+                relay_port: DEFAULT_RELAY_PORT,
+                mcp_port: DEFAULT_MCP_PORT,
+                web_port: 3001,
+                web_dir: Some(PathBuf::from("/tmp/dist")),
+                open_browser: true,
+            }
+        );
+        assert!(parse_args(["start".to_string(), "--web-dir".to_string()]).is_err());
     }
 
     #[test]

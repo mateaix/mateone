@@ -80,6 +80,14 @@ struct WorkspaceCleanupExecuteBody {
     allow_dirty: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct SessionSearchQuery {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
 pub fn engineering_router() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/cli/permissions/pending", get(list_pending_permissions))
@@ -112,6 +120,11 @@ pub fn engineering_router() -> Router<RuntimeAppState> {
         .route(
             "/v1/workspace/cleanup/execute",
             post(execute_workspace_cleanup_route),
+        )
+        .route("/v1/local/sessions/search", get(search_local_sessions_route))
+        .route(
+            "/v1/local-store/sessions/search",
+            get(search_local_sessions_route),
         )
 }
 
@@ -363,4 +376,16 @@ async fn execute_workspace_cleanup_route(
         )
             .into_response(),
     }
+}
+
+async fn search_local_sessions_route(
+    State(state): State<RuntimeAppState>,
+    Query(q): Query<SessionSearchQuery>,
+) -> impl IntoResponse {
+    let limit = q.limit.unwrap_or(20).clamp(1, 50);
+    let hits = state.local_store.search_sessions(&q.q, limit);
+    Json(json!({
+        "query": q.q.trim(),
+        "hits": hits,
+    }))
 }

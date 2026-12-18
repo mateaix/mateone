@@ -66,6 +66,18 @@ pub struct LocalInboxGrouped {
     pub archived: Vec<LocalSessionView>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSessionSearchHit {
+    pub session_id: String,
+    pub title: String,
+    pub harness_kind: String,
+    pub updated_at: i64,
+    pub match_count: usize,
+    pub snippet: Option<String>,
+    pub matched_in_title: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalBot {
@@ -493,7 +505,7 @@ fn default_schema_version() -> u32 {
     1
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateLocalSessionReq {
     #[serde(default)]

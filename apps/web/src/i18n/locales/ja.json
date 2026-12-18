@@ -2118,5 +2118,7 @@
   "workspace.cleanup.confirmDirty": "選択したワークツリーに未コミットの変更があることを理解した上で削除します。",
   "workspace.cleanup.cleaning": "クリーンアップ中...",
   "workspace.cleanup.cleanSelected": "選択項目を削除 ({size})",
-  "workspace.cleanup.completed": "{count} 件を削除し、{freed} を解放しました。"
+  "workspace.cleanup.completed": "{count} 件を削除し、{freed} を解放しました。",
+  "cmd.sessionMatches": "{count} 件一致",
+  "cmd.searchingSessions": "セッション履歴を検索中..."
 }

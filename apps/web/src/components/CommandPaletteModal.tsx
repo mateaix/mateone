@@ -12,6 +12,12 @@ import {
 import { useI18n } from '../i18n';
 import { apiRequest } from '../lib/api';
 import { fuzzyFindWorkspaceFiles, type WorkspaceFuzzyMatch } from '../lib/localRuntime';
+import {
+  formatCompactMatchCount,
+  searchLocalSessions,
+  splitHighlightSegments,
+  type SessionSearchHit,
+} from '../features/workspace/sessionSearch';
 import type { NavSection } from '../lib/router';
 import { useTheme } from '../theme';
 import { getStoredWorkspaceRoot } from '../features/workspace/workspaceTypes';
@@ -46,9 +52,31 @@ interface FlatPaletteEntry {
   group: 'files' | 'actions' | 'sessions' | 'companions' | 'pages';
   label: string;
   sublabel?: string;
+  snippet?: string | null;
+  matchCount?: number;
   icon: typeof Search;
   onSelect: () => void;
   onAttach?: () => void;
+}
+
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  const segs = splitHighlightSegments(text, query);
+  return (
+    <>
+      {segs.map((seg, i) =>
+        seg.match ? (
+          <mark
+            key={i}
+            className="rounded-sm bg-amber-400/25 px-0.5 font-semibold text-amber-500"
+          >
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={i}>{seg.text}</span>
+        ),
+      )}
+    </>
+  );
 }
 
 const SCOPES: PaletteScope[] = ['all', 'files', 'sessions', 'companions', 'pages'];
@@ -90,6 +118,8 @@ export function CommandPaletteModal({
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<PaletteScope>('all');
   const [sessions, setSessions] = useState<SessionRow['session'][]>([]);
+  const [sessionHits, setSessionHits] = useState<SessionSearchHit[]>([]);
+  const [searchingSessions, setSearchingSessions] = useState(false);
   const [bots, setBots] = useState<SidebarBotSummary[]>([]);
   const [fileMatches, setFileMatches] = useState<WorkspaceFuzzyMatch[]>([]);
   const [searchingFiles, setSearchingFiles] = useState(false);
@@ -114,6 +144,7 @@ export function CommandPaletteModal({
     setQuery('');
     setScope('all');
     setFileMatches([]);
+    setSessionHits([]);
     setActiveIndex(0);
     setTimeout(() => inputRef.current?.focus(), 0);
     apiRequest<InboxGrouped>('/api/v1/sessions/inbox')
@@ -162,6 +193,34 @@ export function CommandPaletteModal({
           if (!cancelled) setSearchingFiles(false);
         });
     }, 100);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query, scope]);
+
+  useEffect(() => {
+    if (!open) return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2 || (scope !== 'all' && scope !== 'sessions')) {
+      setSessionHits([]);
+      setSearchingSessions(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchingSessions(true);
+    const timer = window.setTimeout(() => {
+      searchLocalSessions(trimmed, scope === 'sessions' ? 20 : 8)
+        .then((hits) => {
+          if (!cancelled) setSessionHits(hits);
+        })
+        .catch(() => {
+          if (!cancelled) setSessionHits([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchingSessions(false);
+        });
+    }, 120);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -283,8 +342,28 @@ export function CommandPaletteModal({
     if (scope === 'all' || scope === 'sessions') {
       const limit = scope === 'sessions' ? 24 : 8;
       let added = 0;
+      const seenSessionIds = new Set<string>();
+      for (const hit of sessionHits) {
+        if (added >= limit) break;
+        seenSessionIds.add(hit.sessionId);
+        added += 1;
+        out.push({
+          key: `session:${hit.sessionId}`,
+          group: 'sessions',
+          label: hit.title,
+          sublabel: hit.harnessKind,
+          snippet: hit.snippet ?? null,
+          matchCount: hit.matchCount,
+          icon: MessageSquare,
+          onSelect: () => {
+            onSelectSection('chat', hit.sessionId);
+            onClose();
+          },
+        });
+      }
       for (const s of sessions) {
         if (added >= limit) break;
+        if (seenSessionIds.has(s.id)) continue;
         if (!q || s.title.toLowerCase().includes(q) || s.harnessKind.toLowerCase().includes(q)) {
           added += 1;
           out.push({
@@ -332,6 +411,7 @@ export function CommandPaletteModal({
     query,
     resolvedAppearance,
     scope,
+    sessionHits,
     sessions,
     setThemeId,
     t,
@@ -459,9 +539,9 @@ export function CommandPaletteModal({
         </div>
 
         <div className="max-h-80 overflow-y-auto p-1.5">
-          {searchingFiles && entries.length === 0 ? (
+          {(searchingFiles || searchingSessions) && entries.length === 0 ? (
             <div className="px-3 py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-              {t('cmd.searchingFiles')}
+              {searchingSessions ? t('cmd.searchingSessions') : t('cmd.searchingFiles')}
             </div>
           ) : entries.length === 0 ? (
             <div className="px-3 py-8 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -495,11 +575,37 @@ export function CommandPaletteModal({
                       color: 'var(--mo-fg-primary)',
                     }}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
-                      <span className="truncate font-medium">{entry.label}</span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+                        <span className="truncate font-medium">
+                          <HighlightedText text={entry.label} query={query} />
+                        </span>
+                      </span>
+                      {entry.snippet && (
+                        <span
+                          className="truncate pl-5 text-[11px]"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                        >
+                          <HighlightedText text={entry.snippet} query={query} />
+                        </span>
+                      )}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
+                      {typeof entry.matchCount === 'number' && entry.matchCount > 0 && (
+                        <span
+                          data-testid={`cmd-match-count-${entry.key}`}
+                          className="rounded-full px-1.5 py-0.5 font-mono text-[10px]"
+                          style={{
+                            backgroundColor: 'var(--mo-bg-elevated)',
+                            color: 'var(--mo-fg-secondary)',
+                          }}
+                        >
+                          {t('cmd.sessionMatches', {
+                            count: formatCompactMatchCount(entry.matchCount),
+                          })}
+                        </span>
+                      )}
                       {entry.sublabel && (
                         <span className="max-w-44 truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
                           {entry.sublabel}

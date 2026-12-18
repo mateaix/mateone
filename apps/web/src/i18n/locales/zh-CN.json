@@ -2118,5 +2118,7 @@
   "workspace.cleanup.confirmDirty": "我已知晓所选工作树存在未提交改动，并确认删除。",
   "workspace.cleanup.cleaning": "正在清理...",
   "workspace.cleanup.cleanSelected": "清理所选 ({size})",
-  "workspace.cleanup.completed": "已清理 {count} 项，释放 {freed}。"
+  "workspace.cleanup.completed": "已清理 {count} 项，释放 {freed}。",
+  "cmd.sessionMatches": "{count} 处匹配",
+  "cmd.searchingSessions": "正在搜索会话历史..."
 }

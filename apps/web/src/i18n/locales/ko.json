@@ -2118,5 +2118,7 @@
   "workspace.cleanup.confirmDirty": "선택한 워크트리에 커밋되지 않은 변경 사항이 있음을 이해했으며 삭제에 동의합니다.",
   "workspace.cleanup.cleaning": "정리 중...",
   "workspace.cleanup.cleanSelected": "선택 항목 정리 ({size})",
-  "workspace.cleanup.completed": "{count}개 항목을 정리하여 {freed}를 확보했습니다."
+  "workspace.cleanup.completed": "{count}개 항목을 정리하여 {freed}를 확보했습니다.",
+  "cmd.sessionMatches": "{count}건 일치",
+  "cmd.searchingSessions": "세션 대화 내용을 검색하는 중..."
 }

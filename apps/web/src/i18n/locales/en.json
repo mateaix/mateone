@@ -2118,5 +2118,7 @@
   "workspace.cleanup.confirmDirty": "I understand the selected dirty worktree has uncommitted changes and want to remove it.",
   "workspace.cleanup.cleaning": "Cleaning...",
   "workspace.cleanup.cleanSelected": "Clean Selected ({size})",
-  "workspace.cleanup.completed": "Removed {count} items and freed {freed}."
+  "workspace.cleanup.completed": "Removed {count} items and freed {freed}.",
+  "cmd.sessionMatches": "{count} matches",
+  "cmd.searchingSessions": "Searching session transcripts..."
 }

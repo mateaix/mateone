@@ -124,6 +124,55 @@ impl LocalWorkspaceStore {
         grouped
     }
 
+    pub fn search_sessions(&self, query: &str, limit: usize) -> Vec<LocalSessionSearchHit> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let guard = self.data.read();
+        let mut hits: Vec<LocalSessionSearchHit> = Vec::new();
+
+        for session in guard.sessions.iter().filter(|s| s.source != "arena") {
+            let title_matches = count_case_insensitive_occurrences(&session.title, &needle);
+            let matched_in_title = title_matches > 0;
+            let mut total_matches = title_matches;
+            let mut first_snippet: Option<String> = None;
+
+            if let Some(msgs) = guard.messages.get(&session.id) {
+                for msg in msgs {
+                    let (count, snippet) = count_and_snippet_in_text(&msg.content_text, &needle);
+                    if count > 0 {
+                        total_matches += count;
+                        if first_snippet.is_none() {
+                            first_snippet = snippet;
+                        }
+                    }
+                }
+            }
+
+            if total_matches > 0 {
+                hits.push(LocalSessionSearchHit {
+                    session_id: session.id.clone(),
+                    title: session.title.clone(),
+                    harness_kind: session.harness_kind.clone(),
+                    updated_at: session.updated_at,
+                    match_count: total_matches,
+                    snippet: first_snippet,
+                    matched_in_title,
+                });
+            }
+        }
+
+        hits.sort_by(|a, b| {
+            b.matched_in_title
+                .cmp(&a.matched_in_title)
+                .then_with(|| b.match_count.cmp(&a.match_count))
+                .then_with(|| b.updated_at.cmp(&a.updated_at))
+        });
+        hits.truncate(limit);
+        hits
+    }
+
     pub fn create_session(&self, req: CreateLocalSessionReq) -> Result<LocalSessionView, String> {
         let mut guard = self.data.write();
         let now = Utc::now().timestamp_millis();
@@ -781,6 +830,54 @@ fn load_or_default(path: &Path) -> PersistedWorkspaceData {
     }
 }
 
+fn count_case_insensitive_occurrences(haystack: &str, needle_lower: &str) -> usize {
+    if haystack.is_empty() || needle_lower.is_empty() {
+        return 0;
+    }
+    haystack.to_lowercase().matches(needle_lower).count()
+}
+
+fn count_and_snippet_in_text(text: &str, needle_lower: &str) -> (usize, Option<String>) {
+    if text.is_empty() || needle_lower.is_empty() {
+        return (0, None);
+    }
+    let lower = text.to_lowercase();
+    let count = lower.matches(needle_lower).count();
+    if count == 0 {
+        return (0, None);
+    }
+
+    let needle_chars = needle_lower.chars().count();
+    let first_byte = match lower.find(needle_lower) {
+        Some(pos) => pos,
+        None => return (count, None),
+    };
+    let approx_char_pos = lower[..first_byte].chars().count();
+
+    let chars: Vec<char> = text.chars().collect();
+    let match_char_idx = approx_char_pos.min(chars.len());
+    let start_char = match_char_idx.saturating_sub(36);
+    let end_char = (match_char_idx + needle_chars + 64).min(chars.len());
+
+    let slice: String = chars[start_char..end_char]
+        .iter()
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    let mut formatted = String::new();
+    if start_char > 0 {
+        formatted.push('…');
+    }
+    formatted.push_str(&slice);
+    if end_char < chars.len() {
+        formatted.push('…');
+    }
+
+    (count, Some(formatted))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -968,6 +1065,60 @@ mod tests {
         assert_eq!(reloaded.locale.as_deref(), Some("ja"));
         assert_eq!(reloaded.theme_mode.as_deref(), Some("dark"));
         assert_eq!(reloaded.theme_id.as_deref(), Some("mateone-dark"));
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn searches_sessions_full_text_with_cjk_snippets_and_match_counts() {
+        let path = temp_store_path("search");
+        let _ = fs::remove_file(&path);
+
+        let store = LocalWorkspaceStore::open_at(&path);
+        let s1 = store
+            .create_session(CreateLocalSessionReq {
+                title: Some("Database migration plan".into()),
+                harness_kind: Some("codex".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        let s2 = store
+            .create_session(CreateLocalSessionReq {
+                title: Some("Frontend polish".into()),
+                harness_kind: Some("claude-code".into()),
+                ..Default::default()
+            })
+            .unwrap();
+
+        store
+            .append_message(
+                &s2.session.id,
+                AppendLocalMessageReq {
+                    role: "assistant".into(),
+                    content_text: "请检查 SQLite migration 脚本里的索引迁移与回滚逻辑，确保 zero downtime。"
+                        .into(),
+                    harness_kind: None,
+                    sender_name: None,
+                    tool_calls_json: None,
+                    usage_json: None,
+                },
+            )
+            .unwrap();
+
+        let hits = store.search_sessions("migration", 10);
+        assert_eq!(hits.len(), 2);
+        // s1 matched in title so ranks first
+        assert_eq!(hits[0].session_id, s1.session.id);
+        assert!(hits[0].matched_in_title);
+        // s2 matched in body with snippet containing migration
+        assert_eq!(hits[1].session_id, s2.session.id);
+        assert!(!hits[1].matched_in_title);
+        assert_eq!(hits[1].match_count, 1);
+        assert!(hits[1].snippet.as_deref().unwrap_or("").contains("migration"));
+
+        let cjk_hits = store.search_sessions("索引迁移", 10);
+        assert_eq!(cjk_hits.len(), 1);
+        assert!(cjk_hits[0].snippet.as_deref().unwrap_or("").contains("索引迁移"));
 
         let _ = fs::remove_file(&path);
     }

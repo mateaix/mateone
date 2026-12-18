@@ -126,14 +126,14 @@ fn open_daemon_log_file() -> Option<(PathBuf, File, File)> {
     Some((log_path, stdout_file, stderr_file))
 }
 
-pub fn port_is_mateone_healthy(port: u16) -> bool {
+pub fn port_is_mateone_healthy(port: u16, expected_service: &str) -> bool {
     let Ok(addr) = format!("127.0.0.1:{port}").parse() else {
         return false;
     };
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(180)) else {
         return false;
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(180)));
     let req = format!(
         "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
@@ -141,14 +141,25 @@ pub fn port_is_mateone_healthy(port: u16) -> bool {
     if stream.write_all(req.as_bytes()).is_err() {
         return false;
     }
-    let mut buf = [0u8; 256];
-    match stream.read(&mut buf) {
-        Ok(n) if n > 0 => {
-            let head = String::from_utf8_lossy(&buf[..n]);
-            head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200")
+    let mut acc = Vec::with_capacity(512);
+    let mut buf = [0u8; 512];
+    while acc.len() < 2048 {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                acc.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&acc);
+                if (text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200"))
+                    && (expected_service.is_empty() || text.contains(expected_service))
+                {
+                    return true;
+                }
+            }
         }
-        _ => false,
     }
+    let text = String::from_utf8_lossy(&acc);
+    (text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200"))
+        && (expected_service.is_empty() || text.contains(expected_service))
 }
 
 fn find_mateone_cli_binary() -> Option<PathBuf> {
@@ -173,6 +184,14 @@ fn find_mateone_cli_binary() -> Option<PathBuf> {
                     return Some(sibling);
                 }
             }
+            if let Ok(entries) = fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let fname = entry.file_name().to_string_lossy().to_string();
+                    if fname.starts_with("mateone-") && entry.path().is_file() {
+                        return Some(entry.path());
+                    }
+                }
+            }
         }
     }
 
@@ -190,8 +209,10 @@ fn find_mateone_cli_binary() -> Option<PathBuf> {
 }
 
 fn spawn_local_daemon(state: &DaemonSupervisorState) {
-    // Skip spawning only when both bridge and runtime ports respond with healthy /health 200.
-    if port_is_mateone_healthy(state.bridge_port) && port_is_mateone_healthy(state.runtime_port) {
+    // Skip spawning only when both bridge and runtime ports confirm MateOne /health identity.
+    if port_is_mateone_healthy(state.bridge_port, "mateone-llm-bridge")
+        && port_is_mateone_healthy(state.runtime_port, "mateone-agent-runtime")
+    {
         return;
     }
 
@@ -255,7 +276,12 @@ fn stop_local_daemon(state: &DaemonSupervisorState) {
         #[cfg(unix)]
         {
             let pid = child.id().to_string();
-            let _ = Command::new("kill").args(["-TERM", &pid]).status();
+            let kill_bin = if Path::new("/bin/kill").exists() {
+                "/bin/kill"
+            } else {
+                "kill"
+            };
+            let _ = Command::new(kill_bin).args(["-TERM", &pid]).status();
             let deadline = Instant::now() + Duration::from_secs(2);
             while Instant::now() < deadline {
                 if let Ok(Some(_)) = child.try_wait() {
@@ -369,17 +395,34 @@ mod tests {
     }
 
     #[test]
-    fn detects_healthy_mateone_http_endpoint_only_on_200() {
+    fn detects_healthy_mateone_http_endpoint_with_service_signature() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let handle = std::thread::spawn(move || {
-            if let Ok((mut sock, _)) = listener.accept() {
-                let mut req = [0u8; 256];
-                let _ = sock.read(&mut req);
-                let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            for idx in 0..2 {
+                if let Ok((mut sock, _)) = listener.accept() {
+                    let mut req = [0u8; 256];
+                    let _ = sock.read(&mut req);
+                    if idx == 0 {
+                        let body = r#"{"status":"ok","service":"mateone-agent-runtime"}"#;
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = sock.write_all(resp.as_bytes());
+                    } else {
+                        let body = r#"{"status":"ok","service":"other-service"}"#;
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = sock.write_all(resp.as_bytes());
+                    }
+                }
             }
         });
-        assert!(port_is_mateone_healthy(port));
+        assert!(port_is_mateone_healthy(port, "mateone-agent-runtime"));
+        assert!(!port_is_mateone_healthy(port, "mateone-agent-runtime"));
         let _ = handle.join();
     }
 }

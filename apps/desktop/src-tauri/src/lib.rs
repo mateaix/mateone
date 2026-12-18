@@ -1,10 +1,15 @@
 use serde::Serialize;
+use std::collections::HashSet;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{Manager, RunEvent};
+
+const MAX_DAEMON_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,6 +18,7 @@ pub struct DesktopRuntimeInfo {
     pub platform: &'static str,
     pub daemon_managed: bool,
     pub daemon_pid: Option<u32>,
+    pub daemon_log_path: Option<String>,
     pub bridge_port: u16,
     pub runtime_port: u16,
     pub relay_port: u16,
@@ -21,6 +27,7 @@ pub struct DesktopRuntimeInfo {
 
 struct DaemonSupervisorState {
     child: Mutex<Option<Child>>,
+    daemon_log_path: Mutex<Option<PathBuf>>,
     bridge_port: u16,
     runtime_port: u16,
     relay_port: u16,
@@ -31,6 +38,7 @@ impl Default for DaemonSupervisorState {
     fn default() -> Self {
         Self {
             child: Mutex::new(None),
+            daemon_log_path: Mutex::new(None),
             bridge_port: 8081,
             runtime_port: 8082,
             relay_port: 8083,
@@ -39,12 +47,108 @@ impl Default for DaemonSupervisorState {
     }
 }
 
-fn port_in_use(port: u16) -> bool {
-    TcpStream::connect_timeout(
-        &format!("127.0.0.1:{port}").parse().unwrap(),
-        Duration::from_millis(120),
-    )
-    .is_ok()
+pub fn build_enriched_path(current_path: Option<&str>, home_dir: Option<&Path>) -> String {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let mut entries: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    let mut push_path = |p: &str| {
+        let trimmed = p.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+            entries.push(trimmed.to_string());
+        }
+    };
+
+    if let Some(existing) = current_path {
+        for segment in existing.split(sep) {
+            push_path(segment);
+        }
+    }
+
+    if !cfg!(windows) {
+        for sys in ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"] {
+            push_path(sys);
+        }
+        if let Some(home) = home_dir {
+            for rel in [
+                ".local/bin",
+                ".cargo/bin",
+                ".volta/bin",
+                ".local/share/mise/shims",
+                ".nvm/current/bin",
+                ".bun/bin",
+            ] {
+                push_path(&home.join(rel).to_string_lossy());
+            }
+        }
+    } else if let Some(home) = home_dir {
+        for rel in [".cargo\\bin", ".volta\\bin", ".local\\bin"] {
+            push_path(&home.join(rel).to_string_lossy());
+        }
+    }
+
+    entries.join(sep)
+}
+
+fn user_home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+pub fn rotate_log_if_oversized(log_path: &Path, max_bytes: u64) {
+    if let Ok(meta) = fs::metadata(log_path) {
+        if meta.len() > max_bytes {
+            let rotated = log_path.with_extension("log.1");
+            let _ = fs::remove_file(&rotated);
+            let _ = fs::rename(log_path, rotated);
+        }
+    }
+}
+
+fn open_daemon_log_file() -> Option<(PathBuf, File, File)> {
+    let base_dir = std::env::var_os("MATEONE_DATA_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| user_home_dir().map(|h| h.join(".mateone")))?;
+    let log_dir = base_dir.join("logs");
+    if fs::create_dir_all(&log_dir).is_err() {
+        return None;
+    }
+    let log_path = log_dir.join("desktop-daemon.log");
+    rotate_log_if_oversized(&log_path, MAX_DAEMON_LOG_BYTES);
+    let stdout_file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .ok()?;
+    let stderr_file = stdout_file.try_clone().ok()?;
+    Some((log_path, stdout_file, stderr_file))
+}
+
+pub fn port_is_mateone_healthy(port: u16) -> bool {
+    let Ok(addr) = format!("127.0.0.1:{port}").parse() else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(180)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(180)));
+    let req = format!(
+        "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 256];
+    match stream.read(&mut buf) {
+        Ok(n) if n > 0 => {
+            let head = String::from_utf8_lossy(&buf[..n]);
+            head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200")
+        }
+        _ => false,
+    }
 }
 
 fn find_mateone_cli_binary() -> Option<PathBuf> {
@@ -86,8 +190,8 @@ fn find_mateone_cli_binary() -> Option<PathBuf> {
 }
 
 fn spawn_local_daemon(state: &DaemonSupervisorState) {
-    // Skip spawning if the user already started mateone daemon externally.
-    if port_in_use(state.bridge_port) && port_in_use(state.runtime_port) {
+    // Skip spawning only when both bridge and runtime ports respond with healthy /health 200.
+    if port_is_mateone_healthy(state.bridge_port) && port_is_mateone_healthy(state.runtime_port) {
         return;
     }
 
@@ -106,6 +210,14 @@ fn spawn_local_daemon(state: &DaemonSupervisorState) {
         })
     };
 
+    let enriched_path = build_enriched_path(
+        std::env::var("PATH").ok().as_deref(),
+        user_home_dir().as_deref(),
+    );
+    if !enriched_path.is_empty() {
+        cmd.env("PATH", enriched_path);
+    }
+
     cmd.args([
         "daemon",
         "--bridge-port",
@@ -116,9 +228,14 @@ fn spawn_local_daemon(state: &DaemonSupervisorState) {
         &state.relay_port.to_string(),
         "--mcp-port",
         &state.mcp_port.to_string(),
-    ])
-    .stdout(Stdio::null())
-    .stderr(Stdio::null());
+    ]);
+
+    if let Some((log_path, out_f, err_f)) = open_daemon_log_file() {
+        *state.daemon_log_path.lock().expect("log path mutex") = Some(log_path);
+        cmd.stdout(Stdio::from(out_f)).stderr(Stdio::from(err_f));
+    } else {
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    }
 
     #[cfg(windows)]
     {
@@ -135,6 +252,18 @@ fn spawn_local_daemon(state: &DaemonSupervisorState) {
 fn stop_local_daemon(state: &DaemonSupervisorState) {
     let mut guard = state.child.lock().expect("daemon mutex");
     if let Some(mut child) = guard.take() {
+        #[cfg(unix)]
+        {
+            let pid = child.id().to_string();
+            let _ = Command::new("kill").args(["-TERM", &pid]).status();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline {
+                if let Ok(Some(_)) = child.try_wait() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
         let _ = child.kill();
         let _ = child.wait();
     }
@@ -153,12 +282,19 @@ fn get_desktop_runtime_info(state: tauri::State<'_, DaemonSupervisorState>) -> D
         },
         None => None,
     };
+    let log_path = state
+        .daemon_log_path
+        .lock()
+        .expect("log path mutex")
+        .as_ref()
+        .map(|p| p.to_string_lossy().to_string());
 
     DesktopRuntimeInfo {
         is_desktop: true,
         platform: std::env::consts::OS,
         daemon_managed: pid.is_some(),
         daemon_pid: pid,
+        daemon_log_path: log_path,
         bridge_port: state.bridge_port,
         runtime_port: state.runtime_port,
         relay_port: state.relay_port,
@@ -195,4 +331,55 @@ pub fn run() {
             stop_local_daemon(&state);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn enriches_path_without_duplicates() {
+        let home = PathBuf::from("/Users/tester");
+        let built = build_enriched_path(Some("/usr/bin:/usr/local/bin"), Some(&home));
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        let parts: Vec<&str> = built.split(sep).collect();
+        assert!(parts.contains(&"/usr/bin"));
+        assert!(parts.contains(&"/usr/local/bin"));
+        if !cfg!(windows) {
+            assert!(parts.contains(&"/opt/homebrew/bin"));
+            assert!(parts.contains(&"/Users/tester/.cargo/bin"));
+        }
+        assert_eq!(
+            parts.iter().filter(|&&p| p == "/usr/local/bin").count(),
+            1
+        );
+    }
+
+    #[test]
+    fn rotates_oversized_log_file() {
+        let dir = std::env::temp_dir().join(format!("mo-desk-log-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let log = dir.join("desktop-daemon.log");
+        fs::write(&log, vec![b'x'; 256]).unwrap();
+        rotate_log_if_oversized(&log, 100);
+        assert!(!log.exists());
+        assert!(dir.join("desktop-daemon.log.1").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detects_healthy_mateone_http_endpoint_only_on_200() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            if let Ok((mut sock, _)) = listener.accept() {
+                let mut req = [0u8; 256];
+                let _ = sock.read(&mut req);
+                let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            }
+        });
+        assert!(port_is_mateone_healthy(port));
+        let _ = handle.join();
+    }
 }

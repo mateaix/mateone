@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "MateOne Desktop Shell (Tauri v2 + Local Rust Engine Supervisor)"
 authors = ["MateOne Contributors"]
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.85"
 
 [lib]
 name = "mateone_desktop_lib"

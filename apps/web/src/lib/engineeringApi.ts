@@ -434,3 +434,41 @@ export async function evictRuntimePools(): Promise<{ evicted: number }> {
     method: 'POST',
   });
 }
+
+export interface WorkspacePortEntry {
+  port: number;
+  pid: number;
+  processName: string;
+  command: string;
+  bindHost: string;
+  connectHost: string;
+  url: string;
+  inWorkspace: boolean;
+  attribution: 'cwd' | 'command' | 'none' | string;
+  isMateone: boolean;
+}
+
+export interface WorkspacePortScanResponse {
+  platform: string;
+  ports: WorkspacePortEntry[];
+  scannedAtMs: number;
+}
+
+export async function fetchWorkspacePorts(workspaceRoot?: string): Promise<WorkspacePortScanResponse> {
+  const clean = workspaceRoot?.trim() ?? '';
+  const qs = clean ? `?root=${encodeURIComponent(clean)}` : '';
+  return runtimeFetchJson<WorkspacePortScanResponse>(`/v1/workspace/ports${qs}`);
+}
+
+export async function killWorkspacePort(
+  pid: number,
+  port: number,
+): Promise<{ ok: boolean; pid: number; port: number; message: string }> {
+  return runtimeFetchJson<{ ok: boolean; pid: number; port: number; message: string }>(
+    '/v1/workspace/ports/kill',
+    {
+      method: 'POST',
+      body: JSON.stringify({ pid, port }),
+    },
+  );
+}

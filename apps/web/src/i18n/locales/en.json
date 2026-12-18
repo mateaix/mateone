@@ -2089,5 +2089,14 @@
   "im.statusChatPermissionDenied": "Chat Restricted",
   "im.statusPermanentError": "Permanent Error",
   "im.deliveryErrorTitle": "Delivery Blocked",
-  "stream.toolsFoldFailedSummary": "Tool run failed · {failed}/{count} failed"
+  "stream.toolsFoldFailedSummary": "Tool run failed · {failed}/{count} failed",
+  "workspace.ports.title": "Listening Ports",
+  "workspace.ports.workspaceOnly": "Workspace",
+  "workspace.ports.scanning": "Scanning listening ports...",
+  "workspace.ports.empty": "No listening TCP ports detected.",
+  "workspace.ports.badgeWorkspace": "Workspace",
+  "workspace.ports.badgeCore": "Core",
+  "workspace.ports.copyUrl": "Copy URL",
+  "workspace.ports.kill": "Stop process",
+  "workspace.ports.killConfirm": "Confirm Stop"
 }

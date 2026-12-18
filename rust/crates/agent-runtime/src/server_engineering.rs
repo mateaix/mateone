@@ -12,6 +12,7 @@ use serde_json::json;
 
 use crate::cli_updater::{check_local_cli_updates, execute_local_cli_update};
 use crate::permission_gate::{PermissionDecision, PermissionResolution};
+use crate::port_scanner::{kill_listening_port, scan_listening_ports};
 use crate::process_monitor::collect_runtime_resources;
 use crate::server::RuntimeAppState;
 use crate::worktree::{cleanup_worktree_safe, create_isolated_session_worktree};
@@ -56,6 +57,18 @@ struct CleanupWorktreeBody {
     force: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct WorkspaceRootQuery {
+    #[serde(default)]
+    root: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct KillPortBody {
+    pid: u32,
+    port: u16,
+}
+
 pub fn engineering_router() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/cli/permissions/pending", get(list_pending_permissions))
@@ -81,6 +94,8 @@ pub fn engineering_router() -> Router<RuntimeAppState> {
         .route("/v1/runtime/pools/evict", post(evict_runtime_pools))
         .route("/v1/harnesses/local-cli/check-updates", post(check_cli_updates))
         .route("/v1/harnesses/local-cli/{kind}/update", post(update_cli_peer))
+        .route("/v1/workspace/ports", get(list_workspace_ports))
+        .route("/v1/workspace/ports/kill", post(kill_workspace_port))
 }
 
 async fn list_pending_permissions(
@@ -245,5 +260,33 @@ async fn update_cli_peer(Path(kind): Path<String>) -> impl IntoResponse {
     match execute_local_cli_update(&kind).await {
         Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())).into_response(),
         Err((status, msg)) => (status, Json(json!({ "error": msg }))).into_response(),
+    }
+}
+
+async fn list_workspace_ports(Query(q): Query<WorkspaceRootQuery>) -> impl IntoResponse {
+    let root_opt = q
+        .root
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let res = tokio::task::spawn_blocking(move || scan_listening_ports(root_opt.as_deref()))
+        .await
+        .unwrap_or_else(|_| scan_listening_ports(None));
+    Json(res)
+}
+
+async fn kill_workspace_port(Json(body): Json<KillPortBody>) -> impl IntoResponse {
+    let pid = body.pid;
+    let port = body.port;
+    let res = tokio::task::spawn_blocking(move || kill_listening_port(pid, port)).await;
+    match res {
+        Ok(Ok(out)) => (StatusCode::OK, Json(serde_json::to_value(out).unwrap())).into_response(),
+        Ok(Err(msg)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
     }
 }

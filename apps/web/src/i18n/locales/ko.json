@@ -2089,5 +2089,14 @@
   "im.statusChatPermissionDenied": "채팅 권한 제한",
   "im.statusPermanentError": "영구 오류",
   "im.deliveryErrorTitle": "전송 차단됨",
-  "stream.toolsFoldFailedSummary": "도구 실행 실패 · {failed}/{count}건 오류"
+  "stream.toolsFoldFailedSummary": "도구 실행 실패 · {failed}/{count}건 오류",
+  "workspace.ports.title": "수신 대기 포트",
+  "workspace.ports.workspaceOnly": "워크스페이스만",
+  "workspace.ports.scanning": "수신 포트를 스캔하는 중...",
+  "workspace.ports.empty": "수신 중인 TCP 포트가 없습니다.",
+  "workspace.ports.badgeWorkspace": "워크스페이스",
+  "workspace.ports.badgeCore": "코어",
+  "workspace.ports.copyUrl": "URL 복사",
+  "workspace.ports.kill": "프로세스 중지",
+  "workspace.ports.killConfirm": "중지 확인"
 }

@@ -17,6 +17,7 @@ pub mod memory_sqlite;
 pub mod orca;
 pub mod permission_gate;
 pub mod policy;
+pub mod port_scanner;
 pub mod process_monitor;
 pub mod project_context;
 pub mod registry;

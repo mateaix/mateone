@@ -2089,5 +2089,14 @@
   "im.statusChatPermissionDenied": "Chat restringido",
   "im.statusPermanentError": "Error permanente",
   "im.deliveryErrorTitle": "Entrega bloqueada",
-  "stream.toolsFoldFailedSummary": "Error en herramientas · {failed}/{count} fallidas"
+  "stream.toolsFoldFailedSummary": "Error en herramientas · {failed}/{count} fallidas",
+  "workspace.ports.title": "Puertos en escucha",
+  "workspace.ports.workspaceOnly": "Solo espacio",
+  "workspace.ports.scanning": "Escaneando puertos en escucha...",
+  "workspace.ports.empty": "No se detectaron puertos TCP en escucha.",
+  "workspace.ports.badgeWorkspace": "Espacio",
+  "workspace.ports.badgeCore": "Núcleo",
+  "workspace.ports.copyUrl": "Copiar URL",
+  "workspace.ports.kill": "Detener proceso",
+  "workspace.ports.killConfirm": "Confirmar parada"
 }

@@ -2089,5 +2089,14 @@
   "im.statusChatPermissionDenied": "チャット制限",
   "im.statusPermanentError": "恒久的エラー",
   "im.deliveryErrorTitle": "送信ブロック",
-  "stream.toolsFoldFailedSummary": "ツール実行失敗 · {failed}/{count} 件エラー"
+  "stream.toolsFoldFailedSummary": "ツール実行失敗 · {failed}/{count} 件エラー",
+  "workspace.ports.title": "待ち受けポート",
+  "workspace.ports.workspaceOnly": "ワークスペースのみ",
+  "workspace.ports.scanning": "ポートをスキャン中...",
+  "workspace.ports.empty": "待ち受け中の TCP ポートはありません。",
+  "workspace.ports.badgeWorkspace": "ワークスペース",
+  "workspace.ports.badgeCore": "コア",
+  "workspace.ports.copyUrl": "URL をコピー",
+  "workspace.ports.kill": "プロセスを停止",
+  "workspace.ports.killConfirm": "停止を確認"
 }

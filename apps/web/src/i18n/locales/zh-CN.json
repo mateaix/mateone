@@ -2089,5 +2089,14 @@
   "im.statusChatPermissionDenied": "单群权限受限",
   "im.statusPermanentError": "永久投递错误",
   "im.deliveryErrorTitle": "投递受阻",
-  "stream.toolsFoldFailedSummary": "工具执行失败 · {failed}/{count} 项报错"
+  "stream.toolsFoldFailedSummary": "工具执行失败 · {failed}/{count} 项报错",
+  "workspace.ports.title": "监听端口",
+  "workspace.ports.workspaceOnly": "仅当前工作区",
+  "workspace.ports.scanning": "正在扫描监听端口...",
+  "workspace.ports.empty": "未检测到正在监听的 TCP 端口。",
+  "workspace.ports.badgeWorkspace": "工作区",
+  "workspace.ports.badgeCore": "核心服务",
+  "workspace.ports.copyUrl": "复制链接",
+  "workspace.ports.kill": "结束进程",
+  "workspace.ports.killConfirm": "确认结束"
 }

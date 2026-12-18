@@ -17,6 +17,7 @@ import type { ExecutionPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
+import { WorkspacePortsSection } from './WorkspacePortsSection';
 import type { SessionTelemetrySummary } from './sessionTelemetry';
 import type {
   FileEntry,
@@ -646,20 +647,26 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 </div>
               )}
             </div>
+            <WorkspacePortsSection workspaceRoot={workspaceRoot} defaultCollapsed />
           </div>
         )}
-        {inspectorTab === 'monitor' && telemetry && (
-          <ResourceMonitorPanel
-            t={t}
-            telemetry={telemetry}
-            snapshot={resourceSnapshot}
-            loading={resourceLoading}
-            error={resourceError}
-            evictNotice={evictNotice}
-            onRefresh={() => onRefreshResources?.()}
-            onEvictPools={() => onEvictPools?.()}
-            onStopTurn={(tid) => onStopTurn?.(tid)}
-          />
+        {inspectorTab === 'monitor' && (
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto">
+            {telemetry && (
+              <ResourceMonitorPanel
+                t={t}
+                telemetry={telemetry}
+                snapshot={resourceSnapshot}
+                loading={resourceLoading}
+                error={resourceError}
+                evictNotice={evictNotice}
+                onRefresh={() => onRefreshResources?.()}
+                onEvictPools={() => onEvictPools?.()}
+                onStopTurn={(tid) => onStopTurn?.(tid)}
+              />
+            )}
+            <WorkspacePortsSection workspaceRoot={workspaceRoot} />
+          </div>
         )}
       </div>
     </aside>

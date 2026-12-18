@@ -1,6 +1,6 @@
 # Prebuilt image deployment (no local Rust/Java/Node compilation required).
 #
-# Personal / Zero-Java mode (Rust + Web + Ollama):
+# Personal / Zero-Java mode (Rust + Web, open http://127.0.0.1:3000/chat?mode=local):
 #   docker compose -f docker-compose.prebuilt.yml up -d mateone-rust mateone-web
 #
 # Full Team / SaaS mode (Postgres + Rust + Java + Web):

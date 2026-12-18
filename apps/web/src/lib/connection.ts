@@ -35,6 +35,13 @@ export const DEFAULT_SERVER_PROFILES: BackendServerProfile[] = [
   },
 ];
 
+export interface RuntimeLocalPortsHint {
+  bridgePort?: number;
+  runtimePort?: number;
+  relayPort?: number;
+  mcpPort?: number;
+}
+
 export const DEFAULT_CONNECTION_CONFIG: ConnectionConfig = {
   mode: 'hybrid',
   backendUrl: '',
@@ -44,6 +51,27 @@ export const DEFAULT_CONNECTION_CONFIG: ConnectionConfig = {
   localRelayUrl: 'http://127.0.0.1:8083',
   localMcpUrl: 'http://127.0.0.1:8084',
 };
+
+export function getDefaultConnectionConfig(): ConnectionConfig {
+  const hint =
+    typeof window !== 'undefined'
+      ? (window as unknown as { __MATEONE_LOCAL_PORTS__?: RuntimeLocalPortsHint })
+          .__MATEONE_LOCAL_PORTS__
+      : undefined;
+  const pickUrl = (port: number | undefined, fallback: string) =>
+    typeof port === 'number' && Number.isFinite(port) && port > 0
+      ? `http://127.0.0.1:${Math.floor(port)}`
+      : fallback;
+
+  return {
+    ...DEFAULT_CONNECTION_CONFIG,
+    servers: [...DEFAULT_SERVER_PROFILES],
+    localBridgeUrl: pickUrl(hint?.bridgePort, DEFAULT_CONNECTION_CONFIG.localBridgeUrl),
+    localRuntimeUrl: pickUrl(hint?.runtimePort, DEFAULT_CONNECTION_CONFIG.localRuntimeUrl),
+    localRelayUrl: pickUrl(hint?.relayPort, DEFAULT_CONNECTION_CONFIG.localRelayUrl),
+    localMcpUrl: pickUrl(hint?.mcpPort, DEFAULT_CONNECTION_CONFIG.localMcpUrl),
+  };
+}
 
 export function normalizeEndpointUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
@@ -68,14 +96,15 @@ export function isLoopbackUrl(rawUrl: string): boolean {
 }
 
 export function getConnectionConfig(): ConnectionConfig {
+  const defaults = getDefaultConnectionConfig();
   try {
     const raw = localStorage.getItem(CONNECTION_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CONNECTION_CONFIG, servers: [...DEFAULT_SERVER_PROFILES] };
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<ConnectionConfig>;
     const mode: ExecutionMode =
       parsed.mode === 'hybrid' || parsed.mode === 'backend' || parsed.mode === 'local'
         ? parsed.mode
-        : DEFAULT_CONNECTION_CONFIG.mode;
+        : defaults.mode;
     const servers =
       Array.isArray(parsed.servers) && parsed.servers.length > 0
         ? parsed.servers.map((s) => ({
@@ -84,27 +113,27 @@ export function getConnectionConfig(): ConnectionConfig {
             url: normalizeEndpointUrl(String(s.url ?? '')),
             builtIn: Boolean(s.builtIn),
           }))
-        : [...DEFAULT_SERVER_PROFILES];
+        : defaults.servers;
 
     return {
       mode,
       backendUrl: normalizeEndpointUrl(String(parsed.backendUrl ?? '')),
       servers,
       localBridgeUrl: normalizeEndpointUrl(
-        String(parsed.localBridgeUrl || DEFAULT_CONNECTION_CONFIG.localBridgeUrl),
+        String(parsed.localBridgeUrl || defaults.localBridgeUrl),
       ),
       localRuntimeUrl: normalizeEndpointUrl(
-        String(parsed.localRuntimeUrl || DEFAULT_CONNECTION_CONFIG.localRuntimeUrl),
+        String(parsed.localRuntimeUrl || defaults.localRuntimeUrl),
       ),
       localRelayUrl: normalizeEndpointUrl(
-        String(parsed.localRelayUrl || DEFAULT_CONNECTION_CONFIG.localRelayUrl),
+        String(parsed.localRelayUrl || defaults.localRelayUrl),
       ),
       localMcpUrl: normalizeEndpointUrl(
-        String(parsed.localMcpUrl || DEFAULT_CONNECTION_CONFIG.localMcpUrl),
+        String(parsed.localMcpUrl || defaults.localMcpUrl),
       ),
     };
   } catch {
-    return { ...DEFAULT_CONNECTION_CONFIG, servers: [...DEFAULT_SERVER_PROFILES] };
+    return defaults;
   }
 }
 

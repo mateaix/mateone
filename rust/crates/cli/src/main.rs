@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use mateone_agent_runtime::local_scheduler::LocalSchedulerStore;
 use mateone_agent_runtime::server::{build_router as build_runtime_router, RuntimeAppState};
-use mateone_cli::web_server::{build_web_router, resolve_web_dist_dir};
+use mateone_cli::web_server::{build_web_router, resolve_web_dist_dir, WebRuntimePorts};
 use mateone_cli::{parse_args, run_headless, run_probe, CliCommand};
 use mateone_llm_bridge::server::{build_router as build_bridge_router, BridgeState};
 use mateone_mcp_gateway::server::{build_router as build_mcp_router, McpGatewayState};
@@ -293,7 +293,15 @@ async fn main() {
             );
             let web = serve_router(
                 bind_addr(&host, web_port),
-                build_web_router(resolved_web_dir),
+                build_web_router(
+                    resolved_web_dir,
+                    WebRuntimePorts {
+                        bridge_port,
+                        runtime_port,
+                        relay_port,
+                        mcp_port,
+                    },
+                ),
                 "mateone-web-static",
                 shutdown_rx,
             );

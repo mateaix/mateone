@@ -4,16 +4,38 @@ use std::sync::Arc;
 use axum::{
     body::Body,
     extract::State,
-    http::{header, Request, StatusCode},
+    http::{header, Method, Request, StatusCode},
     response::{Html, IntoResponse, Response},
     routing::get,
     Json, Router,
 };
+use serde::Serialize;
 use serde_json::json;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebRuntimePorts {
+    pub bridge_port: u16,
+    pub runtime_port: u16,
+    pub relay_port: u16,
+    pub mcp_port: u16,
+}
+
+impl Default for WebRuntimePorts {
+    fn default() -> Self {
+        Self {
+            bridge_port: crate::DEFAULT_BRIDGE_PORT,
+            runtime_port: crate::DEFAULT_RUNTIME_PORT,
+            relay_port: crate::DEFAULT_RELAY_PORT,
+            mcp_port: crate::DEFAULT_MCP_PORT,
+        }
+    }
+}
 
 #[derive(Clone)]
 struct WebStaticState {
     web_dir: Option<Arc<PathBuf>>,
+    ports: WebRuntimePorts,
 }
 
 pub fn mime_for_path(path: &Path) -> &'static str {
@@ -137,12 +159,30 @@ pub fn resolve_safe_asset_path(
     Ok(Some(canonical_target))
 }
 
-pub fn build_web_router(web_dir: Option<PathBuf>) -> Router {
+fn inject_runtime_ports_into_html(bytes: Vec<u8>, ports: WebRuntimePorts) -> Vec<u8> {
+    let Ok(html) = String::from_utf8(bytes.clone()) else {
+        return bytes;
+    };
+    let ports_json = serde_json::to_string(&ports).unwrap_or_default();
+    let snippet = format!("<script>window.__MATEONE_LOCAL_PORTS__={ports_json};</script>");
+    if let Some(pos) = html.to_ascii_lowercase().find("</head>") {
+        let mut out = String::with_capacity(html.len() + snippet.len());
+        out.push_str(&html[..pos]);
+        out.push_str(&snippet);
+        out.push_str(&html[pos..]);
+        return out.into_bytes();
+    }
+    format!("{snippet}{html}").into_bytes()
+}
+
+pub fn build_web_router(web_dir: Option<PathBuf>, ports: WebRuntimePorts) -> Router {
     let state = WebStaticState {
         web_dir: web_dir.map(Arc::new),
+        ports,
     };
     Router::new()
         .route("/health", get(web_health))
+        .route("/__mateone_ports.json", get(web_ports))
         .fallback(serve_spa_or_asset)
         .with_state(state)
 }
@@ -157,13 +197,28 @@ async fn web_health(State(state): State<WebStaticState>) -> impl IntoResponse {
         "service": "mateone-web-static",
         "ready": ready,
         "webDir": state.web_dir.as_ref().map(|d| d.display().to_string()),
+        "ports": state.ports,
     }))
+}
+
+async fn web_ports(State(state): State<WebStaticState>) -> impl IntoResponse {
+    Json(state.ports)
 }
 
 async fn serve_spa_or_asset(
     State(state): State<WebStaticState>,
     req: Request<Body>,
 ) -> Response {
+    let method = req.method().clone();
+    if method != Method::GET && method != Method::HEAD {
+        return (
+            StatusCode::METHOD_NOT_ALLOWED,
+            [(header::ALLOW, "GET, HEAD")],
+            "Method Not Allowed",
+        )
+            .into_response();
+    }
+
     let Some(root) = state.web_dir.as_ref() else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -194,23 +249,37 @@ async fn serve_spa_or_asset(
         Err(status) => return (status, "Forbidden").into_response(),
     };
 
-    let Ok(bytes) = tokio::fs::read(&asset).await else {
+    let Ok(raw_bytes) = tokio::fs::read(&asset).await else {
         return (StatusCode::NOT_FOUND, "File not found").into_response();
     };
 
+    let is_index_html = asset.file_name().is_some_and(|n| n == "index.html");
+    let bytes = if is_index_html {
+        inject_runtime_ports_into_html(raw_bytes, state.ports)
+    } else {
+        raw_bytes
+    };
+
     let content_type = mime_for_path(&asset);
-    let cache_control = if req_path.starts_with("/assets/") && asset.file_name().is_none_or(|n| n != "index.html") {
+    let cache_control = if req_path.starts_with("/assets/") && !is_index_html {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
+    };
+    let len = bytes.len().to_string();
+    let body = if method == Method::HEAD {
+        Body::empty()
+    } else {
+        Body::from(bytes)
     };
 
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type)
+        .header(header::CONTENT_LENGTH, len)
         .header(header::CACHE_CONTROL, cache_control)
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Body::from(bytes))
+        .body(body)
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
@@ -220,9 +289,9 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    async fn http_get(addr: std::net::SocketAddr, path: &str) -> String {
+    async fn http_request(addr: std::net::SocketAddr, method: &str, path: &str) -> String {
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
-        let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        let req = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
         stream.write_all(req.as_bytes()).await.unwrap();
         let mut buf = Vec::new();
         stream.read_to_end(&mut buf).await.unwrap();
@@ -268,17 +337,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn serves_spa_routes_assets_and_missing_dir_error() {
-        let missing_router = build_web_router(None);
+    async fn serves_spa_routes_ports_head_and_rejects_mutations() {
+        let ports = WebRuntimePorts {
+            bridge_port: 19081,
+            runtime_port: 19082,
+            relay_port: 19083,
+            mcp_port: 19084,
+        };
+        let missing_router = build_web_router(None, ports);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
             axum::serve(listener, missing_router).await.unwrap();
         });
-        let health = http_get(addr, "/health").await;
+        let health = http_request(addr, "GET", "/health").await;
         assert!(health.contains("200 OK"));
         assert!(health.contains("mateone-web-static"));
-        let root_resp = http_get(addr, "/").await;
+        let root_resp = http_request(addr, "GET", "/").await;
         assert!(root_resp.contains("503 Service Unavailable"));
         server.abort();
 
@@ -290,26 +365,43 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(dir.join("assets")).unwrap();
-        std::fs::write(dir.join("index.html"), "<!doctype html><div id=\"root\"></div>").unwrap();
+        std::fs::write(
+            dir.join("index.html"),
+            "<!doctype html><html><head><title>MateOne</title></head><body><div id=\"root\"></div></body></html>",
+        )
+        .unwrap();
         std::fs::write(dir.join("assets").join("app.js"), "console.log('hi');").unwrap();
 
-        let router = build_web_router(Some(dir.clone()));
+        let router = build_web_router(Some(dir.clone()), ports);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
             axum::serve(listener, router).await.unwrap();
         });
 
-        let spa_resp = http_get(addr, "/chat?mode=local").await;
+        let ports_resp = http_request(addr, "GET", "/__mateone_ports.json").await;
+        assert!(ports_resp.contains("200 OK"));
+        assert!(ports_resp.contains("\"runtimePort\":19082"));
+
+        let spa_resp = http_request(addr, "GET", "/chat?mode=local").await;
         assert!(spa_resp.contains("200 OK"));
         assert!(spa_resp.contains("<div id=\"root\"></div>"));
+        assert!(spa_resp.contains("window.__MATEONE_LOCAL_PORTS__={\"bridgePort\":19081"));
 
-        let asset_resp = http_get(addr, "/assets/app.js").await;
+        let asset_resp = http_request(addr, "GET", "/assets/app.js").await;
         assert!(asset_resp.contains("200 OK"));
         assert!(asset_resp.contains("application/javascript"));
         assert!(asset_resp.contains("immutable"));
 
-        let missing_asset = http_get(addr, "/assets/does-not-exist.js").await;
+        let head_resp = http_request(addr, "HEAD", "/assets/app.js").await;
+        assert!(head_resp.contains("200 OK"));
+        assert!(head_resp.contains("content-length: 18"));
+        assert!(!head_resp.contains("console.log('hi');"));
+
+        let post_resp = http_request(addr, "POST", "/chat").await;
+        assert!(post_resp.contains("405 Method Not Allowed"));
+
+        let missing_asset = http_request(addr, "GET", "/assets/does-not-exist.js").await;
         assert!(missing_asset.contains("404 Not Found"));
 
         server.abort();

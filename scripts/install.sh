@@ -3,12 +3,21 @@ set -euo pipefail
 
 # One-line installer for MateOne Personal Mode (zero JDK / zero Node required).
 # Downloads the prebuilt `mateone` binary + static Web UI bundle from GitHub Releases,
-# verifies SHA-256 checksums when present, and prints the `mateone start` quickstart.
+# verifies SHA-256 checksums, and prints the `mateone start` quickstart.
 
 MATEONE_REPO="${MATEONE_REPO:-mateai/mateone}"
 MATEONE_VERSION="${MATEONE_VERSION:-latest}"
 MATEONE_INSTALL_DIR="${MATEONE_INSTALL_DIR:-$HOME/.local/bin}"
 MATEONE_SHARE_DIR="${MATEONE_SHARE_DIR:-$HOME/.local/share/mateone}"
+MATEONE_SKIP_CHECKSUM="${MATEONE_SKIP_CHECKSUM:-0}"
+TMP_DIR=""
+
+cleanup() {
+  if [[ -n "${TMP_DIR:-}" ]]; then
+    rm -rf "$TMP_DIR"
+  fi
+}
+trap cleanup EXIT
 
 detect_target() {
   local os arch
@@ -18,8 +27,14 @@ detect_target() {
     Darwin:arm64|Darwin:aarch64)
       echo "aarch64-apple-darwin"
       ;;
+    Darwin:x86_64)
+      echo "x86_64-apple-darwin"
+      ;;
     Linux:x86_64|Linux:amd64)
       echo "x86_64-unknown-linux-gnu"
+      ;;
+    Linux:aarch64|Linux:arm64)
+      echo "aarch64-unknown-linux-gnu"
       ;;
     *)
       echo "Unsupported OS/arch combination: $os/$arch" >&2
@@ -34,13 +49,19 @@ verify_sha256() {
   local artifact_name="$2"
   local target_file="$3"
 
-  if [[ ! -s "$sums_file" ]]; then
+  if [[ "$MATEONE_SKIP_CHECKSUM" == "1" ]]; then
     return 0
+  fi
+
+  if [[ ! -s "$sums_file" ]]; then
+    echo "Error: SHA256SUMS.txt missing or empty. Set MATEONE_SKIP_CHECKSUM=1 to bypass (not recommended)." >&2
+    exit 1
   fi
   local expected
   expected="$(awk -v name="$artifact_name" '$2 == name || $2 == ("./" name) { print $1; exit }' "$sums_file")"
   if [[ -z "$expected" ]]; then
-    return 0
+    echo "Error: checksum entry for $artifact_name not found in SHA256SUMS.txt. Set MATEONE_SKIP_CHECKSUM=1 to bypass." >&2
+    exit 1
   fi
   local actual=""
   if command -v sha256sum >/dev/null 2>&1; then
@@ -48,8 +69,8 @@ verify_sha256() {
   elif command -v shasum >/dev/null 2>&1; then
     actual="$(shasum -a 256 "$target_file" | awk '{print $1}')"
   else
-    echo "Warning: neither sha256sum nor shasum found; skipping checksum verification." >&2
-    return 0
+    echo "Error: neither sha256sum nor shasum found to verify checksum. Set MATEONE_SKIP_CHECKSUM=1 to bypass." >&2
+    exit 1
   fi
   if [[ "$actual" != "$expected" ]]; then
     echo "Checksum mismatch for $artifact_name: expected $expected, got $actual" >&2
@@ -59,7 +80,7 @@ verify_sha256() {
 }
 
 main() {
-  local target base_url tmp_dir archive_name archive_path sums_path web_archive
+  local target base_url archive_name archive_path sums_path web_archive
   target="$(detect_target)"
   if [[ "$MATEONE_VERSION" == "latest" ]]; then
     base_url="https://github.com/${MATEONE_REPO}/releases/latest/download"
@@ -67,26 +88,30 @@ main() {
     base_url="https://github.com/${MATEONE_REPO}/releases/download/${MATEONE_VERSION}"
   fi
 
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "$tmp_dir"' EXIT
+  TMP_DIR="$(mktemp -d)"
 
   archive_name="mateone-${target}.tar.gz"
-  archive_path="${tmp_dir}/${archive_name}"
-  sums_path="${tmp_dir}/SHA256SUMS.txt"
-  web_archive="${tmp_dir}/mateone-web-dist.tar.gz"
+  archive_path="${TMP_DIR}/${archive_name}"
+  sums_path="${TMP_DIR}/SHA256SUMS.txt"
+  web_archive="${TMP_DIR}/mateone-web-dist.tar.gz"
 
   echo "Installing MateOne (${MATEONE_VERSION}) for ${target}..."
   curl -fsSL "${base_url}/${archive_name}" -o "$archive_path"
-  curl -fsSL "${base_url}/SHA256SUMS.txt" -o "$sums_path" 2>/dev/null || true
+  if ! curl -fsSL "${base_url}/SHA256SUMS.txt" -o "$sums_path" 2>/dev/null; then
+    if [[ "$MATEONE_SKIP_CHECKSUM" != "1" ]]; then
+      echo "Error: failed to download SHA256SUMS.txt from ${base_url}. Set MATEONE_SKIP_CHECKSUM=1 to bypass." >&2
+      exit 1
+    fi
+  fi
   verify_sha256 "$sums_path" "$archive_name" "$archive_path"
 
   mkdir -p "$MATEONE_INSTALL_DIR" "$MATEONE_SHARE_DIR"
-  tar -xzf "$archive_path" -C "$tmp_dir"
-  if [[ ! -f "${tmp_dir}/mateone" ]]; then
+  tar -xzf "$archive_path" -C "$TMP_DIR"
+  if [[ ! -f "${TMP_DIR}/mateone" ]]; then
     echo "Expected 'mateone' binary inside ${archive_name}" >&2
     exit 1
   fi
-  install -m 0755 "${tmp_dir}/mateone" "${MATEONE_INSTALL_DIR}/mateone"
+  install -m 0755 "${TMP_DIR}/mateone" "${MATEONE_INSTALL_DIR}/mateone"
 
   if curl -fsSL "${base_url}/mateone-web-dist.tar.gz" -o "$web_archive" 2>/dev/null; then
     verify_sha256 "$sums_path" "mateone-web-dist.tar.gz" "$web_archive"
@@ -112,4 +137,6 @@ main() {
   echo "  mateone start --open"
 }
 
-main "$@"
+if [[ "${MATEONE_INSTALL_LIB_ONLY:-0}" != "1" ]]; then
+  main "$@"
+fi

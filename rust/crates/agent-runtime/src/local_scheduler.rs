@@ -1,20 +1,31 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{Datelike, Local, TimeZone, Timelike, Utc};
 use mateone_collections::RwLock;
 use serde::{Deserialize, Serialize};
+use tokio::process::Command;
 use uuid::Uuid;
 
+use crate::cli_adapter::{
+    build_cli_command_spec, build_cli_env_for_request, find_binary_candidates,
+    normalize_harness_kind, parse_cli_output_line, CliCredentialMode, CliStreamEvent,
+    CliTurnStreamRequest,
+};
 use crate::exec::run_workspace_command;
 use crate::harness::{HarnessKind, TurnEvent, TurnRequest};
 use crate::registry::SessionRegistry;
 use crate::server::RuntimeAppState;
 
-const MAX_STORED_RUNS: usize = 200;
+const MAX_RUNS_PER_SCHEDULE: usize = 50;
+const MAX_STORED_RUNS: usize = 500;
+const MAX_CONCURRENT_SCHEDULE_RUNS: usize = 4;
 const MAX_CONSECUTIVE_FAILURES: u32 = 5;
 const CRON_LOOKAHEAD_MINUTES: usize = 366 * 24 * 60;
+const CLI_SCHEDULE_TIMEOUT_SECS: u64 = 120;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -141,6 +152,12 @@ pub struct CronSchedule {
     days_of_month: Vec<bool>,
     months: Vec<bool>,
     days_of_week: Vec<bool>,
+    dom_is_wildcard: bool,
+    dow_is_wildcard: bool,
+}
+
+fn is_wildcard_field(raw: &str) -> bool {
+    matches!(raw.trim(), "*" | "*/1")
 }
 
 impl CronSchedule {
@@ -167,6 +184,8 @@ impl CronSchedule {
             days_of_month: parse_cron_field(parts[2], 1, 31, false)?,
             months: parse_cron_field(parts[3], 1, 12, false)?,
             days_of_week: parse_cron_field(parts[4], 0, 6, true)?,
+            dom_is_wildcard: is_wildcard_field(parts[2]),
+            dow_is_wildcard: is_wildcard_field(parts[4]),
         })
     }
 
@@ -177,11 +196,19 @@ impl CronSchedule {
         let month = dt.month() as usize;
         let dow = dt.weekday().num_days_from_sunday() as usize;
 
+        let dom_ok = self.days_of_month.get(dom).copied().unwrap_or(false);
+        let dow_ok = self.days_of_week.get(dow).copied().unwrap_or(false);
+        // Standard Vixie Cron semantics: if both DOM and DOW are restricted, either match triggers.
+        let day_ok = if !self.dom_is_wildcard && !self.dow_is_wildcard {
+            dom_ok || dow_ok
+        } else {
+            dom_ok && dow_ok
+        };
+
         self.minutes.get(minute).copied().unwrap_or(false)
             && self.hours.get(hour).copied().unwrap_or(false)
-            && self.days_of_month.get(dom).copied().unwrap_or(false)
             && self.months.get(month).copied().unwrap_or(false)
-            && self.days_of_week.get(dow).copied().unwrap_or(false)
+            && day_ok
     }
 
     pub fn next_run_ms(&self, after_ms: i64) -> Option<i64> {
@@ -204,14 +231,11 @@ fn parse_cron_value(raw: &str, min: usize, max: usize, wrap_sunday: bool) -> Res
         .trim()
         .parse::<usize>()
         .map_err(|_| format!("Invalid cron number '{raw}'"))?;
-    let normalized = if wrap_sunday && val == 7 { 0 } else { val };
-    if normalized < min || normalized > max {
-        return Err(format!(
-            "Cron value {val} out of range [{min}, {}]",
-            if wrap_sunday { 7 } else { max }
-        ));
+    let effective_max = if wrap_sunday { 7 } else { max };
+    if val < min || val > effective_max {
+        return Err(format!("Cron value {val} out of range [{min}, {effective_max}]"));
     }
-    Ok(normalized)
+    Ok(val)
 }
 
 fn parse_cron_field(
@@ -255,13 +279,17 @@ fn parse_cron_field(
             (s, e)
         } else {
             let single = parse_cron_value(range_part, min, max, wrap_sunday)?;
-            let end_val = if item.contains('/') { max } else { single };
-            (single, end_val)
+            let normalized = if wrap_sunday && single == 7 { 0 } else { single };
+            let end_val = if item.contains('/') { max } else { normalized };
+            (normalized, end_val)
         };
 
         let mut cur = start;
         while cur <= end {
-            table[cur] = true;
+            let slot = if wrap_sunday && cur == 7 { 0 } else { cur };
+            if slot < table.len() {
+                table[slot] = true;
+            }
             cur += step;
         }
     }
@@ -357,14 +385,41 @@ impl LocalSchedulerStore {
 
     fn persist(&self, data: &SchedulerData) {
         if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let tmp = self.path.with_extension("json.tmp");
-        if let Ok(encoded) = serde_json::to_string_pretty(data) {
-            if std::fs::write(&tmp, encoded).is_ok() {
-                let _ = std::fs::rename(&tmp, &self.path);
+            if let Err(err) = std::fs::create_dir_all(parent) {
+                tracing::warn!(path = %parent.display(), error = %err, "failed to create scheduler store directory");
+                return;
             }
         }
+        let tmp = self.path.with_extension("json.tmp");
+        let encoded = match serde_json::to_string_pretty(data) {
+            Ok(encoded) => encoded,
+            Err(err) => {
+                tracing::warn!(path = %self.path.display(), error = %err, "failed to serialize scheduler data");
+                return;
+            }
+        };
+        if let Err(err) = std::fs::write(&tmp, encoded) {
+            tracing::warn!(path = %tmp.display(), error = %err, "failed to write temp scheduler file");
+            return;
+        }
+        if let Err(err) = std::fs::rename(&tmp, &self.path) {
+            tracing::warn!(path = %self.path.display(), error = %err, "failed to rename scheduler store file");
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+
+    fn retain_runs_with_per_schedule_cap(data: &mut SchedulerData) {
+        let mut counts = std::collections::HashMap::<String, usize>::new();
+        data.runs.retain(|run| {
+            let count = counts.entry(run.schedule_id.clone()).or_insert(0);
+            if *count >= MAX_RUNS_PER_SCHEDULE {
+                false
+            } else {
+                *count += 1;
+                true
+            }
+        });
+        data.runs.truncate(MAX_STORED_RUNS);
     }
 
     pub fn list_schedules(&self) -> Vec<LocalScheduleRecord> {
@@ -710,43 +765,7 @@ impl LocalSchedulerStore {
             }
         } else {
             let cwd = resolve_working_dir(schedule.working_dir.as_deref());
-            let harness = parse_harness_kind(&schedule.agent_kind);
-            let temp_id = make_id("sched_sess");
-            let _snap = registry.create_session(Some(temp_id.clone()), harness, cwd, Some(16));
-            let prompt = if schedule.prompt_or_command.trim().is_empty() {
-                schedule.name.clone()
-            } else {
-                schedule.prompt_or_command.clone()
-            };
-            let events = registry
-                .execute_turn(
-                    &temp_id,
-                    &TurnRequest {
-                        prompt,
-                        model: None,
-                        system_prompt: None,
-                    },
-                )
-                .unwrap_or_default();
-            let _ = registry.stop_session(&temp_id);
-            let final_text = events
-                .iter()
-                .find_map(|ev| match ev {
-                    TurnEvent::TurnCompleted { final_text, .. } => Some(final_text.clone()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| {
-                    format!(
-                        "Local background run completed for {}: {}",
-                        schedule.agent_kind, schedule.name
-                    )
-                });
-            let finished = Utc::now().timestamp_millis();
-            (
-                "succeeded".to_string(),
-                final_text.chars().take(1200).collect(),
-                (finished - started_at).max(1) as u64,
-            )
+            execute_agent_schedule_turn(registry, &schedule, &cwd, started_at).await
         };
 
         let finished_at = Utc::now().timestamp_millis().max(started_at);
@@ -783,7 +802,7 @@ impl LocalSchedulerStore {
                 }
             }
             guard.runs.insert(0, run.clone());
-            guard.runs.truncate(MAX_STORED_RUNS);
+            Self::retain_runs_with_per_schedule_cap(&mut guard);
             self.persist(&guard);
         }
 
@@ -795,6 +814,7 @@ impl LocalSchedulerStore {
         mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
+            let sem = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_SCHEDULE_RUNS));
             let mut interval = tokio::time::interval(Duration::from_secs(15));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
@@ -806,18 +826,25 @@ impl LocalSchedulerStore {
                             if *shutdown_rx.borrow() {
                                 return;
                             }
-                            let req = TriggerScheduleReq {
-                                fire_source: Some("cron".to_string()),
-                                precheck_passed: Some(true),
-                                worktree_hibernated: Some(false),
+                            let Ok(permit) = sem.clone().try_acquire_owned() else {
+                                break;
                             };
-                            if let Err(err) = state
-                                .scheduler
-                                .trigger_schedule(&state.registry, &id, req)
-                                .await
-                            {
-                                tracing::warn!(schedule_id = %id, error = %err, "scheduled job trigger skipped/failed");
-                            }
+                            let task_state = state.clone();
+                            tokio::spawn(async move {
+                                let _permit = permit;
+                                let req = TriggerScheduleReq {
+                                    fire_source: Some("cron".to_string()),
+                                    precheck_passed: Some(true),
+                                    worktree_hibernated: Some(false),
+                                };
+                                if let Err(err) = task_state
+                                    .scheduler
+                                    .trigger_schedule(&task_state.registry, &id, req)
+                                    .await
+                                {
+                                    tracing::warn!(schedule_id = %id, error = %err, "scheduled job trigger skipped/failed");
+                                }
+                            });
                         }
                     }
                     changed = shutdown_rx.changed() => {
@@ -829,6 +856,167 @@ impl LocalSchedulerStore {
             }
         })
     }
+}
+
+async fn execute_agent_schedule_turn(
+    registry: &SessionRegistry,
+    schedule: &LocalScheduleRecord,
+    cwd: &str,
+    started_at: i64,
+) -> (String, String, u64) {
+    let prompt = if schedule.prompt_or_command.trim().is_empty() {
+        schedule.name.clone()
+    } else {
+        schedule.prompt_or_command.clone()
+    };
+
+    let raw_kind = schedule.agent_kind.trim().to_ascii_lowercase();
+    let use_cli_probe = !matches!(raw_kind.as_str(), "" | "native" | "local");
+
+    if use_cli_probe {
+        let canonical = normalize_harness_kind(&schedule.agent_kind);
+        let cli_req = CliTurnStreamRequest {
+            harness_kind: canonical.to_string(),
+            cwd: cwd.to_string(),
+            prompt: prompt.clone(),
+            session_id: None,
+            interactive_permissions: Some(false),
+            model: None,
+            permission_mode: Some("plan".to_string()),
+            resume_session_id: None,
+            credential_mode: CliCredentialMode::Native,
+            base_url: None,
+            api_key: None,
+            binary_path: None,
+            reasoning_effort: None,
+        };
+        let spec = build_cli_command_spec(&cli_req);
+        if let Some(resolved_bin) = find_binary_candidates(&[spec.binary.as_str()]) {
+            let env_map = build_cli_env_for_request(
+                canonical,
+                CliCredentialMode::Native,
+                None,
+                None,
+                None,
+                &std::env::vars().collect(),
+            );
+            let mut cmd = Command::new(&resolved_bin);
+            cmd.args(&spec.args)
+                .current_dir(cwd)
+                .envs(env_map)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+
+            match tokio::time::timeout(Duration::from_secs(CLI_SCHEDULE_TIMEOUT_SECS), cmd.output())
+                .await
+            {
+                Ok(Ok(out)) => {
+                    let stdout_raw = String::from_utf8_lossy(&out.stdout);
+                    let stderr_raw = String::from_utf8_lossy(&out.stderr);
+                    let mut collected = String::new();
+                    for line in stdout_raw.lines() {
+                        let (events, _meta) = parse_cli_output_line(canonical, line);
+                        for ev in events {
+                            match ev {
+                                CliStreamEvent::Delta { delta } => collected.push_str(&delta),
+                                CliStreamEvent::Done { final_text, .. }
+                                    if collected.is_empty() && !final_text.is_empty() =>
+                                {
+                                    collected = final_text;
+                                }
+                                CliStreamEvent::Error { message, .. } if collected.is_empty() => {
+                                    collected = message;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    let trimmed = collected.trim();
+                    let finished = Utc::now().timestamp_millis();
+                    let elapsed = (finished - started_at).max(1) as u64;
+                    if out.status.success() {
+                        let summary = if !trimmed.is_empty() {
+                            trimmed.chars().take(1200).collect()
+                        } else if !stdout_raw.trim().is_empty() {
+                            stdout_raw.trim().chars().take(1200).collect()
+                        } else {
+                            format!("CLI {canonical} completed in {cwd}")
+                        };
+                        return ("succeeded".to_string(), summary, elapsed);
+                    }
+                    let err_detail = if !stderr_raw.trim().is_empty() {
+                        stderr_raw.trim()
+                    } else if !trimmed.is_empty() {
+                        trimmed
+                    } else {
+                        "CLI exited with non-zero status"
+                    };
+                    return (
+                        "failed".to_string(),
+                        format!(
+                            "CLI {canonical} exit {}: {}",
+                            out.status.code().unwrap_or(1),
+                            err_detail.chars().take(1000).collect::<String>()
+                        ),
+                        elapsed,
+                    );
+                }
+                Ok(Err(err)) => {
+                    let finished = Utc::now().timestamp_millis();
+                    return (
+                        "failed".to_string(),
+                        format!("Failed to launch CLI '{}': {err}", spec.binary),
+                        (finished - started_at).max(1) as u64,
+                    );
+                }
+                Err(_) => {
+                    let finished = Utc::now().timestamp_millis();
+                    return (
+                        "failed".to_string(),
+                        format!(
+                            "CLI '{}' timed out after {CLI_SCHEDULE_TIMEOUT_SECS}s",
+                            spec.binary
+                        ),
+                        (finished - started_at).max(1) as u64,
+                    );
+                }
+            }
+        }
+    }
+
+    let harness = parse_harness_kind(&schedule.agent_kind);
+    let temp_id = make_id("sched_sess");
+    let _snap = registry.create_session(Some(temp_id.clone()), harness, cwd.to_string(), Some(16));
+    let events = registry
+        .execute_turn(
+            &temp_id,
+            &TurnRequest {
+                prompt,
+                model: None,
+                system_prompt: None,
+            },
+        )
+        .unwrap_or_default();
+    let _ = registry.stop_session(&temp_id);
+    let final_text = events
+        .iter()
+        .find_map(|ev| match ev {
+            TurnEvent::TurnCompleted { final_text, .. } => Some(final_text.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| {
+            format!(
+                "Local background run completed for {}: {}",
+                schedule.agent_kind, schedule.name
+            )
+        });
+    let finished = Utc::now().timestamp_millis();
+    (
+        "succeeded".to_string(),
+        final_text.chars().take(1200).collect(),
+        (finished - started_at).max(1) as u64,
+    )
 }
 
 #[cfg(test)]
@@ -845,12 +1033,74 @@ mod tests {
         assert!(validate_cron_expr("invalid cron").is_err());
         assert!(validate_cron_expr("99 * * * *").is_err());
 
+        // Regression: Sunday range 5-7 (Fri/Sat/Sun) must parse and match Sun(0), Fri(5), Sat(6).
+        let weekend_plus = validate_cron_expr("0 9 * * 5-7").expect("5-7 range");
+        assert!(weekend_plus.days_of_week[0]);
+        assert!(weekend_plus.days_of_week[5]);
+        assert!(weekend_plus.days_of_week[6]);
+        assert!(!weekend_plus.days_of_week[1]);
+        assert!(!weekend_plus.days_of_week[4]);
+
+        // Regression: When both DOM and DOW are non-wildcard, Vixie Cron uses OR semantics.
+        let dom_or_dow = validate_cron_expr("0 9 15 * 1").expect("dom/dow OR");
+        assert!(!dom_or_dow.dom_is_wildcard);
+        assert!(!dom_or_dow.dow_is_wildcard);
+        let aug_15_thu = Local.with_ymd_and_hms(2024, 8, 15, 9, 0, 0).unwrap();
+        let aug_12_mon = Local.with_ymd_and_hms(2024, 8, 12, 9, 0, 0).unwrap();
+        let aug_13_tue = Local.with_ymd_and_hms(2024, 8, 13, 9, 0, 0).unwrap();
+        assert!(dom_or_dow.matches_local(&aug_15_thu));
+        assert!(dom_or_dow.matches_local(&aug_12_mon));
+        assert!(!dom_or_dow.matches_local(&aug_13_tue));
+
         let now = Utc::now().timestamp_millis();
         let next = compute_next_run_ms("*/5 * * * *", now).expect("next run");
         assert!(next > now);
         let dt = Local.timestamp_millis_opt(next).unwrap();
         assert_eq!(dt.minute() % 5, 0);
         assert_eq!(dt.second(), 0);
+    }
+
+    #[test]
+    fn retains_runs_per_schedule_without_starving_infrequent_jobs() {
+        let mut data = SchedulerData::default();
+        for idx in 0..60 {
+            data.runs.push(LocalScheduleRunRecord {
+                id: format!("fast_{idx}"),
+                schedule_id: "sched_fast".into(),
+                fire_source: "cron".into(),
+                status: "succeeded".into(),
+                phase: "completed".into(),
+                output_summary: None,
+                started_at: 10_000 - idx,
+                finished_at: Some(10_000 - idx),
+                duration_ms: 1,
+            });
+        }
+        data.runs.push(LocalScheduleRunRecord {
+            id: "weekly_1".into(),
+            schedule_id: "sched_weekly".into(),
+            fire_source: "cron".into(),
+            status: "succeeded".into(),
+            phase: "completed".into(),
+            output_summary: Some("preserved".into()),
+            started_at: 1,
+            finished_at: Some(2),
+            duration_ms: 1,
+        });
+
+        LocalSchedulerStore::retain_runs_with_per_schedule_cap(&mut data);
+        let fast_count = data
+            .runs
+            .iter()
+            .filter(|r| r.schedule_id == "sched_fast")
+            .count();
+        let weekly_count = data
+            .runs
+            .iter()
+            .filter(|r| r.schedule_id == "sched_weekly")
+            .count();
+        assert_eq!(fast_count, MAX_RUNS_PER_SCHEDULE);
+        assert_eq!(weekly_count, 1);
     }
 
     #[test]

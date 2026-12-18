@@ -2168,5 +2168,12 @@
   "settings.notifications.onPermission": "権限承認待ち時に通知",
   "settings.notifications.onError": "エラー発生時に通知",
   "settings.notifications.onlyBackground": "バックグラウンド時のみ通知する",
-  "settings.notifications.soundEnabled": "控えめな完了チャイムを鳴らす"
+  "settings.notifications.soundEnabled": "控えめな完了チャイムを鳴らす",
+  "settings.diagnostics.title": "診断サポートバンドル",
+  "settings.diagnostics.desc": "不具合報告用に、ランタイム状態・CLI バージョン・マスク済みログを収集します。",
+  "settings.diagnostics.redactedBadge": "機密情報とパスをマスク済み",
+  "settings.diagnostics.collectBtn": "収集してプレビュー",
+  "settings.diagnostics.copyBtn": "サマリーをコピー",
+  "settings.diagnostics.copiedBtn": "コピー済み",
+  "settings.diagnostics.downloadBtn": "バンドルを保存 (.json)"
 }

@@ -5,6 +5,7 @@ pub mod cli_adapter;
 pub mod cli_updater;
 pub mod codex_app_server;
 pub mod collab_hub;
+pub mod diagnostics;
 pub mod exec;
 pub mod file_browser;
 pub mod handoff;

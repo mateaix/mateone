@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::cli_updater::{check_local_cli_updates, execute_local_cli_update};
+use crate::diagnostics::collect_diagnostic_bundle;
 use crate::handoff::{build_cross_harness_handoff_with_options, HandoffDepth};
 use crate::harness::HarnessKind;
 use crate::permission_gate::{PermissionDecision, PermissionResolution};
@@ -130,6 +131,7 @@ pub fn engineering_router() -> Router<RuntimeAppState> {
         .route("/v1/git/worktrees/cleanup", post(cleanup_session_worktree))
         .route("/v1/runtime/resources", get(get_runtime_resources))
         .route("/v1/runtime/pools/evict", post(evict_runtime_pools))
+        .route("/v1/runtime/diagnostics/bundle", get(get_diagnostic_bundle_route))
         .route("/v1/harnesses/local-cli/check-updates", post(check_cli_updates))
         .route("/v1/harnesses/local-cli/{kind}/update", post(update_cli_peer))
         .route("/v1/workspace/ports", get(list_workspace_ports))
@@ -306,6 +308,11 @@ async fn evict_runtime_pools(State(state): State<RuntimeAppState>) -> impl IntoR
     Json(json!({
         "evicted": acp + codex,
     }))
+}
+
+async fn get_diagnostic_bundle_route(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    let bundle = collect_diagnostic_bundle(&state).await;
+    Json(bundle)
 }
 
 async fn check_cli_updates(State(state): State<RuntimeAppState>) -> impl IntoResponse {

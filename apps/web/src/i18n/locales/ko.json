@@ -2168,5 +2168,12 @@
   "settings.notifications.onPermission": "도구 권한 요청 시 알림",
   "settings.notifications.onError": "턴 실패 시 알림",
   "settings.notifications.onlyBackground": "백그라운드 상태일 때만 알림",
-  "settings.notifications.soundEnabled": "완료 차임벨 소리 재생"
+  "settings.notifications.soundEnabled": "완료 차임벨 소리 재생",
+  "settings.diagnostics.title": "진단 지원 번들",
+  "settings.diagnostics.desc": "문제 제보 시 활용할 수 있도록 런타임 상태, CLI 버전 및 마스킹된 로그를 수집합니다.",
+  "settings.diagnostics.redactedBadge": "비밀키 및 경로 마스킹됨",
+  "settings.diagnostics.collectBtn": "수집 및 미리보기",
+  "settings.diagnostics.copyBtn": "요약 복사",
+  "settings.diagnostics.copiedBtn": "복사됨",
+  "settings.diagnostics.downloadBtn": "번들 다운로드 (.json)"
 }

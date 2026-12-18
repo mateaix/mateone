@@ -537,3 +537,30 @@ export async function executeWorkspaceCleanup(
     body: JSON.stringify({ root, ids, allowDirty }),
   });
 }
+
+export interface DiagnosticCliSummary {
+  kind: string;
+  displayName: string;
+  installed: boolean;
+  version?: string | null;
+  loggedIn: boolean;
+}
+
+export interface DiagnosticBundleResponse {
+  generatedAtMs: number;
+  appVersion: string;
+  os: string;
+  arch: string;
+  daemonPid: number;
+  daemonMemoryMb: number;
+  inFlightTurns: number;
+  idleAcpProcesses: number;
+  idleCodexProcesses: number;
+  localSessionsCount: number;
+  localCliSummary: DiagnosticCliSummary[];
+  recentDaemonLogLines: string[];
+}
+
+export async function fetchDiagnosticBundle(): Promise<DiagnosticBundleResponse> {
+  return runtimeFetchJson<DiagnosticBundleResponse>('/v1/runtime/diagnostics/bundle', {}, 8000);
+}

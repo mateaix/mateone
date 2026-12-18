@@ -2168,5 +2168,12 @@
   "settings.notifications.onPermission": "Notificar al pedir permisos",
   "settings.notifications.onError": "Notificar si hay error",
   "settings.notifications.onlyBackground": "Solo avisar en segundo plano",
-  "settings.notifications.soundEnabled": "Reproducir timbre sutil"
+  "settings.notifications.soundEnabled": "Reproducir timbre sutil",
+  "settings.diagnostics.title": "Paquete de diagnóstico",
+  "settings.diagnostics.desc": "Recopila el estado del entorno, versiones CLI y registros censurados para soporte.",
+  "settings.diagnostics.redactedBadge": "Claves y rutas censuradas",
+  "settings.diagnostics.collectBtn": "Generar vista previa",
+  "settings.diagnostics.copyBtn": "Copiar resumen",
+  "settings.diagnostics.copiedBtn": "Copiado",
+  "settings.diagnostics.downloadBtn": "Descargar JSON"
 }

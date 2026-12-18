@@ -2168,5 +2168,12 @@
   "settings.notifications.onPermission": "等待权限确认时提醒",
   "settings.notifications.onError": "任务失败时提醒",
   "settings.notifications.onlyBackground": "仅当窗口位于后台时提醒",
-  "settings.notifications.soundEnabled": "播放柔和完成提示音"
+  "settings.notifications.soundEnabled": "播放柔和完成提示音",
+  "settings.diagnostics.title": "诊断与支持信息导出",
+  "settings.diagnostics.desc": "一键生成包含运行状态、CLI 版本与脱敏日志的诊断包，便于反馈问题。",
+  "settings.diagnostics.redactedBadge": "已自动脱敏密钥与路径",
+  "settings.diagnostics.collectBtn": "采集并预览",
+  "settings.diagnostics.copyBtn": "复制摘要",
+  "settings.diagnostics.copiedBtn": "已复制",
+  "settings.diagnostics.downloadBtn": "导出支持包 (.json)"
 }

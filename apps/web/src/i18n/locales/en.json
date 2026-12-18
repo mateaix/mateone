@@ -2168,5 +2168,12 @@
   "settings.notifications.onPermission": "Notify on tool permission prompt",
   "settings.notifications.onError": "Notify on turn failure",
   "settings.notifications.onlyBackground": "Only alert when tab/window is backgrounded",
-  "settings.notifications.soundEnabled": "Play subtle completion chime"
+  "settings.notifications.soundEnabled": "Play subtle completion chime",
+  "settings.diagnostics.title": "Diagnostic Support Bundle",
+  "settings.diagnostics.desc": "Collect runtime health, warm pool counts, CLI versions, and sanitized logs for issue reports.",
+  "settings.diagnostics.redactedBadge": "Secrets & $HOME Redacted",
+  "settings.diagnostics.collectBtn": "Collect & Preview",
+  "settings.diagnostics.copyBtn": "Copy Summary",
+  "settings.diagnostics.copiedBtn": "Copied",
+  "settings.diagnostics.downloadBtn": "Download Bundle (.json)"
 }

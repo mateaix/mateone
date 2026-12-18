@@ -2134,5 +2134,16 @@
   "settings.trust.addBtn": "Añadir carpeta",
   "settings.trust.empty": "Aún no hay carpetas de confianza guardadas.",
   "settings.trust.revoke": "Revocar confianza",
-  "settings.trust.revokeAll": "Revocar todas"
+  "settings.trust.revokeAll": "Revocar todas",
+  "workspace.handoff.headerBtn": "Continuar en otra CLI / sesión",
+  "workspace.handoff.title": "Continuar sesión en otro agente",
+  "workspace.handoff.subtitle": "Genera un resumen sin duplicados y abre una nueva sesión enlazada.",
+  "workspace.handoff.targetCli": "CLI destino",
+  "workspace.handoff.depthCompact": "Compacto",
+  "workspace.handoff.depthDetailed": "Detallado",
+  "workspace.handoff.briefLabel": "Resumen de traspaso (editable)",
+  "workspace.handoff.generating": "Generando...",
+  "workspace.handoff.launching": "Creando sesión...",
+  "workspace.handoff.launchBtn": "Abrir sesión enlazada",
+  "workspace.handoff.defaultTitle": "Sesión continuada"
 }

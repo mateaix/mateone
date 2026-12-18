@@ -2134,5 +2134,16 @@
   "settings.trust.addBtn": "Add Folder",
   "settings.trust.empty": "No trusted workspace folders saved yet.",
   "settings.trust.revoke": "Revoke trust",
-  "settings.trust.revokeAll": "Revoke all trusted folders"
+  "settings.trust.revokeAll": "Revoke all trusted folders",
+  "workspace.handoff.headerBtn": "Continue in another CLI / session",
+  "workspace.handoff.title": "Continue Session in Another Agent",
+  "workspace.handoff.subtitle": "Generate a deduplicated handoff brief and launch a linked session.",
+  "workspace.handoff.targetCli": "Target CLI",
+  "workspace.handoff.depthCompact": "Compact",
+  "workspace.handoff.depthDetailed": "Detailed",
+  "workspace.handoff.briefLabel": "Continuation Brief (editable)",
+  "workspace.handoff.generating": "Synthesizing...",
+  "workspace.handoff.launching": "Creating session...",
+  "workspace.handoff.launchBtn": "Open Linked Session",
+  "workspace.handoff.defaultTitle": "Continued Session"
 }

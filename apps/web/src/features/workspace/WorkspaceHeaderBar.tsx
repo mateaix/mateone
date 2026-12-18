@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles, Users } from 'lucide-react';
+import { Activity, ArrowRightCircle, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles, Users } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { UiSelect } from '../../components/ui';
@@ -25,6 +25,7 @@ export interface WorkspaceHeaderBarProps {
   collabOpen?: boolean;
   onToggleCollab?: () => void;
   onOpenInputHandoff?: () => void;
+  onOpenContinueHandoff?: () => void;
   hasCompanion?: boolean;
   glanceOpen?: boolean;
   onToggleGlance?: () => void;
@@ -44,6 +45,7 @@ export function WorkspaceHeaderBar({
   collabOpen,
   onToggleCollab,
   onOpenInputHandoff,
+  onOpenContinueHandoff,
   hasCompanion,
   glanceOpen,
   onToggleGlance,
@@ -131,6 +133,18 @@ export function WorkspaceHeaderBar({
             title={t('headerBar.atAGlance')}
           >
             <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        )}
+        {onOpenContinueHandoff && (
+          <button
+            type="button"
+            data-testid="header-continue-handoff"
+            onClick={onOpenContinueHandoff}
+            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
+            style={{ color: 'var(--mo-fg-muted)' }}
+            title={t('workspace.handoff.headerBtn')}
+          >
+            <ArrowRightCircle className="h-3.5 w-3.5 shrink-0" />
           </button>
         )}
         {onOpenInputHandoff && (

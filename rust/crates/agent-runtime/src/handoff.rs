@@ -125,6 +125,23 @@ pub fn compact_tool_result(raw: &str, max_bytes: usize) -> CompactedToolResult {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum HandoffDepth {
+    Compact,
+    #[default]
+    Detailed,
+}
+
+impl HandoffDepth {
+    pub fn from_str_lossy(raw: Option<&str>) -> Self {
+        match raw.map(str::trim).map(str::to_lowercase).as_deref() {
+            Some("compact") => Self::Compact,
+            _ => Self::Detailed,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HandoffPackage {
     pub session_id: String,
@@ -133,8 +150,37 @@ pub struct HandoffPackage {
     pub reason: String,
     pub compacted_entries: usize,
     pub total_entries: usize,
+    pub deduplicated_entries: usize,
+    pub depth: HandoffDepth,
     pub context_prompt: String,
     pub created_at_ms: i64,
+}
+
+fn dedupe_transcript_entries(transcript: &[TranscriptEntry]) -> (Vec<&TranscriptEntry>, usize) {
+    let mut seen_assistant_hashes: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    let mut rev_kept = Vec::with_capacity(transcript.len());
+    let mut deduped = 0usize;
+
+    // Walk backward so we always keep the most recent version of unchanged assistant text.
+    for entry in transcript.iter().rev() {
+        let normalized = entry
+            .content
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if normalized.is_empty() {
+            deduped += 1;
+            continue;
+        }
+        if entry.role == "assistant" && !seen_assistant_hashes.insert(normalized) {
+            deduped += 1;
+            continue;
+        }
+        rev_kept.push(entry);
+    }
+    rev_kept.reverse();
+    (rev_kept, deduped)
 }
 
 /// Converts a session transcript from `from_harness` to `to_harness`, compacting oversized entries
@@ -147,11 +193,51 @@ pub fn build_cross_harness_handoff(
     transcript: &[TranscriptEntry],
     max_chars: usize,
 ) -> HandoffPackage {
-    let mut compacted_entries = 0usize;
-    let mut lines: Vec<String> = Vec::with_capacity(transcript.len());
+    build_cross_harness_handoff_with_options(
+        session_id,
+        from_harness,
+        to_harness,
+        reason,
+        transcript,
+        max_chars,
+        HandoffDepth::Detailed,
+        None,
+    )
+}
 
-    for entry in transcript {
-        let res = compact_tool_result(&entry.content, DEFAULT_TOOL_RESULT_MAX_BYTES);
+#[allow(clippy::too_many_arguments)]
+pub fn build_cross_harness_handoff_with_options(
+    session_id: &str,
+    from_harness: HarnessKind,
+    to_harness: HarnessKind,
+    reason: &str,
+    transcript: &[TranscriptEntry],
+    max_chars: usize,
+    depth: HandoffDepth,
+    working_dir: Option<&str>,
+) -> HandoffPackage {
+    let (deduped_entries, deduplicated_entries) = dedupe_transcript_entries(transcript);
+    let selected_entries: Vec<&TranscriptEntry> = if depth == HandoffDepth::Compact
+        && deduped_entries.len() > 5
+    {
+        let mut subset = vec![deduped_entries[0]];
+        subset.extend_from_slice(&deduped_entries[deduped_entries.len() - 4..]);
+        subset
+    } else {
+        deduped_entries
+    };
+
+    let mut compacted_entries = 0usize;
+    let mut lines: Vec<String> = Vec::with_capacity(selected_entries.len());
+
+    let per_entry_cap = if depth == HandoffDepth::Compact {
+        1600
+    } else {
+        DEFAULT_TOOL_RESULT_MAX_BYTES
+    };
+
+    for entry in &selected_entries {
+        let res = compact_tool_result(&entry.content, per_entry_cap);
         if res.marker.is_some() {
             compacted_entries += 1;
         }
@@ -170,10 +256,18 @@ pub fn build_cross_harness_handoff(
     }
     kept.reverse();
 
+    let ws_line = working_dir
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|w| format!("workspace: {w} | "))
+        .unwrap_or_default();
+
     let header = format!(
-        "[Cross-Harness Handoff: {} -> {} | reason: {} | turns: {}/{}]\n\n",
+        "[Cross-Harness Handoff: {} -> {} | {}depth: {:?} | reason: {} | turns: {}/{}]\n\n",
         from_harness.as_str(),
         to_harness.as_str(),
+        ws_line,
+        depth,
         reason,
         kept.len(),
         transcript.len()
@@ -189,6 +283,8 @@ pub fn build_cross_harness_handoff(
         reason: reason.to_string(),
         compacted_entries,
         total_entries: transcript.len(),
+        deduplicated_entries,
+        depth,
         context_prompt,
         created_at_ms: Utc::now().timestamp_millis(),
     }
@@ -243,5 +339,36 @@ mod tests {
         assert_eq!(pkg.to_harness, HarnessKind::Codex);
         assert!(pkg.context_prompt.contains("claude-code -> codex"));
         assert!(pkg.context_prompt.contains("Found 4 DDD layers"));
+    }
+
+    #[test]
+    fn deduplicates_repeated_assistant_turns_and_supports_compact_depth() {
+        let entries: Vec<TranscriptEntry> = (0..7)
+            .map(|i| TranscriptEntry {
+                id: format!("m{i}"),
+                role: if i % 2 == 0 { "user" } else { "assistant" }.into(),
+                harness: HarnessKind::ClaudeCode,
+                content: if i % 2 == 1 {
+                    "Repeated assistant reply".into()
+                } else {
+                    format!("User step {i}")
+                },
+                created_at_ms: i as i64,
+            })
+            .collect();
+        let pkg = build_cross_harness_handoff_with_options(
+            "sess_2",
+            HarnessKind::ClaudeCode,
+            HarnessKind::Codex,
+            "continue",
+            &entries,
+            8192,
+            HandoffDepth::Compact,
+            Some("/tmp/repo"),
+        );
+        assert_eq!(pkg.deduplicated_entries, 2);
+        assert!(pkg.context_prompt.contains("workspace: /tmp/repo"));
+        assert!(pkg.context_prompt.contains("User step 0"));
+        assert!(pkg.context_prompt.contains("User step 6"));
     }
 }

@@ -2134,5 +2134,16 @@
   "settings.trust.addBtn": "フォルダを追加",
   "settings.trust.empty": "信頼済みフォルダはまだ登録されていません。",
   "settings.trust.revoke": "信頼を取り消す",
-  "settings.trust.revokeAll": "すべての信頼を取り消す"
+  "settings.trust.revokeAll": "すべての信頼を取り消す",
+  "workspace.handoff.headerBtn": "別の CLI / セッションへ引き継ぐ",
+  "workspace.handoff.title": "別のエージェントでセッションを継続",
+  "workspace.handoff.subtitle": "重複を省いた引き継ぎブリーフを生成し、新しいセッションを開始します。",
+  "workspace.handoff.targetCli": "引き継ぎ先 CLI",
+  "workspace.handoff.depthCompact": "コンパクト",
+  "workspace.handoff.depthDetailed": "詳細",
+  "workspace.handoff.briefLabel": "引き継ぎブリーフ (編集可能)",
+  "workspace.handoff.generating": "生成中...",
+  "workspace.handoff.launching": "作成中...",
+  "workspace.handoff.launchBtn": "リンク済みセッションを開く",
+  "workspace.handoff.defaultTitle": "継続セッション"
 }

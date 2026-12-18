@@ -11,6 +11,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::cli_updater::{check_local_cli_updates, execute_local_cli_update};
+use crate::handoff::{build_cross_harness_handoff_with_options, HandoffDepth};
+use crate::harness::HarnessKind;
 use crate::permission_gate::{PermissionDecision, PermissionResolution};
 use crate::port_scanner::{kill_listening_port, scan_listening_ports};
 use crate::process_monitor::collect_runtime_resources;
@@ -88,6 +90,23 @@ struct SessionSearchQuery {
     limit: Option<usize>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalHandoffBriefBody {
+    #[serde(default = "default_target_harness")]
+    target_harness: String,
+    #[serde(default)]
+    depth: Option<String>,
+    #[serde(default)]
+    reason: Option<String>,
+    #[serde(default)]
+    working_dir: Option<String>,
+}
+
+fn default_target_harness() -> String {
+    "codex".to_string()
+}
+
 pub fn engineering_router() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/cli/permissions/pending", get(list_pending_permissions))
@@ -125,6 +144,14 @@ pub fn engineering_router() -> Router<RuntimeAppState> {
         .route(
             "/v1/local-store/sessions/search",
             get(search_local_sessions_route),
+        )
+        .route(
+            "/v1/local/sessions/{id}/handoff-brief",
+            post(build_local_handoff_brief_route),
+        )
+        .route(
+            "/v1/local-store/sessions/{id}/handoff-brief",
+            post(build_local_handoff_brief_route),
         )
 }
 
@@ -388,4 +415,54 @@ async fn search_local_sessions_route(
         "query": q.q.trim(),
         "hits": hits,
     }))
+}
+
+async fn build_local_handoff_brief_route(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    Json(body): Json<LocalHandoffBriefBody>,
+) -> impl IntoResponse {
+    let Some(detail) = state.local_store.get_session_detail(&id) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("Session not found: {id}") })),
+        )
+            .into_response();
+    };
+    let from = HarnessKind::from_str_lossy(&detail.session.session.harness_kind)
+        .unwrap_or(HarnessKind::ClaudeCode);
+    let to = HarnessKind::from_str_lossy(&body.target_harness).unwrap_or(HarnessKind::Codex);
+    let entries: Vec<crate::registry::TranscriptEntry> = detail
+        .messages
+        .iter()
+        .map(|m| crate::registry::TranscriptEntry {
+            id: m.id.clone(),
+            role: m.role.clone(),
+            harness: m
+                .harness_kind
+                .as_deref()
+                .and_then(HarnessKind::from_str_lossy)
+                .unwrap_or(from),
+            content: m.content_text.clone(),
+            created_at_ms: m.created_at,
+        })
+        .collect();
+    let depth = HandoffDepth::from_str_lossy(body.depth.as_deref());
+    let working_dir = body
+        .working_dir
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .or(Some(detail.session.session.working_dir.as_str()));
+    let reason = body.reason.as_deref().unwrap_or("continue_in_new_session");
+    let pkg = build_cross_harness_handoff_with_options(
+        &id,
+        from,
+        to,
+        reason,
+        &entries,
+        12_000,
+        depth,
+        working_dir,
+    );
+    (StatusCode::OK, Json(serde_json::to_value(pkg).unwrap())).into_response()
 }

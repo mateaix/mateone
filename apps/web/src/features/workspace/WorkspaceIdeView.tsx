@@ -15,6 +15,7 @@ import { type AttachedContextChip, type BotSummary, type MemorySummary, type Ski
 import { normalizeBotProfile } from '../bots/companionTypes';
 import { buildCliCompanionPrompt, buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
+import { SessionHandoffModal } from './SessionHandoffModal';
 import { WorkspaceTrustModal } from './WorkspaceTrustModal';
 import { useWorkspaceTrustGate } from './useWorkspaceTrustGate';
 import { CompanionChatBanner } from './CompanionChatBanner';
@@ -177,6 +178,7 @@ export function WorkspaceIdeView({
     () => readSavedPermissionMode(),
   );
   const [cliCredentialMode, setCliCredentialMode] = useState<'native' | 'bridge'>('native');
+  const [handoffModalOpen, setHandoffModalOpen] = useState(false);
 
   useEffect(() => {
     writeSavedHarness(activeHarness);
@@ -1135,44 +1137,14 @@ export function WorkspaceIdeView({
     () =>
       computeSessionTelemetry(
         persistedMessages,
-        streaming
-          ? {
-              inputTokens: eng.liveUsage.inputTokens,
-              outputTokens: eng.liveUsage.outputTokens,
-              elapsedSec: streamElapsedSec,
-              activeModelId: modelSelection,
-            }
-          : undefined,
+        streaming ? { inputTokens: eng.liveUsage.inputTokens, outputTokens: eng.liveUsage.outputTokens, elapsedSec: streamElapsedSec, activeModelId: modelSelection } : undefined,
       ),
     [persistedMessages, streaming, eng.liveUsage, streamElapsedSec, modelSelection],
   );
-  const showWelcome =
-    persistedMessages.length === 0 &&
-    !optimisticUserText &&
-    !streaming &&
-    !arenaState &&
-    inlineSetupCards.length === 0;
-
+  const showWelcome = persistedMessages.length === 0 && !optimisticUserText && !streaming && !arenaState && inlineSetupCards.length === 0;
   const companionRouteLabels = useMemo(
-    () =>
-      buildCompanionRouteLabelsMap({
-        attachedChips,
-        bots,
-        modelSelection,
-        cliHarnesses,
-        cliPrefsMap,
-        resolveRoute: resolveRouteForSelection,
-        describeSelectionLabel,
-      }),
-    [
-      attachedChips,
-      bots,
-      modelSelection,
-      cliHarnesses,
-      cliPrefsMap,
-      resolveRouteForSelection,
-      describeSelectionLabel,
-    ],
+    () => buildCompanionRouteLabelsMap({ attachedChips, bots, modelSelection, cliHarnesses, cliPrefsMap, resolveRoute: resolveRouteForSelection, describeSelectionLabel }),
+    [attachedChips, bots, modelSelection, cliHarnesses, cliPrefsMap, resolveRouteForSelection, describeSelectionLabel],
   );
 
   const activeBannerBot = useMemo(() => {
@@ -1301,6 +1273,7 @@ export function WorkspaceIdeView({
           collabOpen={collabPanels.collabOpen}
           onToggleCollab={collabPanels.toggleCollab}
           onOpenInputHandoff={() => collabPanels.setHandoffOpen(true)}
+          onOpenContinueHandoff={selectedId && persistedMessages.length > 0 ? () => setHandoffModalOpen(true) : undefined}
           hasCompanion={Boolean(activeBannerBot)}
           glanceOpen={collabPanels.glanceOpen}
           onToggleGlance={collabPanels.toggleGlance}
@@ -1482,6 +1455,21 @@ export function WorkspaceIdeView({
         />
       )}
       <WorkspaceTrustModal {...trustGate.modalProps} />
+      <SessionHandoffModal
+        open={handoffModalOpen}
+        sessionId={selectedId}
+        sessionTitle={sessionTitle}
+        currentHarness={activeHarness}
+        workingDir={workspaceRoot}
+        messages={persistedMessages}
+        onClose={() => setHandoffModalOpen(false)}
+        onCreateContinuedSession={(created, seedPrompt) => {
+          onSessionsMutated?.();
+          selectSession(created.session.id);
+          setDraft(seedPrompt);
+          writeDraftStorage(created.session.id, seedPrompt);
+        }}
+      />
     </div>
   );
 }

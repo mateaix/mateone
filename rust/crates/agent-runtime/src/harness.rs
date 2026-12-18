@@ -34,6 +34,19 @@ impl HarnessKind {
             Self::Native,
         ]
     }
+
+    pub fn from_str_lossy(raw: &str) -> Option<Self> {
+        match raw.trim().to_lowercase().as_str() {
+            "claude" | "claude-code" => Some(Self::ClaudeCode),
+            "codex" => Some(Self::Codex),
+            "pi" => Some(Self::Pi),
+            "acp" => Some(Self::Acp),
+            "agentscope" => Some(Self::AgentScope),
+            "native" => Some(Self::Native),
+            other if !other.is_empty() => Some(Self::Acp),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

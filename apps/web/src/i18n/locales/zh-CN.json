@@ -2134,5 +2134,16 @@
   "settings.trust.addBtn": "添加目录",
   "settings.trust.empty": "暂无已保存的受信任工作区目录。",
   "settings.trust.revoke": "撤销信任",
-  "settings.trust.revokeAll": "撤销全部信任目录"
+  "settings.trust.revokeAll": "撤销全部信任目录",
+  "workspace.handoff.headerBtn": "跨智能体继续会话",
+  "workspace.handoff.title": "切换至其他智能体继续任务",
+  "workspace.handoff.subtitle": "生成去重精简的交接摘要，并带着上下文开启新会话。",
+  "workspace.handoff.targetCli": "目标 CLI",
+  "workspace.handoff.depthCompact": "精简",
+  "workspace.handoff.depthDetailed": "完整",
+  "workspace.handoff.briefLabel": "交接上下文摘要（可编辑）",
+  "workspace.handoff.generating": "生成摘要中...",
+  "workspace.handoff.launching": "正在创建...",
+  "workspace.handoff.launchBtn": "在新会话中继续",
+  "workspace.handoff.defaultTitle": "延续会话"
 }

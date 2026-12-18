@@ -2120,5 +2120,7 @@
   "workspace.cleanup.cleanSelected": "선택 항목 정리 ({size})",
   "workspace.cleanup.completed": "{count}개 항목을 정리하여 {freed}를 확보했습니다.",
   "cmd.sessionMatches": "{count}건 일치",
-  "cmd.searchingSessions": "세션 대화 내용을 검색하는 중..."
+  "cmd.searchingSessions": "세션 대화 내용을 검색하는 중...",
+  "workspace.cooldown.active": "쿨다운 · {remaining}",
+  "workspace.cooldown.reset": "초기화"
 }

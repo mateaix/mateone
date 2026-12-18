@@ -2120,5 +2120,7 @@
   "workspace.cleanup.cleanSelected": "選択項目を削除 ({size})",
   "workspace.cleanup.completed": "{count} 件を削除し、{freed} を解放しました。",
   "cmd.sessionMatches": "{count} 件一致",
-  "cmd.searchingSessions": "セッション履歴を検索中..."
+  "cmd.searchingSessions": "セッション履歴を検索中...",
+  "workspace.cooldown.active": "クールダウン · {remaining}",
+  "workspace.cooldown.reset": "リセット"
 }

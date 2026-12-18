@@ -1,4 +1,5 @@
 import type { UiSelectOption } from '../../components/ui';
+import { getActiveCooldown, recordSelectionCooldown } from './cooldownTracker';
 
 const QUOTA_ERROR_PATTERNS = [
   /\b429\b/,
@@ -21,6 +22,12 @@ const NON_RETRYABLE_AUTH_PATTERNS = [
   /permission denied/i,
 ];
 
+export interface FailoverTargetResult {
+  value: string;
+  label: string;
+  resetAtMs?: number;
+}
+
 export function isQuotaOrRateLimitError(message: string): boolean {
   const msg = message.trim();
   if (!msg) return false;
@@ -36,13 +43,20 @@ export function resolveFailoverRetryTarget(params: {
   currentSelection: string;
   options: UiSelectOption[];
   companionFallbacks?: string[];
-}): { value: string; label: string } | null {
-  const { error, failoverAttempted, currentSelection, options, companionFallbacks } = params;
-  if (failoverAttempted) return null;
+  nowMs?: number;
+}): FailoverTargetResult | null {
+  const { error, failoverAttempted, currentSelection, options, companionFallbacks, nowMs } = params;
   if (error instanceof Error && error.name === 'AbortError') return null;
   const errMsg = error instanceof Error ? error.message : String(error ?? '');
   if (!isQuotaOrRateLimitError(errMsg)) return null;
-  return pickNextFailoverSelection({ currentSelection, options, companionFallbacks });
+  const recorded = recordSelectionCooldown(currentSelection, errMsg, nowMs);
+  if (failoverAttempted) return null;
+  const picked = pickNextFailoverSelection({ currentSelection, options, companionFallbacks, nowMs });
+  if (!picked) return null;
+  return {
+    ...picked,
+    resetAtMs: recorded?.untilMs,
+  };
 }
 
 export function pickNextFailoverSelection(params: {
@@ -50,12 +64,14 @@ export function pickNextFailoverSelection(params: {
   options: UiSelectOption[];
   companionFallbacks?: string[];
   unavailableBadgeLabels?: string[];
-}): { value: string; label: string } | null {
+  nowMs?: number;
+}): FailoverTargetResult | null {
   const {
     currentSelection,
     options,
     companionFallbacks = [],
     unavailableBadgeLabels = ['Unavailable', '已下架', '利用不可', 'No disponible', '사용 불가'],
+    nowMs = Date.now(),
   } = params;
 
   const isEligible = (opt: UiSelectOption): boolean => {
@@ -65,12 +81,15 @@ export function pickNextFailoverSelection(params: {
     return true;
   };
 
+  const isHealthy = (opt: UiSelectOption): boolean => !getActiveCooldown(opt.value, nowMs);
+
   for (const fb of companionFallbacks) {
     const clean = fb.trim().toLowerCase();
     if (!clean) continue;
     const matched = options.find(
       (opt) =>
         isEligible(opt) &&
+        isHealthy(opt) &&
         (opt.value.toLowerCase() === clean ||
           opt.value.toLowerCase().endsWith(`::${clean}`) ||
           opt.label.toLowerCase() === clean),
@@ -78,6 +97,17 @@ export function pickNextFailoverSelection(params: {
     if (matched) return { value: matched.value, label: matched.label };
   }
 
-  const next = options.find(isEligible);
-  return next ? { value: next.value, label: next.label } : null;
+  const healthyNext = options.find((opt) => isEligible(opt) && isHealthy(opt));
+  if (healthyNext) return { value: healthyNext.value, label: healthyNext.label };
+
+  // If every eligible fallback is currently cooling down, choose the one whose cooldown expires earliest.
+  const eligible = options.filter(isEligible);
+  if (eligible.length === 0) return null;
+  eligible.sort((a, b) => {
+    const ca = getActiveCooldown(a.value, nowMs)?.untilMs ?? 0;
+    const cb = getActiveCooldown(b.value, nowMs)?.untilMs ?? 0;
+    return ca - cb;
+  });
+  const soonest = eligible[0];
+  return soonest ? { value: soonest.value, label: soonest.label } : null;
 }

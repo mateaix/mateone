@@ -2120,5 +2120,7 @@
   "workspace.cleanup.cleanSelected": "Limpiar selección ({size})",
   "workspace.cleanup.completed": "Se eliminaron {count} elementos y se liberaron {freed}.",
   "cmd.sessionMatches": "{count} coincidencias",
-  "cmd.searchingSessions": "Buscando en el historial de sesiones..."
+  "cmd.searchingSessions": "Buscando en el historial de sesiones...",
+  "workspace.cooldown.active": "Espera · {remaining}",
+  "workspace.cooldown.reset": "Restablecer"
 }

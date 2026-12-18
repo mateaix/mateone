@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Check, Copy, Pencil, RefreshCw, Shuffle } from 'lucide-react';
+import { AlertCircle, Check, Clock, Copy, Pencil, RefreshCw, Shuffle } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiSelect, type UiSelectOption } from '../../components/ui';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { saveLocalCliPref, type LocalCliPeerPref } from '../models/modelPrefs';
+import {
+  clearSelectionCooldown,
+  formatCooldownRemaining,
+  getActiveCooldown,
+} from './cooldownTracker';
 import type { ResolvedRoute, SessionMessage } from './workspaceTypes';
 
 export interface WorkspaceErrorBannerProps {
@@ -135,15 +140,31 @@ export function WorkspaceErrorBanner({
     [modelSourceOptions, modelSelection],
   );
   const [altSelection, setAltSelection] = useState<string>('');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const activeCooldown = useMemo(
+    () => getActiveCooldown(modelSelection, nowMs),
+    [modelSelection, nowMs],
+  );
+  useEffect(() => {
+    if (!activeCooldown) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [activeCooldown]);
+  useEffect(() => {
+    const sync = () => setNowMs(Date.now());
+    window.addEventListener('mateone:cooldowns-changed', sync);
+    return () => window.removeEventListener('mateone:cooldowns-changed', sync);
+  }, []);
   useEffect(() => {
     if (!altSelection || !altOptions.some((o) => o.value === altSelection)) {
       const preferred =
-        altOptions.find((o) => o.value.startsWith('local::ollama::')) ??
-        altOptions.find((o) => o.value.startsWith('cli::')) ??
+        altOptions.find((o) => !getActiveCooldown(o.value, nowMs) && o.value.startsWith('local::ollama::')) ??
+        altOptions.find((o) => !getActiveCooldown(o.value, nowMs) && o.value.startsWith('cli::')) ??
+        altOptions.find((o) => !getActiveCooldown(o.value, nowMs)) ??
         altOptions[0];
       setAltSelection(preferred?.value ?? '');
     }
-  }, [altOptions, altSelection]);
+  }, [altOptions, altSelection, nowMs]);
 
   return (
     <div
@@ -298,6 +319,31 @@ export function WorkspaceErrorBanner({
                   <Pencil className="h-3 w-3" />
                   <span>{t('errorBanner.editBtn')}</span>
                 </button>
+              )}
+
+              {activeCooldown && modelSelection && (
+                <div
+                  data-testid="error-cooldown-pill"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] text-amber-500"
+                >
+                  <Clock className="h-3 w-3 shrink-0" />
+                  <span>
+                    {t('workspace.cooldown.active', {
+                      remaining: formatCooldownRemaining(activeCooldown.untilMs - nowMs),
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="error-cooldown-reset-btn"
+                    onClick={() => {
+                      clearSelectionCooldown(modelSelection);
+                      setNowMs(Date.now());
+                    }}
+                    className="cursor-pointer underline hover:opacity-80"
+                  >
+                    {t('workspace.cooldown.reset')}
+                  </button>
+                </div>
               )}
             </div>
           )}

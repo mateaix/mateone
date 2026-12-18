@@ -2120,5 +2120,7 @@
   "workspace.cleanup.cleanSelected": "Clean Selected ({size})",
   "workspace.cleanup.completed": "Removed {count} items and freed {freed}.",
   "cmd.sessionMatches": "{count} matches",
-  "cmd.searchingSessions": "Searching session transcripts..."
+  "cmd.searchingSessions": "Searching session transcripts...",
+  "workspace.cooldown.active": "Cooldown · {remaining}",
+  "workspace.cooldown.reset": "Reset"
 }

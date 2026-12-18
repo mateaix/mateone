@@ -2120,5 +2120,7 @@
   "workspace.cleanup.cleanSelected": "清理所选 ({size})",
   "workspace.cleanup.completed": "已清理 {count} 项，释放 {freed}。",
   "cmd.sessionMatches": "{count} 处匹配",
-  "cmd.searchingSessions": "正在搜索会话历史..."
+  "cmd.searchingSessions": "正在搜索会话历史...",
+  "workspace.cooldown.active": "冷却中 · {remaining}",
+  "workspace.cooldown.reset": "重置冷却"
 }

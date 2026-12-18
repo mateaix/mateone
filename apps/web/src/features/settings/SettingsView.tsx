@@ -19,6 +19,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { apiRequest, probeBackendHealth, type BackendHealthProbe, type LocaleCode, type ThemeMode } from '../../lib/api';
+import { SettingsNotificationsSection } from './SettingsNotificationsSection';
 import { SettingsTrustedWorkspacesSection } from './SettingsTrustedWorkspacesSection';
 import { useTheme } from '../../theme';
 import {
@@ -776,6 +777,8 @@ export function SettingsView() {
       </section>
 
       <SettingsTrustedWorkspacesSection />
+
+      <SettingsNotificationsSection />
 
       <UiModal
         open={addServerOpen}

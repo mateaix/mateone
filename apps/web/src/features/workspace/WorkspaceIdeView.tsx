@@ -17,6 +17,7 @@ import { buildCliCompanionPrompt, buildCompanionRouteLabelsMap, resolveActiveCom
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
 import { SessionHandoffModal } from './SessionHandoffModal';
 import { WorkspaceTrustModal } from './WorkspaceTrustModal';
+import { useWorkspaceNotifications } from './useWorkspaceNotifications';
 import { useWorkspaceTrustGate } from './useWorkspaceTrustGate';
 import { CompanionChatBanner } from './CompanionChatBanner';
 import { RewindConfirmModal } from './RewindConfirmModal';
@@ -683,6 +684,10 @@ export function WorkspaceIdeView({
     onSessionsMutated,
   });
 
+  const { notifyTurnOutcome } = useWorkspaceNotifications({
+    pendingPermissions: eng.permissionCards,
+    onSelectSession: selectSession,
+  });
   const sendStreamRef = useRef<((p?: string, c?: AttachedContextChip[], o?: Record<string, unknown>) => void) | null>(null);
   const trustGate = useWorkspaceTrustGate({
     workspaceRoot,
@@ -1025,6 +1030,9 @@ export function WorkspaceIdeView({
       if (activeTargetSessionId && shouldMarkSessionUnreadOnFinish(activeTargetSessionId, selectedIdRef.current)) {
         if (turnCompleted) markSessionUnread(activeTargetSessionId, 'completed');
         else if (turnFailed) markSessionUnread(activeTargetSessionId, 'error');
+      }
+      if (turnCompleted || turnFailed) {
+        notifyTurnOutcome({ sessionId: activeTargetSessionId, title: sessionTitle, outcome: turnCompleted ? 'completed' : 'error', errorMessage: turnFailed ? (chatError ?? undefined) : undefined });
       }
     }
   };

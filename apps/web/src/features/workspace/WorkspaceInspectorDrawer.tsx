@@ -5,6 +5,7 @@ import {
   FolderOpen,
   GitBranch,
   GitCompare,
+  HardDrive,
   Play,
   Plus,
   RefreshCw,
@@ -18,6 +19,7 @@ import { useI18n } from '../../i18n';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
 import { TerminalQuickCommandsBar } from './TerminalQuickCommandsBar';
+import { WorkspaceCleanupModal } from './WorkspaceCleanupModal';
 import { WorkspacePortsSection } from './WorkspacePortsSection';
 import type { SessionTelemetrySummary } from './sessionTelemetry';
 import type {
@@ -161,6 +163,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
   const [tabWidths, setTabWidths] = useState<Record<InspectorTabId, number>>(() =>
     readInspectorWidths(),
   );
+  const [cleanupOpen, setCleanupOpen] = useState(false);
   const draggingRef = useRef<{ startX: number; startWidth: number; tab: InspectorTabId } | null>(
     null,
   );
@@ -656,9 +659,28 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
               />
             )}
             <WorkspacePortsSection workspaceRoot={workspaceRoot} />
+            <button
+              type="button"
+              data-testid="open-workspace-cleanup-btn"
+              onClick={() => setCleanupOpen(true)}
+              className="mo-hover flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              <HardDrive className="h-3.5 w-3.5" />
+              <span>{t('workspace.cleanup.openBtn')}</span>
+            </button>
           </div>
         )}
       </div>
+      <WorkspaceCleanupModal
+        open={cleanupOpen}
+        workspaceRoot={workspaceRoot}
+        onClose={() => setCleanupOpen(false)}
+      />
     </aside>
   );
 }

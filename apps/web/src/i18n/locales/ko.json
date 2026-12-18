@@ -2106,5 +2106,17 @@
   "workspace.quickCmd.autoRun": "즉시 실행",
   "workspace.quickCmd.autoRunHint": "입력란에 채우지 않고 클릭 시 바로 실행합니다",
   "workspace.quickCmd.labelPlaceholder": "레이블",
-  "workspace.quickCmd.commandPlaceholder": "예: npm test"
+  "workspace.quickCmd.commandPlaceholder": "예: npm test",
+  "workspace.cleanup.openBtn": "워크스페이스 디스크 정리",
+  "workspace.cleanup.title": "워크스페이스 정리 및 디스크 검사",
+  "workspace.cleanup.reclaimableSummary": "회수 가능: {total} · 선택됨: {selected}",
+  "workspace.cleanup.selectSafe": "안전한 기본값",
+  "workspace.cleanup.clearSelection": "선택 해제",
+  "workspace.cleanup.scanning": "캐시 및 워크트리를 스캔하는 중...",
+  "workspace.cleanup.empty": "정리할 수 있는 빌드 캐시나 오래된 워크트리가 없습니다.",
+  "workspace.cleanup.dirtyWarning": "커밋되지 않은 변경 사항 포함",
+  "workspace.cleanup.confirmDirty": "선택한 워크트리에 커밋되지 않은 변경 사항이 있음을 이해했으며 삭제에 동의합니다.",
+  "workspace.cleanup.cleaning": "정리 중...",
+  "workspace.cleanup.cleanSelected": "선택 항목 정리 ({size})",
+  "workspace.cleanup.completed": "{count}개 항목을 정리하여 {freed}를 확보했습니다."
 }

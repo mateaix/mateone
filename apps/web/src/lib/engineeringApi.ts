@@ -493,3 +493,47 @@ export async function fetchWorkspaceQuickCommands(
   const qs = clean ? `?root=${encodeURIComponent(clean)}` : '';
   return runtimeFetchJson<QuickCommandsDiscoveryResponse>(`/v1/workspace/quick-commands${qs}`);
 }
+
+export interface CleanupCandidateItem {
+  id: string;
+  path: string;
+  relativePath: string;
+  category: 'worktree' | 'cache' | 'build' | string;
+  sizeBytes: number;
+  fileCount: number;
+  safeDefault: boolean;
+  warning?: string | null;
+}
+
+export interface WorkspaceCleanupScanResponse {
+  root: string;
+  candidates: CleanupCandidateItem[];
+  totalReclaimableBytes: number;
+  safeReclaimableBytes: number;
+  scannedAtMs: number;
+}
+
+export interface WorkspaceCleanupExecuteResponse {
+  removedIds: string[];
+  skipped: Array<{ id: string; reason: string }>;
+  freedBytes: number;
+}
+
+export async function scanWorkspaceCleanup(
+  workspaceRoot?: string,
+): Promise<WorkspaceCleanupScanResponse> {
+  const clean = workspaceRoot?.trim() ?? '';
+  const qs = clean ? `?root=${encodeURIComponent(clean)}` : '';
+  return runtimeFetchJson<WorkspaceCleanupScanResponse>(`/v1/workspace/cleanup/scan${qs}`);
+}
+
+export async function executeWorkspaceCleanup(
+  root: string,
+  ids: string[],
+  allowDirty = false,
+): Promise<WorkspaceCleanupExecuteResponse> {
+  return runtimeFetchJson<WorkspaceCleanupExecuteResponse>('/v1/workspace/cleanup/execute', {
+    method: 'POST',
+    body: JSON.stringify({ root, ids, allowDirty }),
+  });
+}

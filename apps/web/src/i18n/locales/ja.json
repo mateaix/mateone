@@ -2106,5 +2106,17 @@
   "workspace.quickCmd.autoRun": "即実行",
   "workspace.quickCmd.autoRunHint": "入力欄に入れるのではなく、クリック時に即実行します",
   "workspace.quickCmd.labelPlaceholder": "ラベル",
-  "workspace.quickCmd.commandPlaceholder": "例: npm test"
+  "workspace.quickCmd.commandPlaceholder": "例: npm test",
+  "workspace.cleanup.openBtn": "ワークスペースのディスク整理",
+  "workspace.cleanup.title": "ワークスペースのクリーンアップ",
+  "workspace.cleanup.reclaimableSummary": "解放可能: {total} · 選択中: {selected}",
+  "workspace.cleanup.selectSafe": "安全な既定値",
+  "workspace.cleanup.clearSelection": "クリア",
+  "workspace.cleanup.scanning": "キャッシュとワークツリーをスキャン中...",
+  "workspace.cleanup.empty": "解放可能なビルドキャッシュや古いワークツリーはありません。",
+  "workspace.cleanup.dirtyWarning": "未コミットの変更が含まれています",
+  "workspace.cleanup.confirmDirty": "選択したワークツリーに未コミットの変更があることを理解した上で削除します。",
+  "workspace.cleanup.cleaning": "クリーンアップ中...",
+  "workspace.cleanup.cleanSelected": "選択項目を削除 ({size})",
+  "workspace.cleanup.completed": "{count} 件を削除し、{freed} を解放しました。"
 }

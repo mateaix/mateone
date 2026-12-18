@@ -2106,5 +2106,17 @@
   "workspace.quickCmd.autoRun": "Auto-run",
   "workspace.quickCmd.autoRunHint": "Submit discovered commands immediately instead of filling input first",
   "workspace.quickCmd.labelPlaceholder": "Label",
-  "workspace.quickCmd.commandPlaceholder": "e.g. npm test"
+  "workspace.quickCmd.commandPlaceholder": "e.g. npm test",
+  "workspace.cleanup.openBtn": "Workspace Disk Cleanup",
+  "workspace.cleanup.title": "Workspace Cleanup & Disk Inspector",
+  "workspace.cleanup.reclaimableSummary": "Reclaimable: {total} · Selected: {selected}",
+  "workspace.cleanup.selectSafe": "Safe Defaults",
+  "workspace.cleanup.clearSelection": "Clear",
+  "workspace.cleanup.scanning": "Scanning caches and worktrees...",
+  "workspace.cleanup.empty": "No reclaimable build caches or stale worktrees found.",
+  "workspace.cleanup.dirtyWarning": "Contains uncommitted changes",
+  "workspace.cleanup.confirmDirty": "I understand the selected dirty worktree has uncommitted changes and want to remove it.",
+  "workspace.cleanup.cleaning": "Cleaning...",
+  "workspace.cleanup.cleanSelected": "Clean Selected ({size})",
+  "workspace.cleanup.completed": "Removed {count} items and freed {freed}."
 }

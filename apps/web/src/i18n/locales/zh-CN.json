@@ -2106,5 +2106,17 @@
   "workspace.quickCmd.autoRun": "即点即跑",
   "workspace.quickCmd.autoRunHint": "点击自动发现的命令后立即执行，而不是仅填入输入框",
   "workspace.quickCmd.labelPlaceholder": "标签名",
-  "workspace.quickCmd.commandPlaceholder": "例如 npm test"
+  "workspace.quickCmd.commandPlaceholder": "例如 npm test",
+  "workspace.cleanup.openBtn": "工作区磁盘清理",
+  "workspace.cleanup.title": "工作区清理与空间检查",
+  "workspace.cleanup.reclaimableSummary": "可释放: {total} · 已选择: {selected}",
+  "workspace.cleanup.selectSafe": "仅选安全项",
+  "workspace.cleanup.clearSelection": "清空",
+  "workspace.cleanup.scanning": "正在扫描缓存与隔离工作树...",
+  "workspace.cleanup.empty": "未发现可清理的构建缓存或闲置工作树。",
+  "workspace.cleanup.dirtyWarning": "包含未提交的更改",
+  "workspace.cleanup.confirmDirty": "我已知晓所选工作树存在未提交改动，并确认删除。",
+  "workspace.cleanup.cleaning": "正在清理...",
+  "workspace.cleanup.cleanSelected": "清理所选 ({size})",
+  "workspace.cleanup.completed": "已清理 {count} 项，释放 {freed}。"
 }

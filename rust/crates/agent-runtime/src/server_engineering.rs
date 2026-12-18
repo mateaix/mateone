@@ -16,6 +16,7 @@ use crate::port_scanner::{kill_listening_port, scan_listening_ports};
 use crate::process_monitor::collect_runtime_resources;
 use crate::quick_commands::discover_workspace_quick_commands;
 use crate::server::RuntimeAppState;
+use crate::workspace_cleanup::{execute_workspace_cleanup, scan_workspace_cleanup};
 use crate::worktree::{cleanup_worktree_safe, create_isolated_session_worktree};
 
 #[derive(Debug, Deserialize)]
@@ -70,6 +71,15 @@ struct KillPortBody {
     port: u16,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCleanupExecuteBody {
+    root: String,
+    ids: Vec<String>,
+    #[serde(default)]
+    allow_dirty: bool,
+}
+
 pub fn engineering_router() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/cli/permissions/pending", get(list_pending_permissions))
@@ -98,6 +108,11 @@ pub fn engineering_router() -> Router<RuntimeAppState> {
         .route("/v1/workspace/ports", get(list_workspace_ports))
         .route("/v1/workspace/ports/kill", post(kill_workspace_port))
         .route("/v1/workspace/quick-commands", get(list_workspace_quick_commands))
+        .route("/v1/workspace/cleanup/scan", get(scan_workspace_cleanup_route))
+        .route(
+            "/v1/workspace/cleanup/execute",
+            post(execute_workspace_cleanup_route),
+        )
 }
 
 async fn list_pending_permissions(
@@ -308,4 +323,44 @@ async fn list_workspace_quick_commands(Query(q): Query<WorkspaceRootQuery>) -> i
             commands: Vec::new(),
         });
     Json(res)
+}
+
+async fn scan_workspace_cleanup_route(Query(q): Query<WorkspaceRootQuery>) -> impl IntoResponse {
+    let root = q
+        .root
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let res = tokio::task::spawn_blocking(move || scan_workspace_cleanup(&root)).await;
+    match res {
+        Ok(Ok(scan)) => (StatusCode::OK, Json(serde_json::to_value(scan).unwrap())).into_response(),
+        Ok(Err(msg)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn execute_workspace_cleanup_route(
+    Json(body): Json<WorkspaceCleanupExecuteBody>,
+) -> impl IntoResponse {
+    let root = PathBuf::from(body.root.trim());
+    let ids = body.ids;
+    let allow_dirty = body.allow_dirty;
+    let res =
+        tokio::task::spawn_blocking(move || execute_workspace_cleanup(&root, &ids, allow_dirty))
+            .await;
+    match res {
+        Ok(Ok(out)) => (StatusCode::OK, Json(serde_json::to_value(out).unwrap())).into_response(),
+        Ok(Err(msg)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
 }

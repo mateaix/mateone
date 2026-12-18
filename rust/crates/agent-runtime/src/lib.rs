@@ -34,4 +34,5 @@ pub mod server_schedules;
 pub mod server_security;
 pub mod turn_guard;
 pub mod turn_queue;
+pub mod workspace_cleanup;
 pub mod worktree;

@@ -2106,5 +2106,17 @@
   "workspace.quickCmd.autoRun": "Ejecutar ya",
   "workspace.quickCmd.autoRunHint": "Ejecuta el comando inmediatamente al hacer clic en lugar de solo rellenar",
   "workspace.quickCmd.labelPlaceholder": "Etiqueta",
-  "workspace.quickCmd.commandPlaceholder": "p. ej. npm test"
+  "workspace.quickCmd.commandPlaceholder": "p. ej. npm test",
+  "workspace.cleanup.openBtn": "Limpieza de disco del espacio",
+  "workspace.cleanup.title": "Limpieza y uso de disco del espacio",
+  "workspace.cleanup.reclaimableSummary": "Recuperable: {total} · Seleccionado: {selected}",
+  "workspace.cleanup.selectSafe": "Seguros por defecto",
+  "workspace.cleanup.clearSelection": "Limpiar",
+  "workspace.cleanup.scanning": "Escaneando cachés y worktrees...",
+  "workspace.cleanup.empty": "No se encontraron cachés ni worktrees antiguos recuperables.",
+  "workspace.cleanup.dirtyWarning": "Contiene cambios sin confirmar",
+  "workspace.cleanup.confirmDirty": "Entiendo que el worktree seleccionado tiene cambios sin confirmar y deseo eliminarlo.",
+  "workspace.cleanup.cleaning": "Limpiando...",
+  "workspace.cleanup.cleanSelected": "Limpiar selección ({size})",
+  "workspace.cleanup.completed": "Se eliminaron {count} elementos y se liberaron {freed}."
 }

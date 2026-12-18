@@ -2122,5 +2122,17 @@
   "cmd.sessionMatches": "{count} 件一致",
   "cmd.searchingSessions": "セッション履歴を検索中...",
   "workspace.cooldown.active": "クールダウン · {remaining}",
-  "workspace.cooldown.reset": "リセット"
+  "workspace.cooldown.reset": "リセット",
+  "workspace.trust.title": "このワークスペースフォルダを信頼しますか？",
+  "workspace.trust.desc": "ローカル CLI エージェントはこのディレクトリ内でファイルの読み取り・編集およびコマンド実行を行います:",
+  "workspace.trust.hint": "信頼できないソースの場合は、ファイルを変更しない読み取り専用のプランモードで続行してください。",
+  "workspace.trust.trustBtn": "信頼して続行",
+  "workspace.trust.planOnlyBtn": "プランモードで続行",
+  "settings.trust.title": "信頼済みワークスペース",
+  "settings.trust.desc": "再確認なしでエージェントの編集・コマンド実行を許可するフォルダを管理します。",
+  "settings.trust.enablePrompt": "未信頼フォルダで確認する",
+  "settings.trust.addBtn": "フォルダを追加",
+  "settings.trust.empty": "信頼済みフォルダはまだ登録されていません。",
+  "settings.trust.revoke": "信頼を取り消す",
+  "settings.trust.revokeAll": "すべての信頼を取り消す"
 }

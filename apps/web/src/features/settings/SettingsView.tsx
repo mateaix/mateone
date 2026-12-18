@@ -19,6 +19,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { apiRequest, probeBackendHealth, type BackendHealthProbe, type LocaleCode, type ThemeMode } from '../../lib/api';
+import { SettingsTrustedWorkspacesSection } from './SettingsTrustedWorkspacesSection';
 import { useTheme } from '../../theme';
 import {
   DEFAULT_CONNECTION_CONFIG,
@@ -773,6 +774,8 @@ export function SettingsView() {
           </div>
         )}
       </section>
+
+      <SettingsTrustedWorkspacesSection />
 
       <UiModal
         open={addServerOpen}

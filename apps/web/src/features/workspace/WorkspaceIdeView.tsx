@@ -13,14 +13,10 @@ import { CLI_PREFS_EVENT, MODELS_PREFS_EVENT, PREF_HIDDEN_KEY, readJsonMap, read
 import { parseModelsJsonArray, type AccountWalletView, type ManagedCloudModelView } from '../models/types';
 import { type AttachedContextChip, type BotSummary, type MemorySummary, type SkillSummary } from './composerPalette';
 import { normalizeBotProfile } from '../bots/companionTypes';
-import {
-  buildCliCompanionPrompt,
-  buildCompanionRouteLabelsMap,
-  resolveActiveCompanions,
-  resolveCompanionExecution,
-  stripCompanionXmlTags,
-} from './companionExecution';
+import { buildCliCompanionPrompt, buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
+import { WorkspaceTrustModal } from './WorkspaceTrustModal';
+import { useWorkspaceTrustGate } from './useWorkspaceTrustGate';
 import { CompanionChatBanner } from './CompanionChatBanner';
 import { RewindConfirmModal } from './RewindConfirmModal';
 import { WorkspaceComposer } from './WorkspaceComposer';
@@ -685,6 +681,16 @@ export function WorkspaceIdeView({
     onSessionsMutated,
   });
 
+  const sendStreamRef = useRef<((p?: string, c?: AttachedContextChip[], o?: Record<string, unknown>) => void) | null>(null);
+  const trustGate = useWorkspaceTrustGate({
+    workspaceRoot,
+    cliPermissionMode,
+    onSetPermissionMode: setCliPermissionMode,
+    isCliTurnForSelection: (sel) => resolveRouteForSelection(sel).route === 'cli',
+    activeSelection: modelSelection,
+    onDispatchTurn: (payload, trustBypass) => void sendStreamRef.current?.(payload.promptOverride, payload.extraChips as AttachedContextChip[] | undefined, { ...(payload.options ?? {}), trustBypass }),
+  });
+
   const handleSendStream = async (
     promptOverride?: string,
     extraChips?: AttachedContextChip[],
@@ -695,6 +701,8 @@ export function WorkspaceIdeView({
       selectionOverride?: string;
       failoverAttempted?: boolean;
       sessionIdOverride?: string | null;
+      permissionOverride?: 'default' | 'plan' | 'acceptEdits';
+      trustBypass?: boolean;
     },
   ) => {
     const rawInput = promptOverride ?? draft; const rawUserText = rawInput.trim();
@@ -704,6 +712,7 @@ export function WorkspaceIdeView({
     const activeSelection = options?.selectionOverride ?? modelSelection;
     const effectiveSelectedId = options?.sessionIdOverride !== undefined ? options.sessionIdOverride : (selectedIdRef.current ?? selectedId);
     if ((!rawUserText && activeChips.length === 0 && !activeQuote?.trim()) || (streaming && !options?.failoverAttempted)) return;
+    if (!options?.trustBypass && !options?.failoverAttempted && !trustGate.checkOrPrompt({ promptOverride, extraChips, options })) return;
 
     const displayPrompt =
       rawUserText ||
@@ -902,10 +911,10 @@ export function WorkspaceIdeView({
             executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
             modelOverride: overrides.modelId ?? singleCompanionExec?.modelOverride,
             reasoningEffort: effortCtrl.effort,
-            permissionOverride: singleCompanionExec?.permissionOverride,
+            permissionOverride: options?.permissionOverride ?? singleCompanionExec?.permissionOverride,
             companionMeta,
             magpieBridge: magpieTarget?.mode === 'cli' ? { baseUrl: magpieTarget.baseUrl, supplier: magpieTarget.supplier, inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok, outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok } : undefined,
-            priorMessages, skipUserPersistence: effectiveSkipUserPersistence, workspaceRoot: effectiveCwd, cliPermissionMode,
+            priorMessages, skipUserPersistence: effectiveSkipUserPersistence, workspaceRoot: effectiveCwd, cliPermissionMode: options?.permissionOverride ?? cliPermissionMode,
             effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: handle.abortController.signal,
             externalCliSessionRef, activeCliTurnIdRef: handle.activeCliTurnIdRef, cliThinkingRef: handle.cliThinkingRef,
             onThinking: handle.appendThinking,
@@ -1017,6 +1026,7 @@ export function WorkspaceIdeView({
       }
     }
   };
+  sendStreamRef.current = handleSendStream as typeof sendStreamRef.current;
 
   const handleRegenerateMessage = async (
     assistantMsg: SessionMessage,
@@ -1051,22 +1061,8 @@ export function WorkspaceIdeView({
       el.style.height = `${Math.min(180, el.scrollHeight)}px`;
     }, 0);
   }, []);
-
-  const handleQuote = useCallback(
-    (text: string) => {
-      setQuotedText(text.trim());
-      focusComposerAtEnd(draft);
-    },
-    [draft, focusComposerAtEnd],
-  );
-
-  const handleEditMessage = useCallback(
-    (text: string) => {
-      setDraft(text);
-      focusComposerAtEnd(text);
-    },
-    [focusComposerAtEnd],
-  );
+  const handleQuote = useCallback((text: string) => { setQuotedText(text.trim()); focusComposerAtEnd(draft); }, [draft, focusComposerAtEnd]);
+  const handleEditMessage = useCallback((text: string) => { setDraft(text); focusComposerAtEnd(text); }, [focusComposerAtEnd]);
 
   const handleShareSession = useCallback(async () => {
     if (!selectedId) return;
@@ -1485,6 +1481,7 @@ export function WorkspaceIdeView({
           }}
         />
       )}
+      <WorkspaceTrustModal {...trustGate.modalProps} />
     </div>
   );
 }

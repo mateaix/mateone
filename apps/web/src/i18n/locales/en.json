@@ -2122,5 +2122,17 @@
   "cmd.sessionMatches": "{count} matches",
   "cmd.searchingSessions": "Searching session transcripts...",
   "workspace.cooldown.active": "Cooldown · {remaining}",
-  "workspace.cooldown.reset": "Reset"
+  "workspace.cooldown.reset": "Reset",
+  "workspace.trust.title": "Trust this workspace folder?",
+  "workspace.trust.desc": "Local coding CLIs can read, edit files, and run shell commands inside this directory:",
+  "workspace.trust.hint": "If this folder comes from an untrusted source, choose Read-Only Plan Mode so no files are modified.",
+  "workspace.trust.trustBtn": "Trust Folder & Continue",
+  "workspace.trust.planOnlyBtn": "Continue in Plan Mode",
+  "settings.trust.title": "Trusted Workspaces",
+  "settings.trust.desc": "Remember folders where local coding agents can execute edits and commands without re-prompting.",
+  "settings.trust.enablePrompt": "Prompt for untrusted folders",
+  "settings.trust.addBtn": "Add Folder",
+  "settings.trust.empty": "No trusted workspace folders saved yet.",
+  "settings.trust.revoke": "Revoke trust",
+  "settings.trust.revokeAll": "Revoke all trusted folders"
 }

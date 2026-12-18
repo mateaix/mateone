@@ -2122,5 +2122,17 @@
   "cmd.sessionMatches": "{count} coincidencias",
   "cmd.searchingSessions": "Buscando en el historial de sesiones...",
   "workspace.cooldown.active": "Espera · {remaining}",
-  "workspace.cooldown.reset": "Restablecer"
+  "workspace.cooldown.reset": "Restablecer",
+  "workspace.trust.title": "¿Confiar en esta carpeta del espacio?",
+  "workspace.trust.desc": "Los agentes CLI locales podrán leer, editar archivos y ejecutar comandos dentro de este directorio:",
+  "workspace.trust.hint": "Si la carpeta proviene de una fuente no confiable, continúa en modo Plan de solo lectura.",
+  "workspace.trust.trustBtn": "Confiar y continuar",
+  "workspace.trust.planOnlyBtn": "Continuar en modo Plan",
+  "settings.trust.title": "Espacios de trabajo de confianza",
+  "settings.trust.desc": "Administra carpetas donde los agentes locales pueden operar sin volver a preguntar.",
+  "settings.trust.enablePrompt": "Preguntar en carpetas nuevas",
+  "settings.trust.addBtn": "Añadir carpeta",
+  "settings.trust.empty": "Aún no hay carpetas de confianza guardadas.",
+  "settings.trust.revoke": "Revocar confianza",
+  "settings.trust.revokeAll": "Revocar todas"
 }

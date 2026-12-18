@@ -2122,5 +2122,17 @@
   "cmd.sessionMatches": "{count} 处匹配",
   "cmd.searchingSessions": "正在搜索会话历史...",
   "workspace.cooldown.active": "冷却中 · {remaining}",
-  "workspace.cooldown.reset": "重置冷却"
+  "workspace.cooldown.reset": "重置冷却",
+  "workspace.trust.title": "是否信任此工作区目录？",
+  "workspace.trust.desc": "本地编程 CLI 智能体将可以在以下目录内读取、修改文件并执行终端命令：",
+  "workspace.trust.hint": "如果代码来自未知或不可信来源，建议先以只读规划模式运行，不修改任何文件。",
+  "workspace.trust.trustBtn": "信任该目录并继续",
+  "workspace.trust.planOnlyBtn": "以只读规划模式继续",
+  "settings.trust.title": "受信任的工作区",
+  "settings.trust.desc": "记录已授权本地编程智能体直接编辑与执行命令的工作区根目录。",
+  "settings.trust.enablePrompt": "未信任目录执行前弹窗确认",
+  "settings.trust.addBtn": "添加目录",
+  "settings.trust.empty": "暂无已保存的受信任工作区目录。",
+  "settings.trust.revoke": "撤销信任",
+  "settings.trust.revokeAll": "撤销全部信任目录"
 }

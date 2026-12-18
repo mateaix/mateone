@@ -2098,5 +2098,13 @@
   "workspace.ports.badgeCore": "コア",
   "workspace.ports.copyUrl": "URL をコピー",
   "workspace.ports.kill": "プロセスを停止",
-  "workspace.ports.killConfirm": "停止を確認"
+  "workspace.ports.killConfirm": "停止を確認",
+  "workspace.quickCmd.add": "追加",
+  "workspace.quickCmd.pin": "ピン留め",
+  "workspace.quickCmd.unpin": "ピン留め解除",
+  "workspace.quickCmd.remove": "カスタムコマンドを削除",
+  "workspace.quickCmd.autoRun": "即実行",
+  "workspace.quickCmd.autoRunHint": "入力欄に入れるのではなく、クリック時に即実行します",
+  "workspace.quickCmd.labelPlaceholder": "ラベル",
+  "workspace.quickCmd.commandPlaceholder": "例: npm test"
 }

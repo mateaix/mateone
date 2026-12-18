@@ -2098,5 +2098,13 @@
   "workspace.ports.badgeCore": "Core",
   "workspace.ports.copyUrl": "Copy URL",
   "workspace.ports.kill": "Stop process",
-  "workspace.ports.killConfirm": "Confirm Stop"
+  "workspace.ports.killConfirm": "Confirm Stop",
+  "workspace.quickCmd.add": "Add",
+  "workspace.quickCmd.pin": "Pin quick command",
+  "workspace.quickCmd.unpin": "Unpin quick command",
+  "workspace.quickCmd.remove": "Remove custom command",
+  "workspace.quickCmd.autoRun": "Auto-run",
+  "workspace.quickCmd.autoRunHint": "Submit discovered commands immediately instead of filling input first",
+  "workspace.quickCmd.labelPlaceholder": "Label",
+  "workspace.quickCmd.commandPlaceholder": "e.g. npm test"
 }

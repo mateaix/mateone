@@ -472,3 +472,24 @@ export async function killWorkspacePort(
     },
   );
 }
+
+export interface QuickCommandItem {
+  id: string;
+  label: string;
+  command: string;
+  source: string;
+  category: 'dev' | 'test' | 'build' | 'lint' | 'other' | string;
+}
+
+export interface QuickCommandsDiscoveryResponse {
+  root: string;
+  commands: QuickCommandItem[];
+}
+
+export async function fetchWorkspaceQuickCommands(
+  workspaceRoot?: string,
+): Promise<QuickCommandsDiscoveryResponse> {
+  const clean = workspaceRoot?.trim() ?? '';
+  const qs = clean ? `?root=${encodeURIComponent(clean)}` : '';
+  return runtimeFetchJson<QuickCommandsDiscoveryResponse>(`/v1/workspace/quick-commands${qs}`);
+}

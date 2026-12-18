@@ -2098,5 +2098,13 @@
   "workspace.ports.badgeCore": "Núcleo",
   "workspace.ports.copyUrl": "Copiar URL",
   "workspace.ports.kill": "Detener proceso",
-  "workspace.ports.killConfirm": "Confirmar parada"
+  "workspace.ports.killConfirm": "Confirmar parada",
+  "workspace.quickCmd.add": "Añadir",
+  "workspace.quickCmd.pin": "Fijar comando",
+  "workspace.quickCmd.unpin": "Desfijar comando",
+  "workspace.quickCmd.remove": "Eliminar comando",
+  "workspace.quickCmd.autoRun": "Ejecutar ya",
+  "workspace.quickCmd.autoRunHint": "Ejecuta el comando inmediatamente al hacer clic en lugar de solo rellenar",
+  "workspace.quickCmd.labelPlaceholder": "Etiqueta",
+  "workspace.quickCmd.commandPlaceholder": "p. ej. npm test"
 }

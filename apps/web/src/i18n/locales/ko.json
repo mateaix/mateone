@@ -2098,5 +2098,13 @@
   "workspace.ports.badgeCore": "코어",
   "workspace.ports.copyUrl": "URL 복사",
   "workspace.ports.kill": "프로세스 중지",
-  "workspace.ports.killConfirm": "중지 확인"
+  "workspace.ports.killConfirm": "중지 확인",
+  "workspace.quickCmd.add": "추가",
+  "workspace.quickCmd.pin": "고정",
+  "workspace.quickCmd.unpin": "고정 해제",
+  "workspace.quickCmd.remove": "사용자 명령 삭제",
+  "workspace.quickCmd.autoRun": "즉시 실행",
+  "workspace.quickCmd.autoRunHint": "입력란에 채우지 않고 클릭 시 바로 실행합니다",
+  "workspace.quickCmd.labelPlaceholder": "레이블",
+  "workspace.quickCmd.commandPlaceholder": "예: npm test"
 }

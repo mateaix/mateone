@@ -14,6 +14,7 @@ use crate::cli_updater::{check_local_cli_updates, execute_local_cli_update};
 use crate::permission_gate::{PermissionDecision, PermissionResolution};
 use crate::port_scanner::{kill_listening_port, scan_listening_ports};
 use crate::process_monitor::collect_runtime_resources;
+use crate::quick_commands::discover_workspace_quick_commands;
 use crate::server::RuntimeAppState;
 use crate::worktree::{cleanup_worktree_safe, create_isolated_session_worktree};
 
@@ -96,6 +97,7 @@ pub fn engineering_router() -> Router<RuntimeAppState> {
         .route("/v1/harnesses/local-cli/{kind}/update", post(update_cli_peer))
         .route("/v1/workspace/ports", get(list_workspace_ports))
         .route("/v1/workspace/ports/kill", post(kill_workspace_port))
+        .route("/v1/workspace/quick-commands", get(list_workspace_quick_commands))
 }
 
 async fn list_pending_permissions(
@@ -289,4 +291,21 @@ async fn kill_workspace_port(Json(body): Json<KillPortBody>) -> impl IntoRespons
         )
             .into_response(),
     }
+}
+
+async fn list_workspace_quick_commands(Query(q): Query<WorkspaceRootQuery>) -> impl IntoResponse {
+    let root = q
+        .root
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let res = tokio::task::spawn_blocking(move || discover_workspace_quick_commands(&root))
+        .await
+        .unwrap_or_else(|_| crate::quick_commands::QuickCommandsDiscoveryResult {
+            root: String::new(),
+            commands: Vec::new(),
+        });
+    Json(res)
 }

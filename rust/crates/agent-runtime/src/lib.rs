@@ -20,6 +20,7 @@ pub mod policy;
 pub mod port_scanner;
 pub mod process_monitor;
 pub mod project_context;
+pub mod quick_commands;
 pub mod registry;
 pub mod rope;
 pub mod server;

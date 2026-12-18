@@ -2098,5 +2098,13 @@
   "workspace.ports.badgeCore": "核心服务",
   "workspace.ports.copyUrl": "复制链接",
   "workspace.ports.kill": "结束进程",
-  "workspace.ports.killConfirm": "确认结束"
+  "workspace.ports.killConfirm": "确认结束",
+  "workspace.quickCmd.add": "新增",
+  "workspace.quickCmd.pin": "置顶快捷命令",
+  "workspace.quickCmd.unpin": "取消置顶",
+  "workspace.quickCmd.remove": "删除自定义命令",
+  "workspace.quickCmd.autoRun": "即点即跑",
+  "workspace.quickCmd.autoRunHint": "点击自动发现的命令后立即执行，而不是仅填入输入框",
+  "workspace.quickCmd.labelPlaceholder": "标签名",
+  "workspace.quickCmd.commandPlaceholder": "例如 npm test"
 }

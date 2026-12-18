@@ -17,6 +17,7 @@ import type { ExecutionPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
+import { TerminalQuickCommandsBar } from './TerminalQuickCommandsBar';
 import { WorkspacePortsSection } from './WorkspacePortsSection';
 import type { SessionTelemetrySummary } from './sessionTelemetry';
 import type {
@@ -556,22 +557,11 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
 
         {inspectorTab === 'terminal' && (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <div className="flex flex-wrap gap-1">
-              {['git status -s', 'pwd', 'ls -la'].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => onRunCommand(preset)}
-                  className="cursor-pointer rounded border px-2 py-0.5 font-mono text-[10px]"
-                  style={{
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-secondary)',
-                  }}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
+            <TerminalQuickCommandsBar
+              workspaceRoot={workspaceRoot}
+              onRunCommand={(cmd) => onRunCommand(cmd)}
+              onPopulateCommand={(cmd) => onTermCmdChange(cmd)}
+            />
             <div className="flex gap-1.5">
               <input
                 value={termCmd}

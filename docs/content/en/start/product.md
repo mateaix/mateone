@@ -28,7 +28,7 @@ If A gets the timing right but B mentions a page refresh, copy B’s question be
 
 ## Check the actual code
 
-Open your repository on desktop. You can [split the work in Orca](../workspace/orca.md) if you want separate implementation and test reports. Ask a coding agent to locate the delete handler, notification and timer, then propose a failing test before editing. Use `/diff` to see whether the second deletion still cancels the first timer. `/review` sends unstaged changes immediately. Check what you can share before using a cloud model.
+Open your repository on desktop. You can [split the work in Agent Teams](../workspace/orca.md) if you want separate implementation and test reports. Ask a coding agent to locate the delete handler, notification and timer, then propose a failing test before editing. Use `/diff` to see whether the second deletion still cancels the first timer. `/review` sends unstaged changes immediately. Check what you can share before using a cloud model.
 
 ![Inspect the Git changes in the workspace.](../../../public/screens/en-diff.png)
 

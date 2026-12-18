@@ -24,7 +24,9 @@ Prueba con «Usa solo los dos archivos adjuntos. ¿Qué función genera el error
 
 ## Pide a un compañero que revise los cambios
 
-Escribe `@`, elige un compañero y comprueba el motor que usará. Si eliges dos, cada uno responderá por separado. Para repartir archivos, usa [Orca](orca.md). Revisa la ruta antes de autorizar un comando.
+Escribe `@`, elige un compañero y comprueba el motor que usará. Si eliges dos, cada uno responderá por separado. Para repartir archivos, usa [Equipos de agentes](orca.md). Revisa la ruta antes de autorizar un comando.
+
+Puedes cambiar a otro chat mientras responde un turno: la tarea termina en segundo plano y marca un punto sin leer en la barra lateral. Si envías otro mensaje durante la respuesta quedará en cola, y si detienes el turno se conserva el texto generado hasta ese momento.
 
 ## Reintentar tras un error
 

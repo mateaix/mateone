@@ -1,16 +1,23 @@
 # Connection and appearance
 
-Open Settings at the bottom left. Choose the language, appearance and where requests run. Changing the theme leaves your connections alone.
+Open Settings at the bottom left to choose your language, theme, and connection mode—including whether you want to run MateOne personally without Java or connect to a team backend.
 
 ![General settings · Appearance above the two service planes](../../../public/screens/en-settings.png)
 
 ## Choose a mode
 
-- **Hybrid:** use shared sessions and workflows with files and CLIs on your computer.
-- **Backend only:** rely on team services. A remote server cannot directly see your computer’s folders.
-- **Local:** use installed models or CLIs. Features that require a backend may be unavailable.
+- **Local (no Java needed):** best for solo work (`mateone start --open` or `/chat?mode=local` enters this mode directly). Chat, 15 local CLIs, Ollama/Magpie, Git diffs, local memory, companions, and background Cron schedules all run on your computer.
+- **Hybrid:** use team accounts, shared chats, and workflow approvals together with files and CLIs on your computer.
+- **Backend only:** rely purely on team services; a remote server cannot directly read folders on your computer.
 
-Test the two connections separately. Send a message without a file, then open a familiar folder with `/files`. If only the second step fails, check the local runtime before changing provider credentials.
+| Everyday capability | Local (Zero-Java) | Hybrid / Team backend |
+| --- | --- | --- |
+| Chat, Arena PK & Consensus Debate | Included | Included |
+| Local files, `/diff` & 15 coding CLIs | Included | Included (Hybrid) |
+| Companions, local memory & Cron schedules | Included (`~/.mateone/`) | Included (shared) |
+| Team accounts, shared quotas & approvals | — | Included |
+
+Test both connections separately: send a short message without files, then run `/files` on a known folder. If only `/files` fails, check the local runtime before changing API keys.
 
 ## Check what leaves your computer
 
@@ -18,4 +25,4 @@ A local CLI can still call a cloud service. Before attaching files or diffs, che
 
 ## Adjust reading preferences
 
-Choose light, dark or system appearance and the interface language. The documentation site remembers its own settings in this browser.
+On first visit, MateOne detects your browser language automatically, and you can switch anytime between English, Simplified Chinese, Japanese, Spanish, and Korean (saved locally). Choose light, dark, High Contrast Dark, Midnight OLED, or system appearance. The documentation site stores its own language and theme separately.

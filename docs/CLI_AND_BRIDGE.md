@@ -1,65 +1,68 @@
-# MateOne 12 大本地 CLI 引擎与 Rust Bridge 多协议接入指南
+# 本机编程 CLI 与本地桥接使用说明
 
-MateOne 最显著的工程护城河之一，是将碎片化的海内外编程 CLI 生态与多模型 API 协议**完全统一在同一套高性能 Rust 运行时（`mateone-agent-runtime` + `mateone-llm-bridge`）之下**。
+如果你电脑上同时装了 Claude Code、Codex CLI、Kimi Code、Gemini CLI 等工具，过去每换一个工具都要重新配环境、查登录状态、看输出日志。
 
----
-
-## 一、12 大本地 CLI 引擎全景协议矩阵
-
-下表对应接口 `GET /v1/harnesses/local-cli`（实现见 `rust/crates/agent-runtime/src/cli_adapter.rs` 与 `acp_client.rs`）：
-
-| `kind` 标识 | 名称 | 地域 | 可执行命令 | 协议模式 | 热进程池 | 深度登录探测与引导命令 | Bridge 支持 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `kimi-code` | **Kimi Code CLI** | 国内 · 月之暗面 | `kimi` | `acp-stdio` | 180s（最多 2 并发） | 解析真实凭据；`kimi login` | 支持 |
-| `qoder` | **Qoder CLI** | 国内 · 阿里 | `qodercli` | `acp-stdio / stream-json` | 180s | 深度探测 `~/.qoder*` 凭证；`qodercli login` | 支持 |
-| `qwen-code` | **Qwen Code CLI** | 国内 · 通义 | `qwen` | `acp-stdio / stream-json` | 180s | 深度探测 `~/.qwen` OAuth / Key；`qwen` | 支持 |
-| `codebuddy` | **CodeBuddy CLI** | 国内 · 腾讯 | `codebuddy` | `stream-json` | — | Token/Env 深度校验；`codebuddy` | 支持 |
-| `iflow` | **iFlow CLI** | 国内 · 心流 | `iflow` | `acp-stdio` | 180s | Token/Env 深度校验；`iflow` | 支持 |
-| `trae` | **Trae Agent CLI** | 国内 · 字节 | `trae` | `stream-json` | — | Token/Env 深度校验；`trae` | 支持 |
-| `claude-code` | **Claude Code CLI** | 海外 · Anthropic | `claude` | `stream-json` | — | 原生凭证 + 实时 `tool_use` 块；`claude login` | 支持 |
-| `codex` | **Codex CLI** | 海外 · OpenAI | `codex` | `app-server-jsonrpc` | 持久 App-Server | `~/.codex/auth.json`；`codex login` | 支持 |
-| `gemini-cli` | **Gemini CLI** | 海外 · Google | `gemini` | `acp-stdio` | 180s（最多 2 并发） | 深度检验 `~/.gemini` 凭证 / API Key；`gemini` | 支持 |
-| `cursor-agent` | **Cursor Agent CLI** | 海外 · Cursor | `cursor-agent` | `stream-json` | — | 深度校验 Token（非空目录即放行）；`cursor-agent login` | 支持 |
-| `opencode` | **OpenCode / ACP** | 海外 · 开源 | `opencode` | `acp-stdio` | 180s（最多 2 并发） | `~/.local/share/opencode/auth.json`；`opencode auth login` | 支持 |
-| `pi` | **Pi Coding Agent** | 海外 · Pi Agent | `pi` | `pi-json` | — | Token/Env 深度校验 + `thinking_delta` | 支持 |
+MateOne 帮你把本机已经装好的 **15 个编程 CLI** 统一收到一个面板里，沿用你原本的目录权限和工作习惯；就算手头没有某家的官方订阅，也能直接借你本机的 Ollama、Magpie 或自己的 API Key 把它跑起来。
 
 ---
 
-## 二、ACP v1 统一引擎与 180 秒热进程池（`acp_client.rs`）
+## 一、支持哪些本机编程 CLI（共 15 个）
 
-对于 `kimi-code`、`opencode`、`gemini-cli`、`qoder`、`qwen-code`、`iflow` 这 6 个支持 ACP（Agent Client Protocol）的 CLI，MateOne 不采用“每次问答冷启动一次进程”的低效做法，而是实现了一套通用工业级常驻管理层：
+打开「设置 → 模型供应商 → 本机 CLI 对端」，点击「重新扫描本机 CLI」即可自动识别下面这些已安装工具：
 
-1. **冷启仅发生一次**：首次会话通过 `env_clear().envs(child_env)` 安全隔离启动 `acp` 子进程，完成 `initialize` 与 `session/new` 握手；
-2. **智能热复用**：同一 `(harness, cwd, binary, credential_mode, base_url)` 的后续连续对话直接从 `AcpProcessPool` 取出已预热的子进程（180s 空闲 TTL，单 Key 最多保留 2 个进程），实测二次唤醒仅需 **40ms–110ms**（例如 `opencode` 第二轮总端到端完成耗时仅 **`0.57s`**）；
-3. **实时双向流式协议翻译**：
-   - 将 `session/update` 实时翻译为 MateOne SSE 事件：`thinking`（思考过程）、`tool_call`（基于 `tool_call_id` 幂等更新状态与参数）、`plan` 与 `delta`；
-   - 智能权限协商：根据当前前端选择的权限模式（`default` / `plan` / `acceptEdits` / `bypassPermissions`），自动映射到 Kimi 的 `session/set_config_option`（`auto`/`plan`/`yolo`）或 Gemini 的 `session/set_mode`（`autoEdit`/`plan`/`yolo`）及 `request_permission` 自动应答策略；
-   - **安全降级兜底**：仅当 ACP 进程在 `spawn` 或 `initialize` 阶段不可用时，才平滑回退到 `-p` 批处理模式；一旦握手成功且中途遇到 `-32000` 等鉴权报错，直接给出明确 `[CLI_LOGIN_REQUIRED]` 指引，不再盲目重跑耗时 20+ 秒的重复试探。
+| 标识 (`kind`) | 工具名称 | 常用终端命令 | 本机登录自检方式 | 是否支持本地桥接 |
+| --- | --- | --- | --- | --- |
+| `claude-code` | **Claude Code** | `claude` | 检查本机官方登录状态（`claude login`） | 支持 |
+| `codex` | **Codex CLI** | `codex` | 检查 `~/.codex/auth.json`（`codex login`） | 支持 |
+| `gemini-cli` | **Gemini CLI** | `gemini` | 检查 `~/.gemini` 凭证或 Key | 支持 |
+| `kimi-code` | **Kimi Code CLI** | `kimi` | 检查本机登录状态（`kimi login`） | 支持 |
+| `qwen-code` | **Qwen Code CLI** | `qwen` | 检查 `~/.qwen` OAuth 或 Key | 支持 |
+| `deepseek-harness` | **DeepSeek Harness** | `dsh` | 检查本机环境变量与凭证 | 支持 |
+| `qoder` | **Qoder CLI** | `qodercli` | 检查 `~/.qoder*` 凭证（`qodercli login`） | 支持 |
+| `codebuddy` | **CodeBuddy CLI** | `codebuddy` | 检查本机 Token 与登录配置 | 支持 |
+| `workbuddy` | **WorkBuddy (腾讯)** | `workbuddy` | 检查本机凭证与工作区授权 | 支持 |
+| `taiyi` | **太一工作 CLI** | `taiyi` | 检查本机 Token 与配置 | 支持 |
+| `iflow` | **iFlow CLI** | `iflow` | 检查本机 Token 与环境配置 | 支持 |
+| `trae` | **Trae CLI** | `trae` | 检查本机 Token 与登录状态 | 支持 |
+| `cursor-agent` | **Cursor Agent CLI** | `cursor-agent` | 检查本机 Token（`cursor-agent login`） | 支持 |
+| `opencode` | **OpenCode / ACP** | `opencode` | 检查 `~/.local/share/opencode/auth.json` | 支持 |
+| `pi` | **Pi Coding Agent** | `pi` | 检查本机 Token 与环境配置 | 支持 |
 
----
-
-## 三、Native Auth vs. Rust Bridge：如何实现“无官网账号照样用全部 CLI”？
-
-在 Composer 底部选中任意 CLI 引擎时，可通过 **凭证模式胶囊** 在两者之间随时切换：
-
-### 1. Native Auth（原生认证模式）
-- **机制**：使用你本机原本就登录好的官方 CLI 凭据（如本机已执行 `codex login`、或 `~/.local/share/opencode/auth.json`）。
-- **深度预检**：如果你尚未登录某个 CLI（如本地 `gemini-cli` 或 `kimi-code` 未登录），`cli_adapter.rs` 会做深度校验并在前端与 SSE 中快速（如 `1.52s`）返回标准化 `[CLI_LOGIN_REQUIRED]` 错误及一键可复制的登录命令——**并主动提示“切回 Bridge 代理转发”**。
-
-### 2. Rust Bridge（本地多协议代理转发模式 · 特色能力）
-- **机制**：由 `mateone-llm-bridge`（统一默认端口 `:8081`）充当本地透明多协议网关：
-  - 当 CLI 向不同官方协议端点发请求时，`llm-bridge` 在本地即时做**双向协议翻译**并转发给你配置好的本地推理引擎（如本机 `Ollama :11434` 的 `gemma4:latest` / `deepseek-r1:7b`、`Magpie :3425`、`LM Studio :1234`）或平台配置好的云端模型：
-    - **OpenAI 兼容 CLI**（如 `opencode` 自动注入 `OPENCODE_CONFIG_CONTENT`、`qoder`、`qwen-code`、`iflow`、`codebuddy`、`trae`、`pi`）：直连 `/v1/chat/completions` 与 `/v1/responses`；
-    - **Anthropic 协议 CLI**（如 `claude-code`、`kimi-code`）：直连 `/v1/messages`，自动级联翻译并兼容本地 Ollama 回退；
-    - **Google GenAI 协议 CLI**（如 `gemini-cli`）：MateOne 自动注入 `GOOGLE_GEMINI_BASE_URL` 与兜底 `GEMINI_API_KEY`，`llm-bridge` 的 `/v1beta/models/{*rest}` 处理 `:generateContent` 与 `:streamGenerateContent`，自动递归将 Gemini 的大写 Schema 类型（`STRING`/`OBJECT` 等）归一化为标准 JSON Schema 小写，并输出严格匹配 `@google/genai` 正则的纯 `data: {...}\n\n` SSE 帧。
+> 如果某个工具在你的终端里能用、扫描却没找到，通常是因为它在自定义目录里——用 `command -v <命令>`（Windows 用 `where.exe <命令>`）查出路径后，填进该卡片的「自定义可执行文件路径」重新扫描即可。
 
 ---
 
-## 四、常见问题排查
+## 二、为什么在 MateOne 里切工具和追问这么快？
 
-| 现象 | 原因说明 | 解决方式 |
+很多包装器每次发消息都重新冷启动一次进程，光握手就要等两三秒。
+
+- **长会话自动保活**：对于 `kimi`、`opencode`、`gemini`、`qoder`、`qwen`、`iflow` 和 `codex` 这类支持常驻对话协议的工具，第一次问问题时完成启动和目录握手，同一目录下继续追问直接复用这个会话进程，通常几十毫秒内就开始往外吐字。
+- **闲置自动回收，不占内存**：同一套参数最多保留 2 个常驻进程，闲置 3 分钟后自动释放；你也可以随时点聊天顶部的用量条打开 **Monitor** 手动清理。
+- **遇到没登录马上告诉你**：启动前或握手阶段发现本机凭证失效，会立刻提示你缺失的登录命令（比如 `kimi login`），不再傻等超时；而且你可以当场切换到「本地桥接」继续问。
+
+---
+
+## 三、两种凭证怎么选：「原生 CLI 登录」vs.「本地桥接」
+
+在输入框底部选好一个 CLI 后，可以在凭证开关里随时切换这两种模式：
+
+### 1. 原生 CLI 认证（默认推荐给已有官网账号的人）
+- **适合谁**：你已经在终端登录了对应官方账号（如 Claude Pro/Max、ChatGPT Plus/Pro、Google/Kimi 账号）。
+- **怎么工作**：MateOne 直接沿用你电脑上原有的登录状态、额度池和工具能力，不需要再复制一份密钥贴进工作台。
+
+### 2. 本地桥接转发（不用官网账号也能用全部 CLI）
+- **适合谁**：你想拿 **本机 Ollama / Magpie / LM Studio**，或你在 MateOne 里配好的其他模型 Key，去驱动任意一个 CLI 的代码编辑和工具能力。
+- **怎么工作**：由运行在本机 `:8081` 的模型桥接服务充当中转站在背后接管请求——无论前端调用的是 OpenAI（如 Codex、OpenCode、Qwen）、Anthropic（如 Claude Code、Kimi）还是 Google GenAI 协议（如 Gemini CLI），都会在本机实时转换成你指定模型的接口格式并转发过去。
+
+> 发送代码前记得看一下右下角或凭证栏：选了「本地桥接 + 本地 Ollama」，代码只会留在本机；如果接的是云端 API 或 Magpie 里的云端路由，代码仍会发向对应的外部服务。
+
+---
+
+## 四、常见报错排查
+
+| 你看到的提示 | 常见原因 | 怎么处理 |
 | --- | --- | --- |
-| 报错 `[CLI_LOGIN_REQUIRED]` | 所选 CLI 处于 `Native Auth` 模式且本机无有效登录凭证 | 1) 在终端运行提示中的登录命令（如 `kimi login`、`gemini`、`opencode auth login`）；或 2) 在输入框下方直接将凭证切换为 **`Rust Bridge`** |
-| 报错 `(CLI completed without text output)` | 本地子进程提前退出或未产生有效输出（如代理冲突、权限拦截或模型返回空帧） | 检查系统代理变量是否污染环回地址（MateOne 默认保留 `NO_PROXY=127.0.0.1,localhost`），或确认本机 Ollama 服务是否正在运行（`http://127.0.0.1:11434`） |
-| `/v1/harnesses/local-cli` 显示某个 CLI `available: false` | 二进制文件未安装在标准路径或当前 `PATH` 中 | 使用卡片给出的 `installHint` 安装（如 `npm i -g @google/gemini-cli`），或在后端请求中显式指定 `binaryPath` |
-| 想了解某次 CLI 请求的完整过程 | 需要排查工具参数、耗时或模型响应细节 | 使用 `POST /v1/cli/turns/stream` 实时观察 SSE 中的 `start`、`thinking`、`tool_call`、`delta` 与 `done` 事件，或导出 `/api/v1/sessions` trace |
+| 提示 `[CLI_LOGIN_REQUIRED]` | 当前选了「原生认证」，但这台电脑还没登录对应 CLI | 按提示在终端运行登录命令（如 `codex login`、`kimi login`），或者把凭证切换成「本地桥接」 |
+| 返回空内容 / `(CLI completed without text output)` | 本地代理环境变量抢了回环流量，或桥接目标服务没开 | 确认已关闭对 `127.0.0.1` / `localhost` 的全局代理干扰；若用桥接，检查 Ollama (`11434`) 或 Magpie (`3425`) 是否已启动 |
+| 扫描显示未安装，但终端里明明能运行 | 工具装在 nvm / Volta / mise / 自定义目录下 | 运行 `command -v <命令>` 把完整路径填入设置页的「自定义二进制路径」 |
+| 想看这一轮 CLI 到底调用了什么工具 | 需要核对执行的命令、参数或耗时 | 点开消息下方的执行折叠卡，或打开右侧「Monitor」面板查看活跃任务与输出细节 |

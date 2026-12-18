@@ -10,7 +10,7 @@ Local mode or a desktop with no backend URL routes supported requests to local s
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-`dbPath` normally points to `~/.mateone/local-workspace.json`. `MATEONE_DATA_DIR` overrides the directory. Some fallback records can live only in browser or WebView storage.
+`dbPath` normally points to `~/.mateone/local-workspace.json`. The same folder also stores local memory (`memory.db`) and background Cron schedules with run history (`schedules.json`). `MATEONE_DATA_DIR` overrides the directory. Some fallback records may live only in browser or WebView storage, so back up the whole `~/.mateone` folder before upgrading.
 
 ## Back up before upgrading
 

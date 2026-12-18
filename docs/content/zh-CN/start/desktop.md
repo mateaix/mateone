@@ -4,7 +4,7 @@
 
 ## 在哪里下载安装包
 
-[GitHub · 开源项目](https://github.com/mateaix/mateone) · [GitHub Releases · 桌面版本](https://github.com/mateaix/mateone/releases)
+[GitHub · 开源项目](https://github.com/mateai/mateone) · [GitHub Releases · 发行版本](https://github.com/mateai/mateone/releases)
 
 以上两个地址目前公开访问均返回 404。暂时没有可以核实的公开安装包。已有团队安装包时，按发布者说明选择与系统和处理器匹配的版本。有源码时，也可以按下方步骤启动。
 

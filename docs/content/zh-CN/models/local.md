@@ -1,6 +1,6 @@
 # 用本机 Codex，或导入本地模型
 
-先分清电脑上正在运行的是什么。Codex 是能执行任务的命令行工具。Ollama、LM Studio 等应用提供模型服务。两类入口都在「模型供应商」里。
+先分清电脑上正在运行的是什么。Codex、Claude Code、Kimi Code、WorkBuddy、CodeBuddy、太一工作等 15 个工具属于能读写项目的本机命令行工具（CLI）。Ollama、LM Studio、Magpie 等应用提供模型服务。两类入口都在「模型供应商」里。
 
 ## 沿用 Codex 登录
 
@@ -33,7 +33,7 @@ codex login status
 
 ![同一台电脑可以运行多个服务。只导入你准备使用的那一行。](../../../public/screens/zh-CN-local.png)
 
-扫描默认检查 Magpie 的 `3425`、Ollama 的 `11434`、LM Studio 的 `1234` 和 llama.cpp 的 `8088`。显示离线时先检查服务是否启动。能连接但模型数为零时，先加载模型再重新扫描。
+扫描默认检查 Magpie 的 `3425`、Ollama 的 `11434`、LM Studio 的 `1234` 和 llama.cpp 的 `8088`；用 Docker Compose 运行时还会自动探测宿主机上的 Ollama 与 LM Studio。显示离线时先检查服务是否启动。能连接但模型数为零时，先加载模型再重新扫描。
 
 使用团队后端时，先确认[本机引擎已连接](../start/settings.md)。本地扫描和把来源保存到账号是两个步骤。若仅在本机试用且后端不可用，可以先从新对话的本地模型列表选择已发现的模型。
 

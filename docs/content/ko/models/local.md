@@ -31,7 +31,7 @@ Ollama나 LM Studio에서 모델을 로드한 뒤 로컬 앱 가져오기에서 
 
 ![예시에서는 Ollama 모델 하나를 사용할 수 있습니다.](../../../public/screens/ko-local.png)
 
-기본 포트는 Magpie 3425, Ollama 11434, LM Studio 1234, llama.cpp 8088입니다. 오프라인이면 서비스를 시작하고 0개이면 모델을 로드한 뒤 다시 검색하세요. 계정에 저장하려면 서버가 필요합니다.
+기본 포트는 Magpie 3425, Ollama 11434, LM Studio 1234, llama.cpp 8088입니다. Docker로 실행해도 호스트의 Ollama와 LM Studio를 자동으로 찾습니다. 오프라인이면 서비스를 시작하고 0개이면 모델을 로드한 뒤 다시 검색하세요. 계정에 저장하려면 서버가 필요합니다.
 
 ## Magpie 연결
 

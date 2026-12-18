@@ -9,7 +9,7 @@ Codex가 파일을 수정하는 동안 Claude Code가 입력을 기다립니다.
 - [Happy · 동료와 세션 공유](#happy--동료와-세션-공유)
 - [MateOne · 역할 분담](#mateone--역할-분담)
 
-MateOne의 Orca 팀은 별도의 Orca 앱 없이 사용할 수 있습니다.
+MateOne의 에이전트 팀 기능은 별도의 Orca 앱 없이 사용할 수 있습니다.
 
 2026년 12월 13일 기준 GitHub 스타 근삿값입니다. 공개 문서와 MateOne 소스 코드를 비교했으며 성능을 측정하지 않았습니다.
 

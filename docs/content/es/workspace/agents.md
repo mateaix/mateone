@@ -14,6 +14,8 @@ Elige entre 16 iconos y ocho colores, una inicial o un emoji. Para quitar el mod
 
 Con `/task`, indica cuándo, qué fuente usar y qué entregar. Por ejemplo, resume los asuntos pendientes cada lunes. Comprueba el horario, la zona y los permisos en Automatizaciones.
 
+En modo personal o local, el motor Rust en segundo plano ejecuta las tareas Cron de forma persistente (comandos shell y CLI locales instaladas, con hibernación automática tras cinco fallos seguidos), así que siguen ejecutándose aunque cierres la pestaña del navegador.
+
 ![Revisa la frecuencia, el motor y la carpeta.](../../../public/screens/es-schedule.png)
 
 ## Prueba una ejecución

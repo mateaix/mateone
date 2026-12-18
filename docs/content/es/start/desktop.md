@@ -4,7 +4,7 @@ Para los modelos del equipo basta el navegador. La aplicación de escritorio per
 
 ## Dónde descargar
 
-[GitHub · Código fuente](https://github.com/mateaix/mateone) · [GitHub Releases · Versiones](https://github.com/mateaix/mateone/releases)
+[GitHub · Código fuente](https://github.com/mateai/mateone) · [GitHub Releases · Versiones](https://github.com/mateai/mateone/releases)
 
 Las dos direcciones públicas devuelven 404. No se pudo verificar ningún instalador público. Si tu equipo te dio un paquete, elige el de tu sistema y procesador. También puedes usar el código fuente.
 

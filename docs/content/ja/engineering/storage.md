@@ -10,7 +10,7 @@
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-既定は `~/.mateone/local-workspace.json` です。MATEONE_DATA_DIR で変更できます。障害時の記録が WebView やブラウザーにだけ残る場合もあります。
+既定の保存先は `~/.mateone/local-workspace.json` で、同じフォルダーにローカル記憶 `memory.db` や定期タスク履歴 `schedules.json` も保存されます。`MATEONE_DATA_DIR` で変更できます。障害時の記録がブラウザーにだけ残る場合もあるため、更新前は `~/.mateone` フォルダーごと控えておくと安全です。
 
 ## 更新前のバックアップ
 

@@ -1,21 +1,28 @@
 # Conexión y apariencia
 
-Abre Ajustes abajo a la izquierda para elegir el idioma, el tema y dónde ejecutar las tareas.
+Abre Ajustes abajo a la izquierda para elegir idioma, tema y modo de ejecución, ya sea uso personal sin Java o conexión a un servidor de equipo.
 
 ![Ajustes generales · Apariencia y modo de conexión](../../../public/screens/es-settings.png)
 
 ## Elige un modo
 
-- **Híbrido:** combina sesiones compartidas con archivos y herramientas de tu equipo local.
-- **Solo servidor:** usa los servicios del equipo. El servidor remoto no ve directamente tus carpetas.
-- **Local:** usa modelos o CLI instalados. Algunas funciones compartidas requieren el servidor.
+- **Local (sin Java):** ideal para uso individual (`mateone start --open` o `/chat?mode=local` entran directamente). Chat, 15 CLI locales, Ollama/Magpie, diferencias Git, memoria local, compañeros y tareas Cron en segundo plano funcionan en tu equipo.
+- **Híbrido:** combina cuentas del equipo y aprobaciones con archivos y CLI de tu ordenador.
+- **Solo servidor:** usa únicamente servicios del equipo; el servidor remoto no accede directamente a tus carpetas locales.
 
-Envía texto sin adjuntos y luego abre una carpeta conocida con `/files`. Si solo falla la carpeta, comprueba el motor local antes de cambiar las credenciales.
+| Capacidad | Local (sin Java) | Híbrido / Servidor de equipo |
+| --- | --- | --- |
+| Chat, Arena y debate de consenso | Incluido | Incluido |
+| Archivos locales, `/diff` y 15 CLI | Incluido | Incluido (Híbrido) |
+| Compañeros, memoria local y tareas Cron | Incluido (`~/.mateone/`) | Incluido (compartido) |
+| Cuentas, cuotas compartidas y aprobaciones | — | Incluido |
+
+Envía primero texto sin adjuntos y luego abre una carpeta con `/files`. Si solo falla la carpeta, revisa el motor local antes de tocar las credenciales.
 
 ## Comprueba el destino
 
-Una CLI local puede llamar a la nube. Antes de adjuntar archivos o cambios, comprueba la dirección del modelo y la cuenta de la CLI. Para trabajar sin conexión, descarga los modelos y verifica que las herramientas no llamen a servicios externos.
+Una CLI local puede llamar a la nube. Antes de adjuntar archivos o diferencias, revisa la dirección del modelo y la cuenta de la CLI. Para trabajar sin conexión, descarga antes los pesos y verifica que no salgan peticiones externas.
 
 ## Ajusta la lectura
 
-Selecciona el modo claro, oscuro o del sistema. Esta guía guarda sus propias preferencias de idioma y apariencia en el navegador.
+Al abrir MateOne por primera vez se detecta automáticamente el idioma del navegador, y puedes cambiar entre los 5 idiomas cuando quieras. También puedes elegir modo claro, oscuro, High Contrast Dark, Midnight OLED o del sistema. Esta guía guarda sus preferencias por separado.

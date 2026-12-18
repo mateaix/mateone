@@ -65,49 +65,45 @@
 
 ## 快速开始
 
-### 方式 A · 个人免 Java 15 秒启动（单二进制）
+先按你的使用场景选一条启动方式。
 
-通过预编译安装包或 `mateone start`，无需安装 JDK 与 PostgreSQL，即可一站拉起 Rust 四合一守护进程（含本地持久化 Cron 后台调度）与静态 Web 工作台：
+### 方式 A · 个人直接在电脑上用（不用装 Java 和数据库）
+
+对话、15 个本机编程 CLI、Ollama/Magpie、文件与 Git 差异审阅、本机记忆、伙伴协作和后台 Cron 定时任务，全部只跑在你自己的电脑上：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
 mateone start --open
 ```
 
-或在源码仓库中直接运行：
+如果你手头有源码仓库，直接运行：
 
 ```bash
-make start      # 自动构建静态前端并启动 `mateone start`（http://127.0.0.1:5173/chat?mode=local）
-make dev-local  # 无需 JDK 的纯本地开发模式（Rust + Vite 热更新）
+make start      # 自动打包静态前端，并打开 http://127.0.0.1:5173/chat?mode=local
+make dev-local  # 纯本地开发模式（Vite 热更新 + Rust 服务，不用装 JDK）
 ```
 
-### 方式 B · 团队 / SaaS 自托管部署（Docker Compose）
+### 方式 B · 给团队部署使用（多账号、共享额度、流程审批）
 
-使用预构建镜像（30 秒启动，无需本机编译）：
+使用预构建镜像直接启动，不用在本机等编译：
 
 ```bash
 docker compose -f docker-compose.prebuilt.yml up -d
 ```
 
-或从源码自行构建启动：
+或者从源码构建镜像 / 启动完整开发栈：
 
 ```bash
 cp .env.example .env
 docker compose up --build -d
 ```
 
-全栈源码联调（自动探测环境与统一 `:8081–8084` 端口）：
-
 ```bash
-make doctor     # 检查工具链、端口占用、Ollama 与本机 CLI
-make dev        # 全栈开发（Rust + Java :18080 + Web :5173）
+make doctor     # 检查本机环境、端口占用、Ollama 与已安装的 CLI
+make dev        # 全栈开发模式（Rust :8081-8084 + Java :18080 + Web :5173）
 ```
 
-已有团队地址，直接登录，选择一个可用模型就能试上面的需求。已有 Codex 或其他编程 CLI，按[桌面应用指南](docs/content/zh-CN/start/desktop.md)连接本机项目。
-
-打开 [MateOne 工作台](http://127.0.0.1:3000)，注册或登录。在「设置 → 模型供应商」中[接入模型](docs/content/zh-CN/models/models.md)，新建对话。只有一个模型时也可以直接试问。
-
-Compose 会启动 Web、Java、Rust 和 PostgreSQL。模型权重和宿主机项目目录需要另外准备。只使用容器服务时，选择「仅远程后端」。
+打开 [MateOne 工作台](http://127.0.0.1:3000)，登录账号（或点击「跳过登录（本机模式）」），在「设置 → 模型供应商」里[接入一个模型](docs/content/zh-CN/models/models.md)即可开始试用。Compose 会同时拉起 Web、Java、Rust 与 PostgreSQL，但不会自动挂载你的代码目录或下载模型权重。只用容器里的模型时，连接模式选「仅远程后端」；要读取电脑上的仓库与 CLI，按[桌面应用指南](docs/content/zh-CN/start/desktop.md)接入本机。
 
 <details>
 <summary>工作台快捷操作与运行监控</summary>

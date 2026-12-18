@@ -65,49 +65,45 @@ Coming back later? Look for **Needs input** in the task inbox. Snooze lower-prio
 
 ## Quick start
 
-### Option A · Personal Mode in 15 seconds (Zero-Java / Zero-Node)
+Pick the setup that matches how you plan to use MateOne.
 
-Install the prebuilt binary or build the single `mateone` CLI to run the unified Rust stack (`:8081–:8084`, including persistent local Cron schedules) + prebuilt Web UI with no JDK required:
+### Option A · Use it personally (no Java, no database)
+
+Everything below runs on your own machine: chat, coding CLIs, Ollama/Magpie, file & Diff review, local memory, companions, and background Cron schedules.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
 mateone start --open
 ```
 
-Or from a source checkout:
+From a source checkout:
 
 ```bash
-make start      # Builds Web dist if needed and starts `mateone start` on http://127.0.0.1:5173/chat?mode=local
-make dev-local  # Live Vite HMR + Rust stack (zero JDK)
+make start      # Build Web assets if missing and open http://127.0.0.1:5173/chat?mode=local
+make dev-local  # Live Vite HMR + Rust services (no JDK needed)
 ```
 
-### Option B · Self-Hosted Team / SaaS Workspace (Docker Compose)
+### Option B · Run it for a team (accounts, shared quotas, approvals)
 
-For fast prebuilt images without compiling locally:
+Use prebuilt images so you do not have to wait for a local build:
 
 ```bash
 docker compose -f docker-compose.prebuilt.yml up -d
 ```
 
-Or build from source with Docker Compose:
+Or build from source and start the full local dev stack:
 
 ```bash
 cp .env.example .env
 docker compose up --build -d
 ```
 
-For full-stack local development (with automatic workspace detection and unified `:8081–8084` ports):
-
 ```bash
 make doctor     # Check toolchains, ports, Ollama & local CLIs
-make dev        # Full-stack (Rust + Java :18080 + Web :5173)
+make dev        # Full stack (Rust :8081-8084 + Java :18080 + Web :5173)
 ```
 
-Have a team workspace? Sign in, select a model and try the question above. Already using Codex or another coding CLI? Follow the [desktop guide](docs/content/en/start/desktop.md) to work with a local repository.
-
-Open [MateOne](http://127.0.0.1:3000), register or sign in, and [connect a model](docs/content/en/models/models.md) under **Settings → Model Providers**. Start a new chat. One model is enough to try the prompt.
-
-Compose starts the web app, Java, Rust and PostgreSQL. Supply model weights and mount host projects separately if needed. Choose **Remote Backend Only** when using just the container services.
+Once [MateOne](http://127.0.0.1:3000) opens, sign in (or click **Skip Sign-In (Local Mode)**), [connect a model](docs/content/en/models/models.md), and ask a question. Compose starts the web app, Java, Rust, and PostgreSQL, but does not mount your repositories or download model weights. Choose **Remote Backend Only** when running containers without a local engine. Already using Codex or another coding CLI? Follow the [desktop guide](docs/content/en/start/desktop.md).
 
 <details>
 <summary>Workspace shortcuts and monitoring</summary>

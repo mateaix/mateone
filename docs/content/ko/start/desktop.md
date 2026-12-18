@@ -4,7 +4,7 @@
 
 ## 설치 파일 찾기
 
-[GitHub · 소스 코드](https://github.com/mateaix/mateone) · [GitHub Releases · 릴리스](https://github.com/mateaix/mateone/releases)
+[GitHub · 소스 코드](https://github.com/mateai/mateone) · [GitHub Releases · 릴리스](https://github.com/mateai/mateone/releases)
 
 두 공개 주소 모두 현재 404를 반환하여 공개 설치 파일을 확인할 수 없습니다. 팀에서 제공한 패키지가 있다면 운영체제와 CPU에 맞는 버전을 선택하세요. 소스가 있다면 아래에서 시작할 수 있습니다.
 

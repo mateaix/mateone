@@ -16,7 +16,7 @@ Si 8081 y 8082 aceptan conexiones, `apps/desktop/src-tauri/src/lib.rs` omite el 
 
 ## Los cuatro servicios
 
-mateone daemon usa por defecto 4900–4903 en el mismo orden. La aplicación especifica estos puertos.
+Un único `mateone daemon` inicia estos cuatro servicios en los puertos unificados **8081–8084** tanto en escritorio como en CLI y contenedores. Con `mateone start` también sirve la interfaz web en el puerto **5173** e inyecta los puertos activos en la página.
 
 - 8081 llm-bridge detecta modelos y adapta protocolos.
 - 8082 agent-runtime gestiona archivos, Git, CLI y datos locales.

@@ -10,7 +10,7 @@ El modo local y la aplicación sin URL de servidor guardan localmente las operac
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-La ruta habitual es `~/.mateone/local-workspace.json`. MATEONE_DATA_DIR cambia el directorio. Algunos registros de emergencia pueden quedar solo en el navegador o WebView.
+La ruta habitual es `~/.mateone/local-workspace.json`, y esa misma carpeta guarda la memoria local (`memory.db`) y las tareas programadas con su historial (`schedules.json`). `MATEONE_DATA_DIR` cambia el directorio. Algunos registros de respaldo pueden quedar solo en el navegador, así que conviene copiar toda la carpeta `~/.mateone` antes de actualizar.
 
 ## Antes de actualizar
 

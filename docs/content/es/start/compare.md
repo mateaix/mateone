@@ -9,7 +9,7 @@ Codex edita archivos y Claude Code espera una respuesta. Comparamos cinco proyec
 - [Happy · Compartir una sesión](#happy--compartir-una-sesión)
 - [MateOne · Repartir tareas](#mateone--repartir-tareas)
 
-El equipo Orca de MateOne funciona sin instalar la aplicación Orca.
+Los equipos de agentes integrados en MateOne funcionan sin instalar la aplicación Orca.
 
 Estrellas aproximadas de GitHub al 13 de diciembre de 2026. Comparación basada en documentación y código de MateOne, sin pruebas de rendimiento.
 

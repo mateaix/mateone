@@ -10,11 +10,14 @@ Binary crate: `rust/crates/cli` (`mateone-cli`)
 | --- | --- | --- |
 | `mateone probe` | — | Print host OS `PlatformAdapter` capabilities, paths, appearance, and default ports as JSON |
 | `mateone headless "<prompt>"` | — | Execute a single non-interactive agent turn via `SessionRegistry` |
-| `mateone bridge [--port 4900]` | `4900` | Start `mateone-llm-bridge` (Anthropic/OpenAI/Gemini translation, smart router, semantic cache, `/metrics`) |
-| `mateone runtime [--port 4901]` | `4901` | Start `mateone-agent-runtime` (Harnesses, Rope diff, File browser, Worktree, Orca, Sandbox Policy, Audit trace) |
-| `mateone relay [--port 4902]` | `4902` | Start `mateone-relay` (Device Link WebSocket/HTTP, AgentNet tunnels, SSH relay, remote desktop gate) |
-| `mateone mcp [--port 4903]` | `4903` | Start `mateone-mcp-gateway` (JSON-RPC 2.0 `/mcp`, Ghost Switchboard, Browser/Docs runtime, CSP validator, Voice pricing, `/metrics`) |
-| `mateone daemon` | `4900-4903` | Run all four Rust services concurrently in one supervisor process |
+| `mateone bridge [--port 8081]` | `8081` | Start `mateone-llm-bridge` (Anthropic/OpenAI/Gemini translation, smart router, semantic cache, `/metrics`) |
+| `mateone runtime [--port 8082]` | `8082` | Start `mateone-agent-runtime` (Harnesses, Rope diff, File browser, Worktree, Agent Teams, local Cron scheduler, Sandbox Policy, Audit trace) |
+| `mateone relay [--port 8083]` | `8083` | Start `mateone-relay` (Device Link WebSocket/HTTP, AgentNet tunnels, SSH relay, remote desktop gate) |
+| `mateone mcp [--port 8084]` | `8084` | Start `mateone-mcp-gateway` (JSON-RPC 2.0 `/mcp`, Ghost Switchboard, Browser/Docs runtime, CSP validator, Voice pricing, `/metrics`) |
+| `mateone daemon` | `8081-8084` | Run all four Rust services concurrently in one supervisor process |
+| `mateone start [--web-port 5173]` | `8081-8084`, `5173` | Run the 4-in-1 Rust daemon plus static SPA Web UI (`/__mateone_ports.json`, HTML port injection) for Zero-Java personal mode |
+
+Local-only Rust scheduler endpoints on `:8082`: `/v1/local-store/schedules`, `/v1/local-store/schedules/{id}`, `/v1/local-store/schedules/{id}/status`, `/v1/local-store/schedules/{id}/trigger`, `/v1/local-store/schedules/{id}/runs`, `/v1/local-store/schedules/{id}/validate-capabilities`.
 
 ## 2. Java 21 4-Layer DDD Control Plane (`:8080`)
 
@@ -22,13 +25,13 @@ All authenticated APIs require `Authorization: Bearer <jwt>` (or `/api/v1/auth/l
 
 ### Core & Identity (`/api/v1/auth`, `/api/v1/i18n`, `/api/v1/appearance`, `/api/v1/preferences`)
 - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/local-skip`, `GET /api/v1/auth/me`
-- `GET /api/v1/i18n/messages?locale=en|zh-CN|ja|es`
+- `GET /api/v1/i18n/messages?locale=en|zh-CN|ja|es|ko`
 - `GET /api/v1/appearance/themes`, `PUT /api/v1/preferences`
 
 ### Models, Sessions, Orca, PR Follow-up
 - `/api/v1/models/**`: custom providers (`AES-256-GCM` secret vault), subscription pools, quota tracking, local Ollama/LM Studio discovery
 - `/api/v1/sessions/**`: inbox sections (`inbox`/`working`/`snoozed`/`archived`), priority ranking, cross-harness handoff, tags, public shares, subagent transcripts
-- `/api/v1/orca/**`: Orca teams, saved topology presets, attention reports
+- `/api/v1/orca/**`: Agent Teams collaboration, saved topology presets, attention reports
 - `/api/v1/prs/**`: GitHub/GitLab PR tracking, action evaluator, auto-review orchestration
 
 ### Scheduler, Goals, Graph Memory, IM & Marketplace

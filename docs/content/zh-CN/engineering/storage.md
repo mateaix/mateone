@@ -12,7 +12,7 @@
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-返回值中的 `dbPath` 是当前 Runtime 使用的路径。默认是用户主目录下的 `.mateone/local-workspace.json`。如果启动引擎时设置了 `MATEONE_DATA_DIR`，则保存在指定目录。部分请求在 Runtime 失联时可回退到当前浏览器或 WebView 的本地存储；这些记录不一定在这个文件里。
+返回值中的 `dbPath` 是当前 Runtime 使用的路径。默认在用户主目录下的 `~/.mateone/local-workspace.json`，同目录里还存放本机记忆库 `memory.db` 与后台定时任务及运行记录 `schedules.json`。设置 `MATEONE_DATA_DIR` 可改到指定目录。部分请求在 Runtime 失联时可回退到浏览器本地存储；备份或迁移前建议直接复制整个 `~/.mateone` 目录。
 
 ## 升级前怎样备份
 

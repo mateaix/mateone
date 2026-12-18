@@ -31,7 +31,7 @@ Carga el modelo en Ollama o LM Studio. Abre la importación local y revisa direc
 
 ![En el ejemplo hay un modelo en Ollama.](../../../public/screens/es-local.png)
 
-Puertos habituales de Magpie, Ollama, LM Studio y llama.cpp: 3425, 11434, 1234 y 8088. Si aparece desconectado, inicia el servicio. Si hay cero modelos, carga uno y repite. Guardar la fuente en la cuenta requiere acceso al servidor.
+Puertos habituales de Magpie, Ollama, LM Studio y llama.cpp: 3425, 11434, 1234 y 8088. Con Docker también se detectan automáticamente Ollama y LM Studio del anfitrión. Si aparece desconectado, inicia el servicio. Si hay cero modelos, carga uno y repite. Guardar la fuente en la cuenta requiere acceso al servidor.
 
 ## Conectar Magpie
 

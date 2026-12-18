@@ -24,9 +24,11 @@ Try “Use only the two attached files. Where does the login error message come 
 
 ## Ask a companion to review a change
 
-Type `@` and choose a companion. Check the engine on its label before sharing files. Mention two companions for independent answers, or [split the work in Orca](orca.md) for separate assignments.
+Type `@` and choose a companion. Check the engine on its label before sharing files. Mention two companions for independent answers, or [split the work in Agent Teams](orca.md) for separate assignments.
 
-Read the command and path before granting permission. For a one-time operation, choose **Allow Once**. Inspect the turn’s changes before reverting, especially if you edited the same files later. Open Monitor from the usage indicator to check context and cost.
+Read the command and path before granting permission. For a one-time operation, choose **Allow Once**. Inspect the turn’s changes before reverting, especially if you edited the same files later.
+
+You can switch to another conversation while a turn runs—the background task finishes safely and marks an unread dot in the sidebar. Send a follow-up while the assistant is still replying to queue it next, or stop early without losing the partial output already generated. Click the top usage pill to view the context breakdown and open Monitor.
 
 ## Retry after a model error
 

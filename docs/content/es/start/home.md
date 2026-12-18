@@ -28,6 +28,7 @@ Usa tus sesiones de Codex y Claude Code. Reparte la investigación y las pruebas
 
 ## Novedades
 
+- [Inicio personal sin Java](install.md) Ejecuta `mateone start --open` y abre el espacio de trabajo en unos 15 segundos.
+- [Tareas Cron en segundo plano](../workspace/agents.md) También en modo local se ejecutan de forma persistente aunque cierres la pestaña.
+- [Chats en paralelo y cola](../workspace/chat.md) Cambia de conversación sin cortar la respuesta y conserva el avance si detienes un turno.
 - [Comentarios](../workspace/review.md#comentar-líneas-del-cambio) Selecciona líneas y revisa las notas antes de enviarlas.
-- [Reintentar](../workspace/chat.md#reintentar-tras-un-error) Comprueba los pasos realizados antes de cambiar de modelo.
-- [Magpie](../models/local.md#conectar-magpie) Sincroniza modelos y grupos de enrutamiento.

@@ -4,7 +4,7 @@ A browser is enough for team models. Use the desktop app for local files, Git an
 
 ## Find an installer
 
-[GitHub · Source code](https://github.com/mateaix/mateone) · [GitHub Releases · Desktop releases](https://github.com/mateaix/mateone/releases)
+[GitHub · Source code](https://github.com/mateai/mateone) · [GitHub Releases · Desktop releases](https://github.com/mateai/mateone/releases)
 
 Both public URLs currently return 404. No public installer could be verified. If your team supplied a build, choose the package for your OS and processor. With a source checkout, follow the steps below.
 

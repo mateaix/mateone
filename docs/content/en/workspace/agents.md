@@ -14,6 +14,8 @@ Choose one of 16 icons and eight colors, use an initial or add your own emoji. C
 
 Use `/task` with a time, source and outcome, such as a Monday summary of unresolved issues. Check the saved schedule, time zone and permissions in Automations.
 
+In personal / local mode, schedules are executed persistently in the background by the local Rust runtime (supporting shell commands and installed local CLIs) and automatically hibernate after five consecutive failures—they keep firing even after you close the browser tab.
+
 ![Check the schedule, engine and folder.](../../../public/screens/en-schedule.png)
 
 ## Try one run

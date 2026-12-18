@@ -16,7 +16,7 @@ Tauri loads React from port 5173 in development and embedded assets after instal
 
 ## Four services
 
-A single `mateone daemon` serves the desktop ports below. Standalone CLI defaults are 4900–4903 in the same order.
+A single `mateone daemon` serves the four services below on the unified default ports **8081–8084** across desktop, CLI, and containers. Running `mateone start` also serves the Web UI on port **5173** and injects the active ports into the page automatically.
 
 - 8081 llm-bridge discovers models and adapts provider protocols.
 - 8082 agent-runtime handles files, Git, CLI tools and local storage.

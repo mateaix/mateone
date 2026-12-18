@@ -20,4 +20,4 @@ Save any useful details from the other side before clicking Adopt Answer. MateOn
 
 ## When answers disagree
 
-Once both answers arrive, choose **Start Consensus Debate**. Each side reads the other’s proposal. A judge then summarizes the disagreement. The judge can also be model A. These calls may cost extra and share responses between models. Check the original brief before adopting the verdict. If it says nothing about refresh, keep that decision open. [Split work in Orca](orca.md) when you need different tasks.
+Once both answers arrive, choose **Start Consensus Debate**. Each side reads the other’s proposal. A judge then summarizes the disagreement. The judge can also be model A. These calls may cost extra and share responses between models. Check the original brief before adopting the verdict. If it says nothing about refresh, keep that decision open. [Split work in Agent Teams](orca.md) when you need different tasks.

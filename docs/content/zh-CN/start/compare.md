@@ -9,7 +9,7 @@
 - [Happy · 邀请同事接手](#happy--邀请同事接手)
 - [MateOne · 分工与验收](#mateone--分工与验收)
 
-独立应用 Orca 和 MateOne 内置的「Orca 团队」名称相近。使用 MateOne 时无需另装 Orca。
+独立开源应用 Orca 与 MateOne 内置的「智能体团队」侧重点不同；使用 MateOne 的团队协同无需另装 Orca。
 
 GitHub Star 约数，记录于 2026 年 12 月 13 日。以下比较依据公开文档和 MateOne 源码，未做性能排名。
 

@@ -1,6 +1,6 @@
 # Local Codex and model servers
 
-Use the CLI settings for coding tools and the local app importer for model servers.
+Use the CLI settings for any of the 15 supported local coding tools (including Codex, Claude Code, Gemini CLI, Kimi Code, WorkBuddy, CodeBuddy, Taiyi, and DeepSeek Harness) and the local app importer for model servers.
 
 ## Reuse your Codex login
 
@@ -31,7 +31,7 @@ Load a model in Ollama or LM Studio first. Choose Import from local app and chec
 
 ![The sample has one model available in Ollama.](../../../public/screens/en-local.png)
 
-Default ports are Magpie 3425, Ollama 11434, LM Studio 1234 and llama.cpp 8088. If offline, check the service. If the count is zero, load a model and rescan. Saving an account connection also needs a backend.
+Default ports are Magpie 3425, Ollama 11434, LM Studio 1234 and llama.cpp 8088; Docker containers also discover host Ollama and LM Studio automatically. If offline, check the service. If the count is zero, load a model and rescan. Saving an account connection also needs a backend.
 
 ## Connect Magpie
 

@@ -4,7 +4,7 @@
 
 ## インストーラーの入手
 
-[GitHub · ソースコード](https://github.com/mateaix/mateone) · [GitHub Releases · リリース](https://github.com/mateaix/mateone/releases)
+[GitHub · ソースコード](https://github.com/mateai/mateone) · [GitHub Releases · リリース](https://github.com/mateai/mateone/releases)
 
 どちらの公開 URL も現在 404 で、公開インストーラーを確認できません。チーム配布版は OS と CPU に合わせて選んでください。ソースがあれば下の手順で起動できます。
 

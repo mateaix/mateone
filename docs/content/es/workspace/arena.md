@@ -20,4 +20,4 @@ Copia los detalles útiles del otro lado antes de adoptar una respuesta. El pane
 
 ## Si las respuestas discrepan
 
-Con ambas respuestas listas, pulsa Start Consensus Debate. Cada lado lee la propuesta del otro y un juez resume las diferencias. Estas consultas pueden tener un coste adicional. Confirma qué debe ocurrir al recargar antes de aceptar. Para repartir tareas usa [Orca](orca.md).
+Con ambas respuestas listas, pulsa Start Consensus Debate. Cada lado lee la propuesta del otro y un juez resume las diferencias. Estas consultas pueden tener un coste adicional. Confirma qué debe ocurrir al recargar antes de aceptar. Para repartir tareas usa [Equipos de agentes](orca.md).

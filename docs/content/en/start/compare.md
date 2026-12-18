@@ -9,7 +9,7 @@ Codex is editing files and Claude Code needs input. Which workspace helps you fi
 - [Happy · Share a session](#happy--share-a-session)
 - [MateOne · Assign roles](#mateone--assign-roles)
 
-MateOne’s built-in Orca team works independently of the Orca desktop application.
+MateOne’s built-in Agent Teams feature works without installing the standalone Orca desktop application.
 
 Approximate GitHub stars on 13 December 2026. This comparison uses project documentation and MateOne source code, without performance benchmarks.
 
@@ -43,7 +43,7 @@ Agree on who sends the next instruction. For independent patches, use separate s
 
 ## MateOne · Assign roles
 
-Check the executable paths and logins for your [local CLIs](../models/local.md). Bind a different engine and permissions to each [companion](../workspace/agents.md). In [Orca teams](../workspace/orca.md), assign worktrees before concurrent edits. Plan & Run starts immediately.
+Check the executable paths and logins for your [local CLIs](../models/local.md). Bind a different engine and permissions to each [companion](../workspace/agents.md). In [Agent Teams](../workspace/orca.md), assign worktrees before concurrent edits. Plan & Run starts immediately.
 
 ![Choose a team preset and check each role.](../../../public/screens/en-orca.png)
 

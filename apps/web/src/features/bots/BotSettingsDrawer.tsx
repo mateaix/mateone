@@ -2,14 +2,17 @@ import { CompanionFallbackChainEditor } from './CompanionFallbackChainEditor';
 import { CompanionImBindingPanel } from './CompanionImBindingPanel';
 import { CompanionMemoryPanel } from './CompanionMemoryPanel';
 import { AvatarPicker, CompanionAvatar, findIcon } from './CompanionAvatar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   CopyPlus,
   Download,
+  MessageSquare,
   Pause,
   Play,
   Plus,
@@ -22,8 +25,9 @@ import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { discoverLocalModelsDualPlane } from '../../lib/localRuntime';
 import { parseModelsJsonArray } from '../models/types';
-import { UiInput, UiSelect, UiTextarea } from '../../components/ui';
+import { UiInput, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
 import {
+  COMPANION_TEMPLATES,
   buildBotUpsertPayload,
   exportBotToMarkdown,
   normalizeBotProfile,
@@ -58,14 +62,19 @@ const HARNESS_LIST = [
   'agentscope',
 ];
 
+const QUICK_EMOJIS = ['🤖', '🧠', '⚡', '🛡️', '🎯', '🔍', '📐', '🧪'];
+const QUICK_COLORS = ['indigo', 'emerald', 'violet', 'amber', 'copper', 'slate'];
+
 export function BotSettingsDrawer({
   open,
   bot,
   initialDraft,
+  existingBotNames = [],
   onClose,
   onSaved,
   onDeleted,
   onDuplicated,
+  onCreatedAndChat,
 }: {
   open: boolean;
   bot: RawBotProfile | null;
@@ -79,13 +88,21 @@ export function BotSettingsDrawer({
     permissionPolicy: BotPermissionPolicy;
     starterPrompts: string[];
   }> | null;
+  existingBotNames?: string[];
   isZh?: boolean;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
   onDeleted: () => Promise<void> | void;
   onDuplicated: (created: RawBotProfile) => void;
+  onCreatedAndChat?: (created: RawBotProfile) => void;
 }) {
   const { t } = useI18n();
+  const [activeTab, setActiveTab] = useState<'profile' | 'engine' | 'workspace' | 'memory'>('profile');
+  const [showAdvancedCreate, setShowAdvancedCreate] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const lastSavedJsonRef = useRef<string | null>(null);
+  const autosaveTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
   const [name, setName] = useState('');
   const [rolePrompt, setRolePrompt] = useState('');
   const [systemInstructions, setSystemInstructions] = useState('');
@@ -142,9 +159,19 @@ export function BotSettingsDrawer({
   }, [open]);
 
   useEffect(() => {
+    return () => {
+      if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     setConfirmDelete(false);
     setError(null);
+    setSaveState('idle');
+    setActiveTab('profile');
+    setShowAdvancedCreate(Boolean(initialDraft));
     if (bot) {
       const norm = normalizeBotProfile(bot);
       setName(norm.name);
@@ -163,14 +190,39 @@ export function BotSettingsDrawer({
       setInputHandoffEnabled(norm.capabilities.inputHandoffEnabled !== false);
       setSelectedSkills(norm.skills);
       setStarterPrompts(norm.avatar.starterPrompts);
+      lastSavedJsonRef.current = JSON.stringify(
+        buildBotUpsertPayload({
+          name: norm.name,
+          rolePrompt: norm.rolePrompt ?? '',
+          systemInstructions: norm.systemInstructions ?? '',
+          defaultHarness: norm.defaultHarness || 'claude-code',
+          defaultModel: norm.defaultModel ?? '',
+          emoji: norm.avatar.emoji ?? null,
+          color: norm.avatar.color || 'slate',
+          status: norm.avatar.status,
+          canonicalSessionId: norm.avatar.canonicalSessionId,
+          linkedWorkspace: norm.avatar.linkedWorkspace ?? null,
+          starterPrompts: norm.avatar.starterPrompts,
+          skills: norm.skills,
+          permissionPolicy: norm.capabilities.permissionPolicy,
+          memoryEnabled: norm.capabilities.memoryEnabled,
+          fallbackModels: norm.capabilities.fallbackModels ?? [],
+          allowedTools: norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search'],
+          inputHandoffEnabled: norm.capabilities.inputHandoffEnabled !== false,
+          pinned: norm.avatar.pinned,
+          hidden: norm.avatar.hidden,
+        }),
+      );
     } else {
+      const randEmoji = QUICK_EMOJIS[Math.floor(Math.random() * QUICK_EMOJIS.length)];
+      const randColor = QUICK_COLORS[Math.floor(Math.random() * QUICK_COLORS.length)];
       setName(initialDraft?.name ?? '');
       setRolePrompt(initialDraft?.rolePrompt ?? '');
       setSystemInstructions(initialDraft?.systemInstructions ?? '');
       setDefaultHarness(initialDraft?.defaultHarness ?? 'claude-code');
       setDefaultModel('');
-      setEmoji(initialDraft?.emoji ?? '🤖');
-      setColor(initialDraft?.color ?? 'indigo');
+      setEmoji(initialDraft?.emoji ?? randEmoji);
+      setColor(initialDraft?.color ?? randColor);
       setStatus('active');
       setPermissionPolicy(initialDraft?.permissionPolicy ?? 'default');
       setLinkedWorkspace('');
@@ -180,9 +232,94 @@ export function BotSettingsDrawer({
       setInputHandoffEnabled(true);
       setSelectedSkills([]);
       setStarterPrompts(initialDraft?.starterPrompts ?? []);
+      lastSavedJsonRef.current = null;
     }
     setNewStarter('');
   }, [open, bot, initialDraft]);
+
+  const duplicateName = useMemo(() => {
+    const clean = name.trim().toLowerCase();
+    if (!clean) return false;
+    return existingBotNames.some(
+      (n) =>
+        n.trim().toLowerCase() === clean &&
+        (!bot || n.trim().toLowerCase() !== bot.name.trim().toLowerCase()),
+    );
+  }, [name, existingBotNames, bot]);
+
+  const currentPayloadJson = useMemo(() => {
+    if (!bot) return null;
+    const norm = normalizeBotProfile(bot);
+    return JSON.stringify(
+      buildBotUpsertPayload({
+        name,
+        rolePrompt,
+        systemInstructions,
+        defaultHarness,
+        defaultModel,
+        emoji: emoji || null,
+        color,
+        status,
+        canonicalSessionId: norm.avatar.canonicalSessionId,
+        linkedWorkspace: linkedWorkspace || null,
+        starterPrompts,
+        skills: selectedSkills,
+        permissionPolicy,
+        memoryEnabled,
+        fallbackModels,
+        allowedTools,
+        inputHandoffEnabled,
+        pinned: norm.avatar.pinned,
+        hidden: norm.avatar.hidden,
+      }),
+    );
+  }, [
+    bot,
+    name,
+    rolePrompt,
+    systemInstructions,
+    defaultHarness,
+    defaultModel,
+    emoji,
+    color,
+    status,
+    linkedWorkspace,
+    starterPrompts,
+    selectedSkills,
+    permissionPolicy,
+    memoryEnabled,
+    fallbackModels,
+    allowedTools,
+    inputHandoffEnabled,
+  ]);
+
+  useEffect(() => {
+    if (!open || !bot || !currentPayloadJson || duplicateName || !name.trim()) return;
+    if (lastSavedJsonRef.current === null || currentPayloadJson === lastSavedJsonRef.current) return;
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+    setSaveState('saving');
+    autosaveTimerRef.current = window.setTimeout(() => {
+      void (async () => {
+        try {
+          await apiRequest(`/api/v1/bots/${encodeURIComponent(bot.id)}`, {
+            method: 'PUT',
+            body: currentPayloadJson,
+          });
+          lastSavedJsonRef.current = currentPayloadJson;
+          setSaveState('saved');
+          setError(null);
+          window.dispatchEvent(new Event('mateone:bots-updated'));
+          await onSaved();
+        } catch (e) {
+          setSaveState('error');
+          setError(e instanceof Error ? e.message : 'Autosave failed');
+        }
+      })();
+    }, 800);
+    return () => {
+      if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+    };
+  }, [open, bot, currentPayloadJson, duplicateName, name, onSaved]);
 
   useEffect(() => {
     if (!open) return;
@@ -222,27 +359,39 @@ export function BotSettingsDrawer({
       hidden: bot ? normalizeBotProfile(bot).avatar.hidden : false,
     });
 
-  const handleSave = async () => {
-    if (!name.trim()) return;
+  const handleSave = async (startChatAfterCreate = false) => {
+    if (!name.trim() || duplicateName) return;
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
     setSaving(true);
+    setSaveState('saving');
     setError(null);
     try {
       const payload = buildPayload();
       if (bot) {
+        const body = JSON.stringify(payload);
         await apiRequest(`/api/v1/bots/${encodeURIComponent(bot.id)}`, {
           method: 'PUT',
-          body: JSON.stringify(payload),
+          body,
         });
+        lastSavedJsonRef.current = body;
+        setSaveState('saved');
+        window.dispatchEvent(new Event('mateone:bots-updated'));
+        await onSaved();
+        onClose();
       } else {
-        await apiRequest('/api/v1/bots', {
+        const created = await apiRequest<RawBotProfile>('/api/v1/bots', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        window.dispatchEvent(new Event('mateone:bots-updated'));
+        await onSaved();
+        onClose();
+        if (startChatAfterCreate && onCreatedAndChat) {
+          onCreatedAndChat(created);
+        }
       }
-      window.dispatchEvent(new Event('mateone:bots-updated'));
-      await onSaved();
-      onClose();
     } catch (e) {
+      setSaveState('error');
       setError(e instanceof Error ? e.message : 'Failed to save companion');
     } finally {
       setSaving(false);
@@ -286,14 +435,15 @@ export function BotSettingsDrawer({
     const md = exportBotToMarkdown(norm);
     void copyTextToClipboard(md);
     setCopiedMd(true);
-    setTimeout(() => setCopiedMd(false), 1800);
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => setCopiedMd(false), 1800);
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `${(name.trim() || 'companion').replace(/\s+/g, '-').toLowerCase()}.md`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleDelete = async () => {
@@ -349,20 +499,63 @@ export function BotSettingsDrawer({
                   : t('bots.drawer.newTitle')}
               </h2>
               <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {t('bots.drawer.subtitle')}
+                {bot ? t('bots.drawer.subtitle') : t('companionUx.drawer.quickSubtitle')}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
-            style={{ color: 'var(--mo-fg-muted)' }}
-            aria-label="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {bot && saveState !== 'idle' && (
+              <span
+                data-testid="bot-drawer-save-status"
+                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor:
+                    saveState === 'error'
+                      ? 'rgba(239,68,68,0.14)'
+                      : saveState === 'saved'
+                        ? 'rgba(16,185,129,0.14)'
+                        : 'var(--mo-pill-bg)',
+                  color:
+                    saveState === 'error'
+                      ? '#ef4444'
+                      : saveState === 'saved'
+                        ? '#059669'
+                        : 'var(--mo-fg-muted)',
+                }}
+              >
+                {saveState === 'saving'
+                  ? t('companionUx.drawer.saving')
+                  : saveState === 'saved'
+                    ? t('companionUx.drawer.autoSaved')
+                    : t('companionUx.drawer.saveFailed')}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
+              style={{ color: 'var(--mo-fg-muted)' }}
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </header>
+
+        {bot && (
+          <div className="shrink-0 overflow-x-auto border-b px-5 py-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+            <UiSegmentedControl
+              value={activeTab}
+              onChange={(v) => setActiveTab(v as 'profile' | 'engine' | 'workspace' | 'memory')}
+              options={[
+                { id: 'profile', label: t('companionUx.drawer.tabProfile'), testId: 'bot-drawer-tab-profile' },
+                { id: 'engine', label: t('companionUx.drawer.tabEngine'), testId: 'bot-drawer-tab-engine' },
+                { id: 'workspace', label: t('companionUx.drawer.tabWorkspace'), testId: 'bot-drawer-tab-workspace' },
+                { id: 'memory', label: t('companionUx.drawer.tabMemory'), testId: 'bot-drawer-tab-memory' },
+              ]}
+            />
+          </div>
+        )}
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 text-xs">
           {error && (
@@ -371,7 +564,37 @@ export function BotSettingsDrawer({
             </div>
           )}
 
+          {!bot && !showAdvancedCreate && (
+            <div className="flex flex-wrap gap-1.5">
+              {COMPANION_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => {
+                    setName(t(`bots.tpl.${tpl.id}.name`));
+                    setRolePrompt(t(`bots.tpl.${tpl.id}.role`));
+                    setSystemInstructions(tpl.instructions);
+                    setDefaultHarness(tpl.harness);
+                    setEmoji(tpl.emoji);
+                    setColor(tpl.color);
+                    setPermissionPolicy(tpl.permissionPolicy);
+                    setStarterPrompts([
+                      t(`bots.tpl.${tpl.id}.starter1`),
+                      t(`bots.tpl.${tpl.id}.starter2`),
+                    ]);
+                  }}
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px]"
+                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                >
+                  <span>{tpl.emoji}</span>
+                  <span>{t(`bots.tpl.${tpl.id}.name`)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Section 1: Identity & Avatar */}
+          {(!bot || activeTab === 'profile') && (
           <section className="space-y-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('bots.drawer.sec1')}
@@ -382,10 +605,20 @@ export function BotSettingsDrawer({
                   {t('bots.drawer.nameLabel')}
                 </span>
                 <UiInput
+                  data-testid="bot-drawer-name-input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t('bots.drawer.namePlaceholder')}
                 />
+                {duplicateName && (
+                  <div
+                    data-testid="bot-drawer-dup-warning"
+                    className="flex items-center gap-1 pt-0.5 text-[11px] text-amber-600 dark:text-amber-400"
+                  >
+                    <AlertTriangle className="h-3 w-3 shrink-0" />
+                    <span>{t('companionUx.drawer.dupNameWarning')}</span>
+                  </div>
+                )}
               </label>
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
@@ -406,15 +639,35 @@ export function BotSettingsDrawer({
                 {t('bots.drawer.roleLabel')}
               </span>
               <UiInput
+                data-testid="bot-drawer-role-input"
                 value={rolePrompt}
                 onChange={(e) => setRolePrompt(e.target.value)}
                 placeholder={t('bots.drawer.rolePlaceholder')}
               />
             </label>
+
+            {!bot && (
+              <button
+                type="button"
+                data-testid="bot-toggle-advanced-btn"
+                onClick={() => setShowAdvancedCreate((v) => !v)}
+                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-[11px]"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+              >
+                {showAdvancedCreate ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                <span>
+                  {showAdvancedCreate
+                    ? t('companionUx.drawer.hideAdvanced')
+                    : t('companionUx.drawer.showAdvanced')}
+                </span>
+              </button>
+            )}
           </section>
+          )}
 
           {/* Section 2: Harness, Model & Execution Policy */}
-          <section className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--mo-border-default)' }}>
+          {((!bot && showAdvancedCreate) || (bot && activeTab === 'engine')) && (
+          <section className={`space-y-3 ${!bot ? 'border-t pt-4' : ''}`} style={{ borderColor: 'var(--mo-border-default)' }}>
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('bots.drawer.sec2')}
             </h3>
@@ -503,8 +756,10 @@ export function BotSettingsDrawer({
               onChangeFallbacks={setFallbackModels}
             />
           </section>
+          )}
 
           {/* Section 3: System Instructions & Starters */}
+          {((!bot && showAdvancedCreate) || (bot && activeTab === 'profile')) && (
           <section className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--mo-border-default)' }}>
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('bots.drawer.sec3')}
@@ -575,9 +830,11 @@ export function BotSettingsDrawer({
               )}
             </div>
           </section>
+          )}
 
-          {/* Section 4: Capabilities & Lifecycle */}
-          <section className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--mo-border-default)' }}>
+          {/* Section 4: Capabilities, Workspace & Lifecycle */}
+          {((!bot && showAdvancedCreate) || (bot && activeTab === 'workspace')) && (
+          <section className={`space-y-3 ${!bot ? 'border-t pt-4' : ''}`} style={{ borderColor: 'var(--mo-border-default)' }}>
             <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('bots.drawer.sec4')}
             </h3>
@@ -630,15 +887,6 @@ export function BotSettingsDrawer({
                 })}
               </div>
             </div>
-
-            <CompanionMemoryPanel
-              botId={bot?.id}
-              botName={name}
-              rolePrompt={rolePrompt}
-              systemInstructions={systemInstructions}
-            />
-
-            <CompanionImBindingPanel botId={bot?.id} />
 
             {availableSkills.length > 0 && (
               <div className="space-y-1.5">
@@ -731,6 +979,20 @@ export function BotSettingsDrawer({
               </div>
             )}
           </section>
+          )}
+
+          {/* Section 5: Isolated Memory & IM Channels */}
+          {bot && activeTab === 'memory' && (
+          <section className="space-y-3">
+            <CompanionMemoryPanel
+              botId={bot.id}
+              botName={name}
+              rolePrompt={rolePrompt}
+              systemInstructions={systemInstructions}
+            />
+            <CompanionImBindingPanel botId={bot.id} />
+          </section>
+          )}
         </div>
 
         <footer
@@ -755,12 +1017,31 @@ export function BotSettingsDrawer({
             >
               {t('bots.cancel')}
             </button>
+            {!bot && onCreatedAndChat && (
+              <button
+                type="button"
+                data-testid="bot-quick-create-chat-btn"
+                disabled={!name.trim() || duplicateName || saving}
+                onClick={() => void handleSave(true)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
+                style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>{t('companionUx.drawer.createAndChatBtn')}</span>
+              </button>
+            )}
             <button
               type="button"
-              disabled={!name.trim() || saving}
-              onClick={() => void handleSave()}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
-              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              disabled={!name.trim() || duplicateName || saving}
+              onClick={() => void handleSave(false)}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45 ${
+                !bot && onCreatedAndChat ? 'mo-hover border' : ''
+              }`}
+              style={
+                !bot && onCreatedAndChat
+                  ? { borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }
+                  : { backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }
+              }
             >
               <Save className="h-3.5 w-3.5" />
               <span>

@@ -14,6 +14,7 @@ import { getConnectionConfig, saveConnectionConfig } from './lib/connection';
 import { AppShell } from './components/AppShell';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
+import { findCompanionIdForDmSession } from './features/bots/companionUxStore';
 
 const AdminConsoleView = lazy(() =>
   import('./features/admin/AdminConsoleView').then((m) => ({ default: m.AdminConsoleView })),
@@ -163,8 +164,11 @@ function WorkspaceRoot() {
     if (sessionId !== undefined) {
       setActiveSessionId(sessionId);
     }
-    if (next !== 'chat' || (sessionId !== undefined && sessionId !== null)) {
+    if (next !== 'chat') {
       setSelectedCompanion(null);
+    } else if (sessionId !== undefined && sessionId !== null) {
+      const ownerBotId = findCompanionIdForDmSession(sessionId);
+      setSelectedCompanion((prev) => (prev && prev.id === ownerBotId ? prev : null));
     }
     const targetSession = sessionId !== undefined ? sessionId : (next === 'chat' ? activeSessionId : null);
     const basePath = sectionToPath(next, targetSession);

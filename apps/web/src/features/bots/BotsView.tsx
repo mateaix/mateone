@@ -504,6 +504,7 @@ export function BotsView({
         open={drawerOpen}
         bot={editingBot}
         initialDraft={draftTemplate}
+        existingBotNames={bots.map((b) => b.name)}
         onClose={() => {
           setDrawerOpen(false);
           if (window.location.search.includes('edit=')) {
@@ -516,6 +517,7 @@ export function BotsView({
           setEditingBot(created);
           setDrawerOpen(true);
         }}
+        onCreatedAndChat={(created) => onStartCompanionChat?.(created as SidebarBotSummary)}
       />
 
       <UiModal

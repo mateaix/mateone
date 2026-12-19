@@ -1299,6 +1299,9 @@ export function WorkspaceIdeView({
                   bot={activeBannerBot}
                   isZh={isZh}
                   resolvedRouteLabel={companionRouteLabels?.[`bot:${activeBannerBot.id}`] ?? null}
+                  activeSessionId={selectedId}
+                  onSelectSession={(sid) => { if (sid) { onOpenSession?.(sid); } else { setSelectedId(null); onSessionChange?.(null); } }}
+                  onSessionsMutated={onSessionsMutated}
                   onPickStarter={(prompt) => void handleSendStream(prompt)}
                   onOpenSettings={onOpenBotSettings}
                   onOpenGlance={collabPanels.toggleGlance}
@@ -1398,6 +1401,7 @@ export function WorkspaceIdeView({
             onExecuteSetupCard={(cardId) => void handleExecuteInlineSetupCard(cardId)}
             onStartCompanionChat={onStartCompanionChat}
             onOpenSession={onOpenSession}
+            onSessionsMutated={onSessionsMutated}
             onForkFromMessage={(msg) => void handleForkFromMessage(msg)}
             onRewindToMessage={(msg) => setRewindTarget(msg)}
             onStartThreadFromMessage={(msg) => void collabPanels.openThread(selectedId, msg)}

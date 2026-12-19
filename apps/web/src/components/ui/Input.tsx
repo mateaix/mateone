@@ -1,23 +1,22 @@
-import type { InputHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { forwardRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
-export function UiInput({
-  className = '',
-  style,
-  ...rest
-}: InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      className={`h-9 w-full rounded-lg border px-3 text-xs leading-normal outline-none transition-colors focus:border-[var(--mo-border-focus)] ${className}`}
-      style={{
-        backgroundColor: 'var(--mo-bg-canvas)',
-        borderColor: 'var(--mo-border-default)',
-        color: 'var(--mo-fg-primary)',
-        ...style,
-      }}
-      {...rest}
-    />
-  );
-}
+export const UiInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
+  function UiInput({ className = '', style, ...rest }, ref) {
+    return (
+      <input
+        ref={ref}
+        className={`h-9 w-full rounded-lg border px-3 text-xs leading-normal outline-none transition-colors focus:border-[var(--mo-border-focus)] ${className}`}
+        style={{
+          backgroundColor: 'var(--mo-bg-canvas)',
+          borderColor: 'var(--mo-border-default)',
+          color: 'var(--mo-fg-primary)',
+          ...style,
+        }}
+        {...rest}
+      />
+    );
+  },
+);
 
 export function UiTextarea({
   className = '',

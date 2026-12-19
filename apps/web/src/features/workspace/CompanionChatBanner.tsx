@@ -1,4 +1,5 @@
 import { CompanionAvatar } from '../bots/CompanionAvatar';
+import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
 import { KeyRound, LayoutGrid, Settings2, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
@@ -19,6 +20,9 @@ function harnessSlugMatchesRoute(harness: string, routeLabel: string): boolean {
 export function CompanionChatBanner({
   bot,
   resolvedRouteLabel,
+  activeSessionId,
+  onSelectSession,
+  onSessionsMutated,
   onPickStarter,
   onOpenSettings,
   onOpenGlance,
@@ -27,6 +31,9 @@ export function CompanionChatBanner({
   bot: BotSummary;
   isZh?: boolean;
   resolvedRouteLabel?: string | null;
+  activeSessionId?: string | null;
+  onSelectSession?: (sessionId: string | null) => void;
+  onSessionsMutated?: () => void;
   onPickStarter: (prompt: string) => void;
   onOpenSettings?: (botId: string) => void;
   onOpenGlance?: () => void;
@@ -152,6 +159,15 @@ export function CompanionChatBanner({
             </button>
           ))}
         </div>
+      )}
+
+      {onSelectSession && (
+        <CompanionDmThreadsBar
+          bot={bot}
+          activeSessionId={activeSessionId ?? null}
+          onSelectSession={onSelectSession}
+          onSessionsMutated={onSessionsMutated}
+        />
       )}
     </div>
   );

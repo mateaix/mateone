@@ -4,12 +4,14 @@ import {
   CheckCircle2,
   ClipboardList,
   Play,
+  RotateCcw,
   Plus,
   Send,
   Square,
   Trash2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
@@ -25,6 +27,9 @@ import {
 } from '../../lib/localRuntime';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiEmptyState, UiInput, UiSelect } from '../../components/ui';
+import { BotGroupExecutionDrawer } from './BotGroupExecutionDrawer';
+import { BotGroupMessageItem } from './BotGroupMessageItem';
+import type { GroupQuoteMeta } from './companionUxStore';
 import { readJsonMap, readLocalCliPrefs, PREF_HIDDEN_KEY } from '../models/modelPrefs';
 import { buildCliCompanionPrompt, resolveCompanionExecution } from '../workspace/companionExecution';
 import type { MemorySummary, SkillSummary } from '../workspace/composerPalette';
@@ -57,6 +62,16 @@ interface LiveGroupSpeaker {
   engine: string;
 }
 
+interface FailedGroupReply {
+  id: string;
+  bot: NormalizedBotProfile;
+  prompt: string;
+  history: BotGroupMessage[];
+  error: string;
+  createdAt: number;
+  quote: GroupQuoteMeta | null;
+}
+
 export function BotGroupsPanel({
   bots,
 }: {
@@ -82,6 +97,10 @@ export function BotGroupsPanel({
   ]);
   const [error, setError] = useState<string | null>(null);
   const [governance, setGovernance] = useState<BotGroupGovernance | null>(null);
+  const [replyQuote, setReplyQuote] = useState<GroupQuoteMeta | null>(null);
+  const [failedReplies, setFailedReplies] = useState<FailedGroupReply[]>([]);
+  const [traceTarget, setTraceTarget] = useState<{ msg: BotGroupMessage; bot: NormalizedBotProfile | null } | null>(null);
+  const composerInputRef = useRef<HTMLInputElement | null>(null);
 
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
@@ -261,6 +280,7 @@ export function BotGroupsPanel({
     });
 
     const fullSysPrompt = `${exec.systemPrompt}${groupRule}`;
+    const startedAt = Date.now();
     let finalOutput = '';
     let inputTokens = 0;
     let outputTokens = 0;
@@ -350,6 +370,8 @@ export function BotGroupsPanel({
                 engine: engineName,
                 inputTokens,
                 outputTokens,
+                durationMs: Date.now() - startedAt,
+                promptPreview: userPrompt.slice(0, 240),
               }),
             }),
           },
@@ -369,17 +391,46 @@ export function BotGroupsPanel({
     }
   };
 
-  const resolveMentionTargets = (text: string): NormalizedBotProfile[] => {
+  const resolveMentionTargets = (text: string, quote?: GroupQuoteMeta | null): NormalizedBotProfile[] => {
     const activeMembers = memberBots.filter((b) => b.avatar.status === 'active');
-    if (/@(all|全体|全体伙伴)\b/i.test(text) || /@(all|全体|全体伙伴)(?=\s|$)/i.test(text)) {
+    if (/@(all|全体|所有人|全体伙伴)\b/i.test(text) || /@(all|全体|所有人|全体伙伴)(?=\s|$)/i.test(text)) {
       return activeMembers;
     }
     const matched = activeMembers.filter((b) => text.includes(`@${b.name}`));
     if (matched.length > 0) return matched;
+    if (quote?.senderType === 'bot') {
+      const quotedBot = activeMembers.find((b) => b.id === quote.senderId);
+      if (quotedBot) return [quotedBot];
+    }
     if (governance?.unmentionedPolicy === 'mentions_only') {
       return [];
     }
     return activeMembers.length > 0 ? [activeMembers[0]] : [];
+  };
+
+  const insertMentionInComposer = (name: string) => {
+    setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@${name} `);
+    window.setTimeout(() => composerInputRef.current?.focus(), 20);
+  };
+
+  const handleRetryFailedReply = async (item: FailedGroupReply) => {
+    if (!selectedGroupId || Object.keys(runningSpeakers).length > 0) return;
+    setFailedReplies((prev) => prev.filter((r) => r.id !== item.id));
+    setError(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      await runCompanionReply(selectedGroupId, item.bot, item.prompt, item.history, controller.signal);
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        setFailedReplies((prev) => [
+          ...prev,
+          { ...item, error: e instanceof Error ? e.message : String(e), createdAt: Date.now() },
+        ]);
+      }
+    } finally {
+      abortRef.current = null;
+    }
   };
 
   const handleSendGroupMessage = async () => {
@@ -389,7 +440,9 @@ export function BotGroupsPanel({
       return;
     }
     const text = draft.trim();
+    const currentQuote = replyQuote;
     setDraft('');
+    setReplyQuote(null);
     setError(null);
     const savedUser = await apiRequest<BotGroupMessage>(
       `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/messages`,
@@ -399,14 +452,14 @@ export function BotGroupsPanel({
           senderType: 'user',
           senderId: 'user',
           contentText: text,
-          metadataJson: '{}',
+          metadataJson: currentQuote ? JSON.stringify({ quote: currentQuote }) : '{}',
         }),
       },
     );
     const nextHistory = [...messages, savedUser];
     setMessages(nextHistory);
 
-    const targets = resolveMentionTargets(text);
+    const targets = resolveMentionTargets(text, currentQuote);
     if (targets.length === 0) return;
 
     void collabHubApi
@@ -414,15 +467,32 @@ export function BotGroupsPanel({
       .then(setGovernance)
       .catch(() => {});
 
+    const effectivePrompt = currentQuote
+      ? `[Quoted ${currentQuote.senderName}: ${currentQuote.excerpt}]\n${text}`
+      : text;
+
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await Promise.all(
-        targets.map((bot) => runCompanionReply(selectedGroupId, bot, text, nextHistory, controller.signal)),
+      const settled = await Promise.allSettled(
+        targets.map((bot) => runCompanionReply(selectedGroupId, bot, effectivePrompt, nextHistory, controller.signal)),
       );
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
-        setError(e instanceof Error ? e.message : 'Group execution failed');
+      const failures: FailedGroupReply[] = [];
+      settled.forEach((res, idx) => {
+        if (res.status === 'rejected' && (res.reason as Error)?.name !== 'AbortError') {
+          failures.push({
+            id: `fail_${Date.now()}_${idx}_${targets[idx].id}`,
+            bot: targets[idx],
+            prompt: effectivePrompt,
+            history: nextHistory,
+            error: res.reason instanceof Error ? res.reason.message : String(res.reason),
+            createdAt: Date.now(),
+            quote: currentQuote,
+          });
+        }
+      });
+      if (failures.length > 0) {
+        setFailedReplies((prev) => [...prev, ...failures]);
       }
     } finally {
       abortRef.current = null;
@@ -727,53 +797,66 @@ export function BotGroupsPanel({
                   {t('bots.groups.emptyChat')}
                 </div>
               )}
-              {messages.map((m) => {
-                const isUser = m.senderType === 'user';
-                const botInfo = !isUser ? botMap.get(m.senderId) : null;
-                let meta: { engine?: string; inputTokens?: number; outputTokens?: number } = {};
-                try {
-                  meta = JSON.parse(m.metadataJson || '{}');
-                } catch {
-                  meta = {};
-                }
-                return (
-                  <div key={m.id} className={`flex ${isUser ? 'justify-end' : 'items-start gap-2.5'}`}>
-                    {!isUser && (
-                      <div
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                      >
-                        <CompanionAvatar emoji={botInfo?.avatar.emoji} color={botInfo?.avatar.color} name={botInfo?.name ?? m.senderId} />
-                      </div>
-                    )}
-                    <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs ${isUser ? 'border' : 'flex-1'}`}
-                      style={{
-                        backgroundColor: isUser ? 'var(--mo-bg-elevated)' : 'transparent',
-                        borderColor: 'var(--mo-border-default)',
-                      }}
-                    >
-                      {!isUser && (
-                        <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="font-semibold">{botInfo?.name ?? m.senderId}</span>
-                          {meta.engine && (
-                            <span
-                              className="rounded-full px-1.5 py-px font-mono text-[10px]"
-                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
-                            >
-                              {meta.engine}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {isUser ? (
-                        <div className="whitespace-pre-wrap leading-relaxed">{m.contentText}</div>
-                      ) : (
-                        <RichAnswerCard content={m.contentText} />
-                      )}
-                    </div>
+              {messages.map((m) => (
+                <BotGroupMessageItem
+                  key={m.id}
+                  groupId={selectedGroupId ?? 'default'}
+                  message={m}
+                  botInfo={m.senderType === 'bot' ? (botMap.get(m.senderId) ?? null) : null}
+                  memberNames={memberBots.map((mb) => mb.name)}
+                  actorLabel={t('companionUx.group.selfLabel')}
+                  onMentionMember={insertMentionInComposer}
+                  onQuoteMessage={(q) => {
+                    setReplyQuote(q);
+                    if (q.senderType === 'bot' && q.senderName) {
+                      insertMentionInComposer(q.senderName);
+                    }
+                  }}
+                  onInspectTrace={(msg, bot) => setTraceTarget({ msg, bot })}
+                />
+              ))}
+
+              {failedReplies.map((fail) => (
+                <div
+                  key={fail.id}
+                  data-testid="group-failed-reply-card"
+                  className="flex items-start gap-2.5 rounded-xl border border-red-500/35 bg-red-500/5 px-3 py-2 text-xs"
+                >
+                  <div className="h-7 w-7 shrink-0">
+                    <CompanionAvatar emoji={fail.bot.avatar.emoji} color={fail.bot.avatar.color} name={fail.bot.name} />
                   </div>
-                );
-              })}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-red-600 dark:text-red-400">
+                        {t('companionUx.group.failedTitle', { name: fail.bot.name })}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="group-failed-retry-btn"
+                          onClick={() => void handleRetryFailedReply(fail)}
+                          className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-300"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>{t('companionUx.group.retryBtn')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFailedReplies((prev) => prev.filter((r) => r.id !== fail.id))}
+                          className="cursor-pointer opacity-60 hover:opacity-100"
+                          aria-label={t('common.cancel')}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <details className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      <summary className="cursor-pointer">{t('companionUx.group.failedDetail')}</summary>
+                      <pre className="mt-1 whitespace-pre-wrap font-mono text-[10px] text-red-500">{fail.error}</pre>
+                    </details>
+                  </div>
+                </div>
+              ))}
 
               {activeSpeakersList.map((sp) => {
                 return (
@@ -798,12 +881,36 @@ export function BotGroupsPanel({
             </div>
 
             <div className="border-t p-3" style={{ borderColor: 'var(--mo-border-default)' }}>
+              {replyQuote && (
+                <div
+                  data-testid="group-composer-quote-bar"
+                  className="mb-2 flex items-center justify-between gap-2 rounded-xl border-l-2 px-3 py-1.5 text-[11px]"
+                  style={{
+                    borderColor: 'var(--mo-accent-primary)',
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="font-semibold">{replyQuote.senderName}: </span>
+                    <span>{replyQuote.excerpt}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyQuote(null)}
+                    className="mo-hover shrink-0 cursor-pointer opacity-70 hover:opacity-100"
+                    aria-label={t('common.cancel')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <div className="mb-1.5 flex flex-wrap gap-1">
                 {memberBots.map((mb) => (
                   <button
                     key={mb.id}
                     type="button"
-                    onClick={() => setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@${mb.name} `)}
+                    onClick={() => insertMentionInComposer(mb.name)}
                     className="mo-hover cursor-pointer rounded-full border px-2 py-0.5 text-[10px]"
                     style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                   >
@@ -813,6 +920,7 @@ export function BotGroupsPanel({
               </div>
               <div className="flex items-center gap-2">
                 <UiInput
+                  ref={composerInputRef}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
@@ -1010,6 +1118,13 @@ export function BotGroupsPanel({
           await loadGroups();
           setSelectedGroupId(grp.id);
         }}
+      />
+
+      <BotGroupExecutionDrawer
+        open={Boolean(traceTarget)}
+        message={traceTarget?.msg ?? null}
+        botInfo={traceTarget?.bot ?? null}
+        onClose={() => setTraceTarget(null)}
       />
     </div>
   );

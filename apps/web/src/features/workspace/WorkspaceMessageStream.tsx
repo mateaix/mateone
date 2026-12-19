@@ -12,6 +12,9 @@ import { SelectionQuotePopover } from './SelectionQuotePopover';
 import { formatCompactTokens } from './sessionTelemetry';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
 import { PersistedToolCallsFold } from './PersistedToolCallsFold';
+import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
+import { CompanionLearningFooter } from './CompanionLearningFooter';
+import { findCompanionIdForDmSession } from '../bots/companionUxStore';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
 import { WorkspaceInlineSetupCard } from './WorkspaceInlineSetupCard';
 import { AssistantAvatar, UserQuoteCard } from './WorkspaceMessageComponents';
@@ -83,6 +86,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onExecuteSetupCard: (cardId: string) => void;
   onStartCompanionChat?: (bot: SidebarBotSummary) => void;
   onOpenSession?: (sessionId: string) => void;
+  onSessionsMutated?: () => void;
   onForkFromMessage?: (msg: SessionMessage) => void;
   onRewindToMessage?: (msg: SessionMessage) => void;
   onStartThreadFromMessage?: (msg: SessionMessage) => void;
@@ -145,10 +149,19 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onExecuteSetupCard,
     onStartCompanionChat,
     onOpenSession,
+    onSessionsMutated,
     onForkFromMessage,
     onRewindToMessage,
     onStartThreadFromMessage,
   } = props;
+
+  const activeDmCompanion = useMemo<SidebarBotSummary | null>(() => {
+    if (selectedCompanion) return selectedCompanion;
+    const ownerId = findCompanionIdForDmSession(selectedId);
+    if (!ownerId) return null;
+    const found = bots.find((b) => b.id === ownerId);
+    return found ? (found as SidebarBotSummary) : null;
+  }, [selectedCompanion, selectedId, bots]);
 
   const { t } = useI18n();
   const lastMsg = persistedMessages.length > 0 ? persistedMessages[persistedMessages.length - 1] : null;
@@ -201,6 +214,22 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         <div
           className={`mx-auto flex min-h-full flex-col px-4 py-6 ${arenaState ? 'max-w-5xl' : 'max-w-3xl'}`}
         >
+          {activeDmCompanion && onOpenSession && (
+            <div className="mb-4 border-b pb-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <CompanionDmThreadsBar
+                bot={activeDmCompanion}
+                activeSessionId={selectedId}
+                onSelectSession={(sid) => {
+                  if (sid) {
+                    onOpenSession(sid);
+                  } else {
+                    onStartCompanionChat?.(activeDmCompanion);
+                  }
+                }}
+                onSessionsMutated={onSessionsMutated}
+              />
+            </div>
+          )}
           <div className="space-y-6 pb-6">
             {persistedMessages.map((m, msgIdx) => {
               if (m.role === 'user') {
@@ -388,6 +417,23 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
                       onStartThread={onStartThreadFromMessage ? () => onStartThreadFromMessage(m) : undefined}
                     />
+                    {(() => {
+                      const matchedBot =
+                        (turnCompanion?.name
+                          ? bots.find((b) => b.name === turnCompanion.name)
+                          : undefined) ??
+                        selectedCompanion ??
+                        activeDmCompanion;
+                      if (!matchedBot) return null;
+                      return (
+                        <CompanionLearningFooter
+                          botId={matchedBot.id}
+                          botName={matchedBot.name}
+                          messageId={m.id}
+                          messageText={stripThinkingTags(m.contentText ?? '')}
+                        />
+                      );
+                    })()}
                   </div>
                 </div>
               );

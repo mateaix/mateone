@@ -151,6 +151,25 @@ fn is_cloud_target_for_gates(headers: &HeaderMap, target_upstream_url: &str) -> 
     !is_local_upstream_url(target_upstream_url)
 }
 
+fn pick_economy_downgrade_model(req_model: &str, target_upstream_url: &str) -> &'static str {
+    let model_l = req_model.to_ascii_lowercase();
+    let url_l = target_upstream_url.to_ascii_lowercase();
+    if model_l.contains("claude") || url_l.contains("anthropic.com") {
+        "claude-haiku-4-5"
+    } else if model_l.contains("gpt")
+        || model_l.starts_with("o1")
+        || model_l.starts_with("o3")
+        || model_l.starts_with("o4")
+        || url_l.contains("openai.com")
+    {
+        "gpt-4o-mini"
+    } else if model_l.contains("gemini") || url_l.contains("generativelanguage.googleapis.com") {
+        "gemini-2.5-flash"
+    } else {
+        "deepseek-v4-flash"
+    }
+}
+
 fn pick_local_chat_target(models: &[DiscoveredModel]) -> Option<(String, String, WireProtocol)> {
     let candidates: Vec<&DiscoveredModel> = models
         .iter()
@@ -297,7 +316,9 @@ pub(crate) async fn run_pre_dispatch_gates(
                         payload["model"] = Value::String(target.0.clone());
                         outcome.local_reroute = Some(target);
                     } else {
-                        payload["model"] = Value::String("deepseek-v4-flash".to_string());
+                        payload["model"] = Value::String(
+                            pick_economy_downgrade_model(&req_model, target_upstream_url).to_string(),
+                        );
                     }
                     outcome.budget_downgraded = true;
                     state.autopilot.record_budget_downgrade();
@@ -785,6 +806,30 @@ mod tests {
         assert_eq!(
             local_resp.headers().get("x-mateone-dlp-action").unwrap(),
             "local_exempt"
+        );
+    }
+
+    #[test]
+    fn picks_vendor_matched_economy_downgrade_model() {
+        assert_eq!(
+            pick_economy_downgrade_model("claude-opus-5-5", "https://api.anthropic.com/v1/messages"),
+            "claude-haiku-4-5"
+        );
+        assert_eq!(
+            pick_economy_downgrade_model("gpt-6.3-astra", "https://api.openai.com/v1/responses"),
+            "gpt-4o-mini"
+        );
+        assert_eq!(
+            pick_economy_downgrade_model("o3-pro", "https://proxy.example.com/v1"),
+            "gpt-4o-mini"
+        );
+        assert_eq!(
+            pick_economy_downgrade_model("gemini-2.5-pro", "https://generativelanguage.googleapis.com"),
+            "gemini-2.5-flash"
+        );
+        assert_eq!(
+            pick_economy_downgrade_model("custom-frontier", "https://api.deepseek.com/v1"),
+            "deepseek-v4-flash"
         );
     }
 }

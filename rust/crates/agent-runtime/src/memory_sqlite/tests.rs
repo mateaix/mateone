@@ -290,18 +290,29 @@ use super::*;
         assert_eq!(p1.scope, "organization");
         assert!(p1.tags.iter().any(|t| t == "shared-org"));
 
-        let batch = vec![CreateMemoryInput {
-            scope: Some("organization".into()),
-            scope_id: Some("acme-org".into()),
-            title: "Incident Runbook".into(),
-            content: "Triage P1 alerts in isolated worktree before drafting hotfix PR.".into(),
-            ..Default::default()
-        }];
+        let batch = vec![
+            CreateMemoryInput {
+                scope: Some("organization".into()),
+                scope_id: Some("acme-org".into()),
+                title: "Incident Runbook".into(),
+                content: "Triage P1 alerts in isolated worktree before drafting hotfix PR.".into(),
+                ..Default::default()
+            },
+            CreateMemoryInput {
+                scope: Some("organization".into()),
+                scope_id: Some("acme-org".into()),
+                title: "Incident Runbook".into(),
+                content: "Triage P1 alerts in isolated worktree before drafting hotfix PR.".into(),
+                ..Default::default()
+            },
+        ];
         let s1 = store.sync_organization_memories(&batch).expect("sync 1");
         let s2 = store.sync_organization_memories(&batch).expect("sync 2");
         assert_eq!(s1.imported, 1);
+        assert_eq!(s1.skipped_existing, 1);
         assert_eq!(s2.imported, 0);
-        assert_eq!(s2.skipped_existing, 1);
+        assert_eq!(s2.skipped_existing, 2);
+        assert_eq!(s2.total_org, 3);
 
         let idx = store.build_index_snapshot(None).expect("index snapshot");
         assert!(idx.markdown.contains("## Organization Shared Brain"));

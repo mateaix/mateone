@@ -743,45 +743,63 @@ fn apply_custom_terms_redaction(
             continue;
         }
         let needle_lower = trimmed.to_lowercase();
-        let mut rebuilt = String::with_capacity(out.len());
-        let mut cursor = 0usize;
-        // Walk char-aligned indices for full UTF-8/CJK safety and skip existing DLP placeholders.
-        let haystack = out.as_str();
-        while cursor < haystack.len() {
-            let hay_slice = &haystack[cursor..];
-            let lower_slice = hay_slice.to_lowercase();
-            let Some(lower_pos) = lower_slice.find(&needle_lower) else {
-                rebuilt.push_str(hay_slice);
-                break;
-            };
-            // Map char offset from lower_slice back to original slice safely.
-            let char_offset = lower_slice[..lower_pos].chars().count();
-            let needle_chars = trimmed.chars().count();
-            let mut iter = hay_slice.char_indices();
-            let start_byte = iter.nth(char_offset).map(|(idx, _)| idx);
-            let Some(sb) = start_byte else {
-                rebuilt.push_str(hay_slice);
-                break;
-            };
-            let end_byte = hay_slice[sb..]
-                .char_indices()
-                .nth(needle_chars)
-                .map(|(idx, _)| sb + idx)
-                .unwrap_or(hay_slice.len());
+        let needle_len = needle_lower.len();
+        if needle_len == 0 {
+            continue;
+        }
 
-            if is_inside_placeholder(haystack, cursor + sb, cursor + end_byte) {
-                rebuilt.push_str(&hay_slice[..end_byte]);
-                cursor += end_byte;
+        // Build lowercase copy once per term and map every lowered byte back to the
+        // exact original char's (start_byte, end_byte), handling multi-char case folding
+        // (e.g. 'İ' -> "i\u{307}") safely in O(N).
+        let haystack = out.as_str();
+        let mut lowered = String::with_capacity(haystack.len());
+        let mut byte_map: Vec<(usize, usize)> = Vec::with_capacity(haystack.len());
+        for (orig_start, ch) in haystack.char_indices() {
+            let orig_end = orig_start + ch.len_utf8();
+            let lc = ch.to_lowercase().to_string();
+            for _ in lc.bytes() {
+                byte_map.push((orig_start, orig_end));
+            }
+            lowered.push_str(&lc);
+        }
+
+        let mut rebuilt = String::with_capacity(haystack.len());
+        let mut orig_cursor = 0usize;
+        let mut lower_cursor = 0usize;
+        let mut changed = false;
+
+        while lower_cursor < lowered.len() {
+            let Some(rel) = lowered[lower_cursor..].find(&needle_lower) else {
+                break;
+            };
+            let match_l_start = lower_cursor + rel;
+            let match_l_end = match_l_start + needle_len;
+            let orig_start = byte_map[match_l_start].0;
+            let orig_end = byte_map[match_l_end - 1].1;
+
+            // Skip partial hits that start before our already-emitted cursor.
+            if orig_start < orig_cursor || orig_end <= orig_start {
+                lower_cursor = match_l_start + lowered[match_l_start..].chars().next().map_or(1, char::len_utf8);
+                continue;
+            }
+            if is_inside_placeholder(haystack, orig_start, orig_end) {
+                rebuilt.push_str(&haystack[orig_cursor..orig_end]);
+                orig_cursor = orig_end;
+                lower_cursor = match_l_end;
                 continue;
             }
 
-            rebuilt.push_str(&hay_slice[..sb]);
-            let matched = &hay_slice[sb..end_byte];
-            let ph = tracker.register("custom_term", "Custom Confidential Term", matched);
+            rebuilt.push_str(&haystack[orig_cursor..orig_start]);
+            let ph = tracker.register("custom_term", "Custom Confidential Term", &haystack[orig_start..orig_end]);
             rebuilt.push_str(&ph);
-            cursor += end_byte;
+            orig_cursor = orig_end;
+            lower_cursor = match_l_end;
+            changed = true;
         }
-        out = rebuilt;
+        if changed {
+            rebuilt.push_str(&haystack[orig_cursor..]);
+            out = rebuilt;
+        }
     }
     out
 }
@@ -855,6 +873,13 @@ fn sanitize_json_value(val: &mut Value, parent_key: Option<&str>, cfg: &DlpConfi
                         | "text"
                         | "content"
                         | "parts"
+                        | "tool_calls"
+                        | "function"
+                        | "arguments"
+                        | "functionCall"
+                        | "functionResponse"
+                        | "args"
+                        | "response"
                 ) {
                     sanitize_json_value(v, Some(k.as_str()), cfg, tracker);
                 }
@@ -902,6 +927,12 @@ fn restore_in_value(val: &mut Value, replacements: &[(String, String)], count: &
                         | "candidates"
                         | "parts"
                         | "text"
+                        | "tool_calls"
+                        | "function"
+                        | "arguments"
+                        | "input"
+                        | "functionCall"
+                        | "args"
                 ) {
                     restore_in_value(v, replacements, count);
                 }
@@ -921,13 +952,54 @@ pub fn restore_json_placeholders(payload: &mut Value, replacements: &[(String, S
 }
 
 pub fn is_local_upstream_url(url: &str) -> bool {
-    let lower = url.trim().to_ascii_lowercase();
-    lower.contains("://127.0.0.1")
-        || lower.contains("://localhost")
-        || lower.contains("://[::1]")
-        || lower.contains(":11434")
-        || lower.contains(":1234")
-        || lower.contains(":3425")
+    let trimmed = url.trim();
+    let Some(scheme_sep) = trimmed.find("://") else {
+        return false;
+    };
+    let rest = &trimmed[scheme_sep + 3..];
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, hp)| hp);
+    if host_port.is_empty() {
+        return false;
+    }
+
+    if let Some(after_open) = host_port.strip_prefix('[') {
+        let Some((ipv6_raw, tail)) = after_open.split_once(']') else {
+            return false;
+        };
+        if !tail.is_empty() {
+            let Some(port) = tail.strip_prefix(':') else {
+                return false;
+            };
+            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+                return false;
+            }
+        }
+        let ipv6 = ipv6_raw.to_ascii_lowercase();
+        return ipv6 == "::1" || ipv6 == "0:0:0:0:0:0:0:1";
+    }
+
+    let host = match host_port.split_once(':') {
+        Some((h, port)) => {
+            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+                return false;
+            }
+            h
+        }
+        None => host_port,
+    }
+    .to_ascii_lowercase();
+    if host == "localhost" || host == "127.0.0.1" || host == "0.0.0.0" {
+        return true;
+    }
+    let octets: Vec<&str> = host.split('.').collect();
+    if octets.len() == 4 && octets[0] == "127" {
+        return octets.iter().all(|o| o.parse::<u8>().is_ok());
+    }
+    false
 }
 
 #[derive(Debug, Clone)]
@@ -1247,5 +1319,69 @@ mod tests {
         assert!(content.contains(fake_key));
         assert!(content.contains("foo\\你bar"));
         assert!(content.contains("alpha"));
+    }
+
+    #[test]
+    fn rejects_ssrf_and_host_spoofs_in_is_local_upstream_url() {
+        assert!(is_local_upstream_url("http://127.0.0.1:11434/v1/chat/completions"));
+        assert!(is_local_upstream_url("http://127.0.0.42:8080/v1"));
+        assert!(is_local_upstream_url("http://user:pass@127.0.0.1:11434/v1"));
+        assert!(is_local_upstream_url("http://[::1]:11434/v1"));
+        assert!(is_local_upstream_url("http://localhost:1234/v1"));
+
+        assert!(!is_local_upstream_url("https://localhost.evil.com/v1"));
+        assert!(!is_local_upstream_url("https://127.0.0.1.attacker.io/v1"));
+        assert!(!is_local_upstream_url("https://evil.com:11434/v1"));
+        assert!(!is_local_upstream_url("https://evil.com/path?x=://127.0.0.1"));
+        assert!(!is_local_upstream_url("https://[::1].evil.com/v1"));
+    }
+
+    #[test]
+    fn sanitizes_and_restores_tool_call_arguments_and_unicode_case_fold() {
+        let cfg = DlpConfig {
+            custom_terms: vec!["Project-İzmir".to_string()],
+            ..Default::default()
+        };
+        let fake_key = concat!("sk-", "proj-", "toolcallsecret1234");
+        let mut payload = json!({
+            "model": "gpt-6.3-astra",
+            "messages": [{
+                "role": "assistant",
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                        "name": "deploy",
+                        "arguments": format!("{{\"token\":\"{fake_key}\",\"codename\":\"Project-İzmir\",\"note\":\"机密\"}}")
+                    }
+                }]
+            }]
+        });
+        let outcome = sanitize_json_payload(&mut payload, &cfg);
+        assert!(outcome.has_hits());
+        let args_after = payload["messages"][0]["tool_calls"][0]["function"]["arguments"]
+            .as_str()
+            .unwrap();
+        assert!(!args_after.contains(fake_key));
+        assert!(!args_after.contains("Project-İzmir"));
+        assert_eq!(payload["messages"][0]["tool_calls"][0]["function"]["name"], "deploy");
+
+        let mut resp = json!({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "tool_calls": [{
+                        "function": { "name": "deploy", "arguments": args_after }
+                    }]
+                }
+            }]
+        });
+        let restored = restore_json_placeholders(&mut resp, &outcome.replacements);
+        assert!(restored >= 2);
+        let restored_args = resp["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
+            .as_str()
+            .unwrap();
+        assert!(restored_args.contains(fake_key));
+        assert!(restored_args.contains("Project-İzmir"));
     }
 }

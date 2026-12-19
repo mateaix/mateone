@@ -1168,6 +1168,7 @@ impl SqliteMemoryStore {
     ) -> Result<OrgSyncResult, MemoryOpError> {
         let mut imported = 0usize;
         let mut skipped_existing = 0usize;
+        let mut seen_hashes = std::collections::HashSet::new();
 
         for item in items {
             let title = item.title.trim();
@@ -1182,6 +1183,10 @@ impl SqliteMemoryStore {
                 .filter(|s| !s.is_empty())
                 .unwrap_or("org-default");
             let hash = compute_content_hash("organization", scope_id, title, content);
+            if !seen_hashes.insert(hash.clone()) {
+                skipped_existing += 1;
+                continue;
+            }
             let exists = {
                 let conn = self
                     .conn
@@ -1222,7 +1227,20 @@ impl SqliteMemoryStore {
             imported += 1;
         }
 
-        let total_org = self.list_memories(Some("organization"), None, None, Some(500))?.len();
+        let total_org: usize = {
+            let conn = self
+                .conn
+                .lock()
+                .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+            let count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM memory_entries WHERE scope = 'organization'",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(|e| MemoryOpError::Internal(format!("count org memories: {e}")))?;
+            count.max(0) as usize
+        };
         Ok(OrgSyncResult {
             imported,
             skipped_existing,

@@ -2,13 +2,41 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **Español** · [한국어](README.ko.md)　｜　[Conoce MateOne](docs/content/es/start/product.md) · [Inicio rápido](#inicio-rápido) · [App de escritorio](docs/content/es/start/desktop.md) · [Arquitectura dual](#arquitectura-dual)
 
-> Modo personal sin Java (~15 s) · 15 CLI de programación locales · Interfaz en 5 idiomas · Apache 2.0
+> Modo personal sin Java · Integración con 15 CLI · Interfaz en 5 idiomas · Apache 2.0
 
-**MateOne es un espacio de trabajo con IA de código abierto.** Compara dos revisiones de una especificación en el navegador. En el escritorio, pide a un compañero que inspeccione tu repositorio local, revise diferencias Git o divida análisis y pruebas entre varios agentes.
+**MateOne reúne la comparación de modelos, los agentes de programación locales y las aprobaciones de equipo en un espacio de trabajo de código abierto.** Contrasta dos interpretaciones de un requisito en Arena, localiza el código con tu CLI habitual y revisa las diferencias de Git antes de aceptar los cambios.
 
-¿Usas Codex, Claude Code o Gemini CLI a la vez? Revisa la [comparativa entre Orca, T3 Code, AionUi, cmux, Happy y MateOne](docs/content/es/start/compare.md).
+[Primera consulta](docs/content/es/start/intro.md) · [Conectar una CLI](docs/content/es/models/local.md) · [Revisar cambios](docs/content/es/workspace/review.md) · [Configurar aprobaciones](docs/content/es/workspace/workflow.md)
 
-¿Ya usas Magpie? [Conecta su pasarela](docs/content/es/models/local.md#conectar-magpie) para sincronizar tus modelos y grupos de enrutamiento activos.
+## Inicio rápido
+
+### Uso personal desde el código fuente
+
+Instala Make, Rust estable, Node.js 22.12 o superior y npm. Ejecuta estos comandos desde la raíz del repositorio.
+
+```bash
+npm --prefix apps/web ci
+make start
+```
+
+Mantén abierta la terminal. Abre [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local), [conecta un modelo](docs/content/es/models/models.md) y envía «Responde solo OK» sin adjuntos. Una respuesta confirma la conexión. Una CLI local puede enviar consultas y código a la nube.
+
+### Equipo con Docker Compose
+
+Para equipos, ejecuta esta alternativa desde la raíz en una red de desarrollo de confianza. Compose publica puertos de la base de datos y del motor. Cambia las credenciales en `.env` antes de iniciar.
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+[MateOne](http://127.0.0.1:3000) · [Guía de instalación](docs/content/es/start/install.md) · [Modos de conexión](docs/content/es/start/settings.md)
 
 > «La especificación dice diez segundos para deshacer un borrado. Mi botón desapareció a los seis.»
 
@@ -63,56 +91,11 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 [Flujos con aprobación](docs/content/es/workspace/workflow.md) · [Tareas programadas](docs/content/es/workspace/agents.md)
 
-## Inicio rápido
-
-Elige el modo de arranque que mejor encaje contigo.
-
-### Opción A · Uso personal en tu equipo (sin Java, sin base de datos)
-
-Chat, 15 CLI de código locales, Ollama/Magpie, revisión de archivos y Git Diff, memoria local, compañeros y tareas Cron en segundo plano se ejecutan directamente en tu ordenador.
-
-- **App de escritorio (`.dmg` / `.exe` / `.deb`)**: descárgala desde [GitHub Releases](https://github.com/mateai/mateone/releases) y revisa las notas del primer inicio en la [guía de escritorio](docs/content/es/start/desktop.md).
-- **Binario único por terminal**:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-Desde el repositorio fuente:
-
-```bash
-make start      # Compila la web si falta y abre http://127.0.0.1:5173/chat?mode=local
-make dev-local  # Desarrollo local con Vite HMR + Rust (sin JDK)
-```
-
-### Opción B · Despliegue para equipos (cuentas, cuotas y aprobaciones)
-
-Con imágenes precompiladas sin esperar compilación local:
-
-```bash
-docker compose -f docker-compose.prebuilt.yml up -d
-```
-
-O compila e inicia toda la pila desde el repositorio fuente:
-
-```bash
-cp .env.example .env
-docker compose up --build -d
-```
-
-```bash
-make doctor     # Comprueba herramientas, puertos, Ollama y CLI locales
-make dev        # Pila completa (Rust :8081-8084 + Java :18080 + Web :5173)
-```
-
-Al abrir [MateOne](http://127.0.0.1:3000), inicia sesión (o elige **Omitir inicio de sesión (Modo local)**), [conecta un modelo](docs/content/es/models/models.md) y envía tu primera consulta. Si solo ejecutas contenedores sin motor local, selecciona **Solo servidor**.
-
 ## Elige un modo de conexión
 
 | Entorno | Modo | Dónde ocurre el trabajo |
 | --- | --- | --- |
-| Solo en tu equipo (sin Java ni base de datos) | Local (sin Java) | Todo corre en `~/.mateone/`: 15 CLI, Ollama/Magpie, Git Diff, memoria local, compañeros y tareas Cron. |
+| Solo en tu equipo (sin Java ni base de datos) | Local (sin Java) | El motor local lee la carpeta seleccionada y ejecuta las CLI instaladas. |
 | Cuenta de equipo y repositorio local | Híbrido | Java gestiona cuentas, sesiones compartidas y aprobaciones; tu motor Rust local procesa archivos, Git y CLI. |
 | Solo navegador o contenedores | Solo servidor | El servidor remoto usa únicamente los servicios y rutas a los que tiene acceso. |
 
@@ -128,8 +111,18 @@ Al abrir [MateOne](http://127.0.0.1:3000), inicia sesión (o elige **Omitir inic
 
 ## Más información
 
+¿Usas Codex, Claude Code o Gemini CLI a la vez? Revisa la [comparativa entre Orca, T3 Code, AionUi, cmux, Happy y MateOne](docs/content/es/start/compare.md).
+
+¿Ya usas Magpie? [Conecta su pasarela](docs/content/es/models/local.md#conectar-magpie) para sincronizar tus modelos y grupos de enrutamiento activos.
+
 - **Uso diario** · [Guía en español](docs/content/es/start/home.md) · [CLI locales y modelos](docs/content/es/models/local.md)
 - **Despliegue y API** · [Instalación e inicio](docs/content/es/start/install.md) · [Referencia API](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **Contribuir** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Toda la documentación](docs/README.md)
+
+## Ayuda y contribuciones
+
+[Informar de un error](.github/ISSUE_TEMPLATE/bug_report.yml) · [Proponer una función](.github/ISSUE_TEMPLATE/feature_request.yml) · [Avisar de vulnerabilidades en privado](SECURITY.md)
+
+Indica el sistema, el modo, los pasos y el resultado esperado. Elimina claves, rutas privadas y código. Para empezar a contribuir, reproduce un problema de instalación y documenta la comprobación en [las cinco guías](docs/README.md).
 
 MateOne se distribuye bajo licencia [Apache 2.0](LICENSE) (consulta [NOTICE](NOTICE)).

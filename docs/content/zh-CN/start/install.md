@@ -6,27 +6,34 @@
 
 ## 启动工作台
 
-### 自己先用起来（免 Java，15 秒启动）
+### 从源码启动个人工作台
 
-执行安装命令并拉起个人工作台，对话、15 个本机编程 CLI、Ollama、Git 差异审阅和后台定时任务全部只跑在你自己的电脑上：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-命令会自动打开 [http://127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local)，跳过登录直接进入工作台。
-
-### 团队使用或容器部署（Docker Compose）
-
-不想等本机编译，可以直接使用预构建镜像启动（支持 `mateone-rust + mateone-web` 免 Java 个人模式，或完整团队模式）：
+准备好 Make、稳定版 Rust、Node.js 22.12+ 和 npm，在仓库根目录运行以下命令。
 
 ```bash
-cp .env.example .env
-docker compose -f docker-compose.prebuilt.yml up -d
+npm --prefix apps/web ci
+make start
 ```
 
-如果要从源码自行构建整套团队环境，在仓库根目录运行：
+保持终端运行。打开 [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local)，[接入一个模型](../models/models.md)，不带附件发送「只回复 OK」。收到回复说明模型连接可用。本机 CLI 也可能把提示词和代码发送到云端。
+
+### 使用已发布的安装包
+
+macOS 或 Linux（x86_64、ARM64）用户请先在 Releases 确认有对应的 CLI 压缩包、`mateone-web-dist.tar.gz` 和 `SHA256SUMS.txt`。三者齐全时，检查安装脚本后在仓库根目录运行以下命令。缺少文件时使用上面的源码方式。
+
+```bash
+bash scripts/install.sh && "$HOME/.local/bin/mateone" start --open
+```
+
+### 用 Docker Compose 启动团队工作台
+
+团队试用请在可信开发网络中，从仓库根目录单独启动。Compose 会发布数据库和引擎端口，请先在 `.env` 中更换默认凭据。
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
 
 ```bash
 docker compose up --build -d
@@ -43,14 +50,7 @@ docker compose ps
 
 ## 接入本机项目
 
-使用 `mateone start` 或桌面端时，本机引擎已经自动拉起。如果网页跑在 Docker 里、但想让它读取你电脑上的项目与 CLI，安装 Rust 后在仓库根目录运行以下命令并保持窗口打开：
-
-```bash
-cd rust
-cargo run -p mateone-cli -- daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084
-```
-
-回到「通用与外观」，切换成混合模式并刷新。本机服务与容器默认统一使用 **8081–8084** 端口；使用 `mateone start` 改用其他端口时，工作台页面会自动识别新端口。新建对话，选一个熟悉的目录，用 `/files` 看看有没有项目的 README，看到了才适合把审查任务交给它。
+同一台机器的 `8081–8084` 端口只能由一套引擎占用。Compose 已占用这些端口。要读取宿主机仓库，先用 `docker compose stop` 停止本机容器，再按上面的个人方式启动。混合模式可将团队后端部署到另一台机器，本机使用桌面引擎。先用 `/files` 确认能看到项目 README，再让助手修改代码。
 
 ## 停止和恢复
 

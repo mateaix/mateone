@@ -6,27 +6,34 @@
 
 ## 서비스 시작
 
-### 개인용 빠른 시작 (Java 없이 약 15초)
+### 소스에서 개인 모드 실행
 
-단일 바이너리를 설치해 실행하면 대화, 15개 로컬 CLI, Ollama, Git 변경 검토, 백그라운드 Cron 예약 작업까지 모두 내 컴퓨터에서 바로 동작합니다.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-브라우저에서 [http://127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local)이 바로 열리며 로그인 없이 바로 사용할 수 있습니다.
-
-### 팀 환경 및 컨테이너 실행 (Docker Compose)
-
-로컬 빌드 없이 미리 빌드된 이미지로 바로 시작하려면 다음을 실행하세요 (`mateone-rust + mateone-web`만으로 Java 없이 실행 가능):
+Make, 안정 버전 Rust, Node.js 22.12 이상과 npm을 설치한 뒤 저장소 루트에서 실행하세요.
 
 ```bash
-cp .env.example .env
-docker compose -f docker-compose.prebuilt.yml up -d
+npm --prefix apps/web ci
+make start
 ```
 
-소스에서 직접 빌드하려면 저장소 루트에서 실행하세요.
+터미널을 열어 두고 [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local) 에서 [모델을 연결](../models/models.md)하세요. 첨부 없이 “OK만 답해 줘”를 보내 응답을 확인하세요. 로컬 CLI도 질문과 코드를 클라우드로 보낼 수 있습니다.
+
+### 릴리스 사용
+
+macOS 또는 Linux(x86_64, ARM64)에서는 Releases에 CLI 압축 파일, `mateone-web-dist.tar.gz`, `SHA256SUMS.txt`가 모두 있는지 확인하세요. 모두 있으면 스크립트를 검토한 뒤 저장소 루트에서 실행하세요. 파일이 빠졌다면 위의 소스 빌드를 사용하세요.
+
+```bash
+bash scripts/install.sh && "$HOME/.local/bin/mateone" start --open
+```
+
+### Docker Compose로 팀 환경 실행
+
+팀 환경은 신뢰할 수 있는 개발망에서 저장소 루트를 기준으로 별도로 실행하세요. Compose는 DB와 엔진 포트를 공개하므로 먼저 `.env`의 기본 인증 정보를 변경하세요.
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
 
 ```bash
 docker compose up --build -d
@@ -43,14 +50,7 @@ Docker만 쓴다면 설정에서 서버 전용을 선택하고, 첨부 없이 �
 
 ## 로컬 프로젝트 연결
 
-`mateone start`와 데스크톱 앱은 로컬 엔진을 자동으로 함께 실행합니다. 웹을 Docker로 띄운 상태에서 내 컴퓨터의 프로젝트나 CLI를 쓰려면 Rust를 설치한 뒤 저장소 루트에서 다음 명령을 실행해 두세요.
-
-```bash
-cd rust
-cargo run -p mateone-cli -- daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084
-```
-
-하이브리드 모드로 전환하고 새로고침하세요. 로컬 엔진과 컨테이너는 기본 포트를 **8081–8084**로 통일했고, `mateone start`에서 포트를 바꿔 실행해도 브라우저가 자동으로 새 포트를 인식합니다.
+Compose가 `8081–8084` 포트를 사용합니다. 호스트 저장소를 쓰려면 `docker compose stop`으로 컨테이너를 멈추고 위의 개인 모드를 실행하세요. 하이브리드 모드에서는 팀 백엔드를 다른 호스트에 두고 데스크톱 엔진을 사용하세요. 변경 요청 전에 `/files`로 README가 보이는지 확인하세요.
 
 ## 중지와 재시작
 

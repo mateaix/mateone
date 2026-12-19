@@ -4,6 +4,8 @@ Identifica si el fallo afecta a la página, al modelo o al acceso a archivos.
 
 ## La página no abre
 
+Con `make start`, abre la URL de la terminal (puerto `5173` por defecto). Si el puerto está ocupado, comprueba si ya se ejecuta el motor de escritorio o Compose antes de [reiniciar](../start/install.md).
+
 Comprueba el puerto 3000 con `docker compose ps`. Si falla el acceso a la cuenta, revisa `docker compose logs --tail=60 mateone-java`.
 
 ## No aparecen modelos

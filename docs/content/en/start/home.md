@@ -28,7 +28,7 @@ Use your existing Codex and Claude Code logins. Trace a bug, ask a second compan
 
 ## Recent updates
 
-- [15-second Zero-Java start](install.md) Install once and run `mateone start --open` for local chat, 15 coding CLIs, and Cron tasks.
+- [Start locally](install.md) with Rust and Node.js. You can try one model without a team account.
 - [Background Cron in local mode](../workspace/agents.md) Schedules keep firing on the local Rust runtime even after closing the tab.
 - [Parallel tasks & queuing](../workspace/chat.md) Switch chats while a turn runs, spot unread dots when done, and keep partial output on stop.
 - [Inline feedback](../workspace/review.md#leave-feedback-on-specific-lines) Select lines in a diff and review your notes before sending.

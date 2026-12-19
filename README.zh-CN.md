@@ -2,15 +2,41 @@
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)　｜　[产品介绍](docs/content/zh-CN/start/product.md) · [快速开始](#快速开始) · [桌面应用](docs/content/zh-CN/start/desktop.md) · [双平面系统架构](#双平面系统架构)
 
-> 个人免 Java 15 秒启动 · 支持 15 个本机编程 CLI · 5 语种界面 · Apache 2.0
+> 个人模式免 Java · 支持 15 个编程 CLI · 5 种界面语言 · Apache 2.0
 
-**MateOne 是一个开源 AI 工作台。** 在浏览器里，你可以请两个模型分别评审一份需求。在桌面端，你可以让伙伴读本机仓库、查 Git 差异，也可以让一位伙伴改代码，另一位写测试。
+**MateOne 是一款开源 AI 工作台，把模型对比、本机编程助手和团队审批放在一起。** 在竞技场里对照两种需求解读，让常用的 CLI 找到相关代码，再逐行检查 Git 差异，决定是否接受修改。
 
-**先确认用户该看到什么，再决定要改哪行代码。** 如果两份回答对按钮的数量都意见不一，先让双方互审。规则定了，再让一位伙伴查计时器，另一位按用户的操作写测试。到评审时，你手里既有代码差异，也有能复现问题的步骤。
+[试发第一条消息](docs/content/zh-CN/start/intro.md) · [接入本机 CLI](docs/content/zh-CN/models/local.md) · [审查补丁](docs/content/zh-CN/workspace/review.md) · [配置审批](docs/content/zh-CN/workspace/workflow.md)
 
-同时在用 Codex、Claude Code 或 Gemini CLI？[比较 Orca、T3 Code、AionUi、cmux、Happy 和 MateOne 怎样管理本机 CLI](docs/content/zh-CN/start/compare.md)。
+## 快速开始
 
-已经在 Magpie 里配置了模型和路由组，可以[直接接入 Magpie](docs/content/zh-CN/models/local.md#接入-magpie)，再从工作台同步模型列表。
+### 从源码启动个人工作台
+
+准备好 Make、稳定版 Rust、Node.js 22.12+ 和 npm，在仓库根目录运行以下命令。
+
+```bash
+npm --prefix apps/web ci
+make start
+```
+
+保持终端运行。打开 [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local)，[接入一个模型](docs/content/zh-CN/models/models.md)，不带附件发送「只回复 OK」。收到回复说明模型连接可用。本机 CLI 也可能把提示词和代码发送到云端。
+
+### 用 Docker Compose 启动团队工作台
+
+团队试用请在可信开发网络中，从仓库根目录单独启动。Compose 会发布数据库和引擎端口，请先在 `.env` 中更换默认凭据。
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+[MateOne](http://127.0.0.1:3000) · [安装与排查](docs/content/zh-CN/start/install.md) · [连接模式](docs/content/zh-CN/start/settings.md)
 
 > 产品说明写着「删除后 10 秒内可撤销」。测试同事却说，第 6 秒按钮就没了。
 
@@ -51,6 +77,17 @@
 
 [本机工具](docs/content/zh-CN/models/local.md) · [代码审查](docs/content/zh-CN/workspace/review.md)
 
+<details>
+<summary>工作台快捷操作与运行监控</summary>
+
+- `/connect` 接入模型、本机引擎或消息机器人，`/hire` 创建伙伴，`/task` 新建任务。
+- `@伙伴名` 调用指定伙伴，同时选择两位伙伴可并排比较结果。
+- 在对话里确认或拒绝工具权限，按轮次检查变更集，回滚前先确认相关文件没有后续改动。
+- 在 Monitor 查看当前会话用量和本机进程。要比较路由策略的估算费用，打开[智能路由](docs/content/zh-CN/models/accounts.md)。
+- 在设置中切换简体中文、英语、日语、西班牙语或韩语。
+
+</details>
+
 ## 3 · 团队交付
 
 **删完「周报」后刷新页面，撤销按钮还要留着吗？** 如果实现和测试都默认刷新会清空提示，测试全绿也回答不了这个问题。发布前把决定交给负责人，并留下可追溯的记录。
@@ -65,67 +102,11 @@
 
 [流程审批](docs/content/zh-CN/workspace/workflow.md) · [定时任务](docs/content/zh-CN/workspace/agents.md)
 
-## 快速开始
-
-先按你的使用场景选一条启动方式。
-
-### 方式 A · 个人直接在电脑上用（不用装 Java 和数据库）
-
-对话、15 个本机编程 CLI、Ollama/Magpie、文件与 Git 差异审阅、本机记忆、伙伴协作和后台 Cron 定时任务，全部只跑在你自己的电脑上：
-
-- **桌面安装包（`.dmg` / `.exe` / `.deb`）**：前往 [Releases 页面](https://github.com/mateai/mateone/releases) 下载对应系统安装包，首次打开说明见[桌面应用指南](docs/content/zh-CN/start/desktop.md)。
-- **终端单文件启动**：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-如果你手头有源码仓库，直接运行：
-
-```bash
-make start      # 自动打包静态前端，并打开 http://127.0.0.1:5173/chat?mode=local
-make dev-local  # 纯本地开发模式（Vite 热更新 + Rust 服务，不用装 JDK）
-```
-
-### 方式 B · 给团队部署使用（多账号、共享额度、流程审批）
-
-使用预构建镜像直接启动，不用在本机等编译：
-
-```bash
-docker compose -f docker-compose.prebuilt.yml up -d
-```
-
-或者从源码构建镜像 / 启动完整开发栈：
-
-```bash
-cp .env.example .env
-docker compose up --build -d
-```
-
-```bash
-make doctor     # 检查本机环境、端口占用、Ollama 与已安装的 CLI
-make dev        # 全栈开发模式（Rust :8081-8084 + Java :18080 + Web :5173）
-```
-
-打开 [MateOne 工作台](http://127.0.0.1:3000)，登录账号（或点击「跳过登录（本机模式）」），在「设置 → 模型供应商」里[接入一个模型](docs/content/zh-CN/models/models.md)即可开始试用。Compose 会同时拉起 Web、Java、Rust 与 PostgreSQL，但不会自动挂载你的代码目录或下载模型权重。只用容器里的模型时，连接模式选「仅远程后端」；要读取电脑上的仓库与 CLI，按[桌面应用指南](docs/content/zh-CN/start/desktop.md)接入本机。
-
-<details>
-<summary>工作台快捷操作与运行监控</summary>
-
-- `/connect` 接入模型、本机引擎或消息机器人，`/hire` 创建伙伴，`/task` 新建任务。
-- `@伙伴名` 调用指定伙伴，同时选择两位伙伴可并排比较结果。
-- 在对话里确认或拒绝工具权限，按轮次检查变更集，回滚前先确认相关文件没有后续改动。
-- 在 Monitor 查看当前会话用量和本机进程。要比较路由策略的估算费用，打开[智能路由](docs/content/zh-CN/models/accounts.md)。
-- 在设置中切换简体中文、英语、日语、西班牙语或韩语。
-
-</details>
-
 ## 选择连接模式
 
 | 你的环境 | 选择模式 | 工作在哪里完成 |
 | --- | --- | --- |
-| 自己电脑上用（免 Java / 免数据库） | 纯本地模式（免 Java） | 对话、15 个本机 CLI、Ollama/Magpie、文件与 Diff、本地记忆、伙伴协同与 Cron 后台定时任务全部在 `~/.mateone/` 本地完成。 |
+| 自己电脑上用（免 Java / 免数据库） | 纯本地模式（免 Java） | 本机引擎读取选定目录，调用已安装的 CLI。 |
 | 团队账号，电脑上有自己的仓库 | 混合模式 | Java 管理团队账号、共享会话和审批；本机 Rust 引擎处理本地文件、Git 与 CLI。 |
 | 只有浏览器，或只运行了容器服务端 | 仅远程后端 | 团队后端调用它自己能访问的模型与目录。 |
 
@@ -143,8 +124,18 @@ make dev        # 全栈开发模式（Rust :8081-8084 + Java :18080 + Web :5173
 
 ## 进一步了解
 
+同时在用 Codex、Claude Code 或 Gemini CLI？[比较 Orca、T3 Code、AionUi、cmux、Happy 和 MateOne 怎样管理本机 CLI](docs/content/zh-CN/start/compare.md)。
+
+已经在 Magpie 里配置了模型和路由组，可以[直接接入 Magpie](docs/content/zh-CN/models/local.md#接入-magpie)，再从工作台同步模型列表。
+
 - **使用工作台** · [用户手册](docs/USER_GUIDE.md) · [本地 CLI 与模型桥接](docs/CLI_AND_BRIDGE.md)
 - **部署与集成** · [本地开发、桌面端与团队部署](docs/DEPLOYMENT.md) · [API 参考](docs/API.md) · [架构说明](ARCHITECTURE.md)
 - **参与项目** · [贡献指南](CONTRIBUTING.md) · [治理模型](GOVERNANCE.md) · [行为准则](CODE_OF_CONDUCT.md) · [支持与求助](SUPPORT.md) · [更新日志](CHANGELOG.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
+
+## 求助与参与贡献
+
+[报告缺陷](.github/ISSUE_TEMPLATE/bug_report.yml) · [提出功能建议](.github/ISSUE_TEMPLATE/feature_request.yml) · [私下报告漏洞](SECURITY.md)
+
+反馈时附上系统、连接模式、复现步骤和预期结果，删去密钥、私有路径与项目内容。首次贡献可以从复现一个安装问题开始，把缺失的检查步骤补到[五语指南](docs/README.md)。
 
 MateOne 使用 [Apache 2.0 许可证](LICENSE)（详见 [NOTICE](NOTICE)）。

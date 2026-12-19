@@ -4,6 +4,8 @@ First identify which part failed. A missing local file and a model that cannot r
 
 ## The site won’t open
 
+For `make start`, check the URL printed in the terminal (default port `5173`). If a port is busy, check for a running desktop engine or Compose stack before restarting. [Installation guide](../start/install.md)
+
 Run `docker compose ps` and check the web port mapping for 3000. If the page loads but sign-in fails, inspect `docker compose logs --tail=60 mateone-java`.
 
 ## The model list is empty

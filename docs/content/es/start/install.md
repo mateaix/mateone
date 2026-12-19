@@ -6,27 +6,34 @@ Para uso personal no necesitas Java ni base de datos. Inicia la pila completa co
 
 ## Inicia los servicios
 
-### Inicio personal (sin Java, ~15 segundos)
+### Uso personal desde el código fuente
 
-Instala el binario único para ejecutar chat, 15 CLI locales, Ollama, revisión de diferencias Git y tareas Cron en segundo plano directamente en tu equipo:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-Se abrirá [http://127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local) directamente sin pedir registro.
-
-### Equipo o contenedores (Docker Compose)
-
-Usa imágenes precompiladas para evitar compilar en local (también admite solo `mateone-rust + mateone-web` sin Java):
+Instala Make, Rust estable, Node.js 22.12 o superior y npm. Ejecuta estos comandos desde la raíz del repositorio.
 
 ```bash
-cp .env.example .env
-docker compose -f docker-compose.prebuilt.yml up -d
+npm --prefix apps/web ci
+make start
 ```
 
-O compila desde el código fuente en la raíz del repositorio:
+Mantén abierta la terminal. Abre [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local), [conecta un modelo](../models/models.md) y envía «Responde solo OK» sin adjuntos. Una respuesta confirma la conexión. Una CLI local puede enviar consultas y código a la nube.
+
+### Usar una versión publicada
+
+En macOS o Linux (x86_64 o ARM64), comprueba que Releases incluye el archivo de la CLI, `mateone-web-dist.tar.gz` y `SHA256SUMS.txt`. Si están los tres, revisa el instalador y ejecútalo desde la raíz. Si falta alguno, usa el código fuente.
+
+```bash
+bash scripts/install.sh && "$HOME/.local/bin/mateone" start --open
+```
+
+### Equipo con Docker Compose
+
+Para equipos, ejecuta esta alternativa desde la raíz en una red de desarrollo de confianza. Compose publica puertos de la base de datos y del motor. Cambia las credenciales en `.env` antes de iniciar.
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
 
 ```bash
 docker compose up --build -d
@@ -43,14 +50,7 @@ Si solo usas Docker, elige **Solo servidor** en Ajustes y envía un mensaje cort
 
 ## Conecta un proyecto local
 
-Tanto `mateone start` como la app de escritorio arrancan el motor local automáticamente. Si ejecutas la web en Docker y necesitas abrir carpetas locales, instala Rust y ejecuta esto en la raíz:
-
-```bash
-cd rust
-cargo run -p mateone-cli -- daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084
-```
-
-Selecciona modo híbrido y recarga. Tanto el motor local como los contenedores usan por defecto los puertos **8081–8084**, y `mateone start` comunica al navegador cualquier cambio de puerto automáticamente.
+Compose ocupa los puertos `8081–8084`. Para trabajar con un repositorio del equipo anfitrión, detén los contenedores con `docker compose stop` y usa el modo personal. En modo híbrido, aloja el servidor del equipo en otra máquina y usa el motor de escritorio. Comprueba que `/files` muestra el README antes de pedir cambios.
 
 ## Detén y reanuda
 

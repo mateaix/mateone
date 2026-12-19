@@ -4,6 +4,8 @@
 
 ## ページが開かない
 
+`make start` では端末に表示された URL（標準は `5173`）を開きます。ポート使用中の場合はデスクトップ版や Compose の起動状況を確認してから[再起動](../start/install.md)します。
+
 `docker compose ps` で 3000 番ポートを確認します。ログインだけ失敗するなら `docker compose logs --tail=60 mateone-java` を確認します。
 
 ## モデルが表示されない

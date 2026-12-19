@@ -2,13 +2,41 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [Español](README.es.md) · [한국어](README.ko.md)　｜　[製品紹介](docs/content/ja/start/product.md) · [クイックスタート](#クイックスタート) · [デスクトップ版](docs/content/ja/start/desktop.md) · [技術構成](#技術構成)
 
-> Java 不要の個人モード（約 15 秒起動） · 15 種類のローカル CLI · 5 言語 UI · Apache 2.0
+> 個人利用は Java 不要 · 15 種類の CLI と連携 · 5 言語対応 · Apache 2.0
 
-**MateOne はオープンソースの AI ワークスペースです。** ブラウザー上で 2 つのモデルに同じ要件書を別々にレビューさせ、違いが出たら互いの見落としを指摘し合えます。デスクトップ版ではローカルリポジトリの調査、Git 差分の確認、担当ごとの並行作業と検証まで進められます。
+**MateOne はモデル比較、ローカルのコーディングエージェント、チーム承認をまとめたオープンソースのワークスペースです。** Arena で要件の解釈を比較し、使い慣れた CLI で該当コードを探し、Git 差分を見て変更を採用するか判断できます。
 
-手元で Codex、Claude Code、Gemini CLI などを併用していますか？[Orca・T3 Code・AionUi・cmux・Happy・MateOne の比較](docs/content/ja/start/compare.md)もあわせてご覧ください。
+[最初の質問](docs/content/ja/start/intro.md) · [CLI を接続](docs/content/ja/models/local.md) · [差分を確認](docs/content/ja/workspace/review.md) · [承認を設定](docs/content/ja/workspace/workflow.md)
 
-すでに Magpie を使っている場合は、[Magpie を接続](docs/content/ja/models/local.md#magpie-を接続)するだけで有効なモデルとルーティンググループを同期できます。
+## クイックスタート
+
+### ソースから個人用に起動
+
+Make、安定版 Rust、Node.js 22.12 以上、npm を用意し、リポジトリ直下で実行します。
+
+```bash
+npm --prefix apps/web ci
+make start
+```
+
+端末を開いたまま [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local) にアクセスし、[モデルを接続](docs/content/ja/models/models.md)します。添付なしで「OK とだけ答えて」と送り、応答を確認します。ローカル CLI でも質問やコードをクラウドに送信する場合があります。
+
+### Docker Compose でチーム利用
+
+チームで試す場合は信頼できる開発ネットワークでリポジトリ直下から別途起動します。DB とエンジンのポートが公開されるため、先に `.env` の認証情報を変更してください。
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+[MateOne](http://127.0.0.1:3000) · [インストール手順](docs/content/ja/start/install.md) · [接続モード](docs/content/ja/start/settings.md)
 
 > 「削除後 10 秒以内なら取り消せると書いてあるのに、6 秒でボタンが消えてしまう。」
 
@@ -63,56 +91,11 @@
 
 [承認フロー](docs/content/ja/workspace/workflow.md) · [定期タスク](docs/content/ja/workspace/agents.md)
 
-## クイックスタート
-
-用途に合わせて起動方法を選べます。
-
-### パターン A · 個人でそのまま使う（Java 不要・DB 不要）
-
-チャット、15 種類のローカル CLI、Ollama/Magpie、ファイル・差分レビュー、ローカル記憶、バックグラウンドの Cron 定期実行まで、すべて手元の PC だけで動きます。
-
-- **デスクトップ版 (`.dmg` / `.exe` / `.deb`)**：[Releases](https://github.com/mateai/mateone/releases) からダウンロードできます。初回起動の補足は[デスクトップ版ガイド](docs/content/ja/start/desktop.md)をご覧ください。
-- **端末から単体バイナリで起動**：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-ソースコードが手元にある場合：
-
-```bash
-make start      # 静的 Web を用意して http://127.0.0.1:5173/chat?mode=local を開く
-make dev-local  # Vite HMR + Rust（JDK 不要のローカル開発）
-```
-
-### パターン B · チームで運用する（アカウント管理・共有枠・承認）
-
-ローカルビルドなしで起動できるビルド済みイメージを用意しています：
-
-```bash
-docker compose -f docker-compose.prebuilt.yml up -d
-```
-
-ソースからビルド／開発スタックを一式起動する場合：
-
-```bash
-cp .env.example .env
-docker compose up --build -d
-```
-
-```bash
-make doctor     # 環境・ポート・Ollama・インストール済み CLI を診断
-make dev        # フルスタック起動（Rust :8081-8084 + Java :18080 + Web :5173）
-```
-
-[MateOne](http://127.0.0.1:3000) が開いたらサインイン（または「ローカルモードでスキップ」）し、[モデルを接続](docs/content/ja/models/models.md)して質問を送ってみてください。コンテナのみを使う場合は「バックエンドのみ」、ローカルのリポジトリや CLI を使う場合は[デスクトップ版ガイド](docs/content/ja/start/desktop.md)を参照してください。
-
 ## 接続モードの選び方
 
 | 利用環境 | 選ぶモード | 処理の実行場所 |
 | --- | --- | --- |
-| 自分の PC だけで完結（Java・DB なし） | ローカル（Java 不要） | 15 種類の CLI、Ollama/Magpie、Git 差分、ローカル記憶、Cron 定期実行を `~/.mateone/` 上で実行します。 |
+| 自分の PC だけで完結（Java・DB なし） | ローカル（Java 不要） | ローカルエンジンが選択したフォルダーを読み、インストール済みの CLI を実行します。 |
 | チームアカウント＋手元のリポジトリ | ハイブリッド | Java がチーム会話と承認を管理し、手元の Rust エンジンがファイル・Git・CLI を処理します。 |
 | ブラウザーまたはコンテナのみ | バックエンドのみ | チームサーバーが到達できるモデルとフォルダーだけを使用します。 |
 
@@ -128,8 +111,18 @@ make dev        # フルスタック起動（Rust :8081-8084 + Java :18080 + Web
 
 ## 関連ドキュメント
 
+手元で Codex、Claude Code、Gemini CLI などを併用していますか？[Orca・T3 Code・AionUi・cmux・Happy・MateOne の比較](docs/content/ja/start/compare.md)もあわせてご覧ください。
+
+すでに Magpie を使っている場合は、[Magpie を接続](docs/content/ja/models/local.md#magpie-を接続)するだけで有効なモデルとルーティンググループを同期できます。
+
 - **ワークスペースを使う** · [日本語マニュアル一覧](docs/content/ja/start/home.md) · [ローカル CLI とモデル設定](docs/content/ja/models/local.md)
 - **構築と API** · [インストール手順](docs/content/ja/start/install.md) · [API リファレンス](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **コントリビュート** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [全ドキュメント](docs/README.md)
+
+## サポートと貢献
+
+[不具合を報告](.github/ISSUE_TEMPLATE/bug_report.yml) · [機能を提案](.github/ISSUE_TEMPLATE/feature_request.yml) · [脆弱性を非公開で報告](SECURITY.md)
+
+OS、接続モード、再現手順、期待する結果を添え、鍵や非公開のパス、コードを除いてください。初めての貢献には、導入時の問題を再現して[各言語のガイド](docs/README.md)に確認手順を追加する方法があります。
 
 MateOne は [Apache 2.0 ライセンス](LICENSE) で公開されています（[NOTICE](NOTICE) も参照してください）。

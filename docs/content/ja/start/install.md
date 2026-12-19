@@ -6,27 +6,34 @@
 
 ## サービスを起動する
 
-### 個人用クイックスタート（Java 不要・約 15 秒）
+### ソースから個人用に起動
 
-単体バイナリを入れて起動すると、チャット、15 種類の CLI、Ollama、Git 差分レビュー、バックグラウンド Cron タスクまで手元だけで動きます。
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-ブラウザーで [http://127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local) が開き、ログイン画面なしでそのまま使い始められます。
-
-### チーム環境・コンテナ起動（Docker Compose）
-
-ビルド待ちを省く場合はビルド済みイメージを使えます（`mateone-rust + mateone-web` の Java なし構成にも対応）：
+Make、安定版 Rust、Node.js 22.12 以上、npm を用意し、リポジトリ直下で実行します。
 
 ```bash
-cp .env.example .env
-docker compose -f docker-compose.prebuilt.yml up -d
+npm --prefix apps/web ci
+make start
 ```
 
-ソースからビルドする場合はリポジトリ直下で次を実行します。
+端末を開いたまま [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local) にアクセスし、[モデルを接続](../models/models.md)します。添付なしで「OK とだけ答えて」と送り、応答を確認します。ローカル CLI でも質問やコードをクラウドに送信する場合があります。
+
+### 配布版を使う
+
+macOS または Linux（x86_64、ARM64）では Releases に CLI アーカイブ、`mateone-web-dist.tar.gz`、`SHA256SUMS.txt` が揃っていれば、スクリプトを確認してリポジトリ直下で実行します。揃っていない場合は上記のソース版を使います。
+
+```bash
+bash scripts/install.sh && "$HOME/.local/bin/mateone" start --open
+```
+
+### Docker Compose でチーム利用
+
+チームで試す場合は信頼できる開発ネットワークでリポジトリ直下から別途起動します。DB とエンジンのポートが公開されるため、先に `.env` の認証情報を変更してください。
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
 
 ```bash
 docker compose up --build -d
@@ -43,14 +50,7 @@ Docker のみなら設定でバックエンドのみを選び、添付なしの�
 
 ## 手元のプロジェクトを使う
 
-`mateone start` またはデスクトップアプリならローカルエンジンも一緒に起動します。Docker 側の画面から手元のリポジトリや CLI を扱う場合は、Rust を用意して次を実行したままにします。
-
-```bash
-cd rust
-cargo run -p mateone-cli -- daemon --bridge-port 8081 --runtime-port 8082 --relay-port 8083 --mcp-port 8084
-```
-
-ハイブリッドを選び直して再読み込みします。本機とコンテナはいずれも標準で **8081–8084** ポートを使い、`mateone start` でポートを変更したときも画面へ自動反映されます。
+Compose が `8081–8084` を使用するため、同じ PC で別のエンジンを起動できません。手元のリポジトリを使うには `docker compose stop` で停止して上記の個人用環境を起動します。ハイブリッドでは別のホストにチーム用バックエンドを置き、手元のデスクトップ版で `/files` に README があるか確認します。
 
 ## 停止と再開
 

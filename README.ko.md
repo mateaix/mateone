@@ -2,13 +2,41 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Español](README.es.md) · **한국어**　｜　[제품 소개](docs/content/ko/start/product.md) · [빠른 시작](#빠른-시작) · [데스크톱 앱](docs/content/ko/start/desktop.md) · [이중 평면 구조](#이중-평면-구조)
 
-> Java 없는 개인용 모드 (~15초 시작) · 15개 로컬 코딩 CLI · 5개 언어 UI · Apache 2.0
+> 개인 모드는 Java 불필요 · 코딩 CLI 15개 연동 · 5개 언어 지원 · Apache 2.0
 
-**MateOne은 오픈 소스 AI 작업 공간입니다.** 브라우저에서 두 모델이 기획서를 각자 검토하게 하고, 데스크톱에서는 파트너에게 로컬 저장소 확인·Git 변경 리뷰·구현과 테스트 역할 분담까지 맡길 수 있습니다.
+**MateOne은 모델 비교, 로컬 코딩 에이전트, 팀 승인을 한곳에 모은 오픈 소스 작업 공간입니다.** Arena에서 요구 사항에 대한 두 해석을 비교하고 익숙한 CLI로 관련 코드를 찾은 뒤 Git 변경 사항을 검토해 반영 여부를 결정하세요.
 
-Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·AionUi·cmux·Happy·MateOne 비교](docs/content/ko/start/compare.md)를 확인해 보세요.
+[첫 질문](docs/content/ko/start/intro.md) · [CLI 연결](docs/content/ko/models/local.md) · [변경 검토](docs/content/ko/workspace/review.md) · [승인 설정](docs/content/ko/workspace/workflow.md)
 
-이미 Magpie를 쓰고 있다면 [Magpie 연결](docs/content/ko/models/local.md#magpie-연결)로 활성화된 모델과 라우팅 그룹을 바로 동기화할 수 있습니다.
+## 빠른 시작
+
+### 소스에서 개인 모드 실행
+
+Make, 안정 버전 Rust, Node.js 22.12 이상과 npm을 설치한 뒤 저장소 루트에서 실행하세요.
+
+```bash
+npm --prefix apps/web ci
+make start
+```
+
+터미널을 열어 두고 [127.0.0.1:5173/chat?mode=local](http://127.0.0.1:5173/chat?mode=local) 에서 [모델을 연결](docs/content/ko/models/models.md)하세요. 첨부 없이 “OK만 답해 줘”를 보내 응답을 확인하세요. 로컬 CLI도 질문과 코드를 클라우드로 보낼 수 있습니다.
+
+### Docker Compose로 팀 환경 실행
+
+팀 환경은 신뢰할 수 있는 개발망에서 저장소 루트를 기준으로 별도로 실행하세요. Compose는 DB와 엔진 포트를 공개하므로 먼저 `.env`의 기본 인증 정보를 변경하세요.
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+`POSTGRES_PASSWORD` · `MATEONE_JWT_SECRET` · `MATEONE_CRYPTO_KEY`
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+[MateOne](http://127.0.0.1:3000) · [설치 안내](docs/content/ko/start/install.md) · [연결 모드](docs/content/ko/start/settings.md)
 
 > “문서에는 삭제 후 10초 안에 되돌릴 수 있다고 되어 있는데, 6초 만에 버튼이 사라졌어요.”
 
@@ -63,56 +91,11 @@ Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·Ai
 
 [승인 워크플로](docs/content/ko/workspace/workflow.md) · [예약 작업](docs/content/ko/workspace/agents.md)
 
-## 빠른 시작
-
-사용 환경에 맞는 시작 방법을 고르세요.
-
-### 방법 A · 개인 PC에서 바로 쓰기 (Java·DB 불필요)
-
-대화, 15개 로컬 코딩 CLI, Ollama/Magpie, 파일·Diff 리뷰, 로컬 메모리, 파트너 협업, 백그라운드 Cron 예약 작업까지 모두 내 컴퓨터에서 바로 실행됩니다.
-
-- **데스크톱 앱 (`.dmg` / `.exe` / `.deb`)**: [GitHub Releases](https://github.com/mateai/mateone/releases)에서 내려받고 [데스크톱 가이드](docs/content/ko/start/desktop.md)에서 처음 실행 안내를 확인하세요.
-- **터미널 단일 바이너리 실행**:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/mateai/mateone/main/scripts/install.sh | bash
-mateone start --open
-```
-
-소스 코드 저장소가 있는 경우:
-
-```bash
-make start      # 웹 번들이 없으면 빌드 후 http://127.0.0.1:5173/chat?mode=local 열기
-make dev-local  # Vite HMR + Rust 로컬 개발 모드 (JDK 불필요)
-```
-
-### 방법 B · 팀 서버 운영하기 (계정·공유 할당량·승인)
-
-로컬 빌드 없이 미리 만들어진 이미지로 바로 실행할 수 있습니다:
-
-```bash
-docker compose -f docker-compose.prebuilt.yml up -d
-```
-
-또는 소스에서 빌드하여 전체 개발 스택을 시작하세요:
-
-```bash
-cp .env.example .env
-docker compose up --build -d
-```
-
-```bash
-make doctor     # 툴체인, 포트, Ollama 및 로컬 CLI 상태 점검
-make dev        # 전체 스택 (Rust :8081-8084 + Java :18080 + Web :5173)
-```
-
-[MateOne](http://127.0.0.1:3000)이 열리면 로그인하거나 **로그인 건너뛰기(로컬 모드)**를 선택한 뒤 [모델을 연결](docs/content/ko/models/models.md)해 질문을 보내 보세요. 로컬 엔진 없이 컨테이너만 띄울 때는 **서버 전용**을 선택하세요.
-
 ## 연결 모드 선택
 
 | 환경 | 선택할 모드 | 작업 실행 위치 |
 | --- | --- | --- |
-| 내 컴퓨터 혼자 사용 (Java·DB 없음) | 로컬 (Java 불필요) | 15개 CLI, Ollama/Magpie, Git Diff, 로컬 메모리, Cron 예약 작업을 모두 `~/.mateone/`에서 실행합니다. |
+| 내 컴퓨터 혼자 사용 (Java·DB 없음) | 로컬 (Java 불필요) | 로컬 엔진이 선택한 폴더를 읽고 설치된 CLI를 실행합니다. |
 | 팀 계정과 로컬 저장소 함께 사용 | 하이브리드 | Java가 팀 계정·공유 대화·승인을 맡고, 로컬 Rust 엔진이 파일·Git·CLI를 처리합니다. |
 | 브라우저 또는 컨테이너만 사용 | 서버 전용 | 팀 서버가 접근할 수 있는 모델과 디렉터리만 사용합니다. |
 
@@ -128,8 +111,18 @@ make dev        # 전체 스택 (Rust :8081-8084 + Java :18080 + Web :5173)
 
 ## 더 알아보기
 
+Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·AionUi·cmux·Happy·MateOne 비교](docs/content/ko/start/compare.md)를 확인해 보세요.
+
+이미 Magpie를 쓰고 있다면 [Magpie 연결](docs/content/ko/models/local.md#magpie-연결)로 활성화된 모델과 라우팅 그룹을 바로 동기화할 수 있습니다.
+
 - **사용 안내** · [한국어 매뉴얼 홈](docs/content/ko/start/home.md) · [로컬 CLI 및 모델 연결](docs/content/ko/models/local.md)
 - **배포 및 API** · [설치와 실행](docs/content/ko/start/install.md) · [API 레퍼런스](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **기여 및 정책** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [전체 문서](docs/README.md)
+
+## 지원 및 기여
+
+[버그 신고](.github/ISSUE_TEMPLATE/bug_report.yml) · [기능 제안](.github/ISSUE_TEMPLATE/feature_request.yml) · [취약점 비공개 신고](SECURITY.md)
+
+운영체제, 연결 모드, 재현 절차와 예상 결과를 적고 키, 개인 경로와 프로젝트 내용은 지워 주세요. 첫 기여로 설치 문제를 재현하고 [다섯 언어 안내서](docs/README.md)에 확인 절차를 추가해 보세요.
 
 MateOne은 [Apache 2.0 라이선스](LICENSE)로 배포됩니다 ([NOTICE](NOTICE) 참고).

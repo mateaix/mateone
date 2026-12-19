@@ -4,6 +4,8 @@
 
 ## 페이지가 열리지 않음
 
+`make start` 실행 시 터미널에 표시된 주소(기본 포트 `5173`)를 여세요. 포트가 사용 중이면 데스크톱 엔진이나 Compose 실행 여부를 확인한 뒤 [다시 시작](../start/install.md)하세요.
+
 `docker compose ps`로 3000 포트를 확인하세요. 로그인만 실패하면 `docker compose logs --tail=60 mateone-java`를 확인하세요.
 
 ## 모델 목록이 비어 있음

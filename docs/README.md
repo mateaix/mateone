@@ -4,6 +4,20 @@
 
 [桌面应用](content/zh-CN/start/desktop.md) · [GitHub 开源项目](https://github.com/mateai/mateone) · [Releases 发布页](https://github.com/mateai/mateone/releases)
 
+## Find your guide · 按任务查找
+
+| Language | Install | Connect a model | Troubleshoot |
+| --- | --- | --- | --- |
+| English | [Install](content/en/start/install.md) | [Models](content/en/models/models.md) | [Help](content/en/support/help.md) |
+| 简体中文 | [安装](content/zh-CN/start/install.md) | [模型接入](content/zh-CN/models/models.md) | [排查问题](content/zh-CN/support/help.md) |
+| 日本語 | [起動](content/ja/start/install.md) | [モデル接続](content/ja/models/models.md) | [ヘルプ](content/ja/support/help.md) |
+| Español | [Instalación](content/es/start/install.md) | [Modelos](content/es/models/models.md) | [Ayuda](content/es/support/help.md) |
+| 한국어 | [설치](content/ko/start/install.md) | [모델 연결](content/ko/models/models.md) | [도움말](content/ko/support/help.md) |
+
+## Preview and contribute · 参与文档维护
+
+From the repository root, run `npm --prefix docs ci` with Node.js 22.12+ and start the preview below. Open the [English site](http://127.0.0.1:5174/#en/home). Edit matching articles in all five languages and preserve the order of second-level headings. Run `python3 docs/check.py` and `npm --prefix docs run build` before submitting a [contribution](../CONTRIBUTING.md).
+
 ## 打开交互式文档站
 
 安装 Node.js 22.12+ 和 npm，在仓库根目录运行以下命令。阅读文档无需启动 MateOne 后端。
@@ -41,6 +55,7 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 新增或修改页面时，同步五种语言下同名文件中的对应章节，保持 `##` 二级标题顺序一致；主题文件名决定站内地址，修改标题不会改变页面路由。
 
 ```bash
+python3 docs/check.py
 npm --prefix docs run build
 npm --prefix docs run preview
 ```

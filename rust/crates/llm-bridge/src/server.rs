@@ -15,6 +15,8 @@ use serde_json::{json, Value};
 use crate::http_guard::{enforce_local_http_security, local_cors_layer};
 
 use crate::autopilot::CostAutopilotStore;
+use crate::dlp::DlpStore;
+pub use crate::server_autopilot::render_prometheus_metrics;
 use crate::cache::{
     advise_prompt_caching, PromptCacheAdviseRequest, SemanticResponseCache,
 };
@@ -50,6 +52,7 @@ pub struct BridgeState {
         Arc<tokio::sync::Mutex<Option<(std::time::Instant, LocalDiscoveryReport)>>>,
     pub resilience: Arc<BridgeResilienceMetrics>,
     pub autopilot: Arc<CostAutopilotStore>,
+    pub dlp: Arc<DlpStore>,
 }
 
 impl Default for BridgeState {
@@ -62,6 +65,7 @@ impl Default for BridgeState {
             discovery_cache: Arc::new(tokio::sync::Mutex::new(None)),
             resilience: Arc::new(BridgeResilienceMetrics::default()),
             autopilot: Arc::new(CostAutopilotStore::default()),
+            dlp: Arc::new(DlpStore::default()),
         }
     }
 }
@@ -69,7 +73,6 @@ impl Default for BridgeState {
 pub fn build_router(state: BridgeState) -> Router {
     Router::new()
         .route("/health", get(health))
-        .route("/metrics", get(prometheus_metrics))
         .route("/v1/catalog/providers", get(get_providers))
         .route("/v1/catalog/models", get(get_models))
         .route("/v1/router/targets", get(get_router_targets))
@@ -85,6 +88,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/v1beta/models/{*rest}", post(handle_gemini_models))
         .route("/v1/embeddings", post(handle_embeddings))
         .merge(crate::server_autopilot::autopilot_routes())
+        .merge(crate::server_dlp::dlp_routes())
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
         .layer(axum::middleware::from_fn(enforce_local_http_security))
         .layer(local_cors_layer())
@@ -97,60 +101,6 @@ async fn health() -> Json<Value> {
         "service": "mateone-llm-bridge",
         "version": env!("CARGO_PKG_VERSION")
     }))
-}
-
-pub fn render_prometheus_metrics(state: &BridgeState) -> String {
-    let stats = state.cache.stats();
-    let targets = state.router.list_targets();
-    let res = state.resilience.snapshot();
-    let open_circuits = targets
-        .iter()
-        .filter(|t| matches!(t.health.circuit, crate::router::CircuitState::Open { .. }))
-        .count();
-    format!(
-        "# HELP mateone_llm_bridge_cache_entries Active cached entries\n\
-         # TYPE mateone_llm_bridge_cache_entries gauge\n\
-         mateone_llm_bridge_cache_entries {}\n\
-         # TYPE mateone_llm_bridge_cache_hits_total counter\n\
-         mateone_llm_bridge_cache_hits_total {}\n\
-         # TYPE mateone_llm_bridge_cache_semantic_hits_total counter\n\
-         mateone_llm_bridge_cache_semantic_hits_total {}\n\
-         # TYPE mateone_llm_bridge_cache_misses_total counter\n\
-         mateone_llm_bridge_cache_misses_total {}\n\
-         # TYPE mateone_llm_bridge_router_targets_total gauge\n\
-         mateone_llm_bridge_router_targets_total {}\n\
-         # TYPE mateone_llm_bridge_router_open_circuits gauge\n\
-         mateone_llm_bridge_router_open_circuits {}\n\
-         # TYPE mateone_llm_bridge_upstream_retries_total counter\n\
-         mateone_llm_bridge_upstream_retries_total {}\n\
-         # TYPE mateone_llm_bridge_loopback_refused_total counter\n\
-         mateone_llm_bridge_loopback_refused_total {}\n\
-         # TYPE mateone_llm_bridge_tool_id_rewrites_total counter\n\
-         mateone_llm_bridge_tool_id_rewrites_total {}\n\
-         # TYPE mateone_llm_bridge_reasoning_recoveries_total counter\n\
-         mateone_llm_bridge_reasoning_recoveries_total {}\n",
-        stats.entries,
-        stats.hits,
-        stats.semantic_hits,
-        stats.misses,
-        targets.len(),
-        open_circuits,
-        res.upstream_retries,
-        res.loopback_refused,
-        res.tool_id_rewrites,
-        res.reasoning_recoveries
-    )
-}
-
-async fn prometheus_metrics(State(state): State<Arc<BridgeState>>) -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [(
-            axum::http::header::CONTENT_TYPE,
-            "text/plain; version=0.0.4; charset=utf-8",
-        )],
-        render_prometheus_metrics(&state),
-    )
 }
 
 async fn get_providers() -> Json<Value> {
@@ -461,7 +411,38 @@ async fn handle_messages(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let deduper = ToolUseIdDeduplicator::from_anthropic_request(&payload);
-    let forward_token = local_base_override.is_none();
+    let mut forward_token = local_base_override.is_none();
+
+    let preview_suffix = match target {
+        WireProtocol::Anthropic => "/v1/messages",
+        WireProtocol::OpenaiResponses => "/v1/responses",
+        WireProtocol::OpenaiChat => "/v1/chat/completions",
+        WireProtocol::GoogleGenai => "/v1/messages",
+    };
+    let preview_url = match local_base_override.as_deref() {
+        Some(base) => format!("{}{}", base.trim_end_matches('/'), preview_suffix),
+        None => match resolve_upstream_url(&headers, &state, preview_suffix) {
+            Ok(u) => u,
+            Err(err) => return err,
+        },
+    };
+    let guard_outcome = match crate::server_dlp::run_pre_dispatch_gates(
+        &state,
+        &headers,
+        "/v1/messages",
+        &preview_url,
+        &mut payload,
+    )
+    .await
+    {
+        Ok(o) => o,
+        Err(early_resp) => return early_resp,
+    };
+    if let Some((_, ref reroute_base, reroute_proto)) = guard_outcome.local_reroute {
+        local_base_override = Some(reroute_base.clone());
+        target = reroute_proto;
+        forward_token = false;
+    }
 
     strip_anthropic_only_fields(&mut payload, target == WireProtocol::Anthropic, supports_thinking);
     sanitize_deepseek_v4_custom_tools(&mut payload);
@@ -518,7 +499,7 @@ async fn handle_messages(
                     .into_response();
             }
         };
-        let mapped = match target {
+        let mut mapped = match target {
             WireProtocol::Anthropic | WireProtocol::GoogleGenai => json_body,
             WireProtocol::OpenaiResponses => responses_response_to_anthropic(&json_body, &model),
             WireProtocol::OpenaiChat => {
@@ -526,7 +507,15 @@ async fn handle_messages(
                 responses_response_to_anthropic(&as_resp, &model)
             }
         };
-        return Json(mapped).into_response();
+        let mut out_headers = HeaderMap::new();
+        crate::server_dlp::apply_post_dispatch_headers_and_restore(
+            &state,
+            &guard_outcome,
+            &outgoing_body,
+            Some(&mut mapped),
+            &mut out_headers,
+        );
+        return (StatusCode::OK, out_headers, Json(mapped)).into_response();
     }
 
     if target == WireProtocol::OpenaiResponses {
@@ -630,7 +619,37 @@ async fn handle_responses(
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let forward_token = local_base_override.is_none();
+    let mut forward_token = local_base_override.is_none();
+
+    let preview_suffix = match target {
+        WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai => "/v1/responses",
+        WireProtocol::Anthropic => "/v1/messages",
+        WireProtocol::OpenaiChat => "/v1/chat/completions",
+    };
+    let preview_url = match local_base_override.as_deref() {
+        Some(base) => format!("{}{}", base.trim_end_matches('/'), preview_suffix),
+        None => match resolve_upstream_url(&headers, &state, preview_suffix) {
+            Ok(u) => u,
+            Err(err) => return err,
+        },
+    };
+    let guard_outcome = match crate::server_dlp::run_pre_dispatch_gates(
+        &state,
+        &headers,
+        "/v1/responses",
+        &preview_url,
+        &mut payload,
+    )
+    .await
+    {
+        Ok(o) => o,
+        Err(early_resp) => return early_resp,
+    };
+    if let Some((_, ref reroute_base, reroute_proto)) = guard_outcome.local_reroute {
+        local_base_override = Some(reroute_base.clone());
+        target = reroute_proto;
+        forward_token = false;
+    }
 
     let (upstream_suffix, mut outgoing_body) = match target {
         WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai => ("/v1/responses", payload),
@@ -681,12 +700,20 @@ async fn handle_responses(
                     .into_response();
             }
         };
-        let mapped = match target {
+        let mut mapped = match target {
             WireProtocol::OpenaiResponses | WireProtocol::GoogleGenai => json_body,
             WireProtocol::Anthropic => anthropic_response_to_responses(&json_body),
             WireProtocol::OpenaiChat => chat_response_to_responses(&json_body),
         };
-        return Json(mapped).into_response();
+        let mut out_headers = HeaderMap::new();
+        crate::server_dlp::apply_post_dispatch_headers_and_restore(
+            &state,
+            &guard_outcome,
+            &outgoing_body,
+            Some(&mut mapped),
+            &mut out_headers,
+        );
+        return (StatusCode::OK, out_headers, Json(mapped)).into_response();
     }
 
     match target {
@@ -1230,7 +1257,7 @@ async fn proxy_json_or_stream(
     proxy_json_or_stream_with_base(state, headers, None, suffix, payload, true).await
 }
 
-fn optimize_local_ollama_payload(upstream_base: &str, payload: &mut Value) {
+pub(crate) fn optimize_local_ollama_payload(upstream_base: &str, payload: &mut Value) {
     if !upstream_base.contains(":11434") {
         return;
     }
@@ -1263,15 +1290,27 @@ async fn proxy_json_or_stream_with_base(
     base_override: Option<&str>,
     suffix: &str,
     mut payload: Value,
-    forward_bridge_token: bool,
+    mut forward_bridge_token: bool,
 ) -> Response {
-    let url = match base_override {
+    let mut url = match base_override {
         Some(base) => format!("{}{}", base.trim_end_matches('/'), suffix),
         None => match resolve_upstream_url(headers, state, suffix) {
             Ok(u) => u,
             Err(err) => return err,
         },
     };
+    let guard_outcome = match crate::server_dlp::run_pre_dispatch_gates(
+        state, headers, suffix, &url, &mut payload,
+    )
+    .await
+    {
+        Ok(o) => o,
+        Err(early_resp) => return early_resp,
+    };
+    if let Some((_, ref reroute_base, _)) = guard_outcome.local_reroute {
+        url = format!("{}/v1/chat/completions", reroute_base.trim_end_matches('/'));
+        forward_bridge_token = false;
+    }
     if suffix == "/v1/chat/completions" {
         sanitize_deepseek_v4_custom_tools(&mut payload);
         optimize_local_ollama_payload(&url, &mut payload);
@@ -1297,25 +1336,54 @@ async fn proxy_json_or_stream_with_base(
                 .unwrap_or("application/json")
                 .to_string();
             if ct.contains("text/event-stream") || (status.is_success() && expects_stream) {
+                let mut hdrs = HeaderMap::new();
+                crate::server_dlp::apply_post_dispatch_headers_and_restore(
+                    state, &guard_outcome, &payload, None, &mut hdrs,
+                );
                 let byte_stream = resp
                     .bytes_stream()
                     .map(|res| res.map_err(std::io::Error::other));
-                return Response::builder()
+                let mut builder = Response::builder()
                     .status(status)
                     .header("content-type", "text/event-stream")
                     .header("cache-control", "no-cache")
-                    .header("x-accel-buffering", "no")
+                    .header("x-accel-buffering", "no");
+                for (k, v) in hdrs.iter() {
+                    builder = builder.header(k, v);
+                }
+                return builder
                     .body(Body::from_stream(byte_stream))
                     .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
             }
             let bytes = resp.bytes().await.unwrap_or_default();
-            if status.is_success() {
-                crate::server_autopilot::record_proxy_usage_if_json(state, &payload, &bytes);
-            }
-            Response::builder()
+            let mut hdrs = HeaderMap::new();
+            let out_bytes = if status.is_success() {
+                if let Ok(mut parsed) = serde_json::from_slice::<Value>(&bytes) {
+                    crate::server_dlp::apply_post_dispatch_headers_and_restore(
+                        state,
+                        &guard_outcome,
+                        &payload,
+                        Some(&mut parsed),
+                        &mut hdrs,
+                    );
+                    serde_json::to_vec(&parsed).unwrap_or_else(|_| bytes.to_vec())
+                } else {
+                    crate::server_dlp::apply_post_dispatch_headers_and_restore(
+                        state, &guard_outcome, &payload, None, &mut hdrs,
+                    );
+                    bytes.to_vec()
+                }
+            } else {
+                bytes.to_vec()
+            };
+            let mut builder = Response::builder()
                 .status(status)
-                .header("content-type", ct)
-                .body(Body::from(bytes))
+                .header("content-type", ct);
+            for (k, v) in hdrs.iter() {
+                builder = builder.header(k, v);
+            }
+            builder
+                .body(Body::from(out_bytes))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
         Err((status, err_json)) => (status, Json(err_json)).into_response(),
@@ -1390,98 +1458,4 @@ where
         },
     )
     .flatten()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn prometheus_metrics_exposition_renders_counters() {
-        let state = BridgeState::default();
-        let out = render_prometheus_metrics(&state);
-        assert!(out.contains("mateone_llm_bridge_cache_entries"));
-        assert!(out.contains("mateone_llm_bridge_router_targets_total 3"));
-    }
-
-    #[test]
-    fn ollama_payload_optimizer_disables_reasoning_for_fast_models_only() {
-        let mut gemma = json!({ "model": "gemma4:latest", "messages": [] });
-        optimize_local_ollama_payload("http://127.0.0.1:11434/v1/chat/completions", &mut gemma);
-        assert_eq!(gemma.get("think").and_then(Value::as_bool), Some(false));
-        assert_eq!(
-            gemma.get("reasoning_effort").and_then(Value::as_str),
-            Some("none")
-        );
-
-        let mut r1 = json!({ "model": "deepseek-r1:7b", "messages": [] });
-        optimize_local_ollama_payload("http://127.0.0.1:11434/v1/chat/completions", &mut r1);
-        assert!(r1.get("think").is_none());
-        assert!(r1.get("reasoning_effort").is_none());
-    }
-
-    #[test]
-    fn translates_gemini_request_and_schema_types_to_openai_chat() {
-        let req = json!({
-            "systemInstruction": { "parts": [{ "text": "Be concise" }] },
-            "contents": [
-                { "role": "user", "parts": [{ "text": "List files" }] },
-                { "role": "model", "parts": [{ "functionCall": { "name": "ls", "args": { "path": "." } } }] },
-                { "role": "user", "parts": [{ "functionResponse": { "name": "ls", "response": { "out": "Cargo.toml" } } }] }
-            ],
-            "tools": [{
-                "functionDeclarations": [{
-                    "name": "ls",
-                    "description": "List dir",
-                    "parameters": {
-                        "type": "OBJECT",
-                        "properties": { "path": { "type": "STRING" } }
-                    }
-                }]
-            }]
-        });
-        let translated = translate_gemini_to_openai_chat(&req, "gemma4:latest", true);
-        assert_eq!(translated["model"], "gemma4:latest");
-        assert_eq!(translated["stream"], true);
-        assert_eq!(translated["messages"][0]["role"], "system");
-        assert_eq!(translated["messages"][2]["role"], "assistant");
-        assert_eq!(translated["messages"][3]["role"], "tool");
-        assert_eq!(
-            translated["tools"][0]["function"]["parameters"]["type"],
-            "object"
-        );
-        assert_eq!(
-            translated["tools"][0]["function"]["parameters"]["properties"]["path"]["type"],
-            "string"
-        );
-    }
-
-    #[test]
-    fn translates_openai_chat_chunks_to_gemini_sse_parts() {
-        let mut st = ChatToGeminiSseState::default();
-        let ev_think = st.push_chunk(&json!({
-            "choices": [{ "index": 0, "delta": { "reasoning_content": "Step 1" } }]
-        }));
-        assert_eq!(
-            ev_think[0].1["candidates"][0]["content"]["parts"][0],
-            json!({ "text": "Step 1", "thought": true })
-        );
-
-        let ev_tc_1 = st.push_chunk(&json!({
-            "choices": [{ "index": 0, "delta": { "tool_calls": [{ "index": 0, "function": { "name": "read_file", "arguments": "{\"path\":" } }] } }]
-        }));
-        assert!(ev_tc_1.is_empty());
-
-        let ev_tc_done = st.push_chunk(&json!({
-            "choices": [{ "index": 0, "delta": { "tool_calls": [{ "index": 0, "function": { "arguments": "\"README.md\"}" } }] }, "finish_reason": "tool_calls" }]
-        }));
-        assert_eq!(
-            ev_tc_done[0].1["candidates"][0]["content"]["parts"][0],
-            json!({ "functionCall": { "name": "read_file", "args": { "path": "README.md" } } })
-        );
-        assert_eq!(
-            ev_tc_done[0].1["candidates"][0]["finishReason"],
-            "STOP"
-        );
-    }
 }

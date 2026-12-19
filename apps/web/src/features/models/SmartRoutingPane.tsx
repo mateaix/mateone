@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Activity, ArrowDownUp, Coins, Cpu, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { CostAutopilotPanel } from './CostAutopilotPanel';
+import { DlpGuardPanel } from './DlpGuardPanel';
 import { ProviderLogo } from './ProviderLogo';
 import type { LocalEndpointStatus, UsageSummaryView } from './types';
 
@@ -89,6 +90,9 @@ export function SmartRoutingPane({
 
       {/* Cost Autopilot & Live Savings Dashboard */}
       <CostAutopilotPanel rustBridgeHealthy={rustBridgeHealthy} localEndpoints={localEndpoints} />
+
+      {/* Outbound DLP Gateway */}
+      <DlpGuardPanel rustBridgeHealthy={rustBridgeHealthy} />
 
       {/* Strategy selector */}
       <div

@@ -46,16 +46,56 @@ impl RouteTier {
     }
 }
 
+fn default_warning_pct() -> f64 {
+    80.0
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_baseline_model() -> String {
+    DEFAULT_BASELINE_MODEL.to_string()
+}
+
+fn default_monthly_budget() -> f64 {
+    30.0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BudgetHardAction {
+    WarnOnly,
+    #[default]
+    Downgrade,
+    BlockCloud,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CostAutopilotConfig {
+    #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default)]
     pub mode: AutopilotMode,
+    #[serde(default = "default_monthly_budget")]
     pub monthly_budget_usd: f64,
+    #[serde(default = "default_warning_pct")]
+    pub budget_warning_pct: f64,
+    #[serde(default)]
+    pub budget_hard_action: BudgetHardAction,
+    #[serde(default = "default_true")]
     pub prefer_local_for_simple: bool,
+    #[serde(default = "default_true")]
     pub privacy_pin_local: bool,
+    #[serde(default = "default_true")]
     pub semantic_cache_enabled: bool,
+    #[serde(default = "default_baseline_model")]
     pub baseline_model: String,
+    #[serde(default)]
+    pub enterprise_policy_source: Option<String>,
+    #[serde(default)]
+    pub enterprise_policy_synced_at_ms: Option<i64>,
 }
 
 impl Default for CostAutopilotConfig {
@@ -64,10 +104,14 @@ impl Default for CostAutopilotConfig {
             enabled: true,
             mode: AutopilotMode::Balanced,
             monthly_budget_usd: 30.0,
+            budget_warning_pct: 80.0,
+            budget_hard_action: BudgetHardAction::Downgrade,
             prefer_local_for_simple: true,
             privacy_pin_local: true,
             semantic_cache_enabled: true,
             baseline_model: DEFAULT_BASELINE_MODEL.to_string(),
+            enterprise_policy_source: None,
+            enterprise_policy_synced_at_ms: None,
         }
     }
 }
@@ -101,6 +145,12 @@ pub struct AutopilotRouteDecision {
     pub estimated_saved_usd: f64,
     pub would_override: bool,
     pub local_available: bool,
+    #[serde(default)]
+    pub budget_state: String,
+    #[serde(default)]
+    pub budget_enforced: bool,
+    #[serde(default)]
+    pub dlp_action: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,6 +214,10 @@ pub struct AutopilotLedger {
     pub frontier_turns: u64,
     pub cache_hit_turns: u64,
     pub privacy_pinned_turns: u64,
+    #[serde(default)]
+    pub budget_downgraded_turns: u64,
+    #[serde(default)]
+    pub dlp_protected_turns: u64,
     pub total_input_tokens: u64,
     pub total_output_tokens: u64,
     #[serde(default)]
@@ -190,6 +244,7 @@ pub struct AutopilotSummary {
     pub total_saved_usd: f64,
     pub savings_pct: f64,
     pub budget_used_pct: f64,
+    pub budget_state: String,
     pub monthly_budget_remaining_usd: f64,
     pub total_turns: u64,
     pub local_turns: u64,
@@ -197,6 +252,11 @@ pub struct AutopilotSummary {
     pub frontier_turns: u64,
     pub cache_hit_turns: u64,
     pub privacy_pinned_turns: u64,
+    pub budget_downgraded_turns: u64,
+    pub dlp_protected_turns: u64,
+    pub cache_hit_rate_pct: f64,
+    pub estimated_monthly_run_rate_usd: f64,
+    pub estimated_monthly_savings_usd: f64,
     pub total_input_tokens: u64,
     pub total_output_tokens: u64,
     pub cache_stats: AutopilotCacheView,
@@ -236,6 +296,11 @@ impl CostAutopilotStore {
         if !next.monthly_budget_usd.is_finite() || next.monthly_budget_usd < 0.0 {
             next.monthly_budget_usd = 0.0;
         }
+        if !next.budget_warning_pct.is_finite() {
+            next.budget_warning_pct = 80.0;
+        } else {
+            next.budget_warning_pct = next.budget_warning_pct.clamp(10.0, 99.0);
+        }
         if next.baseline_model.trim().is_empty() {
             next.baseline_model = DEFAULT_BASELINE_MODEL.to_string();
         } else {
@@ -247,6 +312,26 @@ impl CostAutopilotStore {
             let _ = persist_ledger(&self.path, &guard);
         }
         next
+    }
+
+    pub fn budget_state(&self) -> (String, f64, f64) {
+        let guard = self.ledger.read();
+        let budget = guard.config.monthly_budget_usd.max(0.0);
+        let used = guard.total_actual_usd.max(0.0);
+        let state = compute_budget_state(used, budget, guard.config.budget_warning_pct);
+        (state.to_string(), used, budget)
+    }
+
+    pub fn record_budget_downgrade(&self) {
+        let mut guard = self.ledger.write();
+        guard.budget_downgraded_turns += 1;
+        let _ = persist_ledger(&self.path, &guard);
+    }
+
+    pub fn record_dlp_protected(&self) {
+        let mut guard = self.ledger.write();
+        guard.dlp_protected_turns += 1;
+        let _ = persist_ledger(&self.path, &guard);
     }
 
     pub fn summary(&self, cache_stats: CacheStats) -> AutopilotSummary {
@@ -262,7 +347,23 @@ impl CostAutopilotStore {
         } else {
             0.0
         };
+        let budget_state =
+            compute_budget_state(guard.total_actual_usd, budget, guard.config.budget_warning_pct)
+                .to_string();
         let remaining = (budget - guard.total_actual_usd).max(0.0);
+        let total_cache_lookups = cache_stats.hits + cache_stats.semantic_hits + cache_stats.misses;
+        let cache_hit_rate_pct = if total_cache_lookups > 0 {
+            (((cache_stats.hits + cache_stats.semantic_hits) as f64 / total_cache_lookups as f64)
+                * 100.0)
+                .clamp(0.0, 100.0)
+        } else if guard.total_turns > 0 && guard.cache_hit_turns > 0 {
+            ((guard.cache_hit_turns as f64 / guard.total_turns as f64) * 100.0).clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
+        let active_days = guard.daily.len().max(1) as f64;
+        let est_monthly_run_rate = (guard.total_actual_usd / active_days) * 30.0;
+        let est_monthly_savings = (guard.total_saved_usd / active_days) * 30.0;
 
         AutopilotSummary {
             config: guard.config.clone(),
@@ -271,6 +372,7 @@ impl CostAutopilotStore {
             total_saved_usd: round_usd(guard.total_saved_usd),
             savings_pct: (savings_pct * 10.0).round() / 10.0,
             budget_used_pct: (budget_used_pct * 10.0).round() / 10.0,
+            budget_state,
             monthly_budget_remaining_usd: round_usd(remaining),
             total_turns: guard.total_turns,
             local_turns: guard.local_turns,
@@ -278,6 +380,11 @@ impl CostAutopilotStore {
             frontier_turns: guard.frontier_turns,
             cache_hit_turns: guard.cache_hit_turns,
             privacy_pinned_turns: guard.privacy_pinned_turns,
+            budget_downgraded_turns: guard.budget_downgraded_turns,
+            dlp_protected_turns: guard.dlp_protected_turns,
+            cache_hit_rate_pct: (cache_hit_rate_pct * 10.0).round() / 10.0,
+            estimated_monthly_run_rate_usd: round_usd(est_monthly_run_rate),
+            estimated_monthly_savings_usd: round_usd(est_monthly_savings),
             total_input_tokens: guard.total_input_tokens,
             total_output_tokens: guard.total_output_tokens,
             cache_stats: AutopilotCacheView {
@@ -419,8 +526,10 @@ impl CostAutopilotStore {
         req: &AutopilotDecideRequest,
         local_models: &[DiscoveredModel],
         cache_hit: bool,
+        dlp_action: Option<&str>,
     ) -> AutopilotRouteDecision {
         let cfg = self.config();
+        let (budget_state, _used, _budget) = self.budget_state();
         let privacy_signals = detect_sensitive_signals(&req.prompt);
         let has_tools = req.has_tools.unwrap_or(false);
         let has_images = req.has_images.unwrap_or(false);
@@ -466,6 +575,9 @@ impl CostAutopilotStore {
                 estimated_saved_usd: round_usd((baseline_cost - actual).max(0.0)),
                 would_override: false,
                 local_available,
+                budget_state,
+                budget_enforced: false,
+                dlp_action: dlp_action.map(str::to_string),
             };
         }
 
@@ -486,9 +598,13 @@ impl CostAutopilotStore {
                 estimated_saved_usd: round_usd(baseline_cost),
                 would_override: true,
                 local_available,
+                budget_state,
+                budget_enforced: false,
+                dlp_action: None,
             };
         }
 
+        let mut budget_enforced = false;
         let (rec_model, rec_provider, tier, reason) = if privacy_triggered {
             if let Some((local_id, local_runtime)) = preferred_local.clone() {
                 (
@@ -509,6 +625,44 @@ impl CostAutopilotStore {
                         "Privacy lock triggered ({}): start local Ollama/LM Studio runtime before dispatching.",
                         privacy_signals.join(", ")
                     ),
+                )
+            }
+        } else if budget_state == "exceeded" && cfg.budget_hard_action == BudgetHardAction::BlockCloud {
+            budget_enforced = true;
+            if let Some((local_id, local_runtime)) = preferred_local.clone() {
+                (
+                    local_id,
+                    local_runtime,
+                    RouteTier::LocalFree,
+                    "Monthly budget reached 100%; cloud dispatch blocked, falling back to local runtime."
+                        .to_string(),
+                )
+            } else {
+                (
+                    "budget-blocked".to_string(),
+                    "finops-guard".to_string(),
+                    RouteTier::LocalFree,
+                    "Monthly budget reached 100%; cloud dispatch is blocked by FinOps circuit breaker."
+                        .to_string(),
+                )
+            }
+        } else if budget_state == "exceeded" && cfg.budget_hard_action == BudgetHardAction::Downgrade {
+            budget_enforced = true;
+            if let Some((local_id, local_runtime)) = preferred_local.clone() {
+                (
+                    local_id,
+                    local_runtime,
+                    RouteTier::LocalFree,
+                    "Monthly budget reached 100%; auto-downgraded request to local runtime ($0)."
+                        .to_string(),
+                )
+            } else {
+                (
+                    ECONOMY_DEFAULT_MODEL.to_string(),
+                    ECONOMY_DEFAULT_PROVIDER.to_string(),
+                    RouteTier::EconomyCloud,
+                    "Monthly budget reached 100%; auto-downgraded request to economy cloud tier."
+                        .to_string(),
                 )
             }
         } else {
@@ -637,7 +791,28 @@ impl CostAutopilotStore {
             estimated_saved_usd: round_usd((baseline_cost - est_actual).max(0.0)),
             would_override,
             local_available,
+            budget_state,
+            budget_enforced,
+            dlp_action: if privacy_triggered {
+                dlp_action.map(str::to_string)
+            } else {
+                None
+            },
         }
+    }
+}
+
+fn compute_budget_state(used_usd: f64, budget_usd: f64, warning_pct: f64) -> &'static str {
+    if budget_usd <= 0.0 {
+        return "healthy";
+    }
+    let ratio_pct = (used_usd / budget_usd) * 100.0;
+    if ratio_pct >= 100.0 {
+        "exceeded"
+    } else if ratio_pct >= warning_pct {
+        "warning"
+    } else {
+        "healthy"
     }
 }
 
@@ -974,6 +1149,7 @@ mod tests {
             },
             &fake_local_models(),
             false,
+            Some("redact"),
         );
 
         assert!(decision.privacy_triggered);
@@ -982,6 +1158,7 @@ mod tests {
         assert_eq!(decision.tier, RouteTier::LocalFree);
         assert_eq!(decision.recommended_model, "gemma4:latest");
         assert_eq!(decision.estimated_actual_cost_usd, 0.0);
+        assert_eq!(decision.dlp_action.as_deref(), Some("redact"));
         assert!(decision.estimated_saved_usd > 0.0);
     }
 
@@ -998,6 +1175,7 @@ mod tests {
             },
             &fake_local_models(),
             false,
+            None,
         );
         assert_eq!(simple.complexity, "simple");
         assert_eq!(simple.tier, RouteTier::LocalFree);
@@ -1012,6 +1190,7 @@ mod tests {
             },
             &fake_local_models(),
             false,
+            None,
         );
         assert_eq!(complex_sonnet.complexity, "complex");
         assert_eq!(complex_sonnet.tier, RouteTier::FrontierCloud);
@@ -1027,6 +1206,7 @@ mod tests {
             },
             &fake_local_models(),
             false,
+            None,
         );
         let complex_astra = store.decide_route(
             &AutopilotDecideRequest {
@@ -1038,10 +1218,94 @@ mod tests {
             },
             &fake_local_models(),
             false,
+            None,
         );
         assert_eq!(complex_astra.recommended_model, "gpt-6.3-astra");
         assert!(complex_opus.estimated_baseline_cost_usd > complex_sonnet.estimated_baseline_cost_usd);
         assert!(complex_astra.estimated_baseline_cost_usd > complex_opus.estimated_baseline_cost_usd);
+    }
+
+    #[test]
+    fn test_budget_warning_downgrade_and_block_cloud() {
+        let store = temp_store("budget-circuit");
+        store.update_config(CostAutopilotConfig {
+            monthly_budget_usd: 1.0,
+            budget_warning_pct: 80.0,
+            budget_hard_action: BudgetHardAction::Downgrade,
+            ..CostAutopilotConfig::default()
+        });
+
+        // Spend ~$0.85 -> warning
+        store.record_turn(RecordTurnRequest {
+            model: "claude-opus-5-5".to_string(),
+            provider: Some("anthropic".to_string()),
+            input_tokens: 100_000,
+            output_tokens: 22_500,
+            cache_hit: Some(false),
+            privacy_routed: Some(false),
+            tier: Some("frontier-cloud".to_string()),
+            reason: None,
+        });
+        let (state, used, _) = store.budget_state();
+        assert_eq!(state, "warning");
+        assert!((0.80..1.0).contains(&used));
+
+        // Push past $1.00 -> exceeded
+        store.record_turn(RecordTurnRequest {
+            model: "claude-opus-5-5".to_string(),
+            provider: Some("anthropic".to_string()),
+            input_tokens: 50_000,
+            output_tokens: 10_000,
+            cache_hit: Some(false),
+            privacy_routed: Some(false),
+            tier: Some("frontier-cloud".to_string()),
+            reason: None,
+        });
+        let downgraded = store.decide_route(
+            &AutopilotDecideRequest {
+                prompt: "Design a distributed architecture and refactor our Rust workspace".to_string(),
+                requested_model: Some("claude-opus-5-5".to_string()),
+                requested_provider: None,
+                has_tools: Some(true),
+                has_images: Some(false),
+            },
+            &[],
+            false,
+            None,
+        );
+        assert_eq!(downgraded.budget_state, "exceeded");
+        assert!(downgraded.budget_enforced);
+        assert_eq!(downgraded.tier, RouteTier::EconomyCloud);
+
+        // Switch hard action to BlockCloud
+        let mut cfg = store.config();
+        cfg.budget_hard_action = BudgetHardAction::BlockCloud;
+        store.update_config(cfg);
+        let blocked = store.decide_route(
+            &AutopilotDecideRequest {
+                prompt: "Refactor the entire backend service".to_string(),
+                requested_model: Some("claude-opus-5-5".to_string()),
+                requested_provider: None,
+                has_tools: Some(true),
+                has_images: Some(false),
+            },
+            &[],
+            false,
+            None,
+        );
+        assert!(blocked.budget_enforced);
+        assert_eq!(blocked.recommended_model, "budget-blocked");
+
+        let summary = store.summary(CacheStats {
+            entries: 3,
+            capacity: 512,
+            hits: 3,
+            semantic_hits: 1,
+            misses: 6,
+            evictions: 0,
+        });
+        assert_eq!(summary.cache_hit_rate_pct, 40.0);
+        assert_eq!(summary.budget_state, "exceeded");
     }
 
     #[test]

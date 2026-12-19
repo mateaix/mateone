@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, probeBackendHealth, type BackendHealthProbe, type LocaleCode, type ThemeMode } from '../../lib/api';
 import { SettingsDiagnosticsSection } from './SettingsDiagnosticsSection';
+import { SettingsEnterpriseConnectSection } from './SettingsEnterpriseConnectSection';
 import { SettingsNotificationsSection } from './SettingsNotificationsSection';
 import { SettingsTrustedWorkspacesSection } from './SettingsTrustedWorkspacesSection';
 import { useTheme } from '../../theme';
@@ -513,6 +514,16 @@ export function SettingsView() {
           }}
         />
       </section>
+
+      {/* 1.5 One-Click Enterprise Control Plane Connect */}
+      <SettingsEnterpriseConnectSection
+        onSynced={() => {
+          const updated = getConnectionConfig();
+          setConnCfg(updated);
+          setBackendDraft(updated.backendUrl);
+          void Promise.all([runDiagnostics(updated), loadPreferences()]);
+        }}
+      />
 
       {/* 2. Closed-by-default Advanced & Developer Settings Accordion */}
       <section

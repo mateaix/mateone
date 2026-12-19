@@ -2,15 +2,21 @@ import { getConnectionConfig } from './connection';
 
 export type AutopilotMode = 'balanced' | 'max_savings' | 'privacy_first' | 'max_quality';
 export type RouteTier = 'local-free' | 'economy-cloud' | 'frontier-cloud' | 'semantic-cache';
+export type BudgetHardAction = 'warn_only' | 'downgrade' | 'block_cloud';
+export type BudgetState = 'healthy' | 'warning' | 'exceeded';
 
 export interface CostAutopilotConfig {
   enabled: boolean;
   mode: AutopilotMode;
   monthlyBudgetUsd: number;
+  budgetWarningPct: number;
+  budgetHardAction: BudgetHardAction;
   preferLocalForSimple: boolean;
   privacyPinLocal: boolean;
   semanticCacheEnabled: boolean;
   baselineModel: string;
+  enterprisePolicySource?: string | null;
+  enterprisePolicySyncedAtMs?: number | null;
 }
 
 export interface AutopilotDecideRequest {
@@ -34,6 +40,9 @@ export interface AutopilotRouteDecision {
   estimatedSavedUsd: number;
   wouldOverride: boolean;
   localAvailable: boolean;
+  budgetState?: BudgetState | string;
+  budgetEnforced?: boolean;
+  dlpAction?: string | null;
 }
 
 export interface RecordTurnRequest {
@@ -86,6 +95,7 @@ export interface AutopilotSummary {
   totalSavedUsd: number;
   savingsPct: number;
   budgetUsedPct: number;
+  budgetState: BudgetState | string;
   monthlyBudgetRemainingUsd: number;
   totalTurns: number;
   localTurns: number;
@@ -93,6 +103,11 @@ export interface AutopilotSummary {
   frontierTurns: number;
   cacheHitTurns: number;
   privacyPinnedTurns: number;
+  budgetDowngradedTurns: number;
+  dlpProtectedTurns: number;
+  cacheHitRatePct: number;
+  estimatedMonthlyRunRateUsd: number;
+  estimatedMonthlySavingsUsd: number;
   totalInputTokens: number;
   totalOutputTokens: number;
   cacheStats: AutopilotCacheView;
@@ -104,10 +119,14 @@ export const DEFAULT_AUTOPILOT_CONFIG: CostAutopilotConfig = {
   enabled: true,
   mode: 'balanced',
   monthlyBudgetUsd: 30,
+  budgetWarningPct: 80,
+  budgetHardAction: 'downgrade',
   preferLocalForSimple: true,
   privacyPinLocal: true,
   semanticCacheEnabled: true,
   baselineModel: 'claude-sonnet-5-5',
+  enterprisePolicySource: null,
+  enterprisePolicySyncedAtMs: null,
 };
 
 const FALLBACK_STORAGE_KEY = 'mateone.autopilot.fallback.v1';
@@ -132,6 +151,7 @@ function readFallbackSummary(): AutopilotSummary {
     totalSavedUsd: 0,
     savingsPct: 0,
     budgetUsedPct: 0,
+    budgetState: 'healthy',
     monthlyBudgetRemainingUsd: DEFAULT_AUTOPILOT_CONFIG.monthlyBudgetUsd,
     totalTurns: 0,
     localTurns: 0,
@@ -139,6 +159,11 @@ function readFallbackSummary(): AutopilotSummary {
     frontierTurns: 0,
     cacheHitTurns: 0,
     privacyPinnedTurns: 0,
+    budgetDowngradedTurns: 0,
+    dlpProtectedTurns: 0,
+    cacheHitRatePct: 0,
+    estimatedMonthlyRunRateUsd: 0,
+    estimatedMonthlySavingsUsd: 0,
     totalInputTokens: 0,
     totalOutputTokens: 0,
     cacheStats: { entries: 0, hits: 0, semanticHits: 0, misses: 0 },
@@ -243,6 +268,7 @@ export const costAutopilotApi = {
         totalSavedUsd: 0,
         savingsPct: 0,
         budgetUsedPct: 0,
+        budgetState: 'healthy',
         monthlyBudgetRemainingUsd: fallback.config.monthlyBudgetUsd,
         totalTurns: 0,
         localTurns: 0,
@@ -250,6 +276,11 @@ export const costAutopilotApi = {
         frontierTurns: 0,
         cacheHitTurns: 0,
         privacyPinnedTurns: 0,
+        budgetDowngradedTurns: 0,
+        dlpProtectedTurns: 0,
+        cacheHitRatePct: 0,
+        estimatedMonthlyRunRateUsd: 0,
+        estimatedMonthlySavingsUsd: 0,
         totalInputTokens: 0,
         totalOutputTokens: 0,
         daily: [],

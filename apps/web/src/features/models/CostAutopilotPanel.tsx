@@ -16,6 +16,7 @@ import {
   type AutopilotMode,
   type AutopilotRouteDecision,
   type AutopilotSummary,
+  type BudgetHardAction,
   type CostAutopilotConfig,
 } from '../../lib/costAutopilot';
 import type { LocalEndpointStatus } from './types';
@@ -56,6 +57,12 @@ const MODE_OPTIONS: Array<{
 ];
 
 const SIMULATOR_MODELS = ['claude-opus-5-5', 'gpt-6.3-astra', 'claude-sonnet-5-5'];
+const HARD_ACTION_OPTIONS: Array<{ id: BudgetHardAction; labelKey: string }> = [
+  { id: 'warn_only', labelKey: 'autopilot.hardAction.warnOnly' },
+  { id: 'downgrade', labelKey: 'autopilot.hardAction.downgrade' },
+  { id: 'block_cloud', labelKey: 'autopilot.hardAction.blockCloud' },
+];
+const WARNING_THRESHOLDS = [70, 80, 90];
 
 export function CostAutopilotPanel({
   rustBridgeHealthy,
@@ -204,6 +211,11 @@ export function CostAutopilotPanel({
       'Balanced Autopilot routed simple prompt to economy cloud tier (no local runtime online).': 'autopilot.r.balSimpleEco',
       'Balanced Autopilot preserved high-reasoning frontier tier for complex/tool workload.': 'autopilot.r.balComplex',
       'Balanced Autopilot selected economy cloud tier for standard reasoning with ~85% savings.': 'autopilot.r.balStandardEco',
+      'Monthly budget reached 100%; cloud dispatch blocked, falling back to local runtime.': 'autopilot.r.budgetBlockedLocal',
+      'Monthly budget reached 100%; cloud dispatch is blocked by FinOps circuit breaker.': 'autopilot.r.budgetBlocked',
+      'Monthly budget reached 100%; auto-downgraded request to local runtime ($0).': 'autopilot.r.budgetDowngradeLocal',
+      'Monthly budget reached 100%; auto-downgraded request to economy cloud tier.': 'autopilot.r.budgetDowngradeEco',
+      'Monthly budget exceeded; auto-downgraded turn': 'autopilot.r.budgetDowngradedTurn',
     };
     const matched = keyMap[raw];
     return matched ? t(matched) : raw;
@@ -252,6 +264,19 @@ export function CostAutopilotPanel({
                 />
                 {fromBridge ? t('autopilot.rustSynced') : t('autopilot.offlineCache')}
               </span>
+              {config?.enterprisePolicySource && (
+                <span
+                  data-testid="autopilot-enterprise-badge"
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: 'rgba(59,130,246,0.1)',
+                    borderColor: 'rgba(59,130,246,0.3)',
+                    color: '#2563eb',
+                  }}
+                >
+                  {t('autopilot.enterpriseSynced', { org: config.enterprisePolicySource })}
+                </span>
+              )}
             </div>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('autopilot.subtitle')}
@@ -385,6 +410,8 @@ export function CostAutopilotPanel({
               local: reachableLocals,
               cache: summary?.cacheStats.entries ?? 0,
             })}
+            {' · '}
+            {t('autopilot.cacheHitRate', { pct: summary?.cacheHitRatePct ?? 0 })}
           </div>
         </div>
 
@@ -400,78 +427,169 @@ export function CostAutopilotPanel({
             <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
           </div>
           <div className="mt-1.5 font-mono text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            {summary?.privacyPinnedTurns ?? 0}
+            {(summary?.privacyPinnedTurns ?? 0) + (summary?.dlpProtectedTurns ?? 0)}
             <span className="ml-1.5 text-xs font-normal" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('autopilot.ruleMatches')}
             </span>
           </div>
           <div className="mt-1 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {config?.privacyPinLocal ? t('autopilot.privacyOn') : t('autopilot.privacyOff')}
+            {t('autopilot.guardMeta', {
+              downgraded: summary?.budgetDowngradedTurns ?? 0,
+              saved30d: formatUsdCost(summary?.estimatedMonthlySavingsUsd ?? 0),
+            })}
           </div>
         </div>
       </div>
 
-      {/* Monthly Budget Bar */}
+      {/* Monthly Budget Bar & Circuit Breaker */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
+        className="space-y-3 rounded-xl border px-3.5 py-3"
         style={{
           backgroundColor: 'var(--mo-bg-canvas)',
-          borderColor: 'var(--mo-border-default)',
+          borderColor:
+            summary?.budgetState === 'exceeded'
+              ? 'rgba(239,68,68,0.5)'
+              : summary?.budgetState === 'warning'
+                ? 'rgba(245,158,11,0.5)'
+                : 'var(--mo-border-default)',
         }}
       >
-        <div className="min-w-[220px] flex-1 space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span style={{ color: 'var(--mo-fg-secondary)' }}>
-              {t('autopilot.budgetLabel')}
-            </span>
-            <span className="font-mono" style={{ color: 'var(--mo-fg-primary)' }}>
-              {formatUsdCost(totalActualUsd)} / ${(config?.monthlyBudgetUsd ?? 30).toFixed(2)} (
-              {summary?.budgetUsedPct ?? 0}%)
-            </span>
-          </div>
-          <div
-            className="h-1.5 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-          >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-[220px] flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {t('autopilot.budgetLabel')}
+                </span>
+                <span
+                  data-testid="autopilot-budget-state"
+                  className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor:
+                      summary?.budgetState === 'exceeded'
+                        ? 'rgba(239,68,68,0.14)'
+                        : summary?.budgetState === 'warning'
+                          ? 'rgba(245,158,11,0.14)'
+                          : 'rgba(16,185,129,0.14)',
+                    color:
+                      summary?.budgetState === 'exceeded'
+                        ? '#ef4444'
+                        : summary?.budgetState === 'warning'
+                          ? '#d97706'
+                          : '#059669',
+                  }}
+                >
+                  {summary?.budgetState === 'exceeded'
+                    ? t('autopilot.budgetState.exceeded')
+                    : summary?.budgetState === 'warning'
+                      ? t('autopilot.budgetState.warning')
+                      : t('autopilot.budgetState.healthy')}
+                </span>
+              </div>
+              <span className="font-mono" style={{ color: 'var(--mo-fg-primary)' }}>
+                {formatUsdCost(totalActualUsd)} / ${(config?.monthlyBudgetUsd ?? 30).toFixed(2)} (
+                {summary?.budgetUsedPct ?? 0}%)
+              </span>
+            </div>
             <div
-              className="h-full rounded-full transition-all"
+              className="h-1.5 w-full overflow-hidden rounded-full"
+              style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
+            >
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.min(100, Math.max(2, summary?.budgetUsedPct ?? 0))}%`,
+                  backgroundColor:
+                    summary?.budgetState === 'exceeded'
+                      ? '#ef4444'
+                      : summary?.budgetState === 'warning'
+                        ? '#f59e0b'
+                        : 'var(--mo-accent-primary)',
+                }}
+              />
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('autopilot.capLabel')}
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={5}
+              value={budgetDraft}
+              onChange={(e) => setBudgetDraft(e.target.value)}
+              className="h-7 w-20 rounded-lg border px-2 font-mono text-xs outline-none"
               style={{
-                width: `${Math.min(100, Math.max(2, summary?.budgetUsedPct ?? 0))}%`,
-                backgroundColor: 'var(--mo-accent-primary)',
+                backgroundColor: 'var(--mo-bg-surface)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-primary)',
               }}
             />
+            <button
+              type="button"
+              onClick={() => void handleSaveBudget()}
+              disabled={saving}
+              className="mo-hover h-7 cursor-pointer rounded-lg border px-2.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--mo-bg-elevated)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              {t('autopilot.saveCapBtn')}
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            {t('autopilot.capLabel')}
-          </label>
-          <input
-            type="number"
-            min={0}
-            step={5}
-            value={budgetDraft}
-            onChange={(e) => setBudgetDraft(e.target.value)}
-            className="h-7 w-20 rounded-lg border px-2 font-mono text-xs outline-none"
-            style={{
-              backgroundColor: 'var(--mo-bg-surface)',
-              borderColor: 'var(--mo-border-default)',
-              color: 'var(--mo-fg-primary)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => void handleSaveBudget()}
-            disabled={saving}
-            className="mo-hover h-7 cursor-pointer rounded-lg border px-2.5 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--mo-bg-elevated)',
-              borderColor: 'var(--mo-border-default)',
-              color: 'var(--mo-fg-primary)',
-            }}
-          >
-            {t('autopilot.saveCapBtn')}
-          </button>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-2.5 text-[11px]" style={{ borderColor: 'var(--mo-border-default)' }}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span style={{ color: 'var(--mo-fg-muted)' }}>{t('autopilot.hardActionLabel')}</span>
+            {HARD_ACTION_OPTIONS.map((opt) => {
+              const active = (config?.budgetHardAction ?? 'downgrade') === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`autopilot-hard-action-${opt.id}`}
+                  aria-pressed={active}
+                  disabled={!config || saving}
+                  onClick={() => config && void applyConfigPatch({ budgetHardAction: opt.id })}
+                  className="mo-hover cursor-pointer rounded-lg border px-2 py-0.5 text-[11px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-bg-surface)',
+                    borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                    color: active ? '#ffffff' : 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span style={{ color: 'var(--mo-fg-muted)' }}>{t('autopilot.warnAtLabel')}</span>
+            {WARNING_THRESHOLDS.map((pct) => {
+              const active = Math.round(config?.budgetWarningPct ?? 80) === pct;
+              return (
+                <button
+                  key={pct}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={!config || saving}
+                  onClick={() => config && void applyConfigPatch({ budgetWarningPct: pct })}
+                  className="mo-hover cursor-pointer rounded-lg border px-2 py-0.5 font-mono text-[11px]"
+                  style={{
+                    backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                    borderColor: active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                    color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                  }}
+                >
+                  {pct}%
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -734,6 +852,22 @@ export function CostAutopilotPanel({
                 <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                   {t('autopilot.complexityLabel', { level: complexityLabel(decision.complexity) })}
                 </span>
+                {decision.budgetEnforced && (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    style={{ backgroundColor: 'rgba(239,68,68,0.14)', color: '#ef4444' }}
+                  >
+                    {t('autopilot.budgetEnforcedBadge')}
+                  </span>
+                )}
+                {decision.dlpAction && (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    style={{ backgroundColor: 'rgba(59,130,246,0.14)', color: '#2563eb' }}
+                  >
+                    DLP: {decision.dlpAction}
+                  </span>
+                )}
               </div>
               <div className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-primary)' }}>
                 {formatUsdCost(decision.estimatedActualCostUsd)}{' '}

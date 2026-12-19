@@ -78,6 +78,7 @@ export function CostAutopilotPanel({
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [budgetDraft, setBudgetDraft] = useState<string>('30');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [simPrompt, setSimPrompt] = useState<string>('Say hello in three words');
   const [simModel, setSimModel] = useState<string>('claude-opus-5-5');
@@ -87,11 +88,14 @@ export function CostAutopilotPanel({
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await costAutopilotApi.getSummary();
       setSummary(res.summary);
       setFromBridge(res.fromBridge);
       setBudgetDraft(String(res.summary.config.monthlyBudgetUsd));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -103,11 +107,13 @@ export function CostAutopilotPanel({
 
   const applyConfigPatch = async (patch: Partial<CostAutopilotConfig>) => {
     if (!summary) return;
+    const previousSummary = summary;
     const nextConfig: CostAutopilotConfig = {
       ...summary.config,
       ...patch,
     };
     setSaving(true);
+    setErrorMsg(null);
     setSummary((prev) => (prev ? { ...prev, config: nextConfig } : prev));
     try {
       const res = await costAutopilotApi.updateConfig(nextConfig);
@@ -115,6 +121,9 @@ export function CostAutopilotPanel({
       const fresh = await costAutopilotApi.getSummary();
       setSummary(fresh.summary);
       setFromBridge(fresh.fromBridge);
+    } catch (err) {
+      setSummary(previousSummary);
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -133,6 +142,7 @@ export function CostAutopilotPanel({
     const modelId = overrideModel ?? simModel;
     if (!promptText.trim()) return;
     setSimulating(true);
+    setErrorMsg(null);
     try {
       const result = await costAutopilotApi.decideRoute({
         prompt: promptText,
@@ -141,6 +151,8 @@ export function CostAutopilotPanel({
         hasImages: false,
       });
       setDecision(result);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setSimulating(false);
     }
@@ -148,10 +160,13 @@ export function CostAutopilotPanel({
 
   const handleReset = async () => {
     setSaving(true);
+    setErrorMsg(null);
     try {
       const res = await costAutopilotApi.resetLedger();
       setSummary(res.summary);
       setFromBridge(res.fromBridge);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -332,6 +347,12 @@ export function CostAutopilotPanel({
           </button>
         </div>
       </div>
+
+      {errorMsg && (
+        <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs text-red-500">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Savings Hero KPI Cards */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

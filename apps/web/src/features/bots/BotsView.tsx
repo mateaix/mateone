@@ -292,7 +292,11 @@ export function BotsView({
             onStartCompanion={onStartCompanionChat}
           />
 
-          <EnterpriseRolePacksPanel onHired={refresh} />
+          <EnterpriseRolePacksPanel
+            onHired={refresh}
+            existingBotNames={bots.map((b) => b.name)}
+            existingRolePrompts={bots.map((b) => b.rolePrompt ?? '')}
+          />
 
           {bots.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3">

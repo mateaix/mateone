@@ -164,6 +164,20 @@ export const ENTERPRISE_ROLE_PACKS: EnterpriseRolePack[] = [
   },
 ];
 
+export function isRolePackAlreadyHired(
+  pack: EnterpriseRolePack,
+  localizedName: string,
+  existingBotNames: string[],
+  existingRolePrompts: string[],
+): boolean {
+  const nameNorm = localizedName.trim().toLowerCase();
+  const promptNorm = pack.rolePrompt.trim().toLowerCase();
+  if (nameNorm && existingBotNames.some((n) => n.trim().toLowerCase() === nameNorm)) {
+    return true;
+  }
+  return Boolean(promptNorm && existingRolePrompts.some((p) => p.trim().toLowerCase() === promptNorm));
+}
+
 function buildRoiQuery(inputs: LiveFinOpsInputs): string {
   const params = new URLSearchParams({
     actualUsd: String(inputs.actualUsd),

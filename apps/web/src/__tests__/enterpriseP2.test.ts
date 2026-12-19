@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENTERPRISE_ROLE_PACKS } from '../lib/enterpriseP2';
+import { ENTERPRISE_ROLE_PACKS, isRolePackAlreadyHired } from '../lib/enterpriseP2';
 import { buildBotUpsertPayload } from '../features/bots/companionTypes';
 
 describe('Enterprise P2 role packs', () => {
@@ -38,5 +38,12 @@ describe('Enterprise P2 role packs', () => {
       const tools = JSON.parse(String(payload.toolsJson ?? '{}')) as { permissionPolicy?: string };
       expect(tools.permissionPolicy).toBe(pack.permissionPolicy);
     }
+  });
+
+  it('detects already-hired role packs by localized name or canonical role prompt', () => {
+    const legal = ENTERPRISE_ROLE_PACKS.find((p) => p.id === 'legal-compliance')!;
+    expect(isRolePackAlreadyHired(legal, '法务合规审查官', ['法务合规审查官'], [])).toBe(true);
+    expect(isRolePackAlreadyHired(legal, 'Legal Reviewer', ['Custom Legal Bot'], [legal.rolePrompt])).toBe(true);
+    expect(isRolePackAlreadyHired(legal, 'Legal Reviewer', ['Architecture Advisor'], ['System architect'])).toBe(false);
   });
 });

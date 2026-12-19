@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -37,6 +37,15 @@ export function ExecutiveRoiTab() {
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadRoi = useCallback(async () => {
     setLoading(true);
@@ -89,7 +98,7 @@ export function ExecutiveRoiTab() {
     a.href = url;
     a.download = report.filename;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -284,7 +293,10 @@ export function ExecutiveRoiTab() {
                 onClick={async () => {
                   await copyTextToClipboard(report.markdown);
                   setCopied(true);
-                  window.setTimeout(() => setCopied(false), 1500);
+                  if (copyTimerRef.current !== null) {
+                    window.clearTimeout(copyTimerRef.current);
+                  }
+                  copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
                 }}
                 className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px]"
                 style={{ backgroundColor: 'var(--mo-bg-elevated)', borderColor: 'var(--mo-border-default)' }}

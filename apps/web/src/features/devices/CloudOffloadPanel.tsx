@@ -31,11 +31,24 @@ export function CloudOffloadPanel({
   const [selectedTargetId, setSelectedTargetId] = useState(DEFAULT_TARGETS[0].id);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const targets: TargetOption[] = [
+  const targets: TargetOption[] = [];
+  const seenTargetIds = new Set<string>();
+  for (const item of [
     ...DEFAULT_TARGETS,
     ...clouds.map((c) => ({ id: c.id, label: `${c.name} (${c.spec})`, type: 'cloud_sandbox' as const })),
     ...sshHosts.map((s) => ({ id: s.id, label: `${s.alias} (${s.hostname})`, type: 'ssh_host' as const })),
-  ];
+  ]) {
+    if (!seenTargetIds.has(item.id)) {
+      seenTargetIds.add(item.id);
+      targets.push(item);
+    }
+  }
+
+  useEffect(() => {
+    if (!targets.some((item) => item.id === selectedTargetId) && targets.length > 0) {
+      setSelectedTargetId(targets[0].id);
+    }
+  }, [selectedTargetId, targets]);
 
   const loadJobs = useCallback(async () => {
     const res = await offloadApi.listJobs();

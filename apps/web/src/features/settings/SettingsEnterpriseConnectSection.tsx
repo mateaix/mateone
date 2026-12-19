@@ -62,6 +62,8 @@ export function SettingsEnterpriseConnectSection({ onSynced }: { onSynced?: () =
     setSyncing(true);
     setErrorMsg(null);
     setReceipt(null);
+    const prevCfg = getConnectionConfig();
+    let switchedConfig = false;
     try {
       const targetUrl = normalizeEndpointUrl(urlDraft);
       const health = await probeBackendHealth(targetUrl);
@@ -71,6 +73,7 @@ export function SettingsEnterpriseConnectSection({ onSynced }: { onSynced?: () =
       }
 
       saveConnectionConfig({ backendUrl: targetUrl, mode: 'hybrid' });
+      switchedConfig = true;
 
       const policy = await apiRequest<GovernancePolicySnapshot>('/api/v1/enterprise/governance-policy');
       const [apRes, dlpRes] = await Promise.all([
@@ -92,6 +95,9 @@ export function SettingsEnterpriseConnectSection({ onSynced }: { onSynced?: () =
       });
       onSynced?.();
     } catch (err) {
+      if (switchedConfig) {
+        saveConnectionConfig(prevCfg);
+      }
       const message = err instanceof Error ? err.message : String(err);
       setErrorMsg(t('enterprise.errSyncFailed', { message }));
     } finally {

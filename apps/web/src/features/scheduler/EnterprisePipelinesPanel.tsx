@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -29,17 +29,34 @@ export function EnterprisePipelinesPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadAll = useCallback(async (filter: 'all' | 'pending' | 'resolved' = approvalFilter) => {
-    const [tplRes, runList, apprList] = await Promise.all([
-      enterpriseAutomationApi.listPipelines(),
-      enterpriseAutomationApi.listRuns(),
-      enterpriseAutomationApi.listApprovals(filter),
-    ]);
-    setPipelines(tplRes.pipelines);
-    setOnline(tplRes.online);
-    setRuns(runList);
-    setApprovals(apprList);
+    const seq = ++loadSeqRef.current;
+    try {
+      const [tplRes, runList, apprList] = await Promise.all([
+        enterpriseAutomationApi.listPipelines(),
+        enterpriseAutomationApi.listRuns(),
+        enterpriseAutomationApi.listApprovals(filter),
+      ]);
+      if (seq !== loadSeqRef.current) return;
+      setPipelines(tplRes.pipelines);
+      setOnline(tplRes.online);
+      setRuns(runList);
+      setApprovals(apprList);
+    } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      setNotice(err instanceof Error ? err.message : String(err));
+    }
   }, [approvalFilter]);
 
   useEffect(() => {
@@ -105,7 +122,10 @@ export function EnterprisePipelinesPanel() {
     const base = (getConnectionConfig().backendUrl || 'http://127.0.0.1:18080').replace(/\/+$/, '');
     await copyTextToClipboard(`${base}${tpl.webhookPath}`);
     setCopiedId(tpl.id);
-    window.setTimeout(() => setCopiedId(null), 1500);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1500);
   };
 
   const statusColor = (status: string) => {

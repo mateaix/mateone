@@ -75,13 +75,17 @@ export function DlpGuardPanel({ rustBridgeHealthy }: { rustBridgeHealthy: boolea
   const [targetMode, setTargetMode] = useState<'cloud' | 'local'>('cloud');
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<DlpScanResponse | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await dlpGuardApi.getSummary();
       setSummary(res.summary);
       setFromBridge(res.fromBridge);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -93,8 +97,10 @@ export function DlpGuardPanel({ rustBridgeHealthy }: { rustBridgeHealthy: boolea
 
   const applyConfigPatch = async (patch: Partial<DlpConfig>) => {
     if (!summary) return;
+    const previousSummary = summary;
     const nextConfig: DlpConfig = { ...summary.config, ...patch };
     setSaving(true);
+    setErrorMsg(null);
     setSummary((prev) => (prev ? { ...prev, config: nextConfig } : prev));
     try {
       const res = await dlpGuardApi.updateConfig(nextConfig);
@@ -102,6 +108,9 @@ export function DlpGuardPanel({ rustBridgeHealthy }: { rustBridgeHealthy: boolea
       const fresh = await dlpGuardApi.getSummary();
       setSummary(fresh.summary);
       setFromBridge(fresh.fromBridge);
+    } catch (err) {
+      setSummary(previousSummary);
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -131,6 +140,7 @@ export function DlpGuardPanel({ rustBridgeHealthy }: { rustBridgeHealthy: boolea
     const mode = overrideTarget ?? targetMode;
     if (!text.trim()) return;
     setScanning(true);
+    setErrorMsg(null);
     try {
       const result = await dlpGuardApi.scanText({
         text,
@@ -139,6 +149,8 @@ export function DlpGuardPanel({ rustBridgeHealthy }: { rustBridgeHealthy: boolea
       });
       setScanResult(result);
       await loadSummary();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setScanning(false);
     }
@@ -146,10 +158,13 @@ export function DlpGuardPanel({ rustBridgeHealthy }: { rustBridgeHealthy: boolea
 
   const handleReset = async () => {
     setSaving(true);
+    setErrorMsg(null);
     try {
       const res = await dlpGuardApi.resetLedger();
       setSummary(res.summary);
       setFromBridge(res.fromBridge);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -275,6 +290,12 @@ export function DlpGuardPanel({ rustBridgeHealthy }: { rustBridgeHealthy: boolea
           </button>
         </div>
       </div>
+
+      {errorMsg && (
+        <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs text-red-500">
+          {errorMsg}
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

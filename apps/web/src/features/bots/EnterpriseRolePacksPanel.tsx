@@ -1,14 +1,22 @@
 import { useState } from 'react';
 import { Briefcase, Check, Plus } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
-import { ENTERPRISE_ROLE_PACKS, type EnterpriseRolePack } from '../../lib/enterpriseP2';
+import {
+  ENTERPRISE_ROLE_PACKS,
+  isRolePackAlreadyHired,
+  type EnterpriseRolePack,
+} from '../../lib/enterpriseP2';
 import { buildBotUpsertPayload } from './companionTypes';
 import { useI18n } from '../../i18n';
 
 export function EnterpriseRolePacksPanel({
   onHired,
+  existingBotNames = [],
+  existingRolePrompts = [],
 }: {
   onHired: () => Promise<void> | void;
+  existingBotNames?: string[];
+  existingRolePrompts?: string[];
 }) {
   const { t } = useI18n();
   const [deptFilter, setDeptFilter] = useState<'all' | 'product' | 'engineering' | 'business'>('all');
@@ -20,7 +28,14 @@ export function EnterpriseRolePacksPanel({
     (p) => deptFilter === 'all' || p.department === deptFilter,
   );
 
+  const isHired = (pack: EnterpriseRolePack) =>
+    hiredIds.includes(pack.id) ||
+    isRolePackAlreadyHired(pack, t(`rolePacks.item.${pack.id}.name`), existingBotNames, existingRolePrompts);
+
   const handleHire = async (pack: EnterpriseRolePack) => {
+    if (isHired(pack) || hiringId === pack.id) {
+      return;
+    }
     setHiringId(pack.id);
     setNotice(null);
     try {
@@ -105,7 +120,7 @@ export function EnterpriseRolePacksPanel({
 
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
         {visiblePacks.map((pack) => {
-          const hired = hiredIds.includes(pack.id);
+          const hired = isHired(pack);
           return (
             <div
               key={pack.id}
@@ -133,7 +148,7 @@ export function EnterpriseRolePacksPanel({
               <button
                 type="button"
                 data-testid={`hire-role-${pack.id}`}
-                disabled={hiringId === pack.id}
+                disabled={hired || hiringId === pack.id}
                 onClick={() => void handleHire(pack)}
                 className="mo-hover inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-50"
                 style={{

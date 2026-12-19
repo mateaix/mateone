@@ -95,6 +95,8 @@ public class EnterpriseGovernanceApplicationService {
     ) {
     }
 
+    private static final int MAX_SHARED_MEMORIES = 200;
+    private final Object lock = new Object();
     private final AtomicReference<GovernancePolicySnapshot> currentPolicy;
     private final CopyOnWriteArrayList<SharedMemoryItem> sharedMemories;
 
@@ -118,8 +120,8 @@ public class EnterpriseGovernanceApplicationService {
         String category = (cmd.category() == null || cmd.category().isBlank())
                 ? "project_rule"
                 : cmd.category().trim();
-        String title = cmd.title().trim();
-        String content = cmd.content().trim();
+        String title = truncate(cmd.title().trim(), 200);
+        String content = truncate(cmd.content().trim(), 4000);
         List<String> tags = sanitizeTerms(cmd.tags(), List.of("shared-org"));
         if (tags.stream().noneMatch(t -> t.equalsIgnoreCase("shared-org"))) {
             List<String> withOrg = new ArrayList<>(tags);
@@ -130,50 +132,57 @@ public class EnterpriseGovernanceApplicationService {
         boolean pinned = cmd.pinned() == null || cmd.pinned();
         String author = (cmd.authorName() == null || cmd.authorName().isBlank())
                 ? "enterprise-admin"
-                : cmd.authorName().trim();
+                : truncate(cmd.authorName().trim(), 80);
         long now = System.currentTimeMillis();
 
-        for (int i = 0; i < sharedMemories.size(); i++) {
-            SharedMemoryItem existing = sharedMemories.get(i);
-            if (existing.title().equalsIgnoreCase(title) && existing.content().equalsIgnoreCase(content)) {
-                SharedMemoryItem refreshed = new SharedMemoryItem(
-                        existing.id(),
-                        scopeId,
-                        category,
-                        title,
-                        content,
-                        tags,
-                        Math.max(existing.importance(), importance),
-                        existing.pinned() || pinned,
-                        author,
-                        now
-                );
-                sharedMemories.set(i, refreshed);
-                return refreshed;
+        synchronized (lock) {
+            for (int i = 0; i < sharedMemories.size(); i++) {
+                SharedMemoryItem existing = sharedMemories.get(i);
+                if (existing.title().equalsIgnoreCase(title) && existing.content().equalsIgnoreCase(content)) {
+                    SharedMemoryItem refreshed = new SharedMemoryItem(
+                            existing.id(),
+                            scopeId,
+                            category,
+                            title,
+                            content,
+                            tags,
+                            Math.max(existing.importance(), importance),
+                            existing.pinned() || pinned,
+                            author,
+                            now
+                    );
+                    sharedMemories.set(i, refreshed);
+                    return refreshed;
+                }
             }
-        }
 
-        SharedMemoryItem created = new SharedMemoryItem(
-                "orgmem_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
-                scopeId,
-                category,
-                title,
-                content,
-                tags,
-                importance,
-                pinned,
-                author,
-                now
-        );
-        sharedMemories.add(0, created);
-        return created;
+            SharedMemoryItem created = new SharedMemoryItem(
+                    "orgmem_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                    scopeId,
+                    category,
+                    title,
+                    content,
+                    tags,
+                    importance,
+                    pinned,
+                    author,
+                    now
+            );
+            sharedMemories.add(0, created);
+            while (sharedMemories.size() > MAX_SHARED_MEMORIES) {
+                sharedMemories.remove(sharedMemories.size() - 1);
+            }
+            return created;
+        }
     }
 
     public boolean deleteSharedMemory(String id) {
         if (id == null || id.isBlank()) {
             return false;
         }
-        return sharedMemories.removeIf(item -> item.id().equals(id.trim()));
+        synchronized (lock) {
+            return sharedMemories.removeIf(item -> item.id().equals(id.trim()));
+        }
     }
 
     private static List<SharedMemoryItem> defaultSharedMemories() {
@@ -211,10 +220,13 @@ public class EnterpriseGovernanceApplicationService {
     }
 
     public GovernancePolicySnapshot updatePolicy(UpdateGovernancePolicyCommand cmd) {
+        if (cmd == null) {
+            return getPolicy();
+        }
         return currentPolicy.updateAndGet(prev -> {
             String orgName = (cmd.organizationName() == null || cmd.organizationName().isBlank())
                     ? prev.organizationName()
-                    : cmd.organizationName().trim();
+                    : truncate(cmd.organizationName().trim(), 120);
             AutopilotPolicy nextAp = sanitizeAutopilot(cmd.autopilot(), prev.autopilot());
             DlpPolicy nextDlp = sanitizeDlp(cmd.dlp(), prev.dlp());
             return new GovernancePolicySnapshot(
@@ -225,6 +237,10 @@ public class EnterpriseGovernanceApplicationService {
                     nextDlp
             );
         });
+    }
+
+    private static String truncate(String s, int maxLen) {
+        return s.length() > maxLen ? s.substring(0, maxLen) : s;
     }
 
     private static GovernancePolicySnapshot defaultBaseline() {

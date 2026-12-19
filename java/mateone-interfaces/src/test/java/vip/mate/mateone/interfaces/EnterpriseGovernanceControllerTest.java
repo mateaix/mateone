@@ -80,5 +80,25 @@ class EnterpriseGovernanceControllerTest {
         ));
         assertEquals(m1.id(), m2.id());
         assertTrue(service.deleteSharedMemory(m1.id()));
+
+        // Null updatePolicy returns current policy safely without NPE
+        var beforeNull = service.getPolicy();
+        assertEquals(beforeNull.policyVersion(), service.updatePolicy(null).policyVersion());
+
+        // Length cap on oversized shared memory title/content
+        var oversized = service.publishSharedMemory(new EnterpriseGovernanceApplicationService.PublishSharedMemoryCommand(
+                "org-acme",
+                "project_rule",
+                "T".repeat(300),
+                "C".repeat(5000),
+                List.of("cap"),
+                8,
+                true,
+                "A".repeat(120)
+        ));
+        assertEquals(200, oversized.title().length());
+        assertEquals(4000, oversized.content().length());
+        assertEquals(80, oversized.authorName().length());
+        assertTrue(service.deleteSharedMemory(oversized.id()));
     }
 }

@@ -1,12 +1,17 @@
 package vip.mate.mateone.interfaces;
 
+import java.util.NoSuchElementException;
 import org.junit.jupiter.api.Test;
 import vip.mate.mateone.application.automation.EnterpriseAutomationApplicationService;
 import vip.mate.mateone.application.device.ComputeOffloadApplicationService;
 import vip.mate.mateone.application.tenant.EnterpriseGovernanceApplicationService;
 import vip.mate.mateone.application.tenant.ExecutiveRoiApplicationService;
+import vip.mate.mateone.domain.shared.DomainException;
+import vip.mate.mateone.interfaces.rest.WebhookController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EnterpriseP2ControllerTest {
@@ -58,5 +63,25 @@ class EnterpriseP2ControllerTest {
         assertTrue(report.filename().endsWith(".md"));
         assertTrue(report.markdown().contains("# MateOne Executive AI ROI Report"));
         assertTrue(report.markdown().contains("68.8%"));
+
+        // Markdown cell sanitization strips newlines and pipe injection
+        gov.updatePolicy(new EnterpriseGovernanceApplicationService.UpdateGovernancePolicyCommand(
+                "Acme|Corp\n# Injected",
+                null,
+                null
+        ));
+        var sanitizedReport = roi.exportMarkdownReport(inputs);
+        assertFalse(sanitizedReport.markdown().contains("Acme|Corp"));
+        assertFalse(sanitizedReport.markdown().contains("\n# Injected"));
+
+        // Offload blank/unknown ID validation
+        assertThrows(IllegalArgumentException.class, () -> offload.completeJob(" "));
+        assertThrows(NoSuchElementException.class, () -> offload.cancelJob("offload_missing"));
+
+        // Webhook secret constant-time enforcement when configured
+        var webhook = new WebhookController(null, auto, "s3cr3t-webhook-token");
+        assertThrows(DomainException.class, () -> webhook.ingestPipelineWebhook("nightly-cost-quality-digest", "wrong", null));
+        var accepted = webhook.ingestPipelineWebhook("nightly-cost-quality-digest", "s3cr3t-webhook-token", null);
+        assertEquals("completed", accepted.data().status());
     }
 }

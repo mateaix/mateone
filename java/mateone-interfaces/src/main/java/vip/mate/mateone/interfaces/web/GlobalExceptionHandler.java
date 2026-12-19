@@ -1,5 +1,6 @@
 package vip.mate.mateone.interfaces.web;
 
+import java.util.NoSuchElementException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +29,24 @@ public class GlobalExceptionHandler {
         String msg = I18nCatalog.translate(LocaleContext.get(), ErrorCode.BAD_REQUEST.messageKey());
         return ResponseEntity.status(ErrorCode.BAD_REQUEST.httpStatus())
                 .body(ApiResponse.fail(ErrorCode.BAD_REQUEST, msg));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException ex) {
+        String msg = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : I18nCatalog.translate(LocaleContext.get(), ErrorCode.BAD_REQUEST.messageKey());
+        return ResponseEntity.status(ErrorCode.BAD_REQUEST.httpStatus())
+                .body(ApiResponse.fail(ErrorCode.BAD_REQUEST, msg));
+    }
+
+    @ExceptionHandler(NoSuchElementException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(NoSuchElementException ex) {
+        String msg = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : I18nCatalog.translate(LocaleContext.get(), ErrorCode.NOT_FOUND.messageKey());
+        return ResponseEntity.status(ErrorCode.NOT_FOUND.httpStatus())
+                .body(ApiResponse.fail(ErrorCode.NOT_FOUND, msg));
     }
 
     @ExceptionHandler(Exception.class)

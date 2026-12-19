@@ -121,6 +121,7 @@ public class EnterpriseAutomationApplicationService {
             )
     );
 
+    private final Object lock = new Object();
     private final CopyOnWriteArrayList<PipelineRunRecord> runs = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<ImApprovalCard> approvals = new CopyOnWriteArrayList<>();
 
@@ -151,6 +152,9 @@ public class EnterpriseAutomationApplicationService {
     }
 
     public PipelineRunRecord triggerPipeline(String pipelineId, TriggerPipelineCommand cmd) {
+        if (pipelineId == null || pipelineId.isBlank()) {
+            throw new IllegalArgumentException("Pipeline id is required.");
+        }
         PipelineTemplate tpl = templates.stream()
                 .filter(t -> t.id().equals(pipelineId))
                 .findFirst()
@@ -159,61 +163,63 @@ public class EnterpriseAutomationApplicationService {
         long now = System.currentTimeMillis();
         String runId = "run_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String source = (cmd != null && cmd.eventSource() != null && !cmd.eventSource().isBlank())
-                ? cmd.eventSource().trim()
+                ? truncate(cmd.eventSource().trim(), 120)
                 : tpl.triggerType();
         String summary = (cmd != null && cmd.summary() != null && !cmd.summary().isBlank())
-                ? cmd.summary().trim()
+                ? truncate(cmd.summary().trim(), 1000)
                 : "Triggered " + tpl.name();
         String requestedBy = (cmd != null && cmd.requestedBy() != null && !cmd.requestedBy().isBlank())
-                ? cmd.requestedBy().trim()
+                ? truncate(cmd.requestedBy().trim(), 120)
                 : source;
         String channel = (cmd != null && cmd.channel() != null && !cmd.channel().isBlank())
-                ? cmd.channel().trim().toLowerCase(Locale.ROOT)
+                ? truncate(cmd.channel().trim().toLowerCase(Locale.ROOT), 40)
                 : tpl.defaultChannel();
 
         String approvalId = null;
         String status = "completed";
         String outputPreview = "Digest generated and delivered to " + channel + " (read-only, zero approval required).";
 
-        if (tpl.requiresApproval()) {
-            approvalId = "appr_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-            status = "awaiting_approval";
-            outputPreview = "Draft patch prepared in isolated worktree. Waiting for " + channel + " approval card.";
-            ImApprovalCard card = new ImApprovalCard(
-                    approvalId,
-                    tpl.name(),
-                    summary,
-                    channel,
-                    tpl.riskLevel(),
-                    requestedBy,
-                    runId,
-                    tpl.promptTemplate(),
-                    "pending",
-                    null,
-                    null,
-                    now,
-                    null
-            );
-            approvals.add(0, card);
-            trimToLimit(approvals);
-        }
+        synchronized (lock) {
+            if (tpl.requiresApproval()) {
+                approvalId = "appr_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+                status = "awaiting_approval";
+                outputPreview = "Draft patch prepared in isolated worktree. Waiting for " + channel + " approval card.";
+                ImApprovalCard card = new ImApprovalCard(
+                        approvalId,
+                        tpl.name(),
+                        summary,
+                        channel,
+                        tpl.riskLevel(),
+                        requestedBy,
+                        runId,
+                        tpl.promptTemplate(),
+                        "pending",
+                        null,
+                        null,
+                        now,
+                        null
+                );
+                approvals.add(0, card);
+                trimToLimit(approvals);
+            }
 
-        PipelineRunRecord record = new PipelineRunRecord(
-                runId,
-                tpl.id(),
-                tpl.name(),
-                source,
-                summary,
-                status,
-                tpl.riskLevel(),
-                approvalId,
-                outputPreview,
-                now,
-                now
-        );
-        runs.add(0, record);
-        trimToLimit(runs);
-        return record;
+            PipelineRunRecord record = new PipelineRunRecord(
+                    runId,
+                    tpl.id(),
+                    tpl.name(),
+                    source,
+                    summary,
+                    status,
+                    tpl.riskLevel(),
+                    approvalId,
+                    outputPreview,
+                    now,
+                    now
+            );
+            runs.add(0, record);
+            trimToLimit(runs);
+            return record;
+        }
     }
 
     public ImApprovalCard createApproval(CreateApprovalCommand cmd) {
@@ -224,31 +230,36 @@ public class EnterpriseAutomationApplicationService {
         String id = "appr_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String channel = (cmd.channel() == null || cmd.channel().isBlank())
                 ? "feishu"
-                : cmd.channel().trim().toLowerCase(Locale.ROOT);
+                : truncate(cmd.channel().trim().toLowerCase(Locale.ROOT), 40);
         String risk = (cmd.riskLevel() == null || cmd.riskLevel().isBlank())
                 ? "high"
-                : cmd.riskLevel().trim().toLowerCase(Locale.ROOT);
+                : truncate(cmd.riskLevel().trim().toLowerCase(Locale.ROOT), 24);
         ImApprovalCard card = new ImApprovalCard(
                 id,
-                cmd.title().trim(),
-                cmd.summary() != null ? cmd.summary().trim() : "",
+                truncate(cmd.title().trim(), 200),
+                cmd.summary() != null ? truncate(cmd.summary().trim(), 1000) : "",
                 channel,
                 risk,
-                (cmd.requestedBy() == null || cmd.requestedBy().isBlank()) ? "agent-runtime" : cmd.requestedBy().trim(),
+                (cmd.requestedBy() == null || cmd.requestedBy().isBlank()) ? "agent-runtime" : truncate(cmd.requestedBy().trim(), 120),
                 null,
-                cmd.commandPreview() != null ? cmd.commandPreview().trim() : "",
+                cmd.commandPreview() != null ? truncate(cmd.commandPreview().trim(), 2000) : "",
                 "pending",
                 null,
                 null,
                 now,
                 null
         );
-        approvals.add(0, card);
-        trimToLimit(approvals);
+        synchronized (lock) {
+            approvals.add(0, card);
+            trimToLimit(approvals);
+        }
         return card;
     }
 
     public ImApprovalCard decideApproval(String approvalId, DecideApprovalCommand cmd) {
+        if (approvalId == null || approvalId.isBlank()) {
+            throw new IllegalArgumentException("Approval id is required.");
+        }
         if (cmd == null || cmd.decision() == null) {
             throw new IllegalArgumentException("Decision ('approve' or 'reject') is required.");
         }
@@ -265,39 +276,41 @@ public class EnterpriseAutomationApplicationService {
         long now = System.currentTimeMillis();
         String decidedBy = (cmd.decidedBy() == null || cmd.decidedBy().isBlank())
                 ? "reviewer"
-                : cmd.decidedBy().trim();
-        String note = cmd.note() != null ? cmd.note().trim() : "";
+                : truncate(cmd.decidedBy().trim(), 120);
+        String note = cmd.note() != null ? truncate(cmd.note().trim(), 500) : "";
 
-        for (int i = 0; i < approvals.size(); i++) {
-            ImApprovalCard existing = approvals.get(i);
-            if (!existing.id().equals(approvalId)) {
-                continue;
-            }
-            if (!"pending".equals(existing.status())) {
-                return existing;
-            }
-            String nextStatus = approved ? "approved" : "rejected";
-            ImApprovalCard updated = new ImApprovalCard(
-                    existing.id(),
-                    existing.title(),
-                    existing.summary(),
-                    existing.channel(),
-                    existing.riskLevel(),
-                    existing.requestedBy(),
-                    existing.pipelineRunId(),
-                    existing.commandPreview(),
-                    nextStatus,
-                    decidedBy,
-                    note,
-                    existing.createdAtMs(),
-                    now
-            );
-            approvals.set(i, updated);
+        synchronized (lock) {
+            for (int i = 0; i < approvals.size(); i++) {
+                ImApprovalCard existing = approvals.get(i);
+                if (!existing.id().equals(approvalId)) {
+                    continue;
+                }
+                if (!"pending".equals(existing.status())) {
+                    return existing;
+                }
+                String nextStatus = approved ? "approved" : "rejected";
+                ImApprovalCard updated = new ImApprovalCard(
+                        existing.id(),
+                        existing.title(),
+                        existing.summary(),
+                        existing.channel(),
+                        existing.riskLevel(),
+                        existing.requestedBy(),
+                        existing.pipelineRunId(),
+                        existing.commandPreview(),
+                        nextStatus,
+                        decidedBy,
+                        note,
+                        existing.createdAtMs(),
+                        now
+                );
+                approvals.set(i, updated);
 
-            if (existing.pipelineRunId() != null) {
-                updateLinkedRun(existing.pipelineRunId(), approved, decidedBy, now);
+                if (existing.pipelineRunId() != null) {
+                    updateLinkedRun(existing.pipelineRunId(), approved, decidedBy, now);
+                }
+                return updated;
             }
-            return updated;
         }
         throw new NoSuchElementException("Approval card not found: " + approvalId);
     }
@@ -330,8 +343,14 @@ public class EnterpriseAutomationApplicationService {
     }
 
     public void resetHistory() {
-        runs.clear();
-        approvals.clear();
+        synchronized (lock) {
+            runs.clear();
+            approvals.clear();
+        }
+    }
+
+    private static String truncate(String s, int maxLen) {
+        return s.length() > maxLen ? s.substring(0, maxLen) : s;
     }
 
     private static <T> void trimToLimit(CopyOnWriteArrayList<T> list) {

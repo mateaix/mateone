@@ -1,11 +1,14 @@
 package vip.mate.mateone.interfaces;
 
+import java.util.NoSuchElementException;
 import org.junit.jupiter.api.Test;
 import vip.mate.mateone.application.automation.EnterpriseAutomationApplicationService;
+import vip.mate.mateone.interfaces.web.GlobalExceptionHandler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class EnterpriseAutomationControllerTest {
 
@@ -54,5 +57,17 @@ class EnterpriseAutomationControllerTest {
         );
         assertEquals("completed", digest.status());
         assertNull(digest.approvalId());
+
+        // Blank/unknown validation and GlobalExceptionHandler HTTP 400/404 mapping
+        var iae1 = assertThrows(IllegalArgumentException.class, () -> service.triggerPipeline(" ", null));
+        var iae2 = assertThrows(IllegalArgumentException.class, () -> service.decideApproval(" ", new EnterpriseAutomationApplicationService.DecideApprovalCommand("approve", "lead", "")));
+        var nse1 = assertThrows(NoSuchElementException.class, () -> service.triggerPipeline("does-not-exist", null));
+        var nse2 = assertThrows(NoSuchElementException.class, () -> service.decideApproval("appr_missing", new EnterpriseAutomationApplicationService.DecideApprovalCommand("approve", "lead", "")));
+        assertNotNull(iae2);
+        assertNotNull(nse2);
+
+        var handler = new GlobalExceptionHandler();
+        assertEquals(400, handler.handleIllegalArgument(iae1).getStatusCode().value());
+        assertEquals(404, handler.handleNotFound(nse1).getStatusCode().value());
     }
 }

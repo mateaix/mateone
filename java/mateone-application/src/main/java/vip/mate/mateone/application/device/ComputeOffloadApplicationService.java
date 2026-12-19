@@ -52,26 +52,28 @@ public class ComputeOffloadApplicationService {
         }
         long now = System.currentTimeMillis();
         String id = "offload_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String title = truncate(cmd.title().trim(), 200);
+        String commandOrPrompt = truncate(cmd.commandOrPrompt().trim(), 2000);
         String targetType = (cmd.targetType() != null && cmd.targetType().trim().toLowerCase(Locale.ROOT).contains("ssh"))
                 ? "ssh_host"
                 : "cloud_sandbox";
         String targetId = (cmd.targetId() == null || cmd.targetId().isBlank())
                 ? (targetType.equals("ssh_host") ? "corp-build-ssh" : "managed-sandbox-8c32g")
-                : cmd.targetId().trim();
+                : truncate(cmd.targetId().trim(), 160);
         String targetLabel = (cmd.targetLabel() == null || cmd.targetLabel().isBlank())
                 ? (targetType.equals("ssh_host") ? "Corporate Build Farm (SSH)" : "Managed Cloud Sandbox (8c/32g)")
-                : cmd.targetLabel().trim();
+                : truncate(cmd.targetLabel().trim(), 160);
 
         String preview = "[dispatch] Assigned to " + targetLabel
-                + " (" + targetId + ")\n[running] Executing: " + cmd.commandOrPrompt().trim();
+                + " (" + targetId + ")\n[running] Executing: " + commandOrPrompt;
 
         OffloadJobRecord record = new OffloadJobRecord(
                 id,
-                cmd.title().trim(),
+                title,
                 targetType,
                 targetId,
                 targetLabel,
-                cmd.commandOrPrompt().trim(),
+                commandOrPrompt,
                 "running",
                 35,
                 preview,
@@ -133,5 +135,9 @@ public class ComputeOffloadApplicationService {
             }
         }
         throw new NoSuchElementException("Offload job not found: " + id);
+    }
+
+    private static String truncate(String s, int maxLen) {
+        return s.length() > maxLen ? s.substring(0, maxLen) : s;
     }
 }

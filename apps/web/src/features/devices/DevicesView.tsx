@@ -21,6 +21,7 @@ import {
   UiSelect,
   UiStatusToggle,
 } from '../../components/ui';
+import { CloudOffloadPanel } from './CloudOffloadPanel';
 
 interface DeviceItem {
   id: string;
@@ -251,6 +252,8 @@ export function DevicesView() {
           </>
         }
       />
+
+      <CloudOffloadPanel sshHosts={sshHosts} clouds={clouds} />
 
       {notice && (
         <div

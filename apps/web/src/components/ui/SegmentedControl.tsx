@@ -2,6 +2,7 @@ export interface UiSegmentOption<T extends string = string> {
   id: T;
   label: string;
   count?: number;
+  testId?: string;
 }
 
 export function UiSegmentedControl<T extends string = string>({
@@ -29,6 +30,7 @@ export function UiSegmentedControl<T extends string = string>({
           <button
             key={opt.id}
             type="button"
+            data-testid={opt.testId}
             onClick={() => onChange(opt.id)}
             className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs leading-none whitespace-nowrap transition-colors ${
               active ? 'font-medium shadow-2xs' : 'mo-hover'

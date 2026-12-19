@@ -22,7 +22,9 @@ import vip.mate.mateone.application.security.AuditApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.session.SubagentApplicationService;
 import vip.mate.mateone.application.automation.EnterpriseAutomationApplicationService;
+import vip.mate.mateone.application.device.ComputeOffloadApplicationService;
 import vip.mate.mateone.application.tenant.EnterpriseGovernanceApplicationService;
+import vip.mate.mateone.application.tenant.ExecutiveRoiApplicationService;
 import vip.mate.mateone.application.tenant.TenantApplicationService;
 import vip.mate.mateone.application.workflow.WorkflowApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
@@ -282,6 +284,20 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public EnterpriseAutomationApplicationService enterpriseAutomationApplicationService() {
         return new EnterpriseAutomationApplicationService();
+    }
+
+    @Bean
+    public ComputeOffloadApplicationService computeOffloadApplicationService() {
+        return new ComputeOffloadApplicationService();
+    }
+
+    @Bean
+    public ExecutiveRoiApplicationService executiveRoiApplicationService(
+            EnterpriseGovernanceApplicationService governanceService,
+            EnterpriseAutomationApplicationService automationService,
+            ComputeOffloadApplicationService offloadService
+    ) {
+        return new ExecutiveRoiApplicationService(governanceService, automationService, offloadService);
     }
 
     @Bean

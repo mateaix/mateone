@@ -121,7 +121,9 @@ function WorkspaceRoot() {
     const initialSection = parseSectionFromPath(window.location.pathname);
     const initialSession = parseSessionIdFromSearch(window.location.search);
     const normalizedPath =
-      initialSection === 'bots' && window.location.pathname === '/bots'
+      (initialSection === 'bots' && window.location.pathname === '/bots') ||
+      (initialSection === 'admin' && window.location.pathname === '/admin') ||
+      (initialSection === 'models' && window.location.pathname === '/models')
         ? `${window.location.pathname}${window.location.search}`
         : sectionToPath(initialSection, initialSession);
     if (window.location.pathname + window.location.search !== normalizedPath) {

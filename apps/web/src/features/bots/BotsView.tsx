@@ -26,6 +26,7 @@ import {
 } from '../../components/ui';
 import { BotGroupsPanel } from './BotGroupsPanel';
 import { BotSettingsDrawer } from './BotSettingsDrawer';
+import { EnterpriseRolePacksPanel } from './EnterpriseRolePacksPanel';
 import {
   COMPANION_TEMPLATES,
   buildBotUpsertPayload,
@@ -290,6 +291,8 @@ export function BotsView({
             onCompleted={() => void refresh()}
             onStartCompanion={onStartCompanionChat}
           />
+
+          <EnterpriseRolePacksPanel onHired={refresh} />
 
           {bots.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3">

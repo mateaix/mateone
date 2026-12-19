@@ -30,6 +30,7 @@ import {
 } from '../../components/ui';
 import { AdminGraphTab } from './AdminGraphTab';
 import { AdminModals } from './AdminModals';
+import { ExecutiveRoiTab } from './ExecutiveRoiTab';
 import type {
   ApiKeyView,
   AuditLog,
@@ -43,7 +44,26 @@ import type {
 export function AdminConsoleView() {
   const { t } = useI18n();
 
-  const [tab, setTab] = useState<'rbac' | 'saas' | 'audit' | 'graph'>('rbac');
+  const [tab, setTab] = useState<'roi' | 'rbac' | 'saas' | 'audit' | 'graph'>(() => {
+    if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search).get('tab');
+      if (q === 'roi' || q === 'rbac' || q === 'saas' || q === 'audit' || q === 'graph') {
+        return q;
+      }
+    }
+    return 'rbac';
+  });
+
+  useEffect(() => {
+    const syncTabFromUrl = () => {
+      const q = new URLSearchParams(window.location.search).get('tab');
+      if (q === 'roi' || q === 'rbac' || q === 'saas' || q === 'audit' || q === 'graph') {
+        setTab(q);
+      }
+    };
+    window.addEventListener('popstate', syncTabFromUrl);
+    return () => window.removeEventListener('popstate', syncTabFromUrl);
+  }, []);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [selectedTenantId, setSelectedTenantId] = useState('');
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
@@ -421,7 +441,7 @@ export function AdminConsoleView() {
   }
 
   const primaryAction =
-    tab === 'rbac' ? (
+    tab === 'roi' ? null : tab === 'rbac' ? (
       <UiButton variant="primary" size="sm" onClick={() => setTenantModalOpen(true)}>
         <Plus className="h-3.5 w-3.5" />
         <span>{t('admin.newTenantBtn')}</span>
@@ -478,8 +498,17 @@ export function AdminConsoleView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <UiSegmentedControl
           value={tab}
-          onChange={(next) => setTab(next as 'rbac' | 'saas' | 'audit' | 'graph')}
+          onChange={(next) => {
+            const nextTab = next as 'roi' | 'rbac' | 'saas' | 'audit' | 'graph';
+            setTab(nextTab);
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.set('tab', nextTab);
+              window.history.replaceState({}, '', url.toString());
+            }
+          }}
           options={[
+            { id: 'roi', label: t('admin.tabRoi'), testId: 'admin-tab-roi' },
             { id: 'rbac', label: t('admin.tabRbac'), count: tenants.length },
             { id: 'saas', label: t('admin.tabSaas'), count: managedModels.length },
             { id: 'audit', label: t('admin.tabAudit'), count: auditLogs.length },
@@ -487,7 +516,7 @@ export function AdminConsoleView() {
           ]}
         />
 
-        {tenants.length > 0 && tab !== 'graph' && tab !== 'saas' && (
+        {tenants.length > 0 && tab !== 'roi' && tab !== 'graph' && tab !== 'saas' && (
           <div className="flex items-center gap-2 text-xs">
             <Building2 className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
             <span style={{ color: 'var(--mo-fg-muted)' }}>{t('admin.activeWorkspace')}:</span>
@@ -505,6 +534,9 @@ export function AdminConsoleView() {
           </div>
         )}
       </div>
+
+      {/* TAB 0: EXECUTIVE ROI */}
+      {tab === 'roi' && <ExecutiveRoiTab />}
 
       {/* TAB 1: TENANTS & RBAC */}
       {tab === 'rbac' && (

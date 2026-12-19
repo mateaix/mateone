@@ -15,7 +15,7 @@ import {
 
 export interface MemoryEditorDraft {
   id?: string;
-  scope: 'user' | 'companion' | 'project' | 'session';
+  scope: 'organization' | 'user' | 'companion' | 'project' | 'session';
   scopeId: string;
   category: string;
   title: string;
@@ -47,7 +47,7 @@ export function MemoryEditorModal({
   onAcceptLatestConflict,
 }: MemoryEditorModalProps) {
   const { t } = useI18n();
-  const [scope, setScope] = useState<'user' | 'companion' | 'project' | 'session'>('project');
+  const [scope, setScope] = useState<'organization' | 'user' | 'companion' | 'project' | 'session'>('project');
   const [scopeId, setScopeId] = useState('');
   const [category, setCategory] = useState('general');
   const [title, setTitle] = useState('');
@@ -60,6 +60,7 @@ export function MemoryEditorModal({
     if (!open) return;
     if (editingEntry) {
       const normalizedScope =
+        editingEntry.scope === 'organization' ||
         editingEntry.scope === 'user' ||
         editingEntry.scope === 'companion' ||
         editingEntry.scope === 'project' ||
@@ -87,7 +88,7 @@ export function MemoryEditorModal({
   }, [open, editingEntry]);
 
   const scopeLabel = (s: string) =>
-    ['user', 'companion', 'project', 'session'].includes(s) ? t(`memory.scope.${s}`) : s;
+    ['organization', 'user', 'companion', 'project', 'session'].includes(s) ? t(`memory.scope.${s}`) : s;
 
   const categoryOptions = [
     { value: 'general', label: t('memory.cat.general') },
@@ -203,6 +204,7 @@ export function MemoryEditorModal({
               value={scope}
               onChange={(next) => setScope(next as MemoryEditorDraft['scope'])}
               options={[
+                { value: 'organization', label: scopeLabel('organization') },
                 { value: 'user', label: scopeLabel('user') },
                 { value: 'companion', label: scopeLabel('companion') },
                 { value: 'project', label: scopeLabel('project') },

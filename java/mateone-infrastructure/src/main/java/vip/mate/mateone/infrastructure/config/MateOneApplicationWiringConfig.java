@@ -21,6 +21,7 @@ import vip.mate.mateone.application.pr.PrFollowupApplicationService;
 import vip.mate.mateone.application.security.AuditApplicationService;
 import vip.mate.mateone.application.session.SessionApplicationService;
 import vip.mate.mateone.application.session.SubagentApplicationService;
+import vip.mate.mateone.application.automation.EnterpriseAutomationApplicationService;
 import vip.mate.mateone.application.tenant.EnterpriseGovernanceApplicationService;
 import vip.mate.mateone.application.tenant.TenantApplicationService;
 import vip.mate.mateone.application.workflow.WorkflowApplicationService;
@@ -276,6 +277,11 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public EnterpriseGovernanceApplicationService enterpriseGovernanceApplicationService() {
         return new EnterpriseGovernanceApplicationService();
+    }
+
+    @Bean
+    public EnterpriseAutomationApplicationService enterpriseAutomationApplicationService() {
+        return new EnterpriseAutomationApplicationService();
     }
 
     @Bean

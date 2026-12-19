@@ -1097,4 +1097,136 @@ impl SqliteMemoryStore {
             .map_err(|e| MemoryOpError::Internal(format!("delete edge failed: {e}")))?;
         Ok(affected > 0)
     }
+
+    pub fn promote_to_organization(
+        &self,
+        id: &str,
+        org_scope_id: Option<&str>,
+    ) -> Result<MemoryEntryRecord, MemoryOpError> {
+        let source = self
+            .get_memory(id)?
+            .ok_or_else(|| MemoryOpError::NotFound(format!("memory not found: {id}")))?;
+        let target_scope_id = org_scope_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("org-default")
+            .to_string();
+        if source.scope == "organization" {
+            return Ok(source);
+        }
+
+        let target_hash = compute_content_hash(
+            "organization",
+            &target_scope_id,
+            &source.title,
+            &source.content,
+        );
+        {
+            let conn = self
+                .conn
+                .lock()
+                .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+            let existing_id: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM memory_entries WHERE scope = 'organization' AND content_hash = ?1 LIMIT 1",
+                    params![target_hash],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| MemoryOpError::Internal(format!("lookup promoted memory: {e}")))?;
+            if let Some(eid) = existing_id {
+                if let Some(found) = get_memory_conn(&conn, &eid).map_err(MemoryOpError::Internal)? {
+                    return Ok(found);
+                }
+            }
+        }
+
+        let mut tags = source.tags.clone();
+        if !tags.iter().any(|t| t.eq_ignore_ascii_case("shared-org")) {
+            tags.push("shared-org".to_string());
+        }
+        let created = self.create_memory(CreateMemoryInput {
+            id: None,
+            scope: Some("organization".to_string()),
+            scope_id: Some(target_scope_id),
+            category: Some(source.category),
+            title: source.title,
+            content: source.content,
+            summary: Some(source.summary),
+            tags: Some(tags),
+            tags_json: None,
+            importance: Some(source.importance.max(7)),
+            pinned: Some(source.pinned),
+            source_session_id: source.source_session_id,
+        })?;
+        Ok(created.entry)
+    }
+
+    pub fn sync_organization_memories(
+        &self,
+        items: &[CreateMemoryInput],
+    ) -> Result<OrgSyncResult, MemoryOpError> {
+        let mut imported = 0usize;
+        let mut skipped_existing = 0usize;
+
+        for item in items {
+            let title = item.title.trim();
+            let content = item.content.trim();
+            if title.is_empty() || content.is_empty() {
+                continue;
+            }
+            let scope_id = item
+                .scope_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("org-default");
+            let hash = compute_content_hash("organization", scope_id, title, content);
+            let exists = {
+                let conn = self
+                    .conn
+                    .lock()
+                    .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+                let found: Option<i64> = conn
+                    .query_row(
+                        "SELECT 1 FROM memory_entries WHERE scope = 'organization' AND content_hash = ?1 LIMIT 1",
+                        params![hash],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| MemoryOpError::Internal(format!("check org sync hash: {e}")))?;
+                found.is_some()
+            };
+            if exists {
+                skipped_existing += 1;
+                continue;
+            }
+            let mut tags = item.tags.clone().unwrap_or_default();
+            if !tags.iter().any(|t| t.eq_ignore_ascii_case("shared-org")) {
+                tags.push("shared-org".to_string());
+            }
+            self.create_memory(CreateMemoryInput {
+                id: None,
+                scope: Some("organization".to_string()),
+                scope_id: Some(scope_id.to_string()),
+                category: item.category.clone(),
+                title: title.to_string(),
+                content: content.to_string(),
+                summary: item.summary.clone(),
+                tags: Some(tags),
+                tags_json: None,
+                importance: item.importance.or(Some(8)),
+                pinned: item.pinned.or(Some(true)),
+                source_session_id: item.source_session_id.clone(),
+            })?;
+            imported += 1;
+        }
+
+        let total_org = self.list_memories(Some("organization"), None, None, Some(500))?.len();
+        Ok(OrgSyncResult {
+            imported,
+            skipped_existing,
+            total_org,
+        })
+    }
 }

@@ -183,6 +183,14 @@ pub struct LinkMemoryInput {
     pub weight: Option<f64>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgSyncResult {
+    pub imported: usize,
+    pub skipped_existing: usize,
+    pub total_org: usize,
+}
+
 #[derive(Debug)]
 pub enum MemoryOpError {
     BadRequest(String),

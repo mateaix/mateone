@@ -256,3 +256,56 @@ use super::*;
         assert_eq!(store.list_edges(None).expect("cascade deleted").len(), 0);
         let _ = fs::remove_file(&path);
     }
+
+    #[test]
+    fn organization_scope_promote_sync_and_index_injection() {
+        let path = temp_db("org-brain");
+        let store = SqliteMemoryStore::open_at(&path).expect("open");
+
+        let team_mem = store
+            .create_memory(CreateMemoryInput {
+                scope: Some("team".into()),
+                title: "Team Coding Style".into(),
+                content: "Always run clippy with -D warnings before push.".into(),
+                ..Default::default()
+            })
+            .expect("create team alias");
+        assert_eq!(team_mem.entry.scope, "organization");
+
+        let local = store
+            .create_memory(CreateMemoryInput {
+                scope: Some("project".into()),
+                title: "DLP Policy Rule".into(),
+                content: "Never send raw API keys to public cloud endpoints.".into(),
+                ..Default::default()
+            })
+            .expect("create project");
+        let p1 = store
+            .promote_to_organization(&local.entry.id, Some("acme-org"))
+            .expect("promote 1");
+        let p2 = store
+            .promote_to_organization(&local.entry.id, Some("acme-org"))
+            .expect("promote idempotent");
+        assert_eq!(p1.id, p2.id);
+        assert_eq!(p1.scope, "organization");
+        assert!(p1.tags.iter().any(|t| t == "shared-org"));
+
+        let batch = vec![CreateMemoryInput {
+            scope: Some("organization".into()),
+            scope_id: Some("acme-org".into()),
+            title: "Incident Runbook".into(),
+            content: "Triage P1 alerts in isolated worktree before drafting hotfix PR.".into(),
+            ..Default::default()
+        }];
+        let s1 = store.sync_organization_memories(&batch).expect("sync 1");
+        let s2 = store.sync_organization_memories(&batch).expect("sync 2");
+        assert_eq!(s1.imported, 1);
+        assert_eq!(s2.imported, 0);
+        assert_eq!(s2.skipped_existing, 1);
+
+        let idx = store.build_index_snapshot(None).expect("index snapshot");
+        assert!(idx.markdown.contains("## Organization Shared Brain"));
+        assert!(idx.markdown.contains("DLP Policy Rule"));
+
+        let _ = fs::remove_file(&path);
+    }

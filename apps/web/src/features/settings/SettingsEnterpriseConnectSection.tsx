@@ -198,10 +198,10 @@ export function SettingsEnterpriseConnectSection({ onSynced }: { onSynced?: () =
           </div>
 
           <a
-            href="/models"
+            href="/models?tab=routing"
             onClick={(e) => {
               e.preventDefault();
-              window.history.pushState({ section: 'models', sessionId: null }, '', '/models');
+              window.history.pushState({ section: 'models', sessionId: null }, '', '/models?tab=routing');
               window.dispatchEvent(new PopStateEvent('popstate', { state: { section: 'models', sessionId: null } }));
             }}
             className="mo-hover inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium"

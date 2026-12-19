@@ -119,7 +119,18 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const [railOrder, setRailOrder] = useState<string[]>(() =>
     readJsonMap<string[]>(PREF_ORDER_KEY, [...CURATED_RAIL_IDS]),
   );
-  const [selectedRailKey, setSelectedRailKey] = useState<string>('openai');
+  const [selectedRailKey, setSelectedRailKey] = useState<string>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'routing'
+      ? '__routing__'
+      : 'openai',
+  );
+  useEffect(() => {
+    const onPop = () => {
+      if (new URLSearchParams(window.location.search).get('tab') === 'routing') setSelectedRailKey('__routing__');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [providerSearch, setProviderSearch] = useState('');
 

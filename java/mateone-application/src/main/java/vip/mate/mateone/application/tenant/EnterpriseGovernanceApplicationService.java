@@ -5,6 +5,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -67,10 +69,141 @@ public class EnterpriseGovernanceApplicationService {
     ) {
     }
 
+    public record SharedMemoryItem(
+            String id,
+            String scopeId,
+            String category,
+            String title,
+            String content,
+            List<String> tags,
+            int importance,
+            boolean pinned,
+            String authorName,
+            long updatedAtMs
+    ) {
+    }
+
+    public record PublishSharedMemoryCommand(
+            String scopeId,
+            String category,
+            String title,
+            String content,
+            List<String> tags,
+            Integer importance,
+            Boolean pinned,
+            String authorName
+    ) {
+    }
+
     private final AtomicReference<GovernancePolicySnapshot> currentPolicy;
+    private final CopyOnWriteArrayList<SharedMemoryItem> sharedMemories;
 
     public EnterpriseGovernanceApplicationService() {
         this.currentPolicy = new AtomicReference<>(defaultBaseline());
+        this.sharedMemories = new CopyOnWriteArrayList<>(defaultSharedMemories());
+    }
+
+    public List<SharedMemoryItem> listSharedMemories() {
+        return List.copyOf(sharedMemories);
+    }
+
+    public SharedMemoryItem publishSharedMemory(PublishSharedMemoryCommand cmd) {
+        if (cmd == null || cmd.title() == null || cmd.title().isBlank()
+                || cmd.content() == null || cmd.content().isBlank()) {
+            throw new IllegalArgumentException("Shared memory title and content are required.");
+        }
+        String scopeId = (cmd.scopeId() == null || cmd.scopeId().isBlank())
+                ? "org-default"
+                : cmd.scopeId().trim();
+        String category = (cmd.category() == null || cmd.category().isBlank())
+                ? "project_rule"
+                : cmd.category().trim();
+        String title = cmd.title().trim();
+        String content = cmd.content().trim();
+        List<String> tags = sanitizeTerms(cmd.tags(), List.of("shared-org"));
+        if (tags.stream().noneMatch(t -> t.equalsIgnoreCase("shared-org"))) {
+            List<String> withOrg = new ArrayList<>(tags);
+            withOrg.add("shared-org");
+            tags = withOrg;
+        }
+        int importance = cmd.importance() != null ? Math.max(1, Math.min(10, cmd.importance())) : 8;
+        boolean pinned = cmd.pinned() == null || cmd.pinned();
+        String author = (cmd.authorName() == null || cmd.authorName().isBlank())
+                ? "enterprise-admin"
+                : cmd.authorName().trim();
+        long now = System.currentTimeMillis();
+
+        for (int i = 0; i < sharedMemories.size(); i++) {
+            SharedMemoryItem existing = sharedMemories.get(i);
+            if (existing.title().equalsIgnoreCase(title) && existing.content().equalsIgnoreCase(content)) {
+                SharedMemoryItem refreshed = new SharedMemoryItem(
+                        existing.id(),
+                        scopeId,
+                        category,
+                        title,
+                        content,
+                        tags,
+                        Math.max(existing.importance(), importance),
+                        existing.pinned() || pinned,
+                        author,
+                        now
+                );
+                sharedMemories.set(i, refreshed);
+                return refreshed;
+            }
+        }
+
+        SharedMemoryItem created = new SharedMemoryItem(
+                "orgmem_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                scopeId,
+                category,
+                title,
+                content,
+                tags,
+                importance,
+                pinned,
+                author,
+                now
+        );
+        sharedMemories.add(0, created);
+        return created;
+    }
+
+    public boolean deleteSharedMemory(String id) {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        return sharedMemories.removeIf(item -> item.id().equals(id.trim()));
+    }
+
+    private static List<SharedMemoryItem> defaultSharedMemories() {
+        long now = System.currentTimeMillis();
+        return List.of(
+                new SharedMemoryItem(
+                        "orgmem_baseline_dlp",
+                        "org-default",
+                        "project_rule",
+                        "Architecture & DLP Security Baseline",
+                        "All outbound cloud LLM calls must route through MateOne llm-bridge with DLP redaction enabled. Never commit raw API keys, PEM keys, or production DB URLs.",
+                        List.of("architecture", "security", "dlp", "shared-org"),
+                        10,
+                        true,
+                        "platform-security",
+                        now
+                ),
+                new SharedMemoryItem(
+                        "orgmem_baseline_sre",
+                        "org-default",
+                        "reference",
+                        "Production Incident Triage & Hotfix Runbook",
+                        "For P1 alerts, create an isolated Git worktree, reproduce with a failing unit test, draft a minimal hotfix PR, and request IM approval before merging.",
+                        List.of("sre", "incident", "runbook", "shared-org"),
+                        9,
+                        true,
+                        "sre-lead",
+                        now
+                )
+        );
     }
 
     public GovernancePolicySnapshot getPolicy() {

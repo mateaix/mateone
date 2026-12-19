@@ -55,5 +55,30 @@ class EnterpriseGovernanceControllerTest {
         assertEquals("block_cloud", updated.autopilot().budgetHardAction());
         assertEquals("route_local", updated.dlp().action());
         assertEquals(List.of("Project-Nebula", "Alpha"), updated.dlp().customTerms());
+
+        // Shared organization memories: baseline, publish dedup, delete
+        assertTrue(service.listSharedMemories().size() >= 2);
+        var m1 = service.publishSharedMemory(new EnterpriseGovernanceApplicationService.PublishSharedMemoryCommand(
+                "org-acme",
+                "project_rule",
+                "ADR-001 Dual-Plane",
+                "Keep Rust data plane zero-Java for local adoption.",
+                List.of("adr"),
+                9,
+                true,
+                "architect"
+        ));
+        var m2 = service.publishSharedMemory(new EnterpriseGovernanceApplicationService.PublishSharedMemoryCommand(
+                "org-acme",
+                "project_rule",
+                "adr-001 dual-plane",
+                "keep rust data plane zero-java for local adoption.",
+                List.of("adr", "rust"),
+                8,
+                false,
+                "architect"
+        ));
+        assertEquals(m1.id(), m2.id());
+        assertTrue(service.deleteSharedMemory(m1.id()));
     }
 }

@@ -243,6 +243,8 @@ pub(super) fn build_index_snapshot_conn(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("collect index snapshot: {e}"))?;
 
+    let org_entries: Vec<&MemoryEntryRecord> =
+        all.iter().filter(|e| e.scope == "organization").collect();
     let user_entries: Vec<&MemoryEntryRecord> =
         all.iter().filter(|e| e.scope == "user").collect();
     let project_entries: Vec<&MemoryEntryRecord> = all
@@ -263,6 +265,13 @@ pub(super) fn build_index_snapshot_conn(
     let mut md = String::from("# MEMORY.md\n");
     let mut count = 0usize;
 
+    if !org_entries.is_empty() {
+        md.push_str("\n## Organization Shared Brain\n");
+        for e in org_entries.iter().take(30) {
+            md.push_str(&format_index_line(e));
+            count += 1;
+        }
+    }
     if !user_entries.is_empty() {
         md.push_str("\n## About You\n");
         for e in &user_entries {
@@ -318,7 +327,8 @@ fn format_index_line(entry: &MemoryEntryRecord) -> String {
 }
 
 pub(super) fn normalize_scope(raw: Option<&str>) -> String {
-    match raw.map(str::trim) {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("organization" | "org" | "team" | "shared") => "organization".to_string(),
         Some(v @ ("user" | "companion" | "project" | "session")) => v.to_string(),
         _ => "project".to_string(),
     }

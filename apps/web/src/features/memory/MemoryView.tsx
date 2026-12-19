@@ -10,9 +10,11 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Share2,
   Trash2,
   X,
 } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import {
   memoryApi,
@@ -33,8 +35,9 @@ import {
   MemoryIndexPreviewModal,
   MemoryMarkdownModal,
 } from './MemoryModals';
+import { SharedBrainSyncBar } from './SharedBrainSyncBar';
 
-const SCOPES = ['all', 'user', 'companion', 'project', 'session'] as const;
+const SCOPES = ['all', 'organization', 'project', 'user', 'companion', 'session'] as const;
 
 function renderHighlightedSnippet(snippet: string): ReactNode {
   const parts = snippet.split(/(<mark>.*?<\/mark>)/g);
@@ -270,10 +273,34 @@ export function MemoryView() {
       }))
     : entries.map((e) => ({ entry: e }));
 
+  const handlePromoteToOrg = async (entry: MemoryEntry) => {
+    try {
+      await memoryApi.promoteToOrg(entry.id, 'org-default');
+      // Best-effort publish to Java Control Plane when online.
+      await apiRequest('/api/v1/enterprise/shared-memories', {
+        method: 'POST',
+        body: JSON.stringify({
+          scopeId: 'org-default',
+          category: entry.category,
+          title: entry.title,
+          content: entry.content,
+          tags: Array.from(new Set([...(entry.tags ?? []), 'shared-org'])),
+          importance: Math.max(entry.importance ?? 7, 8),
+          pinned: true,
+        }),
+      }).catch(() => null);
+      setNotice(t('memory.orgPromotedNotice', { title: entry.title }));
+      setSearchResults(null);
+      await refresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Promote failed');
+    }
+  };
+
   const scopeLabel = (s: string) => {
     const count =
       s === 'all' ? stats?.totalEntries : stats?.byScope?.[s];
-    const base = ['all', 'user', 'companion', 'project', 'session'].includes(s)
+    const base = ['all', 'organization', 'user', 'companion', 'project', 'session'].includes(s)
       ? t(`memory.scope.${s}`)
       : s;
     return typeof count === 'number' && count > 0 ? `${base} (${count})` : base;
@@ -399,6 +426,15 @@ export function MemoryView() {
           </div>
         </div>
       )}
+
+      <SharedBrainSyncBar
+        orgCount={stats?.byScope?.organization ?? 0}
+        onSynced={(msg) => {
+          setNotice(msg);
+          setSearchResults(null);
+          void refresh();
+        }}
+      />
 
       {notice && (
         <div
@@ -536,6 +572,19 @@ export function MemoryView() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5">
+                    {entry.scope !== 'organization' && (
+                      <button
+                        type="button"
+                        data-testid="memory-promote-btn"
+                        onClick={() => void handlePromoteToOrg(entry)}
+                        className="mo-hover cursor-pointer rounded-lg p-1"
+                        style={{ color: 'var(--mo-accent-primary)' }}
+                        title={t('memory.promoteOrgBtn')}
+                        aria-label={t('memory.promoteOrgBtn')}
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleTogglePin(entry)}

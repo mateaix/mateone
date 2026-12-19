@@ -36,6 +36,7 @@ import {
   describeCron,
   type AutomationTemplate,
 } from './schedulerTemplates';
+import { EnterprisePipelinesPanel } from './EnterprisePipelinesPanel';
 
 interface Schedule {
   id: string;
@@ -397,6 +398,8 @@ export function SchedulerView({ onOpenSession }: { onOpenSession?: (sessionId: s
           </>
         }
       />
+
+      <EnterprisePipelinesPanel />
 
       {notice && (
         <div

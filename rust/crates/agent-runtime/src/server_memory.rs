@@ -78,6 +78,20 @@ pub struct ResolveScopeReq {
     pub path: String,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromoteOrgReq {
+    #[serde(default)]
+    pub scope_id: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncOrgReq {
+    #[serde(default)]
+    pub items: Vec<CreateMemoryInput>,
+}
+
 pub fn memory_routes() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/memory", get(list_memories).post(create_memory))
@@ -85,12 +99,14 @@ pub fn memory_routes() -> Router<RuntimeAppState> {
         .route("/v1/memory/consolidate", post(consolidate_memories))
         .route("/v1/memory/export", get(export_markdown))
         .route("/v1/memory/import", post(import_markdown))
+        .route("/v1/memory/sync-org", post(sync_org_memories))
         .route("/v1/memory/stats", get(memory_stats))
         .route("/v1/memory/scopes", get(memory_scopes))
         .route("/v1/memory/index", get(memory_index_snapshot))
         .route("/v1/memory/edges", get(list_edges).post(create_edge))
         .route("/v1/memory/edges/{id}", delete(delete_edge))
         .route("/v1/memory/resolve-scope", post(resolve_scope))
+        .route("/v1/memory/{id}/promote", post(promote_memory))
         .route(
             "/v1/memory/{id}",
             get(get_memory).put(update_memory).delete(delete_memory),
@@ -297,6 +313,31 @@ async fn delete_edge(
 async fn resolve_scope(Json(req): Json<ResolveScopeReq>) -> impl IntoResponse {
     let resolved = crate::memory_sqlite::resolve_project_scope(&req.path);
     (StatusCode::OK, Json(serde_json::to_value(resolved).unwrap()))
+}
+
+async fn promote_memory(
+    State(state): State<RuntimeAppState>,
+    Path(id): Path<String>,
+    body: Option<Json<PromoteOrgReq>>,
+) -> impl IntoResponse {
+    let scope_id = body.and_then(|Json(r)| r.scope_id);
+    match state
+        .memory_store
+        .promote_to_organization(&id, scope_id.as_deref())
+    {
+        Ok(entry) => (StatusCode::OK, Json(serde_json::to_value(entry).unwrap())),
+        Err(e) => map_mem_err(e),
+    }
+}
+
+async fn sync_org_memories(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<SyncOrgReq>,
+) -> impl IntoResponse {
+    match state.memory_store.sync_organization_memories(&req.items) {
+        Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
+        Err(e) => map_mem_err(e),
+    }
 }
 
 async fn legacy_list_memories(State(state): State<RuntimeAppState>) -> impl IntoResponse {

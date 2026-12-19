@@ -499,6 +499,111 @@ export const memoryApi = {
       () => [],
     );
   },
+
+  async promoteToOrg(id: string, scopeId = 'org-default'): Promise<MemoryEntry> {
+    return withSqliteFallback(
+      async () =>
+        normalizeEntry(
+          await runtimeMemoryFetch<unknown>(`/v1/memory/${encodeURIComponent(id)}/promote`, {
+            method: 'POST',
+            body: JSON.stringify({ scopeId }),
+          }),
+        ),
+      async () => {
+        const list = await cloudMemoryFetch<unknown[]>('/api/v1/memory');
+        const found = list.map(normalizeEntry).find((m) => m.id === id);
+        if (!found) throw new Error(`Memory not found: ${id}`);
+        return found;
+      },
+      () => {
+        const fb = readBrowserFallback();
+        const found = fb.memories.find((m) => m.id === id);
+        if (!found) throw new Error(`Memory not found: ${id}`);
+        if (found.scope === 'organization') return fromBrowserRecord(found);
+        const now = Date.now();
+        const promoted = {
+          ...found,
+          id: `mem_${now.toString(36)}`,
+          scope: 'organization',
+          tags: Array.from(new Set([...(found.tags ?? []), 'shared-org'])),
+          updatedAt: now,
+        };
+        writeBrowserFallback({ ...fb, memories: [promoted, ...fb.memories] });
+        return fromBrowserRecord(promoted);
+      },
+    );
+  },
+
+  async syncOrgMemories(
+    items: Array<{
+      id?: string;
+      scopeId?: string;
+      category?: string;
+      title: string;
+      content: string;
+      tags?: string[];
+      importance?: number;
+      pinned?: boolean;
+    }>,
+  ): Promise<{ imported: number; skippedExisting: number; totalOrg: number }> {
+    return withSqliteFallback(
+      () =>
+        runtimeMemoryFetch<{ imported: number; skippedExisting: number; totalOrg: number }>(
+          '/v1/memory/sync-org',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              items: items.map((item) => ({
+                scope: 'organization',
+                scopeId: item.scopeId || 'org-default',
+                category: item.category || 'project_rule',
+                title: item.title,
+                content: item.content,
+                tags: item.tags ?? ['shared-org'],
+                importance: item.importance ?? 8,
+                pinned: item.pinned ?? true,
+              })),
+            }),
+          },
+        ),
+      async () => ({ imported: 0, skippedExisting: items.length, totalOrg: items.length }),
+      () => {
+        const fb = readBrowserFallback();
+        let imported = 0;
+        let skippedExisting = 0;
+        const next = [...fb.memories];
+        for (const item of items) {
+          const exists = next.some(
+            (m) =>
+              m.scope === 'organization' &&
+              m.title.toLowerCase() === item.title.toLowerCase() &&
+              m.content.toLowerCase() === item.content.toLowerCase(),
+          );
+          if (exists) {
+            skippedExisting += 1;
+            continue;
+          }
+          const now = Date.now();
+          next.unshift({
+            id: item.id || `mem_org_${now.toString(36)}_${imported}`,
+            scope: 'organization',
+            title: item.title,
+            content: item.content,
+            tags: item.tags ?? ['shared-org'],
+            createdAt: now,
+            updatedAt: now,
+          });
+          imported += 1;
+        }
+        writeBrowserFallback({ ...fb, memories: next });
+        return {
+          imported,
+          skippedExisting,
+          totalOrg: next.filter((m) => m.scope === 'organization').length,
+        };
+      },
+    );
+  },
 };
 
 export async function handleLocalMemoryApiRequest(
@@ -574,7 +679,10 @@ export interface StartupMemoryItem {
 export function buildStartupMemoryContextBlock(memories: StartupMemoryItem[]): string | null {
   if (!memories || memories.length === 0) return null;
   const scoped = memories
-    .filter((m) => (m.scope ?? 'project') === 'user' || (m.scope ?? 'project') === 'project')
+    .filter((m) => {
+      const s = m.scope ?? 'project';
+      return s === 'organization' || s === 'user' || s === 'project';
+    })
     .sort(
       (a, b) =>
         Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||

@@ -2,7 +2,8 @@ import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import { Pause, Play, RotateCcw, X } from 'lucide-react';
 import './home.css';
-import { duration, shots, scripts } from './film';
+import { FilmDesk } from './FilmDesk';
+import { duration, shots, scripts, shotLength } from './film';
 
 const controls = {
   'zh-CN': ['播放动画', '暂停动画', '选择节点查看说明'],
@@ -23,12 +24,16 @@ function Film({ engine, lang, exit }) {
   const [running, run] = useState(true);
   const [visible, show] = useState(true);
   const player = useRef(null);
-  const chapter = Math.min(shots.length - 1, Math.floor(seconds / 5));
-  const progress = seconds / 5 - chapter;
+  const chapter = Math.min(shots.length - 1, Math.floor(seconds / shotLength));
+  const progress = seconds / shotLength - chapter;
   const node = shots[chapter];
-  const [title, caption] = scripts[lang][chapter + 1];
-  const [, close, position, replay] = scripts[lang][0];
+  const [watch, close, position, replay] = scripts[lang].controls;
   const ended = seconds >= duration;
+  const goToChapter = (index) => {
+    // Show the completed operation when stepping through a paused demo.
+    seek(index * shotLength + (running && !ended ? 0 : shotLength * 0.92));
+    if (ended) run(false);
+  };
   const toggle = () => {
     if (ended) seek(0);
     run(ended || !running);
@@ -60,11 +65,19 @@ function Film({ engine, lang, exit }) {
   const action = ended ? replay : controls[lang][Number(running)];
   return (
     <div
-      className={'film ' + (node === null ? 'wide' : '')}
+      className="film"
+      role="group"
+      aria-keyshortcuts="Space ArrowLeft ArrowRight Escape"
+      aria-label={watch}
       ref={player}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Escape') exit();
+        if (e.target === player.current && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+          const next = Math.max(0, Math.min(shots.length - 1, chapter + (e.key === 'ArrowRight' ? 1 : -1)));
+          goToChapter(next);
+        }
         if (e.code === 'Space' && e.target === player.current) {
           e.preventDefault();
           toggle();
@@ -84,16 +97,23 @@ function Film({ engine, lang, exit }) {
                 ),
           }}
         />
-        <div className="film-copy">
-          <small>MATEONE　/　0{chapter + 1}</small>
-          <strong>{title}</strong>
-          <span>{caption}</span>
-        </div>
+        <FilmDesk chapter={chapter} progress={progress} script={scripts[lang]} />
       </div>
       <button className="film-exit" aria-label={close} title={close} onClick={exit}>
         <X />
       </button>
       <div className="film-bar">
+        <select
+          aria-label={scripts[lang].chapter}
+          value={chapter}
+          onChange={(e) => goToChapter(Number(e.target.value))}
+        >
+          {scripts[lang].titles.map((title, i) => (
+            <option value={i} key={title}>
+              {i + 1} · {title}
+            </option>
+          ))}
+        </select>
         <button aria-label={action} title={action} onClick={toggle}>
           {ended ? <RotateCcw /> : running ? <Pause /> : <Play />}
         </button>
@@ -104,6 +124,7 @@ function Film({ engine, lang, exit }) {
           step=".1"
           value={seconds}
           aria-label={position}
+          aria-valuetext={scripts[lang].titles[chapter] + ' · ' + Math.floor(seconds) + ' / ' + duration}
           onChange={(e) => {
             seek(Number(e.target.value));
             if (ended) run(false);
@@ -116,14 +137,20 @@ function Film({ engine, lang, exit }) {
     </div>
   );
 }
-function Diagram({ body, index, lang }) {
+function Diagram({ body, index, lang, film, screen, opener }) {
   const ref = useRef(null),
     engine = useRef(null);
-  const [film, screen] = useState(false);
+
   const start = useRef(null);
   const [ready, setReady] = useState(false);
   const [active, select] = useState(0);
   const [play, setPlay] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const change = () => setPlay(!preference.matches);
+    preference.addEventListener('change', change);
+    return () => preference.removeEventListener('change', change);
+  }, []);
   const [poster, ...nodes] = body.split(/\n\n+/);
   const image = poster.match(/\]\(([^)]+)\)/)?.[1];
   const items = nodes.map((line) => line.split('**'));
@@ -131,7 +158,6 @@ function Diagram({ body, index, lang }) {
     let closed = false;
     const canvas = ref.current;
     const lost = () => {
-      screen(false);
       setReady(false);
       engine.current?.dispose();
       engine.current = null;
@@ -157,10 +183,17 @@ function Diagram({ body, index, lang }) {
   return (
     <div className="diagram" role="group" aria-labelledby={'part-' + index}>
       <div className="stage" style={{ backgroundImage: ready ? undefined : `url(${image})` }}>
-        {ready && index === 1 && !film && (
-          <button ref={start} className="film-start" onClick={() => screen(true)}>
+        {index === 1 && !film && (
+          <button
+            ref={start}
+            className="film-start"
+            onClick={(e) => {
+              opener.current = e.currentTarget;
+              screen(true);
+            }}
+          >
             <Play fill="currentColor" />
-            {scripts[lang][0][0]} · 0:30
+            {scripts[lang].controls[0]} · 0:{duration}
           </button>
         )}
         {film && (
@@ -169,7 +202,9 @@ function Diagram({ body, index, lang }) {
             engine={engine}
             exit={() => {
               screen(false);
-              requestAnimationFrame(() => start.current?.focus({ preventScroll: true }));
+              requestAnimationFrame(() =>
+                (opener.current?.isConnected ? opener.current : start.current)?.focus(),
+              );
             }}
           />
         )}
@@ -200,45 +235,79 @@ function Diagram({ body, index, lang }) {
           </button>
         )}
       </div>
-      <div className="node-list">
-        {items.map(([, label], i) => (
-          <button
-            type="button"
-            className="pin"
-            key={label}
-            aria-pressed={active === i}
-            onClick={() => {
-              screen(false);
-              select(i);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="explain" aria-live="polite">
-        <span>
-          0{active + 1} / 0{items.length}
-        </span>
-        <Markdown>{'**' + items[active][1] + '** ' + items[active][2]}</Markdown>
-      </div>
+      {!film && (
+        <>
+          <div className="node-list">
+            {items.map(([, label], i) => (
+              <button
+                type="button"
+                className="pin"
+                aria-controls={'detail-' + index}
+                key={label}
+                aria-pressed={active === i}
+                onClick={() => {
+                  select(i);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div id={'detail-' + index} className="explain" aria-live="polite">
+            <span>
+              0{active + 1} / 0{items.length}
+            </span>
+            <Markdown>{'**' + items[active][1] + '** ' + items[active][2]}</Markdown>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 export function Home({ page, lang }) {
+  const [film, screen] = useState(false);
+  const opener = useRef(null);
   return (
     <article className="landing">
       <div className="intro-copy">
-        <h1>{page.title}</h1>
+        <div className="brand-line">MateOne</div>
+        <h1>{page.title.split(' · ').at(-1)}</h1>
         <Markdown>{page.lead}</Markdown>
+        <button
+          className="watch"
+          onClick={(e) => {
+            opener.current = e.currentTarget;
+            if (film) {
+              const player = document.querySelector('.film');
+              player?.scrollIntoView({ block: 'center' });
+              player?.focus({ preventScroll: true });
+            } else screen(true);
+          }}
+        >
+          <Play fill="currentColor" /> {scripts[lang].controls[0]} <time>0:{duration}</time>
+        </button>
       </div>
       {page.sections.map(({ heading, body }, i) => (
         <section key={i}>
           <div className="section-title">
-            <h2 id={'part-' + i}>{heading}</h2>
+            <h2 id={'part-' + i}>
+              {i < 2 && <span>{heading.slice(0, 2)}</span>}
+              {heading.replace(/^\d+\s+/, '')}
+            </h2>
             {i < 2 && <small>{controls[lang][2]}</small>}
           </div>
-          {i < 2 ? <Diagram body={body} index={i} lang={lang} /> : <Markdown>{body}</Markdown>}
+          {i < 2 ? (
+            <Diagram
+              body={body}
+              index={i}
+              lang={lang}
+              film={i === 1 && film}
+              screen={screen}
+              opener={opener}
+            />
+          ) : (
+            <Markdown>{body}</Markdown>
+          )}
         </section>
       ))}
     </article>

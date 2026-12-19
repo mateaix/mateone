@@ -28,7 +28,7 @@ Usa tus sesiones de Codex y Claude Code. Reparte la investigación y las pruebas
 
 ## Novedades
 
-- [Inicia el modo personal](install.md) para probar un modelo sin cuenta de equipo.
+- [Inicio local](install.md) Prueba un modelo sin cuenta de equipo.
 - [Tareas Cron en segundo plano](../workspace/agents.md) También en modo local se ejecutan de forma persistente aunque cierres la pestaña.
 - [Chats en paralelo y cola](../workspace/chat.md) Cambia de conversación sin cortar la respuesta y conserva el avance si detienes un turno.
 - [Comentarios](../workspace/review.md#comentar-líneas-del-cambio) Selecciona líneas y revisa las notas antes de enviarlas.

@@ -223,6 +223,7 @@ export function mountScene(canvas, flow, onReady, select) {
     box(g, 0.065, 0.23, 0.065, metal, 1.38);
     put(g, new T.SphereGeometry(0.105), accent, 0, 1.53);
   }
+  let animateGit;
   if (!flow) {
     const center = base(0, 0, mint, 1.42),
       left = base(-4.56, 0, blue, 1.19),
@@ -278,6 +279,59 @@ export function mountScene(canvas, flow, onReady, select) {
       [0.13, 0.04, 0.78, 0.87],
     ])
       box(badge, w, 0.134, 0.15, review.accent, y, x).rotation.z = a;
+    // Both the desk and the props are driven by the same seekable playhead.
+    const papers = [blue, purple].map((color, i) => {
+      const page = new T.Group();
+      review.group.add(page);
+      const trim = lit(color);
+      box(page, 1.04, 1.26, 0.1, metal, 0);
+      box(page, 0.96, 1.18, 0.06, ink, 0, 0, 0.07);
+      box(page, 0.3, 0.09, 0.04, trim, 0.4, -0.2, 0.12);
+      for (let line = 0; line < 4; line++)
+        box(
+          page,
+          line === 3 ? 0.42 : 0.68,
+          0.05,
+          0.04,
+          line === i ? review.accent : trim,
+          0.16 - line * 0.16,
+          line === 3 ? -0.13 : 0,
+          0.12,
+        );
+      return page;
+    });
+    const tree = new T.Group();
+    review.group.add(tree);
+    tree.position.set(0, 1.68, 0);
+    tree.rotation.set(-0.32, -0.34, 0);
+    const trunk = glass(blue),
+      branch = glass(mint);
+    box(tree, 1.12, 0.11, 0.13, trunk, 0, -0.55);
+    for (const x of [-1.1, 0]) put(tree, new T.SphereGeometry(0.2, 32, 20), trunk, x);
+    const curve = new T.CubicBezierCurve3(vec(), vec(0.58, 0, 0), vec(0.5, -0.67, 0), vec(1.14, -0.67, 0));
+    const stem = put(tree, new T.TubeGeometry(curve, 60, 0.061, 10, false), branch);
+    const tip = put(tree, new T.SphereGeometry(0.23, 32, 20), branch);
+    const marker = put(tree, new T.TorusGeometry(0.3, 0.035, 10, 48), lit(mint));
+    animateGit = (frame) => {
+      const chapter = frame?.chapter,
+        p = frame?.progress ?? 0;
+      badge.visible = chapter !== 5 && chapter !== 6;
+      tree.visible = chapter === 6;
+      papers.forEach((page, i) => {
+        page.visible = chapter === 5;
+        if (!page.visible) return;
+        const k = T.MathUtils.smoothstep(p, 0.54 + 0.07 * i, 0.71 + 0.07 * i);
+        page.position.set((i ? 1 : -1) * (0.58 - 0.52 * k), 1.5 - k * (0.85 - 0.16 * i), 0.14 * i);
+        page.rotation.set(-0.21 - 1.36 * k, (1 - k) * -0.35, (i ? -0.14 : 0.14) * (1 - k) - 0.4 * k);
+      });
+      if (tree.visible) {
+        const k = T.MathUtils.smoothstep(p, 0.58, 0.8);
+        stem.geometry.setDrawRange(0, Math.floor(k * 60) * 60);
+        tip.scale.setScalar(k);
+        tip.position.copy(curve.getPoint(k));
+        marker.position.copy(tip.position);
+      }
+    };
     wire(lead, dev, blue, 0);
     wire(lead, test, purple, 0);
     wire(dev, review, gold, 0.5);
@@ -298,20 +352,21 @@ export function mountScene(canvas, flow, onReady, select) {
     if (shot) {
       const { node, progress, chapter } = shot;
       const ease = (1 - Math.cos(Math.PI * progress)) / 2;
-      const wide = node === null;
-      const distance = wide ? 22 - 1.5 * ease : 9.1 - 1.15 * ease;
-      const tilt = wide ? 0.59 + 0.08 * ease : 0.21 + 0.13 * ease;
-      const turn = wide ? 0.18 - 0.32 * ease : -0.53 + 0.56 * ease;
-      focus.copy(wide ? target : nodes[node].group.position);
-      if (!wide) focus.y += 1;
+      const compact = canvas.clientWidth <= 600;
+      const distance = 10.5 - 1.15 * ease;
+      const tilt = 0.21 + 0.13 * ease;
+      const turn = -0.53 + 0.56 * ease;
+      focus.copy(nodes[node].group.position);
+      focus.y += 1;
       camera.position.setFromSphericalCoords(distance, Math.PI / 2 - tilt, turn).add(focus);
       camera.lookAt(focus);
       // Frame the subject beside the title, keeping its verticals upright.
-      camera.projectionMatrix.elements[8] = wide ? 0 : -0.45;
-      camera.projectionMatrix.elements[9] = wide ? 0.12 : -0.06;
+      camera.projectionMatrix.elements[8] = compact ? 0 : -0.55;
+      camera.projectionMatrix.elements[9] = -0.06;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      selected = node ?? (chapter === 1 ? 0 : 3);
+      selected = node;
     }
+    animateGit?.(shot);
     nodes.forEach(({ group, object, halo }, i) => {
       group.visible = shot?.node == null || shot.node === i;
       const phase = time * 1.05 + i;

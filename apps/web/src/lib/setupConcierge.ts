@@ -13,6 +13,11 @@ import {
   probeLocalServices,
   probeProviderDualPlane,
 } from './localRuntime';
+import {
+  executeCompanionControlPlan,
+  isCompanionControlKind,
+  isCompanionControlPrompt,
+} from './companionControl';
 
 const LOCALE_STORAGE_KEY = 'mateone.locale';
 
@@ -37,6 +42,11 @@ export type SetupActionKind =
   | 'local_scan'
   | 'schedule_create'
   | 'bot_create'
+  | 'bot_list'
+  | 'bot_update'
+  | 'bot_toggle_status'
+  | 'bot_memory_add'
+  | 'bot_delete'
   | 'goal_create'
   | 'task_create'
   | 'help';
@@ -60,6 +70,9 @@ export interface SetupDraftPlan {
   payload: Record<string, string>;
   missingHint?: string;
   autoExecutable?: boolean;
+  destructive?: boolean;
+  confirmFieldKey?: string;
+  expectedConfirmValue?: string;
 }
 
 export interface CreatedCompanionSummary {
@@ -375,6 +388,7 @@ function parseTaskSessionDraft(raw: string): {
 export function isConversationalSetupPrompt(raw: string): boolean {
   const text = raw.trim();
   if (!text) return false;
+  if (isCompanionControlPrompt(text)) return true;
   if (/^\/(?:connect|hire|companion|bot|task|goal)\b/i.test(text)) return true;
 
   // Known direct webhook or API key pasted with setup intent
@@ -889,6 +903,9 @@ export async function executeSetupPlan(
   explicitLocale?: string,
 ): Promise<SetupExecutionResult> {
   const loc = resolveConciergeLocale(explicitLocale);
+  if (isCompanionControlKind(plan.kind)) {
+    return executeCompanionControlPlan(plan, editedValues, loc);
+  }
   const merged = { ...plan.payload, ...editedValues };
 
   if (plan.kind === 'im_bind') {

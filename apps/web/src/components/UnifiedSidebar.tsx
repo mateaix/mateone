@@ -1080,6 +1080,8 @@ export function UnifiedSidebar({
           groups={botGroups}
           searchQuery={inlineSearchQuery}
           activeSection={activeSection}
+          streamingSessionIds={streamingIds}
+          unreadSessionIds={Object.keys(unreadMap)}
           onStartCompanionChat={onStartCompanionChat}
           onOpenGroup={(gid) => navigateAndCloseMobile('bots', null, `tab=groups&group=${encodeURIComponent(gid)}`)}
           onNavigateBots={(query) => navigateAndCloseMobile('bots', null, query)}

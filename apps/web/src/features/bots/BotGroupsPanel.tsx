@@ -1,6 +1,9 @@
 import { CompanionAvatar } from './CompanionAvatar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AtSign,
+  Bell,
+  BellOff,
   CheckCircle2,
   ClipboardList,
   Play,
@@ -29,7 +32,16 @@ import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiEmptyState, UiInput, UiSelect } from '../../components/ui';
 import { BotGroupExecutionDrawer } from './BotGroupExecutionDrawer';
 import { BotGroupMessageItem } from './BotGroupMessageItem';
-import type { GroupQuoteMeta } from './companionUxStore';
+import {
+  GROUP_UNREAD_UPDATED_EVENT,
+  cycleGroupNotificationMode,
+  getGroupNotificationMode,
+  hasSelfMention,
+  markGroupRead,
+  recordGroupIncomingMessage,
+  type GroupNotificationMode,
+  type GroupQuoteMeta,
+} from './companionUxStore';
 import { readJsonMap, readLocalCliPrefs, PREF_HIDDEN_KEY } from '../models/modelPrefs';
 import { buildCliCompanionPrompt, resolveCompanionExecution } from '../workspace/companionExecution';
 import type { MemorySummary, SkillSummary } from '../workspace/composerPalette';
@@ -100,6 +112,8 @@ export function BotGroupsPanel({
   const [replyQuote, setReplyQuote] = useState<GroupQuoteMeta | null>(null);
   const [failedReplies, setFailedReplies] = useState<FailedGroupReply[]>([]);
   const [traceTarget, setTraceTarget] = useState<{ msg: BotGroupMessage; bot: NormalizedBotProfile | null } | null>(null);
+  const [notifyMode, setNotifyMode] = useState<GroupNotificationMode>('all');
+  const selectedGroupIdRef = useRef<string | null>(null);
   const composerInputRef = useRef<HTMLInputElement | null>(null);
 
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
@@ -173,19 +187,33 @@ export function BotGroupsPanel({
   }, [loadGroups]);
 
   useEffect(() => {
+    selectedGroupIdRef.current = selectedGroupId;
     if (!selectedGroupId) {
       setMembers([]);
       setMessages([]);
       setPlans([]);
       setGovernance(null);
+      setNotifyMode('all');
       return;
     }
+    setNotifyMode(getGroupNotificationMode(selectedGroupId));
+    markGroupRead(selectedGroupId);
     void loadGroupDetail(selectedGroupId);
     void collabHubApi
       .getGroupGovernance(selectedGroupId)
       .then(setGovernance)
       .catch(() => setGovernance(defaultGroupGovernance(selectedGroupId)));
   }, [selectedGroupId, loadGroupDetail]);
+
+  useEffect(() => {
+    const syncNotify = () => {
+      if (selectedGroupIdRef.current) {
+        setNotifyMode(getGroupNotificationMode(selectedGroupIdRef.current));
+      }
+    };
+    window.addEventListener(GROUP_UNREAD_UPDATED_EVENT, syncNotify);
+    return () => window.removeEventListener(GROUP_UNREAD_UPDATED_EVENT, syncNotify);
+  }, []);
 
   const memberBots = useMemo(
     () =>
@@ -376,7 +404,17 @@ export function BotGroupsPanel({
             }),
           },
         );
-        setMessages((prev) => [...prev, savedBotMsg]);
+        if (selectedGroupIdRef.current === gid) {
+          setMessages((prev) => [...prev, savedBotMsg]);
+        }
+        const isBackground =
+          selectedGroupIdRef.current !== gid ||
+          (typeof document !== 'undefined' && document.hidden);
+        if (isBackground) {
+          recordGroupIncomingMessage(gid, {
+            mentionsMe: hasSelfMention(finalOutput),
+          });
+        }
         void collabHubApi
           .recordGroupTurn(gid, false)
           .then(setGovernance)
@@ -662,6 +700,8 @@ export function BotGroupsPanel({
                     type="button"
                     onClick={async () => {
                       await apiRequest(`/api/v1/bot-groups/${encodeURIComponent(g.id)}`, { method: 'DELETE' });
+                      markGroupRead(g.id);
+                      window.dispatchEvent(new Event('mateone:bots-updated'));
                       await loadGroups();
                     }}
                     className="cursor-pointer rounded p-1 opacity-60 hover:text-red-500 hover:opacity-100"
@@ -759,14 +799,37 @@ export function BotGroupsPanel({
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@all `)}
-                className="mo-hover cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px]"
-                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-              >
-                @all
-              </button>
+              <div className="flex items-center gap-1.5">
+                {selectedGroupId && (
+                  <button
+                    type="button"
+                    data-testid="group-notify-mode-btn"
+                    onClick={() => setNotifyMode(cycleGroupNotificationMode(selectedGroupId))}
+                    title={t('companionUx2.notify.cycleTooltip', {
+                      mode: t(`companionUx2.notify.${notifyMode}`),
+                    })}
+                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  >
+                    {notifyMode === 'all' ? (
+                      <Bell className="h-3 w-3" />
+                    ) : notifyMode === 'mentions' ? (
+                      <AtSign className="h-3 w-3 text-blue-500" />
+                    ) : (
+                      <BellOff className="h-3 w-3 opacity-70" />
+                    )}
+                    <span>{t(`companionUx2.notify.${notifyMode}`)}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@all `)}
+                  className="mo-hover cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px]"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                >
+                  @all
+                </button>
+              </div>
             </div>
 
             {selectedGroupId && (
@@ -1115,6 +1178,7 @@ export function BotGroupsPanel({
         bots={bots}
         onClose={() => setCreateOpen(false)}
         onCreated={async (grp) => {
+          window.dispatchEvent(new Event('mateone:bots-updated'));
           await loadGroups();
           setSelectedGroupId(grp.id);
         }}

@@ -23,6 +23,19 @@ export function WorkspaceInlineSetupCard({
   onOpenSession,
 }: WorkspaceInlineSetupCardProps) {
   const { t } = useI18n();
+  const isDestructive = Boolean(card.plan.destructive);
+  const confirmKey = card.plan.confirmFieldKey;
+  const expectedConfirm = card.plan.expectedConfirmValue;
+  const confirmMismatch = Boolean(
+    isDestructive &&
+      confirmKey &&
+      expectedConfirm &&
+      (card.editedValues[confirmKey] ?? '').trim() !== expectedConfirm,
+  );
+  const isCompanionAction =
+    card.plan.kind === 'bot_update' ||
+    card.plan.kind === 'bot_toggle_status' ||
+    card.plan.kind === 'bot_memory_add';
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
@@ -48,10 +61,14 @@ export function WorkspaceInlineSetupCard({
           <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
         </div>
         <div
-          className="min-w-0 flex-1 space-y-3 rounded-2xl border p-4 text-xs"
+          data-testid="inline-setup-card"
+          data-plan-kind={card.plan.kind}
+          className={`min-w-0 flex-1 space-y-3 rounded-2xl border p-4 text-xs ${
+            isDestructive ? 'border-red-500/45 bg-red-500/5' : ''
+          }`}
           style={{
-            backgroundColor: 'var(--mo-composer-bg)',
-            borderColor: 'var(--mo-border-default)',
+            backgroundColor: isDestructive ? undefined : 'var(--mo-composer-bg)',
+            borderColor: isDestructive ? undefined : 'var(--mo-border-default)',
           }}
         >
           <div className="flex items-start justify-between gap-2">
@@ -82,11 +99,17 @@ export function WorkspaceInlineSetupCard({
                     {field.label}
                   </span>
                   <UiInput
+                    data-testid={`inline-setup-field-${field.key}`}
                     type={field.masked ? 'password' : 'text'}
                     value={card.editedValues[field.key] ?? field.value}
                     placeholder={field.placeholder}
-                    onChange={(e) => onEditField(card.id, field.key, e.target.value)}
-                    className="font-mono text-[11px]"
+                    readOnly={field.editable === false}
+                    onChange={(e) => {
+                      if (field.editable !== false) {
+                        onEditField(card.id, field.key, e.target.value);
+                      }
+                    }}
+                    className={`font-mono text-[11px] ${field.editable === false ? 'opacity-70' : ''}`}
                   />
                 </label>
               ))}
@@ -152,24 +175,41 @@ export function WorkspaceInlineSetupCard({
             </div>
           )}
 
+          {card.plan.missingHint && !card.result && (
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+              {card.plan.missingHint}
+            </div>
+          )}
+
           {!card.result && card.plan.kind !== 'help' && (
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {confirmMismatch && (
+                <span className="mr-auto text-[11px] text-red-600 dark:text-red-400">
+                  {t('companionUx2.control.deleteTypeHint', { name: expectedConfirm ?? '' })}
+                </span>
+              )}
               <UiButton
-                variant="primary"
+                data-testid="inline-setup-confirm-btn"
+                variant={isDestructive ? 'danger' : 'primary'}
                 size="sm"
-                disabled={card.executing}
+                className={isDestructive ? 'border border-red-500/45 bg-red-500/10 font-medium' : undefined}
+                disabled={card.executing || confirmMismatch || Boolean(card.plan.missingHint)}
                 onClick={() => onExecute(card.id)}
               >
                 {card.executing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>
                   {card.executing
                     ? t('setupCard.statusRunning')
-                    : card.plan.kind === 'bot_create' ||
-                        card.plan.kind === 'task_create' ||
-                        card.plan.kind === 'goal_create' ||
-                        card.plan.kind === 'schedule_create'
-                      ? t('setupCard.confirmCreate')
-                      : t('setupCard.confirmTest')}
+                    : isDestructive
+                      ? t('companionUx2.control.deleteBtn')
+                      : isCompanionAction
+                        ? t('companionUx2.control.confirmApply')
+                        : card.plan.kind === 'bot_create' ||
+                            card.plan.kind === 'task_create' ||
+                            card.plan.kind === 'goal_create' ||
+                            card.plan.kind === 'schedule_create'
+                          ? t('setupCard.confirmCreate')
+                          : t('setupCard.confirmTest')}
                 </span>
               </UiButton>
             </div>

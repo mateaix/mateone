@@ -45,9 +45,31 @@ export interface MentionSegment {
   kind?: MentionKind;
 }
 
+export type GroupNotificationMode = 'all' | 'mentions' | 'none';
+
+export interface GroupUnreadState {
+  unreadCount: number;
+  mentionMeCount: number;
+  lastReadAtMs: number;
+}
+
+export interface SidebarGroupBadge {
+  showBlueMention: boolean;
+  blueMentionCount: number;
+  showGrayUnread: boolean;
+  grayUnreadCount: number;
+  showMutedIcon: boolean;
+  collapsedBlueDot: boolean;
+  collapsedGrayContribution: number;
+}
+
+export const GROUP_UNREAD_UPDATED_EVENT = 'mateone:group-unread-updated';
+
 const DM_THREADS_KEY = 'mateone.companion.dmThreads.v1';
 const LEARNING_RECEIPTS_KEY = 'mateone.companion.learningReceipts.v1';
 const GROUP_REACTIONS_KEY = 'mateone.group.reactions.v1';
+const GROUP_NOTIFY_MODE_KEY = 'mateone.group.notifyMode.v1';
+const GROUP_UNREAD_KEY = 'mateone.group.unread.v1';
 
 const MAX_THREADS_PER_BOT = 30;
 const MAX_RECEIPTS_PER_BOT = 120;
@@ -297,4 +319,103 @@ export function parseLayeredMentions(
     segments.push({ text: text.slice(plainStart) });
   }
   return segments;
+}
+
+function dispatchGroupUnreadUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(GROUP_UNREAD_UPDATED_EVENT));
+  }
+}
+
+export function getGroupNotificationMode(groupId: string): GroupNotificationMode {
+  const all = readStorageJson<Record<string, GroupNotificationMode>>(GROUP_NOTIFY_MODE_KEY, {});
+  const val = all[groupId];
+  return val === 'mentions' || val === 'none' ? val : 'all';
+}
+
+export function setGroupNotificationMode(
+  groupId: string,
+  mode: GroupNotificationMode,
+): GroupNotificationMode {
+  const all = readStorageJson<Record<string, GroupNotificationMode>>(GROUP_NOTIFY_MODE_KEY, {});
+  all[groupId] = mode;
+  writeStorageJson(GROUP_NOTIFY_MODE_KEY, all);
+  dispatchGroupUnreadUpdated();
+  return mode;
+}
+
+export function cycleGroupNotificationMode(groupId: string): GroupNotificationMode {
+  const cur = getGroupNotificationMode(groupId);
+  const next: GroupNotificationMode =
+    cur === 'all' ? 'mentions' : cur === 'mentions' ? 'none' : 'all';
+  return setGroupNotificationMode(groupId, next);
+}
+
+export function getGroupUnread(groupId: string): GroupUnreadState {
+  const all = readStorageJson<Record<string, Partial<GroupUnreadState>>>(GROUP_UNREAD_KEY, {});
+  const entry = all[groupId];
+  return {
+    unreadCount: Math.max(0, Number(entry?.unreadCount ?? 0) || 0),
+    mentionMeCount: Math.max(0, Number(entry?.mentionMeCount ?? 0) || 0),
+    lastReadAtMs: Number(entry?.lastReadAtMs ?? 0) || 0,
+  };
+}
+
+export function recordGroupIncomingMessage(
+  groupId: string,
+  opts: { mentionsMe: boolean },
+): GroupUnreadState {
+  const all = readStorageJson<Record<string, GroupUnreadState>>(GROUP_UNREAD_KEY, {});
+  const prev = getGroupUnread(groupId);
+  const next: GroupUnreadState = {
+    unreadCount: prev.unreadCount + 1,
+    mentionMeCount: prev.mentionMeCount + (opts.mentionsMe ? 1 : 0),
+    lastReadAtMs: prev.lastReadAtMs,
+  };
+  all[groupId] = next;
+  writeStorageJson(GROUP_UNREAD_KEY, all);
+  dispatchGroupUnreadUpdated();
+  return next;
+}
+
+export function markGroupRead(groupId: string): void {
+  const all = readStorageJson<Record<string, GroupUnreadState>>(GROUP_UNREAD_KEY, {});
+  const prev = all[groupId];
+  const next: GroupUnreadState = {
+    unreadCount: 0,
+    mentionMeCount: 0,
+    lastReadAtMs: Date.now(),
+  };
+  all[groupId] = next;
+  writeStorageJson(GROUP_UNREAD_KEY, all);
+  if (!prev || prev.unreadCount > 0 || prev.mentionMeCount > 0) {
+    dispatchGroupUnreadUpdated();
+  }
+}
+
+export function hasSelfMention(text: string, selfAliases: string[] = []): boolean {
+  if (!text) return false;
+  return parseLayeredMentions(text, [], selfAliases).some((seg) => seg.kind === 'self');
+}
+
+export function computeSidebarGroupBadge(
+  unread: GroupUnreadState,
+  mode: GroupNotificationMode,
+): SidebarGroupBadge {
+  const showBlueMention = mode !== 'none' && unread.mentionMeCount > 0;
+  const blueMentionCount = showBlueMention ? unread.mentionMeCount : 0;
+  const showGrayUnread = mode === 'all' && unread.unreadCount > 0 && !showBlueMention;
+  const grayUnreadCount = mode === 'all' ? unread.unreadCount : 0;
+  const showMutedIcon = mode === 'none' || (mode === 'mentions' && !showBlueMention);
+  const collapsedBlueDot = showBlueMention;
+  const collapsedGrayContribution = mode === 'all' && !showBlueMention ? unread.unreadCount : 0;
+  return {
+    showBlueMention,
+    blueMentionCount,
+    showGrayUnread,
+    grayUnreadCount,
+    showMutedIcon,
+    collapsedBlueDot,
+    collapsedGrayContribution,
+  };
 }

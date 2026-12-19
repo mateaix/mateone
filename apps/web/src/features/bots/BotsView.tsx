@@ -2,20 +2,31 @@ import { CompanionAvatar } from './CompanionAvatar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bot,
+  Brain,
+  ChevronDown,
+  ChevronUp,
   FileUp,
+  FolderOpen,
+  Link2,
   MessageSquare,
+  MessagesSquare,
   Pause,
   Play,
   Plus,
   RefreshCw,
   Search,
   Settings2,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
+import {
+  STREAMING_SESSIONS_EVENT,
+  getActiveStreamingSessionIds,
+} from '../workspace/useStreamBuffer';
 import {
   UiEmptyState,
   UiInput,
@@ -28,6 +39,10 @@ import { BotGroupsPanel } from './BotGroupsPanel';
 import { BotSettingsDrawer } from './BotSettingsDrawer';
 import { EnterpriseRolePacksPanel } from './EnterpriseRolePacksPanel';
 import {
+  listCompanionDmThreads,
+  listLearningReceipts,
+} from './companionUxStore';
+import {
   COMPANION_TEMPLATES,
   buildBotUpsertPayload,
   normalizeBotProfile,
@@ -35,6 +50,20 @@ import {
   type CompanionTemplatePreset,
   type RawBotProfile,
 } from './companionTypes';
+
+function extractWorkspaceBasename(path: string | null | undefined): string {
+  if (!path) return '';
+  const trimmed = path.trim().replace(/[\\/]+$/, '');
+  if (!trimmed) return '';
+  const parts = trimmed.split(/[\\/]/);
+  return parts[parts.length - 1] || trimmed;
+}
+
+interface ImBindingSummary {
+  id: string;
+  platform: string;
+  botId?: string | null;
+}
 
 export function BotsView({
   onStartCompanionChat,
@@ -66,15 +95,40 @@ export function BotsView({
 
   const [importOpen, setImportOpen] = useState(false);
   const [importMd, setImportMd] = useState('');
+  const [showDiscovery, setShowDiscovery] = useState(false);
+  const [streamingIds, setStreamingIds] = useState<string[]>(() => getActiveStreamingSessionIds());
+  const [imBindingsByBot, setImBindingsByBot] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncStreaming = () => setStreamingIds(getActiveStreamingSessionIds());
+    window.addEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
+    return () => window.removeEventListener(STREAMING_SESSIONS_EVENT, syncStreaming);
+  }, []);
+
+  const streamingSet = useMemo(() => new Set(streamingIds), [streamingIds]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await apiRequest<RawBotProfile[]>('/api/v1/bots');
+      const [list, bindings] = await Promise.all([
+        apiRequest<RawBotProfile[]>('/api/v1/bots'),
+        apiRequest<ImBindingSummary[]>('/api/v1/im/bindings').catch(() => [] as ImBindingSummary[]),
+      ]);
       setBots(Array.isArray(list) ? list : []);
+      const groupedIm: Record<string, string[]> = {};
+      if (Array.isArray(bindings)) {
+        for (const item of bindings) {
+          if (!item?.botId || !item.platform) continue;
+          const prev = groupedIm[item.botId] ?? [];
+          if (!prev.includes(item.platform)) {
+            groupedIm[item.botId] = [...prev, item.platform];
+          }
+        }
+      }
+      setImBindingsByBot(groupedIm);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load companion profiles');
     } finally {
@@ -285,18 +339,80 @@ export function BotsView({
         <BotGroupsPanel bots={bots} />
       ) : (
         <>
-          <SetupConciergeCard
-            scope="companions"
-            compact
-            onCompleted={() => void refresh()}
-            onStartCompanion={onStartCompanionChat}
-          />
+          {bots.length === 0 ? (
+            <>
+              <SetupConciergeCard
+                scope="companions"
+                compact
+                onCompleted={() => void refresh()}
+                onStartCompanion={onStartCompanionChat}
+              />
 
-          <EnterpriseRolePacksPanel
-            onHired={refresh}
-            existingBotNames={bots.map((b) => b.name)}
-            existingRolePrompts={bots.map((b) => b.rolePrompt ?? '')}
-          />
+              <EnterpriseRolePacksPanel
+                onHired={refresh}
+                existingBotNames={bots.map((b) => b.name)}
+                existingRolePrompts={bots.map((b) => b.rolePrompt ?? '')}
+              />
+            </>
+          ) : (
+            <div className="space-y-3">
+              <button
+                type="button"
+                data-testid="bots-role-packs-toggle"
+                onClick={() => setShowDiscovery((v) => !v)}
+                className="mo-hover flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left transition-colors"
+                style={{
+                  backgroundColor: 'var(--mo-composer-bg)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+                    style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                      {t('companionUx2.bots.discoveryBarTitle')}
+                    </div>
+                    <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('companionUx2.bots.discoveryBarHint')}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                >
+                  <span>
+                    {showDiscovery
+                      ? t('companionUx2.bots.discoveryCollapse')
+                      : t('companionUx2.bots.discoveryExpand')}
+                  </span>
+                  {showDiscovery ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                </span>
+              </button>
+
+              {showDiscovery && (
+                <div className="space-y-4">
+                  <SetupConciergeCard
+                    scope="companions"
+                    compact
+                    onCompleted={() => void refresh()}
+                    onStartCompanion={onStartCompanionChat}
+                  />
+
+                  <EnterpriseRolePacksPanel
+                    onHired={refresh}
+                    existingBotNames={bots.map((b) => b.name)}
+                    existingRolePrompts={bots.map((b) => b.rolePrompt ?? '')}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {bots.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -381,6 +497,15 @@ export function BotsView({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredBots.map((bot) => {
                 const isPaused = bot.avatar.status === 'paused';
+                const dmThreads = listCompanionDmThreads(bot.id);
+                const learningReceipts = listLearningReceipts(bot.id);
+                const workspaceBase = extractWorkspaceBasename(bot.avatar.linkedWorkspace);
+                const imPlatforms = imBindingsByBot[bot.id] ?? [];
+                const botSessionIds = [
+                  bot.avatar.canonicalSessionId,
+                  ...dmThreads.map((th) => th.sessionId),
+                ].filter((id): id is string => Boolean(id));
+                const isStreaming = botSessionIds.some((sid) => streamingSet.has(sid));
                 return (
                   <div
                     key={bot.id}
@@ -400,8 +525,19 @@ export function BotsView({
                           >
                             <CompanionAvatar emoji={bot.avatar.emoji} color={bot.avatar.color} name={bot.name} />
                             <span
+                              title={t(
+                                isStreaming
+                                  ? 'companionUx2.status.streaming'
+                                  : isPaused
+                                    ? 'companionUx2.status.paused'
+                                    : 'companionUx2.status.active',
+                              )}
                               className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 ${
-                                isPaused ? 'bg-amber-400' : 'bg-emerald-500'
+                                isStreaming
+                                  ? 'animate-pulse bg-blue-500'
+                                  : isPaused
+                                    ? 'bg-amber-400'
+                                    : 'bg-emerald-500'
                               }`}
                               style={{ borderColor: 'var(--mo-composer-bg)' }}
                             />
@@ -434,6 +570,46 @@ export function BotsView({
                       )}
 
                       <div className="mt-2.5 flex flex-wrap gap-1">
+                        {workspaceBase && (
+                          <span
+                            data-testid="bot-card-workspace-pill"
+                            title={bot.avatar.linkedWorkspace ?? workspaceBase}
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px]"
+                            style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                          >
+                            <FolderOpen className="h-2.5 w-2.5 shrink-0" />
+                            <span>{workspaceBase}</span>
+                          </span>
+                        )}
+                        {dmThreads.length > 0 && (
+                          <span
+                            data-testid="bot-card-threads-pill"
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] tabular-nums"
+                            style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                          >
+                            <MessagesSquare className="h-2.5 w-2.5 shrink-0" />
+                            <span>{t('companionUx2.bots.threadsCount', { count: dmThreads.length })}</span>
+                          </span>
+                        )}
+                        {learningReceipts.length > 0 && (
+                          <span
+                            data-testid="bot-card-memory-pill"
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] tabular-nums"
+                            style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                          >
+                            <Brain className="h-2.5 w-2.5 shrink-0" />
+                            <span>{t('companionUx2.bots.memoriesCount', { count: learningReceipts.length })}</span>
+                          </span>
+                        )}
+                        {imPlatforms.length > 0 && (
+                          <span
+                            data-testid="bot-card-im-pill"
+                            className="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] text-blue-600 dark:text-blue-400"
+                          >
+                            <Link2 className="h-2.5 w-2.5 shrink-0" />
+                            <span>{t('companionUx2.bots.imBound', { platforms: imPlatforms.join(', ') })}</span>
+                          </span>
+                        )}
                         {bot.capabilities.permissionPolicy !== 'default' && (
                           <span
                             className="rounded-full px-2 py-0.5 text-[10px]"

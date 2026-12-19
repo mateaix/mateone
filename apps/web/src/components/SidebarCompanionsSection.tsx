@@ -1,5 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  AtSign,
+  Bell,
+  BellOff,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -17,6 +20,15 @@ import {
   type BotGroup,
   type RawBotProfile,
 } from '../features/bots/companionTypes';
+import {
+  GROUP_UNREAD_UPDATED_EVENT,
+  computeSidebarGroupBadge,
+  cycleGroupNotificationMode,
+  getGroupNotificationMode,
+  getGroupUnread,
+  listCompanionDmThreads,
+  type GroupNotificationMode,
+} from '../features/bots/companionUxStore';
 import { useI18n, type I18nParams } from '../i18n';
 import { apiRequest } from '../lib/api';
 import type { SidebarBotSummary } from './UnifiedSidebar';
@@ -39,6 +51,8 @@ export function SidebarCompanionsSection({
   groups,
   searchQuery,
   activeSection,
+  streamingSessionIds = [],
+  unreadSessionIds = [],
   onStartCompanionChat,
   onOpenGroup,
   onNavigateBots,
@@ -51,6 +65,8 @@ export function SidebarCompanionsSection({
   groups: BotGroup[];
   searchQuery: string;
   activeSection: string;
+  streamingSessionIds?: string[];
+  unreadSessionIds?: string[];
   onStartCompanionChat: (bot: SidebarBotSummary) => void;
   onOpenGroup: (groupId: string) => void;
   onNavigateBots: (query?: string) => void;
@@ -63,11 +79,66 @@ export function SidebarCompanionsSection({
   const [expandedAll, setExpandedAll] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [groupMetaTick, setGroupMetaTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setGroupMetaTick((n) => n + 1);
+    window.addEventListener(GROUP_UNREAD_UPDATED_EVENT, bump);
+    window.addEventListener('storage', bump);
+    return () => {
+      window.removeEventListener(GROUP_UNREAD_UPDATED_EVENT, bump);
+      window.removeEventListener('storage', bump);
+    };
+  }, []);
+
+  const streamingSet = useMemo(() => new Set(streamingSessionIds), [streamingSessionIds]);
+  const unreadSet = useMemo(() => new Set(unreadSessionIds), [unreadSessionIds]);
 
   const normalizedBots = useMemo(
     () => bots.map((b) => ({ raw: b, norm: normalizeBotProfile(b as unknown as RawBotProfile) })),
     [bots],
   );
+
+  const botLiveState = useMemo(() => {
+    const map = new Map<string, { isStreaming: boolean; hasUnread: boolean; isPaused: boolean }>();
+    for (const item of normalizedBots) {
+      const dmSessionIds = listCompanionDmThreads(item.raw.id).map((th) => th.sessionId);
+      const ids = [item.norm.avatar.canonicalSessionId, ...dmSessionIds].filter(
+        (id): id is string => Boolean(id),
+      );
+      map.set(item.raw.id, {
+        isStreaming: ids.some((sid) => streamingSet.has(sid)),
+        hasUnread: ids.some((sid) => unreadSet.has(sid)),
+        isPaused: item.norm.avatar.status === 'paused',
+      });
+    }
+    return map;
+  }, [normalizedBots, streamingSet, unreadSet]);
+
+  const groupBadgeMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { mode: GroupNotificationMode; badge: ReturnType<typeof computeSidebarGroupBadge> }
+    >();
+    void groupMetaTick;
+    for (const g of groups) {
+      const mode = getGroupNotificationMode(g.id);
+      const badge = computeSidebarGroupBadge(getGroupUnread(g.id), mode);
+      map.set(g.id, { mode, badge });
+    }
+    return map;
+  }, [groups, groupMetaTick]);
+
+  const collapsedGrayTotal = useMemo(() => {
+    let total = 0;
+    for (const entry of groupBadgeMap.values()) {
+      total += entry.badge.collapsedGrayContribution;
+    }
+    for (const st of botLiveState.values()) {
+      if (st.hasUnread) total += 1;
+    }
+    return total;
+  }, [groupBadgeMap, botLiveState]);
 
   const query = searchQuery.trim().toLowerCase();
 
@@ -153,6 +224,7 @@ export function SidebarCompanionsSection({
       <div className="relative mb-0.5 flex items-center justify-between px-2.5">
         <button
           type="button"
+          data-testid="sidebar-companions-toggle"
           onClick={() => setStripCollapsed((v) => !v)}
           className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium"
           style={{ color: 'var(--mo-fg-muted)' }}
@@ -163,6 +235,16 @@ export function SidebarCompanionsSection({
           {visibleItems.length > 0 && (
             <span className="rounded-full px-1 text-[9px] tabular-nums opacity-75">
               {visibleItems.length}
+            </span>
+          )}
+          {stripCollapsed && collapsedGrayTotal > 0 && (
+            <span
+              data-testid="sidebar-companions-collapsed-unread"
+              title={t('companionUx2.notify.collapsedUnreadTitle', { count: collapsedGrayTotal })}
+              className="rounded-full bg-neutral-400/25 px-1.5 py-0 text-[9px] font-semibold tabular-nums"
+              style={{ color: 'var(--mo-fg-secondary)' }}
+            >
+              {collapsedGrayTotal > 99 ? '99+' : collapsedGrayTotal}
             </span>
           )}
         </button>
@@ -236,34 +318,68 @@ export function SidebarCompanionsSection({
 
       {stripCollapsed ? (
         <div className="flex flex-wrap items-center gap-1 px-2.5 py-1">
-          {visibleItems.slice(0, 6).map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => {
-                if (entry.kind === 'bot') onStartCompanionChat(entry.bot);
-                else onOpenGroup(entry.id);
-                onCloseMobile?.();
-              }}
-              className="mo-hover relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
-              title={entry.name}
-            >
-              {entry.kind === 'bot' ? (
-                <CompanionAvatar
-                  emoji={entry.norm.avatar.emoji}
-                  color={entry.norm.avatar.color}
-                  name={entry.name}
-                />
-              ) : (
-                <span
-                  className="flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-semibold"
-                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-pill-bg)' }}
-                >
-                  <MessagesSquare className="h-3 w-3" />
-                </span>
-              )}
-            </button>
-          ))}
+          {visibleItems.slice(0, 6).map((entry) => {
+            const live = entry.kind === 'bot' ? botLiveState.get(entry.id) : undefined;
+            const grpMeta = entry.kind === 'group' ? groupBadgeMap.get(entry.id) : undefined;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => {
+                  if (entry.kind === 'bot') onStartCompanionChat(entry.bot);
+                  else onOpenGroup(entry.id);
+                  onCloseMobile?.();
+                }}
+                className="mo-hover relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full"
+                title={entry.name}
+              >
+                {entry.kind === 'bot' ? (
+                  <>
+                    <CompanionAvatar
+                      emoji={entry.norm.avatar.emoji}
+                      color={entry.norm.avatar.color}
+                      name={entry.name}
+                    />
+                    <span
+                      data-testid={live?.isStreaming ? 'sidebar-companion-status-streaming' : undefined}
+                      title={t(
+                        live?.isStreaming
+                          ? 'companionUx2.status.streaming'
+                          : live?.isPaused
+                            ? 'companionUx2.status.paused'
+                            : 'companionUx2.status.active',
+                      )}
+                      className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border ${
+                        live?.isStreaming
+                          ? 'animate-pulse bg-blue-500'
+                          : live?.isPaused
+                            ? 'bg-amber-400'
+                            : 'bg-emerald-500'
+                      }`}
+                      style={{ borderColor: 'var(--mo-sidebar-bg)' }}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span
+                      className="flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-semibold"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-pill-bg)' }}
+                    >
+                      <MessagesSquare className="h-3 w-3" />
+                    </span>
+                    {grpMeta?.badge.collapsedBlueDot && (
+                      <span
+                        data-testid="sidebar-group-collapsed-mention-dot"
+                        title={t('companionUx2.notify.mentionMeBadge')}
+                        className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border bg-blue-500"
+                        style={{ borderColor: 'var(--mo-sidebar-bg)' }}
+                      />
+                    )}
+                  </>
+                )}
+              </button>
+            );
+          })}
           {visibleItems.length > 6 && (
             <button
               type="button"
@@ -281,40 +397,93 @@ export function SidebarCompanionsSection({
             <>
               {displayed.map((entry) => {
                 if (entry.kind === 'group') {
+                  const grpMeta = groupBadgeMap.get(entry.id) ?? {
+                    mode: 'all' as GroupNotificationMode,
+                    badge: computeSidebarGroupBadge(getGroupUnread(entry.id), 'all'),
+                  };
+                  const NotifyIcon =
+                    grpMeta.mode === 'all' ? Bell : grpMeta.mode === 'mentions' ? AtSign : BellOff;
                   return (
-                    <button
+                    <div
                       key={`grp-${entry.id}`}
-                      type="button"
-                      onClick={() => {
-                        onOpenGroup(entry.id);
-                        onCloseMobile?.();
-                      }}
-                      className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 text-left transition-colors"
+                      data-testid={`sidebar-group-item-${entry.id}`}
+                      className="mo-hover group flex w-full items-center gap-1 rounded-full px-2 py-0.5 transition-colors"
                     >
-                      <span
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border"
-                        style={{
-                          borderColor: 'var(--mo-border-default)',
-                          backgroundColor: 'var(--mo-pill-bg)',
-                          color: 'var(--mo-fg-secondary)',
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenGroup(entry.id);
+                          onCloseMobile?.();
                         }}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-0.5 text-left"
                       >
-                        <MessagesSquare className="h-3 w-3" />
-                      </span>
-                      <span
-                        className="min-w-0 flex-1 truncate text-[13px] font-medium"
-                        style={{ color: 'var(--mo-fg-primary)' }}
+                        <span
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-pill-bg)',
+                            color: 'var(--mo-fg-secondary)',
+                          }}
+                        >
+                          <MessagesSquare className="h-3 w-3" />
+                        </span>
+                        <span
+                          className="min-w-0 flex-1 truncate text-[13px] font-medium"
+                          style={{ color: 'var(--mo-fg-primary)' }}
+                        >
+                          {entry.name}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 group-hover:hidden">
+                          {grpMeta.badge.showMutedIcon && (
+                            <BellOff
+                              data-testid="sidebar-group-mute-icon"
+                              className="h-3 w-3 opacity-50"
+                              style={{ color: 'var(--mo-fg-muted)' }}
+                            />
+                          )}
+                          {grpMeta.badge.showBlueMention ? (
+                            <span
+                              data-testid="sidebar-group-mention-badge"
+                              className="rounded-full bg-blue-500 px-1.5 py-0 text-[9px] font-semibold text-white tabular-nums"
+                            >
+                              {t('companionUx2.notify.mentionMeBadge')}
+                              {grpMeta.badge.blueMentionCount > 1 ? ` ${grpMeta.badge.blueMentionCount}` : ''}
+                            </span>
+                          ) : grpMeta.badge.showGrayUnread ? (
+                            <span
+                              data-testid="sidebar-group-unread-badge"
+                              className="rounded-full bg-neutral-400/25 px-1.5 py-0 text-[9px] font-semibold tabular-nums"
+                              style={{ color: 'var(--mo-fg-secondary)' }}
+                            >
+                              {grpMeta.badge.grayUnreadCount > 99 ? '99+' : grpMeta.badge.grayUnreadCount}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                              {formatShortTime(entry.updatedAt, t)}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="sidebar-group-notify-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cycleGroupNotificationMode(entry.id);
+                        }}
+                        title={t('companionUx2.notify.cycleTooltip', {
+                          mode: t(`companionUx2.notify.${grpMeta.mode}`),
+                        })}
+                        className="hidden shrink-0 cursor-pointer rounded p-1 opacity-70 hover:opacity-100 group-hover:inline-flex"
                       >
-                        {entry.name}
-                      </span>
-                      <span className="shrink-0 text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {formatShortTime(entry.updatedAt, t)}
-                      </span>
-                    </button>
+                        <NotifyIcon className="h-3 w-3" />
+                      </button>
+                    </div>
                   );
                 }
 
                 const { bot, norm } = entry;
+                const live = botLiveState.get(bot.id);
                 return (
                   <div
                     key={bot.id}
@@ -334,6 +503,24 @@ export function SidebarCompanionsSection({
                           color={norm.avatar.color}
                           name={bot.name}
                         />
+                        <span
+                          data-testid={live?.isStreaming ? 'sidebar-companion-status-streaming' : undefined}
+                          title={t(
+                            live?.isStreaming
+                              ? 'companionUx2.status.streaming'
+                              : live?.isPaused
+                                ? 'companionUx2.status.paused'
+                                : 'companionUx2.status.active',
+                          )}
+                          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border ${
+                            live?.isStreaming
+                              ? 'animate-pulse bg-blue-500'
+                              : live?.isPaused
+                                ? 'bg-amber-400'
+                                : 'bg-emerald-500'
+                          }`}
+                          style={{ borderColor: 'var(--mo-sidebar-bg)' }}
+                        />
                         {norm.avatar.pinned && (
                           <span
                             className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full"
@@ -348,9 +535,15 @@ export function SidebarCompanionsSection({
                         {bot.name}
                       </span>
                       <span
-                        className="shrink-0 text-[10px] tabular-nums group-hover:hidden"
+                        className="flex shrink-0 items-center gap-1 text-[10px] tabular-nums group-hover:hidden"
                         style={{ color: 'var(--mo-fg-muted)' }}
                       >
+                        {live?.hasUnread && (
+                          <span
+                            data-testid="sidebar-companion-unread-dot"
+                            className="h-1.5 w-1.5 rounded-full bg-neutral-400"
+                          />
+                        )}
                         {formatShortTime(bot.updatedAt, t)}
                       </span>
                     </button>

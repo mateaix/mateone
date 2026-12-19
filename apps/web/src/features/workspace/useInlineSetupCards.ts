@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { useI18n } from '../../i18n';
+import { apiRequest } from '../../lib/api';
+import {
+  isCompanionControlPrompt,
+  parseCompanionControlIntent,
+} from '../../lib/companionControl';
 import {
   executeSetupPlan,
   isConversationalSetupPrompt,
   parseSetupIntent,
 } from '../../lib/setupConcierge';
 import type { SetupDraftPlan } from '../../lib/setupConcierge';
+import type { RawBotProfile } from '../bots/companionTypes';
 import type { InlineSetupCardItem } from './workspaceTypes';
 
 export function extractLeadingBlockquoteAndCommand(raw: string): {
@@ -151,7 +157,14 @@ export function useInlineSetupCards(params: {
       !/https?:\/\/|sk-|cli_[a-zA-Z0-9]/i.test(commandText)
         ? `${commandText}\n${effectiveQuote}`
         : commandText;
-    const rawPlan = parseSetupIntent(connectInput, 'all', undefined, locale);
+    let rawPlan: SetupDraftPlan | null = null;
+    if (isCompanionControlPrompt(connectInput)) {
+      const existingBots = await apiRequest<RawBotProfile[]>('/api/v1/bots').catch(() => [] as RawBotProfile[]);
+      rawPlan = parseCompanionControlIntent(connectInput, Array.isArray(existingBots) ? existingBots : [], locale);
+    }
+    if (!rawPlan) {
+      rawPlan = parseSetupIntent(connectInput, 'all', undefined, locale);
+    }
     const parsedPlan = applyQuoteToSetupPlan(rawPlan, effectiveQuote);
     const cardId = parsedPlan.id;
     setInlineSetupCards((prev) => [

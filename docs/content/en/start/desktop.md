@@ -19,7 +19,7 @@ Pick the package matching your OS and CPU architecture and verify against `SHA25
 
 ## First launch
 
-For solo work on your own computer, click **Skip Sign-In (Local Mode)**—no Java or database required. Files, Git diffs, 15 local CLIs, Ollama/Magpie, local memory, and background Cron schedules all work locally.
+For solo work on your own computer, click **Skip Sign-In (Local Mode)**—no Java or database required. Files, Git diffs, 30 local CLIs (16 ACP warm-pooled), Ollama/Magpie, local memory, and background Cron schedules all work locally.
 
 For a team account, expand **Remote Java Backend** on the login screen, confirm the server URL, and sign in. The desktop app does not download model weights or start your team's Java backend.
 

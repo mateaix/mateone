@@ -10,7 +10,7 @@ Binary crate: `rust/crates/cli` (`mateone-cli`)
 | --- | --- | --- |
 | `mateone probe` | — | Print host OS `PlatformAdapter` capabilities, paths, appearance, and default ports as JSON |
 | `mateone headless "<prompt>"` | — | Execute a single non-interactive agent turn via `SessionRegistry` |
-| `mateone bridge [--port 8081]` | `8081` | Start `mateone-llm-bridge` (Anthropic/OpenAI/Gemini translation, smart router, semantic cache, `/metrics`) |
+| `mateone bridge [--port 8081]` | `8081` | Start `mateone-llm-bridge` (4-way multimodal translation across OpenAI Chat / Responses / Anthropic / Gemini, smart router, semantic cache, `/metrics`) |
 | `mateone runtime [--port 8082]` | `8082` | Start `mateone-agent-runtime` (Harnesses, Rope diff, File browser, Worktree, Agent Teams, local Cron scheduler, Sandbox Policy, Audit trace) |
 | `mateone relay [--port 8083]` | `8083` | Start `mateone-relay` (Device Link WebSocket/HTTP, AgentNet tunnels, SSH relay, remote desktop gate) |
 | `mateone mcp [--port 8084]` | `8084` | Start `mateone-mcp-gateway` (JSON-RPC 2.0 `/mcp`, Ghost Switchboard, Browser/Docs runtime, CSP validator, Voice pricing, `/metrics`) |
@@ -58,6 +58,12 @@ All authenticated APIs require `Authorization: Bearer <jwt>` (or `/api/v1/auth/l
   - `POST /v1/sessions/{session_id}/change-sets/{turn_id}/revert`: Safely revert edits introduced in `turn_id` back to their pre-turn Git snapshot (path-traversal guarded).
 - **Isolated Session Worktrees**
   - `POST /v1/git/worktrees/isolate`: Provision or reuse an isolated Git worktree branch for a session under `.mateone-worktrees/`.
+- **30 Local CLI Discovery, Streaming & Updates**
+  - `GET /v1/harnesses/local-cli`: Probe all 30 CLI peers (version, resolved path, install source, writability, login status, configured model, broken-shim filtering).
+  - `POST /v1/cli-turns/stream` & `POST /v1/cli-turns/{turn_id}/cancel`: Stream SSE turns via ACP warm pools, Codex App Server, or headless CLIs with structured `images[]`, permission mode, and credential routing (`native` / `bridge` / `custom`).
+  - `GET /v1/cli-updates/check` & `POST /v1/cli-updates/run`: Check and run package-manager-aware updates (`npm` / `homebrew`).
+- **Zero-Java Local Workspace Store**
+  - `/v1/local-store/sessions/**`, `/v1/local-store/bots/**`, `/v1/local-store/providers/**`, `/v1/local-store/schedules/**`: Local SQLite persistence with FTS5 full-text search for Zero-Java personal mode.
 - **Runtime Process & Resource Monitor**
   - `GET /v1/runtime/resources`: Report host CPU/memory telemetry, active CLI turns, and warm daemon process pools.
   - `POST /v1/runtime/pools/evict`: Evict idle runtime/CLI worker pools to reclaim host memory.

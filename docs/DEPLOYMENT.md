@@ -97,7 +97,7 @@ docker compose -f docker-compose.backend.yml --profile cloud-rust up --build -d
 ### 2. 一键检查与启动开发栈
 
 ```bash
-make doctor     # 自检工具链、端口占用、本机 Ollama 与 15 个 CLI 状态
+make doctor     # 自检工具链、端口占用、本机 Ollama 与 30 个 CLI 状态
 make dev        # 全栈联调（Rust :8081-8084 + Java :18080 + React :5173）
 make dev-local  # 免 JDK 纯本地热更新开发（Rust + React :5173）
 ```

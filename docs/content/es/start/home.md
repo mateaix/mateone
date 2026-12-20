@@ -28,7 +28,7 @@ Empieza con un modelo. Compara dos respuestas en Arena y usa una CLI local para 
 
 ## Novedades
 
-- [Inicio local](install.md) Prueba un modelo sin cuenta de equipo.
+- [Inicio local](install.md) Modo local sin Java ni telemetría con 30 CLI locales (16 ACP).
 - [Tareas Cron en segundo plano](../workspace/agents.md) También en modo local se ejecutan de forma persistente aunque cierres la pestaña.
-- [Chats en paralelo y cola](../workspace/chat.md) Cambia de conversación sin cortar la respuesta y conserva el avance si detienes un turno.
+- [Chats en paralelo, multimodal y Arena PK](../workspace/chat.md) Traducción de imágenes en 4 protocolos, modo ciego, Diff, clasificación W-L-T y descarga `.md`.
 - [Comentarios](../workspace/review.md#comentar-líneas-del-cambio) Selecciona líneas y revisa las notas antes de enviarlas.

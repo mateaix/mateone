@@ -23,6 +23,8 @@ Check the connection mode, provider, visibility and quota. Test local models in 
 - `401` / `403` — Check which service rejected the request. Verify the workspace login or provider access accordingly.
 - `404` — Check the model ID and endpoint for repeated path segments.
 - `429` — Check quota and rate limits. Wait before retrying with one short message.
+- **Local model cannot read images** — Confirm the selected model supports vision (for example `gemma4`) rather than a text-only model (such as `deepseek-r1`), or switch to a vision-capable cloud/CLI route.
+- **CLI shows `[CLI_LOGIN_REQUIRED]` or is missing** — Run the displayed login command or switch credential mode to **Bridge Proxy**; if installed in your terminal, ensure it is not a broken cross-architecture shim and enter its full binary path.
 
 ## Local files are missing
 

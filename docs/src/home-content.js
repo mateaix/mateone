@@ -211,7 +211,7 @@ export const homeContent = {
       subtitle: '同样是调用本机编程 CLI，把对比、隔离、审查与审批收进一个可追溯的工作台，少很多来回切换。',
       cols: ['对比维度', '单 CLI / 多终端拼装', 'MateOne（开源）'],
       rows: [
-        ['需求校验', '靠手贴输出到网页版反复对比', '内置 Arena 并排对比与共识辩论，接受前只保留一条答案'],
+        ['需求校验', '靠手贴输出到网页版反复对比', '内置 Arena（盲测、Diff、W-L-T 榜、`.md` 导出）与共识辩论'],
         ['本机 CLI 管理', '终端分散、路径与登录状态各自维护', '统一扫描 30 个编程 CLI（16 款 ACP），支持批量测活与模型探测'],
         ['多智能体隔离', '多个进程同时改同一个目录容易冲突', '内置智能体团队支持独立工作树与时间线报告核对'],
         ['代码审查与 Diff', '在编辑器与终端之间反复切换检查', '右侧内置 Diff、逐行批注、暂存核对与变更集回滚'],
@@ -253,7 +253,7 @@ export const homeContent = {
         ],
         [
           '代码和密钥会经过 MateOne 的服务器吗？',
-          '个人本地模式下工作台和本机引擎都在你电脑上运行。使用云端模型供应商或云端 CLI 时，请求会直接发往对应服务商；发送敏感代码前请先在设置中核对模型去向。',
+          '零第三方统计 SDK、零遥测信标。个人本地模式下工作台和本机引擎都在你电脑上运行；使用云端模型或云端 CLI 时请求直接发往对应服务商，发送前可核对去向。',
         ],
         [
           'MateOne 和 Orca、AionUi、cmux 有什么区别？',
@@ -382,7 +382,7 @@ export const homeContent = {
       subtitle: 'Same local coding CLIs—with comparison, isolation, diff review and approvals built into one traceable workspace.',
       cols: ['Dimension', 'Single CLI / Terminal DIY', 'MateOne (Open Source)'],
       rows: [
-        ['Requirement checks', 'Copy-paste outputs into web chats manually', 'Built-in Arena side-by-side comparison and consensus debate'],
+        ['Requirement checks', 'Copy-paste outputs into web chats manually', 'Built-in Arena (Blind, Diff, W-L-T, `.md`) & consensus debate'],
         ['Local CLI setup', 'Scattered terminals, paths and login states', 'Unified discovery for 30 CLIs (16 ACP) with batch test & model probe'],
         ['Multi-agent isolation', 'Parallel processes overwrite the same folder', 'Built-in Agent Teams with Git worktrees and report timelines'],
         ['Diff & code review', 'Jump between editor and terminal windows', 'Side-by-side Diff, inline feedback, staging checks and rollback'],
@@ -424,7 +424,7 @@ export const homeContent = {
         ],
         [
           'Do my code and keys pass through MateOne servers?',
-          'In local mode the workspace and engine run on your machine. Cloud providers and cloud CLIs still receive their requests directly—verify model routing before sharing sensitive code.',
+          'Zero third-party telemetry SDKs or tracking beacons. In local mode everything runs on your machine; cloud providers and cloud CLIs receive requests directly.',
         ],
         [
           'How does MateOne differ from Orca, AionUi or cmux?',
@@ -553,7 +553,7 @@ export const homeContent = {
       subtitle: '同じローカル CLI を使いつつ、比較・隔離・差分レビュー・承認を一つの履歴にまとめます。',
       cols: ['比較項目', '単体 CLI / ターミナル併用', 'MateOne（オープンソース）'],
       rows: [
-        ['要件の検証', '手動で Web チャットへ貼り付けて比較', 'Arena 並列比較と合意ディベートを標準搭載'],
+        ['要件の検証', '手動で Web チャットへ貼り付けて比較', 'ブラインド・Diff・W-L-T・`.md` 対応 Arena と合意ディベート'],
         ['CLI 管理', '端末ごとにパスやログイン状態が分散', '30 種の CLI を一括検出しモデル検知・一括テストに対応'],
         ['並列作業の隔離', '同一ディレクトリを同時編集して衝突', 'チーム機能で Git ワークツリーと報告履歴を管理'],
         ['差分レビュー', 'エディタと端末を往復して確認', '右側 Diff・行コメント・ステージ確認・ロールバック'],
@@ -595,7 +595,7 @@ export const homeContent = {
         ],
         [
           'コードやキーは MateOne のサーバーを通りますか？',
-          'ローカルモードでは作業台とエンジンが手元で動きます。クラウドモデルや CLI は各提供元へ直接送信されます。',
+          '分析 SDK やテレメトリ送信は一切ありません。ローカルモードは手元で動き、クラウド利用時は各提供元へ直接送信されます。',
         ],
         [
           'Orca・AionUi・cmux との違いは何ですか？',
@@ -724,7 +724,7 @@ export const homeContent = {
       subtitle: 'Los mismos CLI locales, pero con comparación, aislamiento, diffs y aprobaciones en un solo lugar.',
       cols: ['Dimensión', 'CLI sueltos / terminales', 'MateOne (Open Source)'],
       rows: [
-        ['Validación', 'Copiar y pegar salidas entre pestañas', 'Arena integrada y debate de consenso lado a lado'],
+        ['Validación', 'Copiar y pegar salidas entre pestañas', 'Arena integrada (ciego, Diff, W-L-T, `.md`) y debate de consenso'],
         ['Gestión de CLI', 'Rutas y sesiones dispersas por terminal', 'Escaneo de 30 CLI (16 ACP) con prueba en lote y modelo detectado'],
         ['Aislamiento', 'Riesgo de sobrescribir el mismo repo', 'Equipos con Git worktrees y línea temporal'],
         ['Revisión Diff', 'Cambiar sin parar entre editor y consola', 'Diff lateral, notas en línea y reversión por turno'],
@@ -766,7 +766,7 @@ export const homeContent = {
         ],
         [
           '¿Mi código o claves pasan por servidores de MateOne?',
-          'En modo local todo corre en tu equipo. Las llamadas a proveedores cloud van directas a cada servicio.',
+          'Cero SDK de analítica ni telemetría. En modo local todo corre en tu equipo; las llamadas cloud van directas a cada proveedor.',
         ],
         [
           '¿En qué se diferencia de Orca, AionUi o cmux?',
@@ -895,7 +895,7 @@ export const homeContent = {
       subtitle: '같은 로컬 CLI를 쓰면서도 비교, 격리, Diff 검토, 승인을 하나의 흐름으로 묶습니다.',
       cols: ['비교 항목', '단일 CLI / 터미널 조합', 'MateOne (오픈소스)'],
       rows: [
-        ['요구사항 검증', '웹 채팅에 수동으로 붙여넣어 비교', '내장 Arena 병렬 비교와 합의 토론 지원'],
+        ['요구사항 검증', '웹 채팅에 수동으로 붙여넣어 비교', '내장 Arena(블라인드·Diff·W-L-T·`.md`) 및 합의 토론'],
         ['CLI 관리', '터미널마다 경로와 로그인 상태가 분산', '30종 CLI 통합 탐색·일괄 테스트 및 모델 자동 인식'],
         ['병렬 작업 격리', '같은 디렉터리 동시 수정 시 충돌 위험', 'Git 워크트리와 타임라인 보고 검증'],
         ['Diff 검토', '편집기와 터미널을 반복 왕복', '측면 Diff, 줄별 댓글, 스테이징 확인, 롤백'],
@@ -937,7 +937,7 @@ export const homeContent = {
         ],
         [
           '코드와 키가 MateOne 서버를 거치나요?',
-          '로컬 모드는 작업 공간과 엔진이 내 컴퓨터에서 실행됩니다. 클라우드 모델·CLI 요청은 각 제공사로 직접 전송됩니다.',
+          '외부 분석 SDK와 텔레메트리가 없습니다. 로컬 모드는 내 컴퓨터에서 실행되며 클라우드 요청은 각 제공사로 직접 전송됩니다.',
         ],
         [
           'Orca, AionUi, cmux와 어떤 점이 다른가요?',

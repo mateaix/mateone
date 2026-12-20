@@ -23,6 +23,8 @@ Revisa el modo, el proveedor, la visibilidad y la cuota. Prueba los modelos loca
 - `401` / `403` — Identifica el servicio que rechazó la petición. Revisa la sesión o los permisos del proveedor.
 - `404` — Comprueba el ID y busca segmentos duplicados en la URL.
 - `429` — Revisa la cuota y los límites de frecuencia. Espera antes de probar con un solo mensaje corto.
+- **El modelo local no lee imágenes** — Confirma que el modelo admita visión (p. ej., `gemma4`) en lugar de solo texto (como `deepseek-r1`), o cambia a una ruta en la nube o CLI compatible.
+- **La CLI muestra `[CLI_LOGIN_REQUIRED]` o no aparece** — Ejecuta el comando de inicio de sesión indicado o cambia a **Puente local**; si funciona en terminal, verifica que no sea un shim roto y escribe su ruta completa.
 
 ## Faltan archivos locales
 

@@ -28,7 +28,7 @@ Start with one model. Compare two answers in Arena, then use a local coding CLI 
 
 ## Recent updates
 
-- [Start locally](install.md) Run with Rust and Node.js and try a model without a team account.
+- [Start locally](install.md) Zero-Java, zero-telemetry solo mode managing 30 coding CLIs (16 ACP warm-pooled).
 - [Background Cron in local mode](../workspace/agents.md) Schedules keep firing on the local Rust runtime even after closing the tab.
-- [Parallel tasks & queuing](../workspace/chat.md) Switch chats while a turn runs, spot unread dots when done, and keep partial output on stop.
+- [Parallel chats, multimodal & Arena PK](../workspace/chat.md) 4-way image translation, Blind Mode, inline Diff, W-L-T leaderboard, `.md` export, and queued follow-ups.
 - [Inline feedback](../workspace/review.md#leave-feedback-on-specific-lines) Select lines in a diff and review your notes before sending.

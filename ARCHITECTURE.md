@@ -20,7 +20,9 @@ MateOne adopts a **Dual-Plane Architecture**: a **Remote-Deployable Java 21 DDD 
 1. **Remote Backend Plane (`java/` + `docker-compose.backend.yml`)**:
    - Auth/JWT (`CorsConfig` + `JwtAuthFilter`), Multi-Tenant Orgs & Audit Logs, Subscriptions & Provider Catalog metadata, Conversations/Inbox history, Automations Scheduler, Long-Term Memory, IM Bots & Webhooks, and Team Relay Registry.
 2. **Desktop & Local Execution Plane (`apps/desktop/` + `rust/` + `apps/web/src/lib/localRuntime.ts`)**:
-   - Workspace File Browser, Git Context/Diff, Sandboxed Shell Execution, Local CLI Harness detection (`claude`, `codex`, `pi`), and Local LLM Probing (`Magpie :3425`, `Ollama :11434`, `LM Studio :1234`) execute directly against the user's **Local Rust Daemon** without requiring remote server filesystem access.
+   - Workspace File Browser, Git Context/Diff, Sandboxed Shell Execution, **30 Local CLI & ACP Harnesses** (16 with ACP warm pools + Codex App Server, TOML/JSON/YAML auto model probing, broken-shim filtering, single/batch read-only tests), and Local LLM Probing (`Magpie :3425`, `Ollama :11434`, `LM Studio :1234`) execute directly against the user's **Local Rust Daemon** without requiring remote server filesystem access.
+   - **4-Way Multimodal Rust `llm-bridge` (`:8081`)**: real-time image translation across OpenAI Chat (`image_url`) ⇄ OpenAI Responses (`input_image`) ⇄ Anthropic (`image` base64) ⇄ Gemini (`inlineData`), plus native CLI image delivery (`localImage`, `codex exec -i`, `opencode -f` with auto-injected `OPENCODE_CONFIG_CONTENT` image modalities, `aider --read`, and ACP `promptCapabilities.image`).
+   - **Zero-Telemetry & Security**: zero third-party analytics SDKs or tracking beacons; stored credentials use AES-256-GCM encryption; execution traces maintain tamper-evident SHA-256 hash chains.
    - Supports seamless switching across **Hybrid**, **Remote Backend Only**, and **Local Offline** modes.
 
 ## Enforced Architectural Boundaries (`scripts/check_architecture.py`)

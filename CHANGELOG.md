@@ -21,7 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - In-conversation find-in-page (`⌘F` / `Ctrl+F`), stream navigation chips (jump to previous user prompt & jump to bottom with new-content pulse), and interrupted-turn recovery banner.
   - Long user message auto-collapse, inline user message edit & resend, real-time pinned Plan/Todo progress bar, and interactive single/multi-select clarification question cards.
   - Multi-select message share export supporting Markdown copy/download and 2× HiDPI PNG share cards.
-- **Personalization & Telemetry**:
+- **Unified 4-Way Multimodal Image Pipeline**:
+  - Java `RustLlmBridgeAdapter` multimodal payloads and fallback sanitization in `SessionApplicationService` & Rust harness preview stripping.
+  - Rust `llm-bridge` 4-way cross-protocol image translation across OpenAI Chat (`image_url`), OpenAI Responses (`input_image`), Anthropic (`image` base64), and Gemini (`inlineData`).
+  - Native CLI image delivery: `codex` App Server `localImage` and `codex exec -i`, `opencode -f` with auto-injected `OPENCODE_CONFIG_CONTENT` image modalities, `aider --read`, and ACP `promptCapabilities.image`.
+- **30 Local CLI Ecosystem & Deep Probing**:
+  - Expanded local CLI registry from 15 to **30** peers (`aider`, `github-copilot`, `goose`, `amp`, `droid`, `cline`, `kiro`, `auggie`, `kilo`, `crush`, `vibe`, `openhands`, `rovo-dev`, `roo-code`, `plandex`), bringing ACP warm pools to **16**.
+  - Added broken cross-architecture shim filtering, TOML/JSON/YAML configured model auto-detection, Aider banner noise filtering, Cline `say` JSON and Goose `message.content[]` parsers, ACP-only filter toggle, single & batch read-only quick tests, and package-manager-aware updater specs.
+- **Pro Arena PK & Consensus Debate Polish**:
+  - Quick matchup presets (`Local vs Cloud`, `Model vs CLI`, `CLI vs CLI`), `A ⇄ B` swap, full-chain Blind Mode (propagated through Round 2 critiques and Round 3 judge), inline Line-Diff view (`Only Differences` + expandable identical folds), Comparison Summary Strip (speed delta/multiplier, similarity %, tok/s, per-slot cost), Tie recording + ranked W-L-T Leaderboard popover, Copy/Download `.md` comparison report, and `Alt+B` / `Alt+D` shortcuts.
+- **Personalization & Local Usage Analytics**:
   - Customizable sidebar navigation modal (`SidebarNavCustomizeModal`) with drag-and-drop and button reordering, pin to primary nav, move to More menu, show/hide toggles, and reset to defaults.
   - 12-week Usage Activity Heatmap with per-session incremental delta tracking, hover breakdown, active streak counter, and 7-day cadence bars inside Monitor (`ResourceMonitorPanel`).
   - Reading appearance popover (`AppearanceTuningPopover`) with chat text scale (`90%–125%`, `⌘-` / `⌘+` / `⌘0`) and user bubble styles (`Tinted` / `Outlined` / `Minimal`).

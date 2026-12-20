@@ -43,7 +43,7 @@ Agree on who sends the next instruction. For independent patches, use separate s
 
 ## MateOne · Assign roles
 
-Check the executable paths and logins for your [local CLIs](../models/local.md). Bind a different engine and permissions to each [companion](../workspace/agents.md). In [Agent Teams](../workspace/orca.md), assign worktrees before concurrent edits. Plan & Run starts immediately.
+Check the executable paths, auto-detected models, and logins for up to **30 [local CLIs](../models/local.md)** (16 ACP warm-pooled), with optional Ollama/Magpie bridge fallback and Arena PK comparison before dispatch. Bind a different engine and permissions to each [companion](../workspace/agents.md). In [Agent Teams](../workspace/orca.md), assign worktrees before concurrent edits. Plan & Run starts immediately.
 
 ![Choose a team preset and check each role.](../../../public/screens/en-orca.webp)
 

@@ -19,7 +19,7 @@ Descarga el paquete que corresponda a tu sistema y procesador, y verifica el has
 
 ## Primer inicio
 
-Para uso individual basta con pulsar **Omitir inicio de sesión (Modo local)**: no requiere Java ni base de datos, y podrás usar archivos locales, 15 CLI, Ollama/Magpie, memoria local y tareas Cron en segundo plano.
+Para uso individual basta con pulsar **Omitir inicio de sesión (Modo local)**: no requiere Java ni base de datos, y podrás usar archivos locales, 30 CLI (16 ACP), Ollama/Magpie, memoria local y tareas Cron en segundo plano.
 
 Para usar tu cuenta del equipo, revisa la dirección del servidor Java en la pantalla de acceso. Los modelos y el servidor Java se instalan aparte.
 

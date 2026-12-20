@@ -43,7 +43,7 @@ Para obtener parches independientes, usa sesiones y árboles de trabajo separado
 
 ## MateOne · Repartir tareas
 
-Verifica las rutas y el acceso de las [CLI locales](../models/local.md). Asigna un motor y permisos a cada asistente. Antes de editar en paralelo, asigna árboles distintos en el [equipo](../workspace/orca.md).
+Verifica las rutas, los modelos detectados y el acceso de hasta **30 [CLI locales](../models/local.md)** (16 ACP), con puente local Ollama/Magpie y comparación Arena PK opcionales. Asigna un motor y permisos a cada asistente. Antes de editar en paralelo, asigna árboles distintos en el [equipo](../workspace/orca.md).
 
 ![Elige una plantilla y comprueba las funciones.](../../../public/screens/es-orca.webp)
 

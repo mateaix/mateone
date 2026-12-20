@@ -4,22 +4,22 @@
 
 [GitHub · Código fuente](https://github.com/mateaix/mateone) · [Versiones](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
 
-> **Código abierto integral (Rust + Java)** · **Modo personal sin Java** · **30 CLI (16 ACP)** · **Cero telemetría** · **5 idiomas** · **Apache 2.0**
+> **Cliente y servidor abiertos (Rust + Java)** · **Local sin Java** · **30 CLI (16 ACP)** · **Sin telemetría** · **5 idiomas** · **Apache 2.0**
 
-**MateOne es el espacio de trabajo de ingeniería con IA totalmente de código abierto, sin un servidor en la nube cerrado detrás.** Compara modelos y CLI en paralelo en Arena, coordina **30 CLI locales** (incluso con Ollama, LM Studio o Magpie mediante el puente Rust), revisa cada diff de Git en tu equipo y escala a flujos de aprobación en equipo cuando lo necesites.
+**MateOne reúne la app de escritorio, la UI web, el motor local Rust y el servidor de equipo Java en un solo repositorio Apache 2.0, sin una nube cerrada detrás.** Compara dos modelos o CLI en paralelo en Arena, gestiona **30 CLI locales** (también con Ollama, LM Studio o Magpie mediante el puente Rust), revisa cada diff en tu máquina y añade el servidor Java solo cuando tu equipo necesite cuentas compartidas y aprobaciones.
 
 [Primera consulta](docs/content/es/start/intro.md) · [Conectar una CLI](docs/content/es/models/local.md) · [Revisar cambios](docs/content/es/workspace/review.md) · [Configurar aprobaciones](docs/content/es/workspace/workflow.md)
 
 ## MateOne de un vistazo
 
-| Capacidad | Qué incluye de serie |
+| Área | Qué funciona hoy |
 | --- | --- |
-| **30 CLI locales + Puente Rust** | Detecta 9 CLI regionales y 21 globales (**16 con pool ACP** + Codex App Server), lee el modelo configurado (TOML/JSON/YAML), filtra **Solo ACP**, ejecuta pruebas individuales o en lote, descarta shims rotos y usa Ollama/LM Studio/Magpie/API propia en cualquier CLI. |
-| **Arena PK profesional y debate** | Preajustes rápidos (`Local vs Nube`, `Modelo vs CLI`, `CLI vs CLI`), intercambio A ⇄ B, **Modo ciego** en PK + críticas + juez, **vista Diff** (`Solo diferencias` + bloques plegables), barra de velocidad/similitud/tokens/coste, **clasificación W-L-T**, copiar/descargar `.md`, `Alt+B` / `Alt+D`. |
-| **Multimodal nativo de 4 protocolos** | Pegar o arrastrar imágenes con anotación en visor; el puente Rust traduce entre **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** y entrega imágenes nativas a `codex`, `opencode`, `aider` y pares ACP. |
-| **Equipos de agentes y Worktrees** | Divide tareas en árboles Git aislados, revisa cambios por turno con reversión puntual y aprueba operaciones sensibles de forma interactiva. |
-| **Detalles de producto** | Popover rápido de carpetas (Extra Dirs y Worktrees), barra fija Plan/Todo, tarjetas de aclaración interactivas, dictado por voz, cola durante el streaming, exportación Markdown / PNG 2×, mapa de calor de 12 semanas, barra lateral personalizable, `⌘F` / `⌘/` / `⌘±`. |
-| **Local sin Java → Equipo abierto** | Modo local SQLite sin Java en tu portátil; escala a modo híbrido o Docker Compose (aprobaciones, tareas programadas, objetivos, PR, bots IM, RBAC, FinOps), 100 % abierto en este repositorio. |
+| **30 CLI locales + Puente Rust** | Detecta 9 CLI regionales y 21 globales (16 con pool ACP + Codex App Server), lee el modelo configurado (TOML/JSON/YAML) y descarta shims rotos. Permite filtrar **Solo ACP**, probar en lote y usar Ollama, LM Studio, Magpie o tu propia API en cualquier CLI. |
+| **Arena comparativa y debate** | Preajustes `Local vs Nube`, `Modelo vs CLI` y `CLI vs CLI` con intercambio A ⇄ B. El **modo ciego** oculta nombres en críticas y juez; incluye vista Diff, barra de velocidad/tokens/coste, **clasificación W-L-T** y copia/descarga `.md` (`Alt+B` / `Alt+D`). |
+| **Multimodal de 4 protocolos** | Pegar o arrastrar imágenes con anotación en visor. El puente Rust traduce entre **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** y entrega imágenes nativas a `codex`, `opencode`, `aider` y pares ACP. |
+| **Equipos de agentes y Worktrees** | Divide tareas en árboles Git aislados, revisa cambios por turno con reversión puntual y aprueba operaciones sensibles antes de ejecutarlas. |
+| **Flujo diario** | Popover rápido de carpetas (Extra Dirs y Worktrees), barra fija Plan/Todo, tarjetas de aclaración, dictado por voz, cola durante el streaming, exportación Markdown o PNG 2×, mapa de calor de 12 semanas, barra lateral personalizable y `⌘F` / `⌘/` / `⌘±`. |
+| **Equipo personal → Servidor abierto** | Empieza en SQLite local sin Java. Cambia a modo híbrido o Docker Compose para aprobaciones, tareas programadas, objetivos, PR, bots IM, RBAC y FinOps en el mismo repositorio. |
 
 ## Inicio rápido
 
@@ -111,16 +111,16 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 [Flujos con aprobación](docs/content/es/workspace/workflow.md) · [Tareas programadas](docs/content/es/workspace/agents.md)
 
-## ¿Por qué doble plano de código abierto?
+## En qué se diferencia MateOne
 
-| Criterio | Wrappers de 1 CLI | Cliente abierto + nube cerrada | **MateOne (Doble plano abierto)** |
+| Criterio | Wrappers de 1 CLI | Cliente abierto + nube cerrada | **MateOne** |
 | --- | --- | --- | --- |
-| **Código del servidor** | Sin backend | Servidor propietario cerrado | **100 % Apache 2.0 en este repo** |
+| **Código del servidor** | Sin backend | Servidor propietario cerrado | **Apache 2.0 en este repo (Rust + Java)** |
 | **Uso offline sin cuenta** | Solo terminal | Funciones de equipo bloqueadas | **Espacio completo (SQLite sin Java)** |
 | **CLI compatibles** | 1 CLI | Normalmente 3–5 motores | **30 CLI (16 ACP + prueba en lote)** |
 | **Puente Ollama/Magpie para CLI** | Variables manuales | Limitado | **Puente Rust multimodal de 4 protocolos** |
-| **Arena PK y debate** | No | No | **Modo ciego, Diff, W-L-T, descarga `.md`** |
-| **Telemetría** | Variable | Suele estar activa por defecto | **Cero SDK, cero seguimiento** |
+| **Arena y debate** | No | No | **Modo ciego, Diff, W-L-T, descarga `.md`** |
+| **Telemetría** | Variable | Suele estar activa por defecto | **Sin SDK de analítica ni envío en segundo plano** |
 
 ## Elige un modo de conexión
 
@@ -140,11 +140,11 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 [Seguir una petición](docs/content/es/engineering/architecture.md) · [Crear instaladores](docs/content/es/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 
-## Privacidad y cero telemetría
+## Privacidad y datos locales
 
-- **Sin SDK de analítica de terceros, sin balizas de telemetría y sin cuentas obligatorias.**
-- Credenciales cifradas localmente con AES-256-GCM y registros de auditoría con cadena de hashes a prueba de manipulaciones.
-- Visibilidad clara antes de enviar datos entre Ollama/LM Studio local, APIs en la nube o grupos Magpie.
+- **Sin telemetría de uso.** Ni el código ni los binarios incluyen SDK de analítica de terceros ni obligan a usar una cuenta en la nube.
+- **Claves cifradas y trazabilidad.** Las credenciales se cifran en local con AES-256-GCM y los registros usan cadena de hashes SHA-256.
+- **Destino visible antes de enviar.** El compositor indica si la llamada se queda en Ollama/LM Studio local o sale hacia una API externa o Magpie.
 
 ## Más información
 

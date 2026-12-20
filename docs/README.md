@@ -4,7 +4,7 @@
 
 [桌面应用](content/zh-CN/start/desktop.md) · [GitHub 开源项目](https://github.com/mateaix/mateone) · [Releases 发布页](https://github.com/mateaix/mateone/releases)
 
-> **全栈开源双平面**（Desktop + Web + Rust 本地执行面 + Java 团队控制面）· **30 款编程 CLI**（16 款 ACP 暖连接）· **专业 PK 竞技场与三轮共识辩论** · **四协议多模态桥接** · **零遥测与本地数据主权** · **Apache 2.0**
+> **前后端同仓开源**（Desktop + Web + Rust 本机引擎 + Java 团队后端）· **30 款编程 CLI**（16 款 ACP 暖连接）· **并排对比与共识辩论** · **四协议图片桥接** · **不采集遥测** · **Apache 2.0**
 
 ## Find your guide · 按任务查找
 

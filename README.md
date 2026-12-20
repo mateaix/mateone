@@ -4,22 +4,22 @@
 
 [GitHub · Source](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
 
-> **Full-Stack Open Source (Rust + Java)** · **Zero-Java Personal Mode** · **30 Coding CLIs (16 ACP)** · **Zero Telemetry** · **5 Languages** · **Apache 2.0**
+> **Open Client & Server (Rust + Java)** · **No Java for Solo Use** · **30 Coding CLIs (16 ACP)** · **No Telemetry** · **5 Languages** · **Apache 2.0**
 
-**MateOne is the full-stack open-source AI engineering workspace where nothing is hidden behind a closed cloud backend.** Compare two models or coding CLIs side-by-side in a pro-grade Arena, drive **30 installed coding CLIs** (even powered by local Ollama, LM Studio, or Magpie through the Rust Bridge), review every Git diff and worktree locally, and scale seamlessly to team workflows and human approvals.
+**MateOne keeps the desktop app, Web UI, Rust local engine, and Java team server in one Apache 2.0 repository—no closed cloud backend behind the scenes.** Compare two models or coding CLIs side by side in Arena, manage **30 local coding CLIs** (including running them against Ollama, LM Studio, or Magpie through the Rust bridge), review Git diffs locally, and add the Java team server only when you need shared accounts and approvals.
 
 [Try one prompt](docs/content/en/start/intro.md) · [Connect a CLI](docs/content/en/models/local.md) · [Review a patch](docs/content/en/workspace/review.md) · [Set up approvals](docs/content/en/workspace/workflow.md)
 
 ## MateOne at a glance
 
-| Capability | What you get out of the box |
+| Area | What works today |
 | --- | --- |
-| **30 Coding CLIs + Bridge Proxy** | Auto-detect 9 domestic & 21 global CLIs (**16 with ACP warm pools** + Codex App Server), auto-probe configured models (TOML/JSON/YAML), filter **ACP Only**, run single or batch read-only tests, filter broken shims, and power any CLI with Ollama, LM Studio, Magpie, or custom API keys. |
-| **Pro Arena PK & 3-Round Debate** | Quick matchup presets (`Local vs Cloud`, `Model vs CLI`, `CLI vs CLI`), A ⇄ B swap, **Blind Mode** masking models across PK + Round 2 critiques + Round 3 judge, inline **Line-Diff** (`Only Differences` + expandable identical folds), speed/multiplier/tok-s/cost summary strip, **W-L-T Leaderboard**, Copy/Save `.md` report, `Alt+B` / `Alt+D`. |
-| **Native 4-Way Multimodal Pipeline** | Paste or drag images with inline lightbox annotation; Rust `llm-bridge` translates images across **OpenAI Chat ⇄ OpenAI Responses ⇄ Anthropic ⇄ Gemini** and delivers native attachments to `codex`, `opencode`, `aider`, and ACP peers. |
-| **Parallel Agent Teams & Worktrees** | Split work across isolated Git worktrees, track per-turn ChangeSets with one-click rollback, inspect `/diff` line-by-line, and confirm high-risk actions via interactive approval cards. |
-| **Workspace Craft** | Quick Workspace Popover (Extra Dirs + Worktrees), Pinned Plan/Todo bar, Interactive Clarification Cards, Voice Dictation, Queue-while-streaming, Long-paste fold, Multi-select Markdown / 2× PNG export, 12-week Monitor Heatmap, Custom Sidebar, `⌘F` / `⌘/` / `⌘±`. |
-| **Solo → Full Open Team Plane** | Start with **Zero-Java** SQLite local mode on your laptop. Upgrade to **Hybrid** or **Docker Compose** team control plane (approvals, scheduler, goals, PR tracking, IM bots, RBAC, FinOps) — 100% open source in this repository. |
+| **30 Coding CLIs + Bridge Proxy** | Auto-detects 9 regional and 21 global CLIs (16 with ACP warm pools + Codex App Server), reads configured models from TOML/JSON/YAML, and skips broken shims. Filter by **ACP Only**, run single or batch read-only tests, and drive any CLI with Ollama, LM Studio, Magpie, or your own keys. |
+| **Side-by-Side Arena & Debate** | Includes `Local vs Cloud`, `Model vs CLI`, and `CLI vs CLI` presets plus A ⇄ B swap. **Blind Mode** hides names through critiques and the judge; compare with inline Line-Diff, speed/similarity/cost summary, **W-L-T Leaderboard**, and Copy/Save `.md` (`Alt+B` / `Alt+D`). |
+| **4-Way Multimodal Images** | Paste or drag images with inline lightbox annotation. The Rust `llm-bridge` converts image payloads across **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** and forwards native attachments to `codex`, `opencode`, `aider`, and ACP peers. |
+| **Parallel Agent Teams & Worktrees** | Run teammates in isolated Git worktrees, track per-turn ChangeSets with single-turn rollback, annotate `/diff` line by line, and confirm high-risk actions via approval cards. |
+| **Daily workflow** | Folder popover (Extra Dirs + Worktrees), pinned Plan/Todo bar, interactive clarification cards, voice dictation, queue-while-streaming, and long-paste folding. Export selected turns as Markdown or 2× PNG, check the 12-week heatmap, customize the sidebar, and use `⌘F` / `⌘/` / `⌘±`. |
+| **Solo laptop → Team server** | Run solo in SQLite mode with no Java required. Switch to Hybrid or Docker Compose for team approvals, scheduler, goals, PR tracking, IM bots, RBAC, and FinOps—all in this repo. |
 
 ## Quick start
 
@@ -124,16 +124,16 @@ Coming back later? Look for **Needs input** in the task inbox. Snooze lower-prio
 
 [Workflow approvals](docs/content/en/workspace/workflow.md) · [Scheduled tasks](docs/content/en/workspace/agents.md)
 
-## Why full-stack open dual-plane?
+## How MateOne differs
 
-| Dimension | Single-CLI Terminal Wrappers | Open Client + Closed Cloud Backend | **MateOne (Full-Stack Open Dual-Plane)** |
+| Area | Single-CLI Wrappers | Open Client + Closed Cloud | **MateOne** |
 | --- | --- | --- | --- |
-| **Backend source code** | None / local script only | Closed-source proprietary server | **100% Apache 2.0 in this repo** (Rust + Java) |
-| **Offline / zero-login completeness** | Single terminal only | Core team features locked behind cloud account | **Complete solo workspace** (Zero-Java SQLite) |
+| **Server source code** | None / local script only | Closed-source hosted server | **Apache 2.0 in this repo (Rust + Java)** |
+| **Offline / no-login use** | Single terminal only | Team features tied to cloud account | **Full solo workspace (SQLite, no Java)** |
 | **Supported coding CLIs** | 1 CLI | Typically 3–5 built-in engines | **30 CLIs** (16 ACP warm-pooled + batch test) |
-| **Run CLIs via local Ollama / Magpie** | Manual env hacks | Limited or cloud-routed | **Built-in 4-way Rust multimodal bridge** |
-| **Arena PK & Consensus Debate** | Not included | Not included | **Built-in Blind Mode, Diff, W-L-T, `.md` export** |
-| **Usage telemetry** | Varies | Often enabled by default in official builds | **Zero telemetry SDKs, zero tracking beacons** |
+| **Run CLIs via Ollama / Magpie** | Manual env setup | Limited or cloud-routed | **Built-in 4-way Rust multimodal bridge** |
+| **Arena & Consensus Debate** | Not included | Not included | **Blind Mode, Diff, W-L-T, `.md` export** |
+| **Usage telemetry** | Varies | Often enabled in official builds | **No analytics SDKs or background phone-home** |
 
 ## Choose a connection mode
 
@@ -155,11 +155,11 @@ Both desktop and Compose use unified Rust ports `8081–8084`. If `/diff` fails,
 
 [Trace a request](docs/content/en/engineering/architecture.md) · [Build an installer](docs/content/en/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 
-## Privacy & zero telemetry
+## Privacy & local data
 
-- **Zero third-party analytics SDKs, zero telemetry beacons, and zero mandatory cloud accounts.** Neither the source build nor desktop builds phone home with usage statistics.
-- **Local-first credentials & auditability.** Stored API keys use AES-256-GCM encryption; execution traces maintain tamper-evident hash chains.
-- **Explicit routing transparency.** The composer and model badges clearly show whether a request stays on local Ollama/LM Studio or routes to a cloud API or Magpie group.
+- **No usage telemetry.** Source and desktop builds contain no third-party analytics SDKs, tracking beacons, or forced cloud sign-in.
+- **Encrypted local keys and audit logs.** Stored API keys use AES-256-GCM encryption locally, and execution traces are linked with SHA-256 hashes.
+- **Clear routing before you send.** Composer badges show whether a turn stays on local Ollama/LM Studio or goes to a cloud API or Magpie group.
 
 ## Learn more
 

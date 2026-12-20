@@ -4,22 +4,22 @@
 
 [GitHub · 소스 코드](https://github.com/mateaix/mateone) · [릴리스](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
 
-> **풀스택 오픈 소스(Rust + Java)** · **개인 모드는 Java 불필요** · **코딩 CLI 30종(16종 ACP)** · **제로 텔레메트리** · **5개 언어** · **Apache 2.0**
+> **클라이언트·서버 동시 공개(Rust + Java)** · **개인 모드는 Java 불필요** · **코딩 CLI 30종(16종 ACP)** · **텔레메트리 없음** · **5개 언어** · **Apache 2.0**
 
-**MateOne은 비공개 클라우드 백엔드가 없는 풀스택 오픈 소스 AI 엔지니어링 작업 공간입니다.** Arena에서 모델과 CLI를 나란히 비교하고, **30종의 로컬 코딩 CLI**(로컬 Ollama·LM Studio·Magpie를 Rust 브리지로 연결 가능)를 통합 관리하며, Git Diff 검토부터 팀 승인 워크플로까지 한곳에서 제어하세요.
+**MateOne은 데스크톱 앱, 웹 UI, Rust 로컬 엔진, Java 팀 서버를 하나의 Apache 2.0 저장소에 담았습니다.** 뒤에 숨겨진 비공개 클라우드가 없습니다. Arena에서 두 모델이나 CLI를 나란히 비교하고, **30종의 로컬 코딩 CLI**(Rust 브리지로 Ollama·LM Studio·Magpie 연결 가능)를 한곳에서 관리하며, 팀 협업이 필요할 때만 Java 서버를 켜면 됩니다.
 
 [첫 질문](docs/content/ko/start/intro.md) · [CLI 연결](docs/content/ko/models/local.md) · [변경 검토](docs/content/ko/workspace/review.md) · [승인 설정](docs/content/ko/workspace/workflow.md)
 
 ## 한눈에 보는 MateOne
 
-| 핵심 역량 | 기본 제공 기능 |
+| 영역 | 지금 바로 되는 기능 |
 | --- | --- |
-| **30종 CLI + 로컬 브리지** | 국내 9종·글로벌 21종 CLI(**16종 ACP 웜 풀** + Codex App Server) 자동 탐지, TOML/JSON/YAML 기본 모델 자동 인식, **ACP 전용** 필터, 단건/일괄 읽기 전용 테스트, 손상 shim 제외, Ollama/LM Studio/Magpie/자체 키로 CLI 구동. |
-| **전문 Arena PK·3라운드 합의 토론** | 빠른 매치 프리셋(`로컬 vs 클라우드` / `모델 vs CLI` / `CLI vs CLI`), A ⇄ B 교체, 상호 비평·심판까지 가리는 **블라인드 모드**, **Diff 뷰**(차이만 보기·동일 줄 펼치기), 속도 차/배율/tok-s/비용 요약 바, **W-L-T 승률 순위표**, `.md` 복사/다운로드, `Alt+B` / `Alt+D`. |
-| **4프로토콜 네이티브 멀티모달** | 이미지 붙여넣기/드래그·라이트박스 주석; Rust `llm-bridge`가 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 간 이미지를 변환하고 `codex`·`opencode`·`aider`·ACP에 직접 전달. |
-| **병렬 에이전트 팀 & Worktree** | 독립 Git 워크트리로 병렬 개발, 턴별 변경 세트 롤백, `/diff` 줄별 리뷰 및 고위험 작업 대화형 승인. |
-| **세밀한 워크스페이스 UX** | 추가 디렉터리/워크트리 전환 팝오버, 고정 Plan/Todo 바, 대화형 확인 카드, 음성 입력, 스트리밍 중 대기열, 긴 텍스트 접기, Markdown / 2× PNG 내보내기, 12주 히트맵, 사이드바 맞춤화, `⌘F` / `⌘/` / `⌘±`. |
-| **Java 없는 개인판 → 오픈 팀 제어 평면** | 개인은 SQLite로 즉시 시작, 팀은 하이브리드 또는 Docker Compose(승인·스케줄러·목표·PR·IM 봇·RBAC·FinOps)로 동일 저장소에서 확장. |
+| **30종 CLI + 로컬 브리지** | 국내 9종·글로벌 21종 CLI(16종 ACP 웜 풀 + Codex App Server)를 자동 탐지하고 TOML/JSON/YAML 기본 모델을 읽어 손상 shim을 제외합니다. **ACP 전용** 필터, 단건/일괄 테스트, 로컬 모델 기반 CLI 구동을 지원합니다. |
+| **Arena 비교·합의 토론** | `로컬 vs 클라우드`, `모델 vs CLI`, `CLI vs CLI` 프리셋과 A ⇄ B 교체를 제공합니다. **블라인드 모드**는 상호 비평·심판까지 이름을 가리며, Diff 뷰, 속도/비용 요약, **W-L-T 순위표**, `.md` 복사/저장, `Alt+B` / `Alt+D`를 지원합니다. |
+| **4프로토콜 네이티브 멀티모달** | 이미지 붙여넣기/드래그와 라이트박스 주석을 지원합니다. Rust `llm-bridge`가 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 간 이미지를 변환해 `codex`, `opencode`, `aider`, ACP로 직접 보냅니다. |
+| **병렬 에이전트 팀 & Worktree** | 독립 Git 워크트리로 병렬 작업하고 턴별 변경 세트를 되돌릴 수 있습니다. `/diff` 줄별 리뷰와 고위험 작업 승인 확인을 내장했습니다. |
+| **일상 작업 편의 기능** | 추가 디렉터리/워크트리 팝오버, 고정 Plan/Todo 바, 대화형 확인 카드, 음성 입력, 스트리밍 중 대기열, 긴 텍스트 접기, Markdown / 2× PNG 내보내기, 12주 히트맵, 사이드바 맞춤화, `⌘F` / `⌘/` / `⌘±`. |
+| **개인 단독 → 팀 서버** | 개인은 Java 없는 SQLite 모드로 즉시 실행하고, 팀은 하이브리드 또는 Docker Compose(승인·스케줄러·목표·PR·IM 봇·RBAC·FinOps)로 확장할 수 있습니다. |
 
 ## 빠른 시작
 
@@ -111,16 +111,16 @@ docker compose ps
 
 [승인 워크플로](docs/content/ko/workspace/workflow.md) · [예약 작업](docs/content/ko/workspace/agents.md)
 
-## 풀스택 오픈 이중 평면을 선택하는 이유
+## 다른 AI 코딩 도구와 다른 점
 
-| 비교 항목 | 단일 CLI 래퍼 | 클라이언트 오픈 + 폐쇄형 클라우드 | **MateOne (풀스택 오픈 이중 평면)** |
+| 비교 항목 | 단일 CLI 래퍼 | 클라이언트 오픈 + 폐쇄형 클라우드 | **MateOne** |
 | --- | --- | --- | --- |
-| **백엔드 소스 코드** | 없음 / 로컬 스크립트 | 비공개 서버 | **동일 저장소 100% Apache 2.0** |
-| **오프라인·무로그인 완성도** | 단일 터미널 | 팀 기능 클라우드 종속 | **단독 완결(Java 불필요 SQLite)** |
+| **백엔드 소스 코드** | 없음 / 로컬 스크립트 | 비공개 서버 | **동일 저장소 Apache 2.0(Rust + Java)** |
+| **로그인 없는 사용** | 단일 터미널 | 팀 기능 클라우드 종속 | **단독 완결(Java 불필요 SQLite)** |
 | **지원 CLI 수** | 1종 | 보통 3~5종 | **30종(16종 ACP 웜 풀 + 일괄 테스트)** |
 | **Ollama/Magpie CLI 브리지** | 환경 변수 수동 설정 | 제한적 | **Rust 4프로토콜 멀티모달 브리지** |
-| **Arena PK & 합의 토론** | 없음 | 없음 | **블라인드·Diff·W-L-T·`.md` 저장** |
-| **사용량 텔레메트리** | 도구별 상이 | 공식 빌드 기본 활성 다수 | **제로 SDK·제로 전송** |
+| **Arena 비교 & 합의 토론** | 없음 | 없음 | **블라인드·Diff·W-L-T·`.md` 저장** |
+| **사용량 텔레메트리** | 도구별 상이 | 공식 빌드 기본 활성 다수 | **분석 SDK 없음·백그라운드 전송 없음** |
 
 ## 연결 모드 선택
 
@@ -140,11 +140,11 @@ docker compose ps
 
 [요청 경로 따라가기](docs/content/ko/engineering/architecture.md) · [데스크톱 패키징](docs/content/ko/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 
-## 개인정보 보호 및 제로 텔레메트리
+## 개인정보 보호 및 로컬 데이터
 
-- **외부 분석 SDK 없음, 텔레메트리 비콘 없음, 필수 클라우드 계정 없음.**
-- API 키는 AES-256-GCM으로 로컬 암호화되며, 감사 로그는 변조 방지 해시 체인으로 유지됩니다.
-- 요청 전송 전에 로컬 Ollama/LM Studio인지 클라우드/Magpie 라우팅인지 명확하게 표시됩니다.
+- **사용 통계를 수집하지 않습니다.** 소스 빌드와 데스크톱 패키지 모두 외부 분석 SDK나 강제 클라우드 로그인을 포함하지 않습니다.
+- **API 키는 로컬에 암호화 저장합니다.** AES-256-GCM 암호화를 사용하며 실행 기록은 SHA-256 해시 체인으로 남깁니다.
+- **전송 경로를 먼저 보여 줍니다.** 요청 전에 로컬 Ollama/LM Studio인지 외부 API나 Magpie 라우팅인지 바로 확인할 수 있습니다.
 
 ## 더 알아보기
 

@@ -102,7 +102,7 @@ const ecosystems = [
 
 export const homeContent = {
   'zh-CN': {
-    eyebrow: 'Apache-2.0 · 个人模式免 Java · 支持 30 个编程 CLI（16 款 ACP）· 零遥测 · 5 种语言',
+    eyebrow: 'Apache-2.0 · 个人模式免 Java · 支持 30 个编程 CLI（16 款 ACP）· 不采集遥测 · 5 种语言',
     h1Lead: '多个智能体，一个',
     h1Accent: '可控的 AI 工作台。',
     subtitle:
@@ -253,7 +253,7 @@ export const homeContent = {
         ],
         [
           '代码和密钥会经过 MateOne 的服务器吗？',
-          '零第三方统计 SDK、零遥测信标。个人本地模式下工作台和本机引擎都在你电脑上运行；使用云端模型或云端 CLI 时请求直接发往对应服务商，发送前可核对去向。',
+          '不含第三方统计 SDK，也不在后台回传使用数据。个人本地模式下工作台和本机引擎都在你电脑上运行；使用云端模型或云端 CLI 时请求直接发往对应服务商，发送前可核对去向。',
         ],
         [
           'MateOne 和 Orca、AionUi、cmux 有什么区别？',
@@ -273,7 +273,7 @@ export const homeContent = {
     },
   },
   en: {
-    eyebrow: 'Apache-2.0 · Zero-Java local mode · 30 CLIs (16 ACP) · Zero telemetry',
+    eyebrow: 'Apache-2.0 · No Java in local mode · 30 CLIs (16 ACP) · No telemetry',
     h1Lead: 'Many agents, one ',
     h1Accent: 'controllable workspace.',
     subtitle:
@@ -424,7 +424,7 @@ export const homeContent = {
         ],
         [
           'Do my code and keys pass through MateOne servers?',
-          'Zero third-party telemetry SDKs or tracking beacons. In local mode everything runs on your machine; cloud providers and cloud CLIs receive requests directly.',
+          'No third-party analytics SDKs or background usage beacons. In local mode everything runs on your machine; cloud providers and cloud CLIs receive requests directly.',
         ],
         [
           'How does MateOne differ from Orca, AionUi or cmux?',
@@ -444,7 +444,7 @@ export const homeContent = {
     },
   },
   ja: {
-    eyebrow: 'Apache-2.0 · ローカル Java 不要 · 30 種の CLI（16 種 ACP）· ゼロテレメトリ',
+    eyebrow: 'Apache-2.0 · ローカル Java 不要 · 30 種の CLI（16 種 ACP）· テレメトリなし',
     h1Lead: '複数のエージェントを、',
     h1Accent: '制御できる一つの作業場に。',
     subtitle:
@@ -615,7 +615,7 @@ export const homeContent = {
     },
   },
   es: {
-    eyebrow: 'Apache-2.0 · Sin Java en local · 30 CLI (16 ACP) · Cero telemetría',
+    eyebrow: 'Apache-2.0 · Sin Java en local · 30 CLI (16 ACP) · Sin telemetría',
     h1Lead: 'Varios agentes, un ',
     h1Accent: 'espacio de trabajo bajo control.',
     subtitle:
@@ -766,7 +766,7 @@ export const homeContent = {
         ],
         [
           '¿Mi código o claves pasan por servidores de MateOne?',
-          'Cero SDK de analítica ni telemetría. En modo local todo corre en tu equipo; las llamadas cloud van directas a cada proveedor.',
+          'Sin SDK de analítica ni envío de telemetría. En modo local todo corre en tu equipo; las llamadas cloud van directas a cada proveedor.',
         ],
         [
           '¿En qué se diferencia de Orca, AionUi o cmux?',
@@ -786,7 +786,7 @@ export const homeContent = {
     },
   },
   ko: {
-    eyebrow: 'Apache-2.0 · 로컬 Java 불필요 · 30종 CLI(16종 ACP) · 제로 텔레메트리',
+    eyebrow: 'Apache-2.0 · 로컬 Java 불필요 · 30종 CLI(16종 ACP) · 텔레메트리 없음',
     h1Lead: '여러 에이전트를, 하나의 ',
     h1Accent: '제어 가능한 작업 공간에.',
     subtitle:

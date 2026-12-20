@@ -56,7 +56,7 @@ MateOne 帮你把本机已经装好的 **30 个编程 CLI**（其中 **16 款支
 
 ## 二、性能、自检与运维体验
 
-很多包装器每次发消息都重新冷启动一次进程，光握手就要等两三秒。MateOne 在 Rust 执行面内置了完整的工程化保障：
+很多包装器每次发消息都重新冷启动一次进程，光握手就要等两三秒。为了减少冷启动等待和环境报错，MateOne 在 Rust 本机引擎里做了几件具体处理：
 
 - **16 款 ACP 暖连接池 + Codex App Server**：对于 `kimi-code`、`opencode`、`gemini-cli`、`qoder`、`qwen-code`、`codebuddy`、`workbuddy`、`iflow`、`deepseek-harness`、`github-copilot`、`goose`、`kiro`、`auggie`、`kilo`、`vibe`、`rovo-dev` 及 `codex`，第一次提问完成启动与目录握手后，同一目录下追问直接复用会话进程，通常几十毫秒内开始流式输出。
 - **闲置自动回收**：同一套参数最多保留 2 个常驻进程，闲置 3 分钟后自动释放；随时可在顶部 **Monitor** 手动清理。
@@ -85,7 +85,7 @@ MateOne 帮你把本机已经装好的 **30 个编程 CLI**（其中 **16 款支
 
 ## 四、原生多模态图片直传与四协议桥接转换
 
-粘贴或拖拽图片后，MateOne 不会把整段 Base64 塞进文本提示词，而是按目标通道自动选择最优的原生图片交付方式：
+粘贴或拖拽图片后，MateOne 不会把整段 Base64 塞进文本提示词，而是按目标通道选最合适的方式把图片直接传过去：
 
 - **Rust `llm-bridge` 四协议图片互转**：
   - OpenAI Chat (`image_url`) ⇄ OpenAI Responses (`input_image`)

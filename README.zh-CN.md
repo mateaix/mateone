@@ -4,22 +4,22 @@
 
 [GitHub · 源代码](https://github.com/mateaix/mateone) · [发行版本](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
 
-> **全栈开源（Rust + Java）** · **个人模式免 Java** · **30 款编程 CLI（16 款 ACP）** · **零遥测** · **5 种界面语言** · **Apache 2.0**
+> **前后端同仓开源（Rust + Java）** · **个人使用免 Java** · **30 款编程 CLI（16 款 ACP）** · **不采集遥测** · **5 种界面语言** · **Apache 2.0**
 
-**MateOne 是一款真正全栈开源的 AI 工程工作台，没有任何核心逻辑藏在闭源云端。** 在专业级竞技场里并排对比两个模型或编程 CLI，统一调度 **30 款本机编程 CLI**（没有官方订阅也能通过 Rust 桥接接本地 Ollama / LM Studio / Magpie），在本地逐行审查 Git 差异与工作树，需要团队协作时随时无缝扩展到审批流与多角色治理。
+**桌面端、Web 界面、Rust 本机引擎和 Java 团队后端都在同一个仓库里（Apache 2.0），没有藏在背后的闭源云。** 你可以在 Arena 里把两个模型或 CLI 放一起对比，统一管理本机 **30 款编程 CLI**（没有官方订阅也能通过 Rust 桥接接本地 Ollama、LM Studio 或 Magpie），在本地逐行看 Git 差异；团队一起用时，再按需启 Java 后端打开审批流和权限管理。
 
 [试发第一条消息](docs/content/zh-CN/start/intro.md) · [接入本机 CLI](docs/content/zh-CN/models/local.md) · [审查补丁](docs/content/zh-CN/workspace/review.md) · [配置审批](docs/content/zh-CN/workspace/workflow.md)
 
 ## 一眼看懂 MateOne
 
-| 核心能力 | 开箱即得 |
+| 模块 | 现在能直接做什么 |
 | --- | --- |
-| **30 款编程 CLI + 本地桥接** | 自动发现 9 款国内生态 + 21 款全球生态 CLI（**16 款 ACP 暖连接** + Codex App Server），自动探测 TOML/JSON/YAML 默认模型，支持 **仅 ACP** 筛选、单个/批量只读测试、损坏 Shim 自动过滤；可借 Ollama、LM Studio、Magpie 或自有 Key 驱动任意 CLI。 |
-| **专业 PK 竞技场与三轮共识辩论** | 快捷对局预设（`本地 vs 云端` / `模型 vs CLI` / `CLI vs CLI`）、A ⇄ B 一键互换、**全链路盲测模式**（透传至第 2 轮互审与第 3 轮裁判）、行级 **Diff 视图**（仅看差异 + 可展开相同行折叠）、速度差/倍率/tok-s/费用汇总条、**W-L-T 胜率排行榜**、一键复制/下载 `.md` 报告、`Alt+B` / `Alt+D`。 |
-| **原生四协议多模态图片直传** | 剪贴板粘贴/拖拽图片并做行内灯箱批注；Rust `llm-bridge` 在 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 间实时互转图片结构，并直传 `codex`、`opencode`、`aider` 及 ACP 对端。 |
-| **并行智能体团队与 Git Worktree** | 多成员隔离 Git 工作树并发改动，按轮次追踪 ChangeSet 并支持一键回滚；`/diff` 逐行批注与高风险操作交互审批。 |
-| **极致工作台细节** | 快捷工作区浮层（附加目录 Extra Dirs / Worktree）、顶部固定 Plan/Todo 条、交互式单选/多选追问卡、语音听写、流式排队、长文本折叠、多选导出 Markdown / 2× PNG 长图、12 周活跃热力图、自定义侧栏、`⌘F` / `⌘/` / `⌘±`。 |
-| **免 Java 个人版 → 全栈开源团队版** | 个人本机采用免 Java SQLite 模式即开即用；团队可启用混合模式或 Docker Compose（审批流、定时任务、目标、PR 跟进、IM 机器人、RBAC、FinOps），全部代码在本仓库开源。 |
+| **30 款编程 CLI + 本地桥接** | 自动发现 9 款国内生态和 21 款全球生态 CLI（16 款 ACP 暖连接 + Codex App Server），读取 TOML/JSON/YAML 默认模型并过滤损坏的 shim。支持仅看 ACP、单个或批量只读测活，也能用 Ollama、LM Studio、Magpie 或自有 Key 驱动任意 CLI。 |
+| **模型对比（Arena）与共识辩论** | 内置 `本地 vs 云端`、`模型 vs CLI`、`CLI vs CLI` 预设和 A ⇄ B 互换。开启**盲测**后，互审与裁判阶段也会隐藏模型名；支持行级 Diff（仅看差异 + 折叠展开）、速度/相似度/费用汇总、**W-L-T 榜**、复制或下载 `.md` 报告，快捷键 `Alt+B` / `Alt+D`。 |
+| **四协议原生图片多模态** | 剪贴板粘贴或拖拽图片，支持灯箱内画笔批注。Rust `llm-bridge` 在 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 之间实时转换图片格式，并直传 `codex`、`opencode`、`aider` 和 ACP 对端。 |
+| **并行智能体团队与 Git Worktree** | 多成员在各自独立的 Git 工作树里并行改代码，按轮次记录 ChangeSet 并支持单轮回滚。用 `/diff` 逐行批注，高风险操作先弹窗确认。 |
+| **日常顺手功能** | 工作区目录浮层（Extra Dirs / Worktree）、顶部固定 Plan/Todo 条、单选/多选追问卡、语音听写、流式排队、长文本折叠。支持多选导出 Markdown 或 2× PNG 长图、12 周活跃热力图、自定义侧栏，以及 `⌘F` / `⌘/` / `⌘±`。 |
+| **个人单机 → 团队部署** | 个人本机走免 Java 的 SQLite 模式，启动就能用；团队可切换混合模式或 Docker Compose，开启审批流、定时任务、目标、PR 跟进、IM 机器人、RBAC 和 FinOps。 |
 
 ## 快速开始
 
@@ -124,16 +124,16 @@ docker compose ps
 
 [流程审批](docs/content/zh-CN/workspace/workflow.md) · [定时任务](docs/content/zh-CN/workspace/agents.md)
 
-## 为什么选择全栈开源双平面？
+## 和常见 AI 编程工具的区别
 
-| 对比维度 | 单 CLI 终端包装器 | 客户端开源 + 后端闭源云服务 | **MateOne（全栈开源双平面）** |
+| 对比项 | 单 CLI 终端包装器 | 客户端开源 + 闭源云后端 | **MateOne** |
 | --- | --- | --- | --- |
-| **服务端源码** | 无 / 仅本地脚本 | 闭源托管服务端 | **100% Apache 2.0 同仓开源**（Rust + Java） |
-| **离线 / 免登录完整度** | 仅单终端可用 | 核心团队与同步能力绑定云账号 | **完整单机工作台**（免 Java SQLite） |
-| **支持编程 CLI 数量** | 1 款 | 通常内置 3–5 款引擎 | **30 款 CLI**（16 款 ACP 暖连接 + 批量测活） |
-| **用本地 Ollama/Magpie 驱动 CLI** | 手工改环境变量 | 受限或需绕行云端路由 | **内置 Rust 四协议多模态桥接** |
-| **Arena PK 与共识辩论** | 无 | 无 | **内置盲测、Diff、W-L-T 榜、`.md` 导出** |
-| **使用统计与遥测** | 视项目而定 | 官方包常默认开启统计上报 | **零遥测 SDK、零追踪信标** |
+| **服务端源码** | 无 / 仅本地脚本 | 闭源托管服务端 | **Rust + Java 同仓开源（Apache 2.0）** |
+| **不登录能不能完整用** | 仅单终端可用 | 团队与同步能力绑定云账号 | **单机完整可用（免 Java SQLite）** |
+| **支持编程 CLI 数量** | 1 款 | 通常 3–5 款 | **30 款 CLI**（16 款 ACP 暖连接 + 批量测活） |
+| **用本地 Ollama / Magpie 驱动 CLI** | 手工改环境变量 | 受限或需走云端路由 | **内置 Rust 四协议多模态桥接** |
+| **Arena 对比与共识辩论** | 无 | 无 | **盲测、Diff、W-L-T 榜、`.md` 导出** |
+| **使用统计** | 视项目而定 | 官方包常默认开启上报 | **无统计 SDK，不回传使用数据** |
 
 ## 选择连接模式
 
@@ -155,11 +155,11 @@ docker compose ps
 
 [技术架构](docs/content/zh-CN/engineering/architecture.md) · [桌面打包](docs/content/zh-CN/engineering/packaging.md) · [架构说明](ARCHITECTURE.md)
 
-## 隐私与零遥测
+## 隐私与本地数据
 
-- **零第三方统计 SDK、零遥测信标、零强制云端账号。** 源码构建与桌面发行版均不会静默回传启动次数、活跃度或模型用量。
-- **本地加密与可验证审计。** 凭证使用 AES-256-GCM 本地加密保存，执行轨迹采用防篡改哈希链记录。
-- **路由去向透明可见。** 发送前可明确看到当前走的是本地 Ollama / LM Studio、云端 API 还是 Magpie 路由组。
+- **不采集使用统计。** 源码构建和桌面安装包都不含第三方统计 SDK，也没有后台上报或强制云账号。
+- **凭证本地加密。** API Key 用 AES-256-GCM 存在本地，执行记录带 SHA-256 哈希链便于核对改动。
+- **发往哪儿看得见。** 提问前可以确认当前走的是本地 Ollama / LM Studio、云端 API 还是 Magpie 路由组。
 
 ## 进一步了解
 

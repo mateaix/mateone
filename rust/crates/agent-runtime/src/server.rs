@@ -20,8 +20,8 @@ use crate::cli_adapter::{
 };
 use crate::exec::{run_workspace_command, ShellExecRequest};
 use crate::file_browser::{
-    fuzzy_find_files, list_workspace_tree, read_workspace_file, search_workspace_content,
-    FileBrowserError,
+    fuzzy_find_files, list_directory_browser, list_workspace_tree, read_workspace_file,
+    save_image_attachment, search_workspace_content, FileBrowserError,
 };
 use crate::harness::{HarnessKind, TurnRequest};
 use crate::im_gateway::{
@@ -184,6 +184,21 @@ pub struct FileSearchRequest {
     pub limit: usize,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ListDirsRequest {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub show_hidden: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SaveImageAttachmentRequest {
+    pub name: String,
+    pub mime_type: String,
+    pub data_base64: String,
+}
+
 fn default_limit() -> usize {
     50
 }
@@ -285,6 +300,12 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/files/read", post(files_read))
         .route("/v1/files/fuzzy", post(files_fuzzy))
         .route("/v1/files/search", post(files_search))
+        .route("/v1/files/list-dirs", post(files_list_dirs))
+        .route(
+            "/v1/files/attachments/image",
+            post(files_save_image_attachment)
+                .layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)),
+        )
         .route("/v1/workspace/exec", post(workspace_exec))
         .route("/v1/git/context", post(git_context))
         .route("/v1/git/diff", post(git_diff))
@@ -603,6 +624,8 @@ fn map_fb_error(err: FileBrowserError) -> (StatusCode, Json<serde_json::Value>) 
         FileBrowserError::PathTraversal => StatusCode::FORBIDDEN,
         FileBrowserError::NotFound(_) => StatusCode::NOT_FOUND,
         FileBrowserError::BinaryFile => StatusCode::UNPROCESSABLE_ENTITY,
+        FileBrowserError::InvalidInput(_) => StatusCode::BAD_REQUEST,
+        FileBrowserError::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
         FileBrowserError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (status, Json(serde_json::json!({ "error": err.to_string() })))
@@ -632,6 +655,29 @@ async fn files_fuzzy(Json(req): Json<FileSearchRequest>) -> impl IntoResponse {
 async fn files_search(Json(req): Json<FileSearchRequest>) -> impl IntoResponse {
     match search_workspace_content(&PathBuf::from(&req.root), &req.query, req.limit) {
         Ok(hits) => (StatusCode::OK, Json(serde_json::to_value(hits).unwrap())),
+        Err(err) => map_fb_error(err),
+    }
+}
+
+async fn files_list_dirs(Json(req): Json<ListDirsRequest>) -> impl IntoResponse {
+    match list_directory_browser(req.path.as_deref(), req.show_hidden) {
+        Ok(listing) => (StatusCode::OK, Json(serde_json::to_value(listing).unwrap())),
+        Err(err) => map_fb_error(err),
+    }
+}
+
+async fn files_save_image_attachment(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<SaveImageAttachmentRequest>,
+) -> impl IntoResponse {
+    let base_dir = state
+        .local_store
+        .db_path()
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    match save_image_attachment(&base_dir, &req.name, &req.mime_type, &req.data_base64) {
+        Ok(saved) => (StatusCode::CREATED, Json(serde_json::to_value(saved).unwrap())),
         Err(err) => map_fb_error(err),
     }
 }

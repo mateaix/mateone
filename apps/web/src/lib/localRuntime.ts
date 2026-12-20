@@ -205,6 +205,89 @@ export async function restartDesktopLocalDaemon(): Promise<DesktopRuntimeInfo | 
   return null;
 }
 
+export async function pickDesktopWorkspaceDirectory(
+  initialDir?: string,
+): Promise<string | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const w = window as unknown as {
+      __TAURI_INTERNALS__?: {
+        invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+      };
+    };
+    if (w.__TAURI_INTERNALS__?.invoke) {
+      const picked = await w.__TAURI_INTERNALS__.invoke<string | null>(
+        'pick_workspace_directory',
+        { initialDir: initialDir?.trim() || null },
+      );
+      return picked && picked.trim() ? picked.trim() : null;
+    }
+  } catch {
+    // ignore outside Tauri runtime
+  }
+  return null;
+}
+
+export interface DirectoryBrowserEntry {
+  name: string;
+  path: string;
+  is_git_repo: boolean;
+}
+
+export interface QuickRootEntry {
+  label: string;
+  path: string;
+}
+
+export interface DirectoryBrowserListing {
+  current_path: string;
+  parent_path: string | null;
+  quick_roots: QuickRootEntry[];
+  entries: DirectoryBrowserEntry[];
+}
+
+export async function listLocalDirectories(
+  path?: string,
+  showHidden = false,
+): Promise<DirectoryBrowserListing> {
+  const cfg = getConnectionConfig();
+  return fetchJsonWithTimeout<DirectoryBrowserListing>(
+    `${cfg.localRuntimeUrl}/v1/files/list-dirs`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ path: path?.trim() || null, show_hidden: showHidden }),
+    },
+    5000,
+  );
+}
+
+export interface SavedImageAttachment {
+  path: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+}
+
+export async function uploadImageAttachment(params: {
+  name: string;
+  mimeType: string;
+  dataBase64: string;
+}): Promise<SavedImageAttachment> {
+  const cfg = getConnectionConfig();
+  return fetchJsonWithTimeout<SavedImageAttachment>(
+    `${cfg.localRuntimeUrl}/v1/files/attachments/image`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        name: params.name,
+        mime_type: params.mimeType,
+        data_base64: params.dataBase64,
+      }),
+    },
+    15000,
+  );
+}
+
 async function pingLocalService(
   id: LocalServiceHealth['id'],
   label: string,
@@ -923,10 +1006,26 @@ export async function streamLocalCliTurn(
   );
 }
 
+export type ChatMessageContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
+export type ChatMessageContent = string | ChatMessageContentPart[];
+
+function estimateMessageChars(content: ChatMessageContent): number {
+  if (typeof content === 'string') return content.length;
+  let total = 0;
+  for (const part of content) {
+    if (part.type === 'text') total += part.text.length;
+    else total += 1024;
+  }
+  return total;
+}
+
 export async function streamLocalModelChat(params: {
   baseUrl: string;
   model: string;
-  messages: Array<{ role: string; content: string }>;
+  messages: Array<{ role: string; content: ChatMessageContent }>;
   apiKey?: string;
   protocol?: string;
   reasoningEffort?: string | null;
@@ -990,7 +1089,7 @@ export async function streamLocalModelChat(params: {
     if (content) params.onDelta?.(content);
     return {
       content,
-      inputTokens: json.usage?.prompt_tokens ?? Math.max(1, Math.round(params.messages.map((m) => m.content).join('').length / 4)),
+      inputTokens: json.usage?.prompt_tokens ?? Math.max(1, Math.round(params.messages.reduce((sum, m) => sum + estimateMessageChars(m.content), 0) / 4)),
       outputTokens: json.usage?.completion_tokens ?? Math.max(1, Math.round(content.length / 4)),
       engine: 'rust-llm-bridge/local',
     };

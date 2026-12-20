@@ -1,9 +1,11 @@
-import type { ReactNode, RefObject } from 'react';
+import { useState, type ReactNode, type RefObject } from 'react';
 import {
+  AlertTriangle,
   ArrowUp,
   AtSign,
   Columns2,
   Folder,
+  Image as ImageIcon,
   ListPlus,
   Paperclip,
   Quote,
@@ -25,6 +27,9 @@ import {
   type SlashCommandItem,
 } from './composerPalette';
 import { AtMentionPopover, SlashCommandPopover } from './ComposerPalettes';
+import { extractClipboardFiles, formatImageBytes } from './composerImages';
+import { ImageLightboxModal } from './ImageLightboxModal';
+import { ProjectFolderDialog } from './ProjectFolderDialog';
 import {
   ComposerEffortControl,
   type ReasoningEffortLevel,
@@ -43,7 +48,9 @@ export interface WorkspaceComposerProps {
   onSelectAt: (item: AtResourceItem) => void;
   draggingFiles: boolean;
   onDraggingFilesChange: (dragging: boolean) => void;
-  onAttachLocalFiles: (files: FileList | null) => void;
+  onAttachLocalFiles: (files: FileList | File[] | null) => void;
+  attachmentNotice?: string | null;
+  onDismissAttachmentNotice?: () => void;
   quotedText: string | null;
   onClearQuote: () => void;
   attachedChips: AttachedContextChip[];
@@ -104,6 +111,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     draggingFiles,
     onDraggingFilesChange,
     onAttachLocalFiles,
+    attachmentNotice,
+    onDismissAttachmentNotice,
     quotedText,
     onClearQuote,
     attachedChips,
@@ -149,6 +158,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     activeCliTurnIdRef,
     abortRef,
   } = props;
+
+  const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null);
+  const imageChips = attachedChips.filter((c) => c.type === 'image');
+  const contextChips = attachedChips.filter((c) => c.type !== 'image');
 
   const hasCliSelection =
     modelSelection.startsWith('cli::') ||
@@ -235,9 +248,83 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           </div>
         )}
 
-        {attachedChips.length > 0 && (
+        {attachmentNotice && (
+          <div
+            role="status"
+            data-testid="composer-attachment-notice"
+            className="mb-2 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+            style={{
+              backgroundColor: 'rgba(239, 68, 68, 0.08)',
+              borderColor: 'rgba(239, 68, 68, 0.28)',
+              color: 'var(--mo-status-error)',
+            }}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{attachmentNotice}</span>
+            </span>
+            {onDismissAttachmentNotice && (
+              <button
+                type="button"
+                onClick={onDismissAttachmentNotice}
+                className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
+                aria-label="Dismiss notice"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {imageChips.length > 0 && (
+          <div
+            data-testid="composer-image-strip"
+            className="mb-2 flex flex-wrap items-center gap-2"
+          >
+            {imageChips.map((chip) => (
+              <div
+                key={chip.key}
+                className="group relative h-14 w-14 overflow-hidden rounded-xl border"
+                style={{
+                  backgroundColor: 'var(--mo-bg-canvas)',
+                  borderColor: 'var(--mo-border-default)',
+                }}
+                title={`${chip.label}${chip.sizeBytes ? ` (${formatImageBytes(chip.sizeBytes)})` : ''}`}
+              >
+                {chip.dataUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewImage({ src: chip.dataUrl!, alt: chip.label })}
+                    className="h-full w-full cursor-pointer overflow-hidden"
+                    aria-label={t('composer.imagePreviewTitle')}
+                  >
+                    <img
+                      src={chip.dataUrl}
+                      alt={chip.label}
+                      className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
+                    />
+                  </button>
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center">
+                    <ImageIcon className="h-5 w-5" style={{ color: 'var(--mo-fg-muted)' }} />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRemoveChip(chip.key)}
+                  className="absolute right-1 top-1 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-black/65 text-white opacity-90 transition-opacity hover:bg-black/85"
+                  aria-label={`Remove ${chip.label}`}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {contextChips.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
-            {attachedChips.map((chip) => {
+            {contextChips.map((chip) => {
               const routeLabel = chip.type === 'bot' ? companionRouteLabels?.[chip.key] : undefined;
               return (
                 <span
@@ -299,6 +386,13 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           onKeyUp={(e) =>
             onCaretChange(e.currentTarget.selectionStart ?? draft.length)
           }
+          onPaste={(e) => {
+            const { images, otherFiles } = extractClipboardFiles(e.clipboardData ?? null);
+            if (images.length > 0 || otherFiles.length > 0) {
+              e.preventDefault();
+              onAttachLocalFiles([...images, ...otherFiles]);
+            }
+          }}
           onKeyDown={(e) => {
             if (trigger.kind !== 'none' && !e.nativeEvent.isComposing) {
               const activeLen =
@@ -758,34 +852,22 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           </div>
         )}
 
-        {showCwdEditor && (
-          <div
-            className="mt-2 flex items-center gap-2 border-t pt-2"
-            style={{ borderColor: 'var(--mo-border-default)' }}
-          >
-            <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-              CWD:
-            </span>
-            <input
-              autoFocus
-              value={workspaceRoot}
-              onChange={(e) => onWorkspaceRootChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' || e.key === 'Enter') {
-                  e.preventDefault();
-                  onSetShowCwdEditor(false);
-                  textareaRef.current?.focus();
-                }
-              }}
-              className="flex-1 rounded border px-2 py-1 font-mono text-[11px]"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                borderColor: 'var(--mo-border-default)',
-              }}
-            />
-          </div>
-        )}
+        <ProjectFolderDialog
+          open={showCwdEditor}
+          onClose={() => onSetShowCwdEditor(false)}
+          currentPath={workspaceRoot}
+          onSelect={(next) => {
+            onWorkspaceRootChange(next);
+            onSetShowCwdEditor(false);
+            textareaRef.current?.focus();
+          }}
+        />
       </div>
+      <ImageLightboxModal
+        src={previewImage?.src ?? null}
+        alt={previewImage?.alt ?? ''}
+        onClose={() => setPreviewImage(null)}
+      />
     </div>
   );
 }

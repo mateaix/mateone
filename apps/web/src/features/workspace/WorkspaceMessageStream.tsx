@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Eraser, FileCode2, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
+import { ArrowDown, Eraser, FileCode2, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -23,6 +23,7 @@ import {
 } from '../bots/companionUxStore';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
+import { ImageLightboxModal } from './ImageLightboxModal';
 import { WorkspaceInlineSetupCard } from './WorkspaceInlineSetupCard';
 import { AssistantAvatar, UserQuoteCard } from './WorkspaceMessageComponents';
 import {
@@ -178,6 +179,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
 
   const { t } = useI18n();
   const [resetTick, setResetTick] = useState(0);
+  const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null);
   useEffect(() => {
     const bump = () => setResetTick((n) => n + 1);
     window.addEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
@@ -364,10 +366,46 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                           })}
                         </div>
                       )}
+                      {parsedUser.images.length > 0 && (
+                        <div className="flex flex-wrap gap-2" data-testid="message-image-strip">
+                          {parsedUser.images.map((img, iIdx) =>
+                            img.dataUrl ? (
+                              <button
+                                key={`${img.name}-${iIdx}`}
+                                type="button"
+                                onClick={() => setPreviewImage({ src: img.dataUrl!, alt: img.name })}
+                                className="group block h-24 w-24 cursor-pointer overflow-hidden rounded-xl border"
+                                style={{ borderColor: 'var(--mo-border-default)' }}
+                                title={img.name}
+                              >
+                                <img
+                                  src={img.dataUrl}
+                                  alt={img.name}
+                                  className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
+                                />
+                              </button>
+                            ) : (
+                              <span
+                                key={`${img.name}-${iIdx}`}
+                                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                                style={{
+                                  backgroundColor: 'var(--mo-bg-surface)',
+                                  borderColor: 'var(--mo-border-default)',
+                                  color: 'var(--mo-fg-secondary)',
+                                }}
+                                title={img.path || img.name}
+                              >
+                                <ImageIcon className="h-3 w-3 shrink-0" />
+                                <span>{img.name}</span>
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      )}
                       {parsedUser.quoteText && (
                         <UserQuoteCard quoteText={parsedUser.quoteText} />
                       )}
-                      <div>{parsedUser.bodyText}</div>
+                      {parsedUser.bodyText && <div>{parsedUser.bodyText}</div>}
                     </div>
                     <MessageActionBar
                       role="user"
@@ -735,6 +773,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
 
         <div className="mx-auto max-w-3xl">{composerNode}</div>
       </div>
+      <ImageLightboxModal
+        src={previewImage?.src ?? null}
+        alt={previewImage?.alt ?? ''}
+        onClose={() => setPreviewImage(null)}
+      />
     </>
   );
 }

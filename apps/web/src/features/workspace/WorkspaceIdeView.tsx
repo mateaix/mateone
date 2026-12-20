@@ -1094,7 +1094,7 @@ export function WorkspaceIdeView({
     trigger,
     slashItems,
     atItems,
-    handleAttachLocalFiles,
+    handleAttachLocalFiles, attachmentNotice, clearAttachmentNotice,
     handleSelectSlash,
     handleSelectAt,
     insertComposerChar,
@@ -1184,6 +1184,7 @@ export function WorkspaceIdeView({
       draggingFiles={draggingFiles}
       onDraggingFilesChange={setDraggingFiles}
       onAttachLocalFiles={(files) => void handleAttachLocalFiles(files)}
+      attachmentNotice={attachmentNotice} onDismissAttachmentNotice={clearAttachmentNotice}
       quotedText={quotedText}
       onClearQuote={() => setQuotedText(null)}
       attachedChips={attachedChips}

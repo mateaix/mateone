@@ -27,9 +27,44 @@ pub enum FileBrowserError {
     NotFound(String),
     #[error("binary file cannot be read as UTF-8 text")]
     BinaryFile,
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
+    #[error("payload too large: {0}")]
+    PayloadTooLarge(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DirectoryBrowserEntry {
+    pub name: String,
+    pub path: String,
+    pub is_git_repo: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuickRootEntry {
+    pub label: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DirectoryBrowserListing {
+    pub current_path: String,
+    pub parent_path: Option<String>,
+    pub quick_roots: Vec<QuickRootEntry>,
+    pub entries: Vec<DirectoryBrowserEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedImageAttachment {
+    pub path: String,
+    pub name: String,
+    pub mime_type: String,
+    pub size_bytes: u64,
+}
+
+const MAX_IMAGE_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
@@ -327,6 +362,186 @@ pub fn search_workspace_content(
     Ok(hits)
 }
 
+fn resolve_home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+fn build_quick_roots() -> Vec<QuickRootEntry> {
+    let mut roots: Vec<QuickRootEntry> = Vec::new();
+    let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+
+    if let Some(home) = resolve_home_dir() {
+        let candidates: [(&str, PathBuf); 6] = [
+            ("Home", home.clone()),
+            ("Desktop", home.join("Desktop")),
+            ("Documents", home.join("Documents")),
+            ("Downloads", home.join("Downloads")),
+            ("Codes", home.join("Codes")),
+            ("Projects", home.join("Projects")),
+        ];
+        for (label, path) in candidates {
+            if let Ok(canon) = fs::canonicalize(&path) {
+                if canon.is_dir() && seen.insert(canon.clone()) {
+                    roots.push(QuickRootEntry {
+                        label: label.to_string(),
+                        path: canon.to_string_lossy().into_owned(),
+                    });
+                }
+            }
+        }
+    }
+    roots
+}
+
+/// Lists immediate subdirectories and quick-jump roots for the interactive project folder picker.
+pub fn list_directory_browser(
+    path: Option<&str>,
+    show_hidden: bool,
+) -> Result<DirectoryBrowserListing, FileBrowserError> {
+    let raw = path.map(str::trim).unwrap_or("");
+    let target = if raw.is_empty() || raw == "." {
+        std::env::current_dir()
+            .ok()
+            .or_else(resolve_home_dir)
+            .ok_or_else(|| FileBrowserError::NotFound("current directory".to_string()))?
+    } else {
+        PathBuf::from(raw)
+    };
+
+    if !target.exists() {
+        return Err(FileBrowserError::NotFound(target.to_string_lossy().into_owned()));
+    }
+    let canonical = fs::canonicalize(&target)?;
+    if !canonical.is_dir() {
+        return Err(FileBrowserError::InvalidInput(format!(
+            "not a directory: {}",
+            canonical.to_string_lossy()
+        )));
+    }
+
+    let parent_path = canonical
+        .parent()
+        .map(|p| p.to_string_lossy().into_owned());
+
+    let mut entries: Vec<DirectoryBrowserEntry> = Vec::new();
+    for item in fs::read_dir(&canonical)? {
+        let Ok(entry) = item else { continue };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !show_hidden && name.starts_with('.') {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(entry.path()) else {
+            continue;
+        };
+        if !meta.is_dir() {
+            continue;
+        }
+        let entry_path = entry.path();
+        let is_git_repo = entry_path.join(".git").exists();
+        entries.push(DirectoryBrowserEntry {
+            name,
+            path: entry_path.to_string_lossy().into_owned(),
+            is_git_repo,
+        });
+    }
+    entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+
+    Ok(DirectoryBrowserListing {
+        current_path: canonical.to_string_lossy().into_owned(),
+        parent_path,
+        quick_roots: build_quick_roots(),
+        entries,
+    })
+}
+
+fn extension_for_image_mime(mime_type: &str) -> Result<(&'static str, &'static str), FileBrowserError> {
+    match mime_type.trim().to_ascii_lowercase().as_str() {
+        "image/png" => Ok(("png", "image/png")),
+        "image/jpeg" | "image/jpg" => Ok(("jpg", "image/jpeg")),
+        "image/webp" => Ok(("webp", "image/webp")),
+        "image/gif" => Ok(("gif", "image/gif")),
+        other => Err(FileBrowserError::InvalidInput(format!(
+            "unsupported image mime type: {other}"
+        ))),
+    }
+}
+
+fn sanitize_filename_stem(raw_name: &str) -> String {
+    let base = Path::new(raw_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("image");
+    let cleaned: String = base
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '-' || c == '_');
+    if trimmed.is_empty() {
+        "image".to_string()
+    } else {
+        trimmed.chars().take(48).collect()
+    }
+}
+
+/// Validates and persists a pasted/uploaded image attachment under `<base_dir>/uploads/images`.
+pub fn save_image_attachment(
+    base_dir: &Path,
+    filename: &str,
+    mime_type: &str,
+    data_base64: &str,
+) -> Result<SavedImageAttachment, FileBrowserError> {
+    use base64::Engine;
+
+    let (ext, normalized_mime) = extension_for_image_mime(mime_type)?;
+    let trimmed = data_base64.trim();
+    let raw_b64 = if let Some(idx) = trimmed.find(";base64,") {
+        &trimmed[idx + ";base64,".len()..]
+    } else {
+        trimmed
+    };
+    if raw_b64.is_empty() {
+        return Err(FileBrowserError::InvalidInput("empty image payload".to_string()));
+    }
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(raw_b64)
+        .map_err(|e| FileBrowserError::InvalidInput(format!("invalid base64 payload: {e}")))?;
+    if decoded.is_empty() {
+        return Err(FileBrowserError::InvalidInput("empty decoded image".to_string()));
+    }
+    if decoded.len() > MAX_IMAGE_ATTACHMENT_BYTES {
+        return Err(FileBrowserError::PayloadTooLarge(format!(
+            "image exceeds {} bytes",
+            MAX_IMAGE_ATTACHMENT_BYTES
+        )));
+    }
+
+    let upload_dir = base_dir.join("uploads").join("images");
+    fs::create_dir_all(&upload_dir)?;
+
+    let stem = sanitize_filename_stem(filename);
+    let short_id = &uuid::Uuid::new_v4().simple().to_string()[..10];
+    let saved_name = format!("{stem}-{short_id}.{ext}");
+    let dest = upload_dir.join(&saved_name);
+    fs::write(&dest, &decoded)?;
+    let canonical = fs::canonicalize(&dest).unwrap_or(dest);
+
+    Ok(SavedImageAttachment {
+        path: canonical.to_string_lossy().into_owned(),
+        name: saved_name,
+        mime_type: normalized_mime.to_string(),
+        size_bytes: decoded.len() as u64,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,6 +597,67 @@ mod tests {
         assert_eq!(paths[1], "src/router.rs");
         assert_eq!(paths[2], "src/router_config.rs");
         assert_eq!(paths[3], "src/my_router_helper.rs");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lists_directories_with_git_badge_and_hidden_toggle() {
+        let dir = std::env::temp_dir().join(format!(
+            "mateone_dir_browser_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(dir.join("alpha-repo/.git")).unwrap();
+        fs::create_dir_all(dir.join("beta-folder")).unwrap();
+        fs::create_dir_all(dir.join(".hidden-dir")).unwrap();
+        fs::write(dir.join("plain-file.txt"), "not a dir").unwrap();
+
+        let visible = list_directory_browser(Some(&dir.to_string_lossy()), false).unwrap();
+        assert!(visible.parent_path.is_some());
+        let names: Vec<&str> = visible.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["alpha-repo", "beta-folder"]);
+        assert!(visible.entries[0].is_git_repo);
+        assert!(!visible.entries[1].is_git_repo);
+
+        let with_hidden = list_directory_browser(Some(&dir.to_string_lossy()), true).unwrap();
+        assert!(with_hidden.entries.iter().any(|e| e.name == ".hidden-dir"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saves_valid_image_attachment_and_rejects_bad_mime_or_oversize() {
+        use base64::Engine;
+
+        let dir = std::env::temp_dir().join(format!(
+            "mateone_img_attach_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        // Minimal valid 1x1 PNG bytes
+        let png_bytes: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+            0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        ];
+        let b64 = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png_bytes)
+        );
+        let saved = save_image_attachment(&dir, "../weird name?.png", "image/png", &b64).unwrap();
+        assert!(saved.path.ends_with(".png"));
+        assert_eq!(saved.mime_type, "image/png");
+        assert_eq!(saved.size_bytes, png_bytes.len() as u64);
+        assert!(Path::new(&saved.path).exists());
+
+        assert!(matches!(
+            save_image_attachment(&dir, "bad.svg", "image/svg+xml", &b64),
+            Err(FileBrowserError::InvalidInput(_))
+        ));
+
+        let big = vec![1u8; MAX_IMAGE_ATTACHMENT_BYTES + 1];
+        let big_b64 = base64::engine::general_purpose::STANDARD.encode(&big);
+        assert!(matches!(
+            save_image_attachment(&dir, "big.png", "image/png", &big_b64),
+            Err(FileBrowserError::PayloadTooLarge(_))
+        ));
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

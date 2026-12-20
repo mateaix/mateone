@@ -56,10 +56,13 @@ export interface AtResourceItem {
 
 export interface AttachedContextChip {
   key: string;
-  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'local-file';
+  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'local-file' | 'image';
   label: string;
   path?: string;
   content?: string;
+  mimeType?: string;
+  dataUrl?: string;
+  sizeBytes?: number;
 }
 
 export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [

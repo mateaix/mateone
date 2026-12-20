@@ -3,6 +3,11 @@ import { useI18n } from '../../i18n';
 import { fuzzyFindWorkspaceFiles } from '../../lib/localRuntime';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
+  isImageFile,
+  MAX_IMAGES_PER_TURN,
+  readAndStageImageFile,
+} from './composerImages';
+import {
   detectComposerTrigger,
   filterAtResources,
   mergeAndFilterSlashCommands,
@@ -60,12 +65,37 @@ export function useWorkspacePaletteActions(params: {
 
   const [paletteIndex, setPaletteIndex] = useState(0);
   const [fuzzyFiles, setFuzzyFiles] = useState<AtResourceItem[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  const clearAttachmentNotice = useCallback(() => setAttachmentNotice(null), []);
 
   const handleAttachLocalFiles = useCallback(
-    async (fileList: FileList | null) => {
+    async (fileList: FileList | File[] | null) => {
       if (!fileList || fileList.length === 0) return;
+      const incoming = Array.from(fileList);
+      const imageFiles = incoming.filter(isImageFile);
+      const textFiles = incoming.filter((f) => !isImageFile(f));
+      const notices: string[] = [];
       const additions: AttachedContextChip[] = [];
-      for (const file of Array.from(fileList).slice(0, 5)) {
+
+      if (imageFiles.length > 0) {
+        if (imageFiles.length > MAX_IMAGES_PER_TURN) {
+          notices.push(t('composer.imageLimitReached', { max: MAX_IMAGES_PER_TURN }));
+        }
+        for (const imgFile of imageFiles.slice(0, MAX_IMAGES_PER_TURN)) {
+          const staged = await readAndStageImageFile(imgFile);
+          if (staged.ok) {
+            additions.push(staged.chip);
+          } else if (staged.reason === 'too-large') {
+            notices.push(t('composer.imageTooLarge', { name: staged.fileName }));
+          } else if (staged.reason === 'unsupported') {
+            notices.push(t('composer.imageUnsupported', { name: staged.fileName }));
+          } else {
+            notices.push(t('composer.imageReadFailed', { name: staged.fileName }));
+          }
+        }
+      }
+
+      for (const file of textFiles.slice(0, 5)) {
         const content = (await file.text()).slice(0, 64 * 1024);
         additions.push({
           key: `local-file:${file.name}:${file.size}`,
@@ -74,12 +104,37 @@ export function useWorkspacePaletteActions(params: {
           content,
         });
       }
-      setAttachedChips((prev) => {
-        const existing = new Set(prev.map((c) => c.key));
-        return [...prev, ...additions.filter((a) => !existing.has(a.key))];
-      });
+
+      if (additions.length > 0) {
+        let hitImageLimit = false;
+        setAttachedChips((prev) => {
+          const existing = new Set(prev.map((c) => c.key));
+          let imageSlots = Math.max(0, MAX_IMAGES_PER_TURN - prev.filter((c) => c.type === 'image').length);
+          const accepted: AttachedContextChip[] = [];
+          for (const item of additions) {
+            if (existing.has(item.key)) continue;
+            if (item.type === 'image') {
+              if (imageSlots <= 0) {
+                hitImageLimit = true;
+                continue;
+              }
+              imageSlots -= 1;
+            }
+            accepted.push(item);
+          }
+          if (hitImageLimit) {
+            setAttachmentNotice(t('composer.imageLimitReached', { max: MAX_IMAGES_PER_TURN }));
+          }
+          return accepted.length > 0 ? [...prev, ...accepted] : prev;
+        });
+      }
+      if (notices.length > 0) {
+        setAttachmentNotice(notices[0]);
+      } else if (additions.length > 0) {
+        setAttachmentNotice(null);
+      }
     },
-    [setAttachedChips],
+    [setAttachedChips, t],
   );
 
   const trigger = useMemo(() => detectComposerTrigger(draft, caretPos), [draft, caretPos]);
@@ -279,6 +334,8 @@ export function useWorkspacePaletteActions(params: {
     slashItems,
     atItems,
     handleAttachLocalFiles,
+    attachmentNotice,
+    clearAttachmentNotice,
     handleSelectSlash,
     handleSelectAt,
     insertComposerChar,

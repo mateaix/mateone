@@ -335,6 +335,137 @@ fn restart_local_daemon(state: tauri::State<'_, DaemonSupervisorState>) -> Deskt
     get_desktop_runtime_info(state)
 }
 
+pub fn normalize_picked_dir(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed == "/" {
+        return Some("/".to_string());
+    }
+    #[cfg(windows)]
+    {
+        let stripped = trimmed.trim_end_matches(['\\', '/']);
+        if stripped.len() == 2 && stripped.as_bytes()[1] == b':' {
+            return Some(format!("{stripped}\\"));
+        }
+        return if stripped.is_empty() {
+            None
+        } else {
+            Some(stripped.to_string())
+        };
+    }
+    #[cfg(not(windows))]
+    {
+        let stripped = trimmed.trim_end_matches('/');
+        if stripped.is_empty() {
+            Some("/".to_string())
+        } else {
+            Some(stripped.to_string())
+        }
+    }
+}
+
+#[tauri::command]
+async fn pick_workspace_directory(initial_dir: Option<String>) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let valid_initial = initial_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "." && Path::new(s).is_dir())
+            .map(str::to_string);
+
+        #[cfg(target_os = "macos")]
+        {
+            let script = r#"
+on run argv
+  if (count of argv) > 0 and (item 1 of argv) is not "" then
+    try
+      set defaultLoc to POSIX file (item 1 of argv) as alias
+      set picked to choose folder with prompt "Select Project Folder" default location defaultLoc
+      return POSIX path of picked
+    end try
+  end if
+  set picked to choose folder with prompt "Select Project Folder"
+  return POSIX path of picked
+end run
+"#;
+            let mut cmd = Command::new("/usr/bin/osascript");
+            cmd.arg("-e").arg(script);
+            if let Some(dir) = valid_initial {
+                cmd.arg(dir);
+            }
+            let out = cmd.output().ok()?;
+            if !out.status.success() {
+                return None;
+            }
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            normalize_picked_dir(&stdout)
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+$dlg.Description = 'Select Project Folder'
+$dlg.ShowNewFolderButton = $true
+if ($env:MATEONE_PICK_INIT -and (Test-Path -LiteralPath $env:MATEONE_PICK_INIT)) {
+  $dlg.SelectedPath = $env:MATEONE_PICK_INIT
+}
+if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::Out.Write($dlg.SelectedPath)
+}
+"#;
+            let mut cmd = Command::new("powershell");
+            cmd.args(["-NoProfile", "-STA", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW);
+            if let Some(dir) = valid_initial {
+                cmd.env("MATEONE_PICK_INIT", dir);
+            }
+            let out = cmd.output().ok()?;
+            if !out.status.success() {
+                return None;
+            }
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            normalize_picked_dir(&stdout)
+        }
+
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let mut zenity = Command::new("zenity");
+            zenity.args(["--file-selection", "--directory", "--title=Select Project Folder"]);
+            if let Some(ref dir) = valid_initial {
+                zenity.arg(format!("--filename={dir}/"));
+            }
+            if let Ok(out) = zenity.output() {
+                if out.status.success() {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    if let Some(norm) = normalize_picked_dir(&stdout) {
+                        return Some(norm);
+                    }
+                }
+            }
+            let mut kdialog = Command::new("kdialog");
+            kdialog.arg("--getexistingdirectory");
+            if let Some(dir) = valid_initial {
+                kdialog.arg(dir);
+            }
+            let out = kdialog.output().ok()?;
+            if !out.status.success() {
+                return None;
+            }
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            normalize_picked_dir(&stdout)
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -346,7 +477,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_desktop_runtime_info,
-            restart_local_daemon
+            restart_local_daemon,
+            pick_workspace_directory
         ])
         .build(tauri::generate_context!())
         .expect("error while building MateOne desktop application");
@@ -424,5 +556,20 @@ mod tests {
         assert!(port_is_mateone_healthy(port, "mateone-agent-runtime"));
         assert!(!port_is_mateone_healthy(port, "mateone-agent-runtime"));
         let _ = handle.join();
+    }
+
+    #[test]
+    fn normalizes_picked_directory_paths() {
+        assert_eq!(normalize_picked_dir(""), None);
+        assert_eq!(normalize_picked_dir("   \n"), None);
+        assert_eq!(normalize_picked_dir("/"), Some("/".to_string()));
+        assert_eq!(
+            normalize_picked_dir("/Users/demo/my-repo/\n"),
+            Some("/Users/demo/my-repo".to_string())
+        );
+        assert_eq!(
+            normalize_picked_dir("/Users/demo/my-repo///"),
+            Some("/Users/demo/my-repo".to_string())
+        );
     }
 }

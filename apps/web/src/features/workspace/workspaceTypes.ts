@@ -3,6 +3,7 @@ import { Bot, Code2, FileCode2, FileText, Folder, GitCompare, Search, Timer } fr
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { SetupDraftPlan, SetupExecutionResult } from '../../lib/setupConcierge';
+import { parseAttachedImagesFromPrompt, type ParsedImageAttachment } from './composerImages';
 import type { BotSummary } from './composerPalette';
 import type { ConsensusDebateState } from './consensusDebate';
 import { formatModelShort } from './usageDisplay';
@@ -659,6 +660,7 @@ export function deriveSessionTitle(prompt: string): string {
 export function parseUserDisplayParts(raw: string): {
   quoteText: string | null;
   attachments: Array<{ kind: string; label: string }>;
+  images: ParsedImageAttachment[];
   bodyText: string;
 } {
   let quoteText: string | null = null;
@@ -669,10 +671,11 @@ export function parseUserDisplayParts(raw: string): {
     }
     return '';
   });
+  const { images, cleanedText: withoutImages } = parseAttachedImagesFromPrompt(withoutQuote);
   const attachments: Array<{ kind: string; label: string }> = [];
   const tagPattern =
     /<(file|git-diff|attached-file|companion|memory)\b([^>]*)>[\s\S]*?<\/\1>\s*/g;
-  const body = withoutQuote
+  const body = withoutImages
     .replace(tagPattern, (_full, tag: string, attrs: string) => {
       const attrMatch = /(?:path|name|title)="([^"]*)"/.exec(attrs);
       const label = attrMatch?.[1] || tag;
@@ -680,7 +683,8 @@ export function parseUserDisplayParts(raw: string): {
       return '';
     })
     .trim();
-  return { quoteText, attachments, bodyText: body || withoutQuote.trim() || raw };
+  const fallbackBody = images.length > 0 ? '' : (withoutImages.trim() || raw);
+  return { quoteText, attachments, images, bodyText: body || fallbackBody };
 }
 
 export function findLastCompanionName(messages: SessionMessage[]): string | null {

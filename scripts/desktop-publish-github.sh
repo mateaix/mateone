@@ -36,6 +36,7 @@ NOTES_FILE_OVERRIDE=""
 NOTES_LANG="en"
 PUSH_TAGS=false
 NO_GITEE=false
+GITEE_ONLY=false
 SKIP_CHECKSUM=false
 DRY_RUN=false
 
@@ -57,6 +58,7 @@ Options:
   --push-tags            Create annotated tag (if absent) and push main + tag to
                          github, gitee (unless --no-gitee), and origin.
   --no-gitee             Skip Gitee git push and Gitee Release API upload.
+  --gitee-only           Skip GitHub Release; publish only to Gitee Releases via API v5.
   --skip-checksum        Skip SHA256SUMS.txt verification before upload.
   --dry-run              Verify artifacts, checksums, and release notes without publishing.
   -h, --help             Show this help message.
@@ -72,6 +74,7 @@ Release notes resolution order:
 Environment variables (auto-loaded from apps/desktop/.env without overriding shell env):
   GH_TOKEN               Optional GitHub token (otherwise uses `gh auth` session).
   GITEE_TOKEN            Optional Gitee API token to create a Gitee Release and attach assets.
+  GITEE_REPO             Optional Gitee owner/repo override (defaults to git remote `gitee`).
 EOF
 }
 
@@ -88,6 +91,7 @@ for arg in "$@"; do
     --notes-lang=*) NOTES_LANG="${arg#--notes-lang=}" ;;
     --push-tags) PUSH_TAGS=true ;;
     --no-gitee) NO_GITEE=true ;;
+    --gitee-only) GITEE_ONLY=true ;;
     --skip-checksum) SKIP_CHECKSUM=true ;;
     --dry-run) DRY_RUN=true ;;
     -h|--help)
@@ -170,9 +174,16 @@ if [[ -z "$GITHUB_REPO" ]]; then
 fi
 GITHUB_REPO="${GITHUB_REPO:-mateaix/mateone}"
 
-GITEE_REPO=""
-if gitee_url="$(git -C "$ROOT_DIR" remote get-url gitee 2>/dev/null)"; then
-  GITEE_REPO="$(parse_repo_slug "$gitee_url")"
+GITEE_REPO="${GITEE_REPO:-}"
+if [[ -z "$GITEE_REPO" ]]; then
+  if gitee_url="$(git -C "$ROOT_DIR" remote get-url gitee 2>/dev/null)"; then
+    GITEE_REPO="$(parse_repo_slug "$gitee_url")"
+  fi
+fi
+
+if [[ "$GITEE_ONLY" == true && "$NO_GITEE" == true ]]; then
+  echo "[publish] ERROR: --gitee-only and --no-gitee cannot be used together." >&2
+  exit 1
 fi
 
 echo "╔══════════════════════════════════════════════════════════════╗"
@@ -184,7 +195,7 @@ echo "  GitHub repo: $GITHUB_REPO"
 if [[ "$NO_GITEE" == false && -n "$GITEE_REPO" ]]; then
   echo "  Gitee repo:  $GITEE_REPO"
 fi
-echo "  Mode:        ${DRAFT:-release} (dry_run=$DRY_RUN, retry=$RETRY, push_tags=$PUSH_TAGS)"
+echo "  Mode:        ${DRAFT:-release} (dry_run=$DRY_RUN, retry=$RETRY, push_tags=$PUSH_TAGS, gitee_only=$GITEE_ONLY)"
 echo "  Out dir:     $OUT_DIR"
 echo ""
 
@@ -315,41 +326,60 @@ if [[ "$PUSH_TAGS" == true ]]; then
 fi
 
 # ─── GitHub Release ─────────────────────────────────────────────────────────
-command -v gh >/dev/null 2>&1 || { echo "[publish] ERROR: gh CLI not found." >&2; exit 1; }
-gh auth status >/dev/null 2>&1 || { echo "[publish] ERROR: gh not authenticated. Run: gh auth login" >&2; exit 1; }
+if [[ "$GITEE_ONLY" == false ]]; then
+  command -v gh >/dev/null 2>&1 || { echo "[publish] ERROR: gh CLI not found." >&2; exit 1; }
+  gh auth status >/dev/null 2>&1 || { echo "[publish] ERROR: gh not authenticated. Run: gh auth login" >&2; exit 1; }
 
-if [[ "$RETRY" == true ]]; then
-  echo "[publish] Checking for existing GitHub release $TAG on $GITHUB_REPO..."
-  if gh release view "$TAG" --repo "$GITHUB_REPO" >/dev/null 2>&1; then
-    echo "[publish] Deleting existing GitHub release $TAG..."
-    gh release delete "$TAG" --repo "$GITHUB_REPO" --yes
+  if [[ "$RETRY" == true ]]; then
+    echo "[publish] Checking for existing GitHub release $TAG on $GITHUB_REPO..."
+    if gh release view "$TAG" --repo "$GITHUB_REPO" >/dev/null 2>&1; then
+      echo "[publish] Deleting existing GitHub release $TAG..."
+      gh release delete "$TAG" --repo "$GITHUB_REPO" --yes
+    fi
   fi
-fi
 
-echo "[publish] Creating GitHub Release $TAG on $GITHUB_REPO..."
-GH_CREATE_ARGS=(
-  release create "$TAG"
-  --repo "$GITHUB_REPO"
-  --title "MateOne ${TAG}"
-)
-[[ -n "$DRAFT" ]] && GH_CREATE_ARGS+=("$DRAFT")
-if [[ -s "$NOTES_FILE" ]]; then
-  GH_CREATE_ARGS+=(--notes-file "$NOTES_FILE")
+  echo "[publish] Creating GitHub Release $TAG on $GITHUB_REPO..."
+  GH_CREATE_ARGS=(
+    release create "$TAG"
+    --repo "$GITHUB_REPO"
+    --title "MateOne ${TAG}"
+  )
+  [[ -n "$DRAFT" ]] && GH_CREATE_ARGS+=("$DRAFT")
+  if [[ -s "$NOTES_FILE" ]]; then
+    GH_CREATE_ARGS+=(--notes-file "$NOTES_FILE")
+  else
+    GH_CREATE_ARGS+=(--generate-notes)
+  fi
+
+  gh "${GH_CREATE_ARGS[@]}" "${ARTIFACTS[@]}"
+
+  echo ""
+  echo "[publish] GitHub Release published:"
+  gh release view "$TAG" --repo "$GITHUB_REPO" --json url -q '.url'
 else
-  GH_CREATE_ARGS+=(--generate-notes)
+  echo "[publish] Skipping GitHub Release (--gitee-only)."
 fi
-
-gh "${GH_CREATE_ARGS[@]}" "${ARTIFACTS[@]}"
-
-echo ""
-echo "[publish] GitHub Release published:"
-gh release view "$TAG" --repo "$GITHUB_REPO" --json url -q '.url'
 
 # ─── Optional Gitee Release API sync ────────────────────────────────────────
 if [[ "$NO_GITEE" == false && -n "$GITEE_REPO" ]]; then
   echo ""
   if [[ -n "${GITEE_TOKEN:-}" ]]; then
     echo "[publish] Publishing Gitee Release $TAG on $GITEE_REPO via API v5..."
+    if [[ "$RETRY" == true ]]; then
+      EXIST_RESP="$(curl -sS -w "\n%{http_code}" \
+        "https://gitee.com/api/v5/repos/${GITEE_REPO}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}" || true)"
+      EXIST_CODE="$(printf '%s' "$EXIST_RESP" | tail -n 1)"
+      EXIST_JSON="$(printf '%s' "$EXIST_RESP" | sed '$d')"
+      if [[ "$EXIST_CODE" -ge 200 && "$EXIST_CODE" -lt 300 ]]; then
+        EXIST_ID="$(printf '%s' "$EXIST_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
+        if [[ -n "$EXIST_ID" ]]; then
+          echo "[publish] Deleting existing Gitee release $TAG (id=$EXIST_ID)..."
+          curl -fsS -X DELETE \
+            "https://gitee.com/api/v5/repos/${GITEE_REPO}/releases/${EXIST_ID}?access_token=${GITEE_TOKEN}" >/dev/null
+        fi
+      fi
+    fi
+
     RELEASE_BODY=""
     if [[ -s "$NOTES_FILE" ]]; then
       RELEASE_BODY="$(cat "$NOTES_FILE")"
@@ -389,12 +419,21 @@ PY
         echo "[publish] All ${#ARTIFACTS[@]} assets uploaded to Gitee Release."
       fi
     else
-      echo "[publish] WARNING: Gitee Release API returned HTTP $HTTP_CODE." >&2
-      echo "  (If the release already exists, manage it at https://gitee.com/${GITEE_REPO}/releases)" >&2
+      echo "[publish] ERROR: Gitee Release API returned HTTP $HTTP_CODE." >&2
+      echo "  (If the release already exists, re-run with --retry or manage it at https://gitee.com/${GITEE_REPO}/releases)" >&2
+      if [[ "$GITEE_ONLY" == true ]]; then
+        exit 1
+      fi
     fi
+  elif [[ "$GITEE_ONLY" == true ]]; then
+    echo "[publish] ERROR: --gitee-only requires GITEE_TOKEN to be set in environment or apps/desktop/.env." >&2
+    exit 1
   else
     echo "[publish] Note: GITEE_TOKEN is not set; skipping Gitee Release API asset upload."
     echo "  Git branch & tag sync: https://gitee.com/${GITEE_REPO}/releases/tag/${TAG}"
     echo "  To attach installers automatically next time, export GITEE_TOKEN (personal access token) or add it to apps/desktop/.env."
   fi
+elif [[ "$GITEE_ONLY" == true ]]; then
+  echo "[publish] ERROR: --gitee-only could not determine GITEE_REPO." >&2
+  exit 1
 fi

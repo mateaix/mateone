@@ -18,6 +18,11 @@ import {
   type ManagedCloudModelView,
 } from '../models/types';
 import { buildCliCompanionPrompt, stripCompanionXmlTags } from './companionExecution';
+import {
+  buildMultimodalChatContent,
+  serializeAttachedImageTag,
+  stripImageDataUrlsForCli,
+} from './composerImages';
 import type { AttachedContextChip } from './composerPalette';
 import {
   buildStableLocalModelSelection,
@@ -424,6 +429,9 @@ export async function resolveAttachedContextPure(
       if (chip.type === 'local-file') {
         return `<attached-file name="${chip.label}">\n${chip.content ?? ''}\n</attached-file>`;
       }
+      if (chip.type === 'image') {
+        return serializeAttachedImageTag(chip);
+      }
       if (chip.type === 'bot') {
         return `<companion name="${chip.label}">\n${chip.content ?? ''}\n</companion>`;
       }
@@ -532,11 +540,11 @@ export function buildPromptWithHistoryPure(
   const historyLines = recent
     .map((m) => {
       const speaker = m.role === 'assistant' ? 'Assistant' : 'User';
-      const text = stripThinkingTags(m.contentText ?? '').slice(0, 1200);
+      const text = stripImageDataUrlsForCli(stripThinkingTags(m.contentText ?? '')).slice(0, 1200);
       return `${speaker}: ${text}`;
     })
     .join('\n');
-  return `<conversation_history>\n${historyLines}\n</conversation_history>\n\n<current_request>\n${currentPrompt}\n</current_request>`;
+  return `<conversation_history>\n${historyLines}\n</conversation_history>\n\n<current_request>\n${stripImageDataUrlsForCli(currentPrompt)}\n</current_request>`;
 }
 
 export async function runCustomProviderViaLocalBridgePure(params: {
@@ -577,7 +585,7 @@ export async function runCustomProviderViaLocalBridgePure(params: {
     .slice(-16)
     .map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
-      content: stripCompanionXmlTags(stripThinkingTags(m.contentText ?? '')),
+      content: stripImageDataUrlsForCli(stripCompanionXmlTags(stripThinkingTags(m.contentText ?? ''))),
     }));
   const cleanUserContent = systemPrompt?.trim()
     ? stripCompanionXmlTags(composedPrompt) || composedPrompt
@@ -585,7 +593,7 @@ export async function runCustomProviderViaLocalBridgePure(params: {
   const messages = [
     ...(systemPrompt?.trim() ? [{ role: 'system', content: systemPrompt.trim() }] : []),
     ...history,
-    { role: 'user', content: cleanUserContent },
+    { role: 'user', content: buildMultimodalChatContent(cleanUserContent) },
   ];
   const res = await streamLocalModelChat({
     baseUrl: runtime.baseUrl,

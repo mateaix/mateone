@@ -31,6 +31,10 @@ import {
   stripCompanionXmlTags,
 } from './companionExecution';
 import {
+  buildMultimodalChatContent,
+  stripImageDataUrlsForCli,
+} from './composerImages';
+import {
   buildPromptWithHistoryPure,
   runCustomProviderViaLocalBridgePure,
   streamBootEndpoint,
@@ -192,7 +196,7 @@ export async function runArenaSlotPure<TTool>(
         const cliPromptBody = systemPrompt?.trim()
           ? buildCliCompanionPrompt(systemPrompt, cleanExecPrompt)
           : cleanExecPrompt;
-        const cliSummaryPrompt = buildPromptWithHistoryPure(priorMessages, cliPromptBody);
+        const cliSummaryPrompt = stripImageDataUrlsForCli(buildPromptWithHistoryPure(priorMessages, cliPromptBody));
         const summary = await streamLocalCliTurn(
           {
             harnessKind: cliKind,
@@ -261,12 +265,12 @@ export async function runArenaSlotPure<TTool>(
         .slice(-12)
         .map((m) => ({
           role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: stripCompanionXmlTags(stripThinkingTags(m.contentText ?? '')),
+          content: stripImageDataUrlsForCli(stripCompanionXmlTags(stripThinkingTags(m.contentText ?? ''))),
         }));
       const messages = [
         ...(systemPrompt?.trim() ? [{ role: 'system', content: systemPrompt.trim() }] : []),
         ...history,
-        { role: 'user', content: cleanExecPrompt },
+        { role: 'user', content: buildMultimodalChatContent(cleanExecPrompt) },
       ];
       const localRes = await streamLocalModelChat({
         baseUrl: bridgeBaseUrl,
@@ -755,9 +759,11 @@ export async function executeCliTurnAndPersist(params: {
   const resumeKey = `${targetSessionId}::${cliKind}::${routeScope}`;
   const existingResumeId = externalCliSessionRef.current[resumeKey] ?? null;
   const execBody = executionPromptOverride ?? composedPrompt;
-  const cliPrompt = existingResumeId
-    ? execBody
-    : buildPromptWithHistoryPure(priorMessages, execBody);
+  const cliPrompt = stripImageDataUrlsForCli(
+    existingResumeId
+      ? execBody
+      : buildPromptWithHistoryPure(priorMessages, execBody),
+  );
 
   const userPersistPromise = skipUserPersistence
     ? Promise.resolve(null)
@@ -1108,7 +1114,7 @@ export async function executeLocalModelTurnAndPersist(params: {
       .slice(-16)
       .map((m) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: stripCompanionXmlTags(stripThinkingTags(m.contentText ?? '')),
+        content: stripImageDataUrlsForCli(stripCompanionXmlTags(stripThinkingTags(m.contentText ?? ''))),
       }));
     const finalUserContent =
       params.executionPromptOverride ??
@@ -1118,7 +1124,7 @@ export async function executeLocalModelTurnAndPersist(params: {
     const messages = [
       ...(params.systemPrompt?.trim() ? [{ role: 'system', content: params.systemPrompt.trim() }] : []),
       ...history,
-      { role: 'user', content: finalUserContent },
+      { role: 'user', content: buildMultimodalChatContent(finalUserContent) },
     ];
     const localRes = await streamLocalModelChat({
       baseUrl: params.localBaseUrl,

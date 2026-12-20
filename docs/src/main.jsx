@@ -21,7 +21,11 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { languages, labels, loadGuide, restoreHome, sectionOrder, topicId } from './catalog';
-import './style.css';
+import './base.css';
+import './article.css';
+import './product.css';
+import './compare.css';
+import './modals.css';
 
 const initial = import.meta.env.SSR ? null : document.documentElement;
 const entry = initial?.dataset.page ? [initial.lang, initial.dataset.page] : [];
@@ -333,6 +337,21 @@ export function App({ start, guide }) {
     else if (i === '') window.scrollTo(0, 0);
     else document.getElementById('part-' + i)?.scrollIntoView();
   }
+  const eagerPath = React.useMemo(() => {
+    if (page.id === 'home') return null;
+    const chunks = [page.lead, ...page.sections.map((s) => s.heading + '\n' + s.body)];
+    let chars = 0;
+    for (const chunk of chunks) {
+      const m = chunk.match(/!\[[^\]]*\]\(([^)\s]+)\)/);
+      if (m) {
+        chars += chunk.slice(0, m.index).replace(/\[([^\]]*)\]\([^)]+\)/g, '$1').length;
+        return chars < 900 ? m[1] : null;
+      }
+      chars += chunk.replace(/\[([^\]]*)\]\([^)]+\)/g, '$1').length;
+      if (chars >= 900) return null;
+    }
+    return null;
+  }, [page]);
   const md = React.useMemo(
     () => ({
       table: ({ children }) => (
@@ -342,16 +361,39 @@ export function App({ start, guide }) {
       ),
       pre: (props) => <Code t={t}>{props.children}</Code>,
       img: ({ src: path, alt }) => {
-        const { vector, ...size } = imageSizes[path] ?? {};
+        const { vector, variants, ...size } = imageSizes[path] ?? {};
         const src = vector ?? path;
+        const eager = path === eagerPath;
+        const hasVariants = !vector && variants?.length > 0;
+        const srcSet = hasVariants
+          ? [
+              ...variants.map((v) => `${v.path} ${v.w}w`),
+              ...(size.width > variants.at(-1).w ? [`${src} ${size.width}w`] : []),
+            ].join(', ')
+          : undefined;
+        const imgSizes = hasVariants
+          ? `(max-width: 900px) min(${size.width}px, calc(88vw - 2px)), min(${Math.min(758, size.width)}px, 92vw - 254px)`
+          : undefined;
         return (
           <button
             className="shot"
             title={t[20]}
             aria-label={t[18] + ' · ' + alt}
+            data-src={src}
+            data-alt={alt}
+            data-ratio={size.height ? size.width / size.height : 1}
             onClick={() => zoom({ src, alt, ratio: size.height ? size.width / size.height : 1 })}
           >
-            <img src={src} alt="" {...size} loading="lazy" decoding="async" />
+            <img
+              src={hasVariants ? variants.at(-1).path : src}
+              srcSet={srcSet}
+              sizes={hasVariants ? (eager ? imgSizes : 'auto, ' + imgSizes) : undefined}
+              alt=""
+              {...size}
+              loading={eager ? 'eager' : 'lazy'}
+              fetchPriority={eager ? 'high' : 'low'}
+              decoding="async"
+            />
             <span>
               <ZoomIn />
               {alt}
@@ -360,7 +402,7 @@ export function App({ start, guide }) {
         );
       },
     }),
-    [t],
+    [t, eagerPath],
   );
   const comparison = React.useMemo(() => ({ ...md, ul: Comparison }), [md]);
   const product = page.id === 'product';

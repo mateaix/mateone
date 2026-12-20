@@ -1,15 +1,21 @@
-// Performance varies with the runner. Also enforce deterministic network limits.
-export const minimum = { performance: 95, accessibility: 100, 'best-practices': 100, seo: 100 };
+// Performance varies slightly with the runner. Also enforce deterministic transfer and loading budgets.
+export const minimum = { performance: 98, accessibility: 100, 'best-practices': 100, seo: 100 };
 export const limits = {
-  'largest-contentful-paint': 2200,
-  'total-blocking-time': 150,
-  'cumulative-layout-shift': 0.05,
-  scriptBytes: 94 * 1024,
+  'largest-contentful-paint': 1800,
+  'total-blocking-time': 100,
+  'cumulative-layout-shift': 0.01,
+  scriptBytes: 16 * 1024,
 };
 
-const transferLimits = { mobile: 140 * 1024, desktop: 170 * 1024 };
+export const transferLimits = {
+  home: { mobile: 70 * 1024, desktop: 95 * 1024 },
+  inner: { mobile: 105 * 1024, desktop: 125 * 1024 },
+};
 
-export function evaluate(report, url, mode) {
+const LAZY_CHUNKS = /\/assets\/(guide-|markdown-|FilmDesk-|scenes-|three-core-|film-player-|search-modal-|viewer-modal-|client-)/;
+
+export function evaluate(report, url, mode, { pageId } = {}) {
+  const isHome = pageId ? pageId === 'home' : /-home\.html(?:$|[?#])/.test(url);
   const issues = [];
   const metrics = {};
   if (report.runtimeError) issues.push(report.runtimeError.message);
@@ -20,18 +26,22 @@ export function evaluate(report, url, mode) {
     if (!Number.isFinite(score) || score * 100 < min) issues.push(key + ' below ' + min);
     metrics[key] = Math.round(score * 100);
   }
+  if (report.audits['lcp-lazy-loaded']?.score === 0) issues.push('LCP image is lazy-loaded');
   const requests = report.audits['network-requests']?.details?.items ?? [];
   const scripts = requests.filter((r) => r.resourceType === 'Script');
   if (!scripts.length) issues.push('No scripts measured');
+  const maxTransfer = transferLimits[isHome ? 'home' : 'inner'][mode];
   metrics.transferBytes = requests.reduce((total, request) => total + request.transferSize, 0);
-  if (!Number.isFinite(metrics.transferBytes) || metrics.transferBytes > transferLimits[mode])
-    issues.push('Total transfer exceeds ' + transferLimits[mode] + ' bytes or is missing');
-  const heroes = requests.filter((r) => /\/diagrams\/home-0(?:-\d+)?\.webp$/.test(r.url));
-  if (heroes.length !== 1) issues.push('Expected one hero image request');
+  if (!Number.isFinite(metrics.transferBytes) || metrics.transferBytes > maxTransfer)
+    issues.push('Total transfer exceeds ' + maxTransfer + ' bytes or is missing');
+  if (isHome) {
+    const heroes = requests.filter((r) => /\/diagrams\/home-0(?:-\d+)?\.webp$/.test(r.url));
+    if (heroes.length !== 1) issues.push('Expected one hero image request');
+  }
   for (const request of requests) {
     if (request.statusCode >= 400 || request.failed) issues.push('Request failed ' + request.url);
-    if (/\/assets\/(guide-|markdown-|FilmDesk-|scenes-|three-core-)/.test(request.url))
-      issues.push('Unexpected eager load ' + request.url);
+    if (/\/logo\.svg(?:$|[?#])/.test(request.url)) issues.push('Unexpected logo.svg request ' + request.url);
+    if (LAZY_CHUNKS.test(request.url)) issues.push('Unexpected eager load ' + request.url);
   }
   for (const [key, max] of Object.entries(limits)) {
     const value =

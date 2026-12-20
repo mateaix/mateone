@@ -20,7 +20,7 @@ const views = {
   es: ['Gira al arrastrar · Elige un modelo', 'Restablecer vista'],
   ko: ['드래그로 회전 · 모델 선택', '시점 초기화'],
 };
-function Film({ engine, lang, script, exit, onChapter, ready }) {
+export function Film({ engine, lang, script, exit, onChapter, ready }) {
   const reduced = useRef(matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [seconds, seek] = useState(reduced.current ? shotLength * 0.92 : 0);
   const [running, run] = useState(!reduced.current);

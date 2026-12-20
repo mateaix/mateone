@@ -20,6 +20,10 @@ jobs:
   lighthouse:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, zh-CN, ja, es, ko]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,15 +37,21 @@ jobs:
         run: |
           npm --prefix docs ci
           npm --prefix docs/performance ci
-      - name: Check Markdown, translations and search
+      - name: Check Markdown, translations, search, and budgets
         run: |
           python3 docs/check.py
           node --test docs/src/search.test.js
-      - name: Build and audit five languages on mobile and desktop
-        run: npm --prefix docs run perf
+          node --test docs/performance/budget.test.mjs
+      - name: Build static documentation site
+        run: npm --prefix docs run build
+      - name: Run interactive smoke checks
+        if: matrix.lang == 'en'
+        run: node docs/performance/smoke.mjs
+      - name: Audit all 22 pages for ${{ matrix.lang }} (mobile and desktop)
+        run: node docs/performance/audit.mjs --lang=${{ matrix.lang }} --pages=all --out=summary-${{ matrix.lang }}.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: docs-lighthouse
+          name: docs-lighthouse-${{ matrix.lang }}
           path: docs/performance/reports/*.json
           retention-days: 14

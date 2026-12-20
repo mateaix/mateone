@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "perf": "npm run build && npm --prefix performance test",
+    "perf:all": "npm run build && node --test performance/budget.test.mjs && node performance/smoke.mjs && node performance/audit.mjs --pages=all",
+    "smoke": "node performance/smoke.mjs",
     "build": "vite build --base ./ && node prerender.mjs && node check-build.mjs",
     "preview": "vite preview"
   },

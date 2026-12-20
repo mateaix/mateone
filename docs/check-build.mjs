@@ -26,9 +26,14 @@ for (const [file, html] of pages) {
     const readme = await readFile(lang === 'en' ? '../README.md' : '../README.' + lang + '.md', 'utf8');
     assert.ok(readme.includes('git clone ' + repository + '.git'), lang + ': incorrect README clone command');
   }
+  assert.doesNotMatch(
+    html,
+    /<link[^>]+href="\.\/assets\/(guide-|markdown-|scenes-|three-core-|FilmDesk-|film-player-|search-modal-|viewer-modal-)/,
+    file,
+  );
   if (topic === 'home.html') {
-    assert.ok(html.includes('id="home-guide"'), file + ': missing homepage data');
-    assert.doesNotMatch(html, /<link[^>]+href="\.\/assets\/(guide-|markdown-|scenes-|three-core-)/, file);
+    assert.match(html, /<script type="module"[^>]*src="\.\/assets\/home-[^"]+\.js"/, file + ': missing home runtime');
+    assert.ok(!html.includes('id="home-guide"'), file + ': unexpected inline home-guide JSON');
     for (const index of [0, 1]) {
       for (const width of [480, 640, 800, 1040, 1120, 1280]) {
         const poster = `diagrams/home-${index}-${width}.webp`;
@@ -57,6 +62,15 @@ for (const [file, html] of pages) {
   for (const [, path, anchor] of html.matchAll(/href="\.\/([\w-]+\.html)(?:#([^"]+))?"/g)) {
     assert.ok(pages.has(path), file + ' → ' + path);
     if (anchor) assert.ok(pages.get(path).includes('id="' + anchor + '"'), path + '#' + anchor);
+  }
+  for (const [, variant, desc] of html.matchAll(/\.\/(screens\/r\/[\w.-]+\.webp)\s+(\d+)w/g)) {
+    const bytes = await readFile('dist/' + variant);
+    const chunk = bytes.toString('ascii', 8, 16);
+    let width;
+    if (chunk === 'WEBPVP8 ') width = bytes.readUInt16LE(26) & 0x3fff;
+    else if (chunk === 'WEBPVP8L') width = 1 + (bytes.readUInt32LE(21) & 0x3fff);
+    else throw Error(file + ': unexpected WebP format in ' + variant);
+    assert.equal(width, Number(desc), file + ': ' + variant + ' width mismatch');
   }
 }
 console.log('Verified ' + pages.size + ' static HTML pages.');

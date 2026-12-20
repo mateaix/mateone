@@ -39,7 +39,7 @@ public class HealthController {
         Integer dbCheck = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("service", "mateone-control-plane");
-        body.put("version", "0.1.0-SNAPSHOT");
+        body.put("version", "0.2.0-SNAPSHOT");
         body.put("stack", "Spring Boot 4.2 + Spring AI 2.1 + AgentScope 2.0.3 + MyBatis-Plus 4");
         body.put("deploymentMode", properties.getDeployment().getMode());
         body.put("corsEnabled", true);

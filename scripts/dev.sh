@@ -54,7 +54,7 @@ WEB_PORT="${MATEONE_WEB_PORT:-5173}"
 export VITE_API_TARGET="${VITE_API_TARGET:-http://127.0.0.1:${JAVA_PORT}}"
 
 RUST_BIN="$ROOT_DIR/rust/target/debug/mateone"
-JAVA_JAR="$ROOT_DIR/java/mateone-interfaces/target/mateone-interfaces-0.1.0-SNAPSHOT.jar"
+JAVA_JAR="$ROOT_DIR/java/mateone-interfaces/target/mateone-interfaces-0.2.0-SNAPSHOT.jar"
 
 mkdir -p "$LOG_DIR"
 

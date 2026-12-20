@@ -138,7 +138,7 @@ impl McpGatewayHost {
                     "protocolVersion": "2025-03-26",
                     "serverInfo": {
                         "name": "mateone-mcp-gateway",
-                        "version": "0.1.0"
+                        "version": env!("CARGO_PKG_VERSION")
                     },
                     "capabilities": {
                         "tools": { "listChanged": true },

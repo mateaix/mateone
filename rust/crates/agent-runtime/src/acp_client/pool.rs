@@ -249,7 +249,7 @@ impl AcpProcess {
             "clientCapabilities": {},
             "clientInfo": {
                 "name": "mateone",
-                "version": "0.1.0"
+                "version": env!("CARGO_PKG_VERSION")
             }
         });
         let init_res = proc

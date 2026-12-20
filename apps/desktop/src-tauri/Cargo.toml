@@ -1,6 +1,6 @@
 [package]
 name = "mateone-desktop"
-version = "0.1.0"
+version = "0.2.0-SNAPSHOT"
 description = "MateOne Desktop Shell (Tauri v2 + Local Rust Engine Supervisor)"
 authors = ["MateOne Contributors"]
 edition = "2021"

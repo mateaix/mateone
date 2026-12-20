@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-SNAPSHOT] - Unreleased
+
+### Added
+- **Workspace & Composer UX**: Clipboard image paste/drag-drop upload with lightbox preview and multimodal dispatch, native + in-app project folder picker dialog, modular long-paste auto-collapse cards with preview modal, upgraded gallery image lightbox and Mermaid fullscreen lightbox, in-conversation find-in-page (`⌘F` / `Ctrl+F`), long user message auto-collapse, inline user message edit & resend, and searchable keyboard shortcuts cheat sheet (`⌘/` / `Ctrl+/`).
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

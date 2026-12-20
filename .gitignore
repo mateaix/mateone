@@ -6,6 +6,7 @@ Cargo.lock
 # Java / Maven
 java/**/target/
 java/.mvn/
+.flattened-pom.xml
 *.jar
 *.war
 *.ear

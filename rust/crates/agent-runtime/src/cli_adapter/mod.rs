@@ -1,4 +1,5 @@
 mod command;
+mod images;
 mod parser;
 mod probe;
 #[cfg(test)]
@@ -27,8 +28,13 @@ use crate::turn_guard::{
 
 pub(crate) use command::{classify_cli_error, format_empty_cli_output_error};
 pub use command::{
-    build_cli_command_spec, build_cli_env, build_cli_env_for_request,
-    codex_custom_provider_config_args, normalize_harness_kind, normalize_openai_v1_base_url,
+    build_cli_command_spec, build_cli_command_spec_with_images, build_cli_env,
+    build_cli_env_for_request, codex_custom_provider_config_args, normalize_harness_kind,
+    normalize_openai_v1_base_url,
+};
+pub use images::{
+    append_image_path_hints, load_image_base64, prepare_cli_prompt_and_images, PreparedCliImages,
+    ResolvedCliImage,
 };
 pub use parser::{parse_cli_output_line, ParsedLineMeta};
 pub(crate) use parser::{preview_json, to_sse_event};
@@ -36,7 +42,7 @@ pub(crate) use probe::{find_binary_candidates, probe_cli_configured_model};
 pub use probe::inspect_local_cli_harnesses;
 pub use types::{
     ActiveCliTurns, ActiveTurnMeta, CliCapabilities, CliCommandSpec, CliCredentialMode,
-    CliPeerDescriptor, CliStreamEvent, CliTurnStreamRequest,
+    CliImageAttachment, CliPeerDescriptor, CliStreamEvent, CliTurnStreamRequest,
 };
 
 pub fn spawn_cli_turn_stream(
@@ -166,7 +172,8 @@ async fn run_cli_turn_inner(
         }
     }
 
-    let spec = build_cli_command_spec(req);
+    let prepared = prepare_cli_prompt_and_images(&req.prompt, &req.images);
+    let spec = build_cli_command_spec_with_images(req, &prepared.clean_prompt, &prepared.images);
     let resolved_bin = req
         .binary_path
         .as_deref()
@@ -385,7 +392,7 @@ async fn run_cli_turn_inner(
         result_text.unwrap_or_default()
     };
     if input_tokens == 0 {
-        input_tokens = (req.prompt.len() / 4).max(1) as u64;
+        input_tokens = (prepared.clean_prompt.len() / 4).max(1) as u64;
     }
     if output_tokens == 0 && !final_text.is_empty() {
         output_tokens = (final_text.len() / 4).max(1) as u64;

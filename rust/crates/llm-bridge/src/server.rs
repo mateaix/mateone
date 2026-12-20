@@ -864,6 +864,7 @@ pub(crate) fn translate_gemini_to_openai_chat(
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
             let mut texts = Vec::new();
+            let mut image_urls = Vec::new();
             let mut tool_calls = Vec::new();
             let mut tool_responses = Vec::new();
 
@@ -871,6 +872,19 @@ pub(crate) fn translate_gemini_to_openai_chat(
                 if let Some(txt) = part.get("text").and_then(Value::as_str) {
                     if !txt.is_empty() {
                         texts.push(txt.to_string());
+                    }
+                }
+                if let Some(inline) = part.get("inlineData").or_else(|| part.get("inline_data")) {
+                    let mime = inline
+                        .get("mimeType")
+                        .or_else(|| inline.get("mime_type"))
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("image/png");
+                    if let Some(data) = inline.get("data").and_then(Value::as_str) {
+                        if !data.is_empty() {
+                            image_urls.push(format!("data:{mime};base64,{data}"));
+                        }
                     }
                 }
                 if let Some(fc) = part.get("functionCall") {
@@ -935,6 +949,18 @@ pub(crate) fn translate_gemini_to_openai_chat(
                     msg["tool_calls"] = Value::Array(tool_calls);
                 }
                 messages.push(msg);
+            } else if !image_urls.is_empty() {
+                let mut content_parts = Vec::new();
+                if !texts.is_empty() {
+                    content_parts.push(json!({ "type": "text", "text": texts.join("") }));
+                }
+                for url in image_urls {
+                    content_parts.push(json!({
+                        "type": "image_url",
+                        "image_url": { "url": url }
+                    }));
+                }
+                messages.push(json!({ "role": "user", "content": content_parts }));
             } else {
                 messages.push(json!({ "role": "user", "content": texts.join("") }));
             }
@@ -1459,3 +1485,7 @@ where
     )
     .flatten()
 }
+
+#[cfg(test)]
+#[path = "server_multimodal_tests.rs"]
+mod multimodal_tests;

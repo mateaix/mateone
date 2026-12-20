@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use super::images::{append_image_path_hints, ResolvedCliImage};
 use super::probe::{home_dir, read_kimi_configured_models};
 use super::types::{
     CliCommandSpec, CliCredentialMode, CliTurnStreamRequest, CLAUDE_SENSITIVE_ENV_KEYS,
@@ -166,7 +167,14 @@ pub fn build_cli_env_for_request(
                                     "apiKey": effective_key
                                 },
                                 "models": {
-                                    model_id: { "name": model_id }
+                                    model_id: {
+                                        "name": model_id,
+                                        "attachment": true,
+                                        "modalities": {
+                                            "input": ["text", "image"],
+                                            "output": ["text"]
+                                        }
+                                    }
                                 }
                             }
                         },
@@ -348,7 +356,25 @@ fn normalize_reasoning_effort(raw: Option<&str>) -> Option<&'static str> {
 }
 
 pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
+    build_cli_command_spec_with_images(req, &req.prompt, &[])
+}
+
+pub fn build_cli_command_spec_with_images(
+    req: &CliTurnStreamRequest,
+    clean_prompt: &str,
+    images: &[ResolvedCliImage],
+) -> CliCommandSpec {
     let canonical = normalize_harness_kind(&req.harness_kind);
+    let image_paths: Vec<&str> = images
+        .iter()
+        .filter_map(|img| img.local_path.as_deref())
+        .collect();
+    let supports_native_image_flag = matches!(canonical, "codex" | "opencode") && !image_paths.is_empty();
+    let prompt_text = if supports_native_image_flag {
+        clean_prompt.to_string()
+    } else {
+        append_image_path_hints(clean_prompt, images)
+    };
     let model = req.model.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let effort = normalize_reasoning_effort(req.reasoning_effort.as_deref());
     let resume = req
@@ -366,7 +392,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
         "claude-code" => {
             let mut args = vec![
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
                 "--include-partial-messages".to_string(),
@@ -426,7 +452,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                     args.push("--model".to_string());
                     args.push(m.to_string());
                 }
-                args.push(req.prompt.clone());
+                args.push(prompt_text.clone());
                 CliCommandSpec {
                     binary: "codex".to_string(),
                     args,
@@ -438,6 +464,10 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                     "-C".to_string(),
                     req.cwd.clone(),
                 ]);
+                for path in &image_paths {
+                    args.push("-i".to_string());
+                    args.push((*path).to_string());
+                }
                 if let Some(m) = model {
                     args.push("--model".to_string());
                     args.push(m.to_string());
@@ -459,7 +489,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                         args.push("workspace-write".to_string());
                     }
                 }
-                args.push(req.prompt.clone());
+                args.push(prompt_text.clone());
                 CliCommandSpec {
                     binary: "codex".to_string(),
                     args,
@@ -471,7 +501,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 "--mode".to_string(),
                 "json".to_string(),
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
             ];
             if let Some(m) = model {
                 args.push("--model".to_string());
@@ -489,7 +519,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
         "gemini-cli" => {
             let mut args = vec![
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
                 "--skip-trust".to_string(),
@@ -528,7 +558,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
             // rejects passing an unconfigured `-m` alias. In Native mode, only pass `-m` if declared in config.toml.
             let mut args = vec![
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
             ];
@@ -557,7 +587,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
         "qoder" => {
             let mut args = vec![
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
                 "-f".to_string(),
                 "stream-json".to_string(),
             ];
@@ -580,7 +610,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
         "qwen-code" => {
             let mut args = vec![
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
             ];
@@ -603,7 +633,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
         "codebuddy" | "workbuddy" => {
             let mut args = vec![
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
             ];
@@ -653,7 +683,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
             };
             args.push("--mode".to_string());
             args.push(mode.to_string());
-            args.push(req.prompt.clone());
+            args.push(prompt_text.clone());
             CliCommandSpec {
                 binary: "taiyi".to_string(),
                 args,
@@ -662,7 +692,7 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
         "cursor-agent" => {
             let mut args = vec![
                 "-p".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
                 "--output-format".to_string(),
                 "stream-json".to_string(),
                 "--stream-partial-output".to_string(),
@@ -691,11 +721,11 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
             args: vec![
                 "--profile".to_string(),
                 "headless".to_string(),
-                req.prompt.clone(),
+                prompt_text.clone(),
             ],
         },
         "iflow" | "trae" => {
-            let mut args = vec!["-p".to_string(), req.prompt.clone()];
+            let mut args = vec!["-p".to_string(), prompt_text.clone()];
             if let Some(m) = model {
                 args.push("--model".to_string());
                 args.push(m.to_string());
@@ -711,7 +741,11 @@ pub fn build_cli_command_spec(req: &CliTurnStreamRequest) -> CliCommandSpec {
                 args.push("--model".to_string());
                 args.push(m.to_string());
             }
-            args.push(req.prompt.clone());
+            for path in &image_paths {
+                args.push("-f".to_string());
+                args.push((*path).to_string());
+            }
+            args.push(prompt_text);
             CliCommandSpec {
                 binary: "opencode".to_string(),
                 args,

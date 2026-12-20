@@ -1,5 +1,33 @@
 use serde_json::{json, Value};
 
+fn image_url_to_anthropic_block(url: &str) -> Option<Value> {
+    if let Some(rest) = url.strip_prefix("data:") {
+        let (meta, data) = rest.split_once(',')?;
+        let mime = meta.strip_suffix(";base64")?;
+        if !mime.is_empty() && !data.is_empty() {
+            return Some(json!({
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": mime,
+                    "data": data
+                }
+            }));
+        }
+        return None;
+    }
+    if url.starts_with("http://") || url.starts_with("https://") {
+        return Some(json!({
+            "type": "image",
+            "source": {
+                "type": "url",
+                "url": url
+            }
+        }));
+    }
+    None
+}
+
 pub fn responses_request_to_anthropic(req: &Value) -> Value {
     let model = req
         .get("model")
@@ -45,19 +73,44 @@ pub fn responses_request_to_anthropic(req: &Value) -> Value {
                     }
                     _ => {
                         let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
-                        let text = match item.get("content") {
-                            Some(Value::String(s)) => s.clone(),
-                            Some(Value::Array(parts)) => parts
-                                .iter()
-                                .filter_map(|p| p.get("text").and_then(Value::as_str))
-                                .collect::<Vec<_>>()
-                                .join("\n"),
-                            _ => String::new(),
+                        let blocks = match item.get("content") {
+                            Some(Value::String(s)) if !s.is_empty() => {
+                                vec![json!({ "type": "text", "text": s })]
+                            }
+                            Some(Value::Array(parts)) => {
+                                let mut out_blocks = Vec::new();
+                                for p in parts {
+                                    match p.get("type").and_then(Value::as_str) {
+                                        Some("input_image") => {
+                                            let url = p
+                                                .get("image_url")
+                                                .and_then(|v| {
+                                                    v.as_str().or_else(|| v.get("url").and_then(Value::as_str))
+                                                });
+                                            if let Some(u) = url {
+                                                if let Some(block) = image_url_to_anthropic_block(u) {
+                                                    out_blocks.push(block);
+                                                }
+                                            }
+                                        }
+                                        Some("input_text") | Some("output_text") | Some("text") | None => {
+                                            if let Some(t) = p.get("text").and_then(Value::as_str) {
+                                                if !t.is_empty() {
+                                                    out_blocks.push(json!({ "type": "text", "text": t }));
+                                                }
+                                            }
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                                out_blocks
+                            }
+                            _ => Vec::new(),
                         };
-                        if !text.is_empty() {
+                        if !blocks.is_empty() {
                             messages.push(json!({
                                 "role": role,
-                                "content": [{ "type": "text", "text": text }]
+                                "content": blocks
                             }));
                         }
                     }
@@ -283,5 +336,37 @@ impl AnthropicToResponsesSseState {
         }
 
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn translates_responses_input_image_to_anthropic_image_blocks() {
+        let req = json!({
+            "model": "claude-sonnet-4",
+            "input": [{
+                "type": "message",
+                "role": "user",
+                "content": [
+                    { "type": "input_text", "text": "Inspect this" },
+                    { "type": "input_image", "image_url": "data:image/jpeg;base64,/9j/4AAQ" },
+                    { "type": "input_image", "image_url": { "url": "https://example.com/pic.png" } }
+                ]
+            }]
+        });
+        let out = responses_request_to_anthropic(&req);
+        let content = out["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(content.len(), 3);
+        assert_eq!(content[0]["type"], "text");
+        assert_eq!(content[1]["type"], "image");
+        assert_eq!(content[1]["source"]["type"], "base64");
+        assert_eq!(content[1]["source"]["media_type"], "image/jpeg");
+        assert_eq!(content[1]["source"]["data"], "/9j/4AAQ");
+        assert_eq!(content[2]["type"], "image");
+        assert_eq!(content[2]["source"]["type"], "url");
+        assert_eq!(content[2]["source"]["url"], "https://example.com/pic.png");
     }
 }

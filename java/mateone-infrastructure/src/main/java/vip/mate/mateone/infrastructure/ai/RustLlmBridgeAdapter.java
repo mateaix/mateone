@@ -627,7 +627,11 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
         }
         m.appendTail(cleanedBuf);
         if (images.isEmpty()) {
-            return stripAttachedImageDataUrls(raw);
+            String stripped = stripAttachedImageDataUrls(raw);
+            if ("openai-responses".equals(protocol)) {
+                return List.of(Map.of("type", "input_text", "text", stripped));
+            }
+            return stripped;
         }
         String text = cleanedBuf.toString().trim();
         if (text.isEmpty()) {
@@ -678,15 +682,29 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
                 break;
             }
         }
+        boolean isResponses = "openai-responses".equals(protocol);
         for (int i = 0; i < messages.size(); i++) {
             ChatMessage m = messages.get(i);
             if (m.content() == null || m.content().isBlank()) continue;
             String role = (m.role() == null || m.role().isBlank()) ? "user" : m.role().trim();
-            Object content = (i == lastUserIdx)
-                    ? buildMultimodalContent(m.content(), protocol)
-                    : stripAttachedImageDataUrls(m.content());
+            Object content;
+            if (i == lastUserIdx) {
+                content = buildMultimodalContent(m.content(), protocol);
+            } else {
+                String stripped = stripAttachedImageDataUrls(m.content());
+                if (stripped.isBlank()) continue;
+                if (isResponses) {
+                    String partType = "assistant".equalsIgnoreCase(role) ? "output_text" : "input_text";
+                    content = List.of(Map.of("type", partType, "text", stripped));
+                } else {
+                    content = stripped;
+                }
+            }
             if (content instanceof String s && s.isBlank()) continue;
             Map<String, Object> msg = new LinkedHashMap<>();
+            if (isResponses) {
+                msg.put("type", "message");
+            }
             msg.put("role", role);
             msg.put("content", content);
             out.add(msg);

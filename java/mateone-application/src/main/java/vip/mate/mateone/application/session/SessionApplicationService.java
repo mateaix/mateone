@@ -655,17 +655,81 @@ public class SessionApplicationService {
             }
         }
 
-        if ("local-auto".equalsIgnoreCase(desiredProviderId) || desiredProviderId == null || desiredProviderId.isBlank()) {
+        if (isLocalOrDiscoveredProvider(desiredProviderId)) {
             LlmBridgePort.LocalDiscoveryReport local = llmBridge.discoverLocalModels();
             if (local != null && local.models() != null && !local.models().isEmpty()) {
-                LlmBridgePort.DiscoveredLocalModel chosen = pickPreferredLocalChatModel(local.models());
-                String model = (effectiveModel != null && !effectiveModel.isBlank())
-                        ? effectiveModel
-                        : chosen.id();
-                return new ResolvedUpstream("openai-chat", chosen.baseUrl() + "/v1", "", model, false, true, 0L, 0L);
+                LlmBridgePort.DiscoveredLocalModel chosen =
+                        selectDiscoveredLocalModel(local.models(), desiredProviderId, effectiveModel);
+                if (chosen != null) {
+                    String model = (effectiveModel != null && !effectiveModel.isBlank())
+                            ? effectiveModel
+                            : chosen.id();
+                    String protocol = (chosen.nativeProtocol() != null && !chosen.nativeProtocol().isBlank())
+                            ? chosen.nativeProtocol().trim()
+                            : "openai-chat";
+                    String baseUrl = chosen.baseUrl() != null ? chosen.baseUrl().trim().replaceAll("/+$", "") : "";
+                    if (!baseUrl.isEmpty() && !baseUrl.endsWith("/v1")) {
+                        baseUrl = baseUrl + "/v1";
+                    }
+                    String apiKey = "magpie".equalsIgnoreCase(chosen.runtime()) ? "mateone-magpie-local" : "";
+                    return new ResolvedUpstream(protocol, baseUrl, apiKey, model, false, true, 0L, 0L);
+                }
             }
         }
         return null;
+    }
+
+    public static boolean isLocalOrDiscoveredProvider(String desiredProviderId) {
+        if (desiredProviderId == null || desiredProviderId.isBlank()) {
+            return true;
+        }
+        String lower = desiredProviderId.trim().toLowerCase(java.util.Locale.ROOT);
+        return "local-auto".equals(lower)
+                || "magpie".equals(lower)
+                || "ollama".equals(lower)
+                || "lm-studio".equals(lower)
+                || "llama-cpp".equals(lower);
+    }
+
+    public static LlmBridgePort.DiscoveredLocalModel selectDiscoveredLocalModel(
+            List<LlmBridgePort.DiscoveredLocalModel> models,
+            String desiredProviderId,
+            String effectiveModel
+    ) {
+        if (models == null || models.isEmpty()) {
+            return null;
+        }
+        String runtimeFilter = null;
+        if (desiredProviderId != null && !desiredProviderId.isBlank()) {
+            String lower = desiredProviderId.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!"local-auto".equals(lower)) {
+                runtimeFilter = lower;
+            }
+        }
+        List<LlmBridgePort.DiscoveredLocalModel> candidates = models;
+        if (runtimeFilter != null) {
+            final String rt = runtimeFilter;
+            List<LlmBridgePort.DiscoveredLocalModel> byRuntime = models.stream()
+                    .filter(m -> m.runtime() != null && m.runtime().equalsIgnoreCase(rt))
+                    .toList();
+            if (!byRuntime.isEmpty()) {
+                candidates = byRuntime;
+            }
+        }
+        if (effectiveModel != null && !effectiveModel.isBlank()) {
+            String target = effectiveModel.trim();
+            for (LlmBridgePort.DiscoveredLocalModel m : candidates) {
+                if (m.id() != null && m.id().equalsIgnoreCase(target)) {
+                    return m;
+                }
+            }
+            for (LlmBridgePort.DiscoveredLocalModel m : models) {
+                if (m.id() != null && m.id().equalsIgnoreCase(target)) {
+                    return m;
+                }
+            }
+        }
+        return pickPreferredLocalChatModel(candidates);
     }
 
     private static LlmBridgePort.DiscoveredLocalModel pickPreferredLocalChatModel(

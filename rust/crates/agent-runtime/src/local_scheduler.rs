@@ -889,6 +889,7 @@ async fn execute_agent_schedule_turn(
             api_key: None,
             binary_path: None,
             reasoning_effort: None,
+            images: Vec::new(),
         };
         let spec = build_cli_command_spec(&cli_req);
         if let Some(resolved_bin) = find_binary_candidates(&[spec.binary.as_str()]) {

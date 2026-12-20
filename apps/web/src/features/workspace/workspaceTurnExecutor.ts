@@ -32,6 +32,7 @@ import {
 } from './companionExecution';
 import {
   buildMultimodalChatContent,
+  parseAttachedImagesFromPrompt,
   stripImageDataUrlsForCli,
 } from './composerImages';
 import {
@@ -197,6 +198,12 @@ export async function runArenaSlotPure<TTool>(
           ? buildCliCompanionPrompt(systemPrompt, cleanExecPrompt)
           : cleanExecPrompt;
         const cliSummaryPrompt = stripImageDataUrlsForCli(buildPromptWithHistoryPure(priorMessages, cliPromptBody));
+        const cliImages = parseAttachedImagesFromPrompt(cleanExecPrompt).images.map((img) => ({
+          name: img.name,
+          mimeType: img.mime,
+          path: img.path ?? undefined,
+          dataUrl: img.dataUrl ?? undefined,
+        }));
         const summary = await streamLocalCliTurn(
           {
             harnessKind: cliKind,
@@ -214,6 +221,7 @@ export async function runArenaSlotPure<TTool>(
                   ? getConnectionConfig().localBridgeUrl
                   : undefined,
             apiKey: magpieTarget?.mode === 'cli' ? 'mateone-magpie-local' : undefined,
+            images: cliImages.length > 0 ? cliImages : undefined,
             signal,
           },
           {
@@ -764,6 +772,12 @@ export async function executeCliTurnAndPersist(params: {
       ? execBody
       : buildPromptWithHistoryPure(priorMessages, execBody),
   );
+  const cliImages = parseAttachedImagesFromPrompt(execBody).images.map((img) => ({
+    name: img.name,
+    mimeType: img.mime,
+    path: img.path ?? undefined,
+    dataUrl: img.dataUrl ?? undefined,
+  }));
 
   const userPersistPromise = skipUserPersistence
     ? Promise.resolve(null)
@@ -801,6 +815,7 @@ export async function executeCliTurnAndPersist(params: {
             : undefined,
         apiKey: magpieBridge ? 'mateone-magpie-local' : undefined,
         reasoningEffort,
+        images: cliImages.length > 0 ? cliImages : undefined,
         signal,
       },
       {

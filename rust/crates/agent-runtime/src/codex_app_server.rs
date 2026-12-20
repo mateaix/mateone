@@ -15,8 +15,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::cli_adapter::{
     build_cli_env, classify_cli_error, codex_custom_provider_config_args, find_binary_candidates,
-    normalize_openai_v1_base_url, preview_json, to_sse_event, ActiveCliTurns, CliCredentialMode,
-    CliStreamEvent, CliTurnStreamRequest,
+    normalize_openai_v1_base_url, prepare_cli_prompt_and_images, preview_json, to_sse_event,
+    ActiveCliTurns, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
 };
 use crate::permission_gate::{
     assess_permission_risk, build_permission_fingerprint, now_millis,
@@ -876,9 +876,18 @@ pub async fn run_codex_app_server_turn(
         .filter(|s| !s.is_empty())
         .unwrap_or(turn_id);
 
+    let prepared = prepare_cli_prompt_and_images(&req.prompt, &req.images);
+    let mut turn_inputs = vec![json!({ "type": "text", "text": prepared.clean_prompt })];
+    for img in &prepared.images {
+        if let Some(ref p) = img.local_path {
+            turn_inputs.push(json!({ "type": "localImage", "path": p }));
+        } else if let Some(ref url) = img.data_url {
+            turn_inputs.push(json!({ "type": "image", "url": url }));
+        }
+    }
     let mut turn_params = json!({
         "threadId": thread_id,
-        "input": [{ "type": "text", "text": req.prompt }],
+        "input": turn_inputs,
         "cwd": cwd_str,
         "approvalPolicy": approval_policy,
         "summary": "auto"
@@ -1267,7 +1276,7 @@ pub async fn run_codex_app_server_turn(
     let mut input_tokens = track.input_tokens;
     let mut output_tokens = track.output_tokens;
     if input_tokens == 0 {
-        input_tokens = (req.prompt.len() / 4).max(1) as u64;
+        input_tokens = (prepared.clean_prompt.len() / 4).max(1) as u64;
     }
     if output_tokens == 0 && !accumulated_text.is_empty() {
         output_tokens = (accumulated_text.len() / 4).max(1) as u64;

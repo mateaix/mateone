@@ -41,16 +41,56 @@ pub fn responses_request_to_chat(req: &Value) -> Value {
                     }
                     _ => {
                         let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
-                        let text = match item.get("content") {
-                            Some(Value::String(s)) => s.clone(),
-                            Some(Value::Array(parts)) => parts
-                                .iter()
-                                .filter_map(|p| p.get("text").and_then(Value::as_str))
-                                .collect::<Vec<_>>()
-                                .join("\n"),
-                            _ => String::new(),
+                        let content = match item.get("content") {
+                            Some(Value::String(s)) => Value::String(s.clone()),
+                            Some(Value::Array(parts)) => {
+                                let has_image = parts
+                                    .iter()
+                                    .any(|p| p.get("type").and_then(Value::as_str) == Some("input_image"));
+                                if has_image {
+                                    let mut chat_parts = Vec::new();
+                                    for p in parts {
+                                        match p.get("type").and_then(Value::as_str) {
+                                            Some("input_image") => {
+                                                let url = p.get("image_url").and_then(|v| {
+                                                    v.as_str().or_else(|| v.get("url").and_then(Value::as_str))
+                                                });
+                                                if let Some(u) = url {
+                                                    if !u.is_empty() {
+                                                        chat_parts.push(json!({
+                                                            "type": "image_url",
+                                                            "image_url": { "url": u }
+                                                        }));
+                                                    }
+                                                }
+                                            }
+                                            Some("input_text") | Some("output_text") | Some("text") | None => {
+                                                if let Some(t) = p.get("text").and_then(Value::as_str) {
+                                                    if !t.is_empty() {
+                                                        chat_parts.push(json!({
+                                                            "type": "text",
+                                                            "text": t
+                                                        }));
+                                                    }
+                                                }
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                    Value::Array(chat_parts)
+                                } else {
+                                    Value::String(
+                                        parts
+                                            .iter()
+                                            .filter_map(|p| p.get("text").and_then(Value::as_str))
+                                            .collect::<Vec<_>>()
+                                            .join("\n"),
+                                    )
+                                }
+                            }
+                            _ => Value::String(String::new()),
                         };
-                        messages.push(json!({ "role": role, "content": text }));
+                        messages.push(json!({ "role": role, "content": content }));
                     }
                 }
             }
@@ -199,5 +239,42 @@ impl ChatToResponsesSseState {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn translates_responses_input_image_to_openai_chat_image_url() {
+        let req = json!({
+            "model": "gemma4:latest",
+            "input": [
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        { "type": "input_text", "text": "Describe image" },
+                        { "type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgo=" }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        { "type": "input_text", "text": "Plain text turn" }
+                    ]
+                }
+            ]
+        });
+        let out = responses_request_to_chat(&req);
+        let mm = out["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(mm.len(), 2);
+        assert_eq!(mm[0]["type"], "text");
+        assert_eq!(mm[0]["text"], "Describe image");
+        assert_eq!(mm[1]["type"], "image_url");
+        assert_eq!(mm[1]["image_url"]["url"], "data:image/png;base64,iVBORw0KGgo=");
+        assert_eq!(out["messages"][1]["content"], "Plain text turn");
     }
 }

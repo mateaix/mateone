@@ -883,6 +883,13 @@ export async function cancelLocalCliTurn(turnId: string): Promise<boolean> {
   }
 }
 
+export interface CliImageAttachment {
+  name?: string;
+  mimeType?: string;
+  path?: string;
+  dataUrl?: string;
+}
+
 export async function streamLocalCliTurn(
   params: {
     harnessKind: string;
@@ -898,6 +905,7 @@ export async function streamLocalCliTurn(
     apiKey?: string;
     binaryPath?: string;
     reasoningEffort?: string | null;
+    images?: CliImageAttachment[];
     signal?: AbortSignal;
   },
   callbacks: LocalStreamTurnCallbacks = {},
@@ -927,6 +935,7 @@ export async function streamLocalCliTurn(
       apiKey: params.apiKey,
       binaryPath: params.binaryPath?.trim() || undefined,
       ...(normalizedEffort ? { reasoningEffort: normalizedEffort } : {}),
+      ...(params.images && params.images.length > 0 ? { images: params.images } : {}),
     }),
     signal: params.signal,
   });

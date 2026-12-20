@@ -12,8 +12,9 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::cli_adapter::{
-    build_cli_env_for_request, classify_cli_error, find_binary_candidates,
-    format_empty_cli_output_error, to_sse_event, ActiveCliTurns, CliCredentialMode,
+    append_image_path_hints, build_cli_env_for_request, classify_cli_error,
+    find_binary_candidates, format_empty_cli_output_error, load_image_base64,
+    prepare_cli_prompt_and_images, to_sse_event, ActiveCliTurns, CliCredentialMode,
     CliStreamEvent, CliTurnStreamRequest,
 };
 use crate::permission_gate::{
@@ -331,6 +332,25 @@ pub async fn run_acp_turn(
         return AcpRunOutcome::Finished;
     }
 
+    let prepared = prepare_cli_prompt_and_images(&req.prompt, &req.images);
+    let mut acp_prompt_blocks: Vec<Value> = Vec::new();
+    let mut fallback_images = Vec::new();
+    for img in &prepared.images {
+        if proc.supports_image_prompt {
+            if let Some(b64) = load_image_base64(img) {
+                acp_prompt_blocks.push(json!({
+                    "type": "image",
+                    "mimeType": img.mime_type,
+                    "data": b64
+                }));
+                continue;
+            }
+        }
+        fallback_images.push(img.clone());
+    }
+    let prompt_text = append_image_path_hints(&prepared.clean_prompt, &fallback_images);
+    acp_prompt_blocks.insert(0, json!({ "type": "text", "text": prompt_text }));
+
     let prompt_req_id = proc.next_id;
     proc.next_id += 1;
     if let Err(err) = proc
@@ -340,7 +360,7 @@ pub async fn run_acp_turn(
             "method": "session/prompt",
             "params": {
                 "sessionId": session_id,
-                "prompt": [{ "type": "text", "text": req.prompt }]
+                "prompt": acp_prompt_blocks
             }
         }))
         .await
@@ -736,7 +756,7 @@ pub async fn run_acp_turn(
     let mut input_tokens = track.input_tokens;
     let mut output_tokens = track.output_tokens;
     if input_tokens == 0 {
-        input_tokens = (req.prompt.len() / 4).max(1) as u64;
+        input_tokens = (prepared.clean_prompt.len() / 4).max(1) as u64;
     }
     if output_tokens == 0 && !accumulated_text.is_empty() {
         output_tokens = (accumulated_text.len() / 4).max(1) as u64;

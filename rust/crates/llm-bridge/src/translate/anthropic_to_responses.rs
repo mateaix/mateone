@@ -1,5 +1,62 @@
 use serde_json::{json, Value};
 
+fn anthropic_image_to_url(block: &Value) -> Option<String> {
+    let source = block.get("source")?;
+    match source.get("type").and_then(Value::as_str) {
+        Some("base64") => {
+            let data = source.get("data").and_then(Value::as_str)?;
+            if data.is_empty() {
+                return None;
+            }
+            let mime = source
+                .get("media_type")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("image/png");
+            Some(format!("data:{mime};base64,{data}"))
+        }
+        Some("url") => source
+            .get("url")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string),
+        _ => None,
+    }
+}
+
+fn translate_tool_result_output(content: Option<&Value>) -> Value {
+    match content {
+        Some(Value::String(s)) => Value::String(s.clone()),
+        Some(Value::Array(items)) => {
+            let mut has_image = false;
+            let mut parts = Vec::new();
+            for item in items {
+                match item.get("type").and_then(Value::as_str) {
+                    Some("image") => {
+                        if let Some(url) = anthropic_image_to_url(item) {
+                            has_image = true;
+                            parts.push(json!({ "type": "input_image", "image_url": url }));
+                        }
+                    }
+                    Some("text") => {
+                        if let Some(t) = item.get("text").and_then(Value::as_str) {
+                            parts.push(json!({ "type": "input_text", "text": t }));
+                        }
+                    }
+                    _ => parts.push(json!({ "type": "input_text", "text": item.to_string() })),
+                }
+            }
+            if has_image {
+                Value::Array(parts)
+            } else {
+                Value::String(Value::Array(items.clone()).to_string())
+            }
+        }
+        Some(v) => Value::String(v.to_string()),
+        None => Value::String(String::new()),
+    }
+}
+
 pub fn anthropic_request_to_responses(req: &Value) -> Value {
     let model = req.get("model").and_then(Value::as_str).unwrap_or("gpt-5");
     let stream = req.get("stream").and_then(Value::as_bool).unwrap_or(false);
@@ -34,23 +91,31 @@ pub fn anthropic_request_to_responses(req: &Value) -> Value {
                     }));
                 }
                 Some(Value::Array(blocks)) => {
-                    let mut text_parts = Vec::new();
+                    let mut content_parts = Vec::new();
                     for block in blocks {
                         match block.get("type").and_then(Value::as_str) {
                             Some("text") => {
                                 if let Some(t) = block.get("text").and_then(Value::as_str) {
-                                    text_parts.push(json!({
+                                    content_parts.push(json!({
                                         "type": if role == "assistant" { "output_text" } else { "input_text" },
                                         "text": t
                                     }));
                                 }
                             }
+                            Some("image") => {
+                                if let Some(url) = anthropic_image_to_url(block) {
+                                    content_parts.push(json!({
+                                        "type": "input_image",
+                                        "image_url": url
+                                    }));
+                                }
+                            }
                             Some("tool_use") => {
-                                if !text_parts.is_empty() {
+                                if !content_parts.is_empty() {
                                     input_items.push(json!({
                                         "type": "message",
                                         "role": role,
-                                        "content": std::mem::take(&mut text_parts)
+                                        "content": std::mem::take(&mut content_parts)
                                     }));
                                 }
                                 let call_id = block.get("id").and_then(Value::as_str).unwrap_or("call_0");
@@ -67,19 +132,15 @@ pub fn anthropic_request_to_responses(req: &Value) -> Value {
                                 }));
                             }
                             Some("tool_result") => {
-                                if !text_parts.is_empty() {
+                                if !content_parts.is_empty() {
                                     input_items.push(json!({
                                         "type": "message",
                                         "role": role,
-                                        "content": std::mem::take(&mut text_parts)
+                                        "content": std::mem::take(&mut content_parts)
                                     }));
                                 }
                                 let call_id = block.get("tool_use_id").and_then(Value::as_str).unwrap_or("call_0");
-                                let output = match block.get("content") {
-                                    Some(Value::String(s)) => s.clone(),
-                                    Some(v) => v.to_string(),
-                                    None => String::new(),
-                                };
+                                let output = translate_tool_result_output(block.get("content"));
                                 input_items.push(json!({
                                     "type": "function_call_output",
                                     "call_id": call_id,
@@ -89,11 +150,11 @@ pub fn anthropic_request_to_responses(req: &Value) -> Value {
                             _ => {}
                         }
                     }
-                    if !text_parts.is_empty() {
+                    if !content_parts.is_empty() {
                         input_items.push(json!({
                             "type": "message",
                             "role": role,
-                            "content": text_parts
+                            "content": content_parts
                         }));
                     }
                 }
@@ -388,5 +449,55 @@ mod tests {
         assert_eq!(ev1[2].0, "content_block_delta");
         let ev2 = sse.push_event("response.completed", &json!({ "type": "response.completed", "response": { "usage": { "output_tokens": 3 } } }));
         assert_eq!(ev2.last().unwrap().0, "message_stop");
+    }
+
+    #[test]
+    fn translates_anthropic_image_and_tool_result_image_to_responses() {
+        let req = json!({
+            "model": "gpt-5",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": "image/png",
+                                "data": "iVBORw0KGgo="
+                            }
+                        },
+                        { "type": "text", "text": "What color?" }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_1",
+                            "content": [
+                                { "type": "text", "text": "Screenshot" },
+                                {
+                                    "type": "image",
+                                    "source": { "type": "url", "url": "https://example.com/a.png" }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        });
+        let translated = anthropic_request_to_responses(&req);
+        let msg_parts = translated["input"][0]["content"].as_array().unwrap();
+        assert_eq!(msg_parts[0]["type"], "input_image");
+        assert_eq!(msg_parts[0]["image_url"], "data:image/png;base64,iVBORw0KGgo=");
+        assert_eq!(msg_parts[1]["type"], "input_text");
+        assert_eq!(msg_parts[1]["text"], "What color?");
+
+        let tool_out = translated["input"][1]["output"].as_array().unwrap();
+        assert_eq!(tool_out[0]["type"], "input_text");
+        assert_eq!(tool_out[1]["type"], "input_image");
+        assert_eq!(tool_out[1]["image_url"], "https://example.com/a.png");
     }
 }

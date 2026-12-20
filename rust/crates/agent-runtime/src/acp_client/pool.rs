@@ -176,6 +176,7 @@ pub struct AcpProcess {
     pub(super) label: &'static str,
     pub(super) supports_load_session: bool,
     pub(super) supports_resume_session: bool,
+    pub(super) supports_image_prompt: bool,
 }
 
 impl AcpProcess {
@@ -242,6 +243,7 @@ impl AcpProcess {
             label: profile.binary_label,
             supports_load_session: false,
             supports_resume_session: false,
+            supports_image_prompt: false,
         };
 
         let init_params = json!({
@@ -264,6 +266,10 @@ impl AcpProcess {
         proc.supports_resume_session = init_res
             .pointer("/agentCapabilities/sessionCapabilities/resume")
             .is_some();
+        proc.supports_image_prompt = init_res
+            .pointer("/agentCapabilities/promptCapabilities/image")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
 
         Ok(proc)
     }

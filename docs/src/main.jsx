@@ -1,6 +1,7 @@
 import { guideURL } from './routes';
 import { indexPages, findPages } from './search';
 import { Home } from './Home';
+import { topNavLabels } from './home-content';
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import {
@@ -9,7 +10,6 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
-  ChevronRight,
   Copy,
   Languages,
   Menu,
@@ -184,7 +184,7 @@ function Highlight({ text, words }) {
   return text.split(words).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }
 
-export function App({ start, guide }) {
+export function App({ start, guide, sizes }) {
   const [[route, id, anchor], navigate] = useState(start ?? hashParts);
   const saved = start ? null : preference('docs.language');
   const lang = Object.hasOwn(languages, route) ? route : Object.hasOwn(languages, saved) ? saved : fallback;
@@ -406,21 +406,31 @@ export function App({ start, guide }) {
   );
   const comparison = React.useMemo(() => ({ ...md, ul: Comparison }), [md]);
   const product = page.id === 'product';
+  const isHome = page.id === 'home';
+  const topNav = topNavLabels[lang] || topNavLabels.en;
   const nav = (
     <nav aria-label={t[0]}>
-      {sectionOrder.map((group) => (
-        <div key={group}>
-          <strong>{t[group]}</strong>
-          {pages
-            .filter((p) => p.group === group)
-            .map((p) => (
-              <a key={p.id} href={link(p)} aria-current={p === page ? 'page' : undefined} onClick={close}>
-                <p.Icon />
-                {p.menu}
-              </a>
-            ))}
-        </div>
-      ))}
+      {sectionOrder.map((group) => {
+        const items = pages.filter((p) => p.group === group && p.id !== 'home');
+        if (!items.length) return null;
+        return (
+          <details key={group} className="nav-group" open={group === page.group || isHome && group === 2}>
+            <summary>
+              <strong>{t[group]}</strong>
+              <span className="nav-count">{items.length}</span>
+              <ChevronDown />
+            </summary>
+            <div className="nav-items">
+              {items.map((p) => (
+                <a key={p.id} href={link(p)} aria-current={p === page ? 'page' : undefined} onClick={close}>
+                  <p.Icon />
+                  {p.menu}
+                </a>
+              ))}
+            </div>
+          </details>
+        );
+      })}
     </nav>
   );
   const sections = page.sections.map(({ heading }, i) => (
@@ -465,89 +475,103 @@ export function App({ start, guide }) {
       >
         {skipLabels[lang]}
       </a>
-      <header>
-        {page.id !== 'home' && <div className="reading-progress" aria-hidden="true" />}
-        <button className="mobile" aria-haspopup="dialog" aria-label={t[16]} onClick={() => open('nav')}>
-          <Menu />
-        </button>
-        <a className="brand" href={link(pages[0])}>
-          <img width="30" height="30" src="./logo.svg" alt="" />
-          MateOne
-        </a>
-        <div className="crumb">
-          <a href={link(pages[0])}>{t[0]}</a>
-          <ChevronRight />
-          {t[page.group]}
-        </div>
-        <div
-          className="controls"
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget))
-              open((value) => (['theme', 'lang'].includes(value) ? '' : value));
-          }}
-        >
-          {searchButton}
-          <a
-            className="repo"
-            href="https://github.com/mateaix/mateone"
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`GitHub · ${t[23]}`}
-            aria-label={`GitHub · ${t[23]}`}
-          >
-            GitHub
+      <header className={isHome ? 'is-home' : undefined}>
+        <div className="header-inner">
+          {!isHome && <div className="reading-progress" aria-hidden="true" />}
+          <button className="mobile" aria-haspopup="dialog" aria-label={t[16]} onClick={() => open('nav')}>
+            <Menu />
+          </button>
+          <a className="brand" href={link(pages[0])}>
+            <img width="30" height="30" src="./logo.svg" alt="" />
+            MateOne
           </a>
-          <button
-            aria-label={languages[lang] + ' · ' + t[17]}
-            aria-expanded={panel === 'lang'}
-            onClick={(event) => toggleMenu(event, 'lang')}
+          <nav className="top-nav" aria-label={topNav.aria}>
+            {isHome
+              ? topNav.homeLinks.map(([target, label]) => (
+                  <a key={target} href={target.startsWith('#') ? target : guideURL(lang, target)}>
+                    {label}
+                  </a>
+                ))
+              : topNav.groupTabs.map(([group, label, targetId]) => (
+                  <a
+                    key={group}
+                    href={guideURL(lang, targetId)}
+                    aria-current={page.group === group ? 'true' : undefined}
+                  >
+                    {label}
+                  </a>
+                ))}
+          </nav>
+          <div
+            className="controls"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget))
+                open((value) => (['theme', 'lang'].includes(value) ? '' : value));
+            }}
           >
-            <Languages />
-            <span lang={lang}>{languages[lang]}</span>
-            <ChevronDown />
-          </button>
-          <button
-            aria-label={t[8]}
-            aria-expanded={panel === 'theme'}
-            onClick={(event) => toggleMenu(event, 'theme')}
-          >
-            <Theme />
-          </button>
-          {panel === 'lang' && (
-            <div className="pop">
-              {Object.entries(languages).map(([key, name]) => (
-                <a key={key} lang={key} hrefLang={key} href={link(page, anchor, key)} onClick={close}>
-                  {name}
-                  {key === lang && <Check />}
-                </a>
-              ))}
-            </div>
-          )}
-          {panel === 'theme' && (
-            <div className="pop">
-              {themeIcons.map((Icon, i) => (
-                <button
-                  key={i}
-                  aria-pressed={i === theme}
-                  onClick={() => {
-                    menuTrigger.current?.focus();
-                    changeTheme(i);
-                    close();
-                  }}
-                >
-                  <Icon />
-                  {t[i + 9]}
-                  {theme === i && <Check />}
-                </button>
-              ))}
-            </div>
-          )}
+            {searchButton}
+            <a
+              className="repo"
+              href="https://github.com/mateaix/mateone"
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`GitHub · ${t[23]}`}
+              aria-label={`GitHub · ${t[23]}`}
+            >
+              GitHub
+            </a>
+            <button
+              aria-label={languages[lang] + ' · ' + t[17]}
+              aria-expanded={panel === 'lang'}
+              onClick={(event) => toggleMenu(event, 'lang')}
+            >
+              <Languages />
+              <span lang={lang}>{languages[lang]}</span>
+              <ChevronDown />
+            </button>
+            <button
+              aria-label={t[8]}
+              aria-expanded={panel === 'theme'}
+              onClick={(event) => toggleMenu(event, 'theme')}
+            >
+              <Theme />
+            </button>
+            {panel === 'lang' && (
+              <div className="pop">
+                {Object.entries(languages).map(([key, name]) => (
+                  <a key={key} lang={key} hrefLang={key} href={link(page, anchor, key)} onClick={close}>
+                    {name}
+                    {key === lang && <Check />}
+                  </a>
+                ))}
+              </div>
+            )}
+            {panel === 'theme' && (
+              <div className="pop">
+                {themeIcons.map((Icon, i) => (
+                  <button
+                    key={i}
+                    aria-pressed={i === theme}
+                    onClick={() => {
+                      menuTrigger.current?.focus();
+                      changeTheme(i);
+                      close();
+                    }}
+                  >
+                    <Icon />
+                    {t[i + 9]}
+                    {theme === i && <Check />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </header>
-      <aside>{nav}</aside>
-      <main id="content" tabIndex={-1} className={page.id === 'home' ? 'home-layout' : undefined}>
-        {page.id === 'home' ? (
-          <Home Markdown={Markdown} key={lang} page={page} lang={lang} />
+      {isHome ? <div id="drawer-nav" hidden>{nav}</div> : <aside>{nav}</aside>}
+      <main id="content" tabIndex={-1} className={isHome ? 'home-layout' : undefined}>
+        {isHome ? (
+          <Home Markdown={Markdown} key={lang} page={page} lang={lang} imageSizes={sizes ?? imageSizes} />
         ) : (
           <>
             <article

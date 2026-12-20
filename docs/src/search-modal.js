@@ -6,6 +6,7 @@ import { iconSvg } from './shell-runtime.js';
 
 const SEARCH_ICON = '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>';
 const CLOSE_ICON = '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>';
+const DOC_ICON = '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>';
 
 function highlightNodes(text, regex) {
   const frag = document.createDocumentFragment();
@@ -56,7 +57,7 @@ export function openSearchModal({ lang, t, onClose }) {
 
   // Clone sidebar icon SVGs by page id so search results keep icons without importing lucide-react.
   const iconMap = new Map();
-  for (const a of document.querySelectorAll('aside nav a[href]')) {
+  for (const a of document.querySelectorAll('aside nav a[href], #drawer-nav nav a[href]')) {
     const id = a.getAttribute('href').match(/^\.\/(?:[\w-]+)-([\w-]+)\.html/)?.[1];
     const svg = a.querySelector('svg');
     if (id && svg) iconMap.set(id, svg);
@@ -117,7 +118,7 @@ export function openSearchModal({ lang, t, onClose }) {
       const a = document.createElement('a');
       a.href = guideURL(lang, p.id, i);
       const icon = iconMap.get(p.id);
-      if (icon) a.append(icon.cloneNode(true));
+      a.append(icon ? icon.cloneNode(true) : iconSvg(DOC_ICON));
       const textWrap = document.createElement('div');
       if (i !== '') {
         const smallMenu = document.createElement('small');

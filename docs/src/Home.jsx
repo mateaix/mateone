@@ -1,10 +1,11 @@
 import { guideURL } from './routes';
-import { useLayoutEffect, useEffect, useRef, useState, useMemo, lazy, Suspense } from 'react';
-import { Pause, Play, RotateCcw, X } from 'lucide-react';
+import { useEffect, useRef, useState, useMemo } from 'react';
+import { ArrowRight, Check, ChevronDown, Copy, Pause, Play, RotateCcw } from 'lucide-react';
 import './home.css';
-import { duration, guides, shots, scripts, shotLength } from './film';
-
-const FilmDesk = lazy(() => import('./FilmDesk').then(({ FilmDesk }) => ({ default: FilmDesk })));
+import { duration, scripts } from './film';
+import { Film } from './FilmView.jsx';
+import { homeContent } from './home-content';
+import { languages } from './catalog-data';
 
 const controls = {
   'zh-CN': ['播放动画', '暂停动画', '选择节点查看说明'],
@@ -20,140 +21,11 @@ const views = {
   es: ['Gira al arrastrar · Elige un modelo', 'Restablecer vista'],
   ko: ['드래그로 회전 · 모델 선택', '시점 초기화'],
 };
-export function Film({ engine, lang, script, exit, onChapter, ready }) {
-  const reduced = useRef(matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [seconds, seek] = useState(reduced.current ? shotLength * 0.92 : 0);
-  const [running, run] = useState(!reduced.current);
-  const [visible, show] = useState(true);
-  const player = useRef(null);
-  const chapter = Math.min(shots.length - 1, Math.floor(seconds / shotLength));
-  useEffect(() => onChapter(chapter), [chapter, onChapter]);
-  const progress = seconds / shotLength - chapter;
-  const node = shots[chapter];
-  const [watch, close, position, replay] = script.controls;
-  const ended = seconds >= duration;
-  const goToChapter = (index) => {
-    // Show the completed operation when stepping through a paused demo.
-    seek(index * shotLength + (running && !ended ? 0 : shotLength * 0.92));
-    if (ended) run(false);
-  };
-  const toggle = () => {
-    if (ended) seek(0);
-    run(ended || !running);
-  };
-  useEffect(() => {
-    const observer = new IntersectionObserver(([e]) => show(e.isIntersecting));
-    observer.observe(player.current);
-    player.current.scrollIntoView({ block: 'center', behavior: 'instant' });
-    player.current.focus({ preventScroll: true });
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!running || ended || !visible) return;
-    let last = performance.now(),
-      id;
-    function tick(now) {
-      const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
-      last = now;
-      seek((t) => Math.min(duration, t + delta));
-      id = requestAnimationFrame(tick);
-    }
-    id = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(id);
-  }, [running, ended, visible]);
-  useLayoutEffect(() => {
-    engine.current?.film({ seconds, chapter, progress, node });
-  }, [engine, ready, seconds, chapter, progress, node]);
-  useLayoutEffect(() => () => engine.current?.film(null), [engine]);
-  const action = ended ? replay : controls[lang][Number(running)];
-  return (
-    <div
-      className="film"
-      role="group"
-      aria-keyshortcuts="Space ArrowLeft ArrowRight Escape"
-      aria-label={watch}
-      ref={player}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') exit();
-        if (e.target === player.current && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
-          e.preventDefault();
-          const next = Math.max(0, Math.min(shots.length - 1, chapter + (e.key === 'ArrowRight' ? 1 : -1)));
-          goToChapter(next);
-        }
-        if (e.code === 'Space' && e.target === player.current) {
-          e.preventDefault();
-          toggle();
-        }
-      }}
-    >
-      <div className="film-scene">
-        <div
-          className="film-fade"
-          style={{
-            opacity: !running
-              ? 0
-              : Math.max(
-                  0,
-                  chapter === 0 ? 0 : 1 - progress * 17,
-                  chapter === shots.length - 1 ? 0 : 1 - (1 - progress) * 17,
-                ),
-          }}
-        />
-        <Suspense
-          fallback={
-            <div className="film-desk" role="status">
-              {script.titles[chapter]}…
-            </div>
-          }
-        >
-          <FilmDesk chapter={chapter} progress={progress} script={script} />
-        </Suspense>
-      </div>
-      <button className="film-exit" aria-label={close} title={close} onClick={exit}>
-        <X />
-      </button>
-      <div className="film-bar">
-        <select
-          aria-label={script.chapter}
-          value={chapter}
-          onChange={(e) => goToChapter(Number(e.target.value))}
-        >
-          {script.titles.map((title, i) => (
-            <option value={i} key={title}>
-              {i + 1} · {title}
-            </option>
-          ))}
-        </select>
-        <button aria-label={action} title={action} onClick={toggle}>
-          {ended ? <RotateCcw /> : running ? <Pause /> : <Play />}
-        </button>
-        <input
-          type="range"
-          min="0"
-          max={duration}
-          step=".1"
-          value={seconds}
-          aria-label={position}
-          aria-valuetext={script.titles[chapter] + ' · ' + Math.floor(seconds) + ' / ' + duration}
-          onChange={(e) => {
-            seek(Number(e.target.value));
-            if (ended) run(false);
-          }}
-        />
-        <time>
-          0:{String(Math.floor(seconds)).padStart(2, '0')} / 0:{duration}
-        </time>
-      </div>
-    </div>
-  );
-}
-const posterSizes = '(max-width: 900px) calc(88vw - 2px), min(1038px, 92vw - 254px)';
+const posterSizes = '(max-width: 900px) calc(88vw - 2px), min(1038px, 92vw - 2px)';
 
 function Diagram({ script, Markdown, body, index, lang, film, screen, opener }) {
   const ref = useRef(null),
     engine = useRef(null);
-
   const start = useRef(null);
   const [requested, request] = useState(false);
   const [unavailable, markUnavailable] = useState(false);
@@ -287,14 +159,6 @@ function Diagram({ script, Markdown, body, index, lang, film, screen, opener }) 
           </button>
         )}
       </div>
-      {film && (
-        <div className="film-guide">
-          <span>
-            {chapter + 1} / {shots.length}
-          </span>
-          <a href={guideURL(lang, ...guides[chapter].split('/'))}>{script.steps[chapter]} →</a>
-        </div>
-      )}
       {!film && (
         <>
           <div className="static-content">
@@ -340,66 +204,457 @@ function Diagram({ script, Markdown, body, index, lang, film, screen, opener }) 
     </div>
   );
 }
+
 function CompiledCopy({ html }) {
-  // Only the build-time Markdown renderer supplies this markup.
   return <div className="home-copy" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-export function Home({ page, lang, Markdown: Renderer }) {
+function resolveShot(imageSizes, lang, name) {
+  const path = `./screens/${lang}-${name}.webp`;
+  const info = imageSizes?.[path];
+  if (!info) return { src: path, width: 2040, height: 1290, srcSet: undefined, sizes: undefined };
+  const hasVariants = info.variants?.length > 0;
+  const srcSet = hasVariants
+    ? [
+        ...info.variants.map((v) => `${v.path} ${v.w}w`),
+        ...(info.width > info.variants.at(-1).w ? [`${path} ${info.width}w`] : []),
+      ].join(', ')
+    : undefined;
+  const sizes = hasVariants
+    ? `auto, (max-width: 900px) min(${info.width}px, calc(88vw - 2px)), min(600px, 55vw)`
+    : undefined;
+  return {
+    src: hasVariants ? info.variants.at(-1).path : path,
+    srcSet,
+    sizes,
+    width: info.width,
+    height: info.height,
+  };
+}
+
+export function Home({ page, lang, Markdown: Renderer, imageSizes }) {
   const script = import.meta.env.DEV ? scripts[lang] : page.script;
+  const c = homeContent[lang] || homeContent.en;
   const Markdown = useMemo(() => {
     if (!page.copy) return Renderer;
     return function Fragment({ children }) {
       return <CompiledCopy html={page.copy[children]} />;
     };
   }, [page, Renderer]);
+
   const [film, screen] = useState(false);
+  const [demoTab, setDemoTab] = useState('team');
+  const [arenaChoice, setArenaChoice] = useState(1);
+  const [howIndex, setHowIndex] = useState(0);
+  const [startTab, setStartTab] = useState('local');
+  const [copied, setCopied] = useState(false);
   const opener = useRef(null);
+
+  const howShots = useMemo(
+    () => c.how.tabs.map((tab) => resolveShot(imageSizes, lang, tab.shot)),
+    [c.how.tabs, imageSizes, lang],
+  );
+  const activeHow = c.how.tabs[howIndex];
+  const activeShot = howShots[howIndex];
+  const activeCode = startTab === 'local' ? c.start.localCode : c.start.teamCode;
+
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(activeCode);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+    setTimeout(() => setCopied(false), 1800);
+  }
+
   return (
     <article className="landing">
-      <div className="intro-copy">
-        <div className="brand-line">MateOne</div>
-        <h1>{page.title.split(' · ').at(-1)}</h1>
-        <Markdown>{page.lead}</Markdown>
-        <button
-          className="watch"
-          onClick={(e) => {
-            opener.current = e.currentTarget;
-            if (film) {
-              const player = document.querySelector('.film');
-              player?.scrollIntoView({ block: 'center' });
-              player?.focus({ preventScroll: true });
-            } else screen(true);
-          }}
-        >
-          <Play fill="currentColor" /> {script.controls[0]} <time>0:{duration}</time>
-        </button>
-      </div>
-      {page.sections.map(({ heading, body }, i) => (
-        <section key={i}>
-          <div className="section-title">
-            <h2 id={'part-' + i}>
-              {i < 2 && <span>{heading.slice(0, 2)}</span>}
-              {heading.replace(/^\d+\s+/, '')}
-            </h2>
-            {i < 2 && <small>{controls[lang][2]}</small>}
+      {/* 1. Hero */}
+      <section className="hero">
+        <div className="hero-eyebrow">{c.eyebrow}</div>
+        <h1>
+          {c.h1Lead}
+          <span className="hero-accent">{c.h1Accent}</span>
+        </h1>
+        <p className="hero-sub">{c.subtitle}</p>
+        <div className="hero-actions">
+          <a className="btn-primary" href={guideURL(lang, c.ctaPrimary[1])}>
+            {c.ctaPrimary[0]} <ArrowRight />
+          </a>
+          <button
+            type="button"
+            className="btn-demo watch"
+            onClick={(e) => {
+              opener.current = e.currentTarget;
+              setDemoTab('team');
+              screen(true);
+            }}
+          >
+            <Play fill="currentColor" /> {c.ctaDemo}
+          </button>
+          <a className="btn-ghost" href={guideURL(lang, c.ctaSecondary[1])}>
+            {c.ctaSecondary[0]}
+          </a>
+        </div>
+        <div className="hero-stage">
+          <h2 id="part-0" className="sr-only">
+            {page.sections[0]?.heading.replace(/^\d+\s+/, '')}
+          </h2>
+          <Diagram
+            script={script}
+            Markdown={Markdown}
+            body={page.sections[0].body}
+            index={0}
+            lang={lang}
+            film={false}
+            screen={screen}
+            opener={opener}
+          />
+        </div>
+      </section>
+
+      {/* 2. Ecosystem Strip */}
+      <section className="eco-strip">
+        <p>{c.ecoLabel}</p>
+        <ul>
+          {c.ecosystems.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </section>
+
+      {/* 3. Philosophy Quote Banner */}
+      <section className="quote-banner">
+        <div className="quote-mark" aria-hidden="true">
+          “
+        </div>
+        <p>
+          <strong>{c.quoteLead}</strong>
+          <span>{c.quoteMuted}</span>
+        </p>
+      </section>
+
+      {/* 4. Interactive Sandbox (#live-demo) */}
+      <section id="live-demo" className="home-section">
+        <div className="section-head">
+          <h2 id="part-1">{c.demo.title}</h2>
+          <p>{c.demo.subtitle}</p>
+        </div>
+        <div className="mode-tabs" role="group" aria-label={c.demo.title}>
+          <button
+            type="button"
+            data-demo-tab="team"
+            aria-pressed={demoTab === 'team'}
+            onClick={() => setDemoTab('team')}
+          >
+            {c.demo.tabTeam}
+          </button>
+          <button
+            type="button"
+            data-demo-tab="arena"
+            aria-pressed={demoTab === 'arena'}
+            onClick={() => setDemoTab('arena')}
+          >
+            {c.demo.tabArena}
+          </button>
+        </div>
+        <div data-demo-panel="team" hidden={demoTab !== 'team'}>
+          <Diagram
+            script={script}
+            Markdown={Markdown}
+            body={page.sections[1].body}
+            index={1}
+            lang={lang}
+            film={film}
+            screen={screen}
+            opener={opener}
+          />
+        </div>
+        <div data-demo-panel="arena" className="arena-sim" hidden={demoTab !== 'arena'}>
+          <p className="arena-prompt">{c.demo.arenaPrompt}</p>
+          <div className="arena-grid">
+            {c.demo.arenaChoices.map((choice, i) => (
+              <button
+                key={choice.key}
+                type="button"
+                data-arena-choice={i}
+                aria-pressed={arenaChoice === i}
+                onClick={() => setArenaChoice(i)}
+              >
+                <b>{choice.key}</b>
+                <span>
+                  <strong>{choice.title}</strong>
+                  <small>{choice.desc}</small>
+                </span>
+              </button>
+            ))}
           </div>
-          {i < 2 ? (
-            <Diagram
-              script={script}
-              Markdown={Markdown}
-              body={body}
-              index={i}
-              lang={lang}
-              film={i === 1 && film}
-              screen={screen}
-              opener={opener}
-            />
-          ) : (
-            <Markdown>{body}</Markdown>
-          )}
-        </section>
-      ))}
+          <div className="arena-status" role="status" data-arena-results={c.demo.arenaChoices.map((x) => x.result).join('|||')}>
+            <span className="arena-time">00:09</span>
+            <p>{c.demo.arenaChoices[arenaChoice].result}</p>
+          </div>
+          <div className="arena-foot">
+            <a href={guideURL(lang, c.demo.arenaCta[1])}>
+              {c.demo.arenaCta[0]} <ArrowRight />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. 5-Tab Walkthrough (#how) */}
+      <section id="how" className="home-section">
+        <div className="section-head">
+          <h2>{c.how.title}</h2>
+          <p>{c.how.subtitle}</p>
+        </div>
+        <div className="how-grid">
+          <div className="how-tabs">
+            {c.how.tabs.map((tab, i) => {
+              const s = howShots[i];
+              return (
+                <button
+                  key={tab.shot}
+                  type="button"
+                  data-how-tab={i}
+                  data-src={s.src}
+                  data-srcset={s.srcSet || ''}
+                  data-sizes={s.sizes || ''}
+                  data-width={s.width}
+                  data-height={s.height}
+                  data-caption={tab.caption}
+                  data-link-href={guideURL(lang, tab.link[1])}
+                  data-link-text={tab.link[0]}
+                  aria-pressed={howIndex === i}
+                  onClick={() => setHowIndex(i)}
+                >
+                  <span className="how-num">0{i + 1}</span>
+                  <span>
+                    <strong>{tab.title}</strong>
+                    <small>{tab.desc}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="how-stage">
+            <figure>
+              <img
+                src={activeShot.src}
+                srcSet={activeShot.srcSet}
+                sizes={activeShot.sizes}
+                width={activeShot.width}
+                height={activeShot.height}
+                alt={activeHow.caption}
+                loading="lazy"
+                fetchPriority="low"
+                decoding="async"
+              />
+              <figcaption>
+                <span>{activeHow.caption}</span>
+                <a href={guideURL(lang, activeHow.link[1])}>
+                  {activeHow.link[0]} <ArrowRight />
+                </a>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. 2x2 Engineering Craft Bento Grid (#craft) */}
+      <section id="craft" className="home-section">
+        <div className="section-head">
+          <h2>{c.craft.title}</h2>
+        </div>
+        <div className="craft-grid">
+          {c.craft.cards.map((card, i) => (
+            <div key={card.tag} className={`craft-card tone-${i}`}>
+              <span className="craft-tag">{card.tag}</span>
+              <h3>{card.title}</h3>
+              <p>{card.body}</p>
+              <a href={guideURL(lang, card.link[1])}>
+                {card.link[0]} <ArrowRight />
+              </a>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. Comparison Table (#compare) */}
+      <section id="compare" className="home-section">
+        <div className="section-head">
+          <h2>{c.compare.title}</h2>
+          <p>{c.compare.subtitle}</p>
+        </div>
+        <div className="compare-card" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th>{c.compare.cols[0]}</th>
+                <th>{c.compare.cols[1]}</th>
+                <th className="hl">{c.compare.cols[2]}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {c.compare.rows.map(([dim, other, ours]) => (
+                <tr key={dim}>
+                  <th scope="row">{dim}</th>
+                  <td>{other}</td>
+                  <td className="hl">{ours}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="compare-more">
+          <a href={guideURL(lang, 'compare')}>
+            {c.compare.moreLink[0]} <ArrowRight />
+          </a>
+        </p>
+      </section>
+
+      {/* 8. Quick Start (#start) */}
+      <section id="start" className="home-section">
+        <div className="start-card">
+          <div className="section-head">
+            <h2>{c.start.title}</h2>
+            <p>{c.start.subtitle}</p>
+          </div>
+          <div className="mode-tabs" role="group" aria-label={c.start.title}>
+            <button
+              type="button"
+              data-start-tab="local"
+              aria-pressed={startTab === 'local'}
+              onClick={() => setStartTab('local')}
+            >
+              {c.start.tabLocal}
+            </button>
+            <button
+              type="button"
+              data-start-tab="team"
+              aria-pressed={startTab === 'team'}
+              onClick={() => setStartTab('team')}
+            >
+              {c.start.tabTeam}
+            </button>
+          </div>
+          <div data-start-panel="local" hidden={startTab !== 'local'}>
+            <p className="start-note">{c.start.localNote}</p>
+            <div className="home-code">
+              <div className="home-code-tools">
+                <span>bash</span>
+                <button
+                  type="button"
+                  data-copy-label={c.start.copyLabel}
+                  data-copied-label={c.start.copiedLabel}
+                  data-fail-label={c.start.copyFailLabel}
+                  aria-live="polite"
+                  onClick={copyCode}
+                >
+                  {copied ? <Check /> : <Copy />}
+                  {copied ? c.start.copiedLabel : c.start.copyLabel}
+                </button>
+              </div>
+              <pre tabIndex={0}>
+                <code>{c.start.localCode}</code>
+              </pre>
+            </div>
+          </div>
+          <div data-start-panel="team" hidden={startTab !== 'team'}>
+            <p className="start-note">{c.start.teamNote}</p>
+            <div className="home-code">
+              <div className="home-code-tools">
+                <span>bash</span>
+                <button
+                  type="button"
+                  data-copy-label={c.start.copyLabel}
+                  data-copied-label={c.start.copiedLabel}
+                  data-fail-label={c.start.copyFailLabel}
+                  aria-live="polite"
+                  onClick={copyCode}
+                >
+                  {copied ? <Check /> : <Copy />}
+                  {copied ? c.start.copiedLabel : c.start.copyLabel}
+                </button>
+              </div>
+              <pre tabIndex={0}>
+                <code>{c.start.teamCode}</code>
+              </pre>
+            </div>
+          </div>
+          <div className="start-actions">
+            <a className="btn-primary" href={guideURL(lang, c.start.ctaInstall[1])}>
+              {c.start.ctaInstall[0]} <ArrowRight />
+            </a>
+            <a className="btn-ghost" href={guideURL(lang, c.start.ctaDesktop[1])}>
+              {c.start.ctaDesktop[0]}
+            </a>
+            <a
+              className="btn-ghost"
+              href="https://github.com/mateaix/mateone/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {c.start.ctaReleases}
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* 9. FAQ Accordion */}
+      <section id="faq" className="home-section">
+        <div className="section-head">
+          <h2>{c.faq.title}</h2>
+        </div>
+        <div className="faq-list">
+          {c.faq.items.map(([q, a], i) => (
+            <details key={q} open={i === 0}>
+              <summary>
+                <span>{q}</span>
+                <ChevronDown />
+              </summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* 10. Footer */}
+      <footer className="home-footer">
+        <div className="footer-row">
+          <div className="footer-brand">
+            <strong>MateOne</strong>
+            <span>{c.footer.meta}</span>
+          </div>
+          <nav className="footer-links" aria-label={c.footer.meta}>
+            {c.footer.links.map(([id, label]) => (
+              <a key={id} href={guideURL(lang, id)}>
+                {label}
+              </a>
+            ))}
+            <a href="https://github.com/mateaix/mateone" target="_blank" rel="noopener noreferrer">
+              GitHub
+            </a>
+            <a href="https://github.com/mateaix/mateone/releases" target="_blank" rel="noopener noreferrer">
+              Releases
+            </a>
+          </nav>
+        </div>
+        <div className="footer-locales">
+          {Object.entries(languages).map(([code, name]) => (
+            <a
+              key={code}
+              lang={code}
+              hrefLang={code}
+              href={guideURL(code, 'home')}
+              aria-current={code === lang ? 'true' : undefined}
+            >
+              {name}
+            </a>
+          ))}
+        </div>
+        <p className="footer-note">{c.footer.note}</p>
+      </footer>
     </article>
   );
 }

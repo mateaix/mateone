@@ -75,7 +75,7 @@ const baseShell = template
   .replace(/<link rel="modulepreload"[^>]*>\s*/g, '')
   .replace(/<script type="module"[^>]*><\/script>\s*/g, '');
 const noscriptStyle =
-  '<noscript><style>.static-nav{display:block;position:fixed;inset:0 0 auto;z-index:5;background:var(--panel);max-height:85vh;overflow-y:auto;border-bottom:1px solid var(--line)}:is(header,.motion,.film-start,.watch,.read-top,.code button,.toc button){visibility:hidden}:is(.shot,.pin){pointer-events:none}:is(.comparison,.node-list,.explain){display:none}.static-content{display:block;padding-inline:24px}</style></noscript>';
+  '<noscript><style>.static-nav{display:block;position:fixed;inset:0 0 auto;z-index:5;background:var(--panel);max-height:85vh;overflow-y:auto;border-bottom:1px solid var(--line)}:is(header,.motion,.film-start,.watch,.read-top,.code button,.home-code-tools button,.toc button,.mode-tabs){visibility:hidden}:is(.shot,.pin,.how-tabs button,.arena-grid button){pointer-events:none}:is(.comparison,.node-list,.explain){display:none}.static-content,[data-demo-panel],[data-start-panel]{display:block!important;padding-inline:24px}</style></noscript>';
 const makeShell = (css, scripts) =>
   baseShell.replace('</head>', () => `<style>${css}</style>${noscriptStyle}${scripts}</head>`);
 const shells = {
@@ -91,7 +91,7 @@ const server = await createServer({
   appType: 'custom',
 });
 try {
-  const { Markdown } = await server.ssrLoadModule('/src/markdown.jsx');
+  const { Markdown, imageSizes } = await server.ssrLoadModule('/src/markdown.jsx');
   const { App } = await server.ssrLoadModule('/src/main.jsx');
   const { languages, labels, loadGuide } = await server.ssrLoadModule('/src/catalog.js');
   const path = (lang, id) => {
@@ -115,7 +115,9 @@ try {
       // React emits responsive image hints with the markup. Let the browser
       // discover the first diagram before the locale and application scripts.
       const hints = [];
-      const rawArticle = renderToString(createElement(App, { start: [lang, page.id], guide: pages })).replace(
+      const rawArticle = renderToString(
+        createElement(App, { start: [lang, page.id], guide: pages, sizes: imageSizes }),
+      ).replace(
         /<link rel="preload" as="image"[^>]*\/>/g,
         (hint) => {
           if (!/href="\.\/logo\.svg"/.test(hint) && !hints.includes(hint)) hints.push(hint);

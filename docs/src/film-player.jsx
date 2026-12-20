@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { Film } from './Home.jsx';
+import { Film } from './FilmView.jsx';
 import { scripts } from './film.js';
 
 export function mountFilmPlayer({ stage, lang, engineRef, onExit, onReady }) {

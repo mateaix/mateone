@@ -53,6 +53,31 @@ const ICONS = {
 
 const THEME_ICONS = [ICONS.moon, ICONS.sun, ICONS.monitor];
 
+const VALID_IDS = new Set([
+  'home',
+  'product',
+  'intro',
+  'compare',
+  'install',
+  'desktop',
+  'settings',
+  'models',
+  'provider',
+  'local',
+  'manage',
+  'accounts',
+  'chat',
+  'arena',
+  'review',
+  'orca',
+  'agents',
+  'workflow',
+  'packaging',
+  'architecture',
+  'storage',
+  'help',
+]);
+
 export function initShell({ onRedirect } = {}) {
   const html = document.documentElement;
   const lang = Object.hasOwn(languages, html.lang) ? html.lang : 'en';
@@ -71,10 +96,7 @@ export function initShell({ onRedirect } = {}) {
   if (location.hash.includes('/')) {
     const [rLang, rId, rSec] = location.hash.slice(1).split('/');
     if (Object.hasOwn(languages, rLang)) {
-      const validIds = [...document.querySelectorAll('aside nav a[href]')].map((a) =>
-        a.getAttribute('href').match(/^\.\/(?:[\w-]+)-([\w-]+)\.html/)?.[1],
-      );
-      const targetId = validIds.includes(rId) ? rId : 'home';
+      const targetId = VALID_IDS.has(rId) ? rId : 'home';
       location.replace(guideURL(rLang, targetId, /^\d+$/.test(rSec) ? rSec : ''));
       if (onRedirect) onRedirect();
       return null;
@@ -211,8 +233,8 @@ export function initShell({ onRedirect } = {}) {
   };
   const openDrawer = () => {
     if (drawer) return;
-    const asideNav = document.querySelector('aside nav');
-    if (!asideNav) return;
+    const sourceNav = document.querySelector('aside nav') || document.querySelector('#drawer-nav nav');
+    if (!sourceNav) return;
     drawer = document.createElement('dialog');
     drawer.className = 'drawer';
     drawer.setAttribute('aria-label', t[0]);
@@ -222,7 +244,7 @@ export function initShell({ onRedirect } = {}) {
     closeBtn.setAttribute('aria-label', t[15]);
     closeBtn.append(iconSvg(ICONS.x));
     closeBtn.addEventListener('click', closeDrawer);
-    const clonedNav = asideNav.cloneNode(true);
+    const clonedNav = sourceNav.cloneNode(true);
     clonedNav.addEventListener('click', (e) => {
       if (e.target.closest('a')) closeDrawer();
     });

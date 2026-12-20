@@ -3,6 +3,9 @@ import { initShell, iconSvg } from './shell-runtime.js';
 const PLAY_ICON = '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>';
 const PAUSE_ICON = '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>';
 const RESET_ICON = '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>';
+const COPY_ICON =
+  '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>';
+const CHECK_ICON = '<path d="M20 6 9 17l-5-5"/>';
 
 const controls = {
   'zh-CN': ['播放动画', '暂停动画'],
@@ -29,6 +32,99 @@ try {
     let opener = null;
     let activeFilm = null;
 
+    const switchDemoTab = (name) => {
+      for (const btn of document.querySelectorAll('[data-demo-tab]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.demoTab === name));
+      }
+      for (const panel of document.querySelectorAll('[data-demo-panel]')) {
+        panel.hidden = panel.dataset.demoPanel !== name;
+      }
+    };
+
+    for (const btn of document.querySelectorAll('[data-demo-tab]')) {
+      btn.addEventListener('click', () => switchDemoTab(btn.dataset.demoTab));
+    }
+
+    // Interactive Arena A/B sandbox inside #live-demo.
+    const arenaButtons = [...document.querySelectorAll('[data-arena-choice]')];
+    const arenaStatus = document.querySelector('.arena-status');
+    const arenaResults = arenaStatus?.dataset.arenaResults?.split('|||') ?? [];
+    for (const btn of arenaButtons) {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.arenaChoice);
+        arenaButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === idx)));
+        const p = arenaStatus?.querySelector('p');
+        if (p && arenaResults[idx]) p.textContent = arenaResults[idx];
+      });
+    }
+
+    // 5-tab walkthrough inside #how (swaps screenshot on demand without eager downloading).
+    const howButtons = [...document.querySelectorAll('[data-how-tab]')];
+    const howImg = document.querySelector('.how-stage img');
+    const howCaption = document.querySelector('.how-stage figcaption span');
+    const howLink = document.querySelector('.how-stage figcaption a');
+    for (const btn of howButtons) {
+      btn.addEventListener('click', () => {
+        howButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        if (howImg) {
+          if (btn.dataset.srcset) howImg.srcset = btn.dataset.srcset;
+          else howImg.removeAttribute('srcset');
+          if (btn.dataset.sizes) howImg.sizes = btn.dataset.sizes;
+          else howImg.removeAttribute('sizes');
+          howImg.src = btn.dataset.src;
+          howImg.width = Number(btn.dataset.width) || 2040;
+          howImg.height = Number(btn.dataset.height) || 1290;
+          howImg.alt = btn.dataset.caption || '';
+        }
+        if (howCaption) howCaption.textContent = btn.dataset.caption || '';
+        if (howLink) {
+          howLink.href = btn.dataset.linkHref || '#';
+          const arrow = howLink.querySelector('svg');
+          howLink.textContent = (btn.dataset.linkText || '') + ' ';
+          if (arrow) howLink.append(arrow);
+        }
+      });
+    }
+
+    // Quick-start mode tabs inside #start.
+    for (const btn of document.querySelectorAll('[data-start-tab]')) {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.startTab;
+        for (const b of document.querySelectorAll('[data-start-tab]')) {
+          b.setAttribute('aria-pressed', String(b.dataset.startTab === name));
+        }
+        for (const panel of document.querySelectorAll('[data-start-panel]')) {
+          panel.hidden = panel.dataset.startPanel !== name;
+        }
+      });
+    }
+
+    // Copy buttons inside #start.
+    document.addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('.home-code-tools button');
+      if (!copyBtn) return;
+      const code = copyBtn.closest('.home-code')?.querySelector('pre code');
+      if (!code) return;
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(code.textContent.trimEnd());
+        ok = true;
+      } catch {
+        ok = false;
+      }
+      clearTimeout(copyBtn._timer);
+      copyBtn.innerHTML = '';
+      copyBtn.append(
+        iconSvg(ok ? CHECK_ICON : COPY_ICON),
+        document.createTextNode(ok ? copyBtn.dataset.copiedLabel : copyBtn.dataset.failLabel),
+      );
+      copyBtn._timer = setTimeout(() => {
+        copyBtn.innerHTML = '';
+        copyBtn.append(iconSvg(COPY_ICON), document.createTextNode(copyBtn.dataset.copyLabel));
+      }, 1800);
+    });
+
+    // Existing Hero & Live-Demo interactive 3D Diagram stages.
     diagrams.forEach((diagram, index) => {
       const stage = diagram.querySelector('.stage');
       const canvas = stage.querySelector('canvas');
@@ -184,6 +280,7 @@ try {
     });
 
     const openFilm = async (trigger) => {
+      switchDemoTab('team');
       const ctrl = controllers[1];
       if (!ctrl) return;
       opener = trigger;
@@ -212,7 +309,7 @@ try {
       });
     };
 
-    document.querySelector('.intro-copy .watch')?.addEventListener('click', (e) => openFilm(e.currentTarget));
+    document.querySelector('.hero-actions .watch')?.addEventListener('click', (e) => openFilm(e.currentTarget));
     document.querySelector('.stage .film-start')?.addEventListener('click', (e) => openFilm(e.currentTarget));
   }
 } catch {

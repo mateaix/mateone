@@ -152,7 +152,10 @@ try {
   // 1. Homepage desktop interactions.
   await nav('en-home.html', 1280, 800);
   assert.ok(!requests.some((u) => u.endsWith('/logo.svg')), 'logo.svg should be inlined (0 requests)');
-  assert.ok(!requests.some((u) => /\/assets\/(guide-|markdown-|scenes-|three-core-|FilmDesk-|film-player-|search-modal-|viewer-modal-)/.test(u)), 'home cold load must not request lazy chunks');
+  assert.ok(!requests.some((u) => /\/assets\/(guide-|markdown-|scenes-|three-core-|FilmDesk-|film-player-|search-modal-|viewer-modal-|client-)/.test(u)), 'home cold load must not request lazy chunks');
+  assert.equal(await cdp.eval(`document.querySelector('aside') === null`), true, 'homepage should have no left sidebar');
+  assert.equal(await cdp.eval(`document.querySelectorAll('.top-nav a').length`), 5, 'homepage top nav should have 5 links');
+  assert.equal(await cdp.eval(`document.querySelectorAll('#compare tbody tr').length`), 6, 'compare table should have 6 rows');
 
   // Theme switch dark -> light -> dark.
   await cdp.eval(`document.querySelectorAll('.controls button[aria-expanded]')[1].click()`);
@@ -182,24 +185,58 @@ try {
   assert.notEqual(beforeExplain, afterExplain);
   assert.match(afterExplain, /^02\s*\/\s*0/);
 
+  // #live-demo mode switcher + Arena A/B check.
+  await cdp.eval(`document.querySelector('[data-demo-tab="arena"]').click()`);
+  assert.equal(await cdp.eval(`document.querySelector('[data-demo-panel="arena"]').hidden`), false);
+  const arenaBefore = await cdp.eval(`document.querySelector('.arena-status p').textContent`);
+  await cdp.eval(`document.querySelector('[data-arena-choice="0"]').click()`);
+  const arenaAfter = await cdp.eval(`document.querySelector('.arena-status p').textContent`);
+  assert.notEqual(arenaBefore, arenaAfter);
+  await cdp.eval(`document.querySelector('[data-demo-tab="team"]').click()`);
+  assert.equal(await cdp.eval(`document.querySelector('[data-demo-panel="team"]').hidden`), false);
+
+  // #how 5-tab walkthrough swaps image.
+  const howImgBefore = await cdp.eval(`document.querySelector('.how-stage img').getAttribute('src')`);
+  await cdp.eval(`document.querySelector('[data-how-tab="2"]').click()`);
+  const howImgAfter = await cdp.eval(`document.querySelector('.how-stage img').getAttribute('src')`);
+  assert.notEqual(howImgBefore, howImgAfter);
+
+  // #start mode switcher & Copy feedback.
+  await cdp.eval(`document.querySelector('[data-start-tab="team"]').click()`);
+  assert.equal(await cdp.eval(`document.querySelector('[data-start-panel="team"]').hidden`), false);
+  const homeCopyBefore = await cdp.eval(`document.querySelector('[data-start-panel="team"] .home-code-tools button').textContent.trim()`);
+  await cdp.eval(`document.querySelector('[data-start-panel="team"] .home-code-tools button').click()`);
+  await new Promise((r) => setTimeout(r, 150));
+  const homeCopyAfter = await cdp.eval(`document.querySelector('[data-start-panel="team"] .home-code-tools button').textContent.trim()`);
+  assert.notEqual(homeCopyBefore, homeCopyAfter);
+
+  // #faq accordion toggle.
+  assert.equal(await cdp.eval(`document.querySelectorAll('.faq-list details')[0].open`), true);
+  await cdp.eval(`document.querySelectorAll('.faq-list summary')[1].click()`);
+  assert.equal(await cdp.eval(`document.querySelectorAll('.faq-list details')[1].open`), true);
+
   // Watch film player lazy mount & close.
-  await cdp.eval(`document.querySelector('.intro-copy .watch').click()`);
+  await cdp.eval(`document.querySelector('.hero-actions .watch').click()`);
   await waitFor(cdp, `document.querySelector('.film-desk') !== null`);
   await cdp.eval(`document.querySelector('.film-exit').click()`);
   await waitFor(cdp, `document.querySelector('.film') === null`);
-  console.log('✓ en-home.html desktop (theme, lang+Esc, pins, film player)');
+  console.log('✓ en-home.html desktop (no sidebar, top nav, theme, lang+Esc, pins, #live-demo, #how, #compare, #start, #faq, film)');
 
   // 2. Homepage mobile drawer.
   await nav('en-home.html', 390, 844);
   await cdp.eval(`document.querySelector('.mobile').click()`);
   await waitFor(cdp, `document.querySelector('dialog.drawer[open]') !== null`);
+  assert.equal(await cdp.eval(`document.querySelectorAll('dialog.drawer details.nav-group').length`), 5);
   await cdp.eval(`document.querySelector('dialog.drawer button').click()`);
   assert.equal(await cdp.eval(`document.querySelector('dialog.drawer') === null`), true);
-  console.log('✓ en-home.html mobile (navigation drawer)');
+  console.log('✓ en-home.html mobile (collapsible navigation drawer)');
 
-  // 3. Product page comparison, lazy search, lazy zoom viewer.
+  // 3. Product page top nav, collapsible sidebar, comparison, lazy search, lazy zoom viewer.
   await nav('en-product.html', 1280, 800);
   assert.ok(!requests.some((u) => u.endsWith('/logo.svg')), 'product logo.svg should be inlined');
+  assert.equal(await cdp.eval(`document.querySelectorAll('.top-nav a').length`), 5, 'inner top nav should have 5 group tabs');
+  assert.equal(await cdp.eval(`document.querySelectorAll('aside details.nav-group[open]').length`), 1, 'only active group should be open');
+  assert.equal(await cdp.eval(`document.querySelectorAll('aside details.nav-group').length`), 5, 'all 5 groups should exist');
   const beforeCmp = await cdp.eval(`document.querySelector('.comparison [role="status"]').textContent`);
   await cdp.eval(`document.querySelectorAll('.comparison button')[1].click()`);
   const afterCmp = await cdp.eval(`document.querySelector('.comparison [role="status"]').textContent`);

@@ -8,7 +8,7 @@ Envía una pregunta a dos modelos. Cada lado realiza una petición y puede gener
 
 Activa Arena bajo el cuadro de texto y elige los modelos A y B. Empieza con una tarea de texto para evitar ediciones simultáneas.
 
-![Arena · Selecciona ambos modelos antes de enviar](../../../public/screens/es-arena.png)
+![Arena · Selecciona ambos modelos antes de enviar](../../../public/screens/es-arena.webp)
 
 ## Evalúa el resultado
 

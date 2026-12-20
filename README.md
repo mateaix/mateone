@@ -51,7 +51,7 @@ Open **Arena** and ask both models to describe the screen at 6, 9 and 10 seconds
 | The latest notification replaces the previous one | Report lost its Undo button at 6 seconds, four seconds early. |
 | Each note has its own timer | You have one second left to recover Report. Restoring Budget leaves that deadline intact. |
 
-[![Arena · Choose two models for the same question](docs/public/readme/en-arena.png)](docs/public/screens/en-arena.png)
+[![Arena · Choose two models for the same question](docs/public/readme/en-arena.png)](docs/public/screens/en-arena.webp)
 
 If every note gets ten seconds, the acceptance test is simple. **Restore Budget at nine seconds. Report must still have its own Undo button until second ten.**
 
@@ -71,7 +71,7 @@ Show the evidence and write a failing test. Wait for my approval before changing
 
 For a quick check, attach the relevant files with `@`. For a larger change, have one member of an [Agent Team](docs/content/en/workspace/orca.md) trace the timer while another writes a regression test. Set up separate worktrees before choosing **Plan & Run**. That button starts work immediately.
 
-[![Git Diff · Inspect the changes beside the conversation](docs/public/readme/en-diff.png)](docs/public/screens/en-diff.png)
+[![Git Diff · Inspect the changes beside the conversation](docs/public/readme/en-diff.png)](docs/public/screens/en-diff.webp)
 
 Use `/diff` to see whether each note has its own timer and whether the test covers both deletions. **`/review` immediately sends unstaged changes.** Check staged edits separately. Confirm what you can share before sending code to a cloud model.
 
@@ -98,7 +98,7 @@ Use `/diff` to see whether each note has its own timer and whether the test cove
 
 Coming back later? Look for **Needs input** in the task inbox. Snooze lower-priority items for two hours.
 
-[![Workflow · Two checks converge on a human approval step](docs/public/readme/en-approval.png)](docs/public/screens/en-approval.png)
+[![Workflow · Two checks converge on a human approval step](docs/public/readme/en-approval.png)](docs/public/screens/en-approval.webp)
 
 [Workflow approvals](docs/content/en/workspace/workflow.md) · [Scheduled tasks](docs/content/en/workspace/agents.md)
 

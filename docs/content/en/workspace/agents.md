@@ -8,9 +8,9 @@ Type `/hire` and describe a role such as a documentation reviewer who flags miss
 
 Choose one of 16 icons and eight colors, use an initial or add your own emoji. Clear the optional default model and save a new version to remove a previous choice.
 
-![Preview the reviewer’s icon and color.](../../../public/screens/en-companion.png)
+![Preview the reviewer’s icon and color.](../../../public/screens/en-companion.webp)
 
-![Draft a reviewer with /hire. Check the saved profile before scheduling a task.](../../../public/screens/en-hire.png)
+![Draft a reviewer with /hire. Check the saved profile before scheduling a task.](../../../public/screens/en-hire.webp)
 
 ## Schedule a task
 
@@ -18,7 +18,7 @@ Use `/task` with a time, source and outcome, such as a Monday summary of unresol
 
 In personal / local mode, schedules are executed persistently in the background by the local Rust runtime (supporting shell commands and installed local CLIs) and automatically hibernate after five consecutive failures—they keep firing even after you close the browser tab.
 
-![Check the schedule, engine and folder.](../../../public/screens/en-schedule.png)
+![Check the schedule, engine and folder.](../../../public/screens/en-schedule.webp)
 
 ## Try one run
 

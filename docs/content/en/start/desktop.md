@@ -23,7 +23,7 @@ For solo work on your own computer, click **Skip Sign-In (Local Mode)**—no Jav
 
 For a team account, expand **Remote Java Backend** on the login screen, confirm the server URL, and sign in. The desktop app does not download model weights or start your team's Java backend.
 
-![Check local services under Settings → General and Appearance.](../../../public/screens/en-settings.png)
+![Check local services under Settings → General and Appearance.](../../../public/screens/en-settings.webp)
 
 Choose hybrid mode for shared accounts and local files. Start a chat, select a project folder and type `/files`. See [Local tools](../models/local.md) for Codex or [Troubleshooting](../support/help.md) if the folder is empty.
 

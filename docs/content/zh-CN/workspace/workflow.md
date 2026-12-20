@@ -14,7 +14,7 @@
 2. 两条线都指向 `gate`。它的类型是 `APPROVAL`，对应人工确认。
 3. `gate` 后面是 `ship`，类型是 `MERGE`。界面上的 Merge & Ship 是节点名称，不能据此判断它真的合并了分支或发布了版本。
 
-![新建工作流，先读默认的节点与连线。](../../../public/screens/zh-CN-workflow.png)
+![新建工作流，先读默认的节点与连线。](../../../public/screens/zh-CN-workflow.webp)
 
 ## 调整流程时检查什么
 
@@ -33,6 +33,6 @@
 
 决定后再打开同一条运行记录，看节点状态是否更新。如果看不到审批按钮，先确认打开的是正在等待的那次运行，再检查权限。
 
-![示例运行停在 Human Gate。先核对运行编号，再决定是否通过。](../../../public/screens/zh-CN-approval.png)
+![示例运行停在 Human Gate。先核对运行编号，再决定是否通过。](../../../public/screens/zh-CN-approval.webp)
 
 **同一次运行有两个审批按钮组？** 横幅只显示运行 ID 的前 12 个字符，还要核对节点名称。处理一个节点后，再看哪些节点仍为 `WAITING_APPROVAL`。

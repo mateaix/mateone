@@ -1,0 +1,25 @@
+<svg lang="ja" xmlns="http://www.w3.org/2000/svg" width="1200" height="384" viewBox="0 0 1200 384" role="img" font-family="Arial, sans-serif">
+<title>MateOne · 複数のエージェントをひとつに。</title>
+<rect width="1200" height="384" rx="28" fill="#121314"/>
+<g transform="translate(56 50)">
+  <rect x="0.5" y="0.5" width="63" height="63" rx="17" fill="#f5f5f2" stroke="#141413" stroke-opacity=".14"/>
+  <path fill="#141413" transform="translate(6 0) skewX(-10)" d="M10 50V29a13 13 0 0 1 22-9.38A13 13 0 0 1 54 29v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5Z"/>
+</g>
+<text x="140" y="99" font-size="52" font-weight="700" fill="#f5f5f2">MateOne</text>
+<text x="56" y="211" font-size="56" font-weight="700" fill="#f5f5f2">複数のエージェントをひとつに。</text>
+<g transform="translate(56 267)">
+<rect width="346" height="70" rx="16" stroke="#3a3c40" fill="#191b1c"/>
+<text x="22" y="45" font-size="26" font-weight="700" fill="#89e4ca">01</text>
+<text x="77" y="45" font-size="26" fill="#f5f5f2">モデルを比較</text>
+</g>
+<g transform="translate(427 267)">
+<rect width="346" height="70" rx="16" stroke="#3a3c40" fill="#191b1c"/>
+<text x="22" y="45" font-size="26" font-weight="700" fill="#abc9ff">02</text>
+<text x="77" y="45" font-size="26" fill="#f5f5f2">差分を確認</text>
+</g>
+<g transform="translate(798 267)">
+<rect width="346" height="70" rx="16" stroke="#3a3c40" fill="#191b1c"/>
+<text x="22" y="45" font-size="26" font-weight="700" fill="#ffca86">03</text>
+<text x="77" y="45" font-size="26" fill="#f5f5f2">実行を承認</text>
+</g>
+</svg>

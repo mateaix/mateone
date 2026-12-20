@@ -45,7 +45,7 @@ Para obtener parches independientes, usa sesiones y árboles de trabajo separado
 
 Verifica las rutas y el acceso de las [CLI locales](../models/local.md). Asigna un motor y permisos a cada asistente. Antes de editar en paralelo, asigna árboles distintos en el [equipo](../workspace/orca.md).
 
-![Elige una plantilla y comprueba las funciones.](../../../public/screens/es-orca.png)
+![Elige una plantilla y comprueba las funciones.](../../../public/screens/es-orca.webp)
 
 Un miembro corrige el temporizador y otro escribe la prueba. Borra Informe al inicio y Presupuesto a los seis segundos. Recupera Informe a los nueve. Presupuesto debe seguir disponible hasta los dieciséis. Comprueba los informes y repite la prueba sobre la versión corregida. [Conecta Magpie](../models/local.md#conectar-magpie) por separado para usar sus modelos.
 

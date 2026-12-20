@@ -10,7 +10,7 @@ Crea un flujo para las notas de versión. Recopila cambios, revisa omisiones y s
 
 Edita el JSON en el formulario. El ejemplo ejecuta Rust Audit y Java Audit antes de esperar aprobación en Human Gate. La acción depende de la configuración del nodo.
 
-![Revisa la definición antes de guardar.](../../../public/screens/es-workflow.png)
+![Revisa la definición antes de guardar.](../../../public/screens/es-workflow.webp)
 
 ## Define las dependencias
 
@@ -22,6 +22,6 @@ Elige el flujo guardado y ejecútalo. Lee los resultados antes de aprobar. Si al
 
 Busca el ID en el historial. En `WAITING_APPROVAL`, lee ambas ramas antes de elegir **Aprobar** o **Rechazar**. El nombre Merge & Ship por sí solo no confirma que se haya publicado nada.
 
-![Ejemplo de ejecución en espera de aprobación.](../../../public/screens/es-approval.png)
+![Ejemplo de ejecución en espera de aprobación.](../../../public/screens/es-approval.webp)
 
 **¿Dos aprobaciones en la misma ejecución?** El aviso muestra los 12 primeros caracteres del ID. Comprueba también el nombre del nodo. Decide sobre uno y revisa cuáles siguen en `WAITING_APPROVAL`.

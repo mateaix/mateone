@@ -41,9 +41,9 @@ Para Git, revisa también el puerto 8082 y los permisos de la carpeta.
 
 Los modos local e híbrido consultan primero Runtime. En local se muestra el error directamente. En híbrido algunas operaciones pueden reintentarse en el servidor, que necesita su propia copia del proyecto. Con `/review` los cambios sin preparar pueden enviarse al modelo en la nube.
 
-![Java gestiona cuentas y chats. Su dirección de bucle local apunta al propio servidor.](../../../public/architecture.png)
+![Java gestiona cuentas y chats. Su dirección de bucle local apunta al propio servidor.](../../../public/architecture.es.png)
 
-[SVG](../../../public/architecture.svg) · [PNG](../../../public/architecture.png)
+[SVG](../../../public/architecture.es.svg) · [PNG](../../../public/architecture.es.png)
 
 ## Seguir el código
 

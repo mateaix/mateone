@@ -6,7 +6,7 @@ Empieza con un modelo. Compara dos respuestas en Arena y usa una CLI local para 
 
 ## 01　Cómo se accede al proyecto
 
-![01　Cómo se accede al proyecto](../../../public/diagrams/home-0.png)
+![01　Cómo se accede al proyecto](../../../public/diagrams/home-0.webp)
 
 **Panel** Los chats del equipo y los archivos locales siguen rutas distintas. [Arquitectura](../engineering/architecture.md)
 
@@ -16,7 +16,7 @@ Empieza con un modelo. Compara dos respuestas en Arena y usa una CLI local para 
 
 ## 02　Dos agentes investigan un fallo
 
-![02　Dos agentes investigan un fallo](../../../public/diagrams/home-1.png)
+![02　Dos agentes investigan un fallo](../../../public/diagrams/home-1.webp)
 
 **Asignar** Deshacer desaparece a los seis segundos. Comprueba permisos y carpetas antes de iniciar. [Equipo](../workspace/orca.md)
 

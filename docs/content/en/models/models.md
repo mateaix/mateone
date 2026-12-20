@@ -2,13 +2,13 @@
 
 If Codex already works in your terminal, try the local CLI first. For an API connection, use the credentials issued for that endpoint.
 
-![Select a source on the left to inspect its models.](../../../public/screens/en-models.png)
+![Select a source on the left to inspect its models.](../../../public/screens/en-models.webp)
 
 ## Start with what you have
 
 **Where is the provider list?** **More → Model Providers**
 
-![The sidebar menu also links to team tools and settings.](../../../public/screens/en-more.png)
+![The sidebar menu also links to team tools and settings.](../../../public/screens/en-more.webp)
 
 - Signed in to Codex? [Reuse your CLI login](local.md).
 - Have an API key? [Add a provider](provider.md).
@@ -17,7 +17,7 @@ If Codex already works in your terminal, try the local CLI first. For an API con
 
 ## Two ways to run Astra
 
-![Choose the local tool or a model under your API provider.](../../../public/screens/en-picker.png)
+![Choose the local tool or a model under your API provider.](../../../public/screens/en-picker.webp)
 
 **Codex CLI (CLI)** runs the local tool using its credentials and model preferences. **OpenAI API: gpt-6.3-astra** uses the saved API provider. Even if the model is the same, billing, tools and permissions can differ.
 
@@ -25,7 +25,7 @@ If Codex already works in your terminal, try the local CLI first. For an API con
 
 Start a new chat and ask for a one-word reply without attachments. Verify the selected source and check its usage records for billing. If only the provider name appears, [check the model ID](manage.md).
 
-![Check the selected provider and model below the composer before sending.](../../../public/screens/en-selected.png)
+![Check the selected provider and model below the composer before sending.](../../../public/screens/en-selected.webp)
 
 > Screenshots show MateOne with example data. Availability depends on your account.
 

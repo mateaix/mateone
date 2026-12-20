@@ -41,9 +41,9 @@ Git だけ失敗するときは 8082 とフォルダーの権限を調べます�
 
 ローカルとハイブリッドでは最初に Runtime に問い合わせます。ローカルでは失敗時にエラーを返します。ハイブリッドでは一部の処理をサーバーで再試行でき、その場合はサーバー側にも作業コピーが必要です。`/review` でクラウドモデルを使うと未ステージの差分が外部に送信される場合があります。
 
-![アカウントや会話を管理する Java から見た localhost はサーバー自身です。](../../../public/architecture.png)
+![アカウントや会話を管理する Java から見た localhost はサーバー自身です。](../../../public/architecture.ja.png)
 
-[SVG](../../../public/architecture.svg) · [PNG](../../../public/architecture.png)
+[SVG](../../../public/architecture.ja.svg) · [PNG](../../../public/architecture.ja.png)
 
 ## ソースをたどる
 

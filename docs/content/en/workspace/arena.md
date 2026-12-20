@@ -8,7 +8,7 @@ Send one prompt to two models. Each side makes a separate request and may incur 
 
 Enable Arena below the composer. Pick a model for A and another for B. Start with a text task so two agents cannot edit the same files at once.
 
-![Arena · Choose both models before sending](../../../public/screens/en-arena.png)
+![Arena · Choose both models before sending](../../../public/screens/en-arena.webp)
 
 ## Evaluate the answers
 

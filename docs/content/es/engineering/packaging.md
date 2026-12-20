@@ -6,9 +6,9 @@ Usa el mismo sistema y procesador que el equipo de destino. En Mac, prueba prime
 
 Comprueba Node.js 22.12 o posterior, npm, Rust estable y los [requisitos de Tauri](https://v2.tauri.app/start/prerequisites/). Trabaja desde la raíz del repositorio.
 
-![Elige el formato según el sistema.](../../../public/diagrams/desktop-build.png)
+![Elige el formato según el sistema.](../../../public/diagrams/desktop-build.es.png)
 
-[SVG](../../../public/diagrams/desktop-build.svg) · [PNG](../../../public/diagrams/desktop-build.png)
+[SVG](../../../public/diagrams/desktop-build.es.svg) · [PNG](../../../public/diagrams/desktop-build.es.png)
 
 ```bash
 node --version

@@ -43,11 +43,11 @@ curl http://127.0.0.1:8082/health
 
 如果两项正常，重新选择工作目录，用 `/files` 查一个确定存在的文件。文件能读到但 `/review` 提示没有改动时，去看[已暂存和未暂存的区别](../workspace/review.md)。
 
-![在「通用与外观 → 高级与开发者设置」中核对 Bridge 和 Runtime 地址。](../../../public/screens/zh-CN-ports.png)
+![在「通用与外观 → 高级与开发者设置」中核对 Bridge 和 Runtime 地址。](../../../public/screens/zh-CN-ports.webp)
 
 **进程列表为空，就代表没有任务在运行吗？** 如果监控里同时出现 `Failed to fetch`，说明没能读取进程信息。检查配置的 Runtime 端口并刷新，避免重复启动同一任务。
 
-![Runtime 未连接时的监控面板。此时无法根据计数判断任务状态。](../../../public/screens/zh-CN-diagnostics.png)
+![Runtime 未连接时的监控面板。此时无法根据计数判断任务状态。](../../../public/screens/zh-CN-diagnostics.webp)
 
 ## 如何反馈问题
 

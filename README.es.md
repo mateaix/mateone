@@ -1,4 +1,4 @@
-[![MateOne · Varios agentes, un solo espacio.](docs/public/readme/en-cover.png)](docs/public/readme/en-cover.svg)
+[![MateOne · Varios agentes, un solo espacio.](docs/public/readme/es-cover.png)](docs/public/readme/es-cover.svg)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **Español** · [한국어](README.ko.md)　｜　[Conoce MateOne](docs/content/es/start/product.md) · [Inicio rápido](#inicio-rápido) · [App de escritorio](docs/content/es/start/desktop.md) · [Arquitectura dual](#arquitectura-dual)
 
@@ -51,7 +51,7 @@ Abre **Arena** y pide a ambos modelos que describan la pantalla a los 6, 9 y 10 
 | La última notificación reemplaza a la anterior | Informe perdió su botón a los 6 s, cuatro segundos antes de tiempo. |
 | Cada nota tiene su propio temporizador | Queda un segundo para recuperar Informe. Restaurar Presupuesto no corta ese plazo. |
 
-[![Arena · Elige dos modelos para la misma consulta](docs/public/screens/es-arena.png)](docs/public/screens/es-arena.png)
+[![Arena · Elige dos modelos para la misma consulta](docs/public/readme/es-arena.png)](docs/public/screens/es-arena.webp)
 
 Si cada nota necesita diez segundos completos, el criterio de aceptación queda claro: **recupera Presupuesto a los nueve segundos; Informe debe conservar su botón hasta el segundo diez.**
 
@@ -71,7 +71,7 @@ Muestra la evidencia y escribe una prueba que falle antes de tocar la implementa
 
 Para una consulta puntual, adjunta los archivos relevantes con `@`. Para cambios mayores, divide el trabajo en [Equipos de agentes](docs/content/es/workspace/orca.md) y asigna árboles Git separados antes de iniciar **Plan & Run**.
 
-[![Git Diff · Revisa cambios y comentarios junto al chat](docs/public/screens/es-diff.png)](docs/public/screens/es-diff.png)
+[![Git Diff · Revisa cambios y comentarios junto al chat](docs/public/readme/es-diff.png)](docs/public/screens/es-diff.webp)
 
 Usa `/diff` para confirmar si cada nota conserva su temporizador y si la prueba cubre ambos borrados. **`/review` envía de inmediato los cambios sin preparar.** Verifica qué datos puedes compartir antes de usar modelos en la nube.
 
@@ -87,7 +87,7 @@ Usa `/diff` para confirmar si cada nota conserva su temporizador y si la prueba 
 
 Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tareas o pospón dos horas las tareas de menor prioridad.
 
-[![Workflow · Dos verificaciones convergen en una aprobación humana](docs/public/screens/es-approval.png)](docs/public/screens/es-approval.png)
+[![Workflow · Dos verificaciones convergen en una aprobación humana](docs/public/readme/es-approval.png)](docs/public/screens/es-approval.webp)
 
 [Flujos con aprobación](docs/content/es/workspace/workflow.md) · [Tareas programadas](docs/content/es/workspace/agents.md)
 
@@ -105,7 +105,7 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 **¿Por qué ves los chats del equipo pero no tu repositorio local?** En modo híbrido, los chats viajan hacia Java y las operaciones locales hacia el motor Rust (`8081–8084`). Si `/diff` falla, revisa primero el directorio de trabajo y la salud de `agent-runtime`.
 
-[![Espacio de trabajo, plano de control Java, plano Rust y almacenamiento](docs/public/architecture.png)](docs/public/architecture.svg)
+[![Espacio de trabajo, plano de control Java, plano Rust y almacenamiento](docs/public/architecture.es.png)](docs/public/architecture.es.svg)
 
 [Seguir una petición](docs/content/es/engineering/architecture.md) · [Crear instaladores](docs/content/es/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 

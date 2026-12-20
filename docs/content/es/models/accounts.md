@@ -6,7 +6,7 @@ Para Codex local puedes [usar tu sesión](local.md). Gestiona las cuentas autori
 
 En el proveedor, pulsa Añadir cuenta. Revisa la plataforma y el plan. Pon una etiqueta e introduce solo credenciales autorizadas para esta integración.
 
-![La prioridad 1 es la más alta. La cuota es un valor configurado.](../../../public/screens/es-subscription.png)
+![La prioridad 1 es la más alta. La cuota es un valor configurado.](../../../public/screens/es-subscription.webp)
 
 Prueba la selección y envía una consulta. Nunca compartas contraseñas ni cookies.
 
@@ -16,7 +16,7 @@ Prueba la selección y envía una consulta. Nunca compartas contraseñas ni cook
 
 Prueba cada fuente por separado y revisa la disponibilidad y el consumo en el enrutamiento inteligente.
 
-![Compara equilibrio, latencia, coste y rotación.](../../../public/screens/es-routing.png)
+![Compara equilibrio, latencia, coste y rotación.](../../../public/screens/es-routing.webp)
 
 La preferencia se guarda en este navegador. El resaltado no confirma la ruta real del servidor. Elige una fuente concreta si importa la cuenta.
 

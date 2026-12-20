@@ -15,7 +15,7 @@ codex login status
 
 ローカル CLI を再スキャンし、Codex のチャット利用を有効にします。認証は「ネイティブ認証」を選びます。
 
-![自動を選ぶと Codex の既定値を使います。](../../../public/screens/ja-cli.png)
+![自動を選ぶと Codex の既定値を使います。](../../../public/screens/ja-cli.webp)
 
 見つからない場合は `command -v codex`、Windows は `where.exe codex` で実行ファイルを調べ、パスを指定して再スキャンします。
 
@@ -23,7 +23,7 @@ codex login status
 
 Codex の既定値が `gpt-6.3-astra` なら以前の固定選択を Auto に戻します。新規チャットで Codex CLI を選び、読み取りだけの依頼で試します。
 
-![入力欄の下でツールと認証方式を確認します。](../../../public/screens/ja-native.png)
+![入力欄の下でツールと認証方式を確認します。](../../../public/screens/ja-native.webp)
 
 `codex -m gpt-6.3-astra` はその端末セッションだけに適用されます。
 
@@ -31,7 +31,7 @@ Codex の既定値が `gpt-6.3-astra` なら以前の固定選択を Auto に戻
 
 Ollama や LM Studio でモデルを読み込み、ローカルアプリの取り込み画面でアドレスと件数を確認します。
 
-![この例では Ollama に 1 件あります。](../../../public/screens/ja-local.png)
+![この例では Ollama に 1 件あります。](../../../public/screens/ja-local.webp)
 
 既定ポートは Magpie 3425、Ollama 11434、LM Studio 1234、llama.cpp 8088 です。Docker 利用時はホスト側の Ollama や LM Studio も自動検出されます。オフラインならサービスを起動し、0 件ならモデルを読み込んで再検索します。アカウントへの保存にはサーバー接続が必要です。
 

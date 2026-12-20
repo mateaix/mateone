@@ -24,7 +24,7 @@ Con la segunda opción ya tienes una prueba concreta. Al borrar otra nota, el pr
 
 Elige dos modelos y pregunta qué se ve a los 6, 9 y 10 segundos. Cada solicitud puede facturarse por separado.
 
-![Selecciona los modelos que quieres comparar.](../../../public/screens/es-arena.png)
+![Selecciona los modelos que quieres comparar.](../../../public/screens/es-arena.webp)
 
 Si A acierta con los tiempos pero B pregunta qué pasa al recargar, copia la pregunta de B antes de aceptar A. Solo se conserva la respuesta elegida en el chat. [Comparar modelos](../workspace/arena.md)
 
@@ -32,7 +32,7 @@ Si A acierta con los tiempos pero B pregunta qué pasa al recargar, copia la pre
 
 Abre el proyecto en el escritorio. Pide al agente que localice el temporizador y proponga una prueba antes de editar. Revisa los cambios con `/diff`. `/review` envía los cambios sin preparar de inmediato. Comprueba qué puedes compartir con el proveedor.
 
-![Comprueba las diferencias de Git.](../../../public/screens/es-diff.png)
+![Comprueba las diferencias de Git.](../../../public/screens/es-diff.webp)
 
 [Herramientas locales](../models/local.md) · [Revisar código](../workspace/review.md)
 
@@ -42,7 +42,7 @@ Para separar la investigación de las pruebas, [reparte las tareas entre agentes
 
 Con el servidor del equipo, revisa los textos y las pruebas de regresión en paralelo. Reúne los resultados en un paso de aprobación. Lo que ocurra después depende del siguiente paso configurado.
 
-![Paso de aprobación en el flujo.](../../../public/screens/es-approval.png)
+![Paso de aprobación en el flujo.](../../../public/screens/es-approval.webp)
 
 [Programar tareas](../workspace/agents.md) · [Configurar aprobaciones](../workspace/workflow.md)
 

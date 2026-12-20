@@ -37,11 +37,11 @@ curl http://127.0.0.1:8082/health
 
 8081 はモデル用、8082 はファイルと Git 用です。両方が正常で差分だけ空なら、すべての編集がステージ済みか確認します。
 
-![詳細設定で Bridge と Runtime のアドレスを確認します。](../../../public/screens/ja-ports.png)
+![詳細設定で Bridge と Runtime のアドレスを確認します。](../../../public/screens/ja-ports.webp)
 
 **プロセス一覧が空なら実行中の処理はありませんか？** モニターに `Failed to fetch` と出ていれば、プロセス情報を取得できていません。二重実行を避けるため、設定した Runtime のポートを確認し更新します。
 
-![Runtime 未接続時の画面。件数だけでは実行状況を判断できません。](../../../public/screens/ja-diagnostics.png)
+![Runtime 未接続時の画面。件数だけでは実行状況を判断できません。](../../../public/screens/ja-diagnostics.webp)
 
 `/files` が使えても `/review` で差分が見つからない場合は[ステージ済みの変更](../workspace/review.md)を確認します。
 

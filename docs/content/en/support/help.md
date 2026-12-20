@@ -37,11 +37,11 @@ If 8082 is unavailable, [start the engine](../start/install.md#connect-a-local-p
 
 When chat works but files do not, remember that 8081 serves the model bridge and 8082 serves files and Git. If both respond, check the selected folder. A blank diff can simply mean all edits are staged.
 
-![Check Bridge and Runtime in Advanced & Developer Settings.](../../../public/screens/en-ports.png)
+![Check Bridge and Runtime in Advanced & Developer Settings.](../../../public/screens/en-ports.webp)
 
 **Does an empty process list mean nothing is running?** If Monitor also shows `Failed to fetch`, it could not read process data. Check Runtime on the configured port and refresh before starting a duplicate job.
 
-![Monitor with Runtime disconnected. The counters cannot confirm task status.](../../../public/screens/en-diagnostics.png)
+![Monitor with Runtime disconnected. The counters cannot confirm task status.](../../../public/screens/en-diagnostics.webp)
 
 If `/files` works but `/review` finds no edits, [check staged changes](../workspace/review.md).
 

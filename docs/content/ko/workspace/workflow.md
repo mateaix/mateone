@@ -10,7 +10,7 @@
 
 생성 화면에서 JSON을 편집합니다. 예시는 Rust Audit과 Java Audit 뒤에 Human Gate에서 승인을 기다립니다. 실제 동작은 노드 설정에 따릅니다.
 
-![저장 전 정의를 검토하세요.](../../../public/screens/ko-workflow.png)
+![저장 전 정의를 검토하세요.](../../../public/screens/ko-workflow.webp)
 
 ## 의존 관계 설정
 
@@ -22,6 +22,6 @@
 
 실행 기록에서 ID를 확인하세요. `WAITING_APPROVAL`이면 양쪽 결과를 읽고 **승인** 또는 **반려**를 선택합니다. Merge & Ship이라는 이름만으로 배포 완료를 판단하지 마세요.
 
-![Human Gate에서 승인을 기다리는 예시입니다.](../../../public/screens/ko-approval.png)
+![Human Gate에서 승인을 기다리는 예시입니다.](../../../public/screens/ko-approval.webp)
 
 **한 실행에 승인이 두 개 보이나요?** 배너에는 실행 ID 앞 12자리만 표시됩니다. 노드 이름도 확인하세요. 한 노드를 처리한 뒤 `WAITING_APPROVAL` 상태로 남은 노드를 확인하세요.

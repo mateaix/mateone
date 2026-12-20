@@ -10,7 +10,7 @@
 
 作成画面で JSON を編集できます。例では Rust Audit と Java Audit の後、Human Gate で承認を待ちます。動作はノード設定に依存します。
 
-![保存前に定義を確認します。](../../../public/screens/ja-workflow.png)
+![保存前に定義を確認します。](../../../public/screens/ja-workflow.webp)
 
 ## 依存関係を決める
 
@@ -22,6 +22,6 @@
 
 実行履歴で該当の ID を開き、`WAITING_APPROVAL` なら両方の結果を確認します。続行は **承認**、拒否は **却下** です。Merge & Ship という名称だけでは公開済みと判断できません。
 
-![Human Gate で承認を待つ実行例です。](../../../public/screens/ja-approval.png)
+![Human Gate で承認を待つ実行例です。](../../../public/screens/ja-approval.webp)
 
 **同じ実行に承認欄が 2 つある場合は？** バナーには実行 ID の先頭 12 文字が表示されます。ノード名も照合し、1 件処理した後に `WAITING_APPROVAL` のままのノードを確認します。

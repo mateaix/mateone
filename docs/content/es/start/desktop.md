@@ -23,7 +23,7 @@ Para uso individual basta con pulsar **Omitir inicio de sesión (Modo local)**: 
 
 Para usar tu cuenta del equipo, revisa la dirección del servidor Java en la pantalla de acceso. Los modelos y el servidor Java se instalan aparte.
 
-![Revisa los servicios locales en Ajustes.](../../../public/screens/es-settings.png)
+![Revisa los servicios locales en Ajustes.](../../../public/screens/es-settings.webp)
 
 Elige el modo híbrido para combinar tu cuenta con archivos locales. Abre un chat, elige una carpeta y escribe `/files`. Consulta [Codex](../models/local.md) o [Solución de problemas](../support/help.md).
 

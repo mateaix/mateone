@@ -2,8 +2,18 @@
 export const shots = [0, 1, 1, 0, 2, 3, 3];
 export const shotLength = 6;
 export const duration = shots.length * shotLength;
+export const guides = ['chat', 'review/0', 'review/1', 'review/3', 'product', 'review/2', 'review/2'];
 export const scripts = {
   'zh-CN': {
+    steps: [
+      '描述连续删除的步骤',
+      '确认仓库和当前分支',
+      '用 /diff 检查计时器',
+      '在变更行添加批注',
+      '第 9 秒恢复 A，B 还剩 7 秒',
+      '核对暂存文件',
+      '提交前核对测试结果',
+    ],
     controls: ['观看短片', '退出短片', '播放进度', '重播'],
     titles: ['对话', '新建分支', '代码差异', '行内批注', '回归测试', '暂存更改', '本地提交'],
     ask: '连删两条笔记，第一条怎么不能撤销了？',
@@ -17,6 +27,15 @@ export const scripts = {
     demo: '操作演示',
   },
   en: {
+    steps: [
+      'Describe both deletions',
+      'Check the repository and branch',
+      'Inspect the timers with /diff',
+      'Comment on the changed line',
+      'Restore A at 9 s. B has 7 s left.',
+      'Check the staged files',
+      'Verify the tests before committing',
+    ],
     controls: ['Watch film', 'Exit film', 'Playback position', 'Replay'],
     titles: ['Chat', 'New branch', 'Diff', 'Inline review', 'Regression test', 'Stage files', 'Local commit'],
     ask: 'Delete twice. Why can’t I undo the first?',
@@ -30,6 +49,15 @@ export const scripts = {
     demo: 'Demo',
   },
   ja: {
+    steps: [
+      '連続削除の手順を伝える',
+      'リポジトリとブランチを確認',
+      '/diff でタイマーを確認',
+      '変更行にコメントを追加',
+      '9 秒後に A を戻すと B は残り 7 秒',
+      'ステージしたファイルを確認',
+      'コミット前にテスト結果を確認',
+    ],
     controls: ['短編を見る', '終了', '再生位置', 'もう一度'],
     titles: ['会話', 'ブランチ作成', '差分', '行コメント', '回帰テスト', 'ステージ', 'ローカルコミット'],
     ask: '連続削除で最初のメモを戻せないのはなぜ？',
@@ -43,6 +71,15 @@ export const scripts = {
     demo: 'デモ',
   },
   ko: {
+    steps: [
+      '연속 삭제 단계 설명하기',
+      '저장소와 브랜치 확인',
+      '/diff로 타이머 확인',
+      '변경된 줄에 댓글 달기',
+      '9초에 A를 복원하면 B는 7초 남습니다',
+      '스테이징한 파일 확인',
+      '커밋 전 테스트 결과 확인',
+    ],
     controls: ['단편 보기', '종료', '재생 위치', '다시 보기'],
     titles: ['대화', '새 브랜치', '코드 변경', '줄 댓글', '회귀 테스트', '스테이징', '로컬 커밋'],
     ask: '연속 삭제하면 왜 첫 메모를 복구할 수 없죠?',
@@ -56,6 +93,15 @@ export const scripts = {
     demo: '데모',
   },
   es: {
+    steps: [
+      'Describe los dos borrados',
+      'Comprueba el repositorio y la rama',
+      'Revisa los temporizadores con /diff',
+      'Comenta la línea modificada',
+      'Restaura A a los 9 s. A B le quedan 7 s.',
+      'Revisa los archivos preparados',
+      'Verifica las pruebas antes del commit',
+    ],
     controls: ['Ver corto', 'Salir', 'Posición', 'Repetir'],
     titles: ['Chat', 'Nueva rama', 'Cambios', 'Comentario', 'Prueba', 'Preparar', 'Commit local'],
     ask: 'Borré dos notas. ¿Por qué no recupero la primera?',

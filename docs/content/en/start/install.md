@@ -42,7 +42,7 @@ docker compose ps
 
 When `postgres`, `mateone-java`, `mateone-rust`, and `mateone-web` are running, open [MateOne](http://127.0.0.1:3000), register or sign in, or click **Skip Sign-In (Local Mode)** to explore locally first.
 
-![Sign in with your team account or continue locally](../../../public/screens/en-login.png)
+![Sign in with your team account or continue locally](../../../public/screens/en-login.webp)
 
 > Keep the default setup on a trusted development network. Replace default credentials before exposing services. Containers do not automatically mount your projects or download model weights.
 

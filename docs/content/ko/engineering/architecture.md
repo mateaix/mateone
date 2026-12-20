@@ -41,9 +41,9 @@ Git 오류는 8082와 폴더 권한도 확인합니다.
 
 로컬 및 하이브리드 모드는 먼저 Runtime에 요청합니다. 로컬 모드에서는 오류를 바로 표시합니다. 하이브리드에서 일부 작업은 서버에서 재시도하며 서버에도 프로젝트가 필요합니다. 클라우드 모델로 `/review`를 실행하면 스테이징하지 않은 변경 사항이 외부로 전송될 수 있습니다.
 
-![계정과 대화를 관리하는 Java의 localhost는 서버 자신을 가리킵니다.](../../../public/architecture.png)
+![계정과 대화를 관리하는 Java의 localhost는 서버 자신을 가리킵니다.](../../../public/architecture.ko.png)
 
-[SVG](../../../public/architecture.svg) · [PNG](../../../public/architecture.png)
+[SVG](../../../public/architecture.ko.svg) · [PNG](../../../public/architecture.ko.png)
 
 ## 소스 위치
 

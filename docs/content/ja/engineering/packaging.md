@@ -6,9 +6,9 @@
 
 リポジトリのルートで Node.js 22.12 以降、npm、安定版 Rust と [Tauri の前提条件](https://v2.tauri.app/start/prerequisites/)を確認します。
 
-![OS ごとに出力形式を選びます。](../../../public/diagrams/desktop-build.png)
+![OS ごとに出力形式を選びます。](../../../public/diagrams/desktop-build.ja.png)
 
-[SVG](../../../public/diagrams/desktop-build.svg) · [PNG](../../../public/diagrams/desktop-build.png)
+[SVG](../../../public/diagrams/desktop-build.ja.svg) · [PNG](../../../public/diagrams/desktop-build.ja.png)
 
 ```bash
 node --version

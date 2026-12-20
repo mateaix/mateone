@@ -6,9 +6,9 @@
 
 从 MateOne 仓库根目录执行命令。准备 Node.js 22.12 或更高的兼容版本、npm、Rust 稳定版，以及 [Tauri 的系统依赖](https://v2.tauri.app/start/prerequisites/)。macOS 检查 Xcode 命令行工具，Windows 检查 MSVC 构建工具和 WebView2，Linux 按发行版安装 WebKitGTK 4.1 等开发库。
 
-![图中列出各系统可选的格式。一次构建只生成当前平台选中的格式。](../../../public/diagrams/desktop-build.png)
+![图中列出各系统可选的格式。一次构建只生成当前平台选中的格式。](../../../public/diagrams/desktop-build.zh-CN.png)
 
-[SVG](../../../public/diagrams/desktop-build.svg) · [PNG](../../../public/diagrams/desktop-build.png)
+[SVG](../../../public/diagrams/desktop-build.zh-CN.svg) · [PNG](../../../public/diagrams/desktop-build.zh-CN.png)
 
 ```bash
 node --version

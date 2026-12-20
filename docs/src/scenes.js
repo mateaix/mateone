@@ -48,7 +48,13 @@ export function mountScene(canvas, flow, onReady, select) {
     while (hit.parent !== scene) hit = hit.parent;
     select(nodes.findIndex((n) => n.group === hit));
   }
-  const events = { pointerdown: down, pointermove: move, pointerup: up, lostpointercapture: up };
+  const events = {
+    pointerdown: down,
+    pointermove: move,
+    pointerup: up,
+    pointercancel: up,
+    lostpointercapture: up,
+  };
   for (const [name, fn] of Object.entries(events)) canvas.addEventListener(name, fn);
   const hemi = new T.HemisphereLight(0xeef6ff, 0x455580, 1.7);
   scene.add(hemi);
@@ -384,7 +390,11 @@ export function mountScene(canvas, flow, onReady, select) {
     renderer.render(scene, camera);
   }
   function tick(now) {
-    // Follow display refresh and limit catch-up after a stalled frame.
+    // Limit ambient motion while keeping pointer feedback at display refresh.
+    if (!drag && now - last < 32) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     time += T.MathUtils.clamp((now - last) / 1000, 0, 0.05);
     last = now;
     draw();
@@ -392,7 +402,7 @@ export function mountScene(canvas, flow, onReady, select) {
   }
   function sync() {
     cancelAnimationFrame(frame);
-    if (visible && playing) {
+    if (visible && playing && !document.hidden) {
       last = performance.now();
       frame = requestAnimationFrame(tick);
     }
@@ -407,6 +417,7 @@ export function mountScene(canvas, flow, onReady, select) {
     visible = e.isIntersecting;
     sync();
   });
+  document.addEventListener('visibilitychange', sync);
   observer.observe(canvas);
   draw();
   onReady();
@@ -431,6 +442,7 @@ export function mountScene(canvas, flow, onReady, select) {
     dispose() {
       for (const [name, fn] of Object.entries(events)) canvas.removeEventListener(name, fn);
       resize.disconnect();
+      document.removeEventListener('visibilitychange', sync);
       observer.disconnect();
       cancelAnimationFrame(frame);
       const resources = new Set([metal, ink]);

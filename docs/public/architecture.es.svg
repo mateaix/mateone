@@ -1,0 +1,72 @@
+<svg lang="es" xmlns="http://www.w3.org/2000/svg" width="1200" height="886" viewBox="0 0 1200 886" role="img">
+<title>Arquitectura de dos planos</title>
+<defs>
+<radialGradient id="halo">
+<stop stop-color="#80dec6" stop-opacity=".22"/>
+<stop offset="1" stop-color="#80dec6" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect x="1" y="1" width="1198" height="884" rx="24" fill="#121314" stroke="#323437"/>
+<g transform="translate(40 30) scale(.72)">
+  <rect x="0.5" y="0.5" width="63" height="63" rx="17" fill="#f5f5f2" stroke="#141413" stroke-opacity=".14"/>
+  <path fill="#141413" transform="translate(6 0) skewX(-10)" d="M10 50V29a13 13 0 0 1 22-9.38A13 13 0 0 1 54 29v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5Z"/>
+</g>
+<text x="100" y="65" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="34" fill="#f5f5f2" font-weight="700" text-anchor="start">MateOne</text>
+<text x="1050" y="64" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="30" fill="#f5f5f2" font-weight="700" text-anchor="end">Arquitectura de dos planos</text>
+<g transform="translate(1120 54) scale(0.21)">
+<circle cx="0" cy="0" r="218" fill="url(#halo)"/>
+<g transform="rotate(-24)">
+<ellipse rx="103" ry="47.38" fill="none" stroke="#89e4ca" stroke-opacity=".58" stroke-width="1.6"/>
+<circle cx="44.87" cy="42.64" r="9" fill="#89e4ca"/>
+</g>
+<g transform="rotate(-24)">
+<ellipse rx="167" ry="76.82" fill="none" stroke="#abc9ff" stroke-opacity=".58" stroke-width="1.6"/>
+<circle cx="-130.02" cy="-48.20" r="9" fill="#abc9ff"/>
+</g>
+<g transform="rotate(-24)">
+<ellipse rx="231" ry="106.26" fill="none" stroke="#ffca86" stroke-opacity=".58" stroke-width="1.6"/>
+<circle cx="224.55" cy="24.92" r="9" fill="#ffca86"/>
+</g>
+<g transform="translate(-37 -37) scale(1.16)">
+  <rect x="0.5" y="0.5" width="63" height="63" rx="17" fill="#f5f5f2" stroke="#141413" stroke-opacity=".14"/>
+  <path fill="#141413" transform="translate(6 0) skewX(-10)" d="M10 50V29a13 13 0 0 1 22-9.38A13 13 0 0 1 54 29v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5Z"/>
+</g>
+</g>
+<rect x="40" y="110" width="1120" height="100" rx="18" fill="#1d1e1f" stroke="#393b3e"/>
+<text x="70" y="172" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="31" fill="#f5f5f2" font-weight="700" text-anchor="start">Espacio de trabajo</text>
+<text x="1130" y="171" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="25" fill="#bdbfbd" font-weight="500" text-anchor="end">Web  /  React 19　　Escritorio  /  Tauri 2 + React 19</text>
+<path d="M255 210V287m-8 -10 8 10 8 -10" stroke="#abc9ff" stroke-width="2.4" stroke-linejoin="round" fill="none" stroke-dasharray=""/>
+<text x="275" y="257" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="21" fill="#abc9ff" font-weight="500" text-anchor="start">REST / SSE</text>
+<path d="M860 210V287m-8 -10 8 10 8 -10" stroke="#89e4ca" stroke-width="2.4" stroke-linejoin="round" fill="none" stroke-dasharray=""/>
+<text x="880" y="257" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="21" fill="#89e4ca" font-weight="500" text-anchor="start">HTTP local</text>
+<rect x="40" y="288" width="430" height="370" rx="18" fill="#191e25" stroke="#3e526c"/>
+<rect x="560" y="288" width="600" height="370" rx="18" fill="#161f1e" stroke="#37564e"/>
+<text x="68" y="342" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="29" fill="#abc9ff" font-weight="700" text-anchor="start">Plano de control  /  Java 21</text>
+<text x="588" y="342" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="29" fill="#89e4ca" font-weight="700" text-anchor="start">Plano de ejecución  /  Rust</text>
+<text x="68" y="393" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="24" fill="#f5f5f2" font-weight="600" text-anchor="start">Spring Boot</text>
+<text x="68" y="463" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="25" fill="#f5f5f2" font-weight="500" text-anchor="start">Cuentas y permisos</text>
+<text x="68" y="530" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="25" fill="#f5f5f2" font-weight="500" text-anchor="start">Chats y proveedores del equipo</text>
+<text x="68" y="597" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="25" fill="#f5f5f2" font-weight="500" text-anchor="start">Flujos y aprobaciones</text>
+<text x="588" y="404" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#89e4ca" font-weight="600" text-anchor="start">8081</text>
+<text x="666" y="404" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="23" fill="#f5f5f2" font-weight="600" text-anchor="start">llm-bridge</text>
+<text x="1132" y="404" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#bdbfbd" font-weight="500" text-anchor="end">Selección de modelos</text>
+<text x="588" y="474" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#89e4ca" font-weight="600" text-anchor="start">8082</text>
+<text x="666" y="474" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="23" fill="#f5f5f2" font-weight="600" text-anchor="start">agent-runtime</text>
+<text x="1132" y="474" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#bdbfbd" font-weight="500" text-anchor="end">Archivos, Git y CLI</text>
+<text x="588" y="544" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#89e4ca" font-weight="600" text-anchor="start">8083</text>
+<text x="666" y="544" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="23" fill="#f5f5f2" font-weight="600" text-anchor="start">relay</text>
+<text x="1132" y="544" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#bdbfbd" font-weight="500" text-anchor="end">Dispositivos</text>
+<text x="588" y="614" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#89e4ca" font-weight="600" text-anchor="start">8084</text>
+<text x="666" y="614" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="23" fill="#f5f5f2" font-weight="600" text-anchor="start">mcp-gateway</text>
+<text x="1132" y="614" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" fill="#bdbfbd" font-weight="500" text-anchor="end">Herramientas</text>
+<path d="M470 474H559" stroke="#ffca86" stroke-width="2.4" stroke-linejoin="round" fill="none" stroke-dasharray="7 5"/>
+<path d="M548 466l10 8-10 8" stroke="#ffca86" stroke-width="2.4" stroke-linejoin="round" fill="none" stroke-dasharray=""/>
+<text x="515" y="454" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="18" fill="#ffca86" font-weight="600" text-anchor="middle">HTTP</text>
+<path d="M255 658V719m-8 -10 8 10 8 -10" stroke="#abc9ff" stroke-width="2.4" stroke-linejoin="round" fill="none" stroke-dasharray=""/>
+<path d="M860 658V719m-8 -10 8 10 8 -10" stroke="#89e4ca" stroke-width="2.4" stroke-linejoin="round" fill="none" stroke-dasharray=""/>
+<rect x="40" y="720" width="430" height="95" rx="18" fill="#1d1e1f" stroke="#393b3e"/>
+<rect x="560" y="720" width="600" height="95" rx="18" fill="#1d1e1f" stroke="#393b3e"/>
+<text x="255" y="777" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="26" fill="#f5f5f2" font-weight="600" text-anchor="middle">PostgreSQL   /   H2</text>
+<text x="860" y="777" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="24" fill="#f5f5f2" font-weight="600" text-anchor="middle">Espacio local   ·   API de modelos   ·   MCP</text>
+<text x="600" y="860" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="21" fill="#ffca86" font-weight="500" text-anchor="middle">La línea discontinua indica llamadas opcionales a servicios Rust configurados en el servidor.</text>
+</svg>

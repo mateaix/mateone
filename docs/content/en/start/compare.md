@@ -45,7 +45,7 @@ Agree on who sends the next instruction. For independent patches, use separate s
 
 Check the executable paths and logins for your [local CLIs](../models/local.md). Bind a different engine and permissions to each [companion](../workspace/agents.md). In [Agent Teams](../workspace/orca.md), assign worktrees before concurrent edits. Plan & Run starts immediately.
 
-![Choose a team preset and check each role.](../../../public/screens/en-orca.png)
+![Choose a team preset and check each role.](../../../public/screens/en-orca.webp)
 
 Ask one member to trace the timer and another to test this rule. Delete Report at zero seconds and Budget at six. Restore Report at nine. Budget must still be recoverable until sixteen. Check the timeline for missing reports. If code and tests were written in separate worktrees, run the test against the patched revision before merging. [Check staged and new files](../workspace/review.md) separately.
 

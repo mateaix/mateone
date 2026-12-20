@@ -8,7 +8,7 @@
 
 입력창 아래에서 PK 비교를 켜고 A와 B 모델을 고르세요. 동시에 같은 파일을 편집하지 않도록 처음에는 텍스트로 시험하세요.
 
-![Arena · 전송 전에 양쪽 모델 확인](../../../public/screens/ko-arena.png)
+![Arena · 전송 전에 양쪽 모델 확인](../../../public/screens/ko-arena.webp)
 
 ## 답변 평가
 

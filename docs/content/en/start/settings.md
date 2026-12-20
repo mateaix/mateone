@@ -2,7 +2,7 @@
 
 Open Settings at the bottom left to choose your language, theme, and connection mode—including whether you want to run MateOne personally without Java or connect to a team backend.
 
-![General settings · Appearance above the two service planes](../../../public/screens/en-settings.png)
+![General settings · Appearance above the two service planes](../../../public/screens/en-settings.webp)
 
 ## Choose a mode
 

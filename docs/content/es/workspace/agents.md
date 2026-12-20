@@ -8,9 +8,9 @@ Escribe `/hire` y pide un revisor que detecte requisitos omitidos y enlaces roto
 
 Elige entre 16 iconos y ocho colores, una inicial o un emoji. Para quitar el modelo predeterminado, vacía el campo y guarda una versión nueva.
 
-![Vista previa del icono y del color.](../../../public/screens/es-companion.png)
+![Vista previa del icono y del color.](../../../public/screens/es-companion.webp)
 
-![Borrador con /hire. Revisa el perfil guardado antes de programar la tarea.](../../../public/screens/es-hire.png)
+![Borrador con /hire. Revisa el perfil guardado antes de programar la tarea.](../../../public/screens/es-hire.webp)
 
 ## Programa una tarea
 
@@ -18,7 +18,7 @@ Con `/task`, indica cuándo, qué fuente usar y qué entregar. Por ejemplo, resu
 
 En modo personal o local, el motor Rust en segundo plano ejecuta las tareas Cron de forma persistente (comandos shell y CLI locales instaladas, con hibernación automática tras cinco fallos seguidos), así que siguen ejecutándose aunque cierres la pestaña del navegador.
 
-![Revisa la frecuencia, el motor y la carpeta.](../../../public/screens/es-schedule.png)
+![Revisa la frecuencia, el motor y la carpeta.](../../../public/screens/es-schedule.webp)
 
 ## Prueba una ejecución
 

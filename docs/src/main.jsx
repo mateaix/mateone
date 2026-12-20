@@ -76,6 +76,54 @@ function Modal({ close, label, children, type }) {
     </dialog>
   );
 }
+const viewerLabels = {
+  en: ['Zoom out', 'Fit to window', 'Zoom in', 'Open original'],
+  'zh-CN': ['缩小', '适应窗口', '放大', '打开原图'],
+  ja: ['縮小', '画面に合わせる', '拡大', '原寸で開く'],
+  es: ['Reducir', 'Ajustar a la ventana', 'Ampliar', 'Abrir original'],
+  ko: ['축소', '창에 맞추기', '확대', '원본 열기'],
+};
+
+function ImageViewer({ photo, lang, close, dismiss }) {
+  const [out, fit, enlarge, original] = viewerLabels[lang];
+  const [scale, setScale] = useState(1);
+  const change = (step) => setScale((value) => Math.min(6, Math.max(1, value + step)));
+  return (
+    <Modal type="zoom" label={photo.alt} close={close}>
+      <div
+        className="viewer"
+        onKeyDown={(event) => {
+          if (event.key === '0') setScale(1);
+          if (event.key === '-') change(-1);
+          if (['+', '='].includes(event.key)) change(1);
+        }}
+      >
+        <div className="viewer-bar">
+          <button title={out} aria-label={out} disabled={scale === 1} onClick={() => change(-1)}>
+            −
+          </button>
+          <button title={fit} aria-label={fit} onClick={() => setScale(1)}>
+            {scale}×
+          </button>
+          <button title={enlarge} aria-label={enlarge} disabled={scale === 6} onClick={() => change(1)}>
+            +
+          </button>
+          <a href={photo.src} target="_blank" rel="noopener" aria-label={original} title={original}>
+            ↗
+          </a>
+          <button aria-label={dismiss} onClick={close}>
+            <X />
+          </button>
+        </div>
+        <div className="viewer-pan" tabIndex={0}>
+          <img src={photo.src} alt={photo.alt} style={{ '--scale': scale, '--ratio': photo.ratio }} />
+        </div>
+        <div className="viewer-caption">{photo.alt}</div>
+      </div>
+    </Modal>
+  );
+}
+
 // The opening example uses two paragraphs per option, so it also reads as plain Markdown.
 function Comparison({ children }) {
   const [selected, select] = useState(0);
@@ -223,20 +271,24 @@ function App() {
         </div>
       ),
       pre: (props) => <Code t={t}>{props.children}</Code>,
-      img: ({ src, alt }) => (
-        <button
-          className="shot"
-          title={t[20]}
-          aria-label={t[18] + ' · ' + alt}
-          onClick={() => zoom({ src, alt })}
-        >
-          <img src={src} alt={alt} {...__IMAGE_SIZES__[src]} loading="lazy" decoding="async" />
-          <span>
-            <ZoomIn />
-            {alt}
-          </span>
-        </button>
-      ),
+      img: ({ src: path, alt }) => {
+        const { vector, ...size } = __IMAGE_SIZES__[path] ?? {};
+        const src = vector ?? path;
+        return (
+          <button
+            className="shot"
+            title={t[20]}
+            aria-label={t[18] + ' · ' + alt}
+            onClick={() => zoom({ src, alt, ratio: size.height ? size.width / size.height : 1 })}
+          >
+            <img src={src} alt={alt} {...size} loading="lazy" decoding="async" />
+            <span>
+              <ZoomIn />
+              {alt}
+            </span>
+          </button>
+        );
+      },
     }),
     [t],
   );
@@ -513,14 +565,7 @@ function App() {
           </div>
         </Modal>
       )}
-      {photo && (
-        <Modal type="zoom" label={photo.alt} close={close}>
-          <button aria-label={t[15]} onClick={close}>
-            <img src={photo.src} alt={photo.alt} />
-            <X />
-          </button>
-        </Modal>
-      )}
+      {photo && <ImageViewer photo={photo} lang={lang} close={close} dismiss={t[15]} />}
     </>
   );
 }

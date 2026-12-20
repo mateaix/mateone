@@ -4,11 +4,11 @@ Usa [Arena](arena.md) para comparar dos respuestas. Elige Equipos de agentes par
 
 ## Elige los roles
 
-![Abre Más para ver Equipos de Agentes y Flujos DAG.](../../../public/screens/es-more.png)
+![Abre Más para ver Equipos de Agentes y Flujos DAG.](../../../public/screens/es-more.webp)
 
 Abre Equipos de agentes desde Más. Elige una plantilla o crea un equipo. Revisa la instalación y la sesión de cada motor.
 
-![Puedes empezar con una plantilla de equipo.](../../../public/screens/es-orca.png)
+![Puedes empezar con una plantilla de equipo.](../../../public/screens/es-orca.webp)
 
 ## Reparte el trabajo
 

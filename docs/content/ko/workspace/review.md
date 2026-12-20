@@ -6,7 +6,7 @@
 
 저장소 루트에서 `/diff`와 `git status --short`를 비교하세요. 추적되지 않는 파일은 차이에 포함되지 않을 수 있습니다.
 
-![스테이징 여부를 전환하세요.](../../../public/screens/ko-diff.png)
+![스테이징 여부를 전환하세요.](../../../public/screens/ko-diff.webp)
 
 ## 검토 요청
 

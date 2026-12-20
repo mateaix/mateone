@@ -20,7 +20,7 @@ Cierra la aplicación y detén cualquier motor externo. Copia el archivo a un lu
 
 Fuera del modo local, la acción aparece si hay conexión al servidor y chats pendientes.
 
-![Quedan dos de cinco chats. Confirma la cuenta y el servidor.](../../../public/screens/es-store.png)
+![Quedan dos de cinco chats. Confirma la cuenta y el servidor.](../../../public/screens/es-store.webp)
 
 Se envían títulos, rutas, modelos y mensajes de chats normales pendientes. Arena queda fuera. Las ediciones posteriores no se sincronizan automáticamente en ambos sentidos.
 

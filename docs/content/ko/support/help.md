@@ -37,11 +37,11 @@ curl http://127.0.0.1:8082/health
 
 8081은 모델 브리지, 8082는 파일과 Git을 담당합니다. 둘 다 정상인데 차이가 없다면 모든 수정이 이미 스테이징되었는지 확인하세요.
 
-![고급 설정에서 Bridge와 Runtime 주소를 확인하세요.](../../../public/screens/ko-ports.png)
+![고급 설정에서 Bridge와 Runtime 주소를 확인하세요.](../../../public/screens/ko-ports.webp)
 
 **프로세스 목록이 비어 있으면 실행 중인 작업이 없나요?** 모니터에 `Failed to fetch`가 표시되면 프로세스 정보를 읽지 못한 상태입니다. 작업을 중복 실행하지 않도록 Runtime 포트를 확인하고 새로 고치세요.
 
-![Runtime 연결이 끊긴 모니터입니다. 숫자만으로 작업 상태를 판단할 수 없습니다.](../../../public/screens/ko-diagnostics.png)
+![Runtime 연결이 끊긴 모니터입니다. 숫자만으로 작업 상태를 판단할 수 없습니다.](../../../public/screens/ko-diagnostics.webp)
 
 `/files`는 작동하지만 `/review`가 변경을 찾지 못하면 [스테이징된 변경](../workspace/review.md)을 확인하세요.
 

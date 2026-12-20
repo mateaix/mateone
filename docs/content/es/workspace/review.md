@@ -6,7 +6,7 @@ Necesitas el motor local y un repositorio Git con cambios pendientes.
 
 Selecciona la raíz y compara `/diff` con `git status --short`. Los archivos sin seguimiento pueden faltar en las diferencias.
 
-![Alterna entre los cambios preparados y sin preparar.](../../../public/screens/es-diff.png)
+![Alterna entre los cambios preparados y sin preparar.](../../../public/screens/es-diff.webp)
 
 ## Solicita la revisión
 

@@ -2,7 +2,7 @@
 
 Abre Ajustes abajo a la izquierda para elegir idioma, tema y modo de ejecución, ya sea uso personal sin Java o conexión a un servidor de equipo.
 
-![Ajustes generales · Apariencia y modo de conexión](../../../public/screens/es-settings.png)
+![Ajustes generales · Apariencia y modo de conexión](../../../public/screens/es-settings.webp)
 
 ## Elige un modo
 

@@ -15,7 +15,7 @@ codex login status
 
 In Model Providers, open Local CLI Peers and rescan. Enable **In Chat** for Codex and choose **Native CLI Auth**.
 
-![Auto leaves model selection to Codex.](../../../public/screens/en-cli.png)
+![Auto leaves model selection to Codex.](../../../public/screens/en-cli.webp)
 
 If the tool is missing, find its executable with `command -v codex` or `where.exe codex` on Windows. Enter only the executable path and rescan.
 
@@ -23,7 +23,7 @@ If the tool is missing, find its executable with `command -v codex` or `where.ex
 
 When Codex already defaults to `gpt-6.3-astra`, choose **Auto (CLI Default)**. Clear any older explicit selection. Choose Codex CLI below the composer in a new chat and start with a read-only request.
 
-![Check the tool and authentication mode before sending.](../../../public/screens/en-native.png)
+![Check the tool and authentication mode before sending.](../../../public/screens/en-native.webp)
 
 Running `codex -m gpt-6.3-astra` tests that terminal session only. It does not change MateOne defaults.
 
@@ -31,7 +31,7 @@ Running `codex -m gpt-6.3-astra` tests that terminal session only. It does not c
 
 Load a model in Ollama or LM Studio first. Choose Import from local app and check the address and model count before importing.
 
-![The sample has one model available in Ollama.](../../../public/screens/en-local.png)
+![The sample has one model available in Ollama.](../../../public/screens/en-local.webp)
 
 Default ports are Magpie 3425, Ollama 11434, LM Studio 1234 and llama.cpp 8088; Docker containers also discover host Ollama and LM Studio automatically. If offline, check the service. If the count is zero, load a model and rescan. Saving an account connection also needs a backend.
 

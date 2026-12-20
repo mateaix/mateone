@@ -10,7 +10,7 @@ Choose a project with the folder button, type `@` and find a file. Check its tag
 
 Type `/` to open the menu. Some commands run immediately and others fill in a draft. Read the description before choosing.
 
-![Command menu · Check the action type before choosing a command](../../../public/screens/en-palette.png)
+![Command menu · Check the action type before choosing a command](../../../public/screens/en-palette.webp)
 
 - `/files` opens the file browser. `/diff` shows Git changes.
 - `/plan` prepares an implementation plan. `/test` helps identify test cases.
@@ -20,7 +20,7 @@ If two files share a name, check their paths. Use `/clear` to remove a draft and
 
 **How can I check a command without sending code?** Type `/diff` and choose the row labeled `/diff`. The list can also show `/review`, which sends the changes for review immediately.
 
-![Compare the two matching commands before selecting one.](../../../public/screens/en-inspect.png)
+![Compare the two matching commands before selecting one.](../../../public/screens/en-inspect.webp)
 
 ## Ask for evidence
 

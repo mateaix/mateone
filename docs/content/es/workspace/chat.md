@@ -10,7 +10,7 @@ Elige el proyecto con el botón de carpeta y busca el archivo con `@`. Revisa su
 
 Escribe `/` y lee la descripción antes de elegir. Algunos comandos se ejecutan al instante y otros preparan un borrador.
 
-![Menú de comandos · Comprueba el tipo de acción](../../../public/screens/es-palette.png)
+![Menú de comandos · Comprueba el tipo de acción](../../../public/screens/es-palette.webp)
 
 - `/files` abre el explorador y `/diff` muestra cambios de Git.
 - `/plan` prepara un plan y `/test` ayuda a definir pruebas.
@@ -20,7 +20,7 @@ Si hay archivos con el mismo nombre, revisa la ruta. Con `/clear` borras el borr
 
 **¿Cómo reviso cambios sin enviarlos?** Escribe `/diff` y selecciona la fila del mismo nombre. También puede aparecer `/review`, que envía los cambios inmediatamente.
 
-![Compara las dos coincidencias antes de elegir.](../../../public/screens/es-inspect.png)
+![Compara las dos coincidencias antes de elegir.](../../../public/screens/es-inspect.webp)
 
 ## Pide pruebas
 

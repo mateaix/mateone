@@ -6,7 +6,7 @@
 
 ## 01　プロジェクトへの接続
 
-![01　プロジェクトへの接続](../../../public/diagrams/home-0.png)
+![01　プロジェクトへの接続](../../../public/diagrams/home-0.webp)
 
 **画面** チームの会話とローカルファイルは異なる経路を通ります。[技術構成](../engineering/architecture.md)
 
@@ -16,7 +16,7 @@
 
 ## 02　不具合の調査を分担する
 
-![02　不具合の調査を分担する](../../../public/diagrams/home-1.png)
+![02　不具合の調査を分担する](../../../public/diagrams/home-1.webp)
 
 **分担** 10秒のはずのボタンが6秒で消えます。実行前に権限と作業場所を確かめます。[チーム](../workspace/orca.md)
 

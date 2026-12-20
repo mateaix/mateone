@@ -37,11 +37,11 @@ Si no responde el puerto 8082, [inicia el motor](../start/install.md#conecta-un-
 
 El puerto 8081 corresponde al puente de modelos y el 8082 a archivos y Git. Si ambos responden y no ves diferencias, comprueba si ya preparaste todos los cambios.
 
-![Revisa Bridge y Runtime en la configuración avanzada.](../../../public/screens/es-ports.png)
+![Revisa Bridge y Runtime en la configuración avanzada.](../../../public/screens/es-ports.webp)
 
 **¿Una lista vacía significa que no hay procesos?** Si el monitor muestra `Failed to fetch`, no pudo leer los procesos. Comprueba el puerto configurado de Runtime y actualiza la lista antes de repetir el trabajo.
 
-![Monitor sin conexión a Runtime. Los contadores no confirman el estado.](../../../public/screens/es-diagnostics.png)
+![Monitor sin conexión a Runtime. Los contadores no confirman el estado.](../../../public/screens/es-diagnostics.webp)
 
 Si `/files` funciona pero `/review` no encuentra cambios, [comprueba el área de preparación](../workspace/review.md).
 

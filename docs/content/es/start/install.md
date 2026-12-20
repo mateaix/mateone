@@ -42,7 +42,7 @@ docker compose ps
 
 Cuando estén activos todos los servicios, abre [MateOne](http://127.0.0.1:3000), inicia sesión o haz clic en **Omitir inicio de sesión (Modo local)**.
 
-![Inicia sesión con tu cuenta o continúa en modo local](../../../public/screens/es-login.png)
+![Inicia sesión con tu cuenta o continúa en modo local](../../../public/screens/es-login.webp)
 
 > Usa la configuración inicial en una red de desarrollo de confianza. Cambia las credenciales antes de exponer servicios. Los contenedores no montan tus proyectos ni descargan modelos automáticamente.
 

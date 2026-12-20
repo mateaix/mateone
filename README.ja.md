@@ -1,4 +1,4 @@
-[![MateOne · 複数のエージェントをひとつに。](docs/public/readme/en-cover.png)](docs/public/readme/en-cover.svg)
+[![MateOne · 複数のエージェントをひとつに。](docs/public/readme/ja-cover.png)](docs/public/readme/ja-cover.svg)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [Español](README.es.md) · [한국어](README.ko.md)　｜　[製品紹介](docs/content/ja/start/product.md) · [クイックスタート](#クイックスタート) · [デスクトップ版](docs/content/ja/start/desktop.md) · [技術構成](#技術構成)
 
@@ -51,7 +51,7 @@ docker compose ps
 | 新しい通知が前の通知を上書きする | 「週報」の取消ボタンは 6 秒目で消えており、10 秒待てずに失われます。 |
 | メモごとに独立してタイマーを持つ | 「週報」を戻す猶予があと 1 秒残ります。「予算」を戻しても影響しません。 |
 
-[![Arena · 同じ質問に対して 2 つのモデルを比較](docs/public/screens/ja-arena.png)](docs/public/screens/ja-arena.png)
+[![Arena · 同じ質問に対して 2 つのモデルを比較](docs/public/readme/ja-arena.png)](docs/public/screens/ja-arena.webp)
 
 それぞれのメモに 10 秒必要なら、受け入れ条件は明確です。**9 秒目に「予算」を戻しても、10 秒目まで「週報」の取消ボタンが残ること。**
 
@@ -71,7 +71,7 @@ docker compose ps
 
 少し調べるだけなら `@` で関係するファイルだけを添付します。調査とテストを分けたいときは[エージェントチーム](docs/content/ja/workspace/orca.md)で役割を割り当て、同時編集する前に個別の Worktree を用意してから実行してください。
 
-[![Git Diff · 会話の横で差分と行コメントを確認](docs/public/screens/ja-diff.png)](docs/public/screens/ja-diff.png)
+[![Git Diff · 会話の横で差分と行コメントを確認](docs/public/readme/ja-diff.png)](docs/public/screens/ja-diff.webp)
 
 修正後は `/diff` で各メモのタイマーが独立しているか、両方の削除を網羅するテストがあるかを確認します。**`/review` は未ステージの差分を即座に送信します。** クラウドモデルへ送る前に公開してよいコードか確認してください。
 
@@ -87,7 +87,7 @@ docker compose ps
 
 途中で席を外した場合は受信トレイの「入力待ち」から再開でき、急がない案件は 2 時間先送りできます。
 
-[![Workflow · 並行チェックを人の承認ステップへ集約](docs/public/screens/ja-approval.png)](docs/public/screens/ja-approval.png)
+[![Workflow · 並行チェックを人の承認ステップへ集約](docs/public/readme/ja-approval.png)](docs/public/screens/ja-approval.webp)
 
 [承認フロー](docs/content/ja/workspace/workflow.md) · [定期タスク](docs/content/ja/workspace/agents.md)
 
@@ -105,7 +105,7 @@ docker compose ps
 
 **チームの会話は見えるのに、なぜ手元のリポジトリが読めないことがあるのか？** ハイブリッドモードでは、チーム会話は Java、ファイルや Git はローカルの Rust エンジン（`8081–8084`）という別経路を通るためです。
 
-[![Workspace・Java・Rust・ローカル保存の全体構成](docs/public/architecture.png)](docs/public/architecture.svg)
+[![Workspace・Java・Rust・ローカル保存の全体構成](docs/public/architecture.ja.png)](docs/public/architecture.ja.svg)
 
 [仕組みを詳しく追う](docs/content/ja/engineering/architecture.md) · [インストーラーを作る](docs/content/ja/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 

@@ -51,7 +51,7 @@ docker compose ps
 | 新提示顶掉旧提示 | 「周报」的按钮早在第 6 秒就消失了，用户少了 4 秒。 |
 | 每条笔记独立计时 | 「周报」还有 1 秒可以撤销。恢复「预算」不会改变它的期限。 |
 
-[![模型对比 · 为同一份需求选择两个模型](docs/public/readme/zh-CN-arena.png)](docs/public/screens/zh-CN-arena.png)
+[![模型对比 · 为同一份需求选择两个模型](docs/public/readme/zh-CN-arena.png)](docs/public/screens/zh-CN-arena.webp)
 
 如果每条笔记都该有完整的 10 秒，验收用例可以这样写。**第 9 秒恢复「预算」后，「周报」的撤销按钮还在。到第 10 秒，它才消失。**
 
@@ -71,7 +71,7 @@ docker compose ps
 
 只查计时器时，用 `@` 选取相关文件就够了。需要分工时，在[智能体团队](docs/content/zh-CN/workspace/orca.md)里给两位成员不同的任务。一位查删除逻辑，另一位从用户操作写回归测试。点「拆解并执行」后，两位成员就会开始工作。需要隔离改动时，先给各自分配工作树。
 
-[![代码审查 · 在工作台右侧检查 Git 差异](docs/public/readme/zh-CN-diff.png)](docs/public/screens/zh-CN-diff.png)
+[![代码审查 · 在工作台右侧检查 Git 差异](docs/public/readme/zh-CN-diff.png)](docs/public/screens/zh-CN-diff.webp)
 
 在 `/diff` 里检查计时器是否按笔记编号保存，再看测试有没有覆盖连续删除。**`/review` 会立即发送未暂存的差异。** 已经执行过 `git add` 的内容要单独核对。使用云端模型前请确认代码允许外发。
 
@@ -98,7 +98,7 @@ docker compose ps
 
 中途切走了？回到任务收件箱，先看「待你确认」。暂时顾不上的任务可以延后两小时。
 
-[![团队交付 · 两条并行检查汇合到人工审批节点](docs/public/readme/zh-CN-approval.png)](docs/public/screens/zh-CN-approval.png)
+[![团队交付 · 两条并行检查汇合到人工审批节点](docs/public/readme/zh-CN-approval.png)](docs/public/screens/zh-CN-approval.webp)
 
 [流程审批](docs/content/zh-CN/workspace/workflow.md) · [定时任务](docs/content/zh-CN/workspace/agents.md)
 

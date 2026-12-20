@@ -6,9 +6,9 @@
 
 저장소 루트에서 Node.js 22.12 이상, npm, 안정 버전 Rust와 [Tauri 필수 구성 요소](https://v2.tauri.app/start/prerequisites/)를 확인합니다.
 
-![운영체제별로 필요한 형식을 선택하세요.](../../../public/diagrams/desktop-build.png)
+![운영체제별로 필요한 형식을 선택하세요.](../../../public/diagrams/desktop-build.ko.png)
 
-[SVG](../../../public/diagrams/desktop-build.svg) · [PNG](../../../public/diagrams/desktop-build.png)
+[SVG](../../../public/diagrams/desktop-build.ko.svg) · [PNG](../../../public/diagrams/desktop-build.ko.png)
 
 ```bash
 node --version

@@ -1,6 +1,7 @@
 """Check local Markdown links and the structure of translated MateOne guides."""
 from pathlib import Path
 import re
+from xml.etree import ElementTree
 from urllib.parse import unquote, urlsplit
 
 DOCS = Path(__file__).resolve().parent
@@ -35,14 +36,61 @@ def anchors(path):
         yield re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
 
 
+def check_screenshot_frames(errors):
+    # Translated text can change dialog height. A different width often means
+    # a full workspace was captured instead of the intended panel.
+    widths = {}
+    for image in (DOCS / "public/screens").glob("*.webp"):
+        with image.open("rb") as stream:
+            header = stream.read(25)
+        if header[8:12] != b"WEBP" or header[12:16] != b"VP8L" or header[20:21] != b"\x2f":
+            errors.append(f"{image.name}: expected a lossless WebP screenshot")
+            continue
+        scene = re.sub(r"^(?:en|zh-CN|ja|es|ko)-", "", image.name)
+        width = 1 + (int.from_bytes(header[21:25], "little") & 0x3FFF)
+        if widths.setdefault(scene, width) != width:
+            errors.append(f"{image.name}: inconsistent capture width for {scene}")
+
+
+def check_media(lang, translated, errors):
+    public = DOCS / "public"
+    suffix = "" if lang == "en" else "." + lang
+    readme = (ROOT / f"README{suffix}.md").read_text(encoding="utf-8")
+    guides = "\n".join(path.read_text(encoding="utf-8") for path in translated.values())
+    for name, source in (
+        (f"readme/{lang}-cover", readme),
+        (f"architecture{suffix}", readme),
+        (f"architecture{suffix}", guides),
+        (f"diagrams/{lang}-desktop", guides),
+        (f"diagrams/desktop-build{suffix}", guides),
+    ):
+        if any(f"public/{name}.{ext})" not in source for ext in ("svg", "png")):
+            errors.append(f"{lang}: missing localized diagram pair {name}")
+            continue
+        vector = public / f"{name}.svg"
+        if vector.exists() and ElementTree.parse(vector).getroot().get("lang") != lang:
+            errors.append(f"{name}: incorrect SVG language")
+
+    for scene in ("arena", "diff", "approval"):
+        if f"readme/{lang}-{scene}.png)](docs/public/screens/{lang}-{scene}.webp)" not in readme:
+            errors.append(f"{lang}: incorrect README preview or full image for {scene}")
+
+    linked = set(re.findall(r"public/screens/([^/)]+)\)", guides))
+    assets = {p.name for p in (public / "screens").glob(f"{lang}-*")}
+    for name in linked ^ assets:
+        errors.append(f"{lang}: unreferenced or missing screenshot {name}")
+
+
 def check():
     errors = []
+    check_screenshot_frames(errors)
     pages = [*ROOT.glob("README*.md"), *DOCS.glob("*.md")]
     reference = articles("en")
     features = {key: guide_features(path, "en") for key, path in reference.items()}
     for lang in LANGUAGES:
         translated = articles(lang)
         pages.extend(translated.values())
+        check_media(lang, translated, errors)
         for key in reference.keys() ^ translated.keys():
             errors.append(f"{lang}: article mismatch {key}")
         for key in reference.keys() & translated.keys():

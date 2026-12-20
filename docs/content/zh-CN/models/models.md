@@ -2,13 +2,13 @@
 
 如果已在终端使用 Codex，先试本机 CLI。通过 API 连接时，使用对应服务签发的凭据。
 
-![左侧选来源，右侧看这个来源提供的模型和账号。](../../../public/screens/zh-CN-models.png)
+![左侧选来源，右侧看这个来源提供的模型和账号。](../../../public/screens/zh-CN-models.webp)
 
 ## 我该点哪个入口
 
 **在哪里找供应商列表？** **更多 → 模型供应商**
 
-![侧栏菜单也提供团队工具和系统设置入口。](../../../public/screens/zh-CN-more.png)
+![侧栏菜单也提供团队工具和系统设置入口。](../../../public/screens/zh-CN-more.webp)
 
 - **我在终端里用 Codex。** 打开[本机工具](local.md)，保留原生认证。工作台可以沿用 Codex 的默认模型。
 - **我拿到了一串 API Key。** 点[添加供应商](provider.md)，选择对应的服务。下文用 GPT-6.3 Astra 演示。
@@ -19,7 +19,7 @@
 
 假设 Codex 默认使用 GPT-6.3 Astra，你又把它加到了名为 OpenAI API 的供应商下。打开「新建」，点击输入框下方的模型选择器，会看到两个不同的入口。
 
-![选 Codex CLI 使用本机工具，选 OpenAI API 下的模型则使用该供应商的配置。](../../../public/screens/zh-CN-picker.png)
+![选 Codex CLI 使用本机工具，选 OpenAI API 下的模型则使用该供应商的配置。](../../../public/screens/zh-CN-picker.webp)
 
 - 选 **Codex CLI (CLI)**，任务交给本机 Codex。使用哪个账号和模型，由 CLI 的认证方式和默认模型设置决定。
 - 选 **OpenAI API: gpt-6.3-astra**，请求交给已配置的 API 来源。即使两者使用同一模型，凭证、额度和可用工具也可能不同。
@@ -30,7 +30,7 @@
 
 只有供应商名、没有模型 ID 时，请看[补充模型 ID](manage.md)。如果你用的是本机 Codex，显示 CLI 名称是正常的。
 
-![发送前看输入框下方的来源，示例选中 OpenAI API 下的 gpt-6.3-astra。](../../../public/screens/zh-CN-selected.png)
+![发送前看输入框下方的来源，示例选中 OpenAI API 下的 gpt-6.3-astra。](../../../public/screens/zh-CN-selected.webp)
 
 > 文中的账号、模型列表和探测结果用于演示。截图来自 MateOne 界面，使用隔离的示例数据。你的可用模型以实际登录账号为准。
 

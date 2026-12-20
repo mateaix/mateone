@@ -86,6 +86,9 @@ function Scene({ i, p, s }) {
           <code className="del" style={reveal(p, 0.04)}>
             − clearTimeout(timer)
           </code>
+          <code className="del" style={reveal(p, 0.13)}>
+            − timer = start(id)
+          </code>
           <code className="add" style={reveal(p, 0.22)}>
             + clearTimeout(timers[id])
           </code>

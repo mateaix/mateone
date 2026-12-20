@@ -6,7 +6,7 @@ For one local Codex account, start with [Local tools](local.md). Use subscriptio
 
 Select the provider, then Add Account. Check the platform, plan and account label. Only use credentials the service permits for this integration.
 
-![Priority 1 is highest. Quota is a configured value.](../../../public/screens/en-subscription.png)
+![Priority 1 is highest. Quota is a configured value.](../../../public/screens/en-subscription.webp)
 
 Use the selection test to inspect the preferred account and then send a short message. Never share passwords or browser cookies.
 
@@ -16,7 +16,7 @@ Use the selection test to inspect the preferred account and then send a short me
 
 Test each source separately, then check bridge health and usage in Smart Routing.
 
-![Compare balanced, latency, cost and round-robin options.](../../../public/screens/en-routing.png)
+![Compare balanced, latency, cost and round-robin options.](../../../public/screens/en-routing.webp)
 
 This screen saves the strategy in this browser. A highlighted option alone cannot verify the backend route. Select a specific provider if the account matters.
 

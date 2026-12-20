@@ -6,7 +6,7 @@ Start with one model. Compare two answers in Arena, then use a local coding CLI 
 
 ## 01　How the workspace reaches your files
 
-![01　How the workspace reaches your files](../../../public/diagrams/home-0.png)
+![01　How the workspace reaches your files](../../../public/diagrams/home-0.webp)
 
 **Workspace** Hybrid mode uses separate paths for team chats and local files. Select a node to trace a request. [Architecture](../engineering/architecture.md)
 
@@ -16,7 +16,7 @@ Start with one model. Compare two answers in Arena, then use a local coding CLI 
 
 ## 02　Two companions investigate one bug
 
-![02　Two companions investigate one bug](../../../public/diagrams/home-1.png)
+![02　Two companions investigate one bug](../../../public/diagrams/home-1.webp)
 
 **Assign** Undo disappears after six seconds instead of ten. Confirm permissions and paths before Plan & Run starts work. [Agent Teams](../workspace/orca.md)
 

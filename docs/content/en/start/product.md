@@ -24,7 +24,7 @@ If you choose independent timers, write down the test. Deleting a second note mu
 
 In Arena, select two models and ask what appears at 6, 9 and 10 seconds. Each side makes a separate request and may incur a charge.
 
-![Choose the two models in Arena.](../../../public/screens/en-arena.png)
+![Choose the two models in Arena.](../../../public/screens/en-arena.webp)
 
 If A gets the timing right but B mentions a page refresh, copy B’s question before accepting A. Only the accepted answer joins the chat. For a second pass, choose **Start Consensus Debate** and check which assumptions the two sides challenge. [Compare models](../workspace/arena.md)
 
@@ -32,7 +32,7 @@ If A gets the timing right but B mentions a page refresh, copy B’s question be
 
 Open your repository on desktop. You can [split the work in Agent Teams](../workspace/orca.md) if you want separate implementation and test reports. Ask a coding agent to locate the delete handler, notification and timer, then propose a failing test before editing. Use `/diff` to see whether the second deletion still cancels the first timer. `/review` sends unstaged changes immediately. Check what you can share before using a cloud model.
 
-![Inspect the Git changes in the workspace.](../../../public/screens/en-diff.png)
+![Inspect the Git changes in the workspace.](../../../public/screens/en-diff.webp)
 
 [Local tools](../models/local.md) · [Code review](../workspace/review.md)
 
@@ -40,7 +40,7 @@ Open your repository on desktop. You can [split the work in Agent Teams](../work
 
 With the team backend, run copy review and regression checks in parallel. Route both results to an approver. The next configured step determines what happens after approval.
 
-![A human approval step in a workflow.](../../../public/screens/en-approval.png)
+![A human approval step in a workflow.](../../../public/screens/en-approval.webp)
 
 [Test a scheduled task](../workspace/agents.md) · [Set up approvals](../workspace/workflow.md)
 

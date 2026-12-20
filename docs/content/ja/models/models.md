@@ -2,13 +2,13 @@
 
 端末で Codex を使っている場合はローカル CLI から試します。API 接続には接続先が発行した認証情報を使います。
 
-![左で接続先を選ぶと右にモデルが表示されます。](../../../public/screens/ja-models.png)
+![左で接続先を選ぶと右にモデルが表示されます。](../../../public/screens/ja-models.webp)
 
 ## 手元にあるものから選ぶ
 
 **接続先の一覧はどこですか？** **その他 → モデルとプール**
 
-![サイドバーからチーム機能や設定にも移動できます。](../../../public/screens/ja-more.png)
+![サイドバーからチーム機能や設定にも移動できます。](../../../public/screens/ja-more.webp)
 
 - Codex にログイン済みなら[ローカルツール](local.md)。
 - API キーがあるなら[提供元の追加](provider.md)。
@@ -17,7 +17,7 @@
 
 ## Astra の入口が二つある場合
 
-![CLI と API は別の接続先です。](../../../public/screens/ja-picker.png)
+![CLI と API は別の接続先です。](../../../public/screens/ja-picker.webp)
 
 Codex CLI は端末側の認証と設定を使います。OpenAI API: gpt-6.3-astra は保存した API 接続を使います。同じモデルでも請求先や権限が異なります。
 
@@ -25,7 +25,7 @@ Codex CLI は端末側の認証と設定を使います。OpenAI API: gpt-6.3-as
 
 新規チャットで添付なしの短い質問を送り、選んだ接続先と利用履歴を確認します。提供元名しか出ないときは[モデル ID](manage.md)を確認します。
 
-![送信前に入力欄の下で提供元とモデルを確認します。](../../../public/screens/ja-selected.png)
+![送信前に入力欄の下で提供元とモデルを確認します。](../../../public/screens/ja-selected.webp)
 
 > 画面はサンプルデータです。利用できるモデルはアカウントによって変わります。
 

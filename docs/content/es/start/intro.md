@@ -2,7 +2,7 @@
 
 Haz una pregunta, compara respuestas y pide a un agente que revise los cambios de tu proyecto desde el mismo espacio. Para empezar basta un modelo disponible.
 
-![Nueva conversación · Elige el modelo o la CLI bajo el cuadro de texto](../../../public/screens/es-chat.png)
+![Nueva conversación · Elige el modelo o la CLI bajo el cuadro de texto](../../../public/screens/es-chat.webp)
 
 ## Por dónde empezar
 
@@ -23,7 +23,7 @@ Pregunta después cómo mostrar los dos temporizadores. Si tienes otro modelo, [
 
 Borra «Informe» en el segundo 0 y «Presupuesto» en el 6. Recupera «Presupuesto» en el 9. Con temporizadores independientes, a «Informe» le queda un segundo. Decide aparte qué debe ocurrir al recargar.
 
-![Borrador antes de enviar. Comprueba el modelo bajo el mensaje.](../../../public/screens/es-draft.png)
+![Borrador antes de enviar. Comprueba el modelo bajo el mensaje.](../../../public/screens/es-draft.webp)
 
 ## Explora el espacio
 

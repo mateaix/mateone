@@ -6,7 +6,7 @@
 
 ## 01　프로젝트 연결 경로
 
-![01　프로젝트 연결 경로](../../../public/diagrams/home-0.png)
+![01　프로젝트 연결 경로](../../../public/diagrams/home-0.webp)
 
 **작업 공간** 팀 대화와 로컬 파일은 서로 다른 경로를 사용합니다. [기술 구조](../engineering/architecture.md)
 
@@ -16,7 +16,7 @@
 
 ## 02　두 파트너가 오류를 조사하는 과정
 
-![02　두 파트너가 오류를 조사하는 과정](../../../public/diagrams/home-1.png)
+![02　두 파트너가 오류를 조사하는 과정](../../../public/diagrams/home-1.webp)
 
 **배정** 10초 동안 유지될 버튼이 6초에 사라집니다. 먼저 권한과 폴더를 확인하세요. [팀](../workspace/orca.md)
 

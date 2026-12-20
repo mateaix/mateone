@@ -15,7 +15,7 @@ codex login status
 
 打开 **更多 → 模型供应商 → 本机 CLI 对端**，点「重新扫描本机 CLI」。找到 Codex CLI，确认已识别并打开「对话接入」。在「凭证与路由」里选 **原生 CLI 认证**。
 
-![Codex 已登录时，保留「自动（CLI 默认模型）」即可沿用本机选择。](../../../public/screens/zh-CN-cli.png)
+![Codex 已登录时，保留「自动（CLI 默认模型）」即可沿用本机选择。](../../../public/screens/zh-CN-cli.webp)
 
 终端能运行、这里却找不到时，可用 `command -v codex`（macOS 或 Linux）或 `where.exe codex`（Windows）查找可执行文件，填入「自定义二进制路径」后重新扫描。这里只填程序路径。
 
@@ -25,7 +25,7 @@ codex login status
 
 回到「新建」，打开输入框下方的模型选择器，选 **Codex CLI (CLI)**。先选「Plan 只读」，请它「说明当前目录有哪些文档，不修改文件」。确认它读到的是目标目录，再决定是否允许编辑。
 
-![看输入框下方的 CLI、权限和认证方式。顶部引擎名和本次选中的来源可能不同。](../../../public/screens/zh-CN-native.png)
+![看输入框下方的 CLI、权限和认证方式。顶部引擎名和本次选中的来源可能不同。](../../../public/screens/zh-CN-native.webp)
 
 如果只是想在终端临时试用该型号，可以运行 `codex -m gpt-6.3-astra`。这只影响这次启动，不会替 MateOne 更改默认模型。若账号没有该型号，请以 Codex 实际可选的模型为准。
 
@@ -33,7 +33,7 @@ codex login status
 
 先在 Ollama 或 LM Studio 里加载一个模型并试问一句。然后点 **从本地应用导入**，找到对应服务，核对地址和模型数。比如图中 Ollama 已发现一个模型，就点这一行的「导入」。
 
-![同一台电脑可以运行多个服务。只导入你准备使用的那一行。](../../../public/screens/zh-CN-local.png)
+![同一台电脑可以运行多个服务。只导入你准备使用的那一行。](../../../public/screens/zh-CN-local.webp)
 
 扫描默认检查 Magpie 的 `3425`、Ollama 的 `11434`、LM Studio 的 `1234` 和 llama.cpp 的 `8088`；用 Docker Compose 运行时还会自动探测宿主机上的 Ollama 与 LM Studio。显示离线时先检查服务是否启动。能连接但模型数为零时，先加载模型再重新扫描。
 

@@ -3,7 +3,7 @@ import Markdown from 'react-markdown';
 import { Pause, Play, RotateCcw, X } from 'lucide-react';
 import './home.css';
 import { FilmDesk } from './FilmDesk';
-import { duration, shots, scripts, shotLength } from './film';
+import { duration, guides, shots, scripts, shotLength } from './film';
 
 const controls = {
   'zh-CN': ['播放动画', '暂停动画', '选择节点查看说明'],
@@ -19,12 +19,14 @@ const views = {
   es: ['Gira al arrastrar · Elige un modelo', 'Restablecer vista'],
   ko: ['드래그로 회전 · 모델 선택', '시점 초기화'],
 };
-function Film({ engine, lang, exit }) {
-  const [seconds, seek] = useState(0);
-  const [running, run] = useState(true);
+function Film({ engine, lang, exit, onChapter, ready }) {
+  const reduced = useRef(matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [seconds, seek] = useState(reduced.current ? shotLength * 0.92 : 0);
+  const [running, run] = useState(!reduced.current);
   const [visible, show] = useState(true);
   const player = useRef(null);
   const chapter = Math.min(shots.length - 1, Math.floor(seconds / shotLength));
+  useEffect(() => onChapter(chapter), [chapter, onChapter]);
   const progress = seconds / shotLength - chapter;
   const node = shots[chapter];
   const [watch, close, position, replay] = scripts[lang].controls;
@@ -60,7 +62,7 @@ function Film({ engine, lang, exit }) {
   }, [running, ended, visible]);
   useLayoutEffect(() => {
     engine.current?.film({ seconds, chapter, progress, node });
-  }, [engine, seconds, chapter, progress, node]);
+  }, [engine, ready, seconds, chapter, progress, node]);
   useLayoutEffect(() => () => engine.current?.film(null), [engine]);
   const action = ended ? replay : controls[lang][Number(running)];
   return (
@@ -143,6 +145,7 @@ function Diagram({ body, index, lang, film, screen, opener }) {
 
   const start = useRef(null);
   const [ready, setReady] = useState(false);
+  const [chapter, setChapter] = useState(0);
   const [active, select] = useState(0);
   const [play, setPlay] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
@@ -163,14 +166,23 @@ function Diagram({ body, index, lang, film, screen, opener }) {
       engine.current = null;
     };
     canvas.addEventListener('webglcontextlost', lost);
-    if (canvas.getContext('webgl2', { antialias: true, alpha: true })) {
-      import('./scenes')
-        .then(({ mountScene }) => {
-          if (!closed) engine.current = mountScene(canvas, index, () => setReady(true), select);
-        })
-        .catch(lost);
-    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting || closed) return;
+        observer.disconnect();
+        if (canvas.getContext('webgl2', { antialias: true, alpha: true })) {
+          import('./scenes')
+            .then(({ mountScene }) => {
+              if (!closed) engine.current = mountScene(canvas, index, () => setReady(true), select);
+            })
+            .catch(lost);
+        }
+      },
+      { rootMargin: '200px' },
+    );
+    observer.observe(canvas);
     return () => {
+      observer.disconnect();
       closed = true;
       canvas.removeEventListener('webglcontextlost', lost);
       engine.current?.dispose();
@@ -199,9 +211,12 @@ function Diagram({ body, index, lang, film, screen, opener }) {
         {film && (
           <Film
             lang={lang}
+            onChapter={setChapter}
+            ready={ready}
             engine={engine}
             exit={() => {
               screen(false);
+              setChapter(0);
               requestAnimationFrame(() =>
                 (opener.current?.isConnected ? opener.current : start.current)?.focus(),
               );
@@ -235,6 +250,14 @@ function Diagram({ body, index, lang, film, screen, opener }) {
           </button>
         )}
       </div>
+      {film && (
+        <div className="film-guide">
+          <span>
+            {chapter + 1} / {shots.length}
+          </span>
+          <a href={'#' + lang + '/' + guides[chapter]}>{scripts[lang].steps[chapter]} →</a>
+        </div>
+      )}
       {!film && (
         <>
           <div className="node-list">
@@ -245,8 +268,19 @@ function Diagram({ body, index, lang, film, screen, opener }) {
                 aria-controls={'detail-' + index}
                 key={label}
                 aria-pressed={active === i}
-                onClick={() => {
-                  select(i);
+                onClick={() => select(i)}
+                onKeyDown={(event) => {
+                  const last = items.length - 1;
+                  const next = {
+                    ArrowLeft: i === 0 ? last : i - 1,
+                    ArrowRight: i === last ? 0 : i + 1,
+                    Home: 0,
+                    End: last,
+                  }[event.key];
+                  if (next === undefined) return;
+                  event.preventDefault();
+                  select(next);
+                  event.currentTarget.parentElement.children[next].focus();
                 }}
               >
                 {label}

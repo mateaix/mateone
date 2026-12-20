@@ -273,7 +273,9 @@ li::marker {
 }
 .shot img {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
+  margin-inline: auto;
   height: auto;
 }
 .shot span {
@@ -420,29 +422,61 @@ dialog::backdrop {
 .search p {
   padding: 15px;
 }
-.zoom,
-.zoom button {
+.zoom {
+  width: min(96vw, 1600px);
+  max-width: 96vw;
+  max-height: 96dvh;
   padding: 0;
-  border: none;
+}
+.viewer {
+  display: grid;
+  height: 92dvh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+}
+.viewer-bar :is(button, a) {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  color: inherit;
   background: transparent;
+  border: none;
+  font-size: 19px;
+  border-radius: 9px;
 }
-.zoom button {
-  cursor: zoom-out;
+.viewer-bar button:last-child {
+  margin-left: auto;
 }
-.zoom img {
-  max-width: 94vw;
-  max-height: 90vh;
-  object-fit: contain;
+.viewer-bar :disabled {
+  opacity: 0.4;
 }
-.zoom svg {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 32px;
-  height: 32px;
-  padding: 6px;
-  background: var(--bg);
-  border-radius: 50%;
+.viewer-bar :is(button, a):hover {
+  background: var(--hover);
+}
+.viewer-pan {
+  container-type: size;
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #121314;
+}
+.viewer-pan img {
+  width: calc(min(100cqw, 100cqh * var(--ratio)) * var(--scale));
+  flex: none;
+  max-width: none;
+  margin: auto;
+}
+.viewer-caption {
+  padding: 12px 16px;
+  max-height: 20dvh;
+  overflow: auto;
+  font-size: 14px;
 }
 .mobile {
   display: none;
@@ -512,20 +546,6 @@ dialog::backdrop {
   }
   h2 {
     font-size: 21px;
-  }
-  .zoom {
-    max-width: 100vw;
-    overflow: auto;
-  }
-  .zoom img {
-    max-width: none;
-    width: 900px;
-    max-height: none;
-  }
-  .zoom svg {
-    position: fixed;
-    top: 12px;
-    right: 12px;
   }
 }
 

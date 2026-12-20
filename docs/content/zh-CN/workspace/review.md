@@ -16,7 +16,7 @@ git diff --cached --stat
 
 举个例子：你先把登录逻辑加入暂存区，随后又改了同一文件的一行报错文案。现在用 `/review`，审查范围可能只有那一行文案。
 
-![右侧切换已暂存和未暂存的差异。](../../../public/screens/zh-CN-diff.png)
+![右侧切换已暂存和未暂存的差异。](../../../public/screens/zh-CN-diff.webp)
 
 ## 按范围选择审查方式
 

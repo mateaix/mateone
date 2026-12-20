@@ -1,4 +1,4 @@
-[![MateOne · 여러 에이전트, 하나의 작업 공간.](docs/public/readme/en-cover.png)](docs/public/readme/en-cover.svg)
+[![MateOne · 여러 에이전트, 하나의 작업 공간.](docs/public/readme/ko-cover.png)](docs/public/readme/ko-cover.svg)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Español](README.es.md) · **한국어**　｜　[제품 소개](docs/content/ko/start/product.md) · [빠른 시작](#빠른-시작) · [데스크톱 앱](docs/content/ko/start/desktop.md) · [이중 평면 구조](#이중-평면-구조)
 
@@ -51,7 +51,7 @@ docker compose ps
 | 새 알림이 이전 알림을 덮어씀 | ‘보고서’의 실행 취소 버튼이 6초에 사라져 4초 먼저 없어집니다. |
 | 메모마다 독립 타이머 유지 | ‘보고서’를 되돌릴 시간이 1초 남습니다. ‘예산’을 복구해도 마감 시간이 유지됩니다. |
 
-[![Arena · 같은 질문에 두 모델을 나란히 비교](docs/public/screens/ko-arena.png)](docs/public/screens/ko-arena.png)
+[![Arena · 같은 질문에 두 모델을 나란히 비교](docs/public/readme/ko-arena.png)](docs/public/screens/ko-arena.webp)
 
 모든 메모에 10초가 주어져야 한다면 인수 기준은 단순합니다. **9초에 ‘예산’을 복구해도 ‘보고서’의 실행 취소 버튼은 10초까지 남아 있어야 합니다.**
 
@@ -71,7 +71,7 @@ docker compose ps
 
 짧은 확인은 `@`로 관련 파일만 첨부하면 됩니다. 구현과 테스트를 나눌 때는 [에이전트 팀](docs/content/ko/workspace/orca.md)에서 역할을 분담하고, 동시 편집 전에 별도 워크트리를 할당한 뒤 실행하세요.
 
-[![Git Diff · 대화 옆에서 변경 사항과 줄별 코멘트 확인](docs/public/screens/ko-diff.png)](docs/public/screens/ko-diff.png)
+[![Git Diff · 대화 옆에서 변경 사항과 줄별 코멘트 확인](docs/public/readme/ko-diff.png)](docs/public/screens/ko-diff.webp)
 
 수정 후 `/diff`로 각 메모의 타이머가 분리되었는지, 테스트가 두 번의 삭제를 모두 다루는지 확인하세요. **`/review`는 스테이징되지 않은 변경 사항을 즉시 전송합니다.** 클라우드 모델을 쓰기 전에 외부 전송 가능 여부를 먼저 확인하세요.
 
@@ -87,7 +87,7 @@ docker compose ps
 
 잠시 자리를 비웠다가 돌아왔다면 작업 받은편지함의 **입력 필요**를 확인하고, 덜 급한 항목은 2시간 미룰 수 있습니다.
 
-[![Workflow · 병렬 검증 결과를 사람 승인 단계로 모으기](docs/public/screens/ko-approval.png)](docs/public/screens/ko-approval.png)
+[![Workflow · 병렬 검증 결과를 사람 승인 단계로 모으기](docs/public/readme/ko-approval.png)](docs/public/screens/ko-approval.webp)
 
 [승인 워크플로](docs/content/ko/workspace/workflow.md) · [예약 작업](docs/content/ko/workspace/agents.md)
 
@@ -105,7 +105,7 @@ docker compose ps
 
 **팀 대화는 보이는데 왜 로컬 저장소는 열리지 않을까요?** 하이브리드 모드에서는 팀 대화가 Java로, 파일과 Git은 로컬 Rust 엔진(`8081–8084`)으로 각각 전달되기 때문입니다. `/diff`가 실패하면 먼저 작업 디렉터리와 `agent-runtime` 상태를 확인하세요.
 
-[![작업 공간, Java 제어 평면, Rust 실행 평면 및 저장소 구조](docs/public/architecture.png)](docs/public/architecture.svg)
+[![작업 공간, Java 제어 평면, Rust 실행 평면 및 저장소 구조](docs/public/architecture.ko.png)](docs/public/architecture.ko.svg)
 
 [요청 경로 따라가기](docs/content/ko/engineering/architecture.md) · [데스크톱 패키징](docs/content/ko/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 

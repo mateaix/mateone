@@ -20,7 +20,7 @@ Quit the app and stop any external daemon before copying the file to protected s
 
 The action appears outside local mode when the backend is reachable and Runtime has pending chats.
 
-![Two of five chats are pending. Verify the account and server first.](../../../public/screens/en-store.png)
+![Two of five chats are pending. Verify the account and server first.](../../../public/screens/en-store.webp)
 
 Sync creates remote copies of unmarked ordinary chats including titles, directories, models and messages. Arena sessions are excluded. Later edits do not automatically sync both ways. Keep a separate backup.
 

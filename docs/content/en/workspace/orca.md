@@ -4,11 +4,11 @@ Use [Arena](arena.md) for two answers to one question. Use Agent Teams when one 
 
 ## Choose roles
 
-![Open More in the sidebar to find Agent Teams and Workflows.](../../../public/screens/en-more.png)
+![Open More in the sidebar to find Agent Teams and Workflows.](../../../public/screens/en-more.webp)
 
 Open Agent Teams from More. Pick a preset or create a team. Check that each engine is installed and signed in before assigning work.
 
-![Start with a team preset or define your own roles.](../../../public/screens/en-orca.png)
+![Start with a team preset or define your own roles.](../../../public/screens/en-orca.webp)
 
 ## Decide who gets which task
 

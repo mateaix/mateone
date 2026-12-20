@@ -8,11 +8,11 @@ Use the ID returned by your provider in place of the sample `gpt-6.3-astra`. An 
 
 Choose your own saved provider, clear filters and check visibility.
 
-![Look for the ID before adding it again.](../../../public/screens/en-list.png)
+![Look for the ID before adding it again.](../../../public/screens/en-list.webp)
 
 Choose Add Model, enter the exact ID and optionally set a display alias. Use the limits supplied by the provider.
 
-![The sample context size is a form default.](../../../public/screens/en-manual.png)
+![The sample context size is a form default.](../../../public/screens/en-manual.webp)
 
 The chat picker lists up to 12 visible IDs per custom provider. Hide unused entries if the one you want falls below that limit.
 
@@ -22,7 +22,7 @@ The chat picker lists up to 12 visible IDs per custom provider. Hide unused entr
 
 Click a row to copy its ID or change the alias, reasoning effort and image preferences.
 
-![Example preferences and pricing, not a statement of model capabilities.](../../../public/screens/en-advanced.png)
+![Example preferences and pricing, not a statement of model capabilities.](../../../public/screens/en-advanced.webp)
 
 Overrides cannot expand provider limits or add image support. Prices affect estimates only. Reset defaults to undo local changes.
 
@@ -30,10 +30,10 @@ Overrides cannot expand provider limits or add image support. Prices affect esti
 
 Choose Edit Provider. Leave the key blank only if the form says it keeps the current key. Save a replacement and test a new conversation.
 
-![Create a separate source when switching to another domain.](../../../public/screens/en-edit.png)
+![Create a separate source when switching to another domain.](../../../public/screens/en-edit.webp)
 
 ## Diagnose failures
 
-![A saved list can remain visible even after a failed probe.](../../../public/screens/en-offline.png)
+![A saved list can remain visible even after a failed probe.](../../../public/screens/en-offline.webp)
 
 Check the base path and protocol first. For 403 check permissions. For an unknown model compare IDs, including prefixes. If only attachments fail, test a short text message. See [Troubleshooting](../support/help.md).

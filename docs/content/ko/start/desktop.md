@@ -23,7 +23,7 @@
 
 팀 계정을 쓸 때는 로그인 화면에서 Java 서버 주소를 확인하세요. 모델과 Java 서버는 별도로 준비해야 합니다.
 
-![설정에서 로컬 서비스 연결 상태를 확인하세요.](../../../public/screens/ko-settings.png)
+![설정에서 로컬 서비스 연결 상태를 확인하세요.](../../../public/screens/ko-settings.webp)
 
 팀 계정과 로컬 파일을 함께 쓰려면 하이브리드를 선택하세요. 새 대화에서 폴더를 선택하고 `/files`를 입력하세요. [Codex 설정](../models/local.md)과 [문제 해결](../support/help.md)을 참고하세요.
 

@@ -2,7 +2,7 @@
 
 Ask a question, compare two answers and bring a coding agent into your project. You only need one working model for your first conversation.
 
-![New conversation · Choose a model or CLI below the message box](../../../public/screens/en-chat.png)
+![New conversation · Choose a model or CLI below the message box](../../../public/screens/en-chat.webp)
 
 ## Choose a starting point
 
@@ -23,7 +23,7 @@ Follow up with “How should the two timers appear?” If you have a second mode
 
 For a concrete test, delete “Report” at second 0 and “Budget” at second 6. Undo “Budget” at second 9. If each note has its own timer, “Report” should have just one second left. Ask which behavior after a refresh still requires a product decision.
 
-![Example draft before sending. Choose the model below the message.](../../../public/screens/en-draft.png)
+![Example draft before sending. Choose the model below the message.](../../../public/screens/en-draft.webp)
 
 ## Find your way around
 

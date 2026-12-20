@@ -4,7 +4,7 @@
 
 ## インストーラーの入手
 
-[GitHub · ソースコード](https://github.com/mateai/mateone) · [GitHub Releases · リリース](https://github.com/mateai/mateone/releases)
+[GitHub · ソースコード](https://github.com/mateaix/mateone) · [GitHub Releases · リリース](https://github.com/mateaix/mateone/releases)
 
 お使いの OS・CPU に合うパッケージを選び、配布ページの `SHA256SUMS.txt` で整合性を確認してください。
 

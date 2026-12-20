@@ -1,10 +1,8 @@
 import { guideURL } from './routes';
-import remarkGfm from 'remark-gfm';
 import { indexPages, findPages } from './search';
 import { Home } from './Home';
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
-import ReactMarkdown from 'react-markdown';
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,13 +20,13 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { languages, labels, loadGuide, sectionOrder } from './catalog';
+import { languages, labels, loadGuide, restoreHome, sectionOrder, topicId } from './catalog';
 import './style.css';
 
-const plugins = [remarkGfm];
-const Markdown = React.memo(ReactMarkdown);
 const initial = import.meta.env.SSR ? null : document.documentElement;
 const entry = initial?.dataset.page ? [initial.lang, initial.dataset.page] : [];
+// Published landing pages contain compiled copy. Keep the article parser off their critical path.
+const Markdown = entry[1] === 'home' ? null : (await import('./markdown.jsx')).Markdown;
 function hashParts() {
   if (location.hash.includes('/')) return location.hash.slice(1).split('/');
   const section = location.hash.match(/^#part-(\d+)$/);
@@ -290,7 +288,35 @@ export function App({ start, guide }) {
       window.removeEventListener('scroll', scroll);
     };
   }, [lang, page, anchor]);
-  const entries = React.useMemo(() => (panel === 'search' ? indexPages(pages) : []), [pages, panel]);
+  const [fullGuide, setFullGuide] = useState(null);
+  const compact = Boolean(page.copy);
+  const searching = compact && !fullGuide;
+  const warmSearch = () => {
+    if (searching) loadGuide(lang).catch(() => {});
+  };
+  useEffect(() => {
+    if (panel !== 'search') {
+      if (fullGuide?.length === 0) setFullGuide(null);
+      return;
+    }
+    if (!compact || fullGuide) return;
+    let cancelled = false;
+    loadGuide(lang)
+      .then((data) => {
+        if (!cancelled) setFullGuide(data);
+      })
+      .catch(() => {
+        if (!cancelled) setFullGuide([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [panel, compact, lang, fullGuide]);
+  const entries = React.useMemo(() => {
+    if (panel !== 'search') return [];
+    if (compact && !fullGuide?.length) return pages.map((p) => ({ p, i: '', title: p.title, body: '' }));
+    return indexPages(fullGuide ?? pages);
+  }, [pages, panel, compact, fullGuide]);
   const results = React.useMemo(() => findPages(entries, query), [entries, query]);
   const words = React.useMemo(() => {
     if (!query.trim()) return null;
@@ -372,6 +398,8 @@ export function App({ start, guide }) {
   const searchButton = (
     <button
       className="find"
+      onPointerEnter={warmSearch}
+      onFocus={warmSearch}
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+k Meta+k"
       aria-label={t[1] + ' ' + shortcut}
@@ -419,7 +447,7 @@ export function App({ start, guide }) {
           {searchButton}
           <a
             className="repo"
-            href="https://github.com/mateai/mateone"
+            href="https://github.com/mateaix/mateone"
             target="_blank"
             rel="noopener noreferrer"
             title={`GitHub · ${t[23]}`}
@@ -477,7 +505,7 @@ export function App({ start, guide }) {
       <aside>{nav}</aside>
       <main id="content" tabIndex={-1} className={page.id === 'home' ? 'home-layout' : undefined}>
         {page.id === 'home' ? (
-          <Home key={lang} page={page} lang={lang} />
+          <Home Markdown={Markdown} key={lang} page={page} lang={lang} />
         ) : (
           <>
             <article
@@ -500,18 +528,14 @@ export function App({ start, guide }) {
                 {sections}
               </details>
               <div className="lead">
-                <Markdown remarkPlugins={plugins} components={md}>
-                  {page.lead}
-                </Markdown>
+                <Markdown components={md}>{page.lead}</Markdown>
               </div>
               {page.sections.map(({ heading, body }, i) => (
                 <section key={i}>
                   <h2 id={'part-' + i}>
                     <a href={link(page, i)}>{heading}</a>
                   </h2>
-                  <Markdown remarkPlugins={plugins} components={product && i === 0 ? comparison : md}>
-                    {body}
-                  </Markdown>
+                  <Markdown components={product && i === 0 ? comparison : md}>{body}</Markdown>
                 </section>
               ))}
               <button
@@ -591,7 +615,7 @@ export function App({ start, guide }) {
                   }
                 }}
               />
-              <output>{results.length}</output>
+              <output aria-busy={searching}>{searching ? '…' : results.length}</output>
               <button aria-label={t[15]} onClick={close}>
                 <X />
               </button>
@@ -629,7 +653,7 @@ export function App({ start, guide }) {
                 </a>
               ))
             ) : (
-              <p>{t[14]}</p>
+              <p role="status">{searching ? t[1] + '…' : t[14]}</p>
             )}
           </div>
         </Modal>
@@ -671,13 +695,20 @@ async function startSite() {
   const [lang, id, section] = hashParts();
   const root = document.getElementById('root');
   if (import.meta.env.PROD && location.hash.includes('/') && Object.hasOwn(languages, lang)) {
-    const pages = await loadGuide(lang);
-    const target = pages.find((p) => p.id === id) ?? pages[0];
-    location.replace(guideURL(lang, target.id, /^\d+$/.test(section) ? section : ''));
+    location.replace(guideURL(lang, topicId(id), /^\d+$/.test(section) ? section : ''));
     return;
   }
+  if (initial.dataset.index) {
+    const saved = preference('docs.language');
+    const preferred = Object.hasOwn(languages, saved) ? saved : fallback;
+    if (preferred !== entry[0]) {
+      location.replace(guideURL(preferred, 'home', section));
+      return;
+    }
+  }
   if (entry.length) {
-    const guide = await loadGuide(entry[0]);
+    const data = document.getElementById('home-guide');
+    const guide = data ? restoreHome(JSON.parse(data.textContent)) : await loadGuide(entry[0]);
     hydrateRoot(
       root,
       <GuideBoundary>

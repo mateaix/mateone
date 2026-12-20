@@ -4,7 +4,7 @@
 
 ## 在哪里下载安装包
 
-[GitHub · 开源项目](https://github.com/mateai/mateone) · [GitHub Releases · 发行版本](https://github.com/mateai/mateone/releases)
+[GitHub · 开源项目](https://github.com/mateaix/mateone) · [GitHub Releases · 发行版本](https://github.com/mateaix/mateone/releases)
 
 按你的电脑系统与处理器架构选择对应安装包，并对照发布页里的 `SHA256SUMS.txt` 校验文件：
 

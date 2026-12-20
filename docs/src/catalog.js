@@ -32,11 +32,11 @@ export const languages = {
 };
 export const labels = {
   'zh-CN':
-    '文档中心|搜索文档|快速入门|日常使用|使用帮助|本页目录|上一页|下一页|外观|暗黑|浅色|跟随系统|复制|已复制|没有找到相关内容|关闭|展开导航|语言|放大截图|返回顶部|示例界面|复制失败，请手动复制|模型配置|公开访问暂不可用|工程指南',
-  en: 'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Example screen|Select and copy manually|Model setup|Public access unavailable|Engineering',
-  ja: 'ドキュメント|ドキュメントを検索|はじめに|ワークスペース|ヘルプ|このページの内容|前へ|次へ|外観|ダーク|ライト|システム|コピー|コピーしました|該当する記事はありません|閉じる|メニュー|言語|画像を拡大|トップへ|画面例|手動でコピーしてください|モデル設定|現在一般公開されていません|開発ガイド',
-  es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Pantalla de ejemplo|Copia el texto manualmente|Configurar modelos|Acceso público no disponible|Guía técnica',
-  ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|화면 예시|직접 복사하세요|모델 설정|현재 공개 접속 불가|개발 가이드',
+    '文档中心|搜索文档|快速入门|日常使用|使用帮助|本页目录|上一页|下一页|外观|暗黑|浅色|跟随系统|复制|已复制|没有找到相关内容|关闭|展开导航|语言|放大截图|返回顶部|示例界面|复制失败，请手动复制|模型配置|源代码仓库|工程指南',
+  en: 'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Example screen|Select and copy manually|Model setup|Source repository|Engineering',
+  ja: 'ドキュメント|ドキュメントを検索|はじめに|ワークスペース|ヘルプ|このページの内容|前へ|次へ|外観|ダーク|ライト|システム|コピー|コピーしました|該当する記事はありません|閉じる|メニュー|言語|画像を拡大|トップへ|画面例|手動でコピーしてください|モデル設定|ソースコード|開発ガイド',
+  es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Pantalla de ejemplo|Copia el texto manualmente|Configurar modelos|Repositorio de código|Guía técnica',
+  ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|화면 예시|직접 복사하세요|모델 설정|소스 저장소|개발 가이드',
 };
 const productMenus = { en: 'Meet MateOne', ja: '製品紹介', es: 'Conoce MateOne', ko: '제품 소개' };
 const homeMenus = { en: 'Home', ja: 'ホーム', es: 'Inicio', ko: '홈' };
@@ -64,13 +64,33 @@ const topics = [
   ['storage', Database, 'engineering', '本地数据'],
   ['help', LifeBuoy, 'support', '常见问题'],
 ];
+// Validate old share links without downloading the entire language bundle.
+export function topicId(id) {
+  return topics.some(([key]) => key === id) ? id : 'home';
+}
+
+// The static homepage only needs navigation labels and its own content.
+export function homeGuide(pages) {
+  return pages.map(({ id, title, menu, lead, sections, copy }) =>
+    id === 'home' ? { id, title, menu, lead, sections, copy } : { id, title, menu },
+  );
+}
+
+export function restoreHome(entries) {
+  return entries.map((entry) => {
+    const [, Icon, folder] = topics.find(([id]) => id === entry.id);
+    return { ...entry, Icon, group: groups[folder] };
+  });
+}
+
 const groups = { start: 2, models: 22, workspace: 3, engineering: 24, support: 4 };
 export const sectionOrder = Object.values(groups);
-const files = import.meta.glob('../content/*/*/*.md', { query: '?raw', import: 'default' });
+// A single dynamic entry per language avoids one loader request per article.
+const bundles = import.meta.glob('./guides/guide-*.js', { import: 'default' });
 
-async function parsePage(lang, [id, Icon, folder, label]) {
+function parsePage(files, lang, [id, Icon, folder, label]) {
   const path = folder + '/' + id + '.md';
-  const source = await files['../content/' + lang + '/' + path]();
+  const source = files['../../content/' + lang + '/' + path];
   if (!source?.startsWith('# ')) throw Error('Missing article or title: ' + lang + '/' + path);
   const [header, ...blocks] = source.trim().split(/^## /m);
   const [title, ...lead] = header.slice(2).trim().split('\n');
@@ -106,7 +126,8 @@ function slug(heading) {
 
 // Relative Markdown links also work when browsing the repository directly.
 async function buildGuide(lang) {
-  const pages = await Promise.all(topics.map((topic) => parsePage(lang, topic)));
+  const files = await bundles['./guides/guide-' + lang + '.js']();
+  const pages = topics.map((topic) => parsePage(files, lang, topic));
   for (const page of pages) {
     const base = new URL(page.path, 'https://docs.invalid/');
     function resolve(markdown) {
@@ -131,6 +152,14 @@ async function buildGuide(lang) {
 }
 const guides = new Map();
 export function loadGuide(lang) {
-  if (!guides.has(lang)) guides.set(lang, buildGuide(lang));
+  if (!guides.has(lang)) {
+    guides.set(
+      lang,
+      buildGuide(lang).catch((error) => {
+        guides.delete(lang);
+        throw error;
+      }),
+    );
+  }
   return guides.get(lang);
 }

@@ -30,13 +30,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [
-            ...['zh-CN', 'en', 'es', 'ja', 'ko'].map((lang) => ({
-              name: 'guide-' + lang,
-              test: (id) => id.includes('/content/' + lang + '/') && id.includes('.md?raw'),
-            })),
-            { name: 'three-core', test: /three\.core\.js/ },
-          ],
+          groups: [{ name: 'three-core', test: /three\.core\.js/ }],
         },
       },
     },

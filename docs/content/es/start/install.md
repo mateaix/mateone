@@ -2,13 +2,20 @@
 
 Para uso personal no necesitas Java ni base de datos. Inicia la pila completa con Docker solo cuando tu equipo necesite cuentas compartidas, cuotas y aprobaciones.
 
-[App de escritorio](desktop.md) · [GitHub](https://github.com/mateai/mateone) · [Releases](https://github.com/mateai/mateone/releases)
+[App de escritorio](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases)
 
 ## Inicia los servicios
 
 ### Uso personal desde el código fuente
 
-Instala Make, Rust estable, Node.js 22.12 o superior y npm. Ejecuta estos comandos desde la raíz del repositorio.
+Instala Git, Make, Rust estable, Node.js 22.12 o superior y npm. Si ya tienes el código, omite los dos comandos siguientes.
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+Ejecuta estos comandos desde la raíz del repositorio.
 
 ```bash
 npm --prefix apps/web ci

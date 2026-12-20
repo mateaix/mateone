@@ -5,7 +5,7 @@ set -euo pipefail
 # Downloads the prebuilt `mateone` binary + static Web UI bundle from GitHub Releases,
 # verifies SHA-256 checksums, and prints the `mateone start` quickstart.
 
-MATEONE_REPO="${MATEONE_REPO:-mateai/mateone}"
+MATEONE_REPO="${MATEONE_REPO:-mateaix/mateone}"
 MATEONE_VERSION="${MATEONE_VERSION:-latest}"
 MATEONE_INSTALL_DIR="${MATEONE_INSTALL_DIR:-$HOME/.local/bin}"
 MATEONE_SHARE_DIR="${MATEONE_SHARE_DIR:-$HOME/.local/share/mateone}"

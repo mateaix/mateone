@@ -1,0 +1,47 @@
+name: Docs performance
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'README*.md'
+      - '.github/workflows/docs-performance.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'README*.md'
+      - '.github/workflows/docs-performance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            docs/package-lock.json
+            docs/performance/package-lock.json
+      - name: Install site and audit dependencies
+        run: |
+          npm --prefix docs ci
+          npm --prefix docs/performance ci
+      - name: Check Markdown, translations and search
+        run: |
+          python3 docs/check.py
+          node --test docs/src/search.test.js
+      - name: Build and audit five languages on mobile and desktop
+        run: npm --prefix docs run perf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docs-lighthouse
+          path: docs/performance/reports/*.json
+          retention-days: 14

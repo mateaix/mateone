@@ -1,10 +1,11 @@
 import { guideURL } from './routes';
-import { useLayoutEffect, useEffect, useRef, useState } from 'react';
-import Markdown from 'react-markdown';
+import { useLayoutEffect, useEffect, useRef, useState, useMemo, lazy, Suspense } from 'react';
 import { Pause, Play, RotateCcw, X } from 'lucide-react';
 import './home.css';
-import { FilmDesk } from './FilmDesk';
+import './film.css';
 import { duration, guides, shots, scripts, shotLength } from './film';
+
+const FilmDesk = lazy(() => import('./FilmDesk').then(({ FilmDesk }) => ({ default: FilmDesk })));
 
 const controls = {
   'zh-CN': ['播放动画', '暂停动画', '选择节点查看说明'],
@@ -100,7 +101,15 @@ function Film({ engine, lang, exit, onChapter, ready }) {
                 ),
           }}
         />
-        <FilmDesk chapter={chapter} progress={progress} script={scripts[lang]} />
+        <Suspense
+          fallback={
+            <div className="film-desk" role="status">
+              {scripts[lang].titles[chapter]}…
+            </div>
+          }
+        >
+          <FilmDesk chapter={chapter} progress={progress} script={scripts[lang]} />
+        </Suspense>
       </div>
       <button className="film-exit" aria-label={close} title={close} onClick={exit}>
         <X />
@@ -140,7 +149,7 @@ function Film({ engine, lang, exit, onChapter, ready }) {
     </div>
   );
 }
-function Diagram({ body, index, lang, film, screen, opener }) {
+function Diagram({ Markdown, body, index, lang, film, screen, opener }) {
   const ref = useRef(null),
     engine = useRef(null);
 
@@ -199,6 +208,16 @@ function Diagram({ body, index, lang, film, screen, opener }) {
           <img
             className="scene-poster"
             src={image}
+            srcSet={[480, 800, 1120, 1500]
+              .map(
+                (width) =>
+                  (width === 1500 ? image : image.replace('.webp', '-' + width + '.webp')) +
+                  ' ' +
+                  width +
+                  'w',
+              )
+              .join(', ')}
+            sizes="(max-width: 900px) 88vw, min(1040px, 92vw - 252px)"
             alt=""
             width="1500"
             height="600"
@@ -311,14 +330,25 @@ function Diagram({ body, index, lang, film, screen, opener }) {
             <span>
               0{active + 1} / 0{items.length}
             </span>
-            <Markdown>{'**' + items[active][1] + '** ' + items[active][2]}</Markdown>
+            <Markdown>{nodes[active]}</Markdown>
           </div>
         </>
       )}
     </div>
   );
 }
-export function Home({ page, lang }) {
+function CompiledCopy({ html }) {
+  // Only the build-time Markdown renderer supplies this markup.
+  return <div className="home-copy" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+export function Home({ page, lang, Markdown: Renderer }) {
+  const Markdown = useMemo(() => {
+    if (!page.copy) return Renderer;
+    return function Fragment({ children }) {
+      return <CompiledCopy html={page.copy[children]} />;
+    };
+  }, [page, Renderer]);
   const [film, screen] = useState(false);
   const opener = useRef(null);
   return (
@@ -352,6 +382,7 @@ export function Home({ page, lang }) {
           </div>
           {i < 2 ? (
             <Diagram
+              Markdown={Markdown}
               body={body}
               index={i}
               lang={lang}

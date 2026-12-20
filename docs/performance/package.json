@@ -1,0 +1,12 @@
+{
+  "name": "@mateone/docs-performance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test budget.test.mjs && node audit.mjs"
+  },
+  "devDependencies": {
+    "chrome-launcher": "1.2.1",
+    "lighthouse": "12.8.2"
+  }
+}

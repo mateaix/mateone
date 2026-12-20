@@ -2,13 +2,20 @@
 
 You do not need Java or a database to use MateOne on your own computer. Start the full Docker stack only when your team needs shared accounts, quotas, and approvals.
 
-[Desktop app](desktop.md) · [GitHub](https://github.com/mateai/mateone) · [Releases](https://github.com/mateai/mateone/releases)
+[Desktop app](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases)
 
 ## Start the workspace
 
 ### Personal workspace from source
 
-Install Make, stable Rust, Node.js 22.12+ and npm. Run these commands from the repository root.
+Install Git, Make, stable Rust, Node.js 22.12+ and npm. Clone the repository first, or skip these two commands if you already have the source.
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+Run these commands from the repository root.
 
 ```bash
 npm --prefix apps/web ci

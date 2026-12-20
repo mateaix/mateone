@@ -12,4 +12,4 @@ Start with [desktop setup](../../docs/content/en/start/desktop.md) for developme
 
 On launch, the desktop shell checks `:8081` and `:8082` before spawning a new daemon; verify [all four services](../../docs/content/en/engineering/architecture.md) on a clean machine and [back up `~/.mateone/`](../../docs/content/en/engineering/storage.md) before upgrading.
 
-[GitHub project](https://github.com/mateai/mateone) · [Desktop releases](https://github.com/mateai/mateone/releases)
+[GitHub project](https://github.com/mateaix/mateone) · [Desktop releases](https://github.com/mateaix/mateone/releases)

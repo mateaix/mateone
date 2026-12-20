@@ -2,6 +2,8 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [Español](README.es.md) · [한국어](README.ko.md)　｜　[製品紹介](docs/content/ja/start/product.md) · [クイックスタート](#クイックスタート) · [デスクトップ版](docs/content/ja/start/desktop.md) · [技術構成](#技術構成)
 
+[GitHub · ソースコード](https://github.com/mateaix/mateone) · [リリース](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
+
 > 個人利用は Java 不要 · 15 種類の CLI と連携 · 5 言語対応 · Apache 2.0
 
 **MateOne はモデル比較、ローカルのコーディングエージェント、チーム承認をまとめたオープンソースのワークスペースです。** Arena で要件の解釈を比較し、使い慣れた CLI で該当コードを探し、Git 差分を見て変更を採用するか判断できます。
@@ -12,7 +14,14 @@
 
 ### ソースから個人用に起動
 
-Make、安定版 Rust、Node.js 22.12 以上、npm を用意し、リポジトリ直下で実行します。
+Git、Make、安定版 Rust、Node.js 22.12 以上、npm を用意します。すでにソースコードがある場合は、次の 2 行を省略できます。
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+リポジトリのルートで実行します。
 
 ```bash
 npm --prefix apps/web ci
@@ -121,7 +130,7 @@ docker compose ps
 
 ## サポートと貢献
 
-[不具合を報告](.github/ISSUE_TEMPLATE/bug_report.yml) · [機能を提案](.github/ISSUE_TEMPLATE/feature_request.yml) · [脆弱性を非公開で報告](SECURITY.md)
+[不具合を報告](https://github.com/mateaix/mateone/issues/new?template=bug_report.yml) · [機能を提案](https://github.com/mateaix/mateone/issues/new?template=feature_request.yml) · [脆弱性を非公開で報告](SECURITY.md)
 
 OS、接続モード、再現手順、期待する結果を添え、鍵や非公開のパス、コードを除いてください。初めての貢献には、導入時の問題を再現して[各言語のガイド](docs/README.md)に確認手順を追加する方法があります。
 

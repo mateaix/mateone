@@ -512,3 +512,7 @@ main.home-layout {
     top: 0;
   }
 }
+
+.home-copy {
+  display: contents;
+}

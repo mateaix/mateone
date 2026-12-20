@@ -2,6 +2,8 @@
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)　｜　[产品介绍](docs/content/zh-CN/start/product.md) · [快速开始](#快速开始) · [桌面应用](docs/content/zh-CN/start/desktop.md) · [双平面系统架构](#双平面系统架构)
 
+[GitHub · 源代码](https://github.com/mateaix/mateone) · [发行版本](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
+
 > 个人模式免 Java · 支持 15 个编程 CLI · 5 种界面语言 · Apache 2.0
 
 **MateOne 是一款开源 AI 工作台，把模型对比、本机编程助手和团队审批放在一起。** 在竞技场里对照两种需求解读，让常用的 CLI 找到相关代码，再逐行检查 Git 差异，决定是否接受修改。
@@ -12,7 +14,14 @@
 
 ### 从源码启动个人工作台
 
-准备好 Make、稳定版 Rust、Node.js 22.12+ 和 npm，在仓库根目录运行以下命令。
+准备好 Git、Make、稳定版 Rust、Node.js 22.12+ 和 npm。首次使用时克隆仓库，已有源码可跳过下面两条命令。
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+在仓库根目录启动工作台。
 
 ```bash
 npm --prefix apps/web ci
@@ -134,7 +143,7 @@ docker compose ps
 
 ## 求助与参与贡献
 
-[报告缺陷](.github/ISSUE_TEMPLATE/bug_report.yml) · [提出功能建议](.github/ISSUE_TEMPLATE/feature_request.yml) · [私下报告漏洞](SECURITY.md)
+[报告缺陷](https://github.com/mateaix/mateone/issues/new?template=bug_report.yml) · [提出功能建议](https://github.com/mateaix/mateone/issues/new?template=feature_request.yml) · [私下报告漏洞](SECURITY.md)
 
 反馈时附上系统、连接模式、复现步骤和预期结果，删去密钥、私有路径与项目内容。首次贡献可以从复现一个安装问题开始，把缺失的检查步骤补到[五语指南](docs/README.md)。
 

@@ -2,13 +2,20 @@
 
 혼자 사용하는 경우에는 Java나 데이터베이스를 설치할 필요가 없습니다. 팀 계정, 공유 할당량, 승인 흐름이 필요할 때만 Docker 전체 구성을 실행하세요.
 
-[데스크톱 앱](desktop.md) · [GitHub](https://github.com/mateai/mateone) · [Releases](https://github.com/mateai/mateone/releases)
+[데스크톱 앱](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases)
 
 ## 서비스 시작
 
 ### 소스에서 개인 모드 실행
 
-Make, 안정 버전 Rust, Node.js 22.12 이상과 npm을 설치한 뒤 저장소 루트에서 실행하세요.
+Git, Make, 안정 버전 Rust, Node.js 22.12 이상과 npm을 설치하세요. 이미 소스가 있다면 다음 두 명령을 건너뛰세요.
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+저장소 루트에서 실행하세요.
 
 ```bash
 npm --prefix apps/web ci

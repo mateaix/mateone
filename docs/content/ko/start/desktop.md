@@ -4,7 +4,7 @@
 
 ## 설치 파일 찾기
 
-[GitHub · 소스 코드](https://github.com/mateai/mateone) · [GitHub Releases · 릴리스](https://github.com/mateai/mateone/releases)
+[GitHub · 소스 코드](https://github.com/mateaix/mateone) · [GitHub Releases · 릴리스](https://github.com/mateaix/mateone/releases)
 
 운영체제와 CPU에 맞는 설치 파일을 받고 릴리스의 `SHA256SUMS.txt`로 무결성을 확인하세요.
 

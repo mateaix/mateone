@@ -2,13 +2,20 @@
 
 自分の PC だけで使うなら Java やデータベースは不要です。共有アカウントやチーム承認が必要なときだけ Docker で一式を起動します。
 
-[デスクトップ版](desktop.md) · [GitHub](https://github.com/mateai/mateone) · [Releases](https://github.com/mateai/mateone/releases)
+[デスクトップ版](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases)
 
 ## サービスを起動する
 
 ### ソースから個人用に起動
 
-Make、安定版 Rust、Node.js 22.12 以上、npm を用意し、リポジトリ直下で実行します。
+Git、Make、安定版 Rust、Node.js 22.12 以上、npm を用意します。すでにソースコードがある場合は、次の 2 行を省略できます。
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+リポジトリのルートで実行します。
 
 ```bash
 npm --prefix apps/web ci

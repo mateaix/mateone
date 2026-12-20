@@ -2,7 +2,7 @@
 
 [简体中文](content/zh-CN/start/home.md) · [English](content/en/start/home.md) · [日本語](content/ja/start/home.md) · [Español](content/es/start/home.md) · [한국어](content/ko/start/home.md)
 
-[桌面应用](content/zh-CN/start/desktop.md) · [GitHub 开源项目](https://github.com/mateai/mateone) · [Releases 发布页](https://github.com/mateai/mateone/releases)
+[桌面应用](content/zh-CN/start/desktop.md) · [GitHub 开源项目](https://github.com/mateaix/mateone) · [Releases 发布页](https://github.com/mateaix/mateone/releases)
 
 ## Find your guide · 按任务查找
 
@@ -76,3 +76,26 @@ npm --prefix docs run preview
 This adds a sitemap, absolute canonical and language links, and localized social preview images. Without a configured URL, the build stays portable and resolves relative metadata in the browser. The build checks every generated page for translated counterparts, descriptions and local article links.
 
 发布前将 `DOCS_SITE_URL` 设为实际访问目录，包含部署子路径。构建会生成站点地图、绝对规范链接、五语互链和分享预览图地址。将 `docs/dist/` 的内容部署到静态服务器即可。未指定地址时使用相对链接，不生成站点地图。
+
+### Performance checks · 性能回归检查
+
+Use Node.js 22.12+ and Chrome. From the repository root, run
+
+```bash
+npm --prefix docs ci
+npm --prefix docs/performance ci
+npm --prefix docs run perf
+```
+
+The audit builds the static site, serves it on loopback with gzip compression and runs Lighthouse once per language and device profile. Open `docs/performance/reports/summary.json` for the scores or import a per-page JSON report into Lighthouse. The [GitHub workflow](../.github/workflows/docs-performance.yml) saves the reports for 14 days, including failed checks.
+
+The target is 100 in every category. To allow for runner variation, the [regression checks](performance/budget.mjs) require at least 95 for performance and 100 for accessibility, best practices and SEO. They also check these limits on every homepage.
+
+| Metric | Maximum |
+| --- | ---: |
+| Largest Contentful Paint | 2,200 ms |
+| Total Blocking Time | 150 ms |
+| Cumulative Layout Shift | 0.05 |
+| JavaScript transferred | 105 KiB |
+
+五语首页分别以移动和桌面配置执行检测。首页首屏不应加载完整语言包、Markdown 解析器、演示面板或 3D 引擎。若检查失败，先查看对应页面的 JSON 报告，确认是下载量、长任务还是布局偏移导致回退。线上体验还取决于服务器压缩、缓存和用户网络。

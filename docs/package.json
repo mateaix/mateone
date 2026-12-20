@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "perf": "npm run build && npm --prefix performance test",
     "build": "vite build --base ./ && node prerender.mjs && node check-build.mjs",
     "preview": "vite preview"
   },

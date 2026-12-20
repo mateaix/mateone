@@ -4,7 +4,7 @@ A browser is enough for team models. Use the desktop app for local files, Git an
 
 ## Find an installer
 
-[GitHub · Source code](https://github.com/mateai/mateone) · [GitHub Releases · Desktop releases](https://github.com/mateai/mateone/releases)
+[GitHub · Source code](https://github.com/mateaix/mateone) · [GitHub Releases · Desktop releases](https://github.com/mateaix/mateone/releases)
 
 Pick the package matching your OS and CPU architecture and verify against `SHA256SUMS.txt` from Releases:
 

@@ -2,6 +2,8 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **Español** · [한국어](README.ko.md)　｜　[Conoce MateOne](docs/content/es/start/product.md) · [Inicio rápido](#inicio-rápido) · [App de escritorio](docs/content/es/start/desktop.md) · [Arquitectura dual](#arquitectura-dual)
 
+[GitHub · Código fuente](https://github.com/mateaix/mateone) · [Versiones](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
+
 > Modo personal sin Java · Integración con 15 CLI · Interfaz en 5 idiomas · Apache 2.0
 
 **MateOne reúne la comparación de modelos, los agentes de programación locales y las aprobaciones de equipo en un espacio de trabajo de código abierto.** Contrasta dos interpretaciones de un requisito en Arena, localiza el código con tu CLI habitual y revisa las diferencias de Git antes de aceptar los cambios.
@@ -12,7 +14,14 @@
 
 ### Uso personal desde el código fuente
 
-Instala Make, Rust estable, Node.js 22.12 o superior y npm. Ejecuta estos comandos desde la raíz del repositorio.
+Instala Git, Make, Rust estable, Node.js 22.12 o superior y npm. Si ya tienes el código, omite los dos comandos siguientes.
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+Ejecuta estos comandos desde la raíz del repositorio.
 
 ```bash
 npm --prefix apps/web ci
@@ -121,7 +130,7 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 ## Ayuda y contribuciones
 
-[Informar de un error](.github/ISSUE_TEMPLATE/bug_report.yml) · [Proponer una función](.github/ISSUE_TEMPLATE/feature_request.yml) · [Avisar de vulnerabilidades en privado](SECURITY.md)
+[Informar de un error](https://github.com/mateaix/mateone/issues/new?template=bug_report.yml) · [Proponer una función](https://github.com/mateaix/mateone/issues/new?template=feature_request.yml) · [Avisar de vulnerabilidades en privado](SECURITY.md)
 
 Indica el sistema, el modo, los pasos y el resultado esperado. Elimina claves, rutas privadas y código. Para empezar a contribuir, reproduce un problema de instalación y documenta la comprobación en [las cinco guías](docs/README.md).
 

@@ -2,13 +2,20 @@
 
 只自己使用，不用装 Java、也不用配置数据库；要给整个团队开账号和共享额度，再按下面的 Docker 方式启动完整版。
 
-[桌面应用](desktop.md) · [GitHub](https://github.com/mateai/mateone) · [Releases](https://github.com/mateai/mateone/releases)
+[桌面应用](desktop.md) · [GitHub](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases)
 
 ## 启动工作台
 
 ### 从源码启动个人工作台
 
-准备好 Make、稳定版 Rust、Node.js 22.12+ 和 npm，在仓库根目录运行以下命令。
+准备好 Git、Make、稳定版 Rust、Node.js 22.12+ 和 npm。首次使用时克隆仓库，已有源码可跳过下面两条命令。
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+在仓库根目录启动工作台。
 
 ```bash
 npm --prefix apps/web ci

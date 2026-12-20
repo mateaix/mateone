@@ -2,6 +2,8 @@
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Español](README.es.md) · [한국어](README.ko.md)　｜　[Meet MateOne](docs/content/en/start/product.md) · [Quick start](#quick-start) · [Desktop app](docs/content/en/start/desktop.md) · [Dual-plane architecture](#dual-plane-architecture)
 
+[GitHub · Source](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
+
 > Personal mode without Java · 15 coding CLI integrations · 5 UI languages · Apache 2.0
 
 **MateOne brings model comparison, local coding agents and team approvals into one open-source workspace.** Compare two interpretations of a requirement in Arena, ask a CLI you already use to find the relevant code, then review the Git diff before accepting the change.
@@ -12,7 +14,14 @@
 
 ### Personal workspace from source
 
-Install Make, stable Rust, Node.js 22.12+ and npm. Run these commands from the repository root.
+Install Git, Make, stable Rust, Node.js 22.12+ and npm. Clone the repository first, or skip these two commands if you already have the source.
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+Run these commands from the repository root.
 
 ```bash
 npm --prefix apps/web ci
@@ -134,7 +143,7 @@ Already using Magpie? [Connect its gateway](docs/content/en/models/local.md#conn
 
 ## Get help or contribute
 
-[Report a bug](.github/ISSUE_TEMPLATE/bug_report.yml) · [Suggest a feature](.github/ISSUE_TEMPLATE/feature_request.yml) · [Report vulnerabilities privately](SECURITY.md)
+[Report a bug](https://github.com/mateaix/mateone/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/mateaix/mateone/issues/new?template=feature_request.yml) · [Report vulnerabilities privately](SECURITY.md)
 
 Include your OS, connection mode, steps and expected result. Redact keys, private paths and project content. For a first contribution, reproduce a setup issue and add the missing check to the [five guides](docs/README.md).
 

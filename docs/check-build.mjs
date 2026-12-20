@@ -7,6 +7,7 @@ const pages = new Map();
 for (const file of files.filter((name) => name.endsWith('.html'))) {
   pages.set(file, await readFile('dist/' + file, 'utf8'));
 }
+const repository = 'https://github.com/mateaix/mateone';
 const languages = ['en', 'zh-CN', 'es', 'ja', 'ko'];
 const topics = [...pages.keys()].filter((file) => file.startsWith('en-')).map((file) => file.slice(3));
 assert.ok(topics.includes('home.html'));
@@ -19,6 +20,23 @@ for (const [file, html] of pages) {
   const canonical = file === 'index.html' ? 'en-home.html' : file;
   const lang = languages.find((code) => canonical.startsWith(code + '-'));
   const topic = canonical.slice(lang.length + 1);
+  assert.ok(html.includes(`href="${repository}"`), file + ': missing source link');
+  if (topic === 'install.html') {
+    assert.ok(html.includes('git clone ' + repository + '.git'), file + ': incorrect clone command');
+    const readme = await readFile(lang === 'en' ? '../README.md' : '../README.' + lang + '.md', 'utf8');
+    assert.ok(readme.includes('git clone ' + repository + '.git'), lang + ': incorrect README clone command');
+  }
+  if (topic === 'home.html') {
+    assert.ok(html.includes('id="home-guide"'), file + ': missing homepage data');
+    assert.doesNotMatch(html, /<link[^>]+href="\.\/assets\/(guide-|markdown-|scenes-|three-core-)/, file);
+    for (const index of [0, 1]) {
+      for (const width of [480, 800, 1120]) {
+        const poster = `diagrams/home-${index}-${width}.webp`;
+        assert.ok(html.includes(poster + ' ' + width + 'w'), file + ': ' + poster);
+        assert.ok((await readFile('dist/' + poster)).length > 0, poster);
+      }
+    }
+  }
   assert.ok(html.includes('<html lang="' + lang + '"'), file);
   assert.equal(html.match(/<h1>/g)?.length, 1, file);
   assert.match(html, /<meta name="description" content="[^"]+">/, file);

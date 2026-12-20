@@ -2,6 +2,8 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Español](README.es.md) · **한국어**　｜　[제품 소개](docs/content/ko/start/product.md) · [빠른 시작](#빠른-시작) · [데스크톱 앱](docs/content/ko/start/desktop.md) · [이중 평면 구조](#이중-평면-구조)
 
+[GitHub · 소스 코드](https://github.com/mateaix/mateone) · [릴리스](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
+
 > 개인 모드는 Java 불필요 · 코딩 CLI 15개 연동 · 5개 언어 지원 · Apache 2.0
 
 **MateOne은 모델 비교, 로컬 코딩 에이전트, 팀 승인을 한곳에 모은 오픈 소스 작업 공간입니다.** Arena에서 요구 사항에 대한 두 해석을 비교하고 익숙한 CLI로 관련 코드를 찾은 뒤 Git 변경 사항을 검토해 반영 여부를 결정하세요.
@@ -12,7 +14,14 @@
 
 ### 소스에서 개인 모드 실행
 
-Make, 안정 버전 Rust, Node.js 22.12 이상과 npm을 설치한 뒤 저장소 루트에서 실행하세요.
+Git, Make, 안정 버전 Rust, Node.js 22.12 이상과 npm을 설치하세요. 이미 소스가 있다면 다음 두 명령을 건너뛰세요.
+
+```bash
+git clone https://github.com/mateaix/mateone.git
+cd mateone
+```
+
+저장소 루트에서 실행하세요.
 
 ```bash
 npm --prefix apps/web ci
@@ -121,7 +130,7 @@ Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·Ai
 
 ## 지원 및 기여
 
-[버그 신고](.github/ISSUE_TEMPLATE/bug_report.yml) · [기능 제안](.github/ISSUE_TEMPLATE/feature_request.yml) · [취약점 비공개 신고](SECURITY.md)
+[버그 신고](https://github.com/mateaix/mateone/issues/new?template=bug_report.yml) · [기능 제안](https://github.com/mateaix/mateone/issues/new?template=feature_request.yml) · [취약점 비공개 신고](SECURITY.md)
 
 운영체제, 연결 모드, 재현 절차와 예상 결과를 적고 키, 개인 경로와 프로젝트 내용은 지워 주세요. 첫 기여로 설치 문제를 재현하고 [다섯 언어 안내서](docs/README.md)에 확인 절차를 추가해 보세요.
 

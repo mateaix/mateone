@@ -4,7 +4,7 @@ Para los modelos del equipo basta el navegador. La aplicación de escritorio per
 
 ## Dónde descargar
 
-[GitHub · Código fuente](https://github.com/mateai/mateone) · [GitHub Releases · Versiones](https://github.com/mateai/mateone/releases)
+[GitHub · Código fuente](https://github.com/mateaix/mateone) · [GitHub Releases · Versiones](https://github.com/mateaix/mateone/releases)
 
 Descarga el paquete que corresponda a tu sistema y procesador, y verifica el hash con `SHA256SUMS.txt`:
 

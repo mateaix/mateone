@@ -8,7 +8,6 @@ import {
   Send,
   Terminal,
 } from 'lucide-react';
-import './film.css';
 
 const ramp = (t, start, length = 0.1) => Math.max(0, Math.min(1, (t - start) / length));
 function reveal(t, start) {

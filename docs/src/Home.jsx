@@ -90,7 +90,7 @@ function Diagram({ script, Markdown, body, index, lang, film, screen, opener }) 
                   'w',
               )
               .join(', ')}
-            sizes={index === 0 ? posterSizes : 'auto, ' + posterSizes}
+            sizes={posterSizes}
             decoding="async"
             alt=""
             width="1500"
@@ -221,7 +221,7 @@ function resolveShot(imageSizes, lang, name) {
       ].join(', ')
     : undefined;
   const sizes = hasVariants
-    ? `auto, (max-width: 900px) min(${info.width}px, calc(88vw - 2px)), min(600px, 55vw)`
+    ? `(max-width: 900px) min(${info.width}px, calc(88vw - 2px)), min(600px, 55vw)`
     : undefined;
   return {
     src: hasVariants ? info.variants.at(-1).path : path,

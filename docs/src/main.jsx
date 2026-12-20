@@ -568,7 +568,7 @@ export function App({ start, guide, sizes }) {
           </div>
         </div>
       </header>
-      {isHome ? <div id="drawer-nav" hidden>{nav}</div> : <aside>{nav}</aside>}
+      {!isHome && <aside>{nav}</aside>}
       <main id="content" tabIndex={-1} className={isHome ? 'home-layout' : undefined}>
         {isHome ? (
           <Home Markdown={Markdown} key={lang} page={page} lang={lang} imageSizes={sizes ?? imageSizes} />

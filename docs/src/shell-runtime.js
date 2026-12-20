@@ -1,4 +1,5 @@
-import { guideURL } from './routes';
+const guideURL = (lang, id, section = '') =>
+  './' + lang + '-' + id + '.html' + (section === '' ? '' : '#part-' + section);
 
 // Keep cold-load metadata free of Lucide icons and Markdown bundles.
 export const languages = {
@@ -9,14 +10,8 @@ export const languages = {
   ko: '한국어',
 };
 
-export const labels = {
-  'zh-CN':
-    '文档中心|搜索文档|快速入门|日常使用|使用帮助|本页目录|上一页|下一页|外观|暗黑|浅色|跟随系统|复制|已复制|没有找到相关内容|关闭|展开导航|语言|放大截图|返回顶部|示例界面|复制失败，请手动复制|模型配置|源代码仓库|工程指南',
-  en: 'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Example screen|Select and copy manually|Model setup|Source repository|Engineering',
-  ja: 'ドキュメント|ドキュメントを検索|はじめに|ワークスペース|ヘルプ|このページの内容|前へ|次へ|外観|ダーク|ライト|システム|コピー|コピーしました|該当する記事はありません|閉じる|メニュー|言語|画像を拡大|トップへ|画面例|手動でコピーしてください|モデル設定|ソースコード|開発ガイド',
-  es: 'Documentación|Buscar en la guía|Primeros pasos|Espacio de trabajo|Ayuda|En esta página|Anterior|Siguiente|Apariencia|Oscuro|Claro|Sistema|Copiar|Copiado|Sin resultados|Cerrar|Abrir menú|Idioma|Ampliar imagen|Volver arriba|Pantalla de ejemplo|Copia el texto manualmente|Configurar modelos|Repositorio de código|Guía técnica',
-  ko: '문서|문서 검색|시작하기|작업 공간|도움말|이 페이지에서|이전|다음|화면 설정|다크|라이트|시스템|복사|복사됨|검색 결과 없음|닫기|메뉴 열기|언어|이미지 확대|맨 위로|화면 예시|직접 복사하세요|모델 설정|소스 저장소|개발 가이드',
-};
+const fallbackUI =
+  'Docs|Search docs|Get started|Workspace|Help|On this page|Previous|Next|Appearance|Dark|Light|System|Copy|Copied|No results|Close|Open navigation|Language|Enlarge image|Back to top|Example screen|Select and copy manually|Model setup|Source repository|Engineering';
 
 export const themes = ['dark', 'light', 'system'];
 
@@ -82,15 +77,7 @@ export function initShell({ onRedirect } = {}) {
   const html = document.documentElement;
   const lang = Object.hasOwn(languages, html.lang) ? html.lang : 'en';
   const pageId = html.dataset.page || 'home';
-  const t = labels[lang].split('|');
-
-  // Resolve portable relative canonical, hreflang, and og:url tags in browser.
-  for (const link of document.querySelectorAll('link[rel="canonical"], link[hreflang]')) {
-    const raw = link.getAttribute('href');
-    if (raw && raw.startsWith('./')) link.setAttribute('href', link.href);
-  }
-  const socialURL = document.querySelector('meta[property="og:url"]');
-  if (socialURL?.content.startsWith('./')) socialURL.content = new URL(socialURL.content, location.href).href;
+  const t = (html.dataset.ui || fallbackUI).split('|');
 
   // Redirect legacy hash links (#en/install/1) to prerendered pages.
   if (location.hash.includes('/')) {
@@ -117,6 +104,20 @@ export function initShell({ onRedirect } = {}) {
 
   delete html.dataset.static;
   pref('docs.language', lang);
+
+  // Defer non-critical metadata & scroll work until browser is idle (Round 7).
+  const defer = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
+  defer(() => {
+    for (const link of document.querySelectorAll('link[rel="canonical"], link[hreflang]')) {
+      const raw = link.getAttribute('href');
+      if (raw && raw.startsWith('./')) link.setAttribute('href', link.href);
+    }
+    const socialURL = document.querySelector('meta[property="og:url"]');
+    if (socialURL?.content.startsWith('./')) socialURL.content = new URL(socialURL.content, location.href).href;
+    if (window.innerWidth > 900) {
+      document.querySelector('aside a[aria-current]')?.scrollIntoView({ block: 'nearest' });
+    }
+  });
 
   // Theme management.
   const media = matchMedia('(prefers-color-scheme: dark)');
@@ -223,17 +224,29 @@ export function initShell({ onRedirect } = {}) {
     if (openMenu && !e.target.closest('.controls')) closeMenu();
   });
 
-  // Mobile navigation drawer.
+  // Mobile navigation drawer (clones <aside nav> on inner pages, lazy-builds on homepage).
   let drawer = null;
+  let drawerLoading = false;
   const closeDrawer = () => {
     if (!drawer) return;
     drawer.close();
     drawer.remove();
     drawer = null;
   };
-  const openDrawer = () => {
-    if (drawer) return;
-    const sourceNav = document.querySelector('aside nav') || document.querySelector('#drawer-nav nav');
+  const openDrawer = async () => {
+    if (drawer || drawerLoading) return;
+    let sourceNav = document.querySelector('aside nav');
+    if (sourceNav) {
+      sourceNav = sourceNav.cloneNode(true);
+    } else {
+      drawerLoading = true;
+      try {
+        const { buildDrawerNav } = await import('./drawer-nav.js');
+        sourceNav = await buildDrawerNav(lang, pageId, t);
+      } finally {
+        drawerLoading = false;
+      }
+    }
     if (!sourceNav) return;
     drawer = document.createElement('dialog');
     drawer.className = 'drawer';
@@ -244,11 +257,10 @@ export function initShell({ onRedirect } = {}) {
     closeBtn.setAttribute('aria-label', t[15]);
     closeBtn.append(iconSvg(ICONS.x));
     closeBtn.addEventListener('click', closeDrawer);
-    const clonedNav = sourceNav.cloneNode(true);
-    clonedNav.addEventListener('click', (e) => {
+    sourceNav.addEventListener('click', (e) => {
       if (e.target.closest('a')) closeDrawer();
     });
-    wrap.append(closeBtn, clonedNav);
+    wrap.append(closeBtn, sourceNav);
     drawer.append(wrap);
     drawer.addEventListener('cancel', (e) => {
       e.preventDefault();
@@ -308,13 +320,6 @@ export function initShell({ onRedirect } = {}) {
       openSearch();
     }
   });
-
-  // Scroll active sidebar link into view only when sidebar is visible.
-  if (window.innerWidth > 900) {
-    requestAnimationFrame(() => {
-      document.querySelector('aside a[aria-current]')?.scrollIntoView({ block: 'nearest' });
-    });
-  }
 
   return { lang, pageId, t };
 }

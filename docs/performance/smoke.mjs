@@ -156,6 +156,8 @@ try {
   assert.equal(await cdp.eval(`document.querySelector('aside') === null`), true, 'homepage should have no left sidebar');
   assert.equal(await cdp.eval(`document.querySelectorAll('.top-nav a').length`), 5, 'homepage top nav should have 5 links');
   assert.equal(await cdp.eval(`document.querySelectorAll('#compare tbody tr').length`), 6, 'compare table should have 6 rows');
+  assert.ok((await cdp.eval(`document.querySelectorAll('svg symbol[id^="i"]').length`)) > 0, 'expected inline SVG sprite symbols');
+  assert.ok((await cdp.eval(`document.querySelectorAll('svg use[href^="#i"]').length`)) > 0, 'expected SVG <use> references');
 
   // Theme switch dark -> light -> dark.
   await cdp.eval(`document.querySelectorAll('.controls button[aria-expanded]')[1].click()`);

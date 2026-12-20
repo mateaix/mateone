@@ -69,6 +69,29 @@ const compactSvg = (html) =>
       .replace(/\s+class="[^"]*"/g, keptClass ? ` class="${keptClass}"` : '');
     return `<svg${clean}>`;
   });
+const dedupeSvgs = (html) => {
+  const counts = new Map();
+  for (const m of html.matchAll(/<svg\b[^>]*>([\s\S]*?)<\/svg>/g)) {
+    const body = m[1];
+    if (body.length < 24 || body.includes('<use')) continue;
+    counts.set(body, (counts.get(body) ?? 0) + 1);
+  }
+  const symbols = new Map();
+  let n = 0;
+  for (const [body, count] of counts) {
+    if (count >= 2) symbols.set(body, 'i' + n++);
+  }
+  if (!symbols.size) return { html, sprite: '' };
+  const sprite =
+    '<svg hidden aria-hidden="true"><defs>' +
+    [...symbols].map(([body, id]) => `<symbol id="${id}" viewBox="0 0 24 24">${body}</symbol>`).join('') +
+    '</defs></svg>';
+  const next = html.replace(/<svg\b([^>]*)>([\s\S]*?)<\/svg>/g, (match, attrs, body) => {
+    const id = symbols.get(body);
+    return id ? `<svg${attrs}><use href="#${id}"/></svg>` : match;
+  });
+  return { html: next, sprite };
+};
 const baseShell = template
   .replace('href="./logo.svg"', 'href="' + iconUri + '"')
   .replace(/<link rel="stylesheet"[^>]*>\s*/g, '')
@@ -124,7 +147,9 @@ try {
           return '';
         },
       );
-      const article = compactSvg(rawArticle.replaceAll('src="./logo.svg"', 'src="' + iconUri + '"'));
+      const { html: article, sprite } = dedupeSvgs(
+        compactSvg(rawArticle.replaceAll('src="./logo.svg"', 'src="' + iconUri + '"')),
+      );
       if (page.id !== 'home' && !hints.some((h) => /fetchPriority="high"|fetchpriority="high"/i.test(h))) {
         const eagerImg = article.match(/<img\b[^>]*fetchPriority="high"[^>]*>/i)?.[0];
         if (eagerImg) {
@@ -165,15 +190,16 @@ try {
         .map(([code, name]) => `<a lang="${code}" href="./${code}-${page.id}.html">${name}</a>`)
         .join('');
       const fallback = `<details class="static-nav"><summary>MateOne · ${labels[lang].split('|')[0]}</summary><nav>${translations}${links}</nav></details>`;
+      const uiAttr = escape(labels[lang]);
       const pageShell = shells[page.id] ?? shells.article;
       const html = pageShell
-        .replace('lang="zh-CN"', 'lang="' + lang + '" data-page="' + page.id + '"')
+        .replace('lang="zh-CN"', 'lang="' + lang + '" data-page="' + page.id + '" data-ui="' + uiAttr + '"')
         .replace(
           '<title>MateOne Docs</title>',
           () =>
             `${hints.join('')}<title>${title}</title><link rel="canonical" href="${path(lang, page.id)}">${alternates}<meta name="description" content="${description}">${social}`,
         )
-        .replace('<div id="root"></div>', () => `${fallback}<div id="root">${article}</div>`);
+        .replace('<div id="root"></div>', () => `${sprite}${fallback}<div id="root">${article}</div>`);
       await writeFile(`dist/${lang}-${page.id}.html`, html);
       if (lang === 'en' && page.id === 'home')
         await writeFile(

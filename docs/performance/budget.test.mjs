@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, minimum, limits, transferLimits } from './budget.mjs';
+import { evaluate, minimum, limits, transferLimits, maxScriptRequests } from './budget.mjs';
 
 function fixture({ url = 'https://example.org/en-home.html', mode = 'mobile', isHome = true } = {}) {
   const hero = isHome
@@ -16,7 +16,7 @@ function fixture({ url = 'https://example.org/en-home.html', mode = 'mobile', is
       'network-requests': {
         details: {
           items: [
-            { url: '/assets/runtime.js', resourceType: 'Script', transferSize: 8 * 1024 },
+            { url: '/assets/runtime.js', resourceType: 'Script', transferSize: 7 * 1024 },
             ...hero,
           ],
         },
@@ -33,7 +33,7 @@ test('allows homepage within tightened budget', () => {
 test('allows inner page within inner transfer budget without requiring home hero', () => {
   const report = fixture({ url: 'https://example.org/en-models.html', mode: 'desktop', isHome: false });
   report.audits['network-requests'].details.items[1].transferSize =
-    transferLimits.inner.desktop - 8 * 1024;
+    transferLimits.inner.desktop - 7 * 1024;
   assert.deepEqual(evaluate(report, report.finalDisplayedUrl, 'desktop', { pageId: 'models' }).issues, []);
   report.audits['network-requests'].details.items[1].transferSize++;
   assert.match(
@@ -49,7 +49,7 @@ test('fails on missing metrics, redirects, low scores, lazy LCP, logo request, a
   report.audits['lcp-lazy-loaded'].score = 0;
   delete report.audits['largest-contentful-paint'];
   report.audits['network-requests'].details.items.push(
-    { resourceType: 'Script', url: '/assets/search-modal-123.js', transferSize: 9 * 1024 },
+    { resourceType: 'Script', url: '/assets/drawer-nav-123.js', transferSize: 4 * 1024 },
     { resourceType: 'Image', url: '/logo.svg', transferSize: 500 },
   );
   const { issues } = evaluate(report, 'https://example.org/en-agents.html', 'mobile', { pageId: 'agents' });
@@ -67,6 +67,19 @@ test('fails on missing metrics, redirects, low scores, lazy LCP, logo request, a
   }
 });
 
+test('fails when cold-load script request count exceeds limit', () => {
+  const report = fixture();
+  const items = report.audits['network-requests'].details.items;
+  for (let i = 0; i < maxScriptRequests; i++) {
+    items.push({ url: `/assets/chunk-${i}.js`, resourceType: 'Script', transferSize: 200 });
+  }
+  assert.ok(
+    evaluate(report, report.finalDisplayedUrl, 'mobile').issues.some((i) =>
+      i.startsWith('Too many script requests'),
+    ),
+  );
+});
+
 test('detects duplicate responsive hero downloads and applies device-specific home limits', () => {
   const report = fixture();
   const items = report.audits['network-requests'].details.items;
@@ -75,7 +88,7 @@ test('detects duplicate responsive hero downloads and applies device-specific ho
     'Expected one hero image request',
   ]);
   items.pop();
-  items[1].transferSize = transferLimits.home.desktop - 8 * 1024;
+  items[1].transferSize = transferLimits.home.desktop - 7 * 1024;
   assert.match(evaluate(report, report.finalDisplayedUrl, 'mobile').issues[0], /Total transfer/);
   report.configSettings.formFactor = 'desktop';
   assert.deepEqual(evaluate(report, report.finalDisplayedUrl, 'desktop').issues, []);

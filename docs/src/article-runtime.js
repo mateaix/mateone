@@ -22,7 +22,7 @@ try {
       }
     });
 
-    // Active section highlighting using IntersectionObserver to avoid forced reflows.
+    // Defer active TOC IntersectionObserver setup until browser is idle to keep LCP paint unblocked.
     const headings = [...document.querySelectorAll('article h2[id^="part-"]')];
     const tocLinks = [...document.querySelectorAll('.toc a, .outline a')];
     const setActive = (index) => {
@@ -33,27 +33,30 @@ try {
       }
     };
     if (headings.length) {
-      const visible = new Set();
-      let current = 0;
-      const hashMatch = location.hash.match(/^#part-(\d+)$/);
-      if (hashMatch) current = Math.min(headings.length - 1, Number(hashMatch[1]));
-      setActive(current);
-      const observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            const idx = headings.indexOf(entry.target);
-            if (idx < 0) continue;
-            if (entry.isIntersecting) visible.add(idx);
-            else visible.delete(idx);
-          }
-          if (visible.size) {
-            current = Math.min(...visible);
-            setActive(current);
-          }
-        },
-        { rootMargin: '-80px 0px -65% 0px', threshold: 0 },
-      );
-      for (const h of headings) observer.observe(h);
+      const defer = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
+      defer(() => {
+        const visible = new Set();
+        let current = 0;
+        const hashMatch = location.hash.match(/^#part-(\d+)$/);
+        if (hashMatch) current = Math.min(headings.length - 1, Number(hashMatch[1]));
+        setActive(current);
+        const observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const idx = headings.indexOf(entry.target);
+              if (idx < 0) continue;
+              if (entry.isIntersecting) visible.add(idx);
+              else visible.delete(idx);
+            }
+            if (visible.size) {
+              current = Math.min(...visible);
+              setActive(current);
+            }
+          },
+          { rootMargin: '-80px 0px -65% 0px', threshold: 0 },
+        );
+        for (const h of headings) observer.observe(h);
+      });
     }
 
     // Copy code button delegation.

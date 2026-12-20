@@ -361,71 +361,6 @@ main.home-layout {
 .film-start svg {
   width: 15px;
 }
-.film {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background:
-    linear-gradient(90deg, #040d18 1%, #05101ae8 26%, transparent 65%),
-    linear-gradient(transparent 75%, #030911);
-  color: white;
-}
-.film-scene {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-}
-.film-fade {
-  position: absolute;
-  inset: 0;
-  background: #030811;
-  z-index: 1;
-}
-.film .film-exit,
-.film-bar {
-  z-index: 2;
-}
-.film .film-exit {
-  position: absolute;
-  right: 2%;
-  top: 4%;
-  border-radius: 50%;
-  width: 44px;
-  height: 44px;
-}
-.film-bar {
-  position: absolute;
-  bottom: 2%;
-  left: 2%;
-  right: 2%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font: 12px monospace;
-}
-.film-bar input {
-  min-width: 0;
-  flex: 1;
-  height: 36px;
-  accent-color: #9ef5df;
-  cursor: pointer;
-}
-.film-bar button {
-  border-radius: 50%;
-  width: 44px;
-  height: 44px;
-}
-.film-bar select {
-  background: #152639;
-  border: 1px solid #40546a;
-  border-radius: 10px;
-  color: #ecf3fb;
-  font: 500 14px system-ui;
-  min-height: 44px;
-  padding-inline: 10px;
-  cursor: pointer;
-}
 .scene-poster {
   position: absolute;
   inset: auto 0 0;
@@ -435,21 +370,6 @@ main.home-layout {
 }
 .home-copy {
   display: contents;
-}
-.film-guide {
-  display: flex;
-  align-items: center;
-  padding: 12px 18px;
-  gap: 14px;
-  font-size: 15px;
-}
-.film-guide span {
-  color: var(--muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.film-guide a {
-  color: var(--accent);
 }
 .diagram:has(.film-start):not(:has(.motion)) {
   background: #081322;
@@ -970,35 +890,6 @@ main.home-layout {
     font-size: 12px;
     max-width: calc(100% - 120px);
     line-height: 1.35;
-  }
-  .stage:has(.film) {
-    padding-bottom: 320px;
-    background-size: 100% auto;
-    background-repeat: no-repeat;
-    box-sizing: content-box;
-    height: 40cqw;
-  }
-  .stage:has(.film) canvas {
-    height: 40cqw;
-  }
-  .stage:has(.film) .scene-poster {
-    top: 0;
-  }
-  .film {
-    background: linear-gradient(transparent 40cqw, #060e19 40cqw);
-  }
-  .film .film-exit {
-    top: 4px;
-  }
-  .film-bar select {
-    position: absolute;
-    left: 0;
-    bottom: 47px;
-    width: 100%;
-    max-width: none;
-  }
-  .film-bar {
-    bottom: 5px;
   }
   .stage:not(:has(.motion, .film)) .film-start {
     top: 0;

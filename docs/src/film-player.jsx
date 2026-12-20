@@ -1,3 +1,4 @@
+import './film.css';
 import { createRoot } from 'react-dom/client';
 import { Film } from './FilmView.jsx';
 import { scripts } from './film.js';

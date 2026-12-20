@@ -1,18 +1,19 @@
 // Performance varies slightly with the runner. Also enforce deterministic transfer and loading budgets.
 export const minimum = { performance: 98, accessibility: 100, 'best-practices': 100, seo: 100 };
+export const maxScriptRequests = 3;
 export const limits = {
-  'largest-contentful-paint': 1800,
+  'largest-contentful-paint': 1600,
   'total-blocking-time': 100,
   'cumulative-layout-shift': 0.01,
-  scriptBytes: 16 * 1024,
+  scriptBytes: 10 * 1024,
 };
 
 export const transferLimits = {
-  home: { mobile: 70 * 1024, desktop: 95 * 1024 },
-  inner: { mobile: 105 * 1024, desktop: 125 * 1024 },
+  home: { mobile: 60 * 1024, desktop: 90 * 1024 },
+  inner: { mobile: 95 * 1024, desktop: 115 * 1024 },
 };
 
-const LAZY_CHUNKS = /\/assets\/(guide-|markdown-|FilmDesk-|scenes-|three-core-|film-player-|search-modal-|viewer-modal-|client-)/;
+const LAZY_CHUNKS = /\/assets\/(guide-|markdown-|FilmDesk-|scenes-|three-core-|film-player-|search-modal-|viewer-modal-|drawer-nav-|client-)/;
 
 export function evaluate(report, url, mode, { pageId } = {}) {
   const isHome = pageId ? pageId === 'home' : /-home\.html(?:$|[?#])/.test(url);
@@ -30,6 +31,7 @@ export function evaluate(report, url, mode, { pageId } = {}) {
   const requests = report.audits['network-requests']?.details?.items ?? [];
   const scripts = requests.filter((r) => r.resourceType === 'Script');
   if (!scripts.length) issues.push('No scripts measured');
+  if (scripts.length > maxScriptRequests) issues.push('Too many script requests: ' + scripts.length);
   const maxTransfer = transferLimits[isHome ? 'home' : 'inner'][mode];
   metrics.transferBytes = requests.reduce((total, request) => total + request.transferSize, 0);
   if (!Number.isFinite(metrics.transferBytes) || metrics.transferBytes > maxTransfer)

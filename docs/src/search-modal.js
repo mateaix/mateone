@@ -57,7 +57,7 @@ export function openSearchModal({ lang, t, onClose }) {
 
   // Clone sidebar icon SVGs by page id so search results keep icons without importing lucide-react.
   const iconMap = new Map();
-  for (const a of document.querySelectorAll('aside nav a[href], #drawer-nav nav a[href]')) {
+  for (const a of document.querySelectorAll('aside nav a[href]')) {
     const id = a.getAttribute('href').match(/^\.\/(?:[\w-]+)-([\w-]+)\.html/)?.[1];
     const svg = a.querySelector('svg');
     if (id && svg) iconMap.set(id, svg);

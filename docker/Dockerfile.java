@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM maven:3.9-eclipse-temurin-21 AS builder
+FROM maven:3.10.2-eclipse-temurin-27 AS builder
 WORKDIR /build/java
 COPY java/pom.xml ./pom.xml
 COPY java/mateone-domain/pom.xml ./mateone-domain/pom.xml

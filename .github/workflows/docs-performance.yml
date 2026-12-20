@@ -49,7 +49,7 @@ jobs:
         run: node docs/performance/smoke.mjs
       - name: Audit all 22 pages for ${{ matrix.lang }} (mobile and desktop)
         run: node docs/performance/audit.mjs --lang=${{ matrix.lang }} --pages=all --out=summary-${{ matrix.lang }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: docs-lighthouse-${{ matrix.lang }}

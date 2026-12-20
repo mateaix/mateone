@@ -256,14 +256,6 @@ main.home-layout {
   }
 }
 
-.landing {
-  --accent: #98efd7;
-  --wash: #66e2c5;
-}
-[data-theme='light'] .landing {
-  --accent: #076c59;
-  --wash: #21ba98;
-}
 .brand-line {
   display: flex;
   align-items: center;

@@ -1,7 +1,9 @@
+import remarkGfm from 'remark-gfm';
+import { indexPages, findPages } from './search';
 import { Home } from './Home';
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import Markdown from 'react-markdown';
+import ReactMarkdown from 'react-markdown';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,9 +21,11 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { languages, labels, guides, sectionOrder } from './catalog';
+import { languages, labels, loadGuide, sectionOrder } from './catalog';
 import './style.css';
 
+const plugins = [remarkGfm];
+const Markdown = React.memo(ReactMarkdown);
 const hashParts = () => location.hash.slice(1).split('/');
 const fallback = Object.keys(languages).find((l) => navigator.language.startsWith(l.split('-')[0])) || 'en';
 const themes = ['dark', 'light', 'system'];
@@ -39,11 +43,14 @@ function Code({ children, t }) {
   }
   return (
     <div className="code">
-      <button onClick={copy}>
-        {state === 13 ? <Check /> : <Copy />}
-        {t[state]}
-      </button>
-      <pre>{children}</pre>
+      <div className="code-tools">
+        <span>{children.props.className?.replace('language-', '') || 'text'}</span>
+        <button onClick={copy} aria-live="polite">
+          {state === 13 ? <Check /> : <Copy />}
+          {t[state]}
+        </button>
+      </div>
+      <pre tabIndex={0}>{children}</pre>
     </div>
   );
 }
@@ -52,6 +59,7 @@ function Modal({ close, label, children, type }) {
   useEffect(() => {
     const el = ref.current;
     el.showModal();
+    if (type === 'drawer') el.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
     return () => el.close();
   }, []);
   return (
@@ -91,12 +99,17 @@ function Comparison({ children }) {
   );
 }
 
+function Highlight({ text, words }) {
+  if (!words) return text;
+  return text.split(words).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
+}
+
 function App() {
   const [[route, id, anchor], navigate] = useState(hashParts);
   const saved = localStorage.getItem('docs.language');
   const lang = Object.hasOwn(languages, route) ? route : Object.hasOwn(languages, saved) ? saved : fallback;
-  const pages = guides[lang] || guides.en,
-    t = (labels[lang] || labels.en).split('|');
+  const pages = React.use(loadGuide(lang)),
+    t = React.useMemo(() => labels[lang].split('|'), [lang]);
   const index = Math.max(
       0,
       pages.findIndex((p) => p.id === id),
@@ -129,7 +142,7 @@ function App() {
   useEffect(() => {
     function routeChange() {
       close();
-      navigate(hashParts());
+      React.startTransition(() => navigate(hashParts()));
     }
     function keys(e) {
       if (e.key === 'Escape') close();
@@ -152,11 +165,13 @@ function App() {
     };
   }, []);
   useEffect(() => {
+    const current = document.querySelector('aside a[aria-current]');
+    current?.scrollIntoView({ block: 'nearest' });
     document.title = page.title + ' · MateOne ' + t[0];
     document.documentElement.lang = lang;
     localStorage.setItem('docs.language', lang);
+    const headings = [...document.querySelectorAll('article h2')];
     const up = () => {
-      const headings = [...document.querySelectorAll('article h2')];
       if (
         window.scrollY > 0 &&
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
@@ -171,14 +186,7 @@ function App() {
         ),
       );
     };
-    let cancelled = false;
-    const frame = requestAnimationFrame(async () => {
-      // A deep link may follow several screenshots with different aspect ratios.
-      if (anchor !== undefined) {
-        const images = [...document.querySelectorAll('article img')];
-        await Promise.allSettled(images.map((image) => image.decode()));
-        if (cancelled) return;
-      }
+    const frame = requestAnimationFrame(() => {
       const el = document.getElementById('part-' + anchor);
       if (el) el.scrollIntoView();
       else window.scrollTo(0, 0);
@@ -186,39 +194,56 @@ function App() {
     });
     window.addEventListener('scroll', up);
     return () => {
-      cancelled = true;
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', up);
     };
   }, [lang, page, anchor]);
-  const term = query.trim().toLowerCase();
-  const results = pages.flatMap((p) => {
-    if (!term || (p.menu + ' ' + p.title + ' ' + p.lead).toLowerCase().includes(term))
-      return [{ p, i: '', text: p.lead }];
-    return p.sections.flatMap(({ heading, body }, i) =>
-      (heading + ' ' + body).toLowerCase().includes(term) ? [{ p, i, text: heading }] : [],
-    );
-  });
-  const md = {
-    pre: (props) => <Code t={t}>{props.children}</Code>,
-    img: ({ src, alt }) => (
-      <button
-        className="shot"
-        title={t[20]}
-        aria-label={t[18] + ' · ' + alt}
-        onClick={() => zoom({ src, alt })}
-      >
-        <img src={src} alt={alt} />
-        <span>
-          <ZoomIn />
-          {alt}
-        </span>
-      </button>
-    ),
-  };
+  const entries = React.useMemo(() => (panel === 'search' ? indexPages(pages) : []), [pages, panel]);
+  const results = React.useMemo(() => findPages(entries, query), [entries, query]);
+  const words = React.useMemo(() => {
+    if (!query.trim()) return null;
+    const terms = query
+      .trim()
+      .split(/\s+/)
+      .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp('(' + terms.join('|') + ')', 'gi');
+  }, [query]);
+  function openResult({ p, i }) {
+    const target = link(p, i);
+    close();
+    if (location.hash !== target) location.hash = target;
+    else if (i === '') window.scrollTo(0, 0);
+    else document.getElementById('part-' + i)?.scrollIntoView();
+  }
+  const md = React.useMemo(
+    () => ({
+      table: ({ children }) => (
+        <div className="table-wrap" tabIndex={0}>
+          <table>{children}</table>
+        </div>
+      ),
+      pre: (props) => <Code t={t}>{props.children}</Code>,
+      img: ({ src, alt }) => (
+        <button
+          className="shot"
+          title={t[20]}
+          aria-label={t[18] + ' · ' + alt}
+          onClick={() => zoom({ src, alt })}
+        >
+          <img src={src} alt={alt} {...__IMAGE_SIZES__[src]} loading="lazy" decoding="async" />
+          <span>
+            <ZoomIn />
+            {alt}
+          </span>
+        </button>
+      ),
+    }),
+    [t],
+  );
+  const comparison = React.useMemo(() => ({ ...md, ul: Comparison }), [md]);
   const product = page.id === 'product';
   const nav = (
-    <nav>
+    <nav aria-label={t[0]}>
       {sectionOrder.map((group) => (
         <div key={group}>
           <strong>{t[group]}</strong>
@@ -234,6 +259,20 @@ function App() {
       ))}
     </nav>
   );
+  const sections = page.sections.map(({ heading }, i) => (
+    <a
+      key={i}
+      aria-current={active === i ? 'location' : undefined}
+      href={link(page, i)}
+      onClick={(e) => {
+        const menu = e.currentTarget.closest('details');
+        if (menu) menu.open = false;
+        if (location.hash === link(page, i)) document.getElementById('part-' + i)?.scrollIntoView();
+      }}
+    >
+      {heading}
+    </a>
+  ));
   const searchButton = (
     <button className="find" aria-label={t[1]} onClick={() => open('search')}>
       <Search />
@@ -244,6 +283,7 @@ function App() {
   return (
     <>
       <header>
+        {page.id !== 'home' && <div className="reading-progress" aria-hidden="true" />}
         <button className="mobile" aria-label={t[16]} onClick={() => open('nav')}>
           <Menu />
         </button>
@@ -252,7 +292,7 @@ function App() {
           MateOne
         </a>
         <div className="crumb">
-          {t[0]}
+          <a href={link(pages[0])}>{t[0]}</a>
           <ChevronRight />
           {t[page.group]}
         </div>
@@ -260,7 +300,7 @@ function App() {
           {searchButton}
           <a
             className="repo"
-            href="https://github.com/mateaix/mateone"
+            href="https://github.com/mateai/mateone"
             target="_blank"
             rel="noopener noreferrer"
             title={`GitHub · ${t[23]}`}
@@ -329,18 +369,40 @@ function App() {
                   MateOne
                 </div>
               )}
+              {!product && <div className="brand-line">{t[page.group]}</div>}
               <h1>{page.title}</h1>
+              <details className="outline">
+                <summary>
+                  {t[5]}
+                  <ChevronDown />
+                </summary>
+                {sections}
+              </details>
               <div className="lead">
-                <Markdown components={md}>{page.lead}</Markdown>
+                <Markdown remarkPlugins={plugins} components={md}>
+                  {page.lead}
+                </Markdown>
               </div>
               {page.sections.map(({ heading, body }, i) => (
                 <section key={i}>
                   <h2 id={'part-' + i}>
                     <a href={link(page, i)}>{heading}</a>
                   </h2>
-                  <Markdown components={product && i === 0 ? { ...md, ul: Comparison } : md}>{body}</Markdown>
+                  <Markdown remarkPlugins={plugins} components={product && i === 0 ? comparison : md}>
+                    {body}
+                  </Markdown>
                 </section>
               ))}
+              <button
+                className="read-top"
+                onClick={() => {
+                  location.hash = link();
+                  window.scrollTo(0, 0);
+                }}
+              >
+                <ArrowUp />
+                {t[19]}
+              </button>
               <footer>
                 {[index - 1, index + 1].map((n, i) =>
                   pages[n] ? (
@@ -360,11 +422,7 @@ function App() {
             </article>
             <div className="toc">
               <strong>{t[5]}</strong>
-              {page.sections.map(({ heading }, i) => (
-                <a key={i} aria-current={active === i ? 'location' : undefined} href={link(page, i)}>
-                  {heading}
-                </a>
-              ))}
+              {sections}
               <button
                 onClick={() => {
                   location.hash = link();
@@ -395,24 +453,30 @@ function App() {
               <Search />
               <input
                 autoFocus
+                aria-label={t[1]}
+                maxLength={120}
+                autoComplete="off"
                 placeholder={t[1]}
                 value={query}
                 onChange={(e) => search(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
                   if (e.key === 'ArrowDown') {
                     e.preventDefault();
                     e.currentTarget.closest('dialog').querySelector('a')?.focus();
                   }
                   if (e.key === 'Enter' && results.length && !e.nativeEvent.isComposing) {
-                    location.hash = link(results[0].p, results[0].i);
-                    close();
+                    openResult(results[0]);
                   }
                 }}
               />
-              <button onClick={close}>Esc</button>
+              <output>{results.length}</output>
+              <button aria-label={t[15]} onClick={close}>
+                <X />
+              </button>
             </label>
             {results.length ? (
-              results.map(({ p, i, text }) => (
+              results.map(({ p, i, title, body }) => (
                 <a
                   key={p.id + i}
                   onKeyDown={(e) => {
@@ -427,12 +491,19 @@ function App() {
                     }
                   }}
                   href={link(p, i)}
-                  onClick={close}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    openResult({ p, i });
+                  }}
                 >
                   <p.Icon />
                   <div>
-                    {p.title}
-                    <small>{text.split('\n')[0]}</small>
+                    {i !== '' && <small>{p.menu}</small>}
+                    <Highlight text={title} words={words} />
+                    <small>
+                      <Highlight text={body} words={words} />
+                    </small>
                   </div>
                 </a>
               ))
@@ -453,4 +524,39 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById('root')).render(<App />);
+// A stale tab may reference a language chunk from the previous deployment.
+class GuideBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const lang = hashParts()[0] || localStorage.getItem('docs.language') || fallback;
+    const retry = {
+      en: 'Reload documentation',
+      'zh-CN': '重新加载文档',
+      ja: '文書を再読み込み',
+      ko: '문서 새로고침',
+      es: 'Recargar documentación',
+    };
+    return (
+      <button className="loading" onClick={() => location.reload()}>
+        {retry[lang] || retry.en} ↻
+      </button>
+    );
+  }
+}
+createRoot(document.getElementById('root')).render(
+  <GuideBoundary>
+    <React.Suspense
+      fallback={
+        <div className="loading" role="status">
+          MateOne
+        </div>
+      }
+    >
+      <App />
+    </React.Suspense>
+  </GuideBoundary>,
+);

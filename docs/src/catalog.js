@@ -65,11 +65,11 @@ const topics = [
 ];
 const groups = { start: 2, models: 22, workspace: 3, engineering: 24, support: 4 };
 export const sectionOrder = Object.values(groups);
-const files = import.meta.glob('../content/*/*/*.md', { query: '?raw', import: 'default', eager: true });
+const files = import.meta.glob('../content/*/*/*.md', { query: '?raw', import: 'default' });
 
-function parsePage(lang, [id, Icon, folder, label]) {
+async function parsePage(lang, [id, Icon, folder, label]) {
   const path = folder + '/' + id + '.md';
-  const source = files['../content/' + lang + '/' + path];
+  const source = await files['../content/' + lang + '/' + path]();
   if (!source?.startsWith('# ')) throw Error('Missing article or title: ' + lang + '/' + path);
   const [header, ...blocks] = source.trim().split(/^## /m);
   const [title, ...lead] = header.slice(2).trim().split('\n');
@@ -104,8 +104,8 @@ function slug(heading) {
 }
 
 // Relative Markdown links also work when browsing the repository directly.
-function buildGuide(lang) {
-  const pages = topics.map((topic) => parsePage(lang, topic));
+async function buildGuide(lang) {
+  const pages = await Promise.all(topics.map((topic) => parsePage(lang, topic)));
   for (const page of pages) {
     const base = new URL(page.path, 'https://docs.invalid/');
     function resolve(markdown) {
@@ -128,4 +128,8 @@ function buildGuide(lang) {
   }
   return pages;
 }
-export const guides = Object.fromEntries(Object.keys(languages).map((lang) => [lang, buildGuide(lang)]));
+const guides = new Map();
+export function loadGuide(lang) {
+  if (!guides.has(lang)) guides.set(lang, buildGuide(lang));
+  return guides.get(lang);
+}

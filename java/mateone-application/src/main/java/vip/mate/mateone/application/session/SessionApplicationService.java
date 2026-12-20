@@ -30,8 +30,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class SessionApplicationService {
+
+    private static final Pattern ATTACHED_IMAGE_PATTERN =
+            Pattern.compile("<attached-image\\b([^>]*)>[\\s\\S]*?</attached-image>\\s*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern IMAGE_NAME_ATTR_PATTERN =
+            Pattern.compile("(?:^|\\s)name=\"([^\"]*)\"");
+
+    static String stripAttachedImageDataUrls(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        Matcher m = ATTACHED_IMAGE_PATTERN.matcher(raw);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            Matcher nm = IMAGE_NAME_ATTR_PATTERN.matcher(m.group(1));
+            String name = nm.find() ? nm.group(1) : "image";
+            m.appendReplacement(sb, Matcher.quoteReplacement("[attached image: " + name + "]\n"));
+        }
+        m.appendTail(sb);
+        return sb.toString().trim();
+    }
 
     public record CreateSessionCommand(
             String title,
@@ -521,12 +541,28 @@ public class SessionApplicationService {
                 if (onDelta != null) {
                     onDelta.accept(guidanceText);
                 }
+            } else if (liveNote != null && !liveNote.isBlank()) {
+                String modelLabel = (effectiveModel != null && !effectiveModel.isBlank())
+                        ? effectiveModel
+                        : session.harnessKind();
+                String errReply = "Upstream model request failed (" + modelLabel + "): " + liveNote;
+                exec = new AgentHarnessPort.TurnExecutionResult(
+                        "turn_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                        session.harnessKind(),
+                        errReply,
+                        Math.max(1, stripAttachedImageDataUrls(trimmedPrompt).length() / 4),
+                        Math.max(1, errReply.length() / 4),
+                        "upstream-error"
+                );
+                if (onDelta != null) {
+                    onDelta.accept(errReply);
+                }
             } else {
                 exec = harnessPort.executeTurn(new AgentHarnessPort.TurnExecutionRequest(
                         sessionId,
                         session.harnessKind(),
                         effectiveModel,
-                        trimmedPrompt,
+                        stripAttachedImageDataUrls(trimmedPrompt),
                         session.workingDir()
                 ));
                 if (onDelta != null && exec.replyText() != null && !exec.replyText().isEmpty()) {
@@ -655,7 +691,10 @@ public class SessionApplicationService {
                 SessionMessage m = prior.get(i);
                 if (m.contentText() != null && !m.contentText().isBlank()) {
                     String role = "assistant".equalsIgnoreCase(m.role()) ? "assistant" : "user";
-                    out.add(new LlmBridgePort.ChatMessage(role, m.contentText()));
+                    String sanitized = stripAttachedImageDataUrls(m.contentText());
+                    if (!sanitized.isBlank()) {
+                        out.add(new LlmBridgePort.ChatMessage(role, sanitized));
+                    }
                 }
             }
         }

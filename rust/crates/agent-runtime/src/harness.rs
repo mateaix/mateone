@@ -100,6 +100,30 @@ pub enum TurnEvent {
     },
 }
 
+fn sanitize_prompt_preview(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(512));
+    let mut rest = raw;
+    while let Some(start) = rest.find("<attached-image") {
+        out.push_str(&rest[..start]);
+        if let Some(end_rel) = rest[start..].find("</attached-image>") {
+            out.push_str("[attached image] ");
+            rest = &rest[start + end_rel + "</attached-image>".len()..];
+        } else {
+            out.push_str("[attached image]");
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    let trimmed = out.trim();
+    if trimmed.chars().count() > 400 {
+        let head: String = trimmed.chars().take(400).collect();
+        format!("{head}...")
+    } else {
+        trimmed.to_string()
+    }
+}
+
 pub trait HarnessAdapter: Send + Sync {
     fn descriptor(&self) -> HarnessDescriptor;
 
@@ -107,15 +131,16 @@ pub trait HarnessAdapter: Send + Sync {
         let desc = self.descriptor();
         let turn_id = format!("turn_{}", &Uuid::new_v4().simple().to_string()[..12]);
         let model = req.model.as_deref().unwrap_or("default");
+        let preview = sanitize_prompt_preview(&req.prompt);
         let reply = format!(
             "[{}|{}|{}] Processed prompt in '{}': {}",
             desc.id,
             model,
             session_id,
             cwd,
-            req.prompt.trim()
+            preview
         );
-        let in_toks = (req.prompt.len() / 4).max(1) as u64;
+        let in_toks = (preview.len() / 4).max(1) as u64;
         let out_toks = (reply.len() / 4).max(1) as u64;
         vec![
             TurnEvent::TurnStarted {
@@ -223,5 +248,15 @@ mod tests {
         assert_eq!(events.len(), 3);
         assert!(matches!(events[0], TurnEvent::TurnStarted { .. }));
         assert!(matches!(events[2], TurnEvent::TurnCompleted { .. }));
+    }
+
+    #[test]
+    fn sanitize_prompt_preview_strips_attached_image_base64() {
+        let raw = r#"<attached-image name="shot.png" mime="image/png" data-url="data:image/png;base64,iVBORw0KGgoAAAANS">[attached image]</attached-image> What is this?"#;
+        let sanitized = sanitize_prompt_preview(raw);
+        assert!(!sanitized.contains("<attached-image"));
+        assert!(!sanitized.contains("iVBORw0KGgo"));
+        assert!(sanitized.contains("[attached image]"));
+        assert!(sanitized.contains("What is this?"));
     }
 }

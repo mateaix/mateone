@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Component
 public class RustLlmBridgeAdapter implements LlmBridgePort {
@@ -298,13 +300,13 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
             if ("anthropic".equals(protocol)) {
                 path = "/v1/messages";
                 body.put("max_tokens", 2048);
-                body.put("messages", toRoleMessages(request.messages()));
+                body.put("messages", toRoleMessages(request.messages(), protocol));
             } else if ("openai-responses".equals(protocol)) {
                 path = "/v1/responses";
-                body.put("input", toRoleMessages(request.messages()));
+                body.put("input", toRoleMessages(request.messages(), protocol));
             } else {
                 path = "/v1/chat/completions";
-                body.put("messages", toRoleMessages(request.messages()));
+                body.put("messages", toRoleMessages(request.messages(), protocol));
             }
 
             String payloadJson = objectMapper.writeValueAsString(body);
@@ -563,15 +565,131 @@ public class RustLlmBridgeAdapter implements LlmBridgePort {
         return clean;
     }
 
-    private static List<Map<String, String>> toRoleMessages(List<ChatMessage> messages) {
-        List<Map<String, String>> out = new ArrayList<>();
-        if (messages != null) {
-            for (ChatMessage m : messages) {
-                if (m.content() != null && !m.content().isBlank()) {
-                    String role = (m.role() == null || m.role().isBlank()) ? "user" : m.role().trim();
-                    out.add(Map.of("role", role, "content", m.content()));
-                }
+    private static final Pattern ATTACHED_IMAGE_PATTERN =
+            Pattern.compile("<attached-image\\b([^>]*)>[\\s\\S]*?</attached-image>\\s*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DATA_URL_BASE64_PATTERN =
+            Pattern.compile("^data:(image/[a-zA-Z0-9.+-]+);base64,(.+)$", Pattern.DOTALL);
+
+    private record ParsedImageTag(String name, String mime, String path, String dataUrl) {}
+
+    private static String unescapeXmlAttr(String value) {
+        if (value == null) return "";
+        return value
+                .replace("&quot;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&");
+    }
+
+    private static String readXmlAttr(String attrs, String attrName) {
+        Pattern p = Pattern.compile("(?:^|\\s)" + Pattern.quote(attrName) + "=\"([^\"]*)\"");
+        Matcher m = p.matcher(attrs);
+        return m.find() ? unescapeXmlAttr(m.group(1)) : null;
+    }
+
+    static String stripAttachedImageDataUrls(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        Matcher m = ATTACHED_IMAGE_PATTERN.matcher(raw);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String attrs = m.group(1);
+            String name = readXmlAttr(attrs, "name");
+            String path = readXmlAttr(attrs, "path");
+            String label = (name == null || name.isBlank()) ? "image" : name;
+            String replacement = (path != null && !path.isBlank())
+                    ? "[attached image: " + label + " (" + path + ")]\n"
+                    : "[attached image: " + label + "]\n";
+            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(sb);
+        return sb.toString().trim();
+    }
+
+    private static Object buildMultimodalContent(String raw, String protocol) {
+        List<ParsedImageTag> images = new ArrayList<>();
+        Matcher m = ATTACHED_IMAGE_PATTERN.matcher(raw);
+        StringBuilder cleanedBuf = new StringBuilder();
+        while (m.find()) {
+            String attrs = m.group(1);
+            String name = readXmlAttr(attrs, "name");
+            String mime = readXmlAttr(attrs, "mime");
+            String path = readXmlAttr(attrs, "path");
+            String dataUrl = readXmlAttr(attrs, "data-url");
+            if (dataUrl != null && dataUrl.startsWith("data:image/")) {
+                images.add(new ParsedImageTag(
+                        (name == null || name.isBlank()) ? "image" : name,
+                        (mime == null || mime.isBlank()) ? "image/png" : mime,
+                        path,
+                        dataUrl
+                ));
             }
+            m.appendReplacement(cleanedBuf, "");
+        }
+        m.appendTail(cleanedBuf);
+        if (images.isEmpty()) {
+            return stripAttachedImageDataUrls(raw);
+        }
+        String text = cleanedBuf.toString().trim();
+        if (text.isEmpty()) {
+            text = "Please inspect the attached image(s).";
+        }
+        List<Map<String, Object>> parts = new ArrayList<>();
+        if ("anthropic".equals(protocol)) {
+            for (ParsedImageTag img : images) {
+                Matcher dm = DATA_URL_BASE64_PATTERN.matcher(img.dataUrl());
+                if (!dm.matches()) continue;
+                String mediaType = dm.group(1);
+                String base64Payload = dm.group(2);
+                Map<String, Object> source = new LinkedHashMap<>();
+                source.put("type", "base64");
+                source.put("media_type", mediaType);
+                source.put("data", base64Payload);
+                Map<String, Object> block = new LinkedHashMap<>();
+                block.put("type", "image");
+                block.put("source", source);
+                parts.add(block);
+            }
+            parts.add(Map.of("type", "text", "text", text));
+        } else if ("openai-responses".equals(protocol)) {
+            parts.add(Map.of("type", "input_text", "text", text));
+            for (ParsedImageTag img : images) {
+                parts.add(Map.of("type", "input_image", "image_url", img.dataUrl()));
+            }
+        } else {
+            parts.add(Map.of("type", "text", "text", text));
+            for (ParsedImageTag img : images) {
+                parts.add(Map.of("type", "image_url", "image_url", Map.of("url", img.dataUrl())));
+            }
+        }
+        return parts.isEmpty() ? text : parts;
+    }
+
+    static List<Map<String, Object>> toRoleMessages(List<ChatMessage> messages, String protocol) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (messages == null || messages.isEmpty()) {
+            return out;
+        }
+        int lastUserIdx = -1;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            ChatMessage m = messages.get(i);
+            String role = (m.role() == null || m.role().isBlank()) ? "user" : m.role().trim();
+            if ("user".equalsIgnoreCase(role) && m.content() != null && !m.content().isBlank()) {
+                lastUserIdx = i;
+                break;
+            }
+        }
+        for (int i = 0; i < messages.size(); i++) {
+            ChatMessage m = messages.get(i);
+            if (m.content() == null || m.content().isBlank()) continue;
+            String role = (m.role() == null || m.role().isBlank()) ? "user" : m.role().trim();
+            Object content = (i == lastUserIdx)
+                    ? buildMultimodalContent(m.content(), protocol)
+                    : stripAttachedImageDataUrls(m.content());
+            if (content instanceof String s && s.isBlank()) continue;
+            Map<String, Object> msg = new LinkedHashMap<>();
+            msg.put("role", role);
+            msg.put("content", content);
+            out.add(msg);
         }
         return out;
     }

@@ -36,7 +36,7 @@ jobs:
         run: |
           mkdir -p dist-web
           tar -czf dist-web/mateone-web-dist.tar.gz -C apps/web/dist .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mateone-web-dist
           path: dist-web/mateone-web-dist.tar.gz
@@ -84,7 +84,7 @@ jobs:
           else
             tar -czf "dist/mateone-${{ matrix.target }}.tar.gz" -C "rust/target/${{ matrix.target }}/release" "mateone${{ matrix.ext }}"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mateone-${{ matrix.target }}
           path: dist/*
@@ -104,7 +104,7 @@ jobs:
             dockerfile: docker/Dockerfile.web
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -211,7 +211,7 @@ jobs:
               cp "$f" "desktop-dist/mateone-${{ matrix.label }}-$(basename "$f")"
             done
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mateone-desktop-${{ matrix.label }}
           path: desktop-dist/*

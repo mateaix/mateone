@@ -622,7 +622,7 @@ fn is_valid_cn_id_card(s: &str) -> bool {
         return false;
     }
     let weights = [7u32, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
-    let check_chars = [b'1', b'0', b'X', b'9', b'8', b'7', b'6', b'5', b'4', b'3', b'2'];
+    let check_chars = b"10X98765432";
     let sum: u32 = b[..17]
         .iter()
         .zip(weights.iter())
@@ -655,7 +655,7 @@ fn is_valid_luhn_card(s: &str) -> bool {
         sum += digit;
         double = !double;
     }
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 fn is_us_ssn(s: &str) -> bool {

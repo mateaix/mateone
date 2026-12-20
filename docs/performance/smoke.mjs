@@ -157,6 +157,7 @@ try {
   // Theme switch dark -> light -> dark.
   await cdp.eval(`document.querySelectorAll('.controls button[aria-expanded]')[1].click()`);
   await waitFor(cdp, `document.querySelectorAll('.pop button').length === 3`);
+  await cdp.eval(`document.querySelectorAll('.pop button')[1].focus()`);
   await cdp.eval(`document.querySelectorAll('.pop button')[1].click()`);
   assert.equal(await cdp.eval(`document.documentElement.dataset.theme`), 'light');
   assert.equal(await cdp.eval(`localStorage.getItem('docs.theme')`), 'light');

@@ -119,10 +119,7 @@ pub(crate) fn check_install_writable(resolved_path: &str) -> bool {
         }
     }
     let lower = check_target.to_string_lossy().to_ascii_lowercase();
-    if lower.starts_with("/usr/bin/") || lower.starts_with("/system/") || lower.starts_with("/applications/") {
-        return false;
-    }
-    true
+    !(lower.starts_with("/usr/bin/") || lower.starts_with("/system/") || lower.starts_with("/applications/"))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]

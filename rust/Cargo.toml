@@ -18,7 +18,7 @@ members = [
 
 [workspace.package]
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.95"
 license = "Apache-2.0"
 version = "0.1.0"
 authors = ["MateOne Contributors"]
@@ -33,20 +33,20 @@ regex = "1.11"
 rustc-hash = "2.1"
 indexmap = { version = "2.7", features = ["serde"] }
 smallvec = { version = "1.13", features = ["serde"] }
-parking_lot = "0.12"
+parking_lot = "0.13"
 bytes = "1.9"
 memchr = "2.7"
-base64 = "0.22"
+base64 = "0.23"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1.43", features = ["full"] }
 axum = { version = "0.8", features = ["ws"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "trace"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tower-http = { version = "0.7", features = ["cors", "trace"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
 futures = "0.3"
 tokio-stream = "0.1"
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 mateone-collections = { path = "crates/collections" }
 mateone-core = { path = "crates/core" }

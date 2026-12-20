@@ -131,8 +131,10 @@ export function initShell({ onRedirect } = {}) {
 
   const closeMenu = (restoreFocus = false) => {
     if (menuPop) {
-      menuPop.remove();
+      // Removing a focused link synchronously dispatches focusout and can re-enter closeMenu.
+      const pop = menuPop;
       menuPop = null;
+      pop.remove();
     }
     langBtn?.setAttribute('aria-expanded', 'false');
     themeBtn?.setAttribute('aria-expanded', 'false');

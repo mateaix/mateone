@@ -89,7 +89,7 @@ docker compose -f docker-compose.backend.yml --profile cloud-rust up --build -d
 ## 三、给贡献者与维护者：源码开发、打包与检查
 
 ### 1. 环境要求
-- **Rust**（`stable` 1.85+）：编译 `rust/` 下的执行面（13 个 Crates）
+- **Rust**（`stable` 1.95+）：编译 `rust/` 下的执行面（13 个 Crates）
 - **Java JDK 21 + Maven 3.9+**（仅全栈联调团队后端时需要）：运行 `java/` 控制平面
 - **Node.js 22.12+**：构建 `apps/web/`（React 19 + Vite 8）与 `docs/`
 - **Python 3.10+**：运行仓库检查脚本

@@ -33,7 +33,7 @@ regex = "1.11"
 rustc-hash = "2.1"
 indexmap = { version = "2.7", features = ["serde"] }
 smallvec = { version = "1.13", features = ["serde"] }
-parking_lot = "0.12"
+parking_lot = "0.13"
 bytes = "1.9"
 memchr = "2.7"
 base64 = "0.22"

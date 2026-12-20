@@ -166,6 +166,42 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
   );
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [highlightedLine, setHighlightedLine] = useState<{ path: string; line: number | null } | null>(
+    () => {
+      if (typeof window === 'undefined') return null;
+      const w = window as unknown as { __mateoneHighlightLine?: { path: string; line: number | null } };
+      return w.__mateoneHighlightLine ?? null;
+    },
+  );
+  const fileViewerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onHighlight = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ path: string; line: number | null }>).detail;
+      if (detail?.path) {
+        setHighlightedLine({ path: detail.path, line: detail.line ?? null });
+      }
+    };
+    window.addEventListener('mateone:highlight-file-line', onHighlight);
+    return () => window.removeEventListener('mateone:highlight-file-line', onHighlight);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedFile || !highlightedLine?.line) return;
+    if (
+      selectedFile.relativePath !== highlightedLine.path &&
+      !selectedFile.relativePath.endsWith(`/${highlightedLine.path}`)
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const row = fileViewerRef.current?.querySelector(`[data-file-line="${highlightedLine.line}"]`);
+      if (row instanceof HTMLElement) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [selectedFile, highlightedLine]);
   const draggingRef = useRef<{ startX: number; startWidth: number; tab: InspectorTabId } | null>(
     null,
   );
@@ -360,7 +396,10 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 <button
                   key={f.relativePath}
                   type="button"
-                  onClick={() => onOpenFile(f.relativePath)}
+                  onClick={() => {
+                    setHighlightedLine(null);
+                    onOpenFile(f.relativePath);
+                  }}
                   className="mo-hover flex w-full cursor-pointer items-center justify-between rounded px-2 py-1 text-left font-mono text-[11px]"
                   style={{
                     color:
@@ -383,6 +422,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
               ))}
             </div>
             <div
+              ref={fileViewerRef}
               className="min-h-0 flex-1 overflow-auto rounded-lg border p-2.5 font-mono text-[11px]"
               style={{
                 borderColor: 'var(--mo-border-default)',
@@ -398,15 +438,44 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                       color: 'var(--mo-fg-muted)',
                     }}
                   >
-                    <span>{selectedFile.relativePath}</span>
-                    <span>
+                    <span className="truncate">{selectedFile.relativePath}</span>
+                    <span className="shrink-0">
                       {selectedFile.sizeBytes} bytes{' '}
                       {selectedFile.truncated ? '(truncated)' : ''}
                     </span>
                   </div>
-                  <pre className="whitespace-pre-wrap break-words leading-5">
-                    {selectedFile.content}
-                  </pre>
+                  <div className="leading-5">
+                    {selectedFile.content.split(/\r?\n/).map((lineText, idx) => {
+                      const lineNum = idx + 1;
+                      const isTarget =
+                        highlightedLine?.line === lineNum &&
+                        (selectedFile.relativePath === highlightedLine.path ||
+                          selectedFile.relativePath.endsWith(`/${highlightedLine.path}`));
+                      return (
+                        <div
+                          key={lineNum}
+                          data-file-line={lineNum}
+                          className="flex gap-2 rounded-sm px-1 whitespace-pre-wrap break-words"
+                          style={
+                            isTarget
+                              ? {
+                                  backgroundColor: 'rgba(245, 158, 11, 0.22)',
+                                  boxShadow: 'inset 2px 0 0 #f59e0b',
+                                }
+                              : undefined
+                          }
+                        >
+                          <span
+                            className="w-8 shrink-0 select-none text-right tabular-nums opacity-45"
+                            style={isTarget ? { opacity: 1, color: '#f59e0b' } : undefined}
+                          >
+                            {lineNum}
+                          </span>
+                          <span className="min-w-0 flex-1">{lineText || ' '}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </>
               ) : (
                 <div

@@ -41,6 +41,8 @@ import {
   Table2,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { parseLocalFileReference } from '../lib/localPathLinks';
+import { LocalFileLinkChip } from './LocalFileLinkChip';
 import { MermaidLightboxModal } from './MermaidLightboxModal';
 
 const FencedCodeContext = createContext(false);
@@ -574,6 +576,13 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
                 </code>
               );
             }
+            const plain = extractNodeText(children);
+            if (plain && !plain.includes('\n')) {
+              const fileRef = parseLocalFileReference(plain);
+              if (fileRef) {
+                return <LocalFileLinkChip fileRef={fileRef} />;
+              }
+            }
             return (
               <code
                 className="rounded border px-1.5 py-0.5 font-mono text-[12.5px]"
@@ -589,6 +598,16 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
             );
           },
           a({ href, children, ...props }) {
+            if (
+              href &&
+              (href.startsWith('file://') || !/^(https?:|mailto:|#|javascript:)/i.test(href))
+            ) {
+              const fileRef = parseLocalFileReference(href);
+              if (fileRef) {
+                const label = extractNodeText(children).trim();
+                return <LocalFileLinkChip fileRef={fileRef} label={label || undefined} />;
+              }
+            }
             return (
               <a
                 href={href}

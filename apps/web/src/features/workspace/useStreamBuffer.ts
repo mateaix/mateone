@@ -7,8 +7,36 @@ import {
 } from './workspaceTypes';
 
 export const STREAMING_SESSIONS_EVENT = 'mateone:streaming-sessions-changed';
+export const INTERRUPTED_SESSIONS_EVENT = 'mateone:interrupted-sessions-changed';
 
 const activeStreamingSet = new Set<string>();
+const interruptedSessionsSet = new Set<string>();
+
+function emitInterruptedChange(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(INTERRUPTED_SESSIONS_EVENT));
+  }
+}
+
+export function isSessionInterrupted(sessionId: string | null): boolean {
+  if (!sessionId) return false;
+  return interruptedSessionsSet.has(sessionId);
+}
+
+export function markSessionInterrupted(sessionId: string | null): void {
+  if (!sessionId) return;
+  if (!interruptedSessionsSet.has(sessionId)) {
+    interruptedSessionsSet.add(sessionId);
+    emitInterruptedChange();
+  }
+}
+
+export function clearSessionInterrupted(sessionId: string | null): void {
+  if (!sessionId) return;
+  if (interruptedSessionsSet.delete(sessionId)) {
+    emitInterruptedChange();
+  }
+}
 
 function syncGlobalStreamingIds(slots: Map<string, SessionStreamSlot>): void {
   const nextIds = new Set<string>();
@@ -169,6 +197,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
       if (prev?.rafId != null) {
         window.cancelAnimationFrame(prev.rafId);
       }
+      clearSessionInterrupted(initialKey);
 
       const abortController = new AbortController();
       const activeCliTurnIdRef = { current: null as string | null };
@@ -203,6 +232,8 @@ export function useStreamBuffer(viewSessionId: string | null) {
         rebindSession: (realSessionId: string) => {
           const oldKey = slot.key;
           if (oldKey === realSessionId) return;
+          clearSessionInterrupted(oldKey);
+          clearSessionInterrupted(realSessionId);
           slotsRef.current.delete(oldKey);
           slot.key = realSessionId;
           slotsRef.current.set(realSessionId, slot);
@@ -301,6 +332,10 @@ export function useStreamBuffer(viewSessionId: string | null) {
       if (!slot || !slot.streaming) return;
       if (slot.activeCliTurnIdRef.current) {
         cancelCli?.(slot.activeCliTurnIdRef.current);
+      }
+      markSessionInterrupted(lookupKey);
+      if (targetSessionId && targetSessionId !== lookupKey) {
+        markSessionInterrupted(targetSessionId);
       }
       slot.abortController.abort();
     },

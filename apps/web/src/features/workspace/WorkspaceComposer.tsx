@@ -26,6 +26,9 @@ import {
 import { AtMentionPopover, SlashCommandPopover } from './ComposerPalettes';
 import { extractClipboardFiles } from './composerImages';
 import { isLongPasteText } from './composerLongPaste';
+import { detectPastedPathOrSessionLink } from './composerPathPaste';
+import { useComposerPromptHistory } from './useComposerPromptHistory';
+import { dispatchOpenLocalFile } from '../../lib/localPathLinks';
 import { ComposerAttachmentTray, ComposerDropOverlay } from './ComposerAttachmentTray';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { PastedTextPreviewModal } from './PastedTextPreviewModal';
@@ -162,6 +165,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
   } = props;
 
   const dragDepthRef = useRef(0);
+  const { recordPrompt, resetNavigation, navigateHistory } = useComposerPromptHistory();
+  const handleSendWithHistory = () => {
+    if (draft.trim()) recordPrompt(draft);
+    onSend();
+  };
   const [previewGalleryIndex, setPreviewGalleryIndex] = useState<number | null>(null);
   const [previewPastedChip, setPreviewPastedChip] = useState<AttachedContextChip | null>(null);
   const imageChips = attachedChips.filter((c) => c.type === 'image');
@@ -264,6 +272,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           rows={popoverPlacement === 'below' ? 3 : 2}
           value={draft}
           onChange={(e) => {
+            resetNavigation();
             onDraftChange(
               e.target.value,
               e.target.selectionStart ?? e.target.value.length,
@@ -284,12 +293,26 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               onAttachLocalFiles([...images, ...otherFiles]);
               return;
             }
-            if (onAttachPastedText) {
-              const plain = e.clipboardData?.getData('text/plain') ?? '';
-              if (isLongPasteText(plain)) {
-                e.preventDefault();
-                onAttachPastedText(plain);
-              }
+            const plain = e.clipboardData?.getData('text/plain') ?? '';
+            const special = detectPastedPathOrSessionLink(plain, workspaceRoot);
+            if (special?.kind === 'file') {
+              e.preventDefault();
+              dispatchOpenLocalFile(special.relPath, 'attach');
+              return;
+            }
+            if (special?.kind === 'session-link') {
+              e.preventDefault();
+              const el = e.currentTarget;
+              const start = el.selectionStart ?? draft.length;
+              const end = el.selectionEnd ?? draft.length;
+              const chipText = `[Session ${special.sessionId.slice(0, 8)}](${special.url})`;
+              const next = `${draft.slice(0, start)}${chipText}${draft.slice(end)}`;
+              onDraftChange(next, start + chipText.length);
+              return;
+            }
+            if (onAttachPastedText && isLongPasteText(plain)) {
+              e.preventDefault();
+              onAttachPastedText(plain);
             }
           }}
           onKeyDown={(e) => {
@@ -323,12 +346,28 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               }
             }
 
+            if (trigger.kind === 'none' && !e.nativeEvent.isComposing) {
+              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                const nav = navigateHistory(
+                  e.key === 'ArrowUp' ? 'up' : 'down',
+                  draft,
+                  e.currentTarget.selectionStart ?? draft.length,
+                );
+                if (nav.changed) {
+                  e.preventDefault();
+                  onDraftChange(nav.nextDraft, nav.nextDraft.length);
+                  return;
+                }
+              }
+            }
+
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               if (streaming && onQueueWhileStreaming && (draft.trim() || attachedChips.length > 0)) {
+                if (draft.trim()) recordPrompt(draft);
                 onQueueWhileStreaming();
               } else {
-                onSend();
+                handleSendWithHistory();
               }
             }
           }}
@@ -655,7 +694,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             <button
               type="button"
               disabled={!draft.trim() && attachedChips.length === 0 && !quotedText?.trim()}
-              onClick={onSend}
+              onClick={handleSendWithHistory}
               className="mo-send-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full"
               aria-label={t('common.send')}
             >

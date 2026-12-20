@@ -129,13 +129,24 @@ export function useWorkspaceInspector(
   }, [workspaceRoot]);
 
   useEffect(() => {
-    const applyQuickOpen = (detail?: { path?: string; mode?: 'open' | 'attach' }) => {
+    const w = window as unknown as {
+      __mateonePendingQuickOpen?: { path: string; mode: 'open' | 'attach'; line?: number };
+      __mateonePendingInspectorTab?: 'files' | 'diff' | 'terminal' | 'monitor';
+      __mateoneHighlightLine?: { path: string; line: number | null };
+    };
+    const applyQuickOpen = (detail?: { path?: string; mode?: 'open' | 'attach'; line?: number }) => {
       if (!detail?.path) return;
       if (detail.mode === 'attach') {
         onAttachFilePathRef.current?.(detail.path);
       } else {
         setInspectorTab('files');
         onOpenInspectorRef.current?.();
+        w.__mateoneHighlightLine = { path: detail.path, line: detail.line ?? null };
+        window.dispatchEvent(
+          new CustomEvent('mateone:highlight-file-line', {
+            detail: { path: detail.path, line: detail.line ?? null },
+          }),
+        );
         void handleOpenFile(detail.path);
       }
     };
@@ -145,10 +156,6 @@ export function useWorkspaceInspector(
       onOpenInspectorRef.current?.();
     };
 
-    const w = window as unknown as {
-      __mateonePendingQuickOpen?: { path: string; mode: 'open' | 'attach' };
-      __mateonePendingInspectorTab?: 'files' | 'diff' | 'terminal' | 'monitor';
-    };
     if (w.__mateonePendingQuickOpen) {
       const pending = w.__mateonePendingQuickOpen;
       delete w.__mateonePendingQuickOpen;
@@ -162,7 +169,9 @@ export function useWorkspaceInspector(
 
     const onQuickOpen = (ev: Event) => {
       delete w.__mateonePendingQuickOpen;
-      applyQuickOpen((ev as CustomEvent<{ path: string; mode: 'open' | 'attach' }>).detail);
+      applyQuickOpen(
+        (ev as CustomEvent<{ path: string; mode: 'open' | 'attach'; line?: number }>).detail,
+      );
     };
     const onOpenTab = (ev: Event) => {
       delete w.__mateonePendingInspectorTab;

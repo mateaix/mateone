@@ -1,6 +1,15 @@
-import { useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronRight, Wrench, XCircle } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Maximize2,
+  Wrench,
+  XCircle,
+} from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { ToolPayloadLightboxModal, type ToolPayloadPreview } from './ToolPayloadLightboxModal';
+import { summarizeToolWorkGroups } from './workGroupSummary';
 import type { PersistedToolCallItem } from './workspaceTypes';
 
 export function PersistedToolCallsFold({
@@ -14,6 +23,13 @@ export function PersistedToolCallsFold({
   const failedCount = tools.filter((item) => item.status === 'error').length;
   const hasErrors = failedCount > 0;
   const [expanded, setExpanded] = useState(hasErrors);
+  const [inspecting, setInspecting] = useState<ToolPayloadPreview | null>(null);
+
+  const summary = useMemo(
+    () => summarizeToolWorkGroups(tools.map((item) => ({ name: item.toolName, status: item.status }))),
+    [tools],
+  );
+
   if (tools.length === 0) return null;
 
   const summaryLabel = hasErrors
@@ -38,13 +54,29 @@ export function PersistedToolCallsFold({
         aria-expanded={expanded}
         title={expanded ? t('stream.toolsFoldCollapse') : t('stream.toolsFoldExpand')}
       >
-        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 font-medium">
           {hasErrors ? (
             <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
           ) : (
             <Wrench className="h-3.5 w-3.5 shrink-0 opacity-75" />
           )}
           <span className={`truncate ${hasErrors ? 'text-rose-500' : ''}`}>{summaryLabel}</span>
+          {summary.breakdown.length > 0 && (
+            <span className="hidden items-center gap-1 sm:inline-flex">
+              {summary.breakdown.map((b) => (
+                <span
+                  key={b.category}
+                  className="rounded-full px-1.5 py-px font-mono text-[10px] font-normal"
+                  style={{
+                    backgroundColor: 'var(--mo-pill-bg)',
+                    color: 'var(--mo-fg-muted)',
+                  }}
+                >
+                  {t(`tools.phase.${b.category}`)} {b.count}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 text-[11px] opacity-75">
           <span>{expanded ? t('stream.toolsFoldCollapse') : t('stream.toolsFoldExpand')}</span>
@@ -58,34 +90,49 @@ export function PersistedToolCallsFold({
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           {tools.map((item) => (
-            <div
+            <button
               key={item.toolCallId}
-              className="rounded-lg border px-2.5 py-1.5"
+              type="button"
+              onClick={() =>
+                setInspecting({
+                  name: item.toolName,
+                  status: item.status,
+                  input: item.inputPreview,
+                  output: item.outputPreview,
+                })
+              }
+              title={t('tools.inspectPayload')}
+              className="mo-hover group block w-full cursor-pointer rounded-lg border px-2.5 py-1.5 text-left"
               style={{
                 backgroundColor: 'var(--mo-bg-canvas)',
                 borderColor: 'var(--mo-border-default)',
               }}
             >
-              <div className="flex items-center gap-1.5 font-mono text-[11px]" style={{ color: 'var(--mo-fg-primary)' }}>
-                {item.status === 'error' ? (
-                  <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
-                ) : (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                )}
-                <span className="font-semibold">{item.toolName}</span>
-                {item.inputPreview && (
-                  <span className="truncate opacity-70">{item.inputPreview}</span>
-                )}
+              <div className="flex items-center justify-between gap-1.5 font-mono text-[11px]" style={{ color: 'var(--mo-fg-primary)' }}>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {item.status === 'error' ? (
+                    <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                  )}
+                  <span className="font-semibold">{item.toolName}</span>
+                  {item.inputPreview && (
+                    <span className="truncate opacity-70">{item.inputPreview}</span>
+                  )}
+                </span>
+                <Maximize2 className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-65" />
               </div>
               {item.outputPreview && (
                 <div className="mt-1 line-clamp-2 font-mono text-[10px] opacity-75">
                   {item.outputPreview}
                 </div>
               )}
-            </div>
+            </button>
           ))}
         </div>
       )}
+
+      <ToolPayloadLightboxModal payload={inspecting} onClose={() => setInspecting(null)} />
     </div>
   );
 }

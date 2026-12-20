@@ -466,6 +466,111 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     .flatten()
 }
 
+pub fn resolve_reveal_parent(path: &Path) -> Option<PathBuf> {
+    if path.as_os_str().is_empty() {
+        return None;
+    }
+    if path.is_dir() {
+        return Some(path.to_path_buf());
+    }
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+}
+
+#[tauri::command]
+async fn reveal_path_in_file_manager(path: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let target = PathBuf::from(trimmed);
+        if !target.exists() {
+            return false;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Command::new("open")
+                .args(["-R", trimmed])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let norm = trimmed.replace('/', "\\");
+            Command::new("explorer")
+                .arg(format!("/select,{norm}"))
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        {
+            let Some(parent) = resolve_reveal_parent(&target) else {
+                return false;
+            };
+            Command::new("xdg-open")
+                .arg(parent)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[tauri::command]
+async fn open_path_in_editor(path: String, line: Option<u32>) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let target = PathBuf::from(trimmed);
+        if !target.exists() {
+            return false;
+        }
+        let goto_arg = match line {
+            Some(l) if l > 0 => format!("{trimmed}:{l}"),
+            _ => trimmed.to_string(),
+        };
+        if let Ok(status) = Command::new("code").args(["--goto", &goto_arg]).status() {
+            if status.success() {
+                return true;
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Command::new("open")
+                .arg(trimmed)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+        #[cfg(target_os = "windows")]
+        {
+            Command::new("cmd")
+                .args(["/C", "start", "", trimmed])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        {
+            Command::new("xdg-open")
+                .arg(trimmed)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+    })
+    .await
+    .unwrap_or(false)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -478,7 +583,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_desktop_runtime_info,
             restart_local_daemon,
-            pick_workspace_directory
+            pick_workspace_directory,
+            reveal_path_in_file_manager,
+            open_path_in_editor
         ])
         .build(tauri::generate_context!())
         .expect("error while building MateOne desktop application");
@@ -571,5 +678,16 @@ mod tests {
             normalize_picked_dir("/Users/demo/my-repo///"),
             Some("/Users/demo/my-repo".to_string())
         );
+    }
+
+    #[test]
+    fn resolves_reveal_target_parent_cleanly() {
+        assert_eq!(resolve_reveal_parent(Path::new("")), None);
+        assert_eq!(
+            resolve_reveal_parent(Path::new("/Users/demo/repo/src/main.rs")),
+            Some(PathBuf::from("/Users/demo/repo/src"))
+        );
+        let temp_dir = std::env::temp_dir();
+        assert_eq!(resolve_reveal_parent(&temp_dir), Some(temp_dir));
     }
 }

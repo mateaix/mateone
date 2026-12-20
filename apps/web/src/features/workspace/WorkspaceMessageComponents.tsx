@@ -1,15 +1,18 @@
 import { CompanionAvatar } from '../bots/CompanionAvatar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Loader2,
+  Maximize2,
   Quote,
   Terminal,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { ToolPayloadLightboxModal, type ToolPayloadPreview } from './ToolPayloadLightboxModal';
+import { summarizeToolWorkGroups } from './workGroupSummary';
 import type { LiveToolItem, ResolvedCompanionAvatar } from './workspaceTypes';
 
 export function AssistantAvatar({
@@ -83,8 +86,11 @@ export function LiveToolTimeline({
 }) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
+  const [inspecting, setInspecting] = useState<ToolPayloadPreview | null>(null);
   const startedAtMapRef = useRef<Record<string, number>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const workSummary = useMemo(() => summarizeToolWorkGroups(tools), [tools]);
 
   const runningTools = tools.filter((tool) => tool.status === 'running');
   const runningCount = runningTools.length;
@@ -161,6 +167,22 @@ export function LiveToolTimeline({
               {t('tools.failedCount', { count: errorCount })}
             </span>
           )}
+          {!compact && tools.length >= 2 && workSummary.breakdown.length > 0 && (
+            <span className="hidden items-center gap-1 sm:inline-flex">
+              {workSummary.breakdown.map((b) => (
+                <span
+                  key={b.category}
+                  className="rounded-full px-1.5 py-px font-mono text-[10px] font-normal"
+                  style={{
+                    backgroundColor: 'var(--mo-pill-bg)',
+                    color: 'var(--mo-fg-muted)',
+                  }}
+                >
+                  {t(`tools.phase.${b.category}`)} {b.count}
+                </span>
+              ))}
+            </span>
+          )}
           {activeTool && (
             <span className="truncate font-mono text-[10.5px]" style={{ color: 'var(--mo-fg-primary)' }}>
               {activeTool.name}
@@ -215,9 +237,18 @@ export function LiveToolTimeline({
               (nowMs - (startedAtMapRef.current[tool.id] ?? nowMs)) / 1000,
             );
             return (
-              <div
+              <button
                 key={`${tool.id}-${tIdx}`}
-                className="flex items-start gap-2 px-3 py-1.5 text-[11px]"
+                type="button"
+                onClick={() =>
+                  setInspecting({
+                    name: tool.name,
+                    status: tool.status,
+                    input: tool.preview,
+                  })
+                }
+                title={t('tools.inspectPayload')}
+                className="mo-hover group flex w-full cursor-pointer items-start gap-2 px-3 py-1.5 text-left text-[11px]"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: tool.status === 'running' ? 'var(--mo-bg-canvas)' : 'transparent',
@@ -247,8 +278,9 @@ export function LiveToolTimeline({
                     >
                       {tool.name}
                     </span>
-                    <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {tool.status === 'running' ? `${elapsedSec.toFixed(1)}s` : tool.status}
+                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                      <span>{tool.status === 'running' ? `${elapsedSec.toFixed(1)}s` : tool.status}</span>
+                      <Maximize2 className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover:opacity-70" />
                     </span>
                   </div>
                   {tool.preview && (
@@ -263,11 +295,13 @@ export function LiveToolTimeline({
                     </div>
                   )}
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
       )}
+
+      <ToolPayloadLightboxModal payload={inspecting} onClose={() => setInspecting(null)} />
     </div>
   );
 }

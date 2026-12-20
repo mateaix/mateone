@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Eraser, FileCode2, FileText, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
+import { Eraser, FileCode2, FileText, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -26,6 +26,8 @@ import { WorkspaceArenaCard } from './WorkspaceArenaCard';
 import { ChatFindInPageBar } from './ChatFindInPageBar';
 import { CollapsibleUserMessage } from './CollapsibleUserMessage';
 import { InlineUserMessageEditor } from './InlineUserMessageEditor';
+import { InterruptedTurnBanner } from './InterruptedTurnBanner';
+import { JumpToBottomPill, PrevUserMessageJumpChip } from './StreamNavigationChips';
 import { ImageLightboxModal, type LightboxImageItem } from './ImageLightboxModal';
 import { PastedTextPreviewModal } from './PastedTextPreviewModal';
 import { WorkspaceInlineSetupCard } from './WorkspaceInlineSetupCard';
@@ -85,6 +87,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onQuote: (text: string) => void;
   onEditMessage: (text: string) => void;
   onCommitInlineEdit?: (msg: SessionMessage, nextText: string) => Promise<void>;
+  onContinueInterrupted?: () => void;
   onRegenerateMessage: (assistantMsg: SessionMessage, prevUser: SessionMessage) => void;
   onShareSession: () => Promise<void>;
   onNavigateSection?: (section: 'models' | 'settings') => void;
@@ -149,6 +152,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onQuote,
     onEditMessage,
     onCommitInlineEdit,
+    onContinueInterrupted,
     onRegenerateMessage,
     onShareSession,
     onNavigateSection,
@@ -196,6 +200,20 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   } | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [inlineEditBusy, setInlineEditBusy] = useState(false);
+  const [hasNewWhileScrolledUp, setHasNewWhileScrolledUp] = useState(false);
+  const [prevUserAbove, setPrevUserAbove] = useState<{ id: string; snippet: string } | null>(null);
+
+  useEffect(() => {
+    if (!showScrollBottom) {
+      setHasNewWhileScrolledUp(false);
+    }
+  }, [showScrollBottom]);
+
+  useEffect(() => {
+    if (showScrollBottom && (streaming || streamBuffer.length > 0)) {
+      setHasNewWhileScrolledUp(true);
+    }
+  }, [streamBuffer.length, persistedMessages.length, streaming, showScrollBottom]);
   useEffect(() => {
     const bump = () => setResetTick((n) => n + 1);
     window.addEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
@@ -281,14 +299,48 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         onScroll={(e) => {
           const el = e.currentTarget;
           const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+          const awayFromBottom = distanceFromBottom > 120;
           userPinnedBottomRef.current = distanceFromBottom < 88;
-          setShowScrollBottom(distanceFromBottom > 120);
+          setShowScrollBottom(awayFromBottom);
+          if (!awayFromBottom) {
+            setHasNewWhileScrolledUp(false);
+          }
+          const containerTop = el.getBoundingClientRect().top;
+          const userNodes = el.querySelectorAll('[data-role="user"]');
+          let candidate: { id: string; snippet: string } | null = null;
+          userNodes.forEach((node) => {
+            if (!(node instanceof HTMLElement)) return;
+            const rect = node.getBoundingClientRect();
+            if (rect.bottom < containerTop - 32) {
+              const id = node.dataset.msgId;
+              if (id) {
+                const text = (node.querySelector('[data-selection-quote-body="1"]')?.textContent ?? '')
+                  .replace(/\s+/g, ' ')
+                  .trim();
+                candidate = { id, snippet: text.slice(0, 64) };
+              }
+            }
+          });
+          setPrevUserAbove(candidate);
         }}
         className="relative min-h-0 flex-1 overflow-y-auto"
       >
         <ChatFindInPageBar
           containerRef={scrollContainerRef}
           contentSignature={`${persistedMessages.length}:${streamBuffer.length}`}
+        />
+        <PrevUserMessageJumpChip
+          previewText={prevUserAbove?.snippet || null}
+          onJump={() => {
+            if (!prevUserAbove) return;
+            const targetEl = scrollContainerRef.current?.querySelector(
+              `[data-msg-id="${prevUserAbove.id}"]`,
+            );
+            if (targetEl instanceof HTMLElement) {
+              userPinnedBottomRef.current = false;
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }}
         />
         <div
           className={`mx-auto flex min-h-full flex-col px-4 py-6 ${arenaState ? 'max-w-5xl' : 'max-w-3xl'}`}
@@ -337,7 +389,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                   .filter((img): img is typeof img & { dataUrl: string } => Boolean(img.dataUrl))
                   .map((img) => ({ src: img.dataUrl, alt: img.name }));
                 return (
-                  <div key={m.id} data-msg-id={m.id} className="group flex flex-col items-end">
+                  <div key={m.id} data-msg-id={m.id} data-role="user" className="group flex flex-col items-end">
                     {isEditingThis ? (
                       <InlineUserMessageEditor
                         initialText={parsedUser.bodyText}
@@ -751,6 +803,14 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           </div>
 
           {chatError && <div className="mt-2">{errorBannerNode}</div>}
+          {onContinueInterrupted && (
+            <InterruptedTurnBanner
+              sessionId={selectedId}
+              streaming={streaming}
+              hasMessages={persistedMessages.length > 0}
+              onContinue={onContinueInterrupted}
+            />
+          )}
           {trailingUnansweredBody && onRetryUnanswered && (
             <div
               data-testid="unanswered-turn-recovery"
@@ -843,26 +903,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           background: 'linear-gradient(to top, var(--mo-bg-canvas) 84%, transparent)',
         }}
       >
-        {showScrollBottom && (
-          <button
-            type="button"
-            onClick={() => {
-              userPinnedBottomRef.current = true;
-              setShowScrollBottom(false);
-              bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-            }}
-            className="mo-hover absolute -top-9 left-1/2 z-20 flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border shadow-md"
-            style={{
-              backgroundColor: 'var(--mo-composer-bg)',
-              borderColor: 'var(--mo-composer-border)',
-              color: 'var(--mo-fg-secondary)',
-            }}
-            aria-label={t('chat.scrollToBottom')}
-            title={t('chat.scrollToBottom')}
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-          </button>
-        )}
+        <JumpToBottomPill
+          visible={showScrollBottom}
+          hasNewContent={hasNewWhileScrolledUp}
+          streaming={streaming}
+          onJumpToBottom={() => {
+            userPinnedBottomRef.current = true;
+            setShowScrollBottom(false);
+            setHasNewWhileScrolledUp(false);
+            bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        />
 
         <div className="mx-auto max-w-3xl">{composerNode}</div>
       </div>

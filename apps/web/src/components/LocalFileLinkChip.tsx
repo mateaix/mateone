@@ -1,0 +1,198 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  FileCode2,
+  FolderOpen,
+  Paperclip,
+} from 'lucide-react';
+import { useI18n } from '../i18n';
+import { copyTextToClipboard } from '../lib/clipboard';
+import { isTauriDesktop } from '../lib/connection';
+import {
+  dispatchOpenLocalFile,
+  normalizeWorkspaceRelativePath,
+  resolveAbsolutePath,
+  type ParsedLocalFileRef,
+} from '../lib/localPathLinks';
+import { openPathInEditor, revealPathInFileManager } from '../lib/localRuntime';
+import { getStoredWorkspaceRoot } from '../features/workspace/workspaceTypes';
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+}
+
+export function LocalFileLinkChip({
+  fileRef,
+  label,
+}: {
+  fileRef: ParsedLocalFileRef;
+  label?: string;
+}) {
+  const { t } = useI18n();
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [copied, setCopied] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const workspaceRoot = getStoredWorkspaceRoot();
+  const relPath = normalizeWorkspaceRelativePath(fileRef.path, workspaceRoot);
+  const absPath = resolveAbsolutePath(fileRef.path, workspaceRoot);
+  const isDesktop = isTauriDesktop();
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onMouseDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        close();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [menu]);
+
+  const handleOpenInspector = () => {
+    dispatchOpenLocalFile(relPath, 'open', fileRef.line);
+    setMenu(null);
+  };
+
+  const handleAttach = () => {
+    dispatchOpenLocalFile(relPath, 'attach');
+    setMenu(null);
+  };
+
+  const handleCopyPath = () => {
+    void copyTextToClipboard(fileRef.line ? `${absPath}:${fileRef.line}` : absPath);
+    setCopied(true);
+    setTimeout(() => {
+      setCopied(false);
+      setMenu(null);
+    }, 600);
+  };
+
+  const handleReveal = () => {
+    void revealPathInFileManager(absPath);
+    setMenu(null);
+  };
+
+  const handleOpenEditor = () => {
+    void openPathInEditor(absPath, fileRef.line);
+    setMenu(null);
+  };
+
+  const menuLeft = menu
+    ? Math.max(8, Math.min(menu.x, (typeof window !== 'undefined' ? window.innerWidth : 1024) - 224))
+    : 0;
+  const menuTop = menu
+    ? Math.max(8, Math.min(menu.y, (typeof window !== 'undefined' ? window.innerHeight : 768) - 208))
+    : 0;
+
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="local-file-link-chip"
+        onClick={handleOpenInspector}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ x: e.clientX, y: e.clientY });
+        }}
+        title={t('fileLink.tooltip')}
+        className="mo-hover mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border px-1.5 py-px align-baseline font-mono text-[12px] leading-snug"
+        style={{
+          backgroundColor: 'var(--mo-code-bg)',
+          borderColor: 'var(--mo-border-default)',
+          color: 'var(--mo-accent-primary)',
+        }}
+      >
+        <FileCode2 className="h-3 w-3 shrink-0 opacity-80" />
+        <span className="truncate">{label ?? fileRef.displayLabel}</span>
+      </button>
+
+      {menu &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            className="mo-popover-panel fixed z-[80] w-52 rounded-xl border p-1 text-xs shadow-xl"
+            style={{
+              left: menuLeft,
+              top: menuTop,
+              backgroundColor: 'var(--mo-composer-bg)',
+              borderColor: 'var(--mo-composer-border)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleOpenInspector}
+              className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
+            >
+              <FileCode2 className="h-3.5 w-3.5 opacity-75" />
+              <span>{t('fileLink.openInspector')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleAttach}
+              className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
+            >
+              <Paperclip className="h-3.5 w-3.5 opacity-75" />
+              <span>{t('fileLink.attachContext')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleCopyPath}
+              className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-500" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 opacity-75" />
+              )}
+              <span>{copied ? t('fileLink.copiedPath') : t('fileLink.copyPath')}</span>
+            </button>
+            <div className="my-1 border-t" style={{ borderColor: 'var(--mo-border-default)' }} />
+            {isDesktop && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleReveal}
+                className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
+              >
+                <FolderOpen className="h-3.5 w-3.5 opacity-75" />
+                <span>{t('fileLink.revealInFinder')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleOpenEditor}
+              className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
+            >
+              <ExternalLink className="h-3.5 w-3.5 opacity-75" />
+              <span>{t('fileLink.openInEditor')}</span>
+            </button>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

@@ -228,6 +228,55 @@ export async function pickDesktopWorkspaceDirectory(
   return null;
 }
 
+export async function revealPathInFileManager(path: string): Promise<boolean> {
+  if (!isTauriDesktop() || !path.trim()) return false;
+  try {
+    const w = window as unknown as {
+      __TAURI_INTERNALS__?: {
+        invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+      };
+    };
+    if (w.__TAURI_INTERNALS__?.invoke) {
+      return Boolean(
+        await w.__TAURI_INTERNALS__.invoke<boolean>('reveal_path_in_file_manager', { path }),
+      );
+    }
+  } catch {
+    // ignore outside Tauri runtime
+  }
+  return false;
+}
+
+export async function openPathInEditor(path: string, line?: number): Promise<boolean> {
+  const clean = path.trim();
+  if (!clean) return false;
+  if (isTauriDesktop()) {
+    try {
+      const w = window as unknown as {
+        __TAURI_INTERNALS__?: {
+          invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+        };
+      };
+      if (w.__TAURI_INTERNALS__?.invoke) {
+        return Boolean(
+          await w.__TAURI_INTERNALS__.invoke<boolean>('open_path_in_editor', {
+            path: clean,
+            line: line && line > 0 ? line : null,
+          }),
+        );
+      }
+    } catch {
+      // fall through to vscode:// scheme
+    }
+  }
+  if (typeof window !== 'undefined') {
+    const suffix = line && line > 0 ? `:${line}` : '';
+    window.open(`vscode://file/${encodeURI(clean)}${suffix}`, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+  return false;
+}
+
 export interface DirectoryBrowserEntry {
   name: string;
   path: string;

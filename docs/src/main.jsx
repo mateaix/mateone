@@ -1,8 +1,9 @@
+import { guideURL } from './routes';
 import remarkGfm from 'remark-gfm';
 import { indexPages, findPages } from './search';
 import { Home } from './Home';
 import React, { useState, useEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import ReactMarkdown from 'react-markdown';
 import {
   ArrowLeft,
@@ -26,8 +27,34 @@ import './style.css';
 
 const plugins = [remarkGfm];
 const Markdown = React.memo(ReactMarkdown);
-const hashParts = () => location.hash.slice(1).split('/');
-const fallback = Object.keys(languages).find((l) => navigator.language.startsWith(l.split('-')[0])) || 'en';
+const initial = import.meta.env.SSR ? null : document.documentElement;
+const entry = initial?.dataset.page ? [initial.lang, initial.dataset.page] : [];
+function hashParts() {
+  if (location.hash.includes('/')) return location.hash.slice(1).split('/');
+  const section = location.hash.match(/^#part-(\d+)$/);
+  return section ? [...entry, section[1]] : entry;
+}
+const fallback = import.meta.env.SSR
+  ? 'en'
+  : Object.keys(languages).find((l) => navigator.language.startsWith(l.split('-')[0])) || 'en';
+const skipLabels = {
+  en: 'Skip to content',
+  'zh-CN': '跳到正文',
+  ja: '本文へ移動',
+  es: 'Saltar al contenido',
+  ko: '본문으로 건너뛰기',
+};
+
+function preference(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, value);
+  } catch {
+    // Blocked storage must not prevent reading or switching languages.
+    return null;
+  }
+}
+
 const themes = ['dark', 'light', 'system'];
 const themeIcons = [Moon, Sun, Monitor];
 function Code({ children, t }) {
@@ -132,18 +159,21 @@ function Comparison({ children }) {
     .map((item) => React.Children.toArray(item.props.children).filter(React.isValidElement));
   if (!choices.length || choices.some((parts) => parts.length !== 2)) return <ul>{children}</ul>;
   return (
-    <div className="comparison">
-      {choices.map(([option], i) => (
-        <button key={i} type="button" aria-pressed={selected === i} onClick={() => select(i)}>
-          <b>{String.fromCharCode(65 + i)}</b>
-          <span>{option.props.children}</span>
-        </button>
-      ))}
-      <div role="status">
-        <span>00:09</span>
-        {choices[selected][1]}
+    <>
+      <ul className="static-content">{children}</ul>
+      <div className="comparison">
+        {choices.map(([option], i) => (
+          <button key={i} type="button" aria-pressed={selected === i} onClick={() => select(i)}>
+            <b>{String.fromCharCode(65 + i)}</b>
+            <span>{option.props.children}</span>
+          </button>
+        ))}
+        <div role="status">
+          <span>00:09</span>
+          {choices[selected][1]}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -152,38 +182,48 @@ function Highlight({ text, words }) {
   return text.split(words).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }
 
-function App() {
-  const [[route, id, anchor], navigate] = useState(hashParts);
-  const saved = localStorage.getItem('docs.language');
+export function App({ start, guide }) {
+  const [[route, id, anchor], navigate] = useState(start ?? hashParts);
+  const saved = start ? null : preference('docs.language');
   const lang = Object.hasOwn(languages, route) ? route : Object.hasOwn(languages, saved) ? saved : fallback;
-  const pages = React.use(loadGuide(lang)),
+  const pages = guide ?? React.use(loadGuide(lang)),
     t = React.useMemo(() => labels[lang].split('|'), [lang]);
   const index = Math.max(
       0,
       pages.findIndex((p) => p.id === id),
     ),
     page = pages[index];
-  const [theme, changeTheme] = useState(() =>
-    Math.max(0, themes.indexOf(localStorage.getItem('docs.theme'))),
-  );
+  const [theme, changeTheme] = useState(null);
+  const [shortcut, setShortcut] = useState('Ctrl K');
+  useEffect(() => {
+    delete document.documentElement.dataset.static;
+    changeTheme(Math.max(0, themes.indexOf(preference('docs.theme'))));
+    if (/Mac/.test(navigator.platform)) setShortcut('⌘K');
+  }, []);
   const [panel, open] = useState(''),
     [query, search] = useState(''),
     [active, highlight] = useState(0);
+  const menuTrigger = useRef(null);
+  const toggleMenu = (event, name) => {
+    menuTrigger.current = event.currentTarget;
+    open(panel === name ? '' : name);
+  };
   const [photo, zoom] = useState(null);
   const close = () => {
     open('');
     zoom(null);
     search('');
   };
-  const link = (p = page, i = '', locale = lang) => '#' + locale + '/' + p.id + (i !== '' ? '/' + i : '');
-  const Theme = themeIcons[theme];
+  const link = (p = page, i = '', locale = lang) => guideURL(locale, p.id, i);
+  const Theme = themeIcons[theme ?? 0];
   useEffect(() => {
+    if (theme === null) return;
     const media = matchMedia('(prefers-color-scheme: dark)');
     const apply = () =>
       (document.documentElement.dataset.theme =
         theme === 2 ? (media.matches ? 'dark' : 'light') : themes[theme]);
     apply();
-    localStorage.setItem('docs.theme', themes[theme]);
+    preference('docs.theme', themes[theme]);
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
   }, [theme]);
@@ -193,7 +233,10 @@ function App() {
       React.startTransition(() => navigate(hashParts()));
     }
     function keys(e) {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        if (document.querySelector('.controls .pop')) menuTrigger.current?.focus();
+        close();
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         close();
@@ -217,7 +260,7 @@ function App() {
     current?.scrollIntoView({ block: 'nearest' });
     document.title = page.title + ' · MateOne ' + t[0];
     document.documentElement.lang = lang;
-    localStorage.setItem('docs.language', lang);
+    preference('docs.language', lang);
     const headings = [...document.querySelectorAll('article h2')];
     const up = () => {
       if (
@@ -227,12 +270,7 @@ function App() {
         highlight(headings.length - 1);
         return;
       }
-      highlight(
-        Math.max(
-          0,
-          headings.findLastIndex((el) => el.getBoundingClientRect().top <= 110),
-        ),
-      );
+      highlight(Math.max(0, headings.filter((el) => el.getBoundingClientRect().top <= 110).length - 1));
     };
     const frame = requestAnimationFrame(() => {
       const el = document.getElementById('part-' + anchor);
@@ -240,10 +278,16 @@ function App() {
       else window.scrollTo(0, 0);
       up();
     });
-    window.addEventListener('scroll', up);
+    let pending;
+    const scroll = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(up);
+    };
+    window.addEventListener('scroll', scroll, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', up);
+      cancelAnimationFrame(pending);
+      window.removeEventListener('scroll', scroll);
     };
   }, [lang, page, anchor]);
   const entries = React.useMemo(() => (panel === 'search' ? indexPages(pages) : []), [pages, panel]);
@@ -259,7 +303,7 @@ function App() {
   function openResult({ p, i }) {
     const target = link(p, i);
     close();
-    if (location.hash !== target) location.hash = target;
+    if (location.href !== new URL(target, location.href).href) location.assign(target);
     else if (i === '') window.scrollTo(0, 0);
     else document.getElementById('part-' + i)?.scrollIntoView();
   }
@@ -281,7 +325,7 @@ function App() {
             aria-label={t[18] + ' · ' + alt}
             onClick={() => zoom({ src, alt, ratio: size.height ? size.width / size.height : 1 })}
           >
-            <img src={src} alt={alt} {...size} loading="lazy" decoding="async" />
+            <img src={src} alt="" {...size} loading="lazy" decoding="async" />
             <span>
               <ZoomIn />
               {alt}
@@ -319,28 +363,45 @@ function App() {
       onClick={(e) => {
         const menu = e.currentTarget.closest('details');
         if (menu) menu.open = false;
-        if (location.hash === link(page, i)) document.getElementById('part-' + i)?.scrollIntoView();
+        if (location.href === e.currentTarget.href) document.getElementById('part-' + i)?.scrollIntoView();
       }}
     >
       {heading}
     </a>
   ));
   const searchButton = (
-    <button className="find" aria-label={t[1]} onClick={() => open('search')}>
+    <button
+      className="find"
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Control+k Meta+k"
+      aria-label={t[1] + ' ' + shortcut}
+      onClick={() => open('search')}
+    >
       <Search />
       <span>{t[1]}</span>
-      <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl '}K</kbd>
+      <kbd aria-hidden="true">{shortcut}</kbd>
     </button>
   );
   return (
     <>
+      <a
+        className="skip"
+        href="#content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('content').focus({ preventScroll: true });
+          window.scrollTo(0, 0);
+        }}
+      >
+        {skipLabels[lang]}
+      </a>
       <header>
         {page.id !== 'home' && <div className="reading-progress" aria-hidden="true" />}
-        <button className="mobile" aria-label={t[16]} onClick={() => open('nav')}>
+        <button className="mobile" aria-haspopup="dialog" aria-label={t[16]} onClick={() => open('nav')}>
           <Menu />
         </button>
         <a className="brand" href={link(pages[0])}>
-          <img src="./logo.svg" alt="" />
+          <img width="30" height="30" src="./logo.svg" alt="" />
           MateOne
         </a>
         <div className="crumb">
@@ -348,7 +409,13 @@ function App() {
           <ChevronRight />
           {t[page.group]}
         </div>
-        <div className="controls">
+        <div
+          className="controls"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget))
+              open((value) => (['theme', 'lang'].includes(value) ? '' : value));
+          }}
+        >
           {searchButton}
           <a
             className="repo"
@@ -361,25 +428,25 @@ function App() {
             GitHub
           </a>
           <button
-            aria-label={t[17]}
+            aria-label={languages[lang] + ' · ' + t[17]}
             aria-expanded={panel === 'lang'}
-            onClick={() => open(panel === 'lang' ? '' : 'lang')}
+            onClick={(event) => toggleMenu(event, 'lang')}
           >
             <Languages />
-            <span>{languages[lang]}</span>
+            <span lang={lang}>{languages[lang]}</span>
             <ChevronDown />
           </button>
           <button
             aria-label={t[8]}
             aria-expanded={panel === 'theme'}
-            onClick={() => open(panel === 'theme' ? '' : 'theme')}
+            onClick={(event) => toggleMenu(event, 'theme')}
           >
             <Theme />
           </button>
           {panel === 'lang' && (
             <div className="pop">
               {Object.entries(languages).map(([key, name]) => (
-                <a key={key} href={link(page, anchor, key)} onClick={close}>
+                <a key={key} lang={key} hrefLang={key} href={link(page, anchor, key)} onClick={close}>
                   {name}
                   {key === lang && <Check />}
                 </a>
@@ -391,7 +458,9 @@ function App() {
               {themeIcons.map((Icon, i) => (
                 <button
                   key={i}
+                  aria-pressed={i === theme}
                   onClick={() => {
+                    menuTrigger.current?.focus();
                     changeTheme(i);
                     close();
                   }}
@@ -406,7 +475,7 @@ function App() {
         </div>
       </header>
       <aside>{nav}</aside>
-      <main className={page.id === 'home' ? 'home-layout' : undefined}>
+      <main id="content" tabIndex={-1} className={page.id === 'home' ? 'home-layout' : undefined}>
         {page.id === 'home' ? (
           <Home key={lang} page={page} lang={lang} />
         ) : (
@@ -417,7 +486,7 @@ function App() {
             >
               {product && (
                 <div className="wordmark">
-                  <img alt="" src="./logo.svg" />
+                  <img alt="" width="30" height="30" src="./logo.svg" />
                   MateOne
                 </div>
               )}
@@ -448,7 +517,7 @@ function App() {
               <button
                 className="read-top"
                 onClick={() => {
-                  location.hash = link();
+                  if (location.hash) history.replaceState(null, '', link());
                   window.scrollTo(0, 0);
                 }}
               >
@@ -477,7 +546,7 @@ function App() {
               {sections}
               <button
                 onClick={() => {
-                  location.hash = link();
+                  if (location.hash) history.replaceState(null, '', link());
                   window.scrollTo(0, 0);
                 }}
               >
@@ -577,7 +646,7 @@ class GuideBoundary extends React.Component {
   }
   render() {
     if (!this.state.failed) return this.props.children;
-    const lang = hashParts()[0] || localStorage.getItem('docs.language') || fallback;
+    const lang = hashParts()[0] || preference('docs.language') || fallback;
     const retry = {
       en: 'Reload documentation',
       'zh-CN': '重新加载文档',
@@ -592,16 +661,40 @@ class GuideBoundary extends React.Component {
     );
   }
 }
-createRoot(document.getElementById('root')).render(
-  <GuideBoundary>
-    <React.Suspense
-      fallback={
-        <div className="loading" role="status">
-          MateOne
-        </div>
-      }
-    >
-      <App />
-    </React.Suspense>
-  </GuideBoundary>,
-);
+async function startSite() {
+  // Portable builds don't assume a host or deployment subdirectory.
+  for (const link of document.querySelectorAll('link[rel="canonical"], link[hreflang]')) {
+    if (link.getAttribute('href').startsWith('./')) link.setAttribute('href', link.href);
+  }
+  const socialURL = document.querySelector('meta[property="og:url"]');
+  if (socialURL?.content.startsWith('./')) socialURL.content = new URL(socialURL.content, location.href).href;
+  const [lang, id, section] = hashParts();
+  const root = document.getElementById('root');
+  if (import.meta.env.PROD && location.hash.includes('/') && Object.hasOwn(languages, lang)) {
+    const pages = await loadGuide(lang);
+    const target = pages.find((p) => p.id === id) ?? pages[0];
+    location.replace(guideURL(lang, target.id, /^\d+$/.test(section) ? section : ''));
+    return;
+  }
+  if (entry.length) {
+    const guide = await loadGuide(entry[0]);
+    hydrateRoot(
+      root,
+      <GuideBoundary>
+        <App guide={guide} />
+      </GuideBoundary>,
+    );
+  } else {
+    createRoot(root).render(
+      <GuideBoundary>
+        <App />
+      </GuideBoundary>,
+    );
+  }
+}
+if (!import.meta.env.SSR) {
+  startSite().catch(() => {
+    // A cached page can outlive its locale chunk. Keep the static content usable.
+    document.documentElement.dataset.static = 'true';
+  });
+}

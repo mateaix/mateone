@@ -1,5 +1,5 @@
 // Index readable text rather than link destinations, image paths or code fences.
-function plain(text) {
+export function plain(text) {
   return text
     .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/^```\w*|^#{1,6} |\*\*|`/gm, '')

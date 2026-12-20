@@ -61,3 +61,18 @@ npm --prefix docs run preview
 ```
 
 构建产物输出到 `docs/dist/`，可放到任意静态服务器部署（使用 URL Hash 路由，支持子目录）。
+
+### Publish the static site
+
+Run `npm --prefix docs run build` and serve the contents of `docs/dist/` from a static HTTP server. Each translated guide has its own HTML file, such as `en-install.html` or `zh-CN-install.html#part-1`. Existing links such as `#en/install/1` still work with JavaScript enabled.
+
+For a public release, set `DOCS_SITE_URL` to the site's public directory, including any deployment prefix. Replace the example address before publishing.
+
+```bash
+DOCS_SITE_URL=https://example.org/mateone/ npm --prefix docs run build
+npm --prefix docs run preview
+```
+
+This adds a sitemap, absolute canonical and language links, and localized social preview images. Without a configured URL, the build stays portable and resolves relative metadata in the browser. The build checks every generated page for translated counterparts, descriptions and local article links.
+
+发布前将 `DOCS_SITE_URL` 设为实际访问目录，包含部署子路径。构建会生成站点地图、绝对规范链接、五语互链和分享预览图地址。将 `docs/dist/` 的内容部署到静态服务器即可。未指定地址时使用相对链接，不生成站点地图。

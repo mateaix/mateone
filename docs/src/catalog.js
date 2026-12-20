@@ -1,3 +1,4 @@
+import { guideURL } from './routes';
 import {
   Scale,
   House,
@@ -115,12 +116,12 @@ async function buildGuide(lang) {
           const url = new URL(href, base);
           const target = pages.find((p) => '/' + p.path === url.pathname);
           if (!target) throw Error('Broken article link in ' + page.path + ': ' + href);
-          const route = '#' + lang + '/' + target.id;
+          const route = guideURL(lang, target.id);
           if (!url.hash) return '](' + route + ')';
           const key = decodeURIComponent(url.hash.slice(1));
           const i = target.sections.findIndex((s) => slug(s.heading) === key);
           if (i < 0) throw Error('Unknown heading in ' + target.path + ': ' + key);
-          return '](' + route + '/' + i + ')';
+          return '](' + guideURL(lang, target.id, i) + ')';
         });
     }
     page.lead = resolve(page.lead);

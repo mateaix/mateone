@@ -109,6 +109,7 @@ header {
   letter-spacing: -0.5px;
 }
 .brand img {
+  height: auto;
   width: 29px;
 }
 .crumb {
@@ -1002,5 +1003,85 @@ footer span {
     min-width: 7em;
     max-width: 8em;
     border-right: 1px solid var(--line);
+  }
+}
+
+.skip {
+  position: fixed;
+  inset: 8px auto auto 8px;
+  transform: translateY(-150%);
+  padding: 10px 16px;
+  background: var(--panel);
+  border-radius: 8px;
+  z-index: 100;
+}
+.skip:focus {
+  transform: none;
+}
+@media (pointer: coarse) {
+  header :is(a, button),
+  .drawer a,
+  .search button,
+  .pop :is(a, button) {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .drawer a,
+  .pop :is(a, button) {
+    justify-content: flex-start;
+  }
+}
+
+.static-nav {
+  display: none;
+}
+[data-static] .static-nav {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+  background: var(--panel);
+  max-height: 85vh;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+.static-nav summary {
+  padding: 0 20px;
+  cursor: pointer;
+  line-height: var(--bar);
+}
+.static-nav nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  padding: 10px;
+}
+[data-static] :is(header, .motion, .film-start, .watch, .read-top, .code button, .toc button) {
+  visibility: hidden;
+}
+[data-static] .shot,
+[data-static] .pin {
+  pointer-events: none;
+}
+
+.static-content,
+[data-static] :is(.comparison, .node-list, .explain) {
+  display: none;
+}
+[data-static] .static-content {
+  display: block;
+  padding-inline: 24px;
+}
+@media (forced-colors: active) {
+  button,
+  .shot,
+  .pin,
+  .film-bar select {
+    border: 1px solid ButtonText;
+  }
+  [aria-current],
+  [aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

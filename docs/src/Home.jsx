@@ -1,3 +1,4 @@
+import { guideURL } from './routes';
 import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import { Pause, Play, RotateCcw, X } from 'lucide-react';
@@ -144,10 +145,14 @@ function Diagram({ body, index, lang, film, screen, opener }) {
     engine = useRef(null);
 
   const start = useRef(null);
+  const [requested, request] = useState(false);
+  const [unavailable, markUnavailable] = useState(false);
   const [ready, setReady] = useState(false);
   const [chapter, setChapter] = useState(0);
   const [active, select] = useState(0);
-  const [play, setPlay] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [play, setPlay] = useState(
+    () => import.meta.env.SSR || !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
     const change = () => setPlay(!preference.matches);
@@ -157,44 +162,50 @@ function Diagram({ body, index, lang, film, screen, opener }) {
   const [poster, ...nodes] = body.split(/\n\n+/);
   const image = poster.match(/\]\(([^)]+)\)/)?.[1];
   const items = nodes.map((line) => line.split('**'));
+  const loadScene = requested || film;
   useEffect(() => {
+    if (!loadScene) return;
     let closed = false;
     const canvas = ref.current;
     const lost = () => {
+      markUnavailable(true);
       setReady(false);
       engine.current?.dispose();
       engine.current = null;
     };
     canvas.addEventListener('webglcontextlost', lost);
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting || closed) return;
-        observer.disconnect();
-        if (canvas.getContext('webgl2', { antialias: true, alpha: true })) {
-          import('./scenes')
-            .then(({ mountScene }) => {
-              if (!closed) engine.current = mountScene(canvas, index, () => setReady(true), select);
-            })
-            .catch(lost);
-        }
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(canvas);
+    if (canvas.getContext('webgl2', { antialias: true, alpha: true })) {
+      import('./scenes')
+        .then(({ mountScene }) => {
+          if (!closed) engine.current = mountScene(canvas, index, () => setReady(true), select);
+        })
+        .catch(lost);
+    } else lost();
     return () => {
-      observer.disconnect();
       closed = true;
+      setReady(false);
       canvas.removeEventListener('webglcontextlost', lost);
       engine.current?.dispose();
       engine.current = null;
     };
-  }, [index]);
+  }, [index, loadScene]);
   useEffect(() => {
     engine.current?.update(active, play && !film);
   }, [ready, active, play, film]);
   return (
     <div className="diagram" role="group" aria-labelledby={'part-' + index}>
-      <div className="stage" style={{ backgroundImage: ready ? undefined : `url(${image})` }}>
+      <div className="stage">
+        {!ready && (
+          <img
+            className="scene-poster"
+            src={image}
+            alt=""
+            width="1500"
+            height="600"
+            fetchPriority={index === 0 ? 'high' : 'low'}
+            loading={index === 0 ? 'eager' : 'lazy'}
+          />
+        )}
         {index === 1 && !film && (
           <button
             ref={start}
@@ -238,15 +249,19 @@ function Diagram({ body, index, lang, film, screen, opener }) {
             </button>
           </>
         )}
-        {ready && !film && (
+        {!unavailable && !film && (
           <button
             type="button"
             className="motion"
-            aria-label={controls[lang][Number(play)]}
-            title={controls[lang][Number(play)]}
-            onClick={() => setPlay(!play)}
+            aria-label={controls[lang][Number(ready && play)]}
+            title={controls[lang][Number(ready && play)]}
+            aria-busy={requested && !ready}
+            onClick={() => {
+              request(true);
+              setPlay(!ready || !play);
+            }}
           >
-            {play ? <Pause /> : <Play />}
+            {ready && play ? <Pause /> : <Play />}
           </button>
         )}
       </div>
@@ -255,11 +270,16 @@ function Diagram({ body, index, lang, film, screen, opener }) {
           <span>
             {chapter + 1} / {shots.length}
           </span>
-          <a href={'#' + lang + '/' + guides[chapter]}>{scripts[lang].steps[chapter]} →</a>
+          <a href={guideURL(lang, ...guides[chapter].split('/'))}>{scripts[lang].steps[chapter]} →</a>
         </div>
       )}
       {!film && (
         <>
+          <div className="static-content">
+            {nodes.map((line) => (
+              <Markdown key={line}>{line}</Markdown>
+            ))}
+          </div>
           <div className="node-list">
             {items.map(([, label], i) => (
               <button

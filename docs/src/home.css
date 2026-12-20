@@ -493,3 +493,22 @@ main.home-layout {
 .diagram:has(.film-start):not(:has(.motion)) .explain {
   background: var(--panel);
 }
+
+@container (max-width: 600px) {
+  .stage:has(.motion) {
+    background-color: #081322;
+  }
+}
+
+.scene-poster {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+@container (max-width: 600px) {
+  .stage:has(.film) .scene-poster {
+    top: 0;
+  }
+}

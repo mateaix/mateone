@@ -6,12 +6,21 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Pen,
   RotateCcw,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import {
+  ANNOTATION_COLORS,
+  burnAnnotationsToPngFile,
+  dispatchAttachFilesToComposer,
+  type AnnotationStroke,
+  type AnnotationTool,
+} from './imageAnnotation';
+import { AnnotationToolbar, ImageAnnotationCanvas } from './ImageAnnotationCanvas';
 
 export interface LightboxImageItem {
   src: string;
@@ -54,6 +63,20 @@ export function ImageLightboxModal({
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragOriginRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const [annotating, setAnnotating] = useState(false);
+  const [tool, setTool] = useState<AnnotationTool>('rect');
+  const [color, setColor] = useState<string>(ANNOTATION_COLORS[0]);
+  const [strokes, setStrokes] = useState<AnnotationStroke[]>([]);
+  const [redoStack, setRedoStack] = useState<AnnotationStroke[]>([]);
+  const [activeStroke, setActiveStroke] = useState<AnnotationStroke | null>(null);
+  const [burning, setBurning] = useState(false);
+
+  const clearAnnotationState = useCallback(() => {
+    setStrokes([]);
+    setRedoStack([]);
+    setActiveStroke(null);
+    setBurning(false);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -61,7 +84,9 @@ export function ImageLightboxModal({
     setScale(1);
     setPan({ x: 0, y: 0 });
     setCopied(false);
-  }, [isOpen, initialIndex, resolvedImages.length]);
+    setAnnotating(false);
+    clearAnnotationState();
+  }, [isOpen, initialIndex, resolvedImages.length, clearAnnotationState]);
 
   const resetView = useCallback(() => {
     setScale(1);
@@ -72,44 +97,75 @@ export function ImageLightboxModal({
     if (resolvedImages.length <= 1) return;
     setIndex((i) => (i - 1 + resolvedImages.length) % resolvedImages.length);
     resetView();
-  }, [resolvedImages.length, resetView]);
+    clearAnnotationState();
+  }, [resolvedImages.length, resetView, clearAnnotationState]);
 
   const goNext = useCallback(() => {
     if (resolvedImages.length <= 1) return;
     setIndex((i) => (i + 1) % resolvedImages.length);
     resetView();
-  }, [resolvedImages.length, resetView]);
+    clearAnnotationState();
+  }, [resolvedImages.length, resetView, clearAnnotationState]);
+
+  const handleUndo = useCallback(() => {
+    setStrokes((prev) => {
+      if (prev.length === 0) return prev;
+      const popped = prev[prev.length - 1];
+      setRedoStack((r) => [...r, popped]);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const popped = prev[prev.length - 1];
+      setStrokes((s) => [...s, popped]);
+      return prev.slice(0, -1);
+    });
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (annotating && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if (annotating && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' && !annotating) {
         e.preventDefault();
         goPrev();
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowRight' && !annotating) {
         e.preventDefault();
         goNext();
-      } else if (e.key === '+' || e.key === '=') {
+      } else if ((e.key === '+' || e.key === '=') && !annotating) {
         e.preventDefault();
         setScale((s) => clampScale(s + SCALE_STEP));
-      } else if (e.key === '-') {
+      } else if (e.key === '-' && !annotating) {
         e.preventDefault();
         setScale((s) => {
           const next = clampScale(s - SCALE_STEP);
           if (next <= 1) setPan({ x: 0, y: 0 });
           return next;
         });
-      } else if (e.key === '0') {
+      } else if (e.key === '0' && !annotating) {
         e.preventDefault();
         resetView();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose, goPrev, goNext, resetView]);
+  }, [isOpen, annotating, onClose, goPrev, goNext, resetView, handleUndo, handleRedo]);
 
   if (!isOpen) return null;
 
@@ -165,6 +221,7 @@ export function ImageLightboxModal({
         if (e.target === e.currentTarget) onClose();
       }}
       onWheel={(e) => {
+        if (annotating) return;
         if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4) return;
         e.preventDefault();
         const delta = e.deltaY < 0 ? SCALE_STEP : -SCALE_STEP;
@@ -230,6 +287,25 @@ export function ImageLightboxModal({
         </button>
         <button
           type="button"
+          data-testid="lightbox-annotate-toggle"
+          onClick={() => {
+            setAnnotating((v) => {
+              const next = !v;
+              if (next) resetView();
+              return next;
+            });
+          }}
+          title={t('annotate.toggleBtn')}
+          aria-label={t('annotate.toggleBtn')}
+          className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
+            annotating ? 'bg-blue-500 text-white' : 'hover:bg-white/15'
+          }`}
+        >
+          <Pen className="h-3.5 w-3.5" />
+          <span>{t('annotate.toggleBtn')}</span>
+        </button>
+        <button
+          type="button"
           onClick={handleDownload}
           title={t('lightbox.download')}
           aria-label={t('lightbox.download')}
@@ -273,8 +349,17 @@ export function ImageLightboxModal({
 
       <div
         className="flex max-h-[82vh] max-w-[90vw] items-center justify-center overflow-hidden rounded-xl"
-        style={{ cursor: scale > 1 ? (dragging ? 'grabbing' : 'grab') : 'zoom-in' }}
+        style={{
+          cursor: annotating
+            ? 'crosshair'
+            : scale > 1
+              ? dragging
+                ? 'grabbing'
+                : 'grab'
+              : 'zoom-in',
+        }}
         onDoubleClick={() => {
+          if (annotating) return;
           if (scale > 1) {
             resetView();
           } else {
@@ -282,7 +367,7 @@ export function ImageLightboxModal({
           }
         }}
         onPointerDown={(e) => {
-          if (scale <= 1) return;
+          if (annotating || scale <= 1) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           setDragging(true);
           dragOriginRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
@@ -302,17 +387,81 @@ export function ImageLightboxModal({
           dragOriginRef.current = null;
         }}
       >
-        <img
-          src={current.src}
-          alt={current.alt}
-          draggable={false}
+        <div
+          className="relative inline-block overflow-hidden rounded-xl border border-white/15 shadow-2xl"
           style={{
             transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`,
             transition: dragging ? 'none' : 'transform 120ms ease-out',
           }}
-          className="max-h-[80vh] max-w-[88vw] select-none rounded-xl border border-white/15 object-contain shadow-2xl"
-        />
+        >
+          <img
+            src={current.src}
+            alt={current.alt}
+            draggable={false}
+            className="block max-h-[78vh] max-w-[88vw] select-none object-contain"
+          />
+          {annotating && (
+            <ImageAnnotationCanvas
+              strokes={strokes}
+              activeStroke={activeStroke}
+              onStartStroke={(pt) => {
+                setActiveStroke({
+                  id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  tool,
+                  color,
+                  width: 3,
+                  points: [pt],
+                });
+              }}
+              onExtendStroke={(pt) => {
+                setActiveStroke((cur) => {
+                  if (!cur) return cur;
+                  if (cur.tool === 'pen') {
+                    return { ...cur, points: [...cur.points, pt] };
+                  }
+                  return { ...cur, points: [cur.points[0], pt] };
+                });
+              }}
+              onFinishStroke={() => {
+                setActiveStroke((cur) => {
+                  if (!cur || cur.points.length === 0) return null;
+                  setStrokes((prev) => [...prev, cur]);
+                  setRedoStack([]);
+                  return null;
+                });
+              }}
+            />
+          )}
+        </div>
       </div>
+
+      {annotating && (
+        <AnnotationToolbar
+          tool={tool}
+          onToolChange={setTool}
+          color={color}
+          onColorChange={setColor}
+          canUndo={strokes.length > 0}
+          canRedo={redoStack.length > 0}
+          hasStrokes={strokes.length > 0}
+          busy={burning}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onClear={clearAnnotationState}
+          onAttachAnnotated={() => {
+            if (strokes.length === 0 || burning) return;
+            setBurning(true);
+            void burnAnnotationsToPngFile(current.src, strokes, current.alt)
+              .then((file) => {
+                dispatchAttachFilesToComposer([file]);
+                onClose();
+              })
+              .catch(() => {
+                setBurning(false);
+              });
+          }}
+        />
+      )}
 
       <div className="fixed bottom-4 left-1/2 flex max-w-[85vw] -translate-x-1/2 items-center gap-2 rounded-full bg-black/65 px-3 py-1 font-mono text-xs text-white/90">
         {resolvedImages.length > 1 && (

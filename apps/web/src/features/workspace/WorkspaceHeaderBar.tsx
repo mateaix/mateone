@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, ArrowRightCircle, Keyboard, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Search, Shuffle, Sparkles, Users } from 'lucide-react';
+import { Activity, ArrowRightCircle, Keyboard, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Search, Share2, Shuffle, Sparkles, Users } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { UiSelect } from '../../components/ui';
@@ -177,17 +177,30 @@ export function WorkspaceHeaderBar({
           </button>
         )}
         {hasMessages && (
-          <button
-            type="button"
-            data-testid="header-find-in-chat"
-            onClick={() => window.dispatchEvent(new CustomEvent('mateone:open-chat-find'))}
-            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
-            style={{ color: 'var(--mo-fg-muted)' }}
-            title={t('chat.findTitle')}
-            aria-label={t('chat.findTitle')}
-          >
-            <Search className="h-3.5 w-3.5 shrink-0" />
-          </button>
+          <>
+            <button
+              type="button"
+              data-testid="header-share-select"
+              onClick={() => window.dispatchEvent(new CustomEvent('mateone:toggle-share-select'))}
+              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
+              style={{ color: 'var(--mo-fg-muted)' }}
+              title={t('shareSelect.toggleTitle')}
+              aria-label={t('shareSelect.toggleTitle')}
+            >
+              <Share2 className="h-3.5 w-3.5 shrink-0" />
+            </button>
+            <button
+              type="button"
+              data-testid="header-find-in-chat"
+              onClick={() => window.dispatchEvent(new CustomEvent('mateone:open-chat-find'))}
+              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
+              style={{ color: 'var(--mo-fg-muted)' }}
+              title={t('chat.findTitle')}
+              aria-label={t('chat.findTitle')}
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          </>
         )}
         <button
           type="button"

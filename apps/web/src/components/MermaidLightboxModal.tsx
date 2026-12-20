@@ -17,6 +17,8 @@ import { copyTextToClipboard } from '../lib/clipboard';
 export interface MermaidLightboxModalProps {
   svg: string | null;
   source: string;
+  title?: string;
+  downloadFilename?: string;
   onClose: () => void;
 }
 
@@ -28,7 +30,13 @@ function clampScale(value: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number(value.toFixed(2))));
 }
 
-export function MermaidLightboxModal({ svg, source, onClose }: MermaidLightboxModalProps) {
+export function MermaidLightboxModal({
+  svg,
+  source,
+  title,
+  downloadFilename = 'mermaid-diagram.svg',
+  onClose,
+}: MermaidLightboxModalProps) {
   const { t } = useI18n();
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -86,7 +94,7 @@ export function MermaidLightboxModal({ svg, source, onClose }: MermaidLightboxMo
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'mermaid-diagram.svg';
+    link.download = downloadFilename;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -97,7 +105,7 @@ export function MermaidLightboxModal({ svg, source, onClose }: MermaidLightboxMo
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={t('lightbox.mermaidTitle')}
+      aria-label={title ?? t('lightbox.mermaidTitle')}
       className="fixed inset-0 z-[70] flex flex-col bg-black/82 p-4 backdrop-blur-xs"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -116,7 +124,7 @@ export function MermaidLightboxModal({ svg, source, onClose }: MermaidLightboxMo
       <div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-xs text-white/90">
         <span className="inline-flex items-center gap-1.5 font-medium">
           <Network className="h-3.5 w-3.5" />
-          <span>{t('lightbox.mermaidTitle')}</span>
+          <span>{title ?? t('lightbox.mermaidTitle')}</span>
         </span>
         <div className="flex items-center gap-1">
           {!showSource && (

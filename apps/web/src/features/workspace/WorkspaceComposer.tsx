@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   ArrowUp,
   AtSign,
@@ -170,6 +170,17 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     if (draft.trim()) recordPrompt(draft);
     onSend();
   };
+  useEffect(() => {
+    const onAttachFiles = (ev: Event) => {
+      const files = (ev as CustomEvent<{ files?: File[] }>).detail?.files;
+      if (files && files.length > 0) {
+        onAttachLocalFiles(files);
+        setTimeout(() => textareaRef.current?.focus(), 0);
+      }
+    };
+    window.addEventListener('mateone:attach-files', onAttachFiles);
+    return () => window.removeEventListener('mateone:attach-files', onAttachFiles);
+  }, [onAttachLocalFiles, textareaRef]);
   const [previewGalleryIndex, setPreviewGalleryIndex] = useState<number | null>(null);
   const [previewPastedChip, setPreviewPastedChip] = useState<AttachedContextChip | null>(null);
   const imageChips = attachedChips.filter((c) => c.type === 'image');

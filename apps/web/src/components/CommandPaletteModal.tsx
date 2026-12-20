@@ -9,6 +9,7 @@ import {
   MessagesSquare,
   Plus,
   Search,
+  Share2,
   SunMoon,
   Terminal,
   Users,
@@ -340,6 +341,17 @@ export function CommandPaletteModal({
           onSelect: () => {
             onClose();
             setTimeout(() => window.dispatchEvent(new CustomEvent('mateone:open-chat-find')), 0);
+          },
+        },
+        {
+          key: 'action:share-select',
+          group: 'actions',
+          label: t('shareSelect.cmdLabel'),
+          sublabel: 'Markdown / PNG',
+          icon: Share2,
+          onSelect: () => {
+            onClose();
+            setTimeout(() => window.dispatchEvent(new CustomEvent('mateone:toggle-share-select')), 0);
           },
         },
         {

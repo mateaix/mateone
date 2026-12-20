@@ -43,6 +43,7 @@ import {
 import { useI18n } from '../i18n';
 import { parseLocalFileReference } from '../lib/localPathLinks';
 import { LocalFileLinkChip } from './LocalFileLinkChip';
+import { MarkdownSvgBlock } from './MarkdownSvgBlock';
 import { MermaidLightboxModal } from './MermaidLightboxModal';
 
 const FencedCodeContext = createContext(false);
@@ -504,6 +505,9 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
 
             if (lang === 'mermaid') {
               return <MermaidDiagramBlock code={rawText} isStreaming={isTailStreaming} />;
+            }
+            if (lang === 'svg' || lang === 'xml+svg') {
+              return <MarkdownSvgBlock code={rawText} isStreaming={isTailStreaming} />;
             }
             if (lang === 'diff') {
               return <UnifiedDiffBlock code={rawText} />;

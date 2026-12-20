@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { Eraser, FileCode2, FileText, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
+import { Check, Eraser, FileCode2, FileText, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
+import { copyTextToClipboard } from '../../lib/clipboard';
+import { useTheme } from '../../theme';
 import { useI18n, type I18nParams } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -27,6 +29,15 @@ import { ChatFindInPageBar } from './ChatFindInPageBar';
 import { CollapsibleUserMessage } from './CollapsibleUserMessage';
 import { InlineUserMessageEditor } from './InlineUserMessageEditor';
 import { InterruptedTurnBanner } from './InterruptedTurnBanner';
+import {
+  copyPngBlobToClipboard,
+  downloadBlobFile,
+  extractShareableMessageText,
+  formatMessagesAsMarkdown,
+  renderMessagesToSharePng,
+  type ShareableMessage,
+} from './messageShareExport';
+import { ShareSelectionBar } from './ShareSelectionBar';
 import { JumpToBottomPill, PrevUserMessageJumpChip } from './StreamNavigationChips';
 import { ImageLightboxModal, type LightboxImageItem } from './ImageLightboxModal';
 import { PastedTextPreviewModal } from './PastedTextPreviewModal';
@@ -188,6 +199,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   }, [selectedCompanion, selectedId, bots]);
 
   const { t } = useI18n();
+  const { resolvedAppearance } = useTheme();
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedShareIds, setSelectedShareIds] = useState<string[]>([]);
   const [resetTick, setResetTick] = useState(0);
   const [previewGallery, setPreviewGallery] = useState<{
     images: LightboxImageItem[];
@@ -202,6 +216,52 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const [inlineEditBusy, setInlineEditBusy] = useState(false);
   const [hasNewWhileScrolledUp, setHasNewWhileScrolledUp] = useState(false);
   const [prevUserAbove, setPrevUserAbove] = useState<{ id: string; snippet: string } | null>(null);
+
+  useEffect(() => {
+    setSelectMode(false);
+    setSelectedShareIds([]);
+  }, [selectedId]);
+
+  useEffect(() => {
+    const onToggle = () => {
+      setSelectMode((v) => {
+        if (v) setSelectedShareIds([]);
+        return !v;
+      });
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && selectMode && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault();
+        setSelectMode(false);
+        setSelectedShareIds([]);
+      }
+    };
+    window.addEventListener('mateone:toggle-share-select', onToggle);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mateone:toggle-share-select', onToggle);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [selectMode]);
+
+  const toggleShareId = (id: string) => {
+    setSelectedShareIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const buildSelectedShareMessages = (): ShareableMessage[] =>
+    persistedMessages
+      .filter((pm) => selectedShareIds.includes(pm.id))
+      .map((pm) => ({
+        id: pm.id,
+        role: pm.role === 'user' ? 'user' : 'assistant',
+        text: extractShareableMessageText(
+          pm.role === 'user' ? 'user' : 'assistant',
+          pm.contentText ?? '',
+        ),
+        createdAt: pm.createdAt,
+      }));
 
   useEffect(() => {
     if (!showScrollBottom) {
@@ -388,8 +448,36 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 const galleryForMsg: LightboxImageItem[] = parsedUser.images
                   .filter((img): img is typeof img & { dataUrl: string } => Boolean(img.dataUrl))
                   .map((img) => ({ src: img.dataUrl, alt: img.name }));
+                const isSelected = selectedShareIds.includes(m.id);
                 return (
-                  <div key={m.id} data-msg-id={m.id} data-role="user" className="group flex flex-col items-end">
+                  <div
+                    key={m.id}
+                    data-msg-id={m.id}
+                    data-role="user"
+                    className={`group flex flex-col items-end ${
+                      selectMode ? 'cursor-pointer rounded-2xl p-1 transition-colors' : ''
+                    }`}
+                    style={
+                      selectMode && isSelected
+                        ? { backgroundColor: 'rgba(59, 130, 246, 0.08)' }
+                        : undefined
+                    }
+                    onClick={selectMode ? () => toggleShareId(m.id) : undefined}
+                  >
+                    {selectMode && (
+                      <div className="mb-1 flex items-center gap-1.5 pr-1">
+                        <span
+                          className="inline-flex h-4 w-4 items-center justify-center rounded border"
+                          style={{
+                            borderColor: isSelected ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                            backgroundColor: isSelected ? 'var(--mo-accent-primary)' : 'var(--mo-bg-surface)',
+                            color: '#ffffff',
+                          }}
+                        >
+                          {isSelected && <Check className="h-3 w-3" />}
+                        </span>
+                      </div>
+                    )}
                     {isEditingThis ? (
                       <InlineUserMessageEditor
                         initialText={parsedUser.bodyText}
@@ -581,9 +669,34 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               );
               const persistedTools = parsePersistedToolCalls(m.toolCallsJson);
               const hasBodyText = Boolean((m.contentText ?? '').trim());
+              const isSelected = selectedShareIds.includes(m.id);
               return (
-                <div key={m.id} data-msg-id={m.id} className="space-y-3">
+                <div
+                  key={m.id}
+                  data-msg-id={m.id}
+                  className={`space-y-3 ${
+                    selectMode ? 'cursor-pointer rounded-2xl p-1 transition-colors' : ''
+                  }`}
+                  style={
+                    selectMode && isSelected
+                      ? { backgroundColor: 'rgba(59, 130, 246, 0.08)' }
+                      : undefined
+                  }
+                  onClick={selectMode ? () => toggleShareId(m.id) : undefined}
+                >
                 <div className="flex items-start gap-3.5">
+                  {selectMode && (
+                    <span
+                      className="mt-1.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border"
+                      style={{
+                        borderColor: isSelected ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                        backgroundColor: isSelected ? 'var(--mo-accent-primary)' : 'var(--mo-bg-surface)',
+                        color: '#ffffff',
+                      }}
+                    >
+                      {isSelected && <Check className="h-3 w-3" />}
+                    </span>
+                  )}
                   <AssistantAvatar companion={turnCompanion} />
                   <div data-selection-quote-body="1" className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm">
                     {persistedTools.length > 0 && (
@@ -915,7 +1028,52 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           }}
         />
 
-        <div className="mx-auto max-w-3xl">{composerNode}</div>
+        <div className="mx-auto max-w-3xl">
+          {selectMode && (
+            <ShareSelectionBar
+              selectedCount={selectedShareIds.length}
+              totalCount={persistedMessages.length}
+              allSelected={
+                persistedMessages.length > 0 && selectedShareIds.length === persistedMessages.length
+              }
+              onToggleSelectAll={() => {
+                if (selectedShareIds.length === persistedMessages.length) {
+                  setSelectedShareIds([]);
+                } else {
+                  setSelectedShareIds(persistedMessages.map((pm) => pm.id));
+                }
+              }}
+              onCopyMarkdown={() => {
+                const md = formatMessagesAsMarkdown(buildSelectedShareMessages());
+                void copyTextToClipboard(md);
+              }}
+              onDownloadMarkdown={() => {
+                const md = formatMessagesAsMarkdown(buildSelectedShareMessages());
+                downloadBlobFile(new Blob([md], { type: 'text/markdown;charset=utf-8' }), 'mateone-chat.md');
+              }}
+              onCopyImage={async () => {
+                const blob = await renderMessagesToSharePng(buildSelectedShareMessages(), {
+                  theme: resolvedAppearance === 'light' ? 'light' : 'dark',
+                });
+                const ok = await copyPngBlobToClipboard(blob);
+                if (!ok) {
+                  downloadBlobFile(blob, 'mateone-share.png');
+                }
+              }}
+              onDownloadImage={async () => {
+                const blob = await renderMessagesToSharePng(buildSelectedShareMessages(), {
+                  theme: resolvedAppearance === 'light' ? 'light' : 'dark',
+                });
+                downloadBlobFile(blob, 'mateone-share.png');
+              }}
+              onCancel={() => {
+                setSelectMode(false);
+                setSelectedShareIds([]);
+              }}
+            />
+          )}
+          {composerNode}
+        </div>
       </div>
       <ImageLightboxModal
         images={previewGallery?.images}

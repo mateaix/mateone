@@ -99,3 +99,14 @@ A valid disk image can still contain an incorrectly signed app. If verification 
 ## Troubleshoot the build
 
 For a missing sidecar, check the suffix and `CARGO_TARGET_DIR`. If beforeBuildCommand fails, run `npm --prefix apps/web run build` separately. An rw. image may be temporary. If Git works only on your development machine, check for a reused daemon in [Architecture](architecture.md).
+
+## Automated release, signing, and cleanup
+
+For repeatable `0.1.0` releases across macOS (Developer ID signed arm64/x64), Windows (x64 NSIS), and Linux (x64), use the fixed release script. It validates matching versions across manifests, builds and signs the macOS sidecar, `.app`, and `.dmg`, exports `SHA256SUMS.txt` into `release-artifacts/`, and automatically removes temporary files and build caches afterward. See [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) and [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md) for certificate setup and cleanup options.
+
+```bash
+bash scripts/desktop-release.sh --all
+bash scripts/desktop-notarize-macos.sh
+bash scripts/desktop-clean.sh
+bash scripts/desktop-publish-github.sh --push-tags
+```

@@ -109,3 +109,14 @@ codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 - **卡在 beforeBuildCommand**：单独运行 `npm --prefix apps/web run build`，先解决第一条 TypeScript 或 Vite 错误。
 - **有 .app 却没有 .dmg**：查看最后的镜像打包日志。名称以 `rw.` 开头的文件可能是临时镜像，不能当作最终安装包。
 - **开发机能用，换电脑看不到文件**：检查应用里是否带了同架构的引擎。开发机可能复用了外部服务，详见[技术架构](architecture.md)。
+
+## 自动化打包、签名与清理
+
+如需按固定流程一次打包 `0.1.0` 全平台版本（macOS arm64/x64 Developer ID 正式签名、Windows x64 NSIS、Linux x64），直接运行统一发布脚本。脚本会锁定校验各端版本号、依次预签 sidecar / 校验 `.app` / 签名 `.dmg`、生成 `release-artifacts/SHA256SUMS.txt`，并在结束后自动清理临时文件与构建缓存。证书配置与清理参数详见 [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) 与 [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md)。
+
+```bash
+bash scripts/desktop-release.sh --all
+bash scripts/desktop-notarize-macos.sh
+bash scripts/desktop-clean.sh
+bash scripts/desktop-publish-github.sh --push-tags
+```

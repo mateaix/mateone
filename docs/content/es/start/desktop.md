@@ -10,10 +10,10 @@ Descarga el paquete que corresponda a tu sistema y procesador, y verifica el has
 
 | Sistema y CPU | Paquete | Nota del primer inicio |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Arrastra MateOne a Aplicaciones. |
-| macOS (Intel) | `.dmg` (`x86_64`) | Arrastra MateOne a Aplicaciones. |
-| Windows (64 bits) | `.exe` (NSIS / `.msi`) | Abre el instalador y verifica el editor. |
-| Linux (64 bits) | `.deb` / `.AppImage` (`x86_64`) | Instala `.deb` en Debian/Ubuntu o da permiso de ejecución al `.AppImage` |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Firmado con Developer ID y notarizado por Apple; arrastra MateOne a Aplicaciones. |
+| macOS (Intel) | `.dmg` (`x86_64`) | Firmado con Developer ID y notarizado por Apple; arrastra MateOne a Aplicaciones. |
+| Windows (64 bits) | `.exe` (NSIS) | Abre el instalador y comprueba `SHA256SUMS.txt`. |
+| Linux (64 bits) | `.deb` / `.rpm` (`x86_64`) | Instala `.deb` con `apt` en Debian/Ubuntu o `.rpm` con `dnf` en Fedora/RHEL. |
 
 **¿Falta el instalador o no reconoces al editor?** Detén la instalación y revisa la versión y la arquitectura. Prueba la [versión web desde el código fuente](install.md) o compila la aplicación de escritorio como se indica abajo.
 

@@ -97,3 +97,14 @@ DMG の検証だけではアプリの署名を確認できません。署名エ�
 ## 失敗したとき
 
 sidecar が見つからない場合はファイル名と CARGO_TARGET_DIR、画面のビルド失敗時は `npm --prefix apps/web run build` の出力を確認します。開発機だけで動く場合は[技術構成](architecture.md)で既存サービスの再利用を確認します。
+
+## 自動リリース、署名、クリーンアップ
+
+macOS（Developer ID 署名済み arm64/x64）、Windows（x64 NSIS）、Linux（x64）の `0.1.0` 正式パッケージを固定手順で作成するには、統合スクリプトを実行します。バージョン整合性の検証、sidecar・`.app`・`.dmg` の署名、`release-artifacts/SHA256SUMS.txt` の生成、一時ファイルとビルドキャッシュの自動削除までを一貫して行います。詳細は [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) と [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md) を参照してください。
+
+```bash
+bash scripts/desktop-release.sh --all
+bash scripts/desktop-notarize-macos.sh
+bash scripts/desktop-clean.sh
+bash scripts/desktop-publish-github.sh --push-tags
+```

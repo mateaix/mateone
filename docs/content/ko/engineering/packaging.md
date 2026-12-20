@@ -97,3 +97,14 @@ DMG 검증이 성공해도 앱 서명은 실패할 수 있습니다. 내장 실�
 ## 빌드 오류
 
 엔진을 찾지 못하면 접미사와 CARGO_TARGET_DIR을 확인합니다. 화면 빌드는 `npm --prefix apps/web run build`로 따로 검사합니다. 개발 환경에서만 작동하면 [기술 구조](architecture.md)에서 기존 서비스 재사용 조건을 확인하세요.
+
+## 자동 패키징, 서명 및 정리
+
+macOS(Developer ID 서명 arm64/x64), Windows(x64 NSIS), Linux(x64)용 `0.1.0` 공식 배포본을 고정 절차로 빌드하려면 통합 스크립트를 실행하세요. 매니페스트 버전 일치 검증, sidecar·`.app`·`.dmg` 서명, `release-artifacts/SHA256SUMS.txt` 생성, 빌드 후 임시 파일 및 캐시 자동 정리를 수행합니다. 자세한 설정은 [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) 및 [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md)를 참고하세요.
+
+```bash
+bash scripts/desktop-release.sh --all
+bash scripts/desktop-notarize-macos.sh
+bash scripts/desktop-clean.sh
+bash scripts/desktop-publish-github.sh --push-tags
+```

@@ -10,10 +10,10 @@
 
 | 운영체제 및 CPU | 패키지 형식 | 처음 실행 안내 |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | MateOne을 응용 프로그램 폴더로 옮기세요. |
-| macOS (Intel) | `.dmg` (`x86_64`) | MateOne을 응용 프로그램 폴더로 옮기세요. |
-| Windows (64비트) | `.exe` (NSIS / `.msi`) | 설치 프로그램을 열고 게시자를 확인하세요. |
-| Linux (64비트) | `.deb` / `.AppImage` (`x86_64`) | Debian/Ubuntu는 `.deb`를 설치하고, 기타 배포판은 `.AppImage`에 실행 권한을 부여하세요 |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Developer ID 서명 및 Apple 공증 완료. 응용 프로그램 폴더로 옮기세요. |
+| macOS (Intel) | `.dmg` (`x86_64`) | Developer ID 서명 및 Apple 공증 완료. 응용 프로그램 폴더로 옮기세요. |
+| Windows (64비트) | `.exe` (NSIS) | 설치 프로그램을 열고 `SHA256SUMS.txt`를 확인하세요. |
+| Linux (64비트) | `.deb` / `.rpm` (`x86_64`) | Debian/Ubuntu는 `apt`로 `.deb`, Fedora/RHEL은 `dnf`로 `.rpm`을 설치하세요. |
 
 **설치 파일이 없거나 게시자가 다른가요?** 설치를 멈추고 버전과 CPU 아키텍처를 확인하세요. [소스로 웹 버전 실행](install.md)을 시도하거나 아래 절차로 데스크톱 앱을 빌드하세요.
 

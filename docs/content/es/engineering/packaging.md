@@ -97,3 +97,14 @@ La verificación del DMG no valida la firma de la aplicación. Si falla la firma
 ## Resolver errores
 
 Si falta el motor, revisa el sufijo y CARGO_TARGET_DIR. Para aislar errores de la interfaz ejecuta `npm --prefix apps/web run build`. Si solo funciona en el equipo de desarrollo, comprueba si reutiliza servicios según la [arquitectura](architecture.md).
+
+## Empaquetado automático, firma y limpieza
+
+Para generar los instaladores oficiales `0.1.0` de macOS (arm64/x64 firmados con Developer ID), Windows (x64 NSIS) y Linux (x64) con pasos fijos, usa el script unificado. Verifica la versión en los manifiestos, firma el sidecar, `.app` y `.dmg`, genera `release-artifacts/SHA256SUMS.txt` y elimina los archivos temporales y cachés al finalizar. Consulta [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) y [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md) para configurar certificados y limpieza.
+
+```bash
+bash scripts/desktop-release.sh --all
+bash scripts/desktop-notarize-macos.sh
+bash scripts/desktop-clean.sh
+bash scripts/desktop-publish-github.sh --push-tags
+```

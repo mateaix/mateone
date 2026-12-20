@@ -10,10 +10,10 @@
 
 | 系统与芯片 | 安装包后缀 | 适用说明 |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | 将 MateOne 拖入「应用程序」。 |
-| macOS (Intel) | `.dmg` (`x86_64`) | 将 MateOne 拖入「应用程序」。 |
-| Windows (64 位) | `.exe`（NSIS，含可选 `.msi`） | 打开安装程序，核对发布者。 |
-| Linux (64 位) | `.deb` / `.AppImage` (`x86_64`) | Debian/Ubuntu 直接 `apt install ./MateOne*.deb`，通用发行版给 `.AppImage` 加可执行权限即可 |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | 已通过 Developer ID 正式签名与 Apple 公证，拖入「应用程序」即可。 |
+| macOS (Intel) | `.dmg` (`x86_64`) | 已通过 Developer ID 正式签名与 Apple 公证，拖入「应用程序」即可。 |
+| Windows (64 位) | `.exe`（NSIS） | 运行安装程序，安装前核对 `SHA256SUMS.txt`。 |
+| Linux (64 位) | `.deb` / `.rpm` (`x86_64`) | Debian/Ubuntu 执行 `sudo apt install ./MateOne*.deb`，Fedora/RHEL 执行 `sudo dnf install ./MateOne*.rpm`。 |
 
 **没有匹配的安装包，或发布者与预期不符？** 暂停安装，核对版本和处理器架构。可按[源码启动指南](install.md)试用网页版，或按下文构建桌面端。
 

@@ -10,10 +10,10 @@
 
 | OS・CPU | 形式 | 初回起動時の補足 |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | MateOne を「アプリケーション」に移動します。 |
-| macOS (Intel) | `.dmg` (`x86_64`) | MateOne を「アプリケーション」に移動します。 |
-| Windows (64-bit) | `.exe` (NSIS / `.msi`) | インストーラーを開き、発行元を確認します。 |
-| Linux (64-bit) | `.deb` / `.AppImage` (`x86_64`) | Debian/Ubuntu は `.deb`、その他は実行権限を付けて `.AppImage` を起動します |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Developer ID 署名・Apple 公証済み。「アプリケーション」へ移動します。 |
+| macOS (Intel) | `.dmg` (`x86_64`) | Developer ID 署名・Apple 公証済み。「アプリケーション」へ移動します。 |
+| Windows (64-bit) | `.exe` (NSIS) | インストーラーを開き、`SHA256SUMS.txt` で検証します。 |
+| Linux (64-bit) | `.deb` / `.rpm` (`x86_64`) | Debian/Ubuntu は `.deb`（`apt`）、Fedora/RHEL 系は `.rpm`（`dnf`）を使用します。 |
 
 **対応する配布物がない、または発行元が違う場合**はインストールを中止してバージョンと CPU を確認します。[ソース版](install.md)でウェブ画面を試すか、以下の手順でデスクトップ版をビルドします。
 

@@ -1,4 +1,4 @@
-.PHONY: all harness harness-bench harness-full doctor oss-audit dev dev-local start build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge run-daemon dev-web clean
+.PHONY: all harness harness-bench harness-full doctor oss-audit dev dev-local start build build-rust build-java build-web test test-rust test-java test-web check-arch run-java run-bridge run-daemon dev-web clean desktop-release desktop-mac desktop-win desktop-linux desktop-notarize-mac desktop-clean desktop-clean-deep desktop-publish desktop-publish-draft
 
 all: check-arch build test
 
@@ -68,3 +68,30 @@ clean:
 	cd rust && cargo clean
 	cd java && mvn clean
 	rm -rf apps/web/dist
+
+desktop-release:
+	bash scripts/desktop-release.sh --all
+
+desktop-mac:
+	bash scripts/desktop-release.sh --mac
+
+desktop-win:
+	bash scripts/desktop-release.sh --win
+
+desktop-linux:
+	bash scripts/desktop-release.sh --linux
+
+desktop-notarize-mac:
+	bash scripts/desktop-notarize-macos.sh
+
+desktop-clean:
+	bash scripts/desktop-clean.sh
+
+desktop-clean-deep:
+	bash scripts/desktop-clean.sh --deep
+
+desktop-publish:
+	bash scripts/desktop-publish-github.sh
+
+desktop-publish-draft:
+	bash scripts/desktop-publish-github.sh --draft

@@ -129,16 +129,49 @@ jobs:
 
   github-release:
     needs: [build-rust-cli, build-desktop, docker-images]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-rust-cli.result == 'success' && needs.docker-images.result == 'success' && (needs.build-desktop.result == 'success' || needs.build-desktop.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
-      - name: Generate SHA256SUMS.txt
+      - name: Generate SHA256SUMS.txt (preserving any existing release desktop checksums)
         working-directory: artifacts
-        run: sha256sum * > SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, subprocess
+
+          entries = {}
+          # Preserve checksums from an already-published desktop release if present
+          existing = pathlib.Path("/tmp/existing-SHA256SUMS.txt")
+          rc = subprocess.run(
+              ["gh", "release", "download", os.environ["TAG"], "--repo", os.environ["REPO"],
+               "--pattern", "SHA256SUMS.txt", "--output", str(existing), "--clobber"],
+              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+          ).returncode
+          if rc == 0 and existing.exists():
+              for line in existing.read_text(encoding="utf-8").splitlines():
+                  parts = line.strip().split(None, 1)
+                  if len(parts) == 2:
+                      digest, name = parts[0], parts[1].lstrip("./")
+                      entries[name] = digest
+
+          for p in sorted(pathlib.Path(".").iterdir()):
+              if p.is_file() and p.name != "SHA256SUMS.txt":
+                  h = hashlib.sha256()
+                  with p.open("rb") as f:
+                      for chunk in iter(lambda: f.read(1 << 20), b""):
+                          h.update(chunk)
+                  entries[p.name] = h.hexdigest()
+
+          lines = [f"{entries[k]}  {k}" for k in sorted(entries)]
+          pathlib.Path("SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
@@ -146,6 +179,7 @@ jobs:
 
   build-desktop:
     needs: [verify, build-rust-cli]
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_CI_DESKTOP_RELEASE == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -196,9 +230,27 @@ jobs:
         run: npm ci
       - name: Install Desktop CLI dependencies and build Tauri bundle
         working-directory: apps/desktop
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           npm ci
           npx tauri build --target ${{ matrix.rust_target }}
+      - name: Sign macOS DMG container (when APPLE_SIGNING_IDENTITY is configured)
+        if: matrix.os == 'macos-latest' && env.APPLE_SIGNING_IDENTITY != ''
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for dmg in apps/desktop/src-tauri/target/${{ matrix.rust_target }}/release/bundle/dmg/*.dmg; do
+            codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$dmg"
+            codesign --verify --strict --verbose=2 "$dmg"
+          done
       - name: Flatten installer bundles with platform prefix
         shell: bash
         run: |

@@ -10,10 +10,10 @@ Pick the package matching your OS and CPU architecture and verify against `SHA25
 
 | Platform & CPU | Installer | First-launch note |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Drag MateOne into Applications. |
-| macOS (Intel) | `.dmg` (`x86_64`) | Drag MateOne into Applications. |
-| Windows (64-bit) | `.exe` (NSIS, optional `.msi`) | Open the installer and verify the publisher. |
-| Linux (64-bit) | `.deb` / `.AppImage` (`x86_64`) | Install `.deb` via `apt` on Debian/Ubuntu, or `chmod +x` and run `.AppImage` |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Developer ID signed & Apple notarized; drag MateOne into Applications. |
+| macOS (Intel) | `.dmg` (`x86_64`) | Developer ID signed & Apple notarized; drag MateOne into Applications. |
+| Windows (64-bit) | `.exe` (NSIS) | Open the installer and verify checksums against `SHA256SUMS.txt`. |
+| Linux (64-bit) | `.deb` / `.rpm` (`x86_64`) | Install `.deb` via `apt` on Debian/Ubuntu, or `.rpm` via `dnf` on Fedora/RHEL. |
 
 **No matching installer or an unexpected publisher?** Stop and check the release and CPU architecture. Use the [source build](install.md) to try the web workspace, or build the desktop window below.
 

@@ -4,11 +4,22 @@
 
 [GitHub · 소스 코드](https://github.com/mateaix/mateone) · [릴리스](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
 
-> 개인 모드는 Java 불필요 · 코딩 CLI 15개 연동 · 5개 언어 지원 · Apache 2.0
+> **풀스택 오픈 소스(Rust + Java)** · **개인 모드는 Java 불필요** · **코딩 CLI 30종(16종 ACP)** · **제로 텔레메트리** · **5개 언어** · **Apache 2.0**
 
-**MateOne은 모델 비교, 로컬 코딩 에이전트, 팀 승인을 한곳에 모은 오픈 소스 작업 공간입니다.** Arena에서 요구 사항에 대한 두 해석을 비교하고 익숙한 CLI로 관련 코드를 찾은 뒤 Git 변경 사항을 검토해 반영 여부를 결정하세요.
+**MateOne은 비공개 클라우드 백엔드가 없는 풀스택 오픈 소스 AI 엔지니어링 작업 공간입니다.** Arena에서 모델과 CLI를 나란히 비교하고, **30종의 로컬 코딩 CLI**(로컬 Ollama·LM Studio·Magpie를 Rust 브리지로 연결 가능)를 통합 관리하며, Git Diff 검토부터 팀 승인 워크플로까지 한곳에서 제어하세요.
 
 [첫 질문](docs/content/ko/start/intro.md) · [CLI 연결](docs/content/ko/models/local.md) · [변경 검토](docs/content/ko/workspace/review.md) · [승인 설정](docs/content/ko/workspace/workflow.md)
+
+## 한눈에 보는 MateOne
+
+| 핵심 역량 | 기본 제공 기능 |
+| --- | --- |
+| **30종 CLI + 로컬 브리지** | 국내 9종·글로벌 21종 CLI(**16종 ACP 웜 풀** + Codex App Server) 자동 탐지, TOML/JSON/YAML 기본 모델 자동 인식, **ACP 전용** 필터, 단건/일괄 읽기 전용 테스트, 손상 shim 제외, Ollama/LM Studio/Magpie/자체 키로 CLI 구동. |
+| **전문 Arena PK·3라운드 합의 토론** | 빠른 매치 프리셋(`로컬 vs 클라우드` / `모델 vs CLI` / `CLI vs CLI`), A ⇄ B 교체, 상호 비평·심판까지 가리는 **블라인드 모드**, **Diff 뷰**(차이만 보기·동일 줄 펼치기), 속도 차/배율/tok-s/비용 요약 바, **W-L-T 승률 순위표**, `.md` 복사/다운로드, `Alt+B` / `Alt+D`. |
+| **4프로토콜 네이티브 멀티모달** | 이미지 붙여넣기/드래그·라이트박스 주석; Rust `llm-bridge`가 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 간 이미지를 변환하고 `codex`·`opencode`·`aider`·ACP에 직접 전달. |
+| **병렬 에이전트 팀 & Worktree** | 독립 Git 워크트리로 병렬 개발, 턴별 변경 세트 롤백, `/diff` 줄별 리뷰 및 고위험 작업 대화형 승인. |
+| **세밀한 워크스페이스 UX** | 추가 디렉터리/워크트리 전환 팝오버, 고정 Plan/Todo 바, 대화형 확인 카드, 음성 입력, 스트리밍 중 대기열, 긴 텍스트 접기, Markdown / 2× PNG 내보내기, 12주 히트맵, 사이드바 맞춤화, `⌘F` / `⌘/` / `⌘±`. |
+| **Java 없는 개인판 → 오픈 팀 제어 평면** | 개인은 SQLite로 즉시 시작, 팀은 하이브리드 또는 Docker Compose(승인·스케줄러·목표·PR·IM 봇·RBAC·FinOps)로 동일 저장소에서 확장. |
 
 ## 빠른 시작
 
@@ -53,7 +64,7 @@ docker compose ps
 
 **0초에 ‘보고서’, 6초에 ‘예산’을 삭제했습니다. 9초에 실행 취소를 누르면 어떤 메모가 복구되나요?**
 
-**Arena**를 열고 두 모델에 6초·9초·10초 시점의 화면 상태를 설명하게 하면, 첫 번째 버튼이 언제 사라지는지 전제 차이를 바로 찾을 수 있습니다.
+**Arena**(`로컬 vs 클라우드` / `모델 vs CLI` / `CLI vs CLI` 프리셋 지원)에서 6·9·10초 시점의 화면 상태를 물어보세요. `Alt+B` **블라인드 모드**로 편견 없이 평가하고, `Alt+D` **Diff 뷰**(차이만 보기)로 전제 차이를 바로 찾습니다.
 
 | 가능한 설계 | 9초에 ‘예산’을 복구한 뒤 |
 | --- | --- |
@@ -64,13 +75,13 @@ docker compose ps
 
 모든 메모에 10초가 주어져야 한다면 인수 기준은 단순합니다. **9초에 ‘예산’을 복구해도 ‘보고서’의 실행 취소 버튼은 10초까지 남아 있어야 합니다.**
 
-두 답변이 도착하면 **Start Consensus Debate**로 서로의 가정(예: 페이지 새로고침 후 동작)을 검토한 뒤 결론을 채택하세요.
+답변 후에는 요약 바(속도 차·유사도·토큰·비용)를 확인하고 **무승부** 기록 또는 승자 채택으로 **W-L-T 순위표**를 갱신하거나 `.md` 보고서를 저장할 수 있습니다. **Start Consensus Debate**로 서로의 가정을 교차 검토한 뒤 결론을 채택하세요.
 
 [체험 가이드 따라하기](docs/content/ko/start/intro.md) · [모델 비교 방법](docs/content/ko/workspace/arena.md)
 
 ## 2 · 함께 코드 추적하고 수정하기
 
-데스크톱 앱에서 저장소를 열고, 방금 정한 규칙을 코딩 에이전트에게 그대로 전달하세요.
+데스크톱 앱에서 저장소를 열고 **30종의 로컬 CLI**(Claude Code, Codex, Gemini CLI, Kimi Code, Qoder, Qwen Code, Aider, Copilot, Goose, Amp, Droid, Cline, Kiro, Augment, Kilo, Crush, Vibe, OpenHands, Rovo Dev, Roo Code, Plandex 등) 중 하나를 선택해 코드 근거를 확인하세요.
 
 ```text
 삭제 핸들러, 실행 취소 알림, 타이머 정리 코드를 파일과 함수 이름으로 찾아 주세요.
@@ -78,7 +89,7 @@ docker compose ps
 먼저 실패하는 테스트를 작성하고, 구현을 고치기 전에 내 승인을 기다려 주세요.
 ```
 
-짧은 확인은 `@`로 관련 파일만 첨부하면 됩니다. 구현과 테스트를 나눌 때는 [에이전트 팀](docs/content/ko/workspace/orca.md)에서 역할을 분담하고, 동시 편집 전에 별도 워크트리를 할당한 뒤 실행하세요.
+짧은 확인은 `@`로 관련 파일이나 주석 스크린샷을 첨부하면 됩니다. 구현과 테스트를 나눌 때는 [에이전트 팀](docs/content/ko/workspace/orca.md)에서 별도 워크트리를 할당한 뒤 실행하세요.
 
 [![Git Diff · 대화 옆에서 변경 사항과 줄별 코멘트 확인](docs/public/readme/ko-diff.png)](docs/public/screens/ko-diff.webp)
 
@@ -100,6 +111,17 @@ docker compose ps
 
 [승인 워크플로](docs/content/ko/workspace/workflow.md) · [예약 작업](docs/content/ko/workspace/agents.md)
 
+## 풀스택 오픈 이중 평면을 선택하는 이유
+
+| 비교 항목 | 단일 CLI 래퍼 | 클라이언트 오픈 + 폐쇄형 클라우드 | **MateOne (풀스택 오픈 이중 평면)** |
+| --- | --- | --- | --- |
+| **백엔드 소스 코드** | 없음 / 로컬 스크립트 | 비공개 서버 | **동일 저장소 100% Apache 2.0** |
+| **오프라인·무로그인 완성도** | 단일 터미널 | 팀 기능 클라우드 종속 | **단독 완결(Java 불필요 SQLite)** |
+| **지원 CLI 수** | 1종 | 보통 3~5종 | **30종(16종 ACP 웜 풀 + 일괄 테스트)** |
+| **Ollama/Magpie CLI 브리지** | 환경 변수 수동 설정 | 제한적 | **Rust 4프로토콜 멀티모달 브리지** |
+| **Arena PK & 합의 토론** | 없음 | 없음 | **블라인드·Diff·W-L-T·`.md` 저장** |
+| **사용량 텔레메트리** | 도구별 상이 | 공식 빌드 기본 활성 다수 | **제로 SDK·제로 전송** |
+
 ## 연결 모드 선택
 
 | 환경 | 선택할 모드 | 작업 실행 위치 |
@@ -118,13 +140,19 @@ docker compose ps
 
 [요청 경로 따라가기](docs/content/ko/engineering/architecture.md) · [데스크톱 패키징](docs/content/ko/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 
+## 개인정보 보호 및 제로 텔레메트리
+
+- **외부 분석 SDK 없음, 텔레메트리 비콘 없음, 필수 클라우드 계정 없음.**
+- API 키는 AES-256-GCM으로 로컬 암호화되며, 감사 로그는 변조 방지 해시 체인으로 유지됩니다.
+- 요청 전송 전에 로컬 Ollama/LM Studio인지 클라우드/Magpie 라우팅인지 명확하게 표시됩니다.
+
 ## 더 알아보기
 
 Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·AionUi·cmux·Happy·MateOne 비교](docs/content/ko/start/compare.md)를 확인해 보세요.
 
 이미 Magpie를 쓰고 있다면 [Magpie 연결](docs/content/ko/models/local.md#magpie-연결)로 활성화된 모델과 라우팅 그룹을 바로 동기화할 수 있습니다.
 
-- **사용 안내** · [한국어 매뉴얼 홈](docs/content/ko/start/home.md) · [로컬 CLI 및 모델 연결](docs/content/ko/models/local.md)
+- **사용 안내** · [한국어 매뉴얼 홈](docs/content/ko/start/home.md) · [30종 로컬 CLI 및 브리지](docs/CLI_AND_BRIDGE.md)
 - **배포 및 API** · [설치와 실행](docs/content/ko/start/install.md) · [API 레퍼런스](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **기여 및 정책** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [전체 문서](docs/README.md)
 

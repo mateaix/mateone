@@ -6,14 +6,14 @@ Open Settings at the bottom left to choose your language, theme, and connection 
 
 ## Choose a mode
 
-- **Local (no Java needed):** best for solo work (`mateone start --open` or `/chat?mode=local` enters this mode directly). Chat, 15 local CLIs, Ollama/Magpie, Git diffs, local memory, companions, and background Cron schedules all run on your computer.
+- **Local (no Java needed):** best for solo work (`mateone start --open` or `/chat?mode=local` enters this mode directly). Chat, 30 local CLIs, Ollama/Magpie, Git diffs, local memory, companions, and background Cron schedules all run on your computer with zero telemetry.
 - **Hybrid:** use team accounts, shared chats, and workflow approvals together with files and CLIs on your computer.
 - **Backend only:** rely purely on team services; a remote server cannot directly read folders on your computer.
 
 | Everyday capability | Local (Zero-Java) | Hybrid / Team backend |
 | --- | --- | --- |
 | Chat, Arena PK & Consensus Debate | Included | Included |
-| Local files, `/diff` & 15 coding CLIs | Included | Included (Hybrid) |
+| Local files, `/diff` & 30 coding CLIs | Included | Included (Hybrid) |
 | Companions, local memory & Cron schedules | Included (`~/.mateone/`) | Included (shared) |
 | Team accounts, shared quotas & approvals | — | Included |
 

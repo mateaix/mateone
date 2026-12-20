@@ -102,7 +102,7 @@ const ecosystems = [
 
 export const homeContent = {
   'zh-CN': {
-    eyebrow: 'Apache-2.0 · 个人模式免 Java · 支持 15 个编程 CLI · 5 种语言',
+    eyebrow: 'Apache-2.0 · 个人模式免 Java · 支持 30 个编程 CLI（16 款 ACP）· 零遥测 · 5 种语言',
     h1Lead: '多个智能体，一个',
     h1Accent: '可控的 AI 工作台。',
     subtitle:
@@ -112,7 +112,7 @@ export const homeContent = {
     ctaSecondary: ['阅读文档', 'intro'],
     ecoLabel: '原生协同主流编程 CLI、模型供应商、本地引擎与开放工具链',
     ecosystems,
-    quoteLead: 'MateOne 把双平面架构、15 个本机编程 CLI 与独立 Git 工作树收进后台，',
+    quoteLead: 'MateOne 把双平面架构、30 个本机编程 CLI 与独立 Git 工作树收进后台，',
     quoteMuted: '只把清晰、能对比、可逐行审批的协作界面留在你眼前。',
     demo: {
       title: '直接在网页体验协同与方案对比。',
@@ -149,7 +149,7 @@ export const homeContent = {
         },
         {
           title: '直接复用电脑上已登录的编程 CLI',
-          desc: '自动识别 Claude Code、Codex、Gemini CLI 等 15 个本机工具，无需重复搬运账号。',
+          desc: '自动识别 Claude Code、Codex、Gemini、Aider、Kiro 等 30 个本机工具（16 款支持 ACP 暖连接），无需重复搬运账号。',
           shot: 'cli',
           caption: '本机 CLI 对端：核对可执行路径、状态与登录方式。',
           link: ['查看本机工具', 'local'],
@@ -212,7 +212,7 @@ export const homeContent = {
       cols: ['对比维度', '单 CLI / 多终端拼装', 'MateOne（开源）'],
       rows: [
         ['需求校验', '靠手贴输出到网页版反复对比', '内置 Arena 并排对比与共识辩论，接受前只保留一条答案'],
-        ['本机 CLI 管理', '终端分散、路径与登录状态各自维护', '统一扫描 15 个编程 CLI，与伙伴角色和权限解耦配置'],
+        ['本机 CLI 管理', '终端分散、路径与登录状态各自维护', '统一扫描 30 个编程 CLI（16 款 ACP），支持批量测活与模型探测'],
         ['多智能体隔离', '多个进程同时改同一个目录容易冲突', '内置智能体团队支持独立工作树与时间线报告核对'],
         ['代码审查与 Diff', '在编辑器与终端之间反复切换检查', '右侧内置 Diff、逐行批注、暂存核对与变更集回滚'],
         ['定时与团队审批', '关闭标签页即中断，缺少人工把关', '本地 Rust 后台 Cron 持久化运行；团队支持并行审批流'],
@@ -245,7 +245,7 @@ export const homeContent = {
         ],
         [
           '能直接复用我电脑上已有的 Claude Code 或 Codex 登录吗？',
-          '可以。在「更多 → 模型供应商 → 本机 CLI 对端」扫描已安装的 15 个编程 CLI，核对路径和状态后即可绑定给不同伙伴使用，无需重复配置。',
+          '可以。在「更多 → 模型供应商 → 本机 CLI 对端」扫描已安装的 30 个编程 CLI，核对路径和状态后即可绑定给不同伙伴使用，无需重复配置。',
         ],
         [
           '多个智能体同时改代码，会不会互相覆盖文件？',
@@ -273,7 +273,7 @@ export const homeContent = {
     },
   },
   en: {
-    eyebrow: 'Apache-2.0 · No Java for local mode · 15 coding CLIs · 5 languages',
+    eyebrow: 'Apache-2.0 · Zero-Java local mode · 30 CLIs (16 ACP) · Zero telemetry',
     h1Lead: 'Many agents, one ',
     h1Accent: 'controllable workspace.',
     subtitle:
@@ -283,7 +283,7 @@ export const homeContent = {
     ctaSecondary: ['Browse docs', 'intro'],
     ecoLabel: 'Built to work with leading coding CLIs, model providers, local engines and open tools',
     ecosystems,
-    quoteLead: 'MateOne keeps its dual-plane runtime, 15 local CLIs and isolated Git worktrees underneath, ',
+    quoteLead: 'MateOne keeps its dual-plane runtime, 30 local CLIs and isolated Git worktrees underneath, ',
     quoteMuted: 'leaving one clear workspace you can compare, inspect and approve line by line.',
     demo: {
       title: 'Try collaboration and Arena comparison right here.',
@@ -320,7 +320,7 @@ export const homeContent = {
         },
         {
           title: 'Reuse the coding CLIs already signed in',
-          desc: 'Discover 15 local CLIs including Claude Code, Codex and Gemini CLI without duplicating credentials.',
+          desc: 'Discover 30 local CLIs (16 ACP warm-pooled) including Claude Code, Codex, Gemini, Aider and Kiro without duplicating logins.',
           shot: 'cli',
           caption: 'Local CLI peers: verify executable paths, status and sign-in state.',
           link: ['Local tools', 'local'],
@@ -383,7 +383,7 @@ export const homeContent = {
       cols: ['Dimension', 'Single CLI / Terminal DIY', 'MateOne (Open Source)'],
       rows: [
         ['Requirement checks', 'Copy-paste outputs into web chats manually', 'Built-in Arena side-by-side comparison and consensus debate'],
-        ['Local CLI setup', 'Scattered terminals, paths and login states', 'Unified discovery for 15 coding CLIs decoupled from companion roles'],
+        ['Local CLI setup', 'Scattered terminals, paths and login states', 'Unified discovery for 30 CLIs (16 ACP) with batch test & model probe'],
         ['Multi-agent isolation', 'Parallel processes overwrite the same folder', 'Built-in Agent Teams with Git worktrees and report timelines'],
         ['Diff & code review', 'Jump between editor and terminal windows', 'Side-by-side Diff, inline feedback, staging checks and rollback'],
         ['Schedules & sign-off', 'Closing tabs stops runs; no approval trail', 'Persistent local Rust Cron plus parallel team approval workflows'],
@@ -444,7 +444,7 @@ export const homeContent = {
     },
   },
   ja: {
-    eyebrow: 'Apache-2.0 · ローカルは Java 不要 · 15 種の CLI · 5 言語',
+    eyebrow: 'Apache-2.0 · ローカル Java 不要 · 30 種の CLI（16 種 ACP）· ゼロテレメトリ',
     h1Lead: '複数のエージェントを、',
     h1Accent: '制御できる一つの作業場に。',
     subtitle:
@@ -454,7 +454,7 @@ export const homeContent = {
     ctaSecondary: ['ドキュメント', 'intro'],
     ecoLabel: '主要なコーディング CLI・モデル・ローカルエンジン・MCP に対応',
     ecosystems,
-    quoteLead: 'MateOne はデュアルプレーン構成と 15 種の CLI、Git ワークツリーを裏側にまとめ、',
+    quoteLead: 'MateOne はデュアルプレーン構成と 30 種の CLI、Git ワークツリーを裏側にまとめ、',
     quoteMuted: '比較・確認・承認しやすい一つの画面だけを手元に残します。',
     demo: {
       title: 'チーム連携と比較をこのページで体験。',
@@ -491,7 +491,7 @@ export const homeContent = {
         },
         {
           title: '導入済みのローカル CLI をそのまま利用',
-          desc: 'Claude Code・Codex・Gemini CLI など 15 種を自動検出し、再ログインの手間を減らします。',
+          desc: 'Claude Code・Codex・Gemini・Aider・Kiro など 30 種（16 種 ACP）を自動検出し、再ログインの手間を減らします。',
           shot: 'cli',
           caption: 'ローカル CLI：実行パスとログイン状態を一括確認。',
           link: ['ローカルツールへ', 'local'],
@@ -554,7 +554,7 @@ export const homeContent = {
       cols: ['比較項目', '単体 CLI / ターミナル併用', 'MateOne（オープンソース）'],
       rows: [
         ['要件の検証', '手動で Web チャットへ貼り付けて比較', 'Arena 並列比較と合意ディベートを標準搭載'],
-        ['CLI 管理', '端末ごとにパスやログイン状態が分散', '15 種の CLI を一括検出し役割と分離して設定'],
+        ['CLI 管理', '端末ごとにパスやログイン状態が分散', '30 種の CLI を一括検出しモデル検知・一括テストに対応'],
         ['並列作業の隔離', '同一ディレクトリを同時編集して衝突', 'チーム機能で Git ワークツリーと報告履歴を管理'],
         ['差分レビュー', 'エディタと端末を往復して確認', '右側 Diff・行コメント・ステージ確認・ロールバック'],
         ['定期実行・承認', 'タブを閉じると停止、承認履歴なし', 'ローカル Rust Cron 永続実行＋並列承認ワークフロー'],
@@ -615,7 +615,7 @@ export const homeContent = {
     },
   },
   es: {
-    eyebrow: 'Apache-2.0 · Sin Java en modo local · 15 CLI · 5 idiomas',
+    eyebrow: 'Apache-2.0 · Sin Java en local · 30 CLI (16 ACP) · Cero telemetría',
     h1Lead: 'Varios agentes, un ',
     h1Accent: 'espacio de trabajo bajo control.',
     subtitle:
@@ -625,7 +625,7 @@ export const homeContent = {
     ctaSecondary: ['Ver guía', 'intro'],
     ecoLabel: 'Compatible con los principales CLI de código, proveedores, motores locales y MCP',
     ecosystems,
-    quoteLead: 'MateOne oculta su arquitectura dual, 15 CLI locales y worktrees de Git en segundo plano, ',
+    quoteLead: 'MateOne oculta su arquitectura dual, 30 CLI locales y worktrees de Git en segundo plano, ',
     quoteMuted: 'para dejar una interfaz clara donde puedes comparar, inspeccionar y aprobar cada cambio.',
     demo: {
       title: 'Prueba la colaboración y la comparación aquí mismo.',
@@ -662,7 +662,7 @@ export const homeContent = {
         },
         {
           title: 'Reutiliza tus CLI ya iniciados',
-          desc: 'Detecta 15 CLI como Claude Code, Codex y Gemini CLI sin repetir credenciales.',
+          desc: 'Detecta 30 CLI (16 ACP) como Claude Code, Codex, Gemini, Aider y Kiro sin repetir credenciales.',
           shot: 'cli',
           caption: 'CLI locales: revisa rutas, estado e inicio de sesión.',
           link: ['Herramientas locales', 'local'],
@@ -725,7 +725,7 @@ export const homeContent = {
       cols: ['Dimensión', 'CLI sueltos / terminales', 'MateOne (Open Source)'],
       rows: [
         ['Validación', 'Copiar y pegar salidas entre pestañas', 'Arena integrada y debate de consenso lado a lado'],
-        ['Gestión de CLI', 'Rutas y sesiones dispersas por terminal', 'Escaneo de 15 CLI separado de roles y permisos'],
+        ['Gestión de CLI', 'Rutas y sesiones dispersas por terminal', 'Escaneo de 30 CLI (16 ACP) con prueba en lote y modelo detectado'],
         ['Aislamiento', 'Riesgo de sobrescribir el mismo repo', 'Equipos con Git worktrees y línea temporal'],
         ['Revisión Diff', 'Cambiar sin parar entre editor y consola', 'Diff lateral, notas en línea y reversión por turno'],
         ['Cron y aprobación', 'Se corta al cerrar; sin trazabilidad', 'Cron local persistente y flujos de aprobación'],
@@ -758,7 +758,7 @@ export const homeContent = {
         ],
         [
           '¿Puedo reutilizar sesiones de Claude Code o Codex?',
-          'Sí. Escanea los 15 CLI instalados en Más → Proveedores → Pares CLI locales y asígnalos a tus compañeros.',
+          'Sí. Escanea los 30 CLI instalados en Más → Proveedores → Pares CLI locales y asígnalos a tus compañeros.',
         ],
         [
           '¿Dos agentes pueden sobrescribir el mismo archivo?',
@@ -786,7 +786,7 @@ export const homeContent = {
     },
   },
   ko: {
-    eyebrow: 'Apache-2.0 · 로컬 Java 불필요 · 15개 코딩 CLI · 5개 언어',
+    eyebrow: 'Apache-2.0 · 로컬 Java 불필요 · 30종 CLI(16종 ACP) · 제로 텔레메트리',
     h1Lead: '여러 에이전트를, 하나의 ',
     h1Accent: '제어 가능한 작업 공간에.',
     subtitle:
@@ -796,7 +796,7 @@ export const homeContent = {
     ctaSecondary: ['문서 보기', 'intro'],
     ecoLabel: '주요 코딩 CLI, 모델 제공사, 로컬 엔진, MCP와 함께 동작',
     ecosystems,
-    quoteLead: 'MateOne은 이중 평면 런타임, 15개 로컬 CLI, Git 워크트리를 뒤쪽에 정리하고 ',
+    quoteLead: 'MateOne은 이중 평면 런타임, 30종 로컬 CLI, Git 워크트리를 뒤쪽에 정리하고 ',
     quoteMuted: '비교하고 검토하고 승인하기 쉬운 화면 하나만 남깁니다.',
     demo: {
       title: '이 페이지에서 바로 협업과 비교를 체험하세요.',
@@ -833,7 +833,7 @@ export const homeContent = {
         },
         {
           title: '로그인된 로컬 CLI를 그대로 재사용',
-          desc: 'Claude Code, Codex, Gemini CLI 등 15개 도구를 자동 탐색해 중복 로그인을 줄입니다.',
+          desc: 'Claude Code, Codex, Gemini, Aider, Kiro 등 30종(16종 ACP)을 자동 탐색해 중복 로그인을 줄입니다.',
           shot: 'cli',
           caption: '로컬 CLI: 실행 경로와 로그인 상태를 확인합니다.',
           link: ['로컬 도구', 'local'],
@@ -896,7 +896,7 @@ export const homeContent = {
       cols: ['비교 항목', '단일 CLI / 터미널 조합', 'MateOne (오픈소스)'],
       rows: [
         ['요구사항 검증', '웹 채팅에 수동으로 붙여넣어 비교', '내장 Arena 병렬 비교와 합의 토론 지원'],
-        ['CLI 관리', '터미널마다 경로와 로그인 상태가 분산', '15개 CLI 통합 탐색 및 역할/권한 분리 설정'],
+        ['CLI 관리', '터미널마다 경로와 로그인 상태가 분산', '30종 CLI 통합 탐색·일괄 테스트 및 모델 자동 인식'],
         ['병렬 작업 격리', '같은 디렉터리 동시 수정 시 충돌 위험', 'Git 워크트리와 타임라인 보고 검증'],
         ['Diff 검토', '편집기와 터미널을 반복 왕복', '측면 Diff, 줄별 댓글, 스테이징 확인, 롤백'],
         ['예약 및 승인', '탭을 닫으면 중단, 승인 이력 없음', '로컬 Rust Cron 영속 실행 + 병렬 승인 흐름'],

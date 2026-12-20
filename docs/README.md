@@ -4,6 +4,8 @@
 
 [桌面应用](content/zh-CN/start/desktop.md) · [GitHub 开源项目](https://github.com/mateaix/mateone) · [Releases 发布页](https://github.com/mateaix/mateone/releases)
 
+> **全栈开源双平面**（Desktop + Web + Rust 本地执行面 + Java 团队控制面）· **30 款编程 CLI**（16 款 ACP 暖连接）· **专业 PK 竞技场与三轮共识辩论** · **四协议多模态桥接** · **零遥测与本地数据主权** · **Apache 2.0**
+
 ## Find your guide · 按任务查找
 
 | Language | Install | Connect a model | Troubleshoot |
@@ -39,7 +41,7 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 
 ## 参考资料
 
-- [工作台入口和快捷键](USER_GUIDE.md) · [15 个本机 CLI 与本地桥接说明](CLI_AND_BRIDGE.md)
+- [工作台入口和快捷键](USER_GUIDE.md) · [30 个本机 CLI 与本地桥接说明](CLI_AND_BRIDGE.md)
 - [部署与本地开发指南](DEPLOYMENT.md) · [接口参考](API.md) · [系统架构](../ARCHITECTURE.md) · [界面规范](UI_DESIGN_SPEC.md)
 
 ## 维护与构建

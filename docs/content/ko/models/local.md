@@ -1,6 +1,6 @@
 # 로컬 Codex와 모델
 
-코딩 도구는 CLI에서, 모델 서버는 로컬 앱 가져오기에서 연결합니다.
+Codex, Claude Code, Gemini, Kimi, Aider, Copilot, Goose, Kiro, Augment, Kilo, Crush, Vibe, OpenHands, Rovo Dev, Roo Code, Plandex 등 **30종 로컬 코딩 CLI**(16종 ACP 웜 풀)는 CLI 설정에서 연결하세요. ACP 전용 필터, 모델 자동 탐지, 단건/일괄 테스트, 네이티브 이미지 전달을 지원하며 모델 서버는 로컬 앱 가져오기에서 연결합니다.
 
 ## Codex 로그인 사용
 

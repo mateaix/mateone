@@ -6,7 +6,7 @@ Send one prompt to two models. Each side makes a separate request and may incur 
 
 **Composer** → **Arena** → A / B
 
-Enable Arena below the composer. Pick a model for A and another for B. Start with a text task so two agents cannot edit the same files at once.
+Enable Arena below the composer. Use quick matchup presets (`Local vs Cloud`, `Model vs CLI`, `CLI vs CLI`) or click `⇄ VS` to swap A and B. Start with a text task so two agents cannot edit the same files at once.
 
 ![Arena · Choose both models before sending](../../../public/screens/en-arena.webp)
 
@@ -24,7 +24,7 @@ Label any assumption about reloading the page.
 
 Adopt the clearer answer and ask for a state transition table. If one side fails, check its permissions and quota before retrying.
 
-Save any useful details from the other side before clicking Adopt Answer. MateOne writes the selected answer to the conversation and closes the comparison. It does not merge both replies. If one request fails, retry just that side.
+Save any useful details from the other side before adopting. Use the summary strip to inspect speed delta, multiplier, line similarity, tokens, and slot cost; press `Alt+B` for **Blind Mode** (masking model names and suppliers across PK, Round 2 critiques, and Round 3 judge) and `Alt+D` for inline **Diff View** (`Only Differences` + expandable identical folds). Mark a **Tie** or adopt the winner to update your local **W-L-T Leaderboard**, and copy or download the `.md` report. Adopting writes the selected answer to the conversation and closes the comparison without merging both replies. If one request fails, retry just that side.
 
 ## When answers disagree
 

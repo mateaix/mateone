@@ -6,7 +6,7 @@ Envía una pregunta a dos modelos. Cada lado realiza una petición y puede gener
 
 **Debajo del mensaje** → **Arena** → A / B
 
-Activa Arena bajo el cuadro de texto y elige los modelos A y B. Empieza con una tarea de texto para evitar ediciones simultáneas.
+Activa Arena bajo el cuadro de texto. Usa los preajustes rápidos (`Local vs Nube`, `Modelo vs CLI`, `CLI vs CLI`) o pulsa `⇄ VS` para intercambiar A y B. Empieza con una tarea de texto para evitar ediciones simultáneas.
 
 ![Arena · Selecciona ambos modelos antes de enviar](../../../public/screens/es-arena.webp)
 
@@ -24,7 +24,7 @@ Señala los supuestos sobre la recarga de la página.
 
 Adopta la respuesta más clara y pide una tabla de estados. Si falla un lado, comprueba sus permisos y cuota antes de repetir.
 
-Copia los detalles útiles del otro lado antes de adoptar una respuesta. El panel se cierra y solo se guarda la respuesta elegida en el hilo. Si falla una petición, puedes reintentar ese lado.
+Copia los detalles útiles del otro lado antes de adoptar una respuesta. Revisa en la barra de resumen la velocidad, similitud, tokens y coste; pulsa `Alt+B` para el **Modo ciego** (oculta nombres y proveedores incluso en críticas y juez) y `Alt+D` para **Diff View** (`Solo diferencias` + bloques plegables). Registra un **Empate** o adopta al ganador para actualizar la clasificación **W-L-T**, y copia o descarga el informe `.md`. El panel se cierra y solo se guarda la respuesta elegida. Si falla una petición, puedes reintentar ese lado.
 
 ## Si las respuestas discrepan
 

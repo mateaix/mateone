@@ -4,11 +4,22 @@
 
 [GitHub · Source](https://github.com/mateaix/mateone) · [Releases](https://github.com/mateaix/mateone/releases) · [Issues](https://github.com/mateaix/mateone/issues)
 
-> Personal mode without Java · 15 coding CLI integrations · 5 UI languages · Apache 2.0
+> **Full-Stack Open Source (Rust + Java)** · **Zero-Java Personal Mode** · **30 Coding CLIs (16 ACP)** · **Zero Telemetry** · **5 Languages** · **Apache 2.0**
 
-**MateOne brings model comparison, local coding agents and team approvals into one open-source workspace.** Compare two interpretations of a requirement in Arena, ask a CLI you already use to find the relevant code, then review the Git diff before accepting the change.
+**MateOne is the full-stack open-source AI engineering workspace where nothing is hidden behind a closed cloud backend.** Compare two models or coding CLIs side-by-side in a pro-grade Arena, drive **30 installed coding CLIs** (even powered by local Ollama, LM Studio, or Magpie through the Rust Bridge), review every Git diff and worktree locally, and scale seamlessly to team workflows and human approvals.
 
 [Try one prompt](docs/content/en/start/intro.md) · [Connect a CLI](docs/content/en/models/local.md) · [Review a patch](docs/content/en/workspace/review.md) · [Set up approvals](docs/content/en/workspace/workflow.md)
+
+## MateOne at a glance
+
+| Capability | What you get out of the box |
+| --- | --- |
+| **30 Coding CLIs + Bridge Proxy** | Auto-detect 9 domestic & 21 global CLIs (**16 with ACP warm pools** + Codex App Server), auto-probe configured models (TOML/JSON/YAML), filter **ACP Only**, run single or batch read-only tests, filter broken shims, and power any CLI with Ollama, LM Studio, Magpie, or custom API keys. |
+| **Pro Arena PK & 3-Round Debate** | Quick matchup presets (`Local vs Cloud`, `Model vs CLI`, `CLI vs CLI`), A ⇄ B swap, **Blind Mode** masking models across PK + Round 2 critiques + Round 3 judge, inline **Line-Diff** (`Only Differences` + expandable identical folds), speed/multiplier/tok-s/cost summary strip, **W-L-T Leaderboard**, Copy/Save `.md` report, `Alt+B` / `Alt+D`. |
+| **Native 4-Way Multimodal Pipeline** | Paste or drag images with inline lightbox annotation; Rust `llm-bridge` translates images across **OpenAI Chat ⇄ OpenAI Responses ⇄ Anthropic ⇄ Gemini** and delivers native attachments to `codex`, `opencode`, `aider`, and ACP peers. |
+| **Parallel Agent Teams & Worktrees** | Split work across isolated Git worktrees, track per-turn ChangeSets with one-click rollback, inspect `/diff` line-by-line, and confirm high-risk actions via interactive approval cards. |
+| **Workspace Craft** | Quick Workspace Popover (Extra Dirs + Worktrees), Pinned Plan/Todo bar, Interactive Clarification Cards, Voice Dictation, Queue-while-streaming, Long-paste fold, Multi-select Markdown / 2× PNG export, 12-week Monitor Heatmap, Custom Sidebar, `⌘F` / `⌘/` / `⌘±`. |
+| **Solo → Full Open Team Plane** | Start with **Zero-Java** SQLite local mode on your laptop. Upgrade to **Hybrid** or **Docker Compose** team control plane (approvals, scheduler, goals, PR tracking, IM bots, RBAC, FinOps) — 100% open source in this repository. |
 
 ## Quick start
 
@@ -53,7 +64,7 @@ docker compose ps
 
 **Delete Report at 0 seconds, then Budget at 6. At 9 seconds, press Undo. Which note can you get back?**
 
-Open **Arena** and ask both models to describe the screen at 6, 9 and 10 seconds. Look for the moment the first button disappears.
+Open **Arena** (or pick a quick matchup preset: `Local vs Cloud`, `Model vs CLI`, `CLI vs CLI`) and ask both sides to describe the screen at 6, 9 and 10 seconds. Toggle **Blind Mode** (`Alt+B`) to judge purely on reasoning, then switch to **Diff View** (`Alt+D`) with **Only Differences** to spotlight where assumptions diverge.
 
 | Possible design | What happens after you restore Budget at 9 seconds? |
 | --- | --- |
@@ -64,13 +75,13 @@ Open **Arena** and ask both models to describe the screen at 6, 9 and 10 seconds
 
 If every note gets ten seconds, the acceptance test is simple. **Restore Budget at nine seconds. Report must still have its own Undo button until second ten.**
 
-When both answers are in, choose **Start Consensus Debate** to let each side critique the other. Check the judge’s summary for assumptions, especially what happens on refresh. Critiques and the verdict add model calls.
+When both answers are in, check the summary strip (speed delta, similarity %, tokens, cost), mark a **Tie** or adopt the winner to update your local **W-L-T Leaderboard**, export or save the Markdown comparison report, or choose **Start Consensus Debate** to let both sides critique each other before a judge summarizes the assumptions. Critiques and the verdict add model calls.
 
 [Try a design review](docs/content/en/start/intro.md) · [Compare models](docs/content/en/workspace/arena.md)
 
 ## 2 · Build together
 
-Open the repository in the desktop app. Give a coding agent the rule and ask a question the code can settle.
+Open the repository in the desktop app. Pick any of your **30 coding CLIs** (Claude Code, Codex, Gemini CLI, Kimi Code, Qoder, Qwen Code, CodeBuddy, WorkBuddy, Taiyi, Aider, Copilot, Goose, Amp, Droid, Cline, Kiro, Augment, Kilo, Crush, Vibe, OpenHands, Rovo Dev, Roo Code, Plandex, and more) and ask a question the code can settle.
 
 ```text
 Find the delete handler, the Undo notification and the timer cleanup code.
@@ -78,7 +89,7 @@ List the files and functions. Does a second deletion cancel the first timer?
 Show the evidence and write a failing test. Wait for my approval before changing the implementation.
 ```
 
-For a quick check, attach the relevant files with `@`. For a larger change, have one member of an [Agent Team](docs/content/en/workspace/orca.md) trace the timer while another writes a regression test. Set up separate worktrees before choosing **Plan & Run**. That button starts work immediately.
+For a quick check, attach relevant files with `@` or paste annotated screenshots directly into the composer. For a larger change, have one member of an [Agent Team](docs/content/en/workspace/orca.md) trace the timer while another writes a regression test. Set up separate worktrees before choosing **Plan & Run**. That button starts work immediately.
 
 [![Git Diff · Inspect the changes beside the conversation](docs/public/readme/en-diff.png)](docs/public/screens/en-diff.webp)
 
@@ -90,11 +101,11 @@ Use `/diff` to see whether each note has its own timer and whether the test cove
 <summary>Workspace shortcuts and monitoring</summary>
 
 - Use `/connect` for providers, local engines or messaging bots, `/hire` for companions and `/task` for tasks.
-- Mention a companion with `@` or mention two to compare their answers.
+- Mention a companion with `@` or mention two to compare their answers; use `Alt+B` (Blind Mode) and `Alt+D` (Diff View) inside Arena.
 - Approve or deny tool requests in chat. Check each turn’s changes and look for later edits before reverting.
-- Open Monitor to inspect tokens, costs, context usage and local processes, or release idle engines. Compare estimated routing costs in [model settings](docs/content/en/models/accounts.md).
+- Open Monitor to inspect tokens, costs, context usage, the 12-week activity heatmap, and local processes, or release idle ACP/Codex warm pools.
 - Paste or drag images with inline lightbox annotation, attach Extra Dirs or switch Git Worktrees from the folder popover, use voice dictation, track progress with the pinned Plan/Todo bar and interactive clarification cards, and export selected messages as Markdown or a 2× PNG card.
-- Customize sidebar navigation ordering and pins, review the 12-week activity heatmap in Monitor, tune reading text size (`⌘-`/`⌘+`/`⌘0`) and user bubble styles, and use `⌘F` (in-chat search) or `⌘/` (shortcut cheat sheet).
+- Customize sidebar navigation ordering and pins, tune reading text size (`⌘-`/`⌘+`/`⌘0`) and user bubble styles, and use `⌘F` (in-chat search) or `⌘/` (shortcut cheat sheet).
 - Switch among English, Simplified Chinese, Japanese, Spanish and Korean in Settings.
 
 </details>
@@ -112,6 +123,17 @@ Coming back later? Look for **Needs input** in the task inbox. Snooze lower-prio
 [![Workflow · Two checks converge on a human approval step](docs/public/readme/en-approval.png)](docs/public/screens/en-approval.webp)
 
 [Workflow approvals](docs/content/en/workspace/workflow.md) · [Scheduled tasks](docs/content/en/workspace/agents.md)
+
+## Why full-stack open dual-plane?
+
+| Dimension | Single-CLI Terminal Wrappers | Open Client + Closed Cloud Backend | **MateOne (Full-Stack Open Dual-Plane)** |
+| --- | --- | --- | --- |
+| **Backend source code** | None / local script only | Closed-source proprietary server | **100% Apache 2.0 in this repo** (Rust + Java) |
+| **Offline / zero-login completeness** | Single terminal only | Core team features locked behind cloud account | **Complete solo workspace** (Zero-Java SQLite) |
+| **Supported coding CLIs** | 1 CLI | Typically 3–5 built-in engines | **30 CLIs** (16 ACP warm-pooled + batch test) |
+| **Run CLIs via local Ollama / Magpie** | Manual env hacks | Limited or cloud-routed | **Built-in 4-way Rust multimodal bridge** |
+| **Arena PK & Consensus Debate** | Not included | Not included | **Built-in Blind Mode, Diff, W-L-T, `.md` export** |
+| **Usage telemetry** | Varies | Often enabled by default in official builds | **Zero telemetry SDKs, zero tracking beacons** |
 
 ## Choose a connection mode
 
@@ -133,13 +155,19 @@ Both desktop and Compose use unified Rust ports `8081–8084`. If `/diff` fails,
 
 [Trace a request](docs/content/en/engineering/architecture.md) · [Build an installer](docs/content/en/engineering/packaging.md) · [Architecture notes](ARCHITECTURE.md)
 
+## Privacy & zero telemetry
+
+- **Zero third-party analytics SDKs, zero telemetry beacons, and zero mandatory cloud accounts.** Neither the source build nor desktop builds phone home with usage statistics.
+- **Local-first credentials & auditability.** Stored API keys use AES-256-GCM encryption; execution traces maintain tamper-evident hash chains.
+- **Explicit routing transparency.** The composer and model badges clearly show whether a request stays on local Ollama/LM Studio or routes to a cloud API or Magpie group.
+
 ## Learn more
 
 Running Codex, Claude Code or Gemini CLI side by side? [Compare local CLI management in Orca, T3 Code, AionUi, cmux, Happy and MateOne](docs/content/en/start/compare.md).
 
 Already using Magpie? [Connect its gateway](docs/content/en/models/local.md#connect-magpie) to sync the models and routing groups you have enabled.
 
-- **Use the workspace** · [Documentation home](docs/content/en/start/home.md) · [Local CLIs and model bridge](docs/content/en/models/local.md) · [Complete Chinese reference](docs/USER_GUIDE.md)
+- **Use the workspace** · [Documentation home](docs/content/en/start/home.md) · [30 Local CLIs & bridge reference](docs/CLI_AND_BRIDGE.md) · [Complete Chinese reference](docs/USER_GUIDE.md)
 - **Deploy and integrate** · [Install and quick start](docs/content/en/start/install.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
 

@@ -1,6 +1,6 @@
 # Local Codex and model servers
 
-Use the CLI settings for any of the 15 supported local coding tools (including Codex, Claude Code, Gemini CLI, Kimi Code, WorkBuddy, CodeBuddy, Taiyi, and DeepSeek Harness) and the local app importer for model servers.
+Use the CLI settings for any of the **30 supported local coding tools** (16 ACP warm-pooled, including Codex, Claude Code, Gemini CLI, Kimi Code, WorkBuddy, CodeBuddy, Taiyi, DeepSeek Harness, Aider, Copilot, Goose, Amp, Droid, Cline, Kiro, Augment, Kilo, Crush, Vibe, OpenHands, Rovo Dev, Roo Code, and Plandex) with ACP-only filtering, auto-detected model tags, single/batch quick tests, broken-shim filtering, and native image delivery. Use the local app importer for model servers.
 
 ## Reuse your Codex login
 

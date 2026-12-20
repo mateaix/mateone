@@ -1,6 +1,6 @@
 # Codex y modelos locales
 
-La CLI permite usar una herramienta de programación. La importación de aplicaciones conecta un servidor de modelos.
+Usa los ajustes de CLI para cualquiera de las **30 herramientas locales** (16 con pool ACP: Codex, Claude Code, Gemini, Kimi, Aider, Copilot, Goose, Kiro, Augment, Kilo, Crush, Vibe, OpenHands, Rovo Dev, Roo Code, Plandex y más), con filtro Solo ACP, detección automática de modelo, pruebas en lote y envío nativo de imágenes. Usa la importación local para servidores de modelos.
 
 ## Usa tu sesión de Codex
 

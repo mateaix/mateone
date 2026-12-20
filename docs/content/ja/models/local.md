@@ -1,6 +1,6 @@
 # ローカルの Codex とモデル
 
-端末のツールは CLI から、モデルサーバーはローカルアプリから接続します。
+端末のツール（Codex・Claude Code・Gemini・Kimi・Aider・Copilot・Goose・Kiro・Augment・Kilo・Crush・Vibe・OpenHands・Rovo Dev・Roo Code・Plandex など **30 種、16 種が ACP 暖接続**）は CLI 設定から接続します。ACP のみフィルタ、自動モデル検出、単体/一括テスト、ネイティブ画像送信に対応しています。モデルサーバーはローカルアプリから取り込みます。
 
 ## Codex の認証を使う
 

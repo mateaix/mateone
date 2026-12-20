@@ -1,6 +1,6 @@
 # 用本机 Codex，或导入本地模型
 
-先分清电脑上正在运行的是什么。Codex、Claude Code、Kimi Code、WorkBuddy、CodeBuddy、太一工作等 15 个工具属于能读写项目的本机命令行工具（CLI）。Ollama、LM Studio、Magpie 等应用提供模型服务。两类入口都在「模型供应商」里。
+先分清电脑上正在运行的是什么。Codex、Claude Code、Kimi Code、WorkBuddy、CodeBuddy、太一工作、Aider、Copilot、Goose、Amp、Droid、Cline、Kiro、Augment、Kilo、Crush、Vibe、OpenHands、Rovo Dev、Roo Code、Plandex 等 **30 个工具**（16 款支持 ACP 暖连接）属于能读写项目的本机命令行工具（CLI），面板支持「仅 ACP」筛选、自动模型探测、单个/批量测活与原生图片直传。Ollama、LM Studio、Magpie 等应用提供模型服务。两类入口都在「模型供应商」里。
 
 ## 沿用 Codex 登录
 

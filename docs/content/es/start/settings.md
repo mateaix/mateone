@@ -6,14 +6,14 @@ Abre Ajustes abajo a la izquierda para elegir idioma, tema y modo de ejecución,
 
 ## Elige un modo
 
-- **Local (sin Java):** ideal para uso individual (`mateone start --open` o `/chat?mode=local` entran directamente). Chat, 15 CLI locales, Ollama/Magpie, diferencias Git, memoria local, compañeros y tareas Cron en segundo plano funcionan en tu equipo.
+- **Local (sin Java):** ideal para uso individual (`mateone start --open` o `/chat?mode=local` entran directamente). Chat, 30 CLI locales, Ollama/Magpie, diferencias Git, memoria local, compañeros y tareas Cron en segundo plano funcionan en tu equipo sin telemetría.
 - **Híbrido:** combina cuentas del equipo y aprobaciones con archivos y CLI de tu ordenador.
 - **Solo servidor:** usa únicamente servicios del equipo; el servidor remoto no accede directamente a tus carpetas locales.
 
 | Capacidad | Local (sin Java) | Híbrido / Servidor de equipo |
 | --- | --- | --- |
 | Chat, Arena y debate de consenso | Incluido | Incluido |
-| Archivos locales, `/diff` y 15 CLI | Incluido | Incluido (Híbrido) |
+| Archivos locales, `/diff` y 30 CLI | Incluido | Incluido (Híbrido) |
 | Compañeros, memoria local y tareas Cron | Incluido (`~/.mateone/`) | Incluido (compartido) |
 | Cuentas, cuotas compartidas y aprobaciones | — | Incluido |
 

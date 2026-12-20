@@ -87,7 +87,7 @@ npm --prefix docs/performance ci
 npm --prefix docs run perf
 ```
 
-The audit builds the static site, serves it on loopback with gzip compression and runs Lighthouse once per language and device profile. Open `docs/performance/reports/summary.json` for the scores or import a per-page JSON report into Lighthouse. The [GitHub workflow](../.github/workflows/docs-performance.yml) saves the reports for 14 days, including failed checks.
+The audit builds the static site, serves it on loopback with gzip compression and initializes Lighthouse on a separate page with no site assets. It then runs Lighthouse once per language and device profile. Open `docs/performance/reports/summary.json` for the scores or import a per-page JSON report into Lighthouse. The [GitHub workflow](../.github/workflows/docs-performance.yml) saves the reports for 14 days, including failed checks.
 
 The target is 100 in every category. To allow for runner variation, the [regression checks](performance/budget.mjs) require at least 95 for performance and 100 for accessibility, best practices and SEO. They also check these limits on every homepage.
 

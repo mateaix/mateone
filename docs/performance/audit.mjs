@@ -22,6 +22,11 @@ const types = {
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname;
+    if (path === '/warmup.html') {
+      res.setHeader('Content-Type', 'text/html');
+      res.end('<!doctype html><title>Calibration</title><p>Ready</p>');
+      return;
+    }
     const mime = types[extname(path)];
     if (!mime || !/^\/docs\/[\w./-]+$/.test(path)) throw Error('Invalid path');
     const file = new URL('.' + path.slice('/docs'.length), dist);
@@ -46,9 +51,12 @@ try {
   chrome = await launch({
     chromeFlags: ['--headless=new', '--no-first-run', '--disable-background-networking'],
   });
+  // Initialize Lighthouse and Chrome without fetching any site assets.
+  const base = 'http://127.0.0.1:' + server.address().port;
+  await lighthouse(base + '/warmup.html', { port: chrome.port, logLevel: 'error', onlyCategories: ['performance'] });
   for (const lang of ['en', 'zh-CN', 'ja', 'es', 'ko']) {
     for (const mode of ['mobile', 'desktop']) {
-      const url = 'http://127.0.0.1:' + server.address().port + '/docs/' + lang + '-home.html';
+      const url = base + '/docs/' + lang + '-home.html';
       const { lhr } = await lighthouse(
         url,
         { port: chrome.port, logLevel: 'error', onlyCategories: Object.keys(minimum) },

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ArrowUpCircle, Check, Copy, RefreshCw } from 'lucide-react';
+import { ArrowUpCircle, Check, Copy, Play, RefreshCw, Search } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import {
   checkLocalCliUpdates,
   runLocalCliUpdate,
+  streamLocalCliTurn,
   type CliUpdateCheckItem,
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
@@ -45,6 +46,63 @@ export function ModelsLocalCliPanel({
     Record<string, { ok: boolean; message: string }>
   >({});
   const [checkError, setCheckError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [testingKind, setTestingKind] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<
+    Record<string, { ok: boolean; latencyMs: number; message: string }>
+  >({});
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const displayedCliHarnesses = normalizedQuery
+    ? filteredCliHarnesses.filter((peer) => {
+        const hay = `${peer.displayName ?? ''} ${peer.kind} ${peer.vendor ?? ''} ${peer.protocol ?? ''} ${peer.binary ?? ''}`.toLowerCase();
+        return hay.includes(normalizedQuery);
+      })
+    : filteredCliHarnesses;
+
+  const handleQuickTestCli = async (peer: LocalCliHarnessInfo) => {
+    const pref = cliPrefs[peer.kind] ?? {};
+    setTestingKind(peer.kind);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 20000);
+    const t0 = performance.now();
+    try {
+      const summary = await streamLocalCliTurn({
+        harnessKind: peer.kind,
+        cwd: '.',
+        prompt: 'Reply with exactly OK',
+        permissionMode: 'plan',
+        interactivePermissions: false,
+        model: pref.defaultModel || undefined,
+        credentialMode: pref.credentialMode ?? 'native',
+        binaryPath: pref.customBinaryPath?.trim() || undefined,
+        signal: controller.signal,
+      });
+      const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+      setTestResults((prev) => ({
+        ...prev,
+        [peer.kind]: {
+          ok: true,
+          latencyMs,
+          message: (summary.finalText || 'OK').trim().slice(0, 80),
+        },
+      }));
+    } catch (err) {
+      const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+      const msg = err instanceof Error ? err.message : 'Test failed';
+      setTestResults((prev) => ({
+        ...prev,
+        [peer.kind]: {
+          ok: false,
+          latencyMs,
+          message: msg.slice(0, 140),
+        },
+      }));
+    } finally {
+      window.clearTimeout(timer);
+      setTestingKind((cur) => (cur === peer.kind ? null : cur));
+    }
+  };
 
   const handleCheckUpdates = async () => {
     setCheckingUpdates(true);
@@ -172,16 +230,42 @@ export function ModelsLocalCliPanel({
             },
           ]}
         />
+        <div className="relative min-w-[180px] max-w-[260px] flex-1">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+            style={{ color: 'var(--mo-fg-muted)' }}
+          />
+          <UiInput
+            data-testid="cli-search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('models.cli.searchPlaceholder')}
+            className="h-8 pl-8 text-xs"
+          />
+        </div>
       </div>
 
       <div className="space-y-2.5">
-        {filteredCliHarnesses.map((peer) => {
+        {displayedCliHarnesses.length === 0 && (
+          <div
+            className="rounded-xl border border-dashed px-4 py-8 text-center text-xs"
+            style={{
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-muted)',
+            }}
+          >
+            {t('models.cli.noSearchMatches')}
+          </div>
+        )}
+        {displayedCliHarnesses.map((peer) => {
           const caps = peer.capabilities;
           const pref = cliPrefs[peer.kind] ?? {};
           const hasCustomPath = Boolean(pref.customBinaryPath?.trim());
           const isReady = peer.available || hasCustomPath;
           const updateInfo = updateMap[peer.kind];
           const feedback = updateFeedback[peer.kind];
+          const testResult = testResults[peer.kind];
+          const isTesting = testingKind === peer.kind;
           const isUpdating = updatingKind === peer.kind;
           const chatEnabled = isReady && pref.enabled !== false;
           const modelList = peer.defaultModels ?? [];
@@ -295,6 +379,22 @@ export function ModelsLocalCliPanel({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
+                  {isReady && (
+                    <button
+                      type="button"
+                      data-testid={`cli-test-btn-${peer.kind}`}
+                      disabled={isTesting || testingKind !== null}
+                      onClick={() => void handleQuickTestCli(peer)}
+                      className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10.5px] font-medium disabled:opacity-50"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <Play className={`h-2.5 w-2.5 ${isTesting ? 'animate-pulse' : ''}`} />
+                      <span>{isTesting ? t('models.cli.testingBtn') : t('models.cli.testBtn')}</span>
+                    </button>
+                  )}
                   {isReady && updateInfo?.updateAvailable && updateInfo.latestVersion && (
                     <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-amber-500">
                       → {updateInfo.latestVersion}
@@ -484,9 +584,24 @@ export function ModelsLocalCliPanel({
                   {caps.tools && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Tools</span>}
                   {caps.resume && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Session Resume</span>}
                   {caps.planMode && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Plan Mode</span>}
+                  {caps.effort && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Effort</span>}
                   {caps.worktrees && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Worktree</span>}
                   {caps.customBaseUrl && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Custom Bridge URL</span>}
                   {caps.cancel && <span className="rounded-md px-2 py-0.5 text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}>Kill/Cancel</span>}
+                </div>
+              )}
+              {testResult && (
+                <div
+                  data-testid={`cli-test-result-${peer.kind}`}
+                  className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                    testResult.ok
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500'
+                      : 'border-red-500/35 bg-red-500/10 text-red-400'
+                  }`}
+                >
+                  {testResult.ok
+                    ? t('models.cli.testOk', { ms: testResult.latencyMs, reply: testResult.message })
+                    : t('models.cli.testFailed', { ms: testResult.latencyMs, error: testResult.message })}
                 </div>
               )}
               {updateInfo && !updateInfo.canAutoUpdate && (updateInfo.readOnlyReason || updateInfo.updateCommand) && (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
+  ArrowLeftRight,
   ArrowUp,
   AtSign,
   Columns2,
@@ -451,12 +452,28 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   options={modelSourceOptions}
                 />
               </div>
-              <span
-                className="px-1 text-center text-[10px] font-semibold tracking-wider"
-                style={{ color: 'var(--mo-fg-muted)' }}
+              <button
+                type="button"
+                data-testid="composer-pk-swap-btn"
+                disabled={compareSelection === 'auto' || compareSelection === modelSelection}
+                onClick={() => {
+                  const prevA = modelSelection;
+                  const prevB = compareSelection;
+                  onModelSelectionChange(prevB);
+                  onCompareSelectionChange(prevA);
+                }}
+                title={t('composer.swapCompareModels')}
+                aria-label={t('composer.swapCompareModels')}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 justify-self-center rounded-full border px-2 text-[10px] font-semibold tracking-wider disabled:cursor-default disabled:opacity-50"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  color: 'var(--mo-fg-muted)',
+                }}
               >
-                VS
-              </span>
+                <ArrowLeftRight className="h-3 w-3" />
+                <span>VS</span>
+              </button>
               <div className="flex min-w-0 items-center gap-1.5">
                 <span
                   className="inline-flex h-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[10px] font-semibold"

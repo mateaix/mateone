@@ -1151,3 +1151,126 @@ fn builds_multimodal_image_flags_for_codex_and_opencode_without_base64() {
     assert!(gemini_spec.args.iter().any(|a| a.contains("[Attached image file: /tmp/shot.png]")));
     assert!(!gemini_spec.args.iter().any(|a| a.contains("VERYSECRETBASE64")));
 }
+
+#[test]
+fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
+    use super::peers::all_peer_specs;
+    use super::probe::is_broken_cli_shim;
+    use crate::acp_client::acp_profile_for_harness;
+
+    let specs = all_peer_specs();
+    assert_eq!(specs.len(), 21);
+    for expected in ["aider", "github-copilot", "goose", "amp", "droid", "cline"] {
+        assert!(specs.iter().any(|s| s.kind == expected), "missing peer {expected}");
+    }
+
+    assert_eq!(normalize_harness_kind("copilot"), "github-copilot");
+    assert_eq!(normalize_harness_kind("factory-droid"), "droid");
+    assert_eq!(normalize_harness_kind("amp-cli"), "amp");
+    assert_eq!(normalize_harness_kind("cline-cli"), "cline");
+    assert_eq!(normalize_harness_kind("goose"), "goose");
+    assert_eq!(normalize_harness_kind("aider"), "aider");
+
+    // Broken platform-missing shim detection
+    assert!(is_broken_cli_shim("Could not find the Cline CLI binary for your platform.\nTry reinstalling: npm install -g cline"));
+    assert!(is_broken_cli_shim("cannot execute binary file"));
+    assert!(!is_broken_cli_shim("aider 0.86.2"));
+
+    // ACP profiles for copilot and goose
+    assert_eq!(acp_profile_for_harness("github-copilot").unwrap().binary_label, "copilot --acp");
+    assert_eq!(acp_profile_for_harness("goose").unwrap().binary_label, "goose acp");
+
+    // Aider bridge mode model prefixing, plan mode, effort, and --read image flag
+    let img = ResolvedCliImage {
+        name: "ui.png".into(),
+        mime_type: "image/png".into(),
+        local_path: Some("/tmp/ui.png".into()),
+        data_url: None,
+        raw_base64: None,
+    };
+    let aider_req = CliTurnStreamRequest {
+        harness_kind: "aider".into(),
+        cwd: "/tmp".into(),
+        prompt: "Review UI".into(),
+        session_id: None,
+        interactive_permissions: None,
+        model: Some("gemma4:latest".into()),
+        permission_mode: Some("plan".into()),
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Bridge,
+        base_url: Some("http://127.0.0.1:8081".into()),
+        api_key: None,
+        binary_path: None,
+        reasoning_effort: Some("high".into()),
+        images: Vec::new(),
+    };
+    let aider_spec = build_cli_command_spec_with_images(&aider_req, "Review UI", &[img]);
+    assert_eq!(aider_spec.binary, "aider");
+    assert!(aider_spec.args.windows(2).any(|w| w == ["--model", "openai/gemma4:latest"]));
+    assert!(aider_spec.args.windows(2).any(|w| w == ["--chat-mode", "ask"]));
+    assert!(aider_spec.args.windows(2).any(|w| w == ["--reasoning-effort", "high"]));
+    assert!(aider_spec.args.windows(2).any(|w| w == ["--read", "/tmp/ui.png"]));
+    assert!(aider_spec.args.windows(2).any(|w| w == ["--message", "Review UI"]));
+
+    let aider_env = build_cli_env_for_request(
+        "aider",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        Some("gemma4:latest"),
+        &BTreeMap::new(),
+    );
+    assert_eq!(aider_env.get("OPENAI_API_BASE").map(String::as_str), Some("http://127.0.0.1:8081/v1"));
+
+    let goose_env = build_cli_env_for_request(
+        "goose",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081/v1"),
+        None,
+        Some("gpt-5.4"),
+        &BTreeMap::new(),
+    );
+    assert_eq!(goose_env.get("OPENAI_HOST").map(String::as_str), Some("http://127.0.0.1:8081"));
+    assert_eq!(goose_env.get("GOOSE_PROVIDER").map(String::as_str), Some("openai"));
+    assert_eq!(goose_env.get("GOOSE_MODEL").map(String::as_str), Some("gpt-5.4"));
+
+    // Other new CLI command specs
+    let copilot_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "github-copilot".into(),
+        permission_mode: Some("bypassPermissions".into()),
+        model: Some("gpt-5.4".into()),
+        ..aider_req.clone()
+    });
+    assert_eq!(copilot_spec.binary, "copilot");
+    assert!(copilot_spec.args.contains(&"--allow-all-tools".into()));
+
+    let goose_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "goose".into(),
+        ..aider_req.clone()
+    });
+    assert_eq!(goose_spec.binary, "goose");
+    assert!(goose_spec.args.contains(&"--no-session".into()));
+
+    let amp_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "amp".into(),
+        ..aider_req.clone()
+    });
+    assert_eq!(amp_spec.binary, "amp");
+    assert!(amp_spec.args.contains(&"-x".into()));
+
+    let droid_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "droid".into(),
+        permission_mode: Some("plan".into()),
+        ..aider_req.clone()
+    });
+    assert_eq!(droid_spec.binary, "droid");
+    assert!(droid_spec.args.windows(2).any(|w| w == ["--auto", "low"]));
+
+    let cline_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "cline".into(),
+        permission_mode: Some("plan".into()),
+        ..aider_req
+    });
+    assert_eq!(cline_spec.binary, "cline");
+    assert!(cline_spec.args.contains(&"--plan".into()));
+}

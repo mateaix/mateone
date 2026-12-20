@@ -129,6 +129,12 @@ function resolveKey(brandOrId: string): string {
   if (low.includes('hinoki')) return 'hinoki';
   if (low.includes('meta') || tail.includes('llama')) return 'meta';
   if (low.includes('magpie')) return 'magpie';
+  if (low.includes('github-copilot') || low.includes('copilot')) return 'githubcopilot';
+  if (low.includes('factory') || low === 'droid') return 'factory';
+  if (low.includes('aider')) return 'aider';
+  if (low.includes('goose')) return 'goose';
+  if (low === 'amp' || low.includes('sourcegraph')) return 'amp';
+  if (low.includes('cline')) return 'cline';
   return low;
 }
 

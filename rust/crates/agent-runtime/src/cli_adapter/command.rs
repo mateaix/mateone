@@ -24,6 +24,12 @@ pub fn normalize_harness_kind(raw: &str) -> &'static str {
         "iflow" | "iflow-cli" => "iflow",
         "trae" | "trae-cli" => "trae",
         "cursor-agent" | "cursor" => "cursor-agent",
+        "aider" => "aider",
+        "github-copilot" | "copilot" | "github-copilot-cli" => "github-copilot",
+        "goose" => "goose",
+        "amp" | "amp-cli" => "amp",
+        "droid" | "factory" | "factory-droid" => "droid",
+        "cline" | "cline-cli" => "cline",
         _ => "claude-code",
     }
 }
@@ -274,6 +280,37 @@ pub fn build_cli_env_for_request(
                     env.insert("TAIYI_TOKEN".to_string(), key.to_string());
                 }
             }
+            "aider" => {
+                if let Some(api_v1) = normalize_openai_v1_base_url(base_url) {
+                    env.insert("OPENAI_API_BASE".to_string(), api_v1.clone());
+                    env.insert("OPENAI_BASE_URL".to_string(), api_v1);
+                }
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+            }
+            "goose" => {
+                if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                    let trimmed = url.trim_end_matches('/');
+                    let root = trimmed.strip_suffix("/v1").unwrap_or(trimmed);
+                    if !root.is_empty() {
+                        env.insert("OPENAI_HOST".to_string(), root.to_string());
+                    }
+                    let api_v1 = normalize_openai_v1_base_url(base_url).unwrap_or_else(|| trimmed.to_string());
+                    env.insert("OPENAI_BASE_URL".to_string(), api_v1);
+                }
+                let effective_key = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("mateone-local-bridge");
+                env.insert("OPENAI_API_KEY".to_string(), effective_key.to_string());
+                env.insert("GOOSE_PROVIDER".to_string(), "openai".to_string());
+                if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty() && *s != "auto") {
+                    env.insert("GOOSE_MODEL".to_string(), m.to_string());
+                }
+            }
             _ => {
                 if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
                     let trimmed = url.trim_end_matches('/');
@@ -303,6 +340,15 @@ pub fn build_cli_env_for_request(
                     "trae" => {
                         env.insert("TRAE_API_KEY".to_string(), effective_key.to_string());
                         env.insert("ARK_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "amp" => {
+                        env.insert("AMP_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "droid" => {
+                        env.insert("FACTORY_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "cline" => {
+                        env.insert("CLINE_API_KEY".to_string(), effective_key.to_string());
                     }
                     _ => {}
                 }
@@ -369,7 +415,7 @@ pub fn build_cli_command_spec_with_images(
         .iter()
         .filter_map(|img| img.local_path.as_deref())
         .collect();
-    let supports_native_image_flag = matches!(canonical, "codex" | "opencode") && !image_paths.is_empty();
+    let supports_native_image_flag = matches!(canonical, "codex" | "opencode" | "aider") && !image_paths.is_empty();
     let prompt_text = if supports_native_image_flag {
         clean_prompt.to_string()
     } else {
@@ -735,6 +781,121 @@ pub fn build_cli_command_spec_with_images(
                 args,
             }
         }
+        "aider" => {
+            let mut args = vec![
+                "--yes-always".to_string(),
+                "--no-auto-commits".to_string(),
+                "--no-pretty".to_string(),
+                "--no-fancy-input".to_string(),
+                "--no-check-update".to_string(),
+            ];
+            if perm == "plan" {
+                args.push("--chat-mode".to_string());
+                args.push("ask".to_string());
+            }
+            if let Some(m) = model {
+                let effective_model = if req.credential_mode != CliCredentialMode::Native && !m.contains('/') {
+                    format!("openai/{m}")
+                } else {
+                    m.to_string()
+                };
+                args.push("--model".to_string());
+                args.push(effective_model);
+            }
+            if let Some(eff) = effort {
+                args.push("--reasoning-effort".to_string());
+                args.push(eff.to_string());
+            }
+            for path in &image_paths {
+                args.push("--read".to_string());
+                args.push((*path).to_string());
+            }
+            args.push("--message".to_string());
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "aider".to_string(),
+                args,
+            }
+        }
+        "github-copilot" => {
+            let mut args = vec!["-p".to_string(), prompt_text, "--silent".to_string()];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            if perm == "bypassPermissions" {
+                args.push("--allow-all-tools".to_string());
+            }
+            CliCommandSpec {
+                binary: "copilot".to_string(),
+                args,
+            }
+        }
+        "goose" => {
+            let mut args = vec![
+                "run".to_string(),
+                "--no-session".to_string(),
+                "--output-format".to_string(),
+                "stream-json".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            args.push("-t".to_string());
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "goose".to_string(),
+                args,
+            }
+        }
+        "amp" => {
+            let mut args = vec!["-x".to_string(), prompt_text, "--stream-json".to_string()];
+            if perm == "bypassPermissions" {
+                args.push("--dangerously-allow-all".to_string());
+            }
+            CliCommandSpec {
+                binary: "amp".to_string(),
+                args,
+            }
+        }
+        "droid" => {
+            let mut args = vec![
+                "exec".to_string(),
+                "--output-format".to_string(),
+                "stream-json".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            match perm {
+                "plan" => {
+                    args.push("--auto".to_string());
+                    args.push("low".to_string());
+                }
+                "bypassPermissions" => {
+                    args.push("--auto".to_string());
+                    args.push("high".to_string());
+                }
+                _ => {}
+            }
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "droid".to_string(),
+                args,
+            }
+        }
+        "cline" => {
+            let mut args = vec!["-y".to_string(), prompt_text, "--output-format".to_string(), "json".to_string()];
+            if perm == "plan" {
+                args.push("--plan".to_string());
+            }
+            CliCommandSpec {
+                binary: "cline".to_string(),
+                args,
+            }
+        }
         _ => {
             let mut args = vec!["run".to_string()];
             if let Some(m) = model {
@@ -798,6 +959,12 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
             "taiyi" => "taiyi doctor（请先打开「太一工作」桌面端并开启本机智能体访问）",
             "iflow" => "iflow",
             "trae" => "trae",
+            "aider" => "export OPENAI_API_KEY=<your-key>",
+            "github-copilot" => "copilot /login",
+            "goose" => "goose configure",
+            "amp" => "amp login",
+            "droid" => "droid",
+            "cline" => "cline auth",
             _ => "对应的 CLI 登录命令",
         };
         return format!(

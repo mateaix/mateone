@@ -1,10 +1,35 @@
-import type { ReactNode } from 'react';
-import { Check, CheckCircle2, Columns2, Loader2, RefreshCw, Scale } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Columns2,
+  Copy,
+  Eye,
+  EyeOff,
+  GitCompareArrows,
+  Loader2,
+  RefreshCw,
+  Scale,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { UiSelectOption } from '../../components/ui';
+import { ArenaDiffView } from './ArenaDiffView';
+import { computeSlotMetrics, detectFasterSide } from './arenaMetrics';
+import {
+  clearArenaStats,
+  formatTopArenaLeaders,
+  readArenaStats,
+  recordArenaWin,
+  type ArenaStatsMap,
+} from './arenaStatsStore';
+import { ImageLightboxModal } from './ImageLightboxModal';
+import { UserMessageImageStrip } from './UserMessageImageStrip';
 import { WorkspaceDebateSection } from './WorkspaceDebateSection';
-import type { ArenaState } from './workspaceTypes';
+import { parseUserDisplayParts, type ArenaState } from './workspaceTypes';
 
 export interface WorkspaceArenaCardProps<TTool extends { status: string; name: string }> {
   arenaState: ArenaState<TTool>;
@@ -31,12 +56,19 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
   renderSlotTools,
 }: WorkspaceArenaCardProps<TTool>) {
   const { t } = useI18n();
+  const [blindMode, setBlindMode] = useState(false);
+  const [viewMode, setViewMode] = useState<'side-by-side' | 'diff'>('side-by-side');
+  const [copiedSide, setCopiedSide] = useState<'left' | 'right' | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
+  const [stats, setStats] = useState<ArenaStatsMap>(() => readArenaStats());
+
   const isDebateActive = arenaState.mode === 'debate' || Boolean(arenaState.debate);
   const proposalsReady =
     !arenaState.left.streaming &&
     !arenaState.right.streaming &&
     Boolean(arenaState.left.buffer.trim()) &&
     Boolean(arenaState.right.buffer.trim());
+  const bothFinished = !arenaState.left.streaming && !arenaState.right.streaming;
   const anyDebateStreaming =
     arenaState.left.streaming ||
     arenaState.right.streaming ||
@@ -44,23 +76,65 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
     Boolean(arenaState.debate?.critiqueB.streaming) ||
     Boolean(arenaState.debate?.verdict?.streaming);
 
+  const fasterSide = detectFasterSide(arenaState.left, arenaState.right);
+  const leaders = formatTopArenaLeaders(stats, 3);
+  const parsedUser = parseUserDisplayParts(arenaState.composedPrompt || arenaState.displayPrompt);
+
+  const displayLabelFor = (side: 'left' | 'right') => {
+    if (blindMode) {
+      return side === 'left' ? t('arena.blindModelA') : t('arena.blindModelB');
+    }
+    return side === 'left' ? arenaState.left.label : arenaState.right.label;
+  };
+
+  const handleCopySide = (side: 'left' | 'right', text: string) => {
+    void copyTextToClipboard(text);
+    setCopiedSide(side);
+    setTimeout(() => setCopiedSide((cur) => (cur === side ? null : cur)), 1500);
+  };
+
+  const handleAdopt = (side: 'left' | 'right') => {
+    const winnerLabel = side === 'left' ? arenaState.left.label : arenaState.right.label;
+    const loserLabel = side === 'left' ? arenaState.right.label : arenaState.left.label;
+    setStats(recordArenaWin(winnerLabel, loserLabel));
+    setBlindMode(false);
+    onAdoptWinner(side);
+  };
+
   const activeStage = arenaState.debate?.phase === 'synthesis' || arenaState.debate?.phase === 'complete'
     ? 3
     : arenaState.debate?.phase === 'critique'
       ? 2
       : 1;
+
   return (
     <div className="space-y-3">
       {!arenaState.userMessagePersisted && (
         <div className="flex justify-end">
           <div
-            className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+            className="max-w-[82%] space-y-2 rounded-3xl px-4 py-2.5 text-sm leading-relaxed"
             style={{
               backgroundColor: 'var(--mo-bg-elevated)',
               color: 'var(--mo-fg-primary)',
             }}
           >
-            {arenaState.displayPrompt}
+            {parsedUser.images.length > 0 && (
+              <UserMessageImageStrip
+                images={parsedUser.images}
+                onOpenGallery={(idx) => setGalleryIndex(idx)}
+              />
+            )}
+            {parsedUser.quoteText && (
+              <blockquote
+                className="border-l-2 pl-2.5 text-xs whitespace-pre-wrap opacity-80"
+                style={{ borderColor: 'var(--mo-border-strong)' }}
+              >
+                {parsedUser.quoteText}
+              </blockquote>
+            )}
+            {parsedUser.bodyText && (
+              <div className="whitespace-pre-wrap">{parsedUser.bodyText}</div>
+            )}
           </div>
         </div>
       )}
@@ -94,8 +168,73 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                 <span className="font-mono tabular-nums">{streamElapsedSec.toFixed(1)}s</span>
               </span>
             )}
+            {leaders.length > 0 && !blindMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearArenaStats();
+                  setStats({});
+                }}
+                title={t('arena.statsClear')}
+                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-normal"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  color: 'var(--mo-fg-muted)',
+                }}
+              >
+                <Trophy className="h-2.5 w-2.5 text-amber-500" />
+                <span>
+                  {t('arena.statsBadge', {
+                    label: leaders[0].label,
+                    wins: leaders[0].wins,
+                  })}
+                </span>
+              </button>
+            )}
           </div>
+
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="arena-blind-toggle"
+              onClick={() => setBlindMode((v) => !v)}
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+              style={{
+                backgroundColor: blindMode ? 'var(--mo-send-bg)' : 'transparent',
+                borderColor: blindMode ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                color: blindMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+              }}
+            >
+              {blindMode ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+              <span>{blindMode ? t('arena.revealModels') : t('arena.blindMode')}</span>
+            </button>
+
+            {proposalsReady && (
+              <button
+                type="button"
+                data-testid="arena-diff-toggle"
+                onClick={() =>
+                  setViewMode((v) => (v === 'diff' ? 'side-by-side' : 'diff'))
+                }
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                style={{
+                  backgroundColor: viewMode === 'diff' ? 'var(--mo-send-bg)' : 'transparent',
+                  borderColor: viewMode === 'diff' ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                  color: viewMode === 'diff' ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                }}
+              >
+                {viewMode === 'diff' ? (
+                  <Columns2 className="h-3 w-3" />
+                ) : (
+                  <GitCompareArrows className="h-3 w-3" />
+                )}
+                <span>
+                  {viewMode === 'diff' ? t('arena.viewSideBySide') : t('arena.viewDiff')}
+                </span>
+              </button>
+            )}
+
             {proposalsReady && !arenaState.debate && onStartDebate && (
               <button
                 type="button"
@@ -111,27 +250,43 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                 <span>{t('arena.startDebate')}</span>
               </button>
             )}
-            {(arenaState.left.error || arenaState.right.error) &&
-              !arenaState.left.streaming &&
-              !arenaState.right.streaming && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const failedSides: Array<'left' | 'right'> = [];
-                    if (arenaState.left.error) failedSides.push('left');
-                    if (arenaState.right.error) failedSides.push('right');
-                    onRetryArenaSlots(failedSides);
-                  }}
-                  className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
-                  style={{
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  <span>{t('arena.retryFailed')}</span>
-                </button>
-              )}
+
+            {(arenaState.left.error || arenaState.right.error) && bothFinished && (
+              <button
+                type="button"
+                onClick={() => {
+                  const failedSides: Array<'left' | 'right'> = [];
+                  if (arenaState.left.error) failedSides.push('left');
+                  if (arenaState.right.error) failedSides.push('right');
+                  onRetryArenaSlots(failedSides);
+                }}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>{t('arena.retryFailed')}</span>
+              </button>
+            )}
+
+            {bothFinished && (
+              <button
+                type="button"
+                data-testid="arena-retry-both-btn"
+                onClick={() => onRetryArenaSlots(['left', 'right'])}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>{t('arena.retryBoth')}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onDismiss}
@@ -168,156 +323,207 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
           </div>
         )}
 
-        <div className="grid gap-3 md:grid-cols-2">
-          {(['left', 'right'] as const).map((side) => {
-            const slot = side === 'left' ? arenaState.left : arenaState.right;
-            const runningSlotTool = [...slot.tools].reverse().find((item) => item.status === 'running');
-            const slotPhase = runningSlotTool
-              ? `${t('arena.slotTools')} · ${runningSlotTool.name}`
-              : slot.thinking && !slot.buffer
-                ? t('arena.slotReasoning')
-                : slot.buffer
-                  ? t('arena.slotGenerating')
-                  : t('arena.slotConnecting');
-            return (
-              <div
-                key={side}
-                className="relative flex min-w-0 flex-col justify-between space-y-3 overflow-hidden rounded-xl border p-3.5"
-                style={{
-                  backgroundColor: 'var(--mo-bg-surface)',
-                  borderColor: slot.streaming
-                    ? 'var(--mo-composer-border-focus)'
-                    : 'var(--mo-border-default)',
-                }}
-              >
-                {slot.streaming && (
-                  <div className="mo-arena-progress-track" aria-hidden="true">
-                    <div className="mo-arena-progress-bar" />
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
-                  >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+        {viewMode === 'diff' && proposalsReady ? (
+          <ArenaDiffView
+            leftText={arenaState.left.buffer}
+            rightText={arenaState.right.buffer}
+            leftLabel={displayLabelFor('left')}
+            rightLabel={displayLabelFor('right')}
+          />
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {(['left', 'right'] as const).map((side) => {
+              const slot = side === 'left' ? arenaState.left : arenaState.right;
+              const metrics = computeSlotMetrics(slot);
+              const isFastest = fasterSide === side;
+              const runningSlotTool = [...slot.tools].reverse().find((item) => item.status === 'running');
+              const slotPhase = runningSlotTool
+                ? `${t('arena.slotTools')} · ${runningSlotTool.name}`
+                : slot.thinking && !slot.buffer
+                  ? t('arena.slotReasoning')
+                  : slot.buffer
+                    ? t('arena.slotGenerating')
+                    : t('arena.slotConnecting');
+              return (
+                <div
+                  key={side}
+                  className="relative flex min-w-0 flex-col justify-between space-y-3 overflow-hidden rounded-xl border p-3.5"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: slot.streaming
+                      ? 'var(--mo-composer-border-focus)'
+                      : 'var(--mo-border-default)',
+                  }}
+                >
+                  {slot.streaming && (
+                    <div className="mo-arena-progress-track" aria-hidden="true">
+                      <div className="mo-arena-progress-bar" />
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"
+                      style={{ borderColor: 'var(--mo-border-default)' }}
+                    >
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                          style={{
+                            backgroundColor: 'var(--mo-pill-bg)',
+                            color: 'var(--mo-fg-primary)',
+                          }}
+                        >
+                          {side === 'left' ? 'A' : 'B'} · {displayLabelFor(side)}
+                        </span>
+                        {isFastest && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                            <Zap className="h-2.5 w-2.5" />
+                            <span>{t('arena.fastestBadge')}</span>
+                          </span>
+                        )}
+                      </div>
+                      {slot.streaming ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-[10px] font-medium"
+                          style={{ color: 'var(--mo-fg-secondary)' }}
+                        >
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <span>{slotPhase}</span>
+                          <span className="font-mono tabular-nums">
+                            {streamElapsedSec.toFixed(1)}s
+                          </span>
+                        </span>
+                      ) : slot.latencyMs != null ? (
+                        <span
+                          className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                        >
+                          <CheckCircle2
+                            className="h-3 w-3"
+                            style={{ color: 'var(--mo-fg-secondary)' }}
+                          />
+                          <span>{slot.latencyMs} ms</span>
+                          {metrics.outputTokens > 0 && (
+                            <span>· {metrics.outputTokens} tok</span>
+                          )}
+                          {metrics.tokensPerSec != null && (
+                            <span>· {metrics.tokensPerSec} tok/s</span>
+                          )}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {slot.tools.length > 0 && renderSlotTools(slot.tools)}
+
+                    {slot.thinking && (
+                      <ThinkingBlockCard
+                        text={slot.thinking}
+                        closed={Boolean(slot.buffer)}
+                        isStreaming={slot.streaming && !slot.buffer}
+                        elapsedSec={streamElapsedSec}
+                      />
+                    )}
+
+                    {slot.error ? (
+                      <div
+                        className="space-y-2 rounded-lg border px-2.5 py-2 text-xs"
                         style={{
-                          backgroundColor: 'var(--mo-pill-bg)',
-                          color: 'var(--mo-fg-primary)',
+                          borderColor:
+                            'color-mix(in srgb, var(--mo-status-error) 32%, var(--mo-border-default))',
+                          backgroundColor: 'var(--mo-bg-canvas)',
+                          color: 'var(--mo-status-error)',
                         }}
                       >
-                        {side === 'left' ? 'A' : 'B'} · {slot.label}
-                      </span>
-                    </div>
-                    {slot.streaming ? (
-                      <span
-                        className="inline-flex items-center gap-1.5 text-[10px] font-medium"
-                        style={{ color: 'var(--mo-fg-secondary)' }}
-                      >
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        <span>{slotPhase}</span>
-                        <span className="font-mono tabular-nums">
-                          {streamElapsedSec.toFixed(1)}s
-                        </span>
-                      </span>
-                    ) : slot.latencyMs != null ? (
-                      <span
-                        className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums"
-                        style={{ color: 'var(--mo-fg-muted)' }}
-                      >
-                        <CheckCircle2
-                          className="h-3 w-3"
-                          style={{ color: 'var(--mo-fg-secondary)' }}
-                        />
-                        <span>{slot.latencyMs} ms</span>
-                      </span>
-                    ) : null}
+                        <div className="break-words">{slot.error}</div>
+                        {!slot.streaming && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => onRetryArenaSlots([side])}
+                              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                backgroundColor: 'var(--mo-composer-bg)',
+                                color: 'var(--mo-fg-primary)',
+                              }}
+                            >
+                              <RefreshCw className="h-2.5 w-2.5" />
+                              <span>{t('arena.slotRetry')}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : slot.buffer ? (
+                      <RichAnswerCard content={slot.buffer} isStreaming={slot.streaming} />
+                    ) : (
+                      <div className="space-y-2.5 py-2" aria-busy="true">
+                        <div className="mo-skeleton-line w-11/12" />
+                        <div className="mo-skeleton-line w-4/5" />
+                        <div className="mo-skeleton-line w-3/5" />
+                        <div
+                          className="flex items-center gap-2 pt-1 text-[11px]"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                        >
+                          <span className="mo-bounce-dots" aria-hidden="true">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                          <span>{t('arena.waitingFirstToken')}</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {slot.tools.length > 0 && renderSlotTools(slot.tools)}
-
-                  {slot.thinking && (
-                    <ThinkingBlockCard
-                      text={slot.thinking}
-                      closed={Boolean(slot.buffer)}
-                      isStreaming={slot.streaming && !slot.buffer}
-                      elapsedSec={streamElapsedSec}
-                    />
-                  )}
-
-                  {slot.error ? (
-                    <div
-                      className="space-y-2 rounded-lg border px-2.5 py-2 text-xs"
-                      style={{
-                        borderColor:
-                          'color-mix(in srgb, var(--mo-status-error) 32%, var(--mo-border-default))',
-                        backgroundColor: 'var(--mo-bg-canvas)',
-                        color: 'var(--mo-status-error)',
-                      }}
-                    >
-                      <div className="break-words">{slot.error}</div>
-                      {!slot.streaming && (
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => onRetryArenaSlots([side])}
-                            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium"
-                            style={{
-                              borderColor: 'var(--mo-border-default)',
-                              backgroundColor: 'var(--mo-composer-bg)',
-                              color: 'var(--mo-fg-primary)',
-                            }}
-                          >
-                            <RefreshCw className="h-2.5 w-2.5" />
-                            <span>{t('arena.slotRetry')}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ) : slot.buffer ? (
-                    <RichAnswerCard content={slot.buffer} isStreaming={slot.streaming} />
-                  ) : (
-                    <div className="space-y-2.5 py-2" aria-busy="true">
-                      <div className="mo-skeleton-line w-11/12" />
-                      <div className="mo-skeleton-line w-4/5" />
-                      <div className="mo-skeleton-line w-3/5" />
-                      <div
-                        className="flex items-center gap-2 pt-1 text-[11px]"
-                        style={{ color: 'var(--mo-fg-muted)' }}
+                  {!slot.streaming && slot.buffer.trim() && (
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleCopySide(side, slot.buffer)}
+                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-secondary)',
+                        }}
                       >
-                        <span className="mo-bounce-dots" aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        <span>{t('arena.waitingFirstToken')}</span>
-                      </div>
+                        {copiedSide === side ? (
+                          <Check className="h-3 w-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>{copiedSide === side ? t('arena.copied') : t('arena.copyAnswer')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRetryArenaSlots([side])}
+                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        <span>{t('arena.slotRetry')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAdopt(side)}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--mo-send-bg)',
+                          color: 'var(--mo-send-fg)',
+                        }}
+                      >
+                        <Check className="h-3 w-3" />
+                        <span>{t('arena.adoptAnswer')}</span>
+                      </button>
                     </div>
                   )}
                 </div>
-
-                {!slot.streaming && slot.buffer.trim() && (
-                  <div className="flex justify-end pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onAdoptWinner(side)}
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90"
-                      style={{
-                        backgroundColor: 'var(--mo-send-bg)',
-                        color: 'var(--mo-send-fg)',
-                      }}
-                    >
-                      <Check className="h-3 w-3" />
-                      <span>{t('arena.adoptAnswer')}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         {arenaState.debate && onStartDebate && onAdoptConsensus && (
           <WorkspaceDebateSection
@@ -328,6 +534,16 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
           />
         )}
       </div>
+
+      {galleryIndex !== null && (
+        <ImageLightboxModal
+          images={parsedUser.images
+            .filter((img): img is typeof img & { dataUrl: string } => Boolean(img.dataUrl))
+            .map((img) => ({ src: img.dataUrl, alt: img.name }))}
+          initialIndex={galleryIndex}
+          onClose={() => setGalleryIndex(null)}
+        />
+      )}
     </div>
   );
 }

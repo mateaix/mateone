@@ -68,6 +68,31 @@ const CLI_PACKAGE_SPECS: &[CliPackageSpec] = &[
         npm_package: Some("opencode-ai"),
         brew_formula: Some("opencode"),
     },
+    CliPackageSpec {
+        kind: "aider",
+        npm_package: None,
+        brew_formula: Some("aider"),
+    },
+    CliPackageSpec {
+        kind: "github-copilot",
+        npm_package: Some("@github/copilot"),
+        brew_formula: None,
+    },
+    CliPackageSpec {
+        kind: "goose",
+        npm_package: None,
+        brew_formula: Some("block-goose-cli"),
+    },
+    CliPackageSpec {
+        kind: "amp",
+        npm_package: Some("@sourcegraph/amp"),
+        brew_formula: None,
+    },
+    CliPackageSpec {
+        kind: "cline",
+        npm_package: Some("cline"),
+        brew_formula: None,
+    },
 ];
 
 fn lookup_package_spec(kind: &str) -> Option<&'static CliPackageSpec> {

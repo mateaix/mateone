@@ -7,9 +7,8 @@ use mateone_collections::Mutex;
 use serde_json::Value;
 use tokio::process::Command;
 
-use super::types::{
-    check_install_writable, classify_install_source, CliCapabilities, CliPeerDescriptor,
-};
+use super::peers::{all_peer_specs, PeerProbeSpec};
+use super::types::{check_install_writable, classify_install_source, CliPeerDescriptor};
 
 pub(super) fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
@@ -37,6 +36,10 @@ fn candidate_search_dirs() -> Vec<PathBuf> {
             ".taiyi/bin",
             ".iflow/bin",
             ".trae/bin",
+            ".factory/bin",
+            ".amp/bin",
+            ".goose/bin",
+            ".aider/bin",
         ] {
             dirs.push(home.join(rel));
         }
@@ -944,7 +947,21 @@ fn probe_workbuddy_login() -> (bool, Option<String>) {
     probe_workbuddy_login_in_dir(&dirs, |k| std::env::var(k).ok())
 }
 
-async fn probe_cli_version(binary: &str) -> (bool, Option<String>) {
+pub(crate) fn is_broken_cli_shim(output: &str) -> bool {
+    let lower = output.to_ascii_lowercase();
+    lower.contains("could not find the ")
+        || lower.contains("try reinstalling")
+        || lower.contains("cannot execute binary")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum VersionProbeOutcome {
+    Ok(Option<String>),
+    BrokenShim,
+    Unknown,
+}
+
+async fn probe_cli_version(binary: &str) -> VersionProbeOutcome {
     let mut cmd = Command::new(binary);
     cmd.arg("--version")
         .stdin(Stdio::null())
@@ -960,41 +977,41 @@ async fn probe_cli_version(binary: &str) -> (bool, Option<String>) {
             } else {
                 stderr_str
             };
+            if is_broken_cli_shim(&combined) {
+                return VersionProbeOutcome::BrokenShim;
+            }
             let version = combined
                 .lines()
                 .next()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(ToString::to_string);
-            (true, version)
+            VersionProbeOutcome::Ok(version)
         }
-        _ => (false, None),
+        Ok(Ok(out)) => {
+            let combined = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            if is_broken_cli_shim(&combined) {
+                VersionProbeOutcome::BrokenShim
+            } else {
+                VersionProbeOutcome::Unknown
+            }
+        }
+        _ => VersionProbeOutcome::Unknown,
     }
-}
-
-struct PeerProbeSpec<'a> {
-    kind: &'a str,
-    binaries: &'a [&'a str],
-    display_name: &'a str,
-    region: &'a str,
-    vendor: &'a str,
-    brand_key: &'a str,
-    login_command: Option<&'a str>,
-    protocol: &'a str,
-    install_hint: Option<&'a str>,
-    default_models: &'a [&'a str],
-    capabilities: CliCapabilities,
 }
 
 async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
     let resolved_path = find_binary_candidates(spec.binaries);
     let primary_binary = spec.binaries.first().copied().unwrap_or(spec.kind);
     let (available, version) = if let Some(ref full_path) = resolved_path {
-        let (ok, ver) = probe_cli_version(full_path).await;
-        if ok {
-            (true, ver)
-        } else {
-            (true, Some("installed".to_string()))
+        match probe_cli_version(full_path).await {
+            VersionProbeOutcome::Ok(ver) => (true, ver),
+            VersionProbeOutcome::BrokenShim => (false, None),
+            VersionProbeOutcome::Unknown => (true, Some("installed".to_string())),
         }
     } else {
         (false, None)
@@ -1036,6 +1053,36 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
                 &[".pi"],
                 &["agent/auth.json", "auth.json"],
                 &["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"],
+            ),
+            "aider" => probe_config_files_or_env_login(
+                &[".aider.conf.yml", ".aider.model.settings.yml"],
+                &[
+                    "OPENAI_API_KEY",
+                    "ANTHROPIC_API_KEY",
+                    "DEEPSEEK_API_KEY",
+                    "GEMINI_API_KEY",
+                    "OPENROUTER_API_KEY",
+                ],
+            ),
+            "github-copilot" => probe_config_files_or_env_login(
+                &[".copilot/config.json", ".config/gh/hosts.yml"],
+                &["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"],
+            ),
+            "goose" => probe_config_files_or_env_login(
+                &[".config/goose/config.yaml", ".config/goose/secrets.yaml"],
+                &["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOSE_PROVIDER"],
+            ),
+            "amp" => probe_config_files_or_env_login(
+                &[".local/share/amp/secrets.json", ".config/amp/settings.json"],
+                &["AMP_API_KEY"],
+            ),
+            "droid" => probe_config_files_or_env_login(
+                &[".factory/auth.json", ".factory/config.json"],
+                &["FACTORY_API_KEY"],
+            ),
+            "cline" => probe_config_files_or_env_login(
+                &[".cline/config.json", ".cline/auth.json"],
+                &["CLINE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
             ),
             _ => (false, None),
         }
@@ -1086,26 +1133,6 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
     }
 }
 
-fn default_stream_caps(resume: bool, plan_mode: bool, effort: bool) -> CliCapabilities {
-    let mut permission_modes = vec!["default".to_string()];
-    if plan_mode {
-        permission_modes.push("plan".to_string());
-    }
-    permission_modes.push("acceptEdits".to_string());
-    permission_modes.push("bypassPermissions".to_string());
-    CliCapabilities {
-        streaming: true,
-        tools: true,
-        resume,
-        worktrees: true,
-        plan_mode,
-        effort,
-        custom_base_url: true,
-        cancel: true,
-        permission_modes,
-    }
-}
-
 type HarnessCacheSlot = Option<(Instant, Vec<CliPeerDescriptor>)>;
 const CLI_HARNESS_CACHE_TTL: Duration = Duration::from_secs(30);
 static CLI_HARNESS_CACHE: OnceLock<Mutex<HarnessCacheSlot>> = OnceLock::new();
@@ -1121,276 +1148,37 @@ pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
         }
     }
 
-    let claude_caps = default_stream_caps(true, true, true);
-    let codex_caps = default_stream_caps(true, true, true);
-    let kimi_caps = default_stream_caps(true, true, true);
-    let qoder_caps = default_stream_caps(true, true, false);
-    let qwen_caps = default_stream_caps(true, true, false);
-    let codebuddy_caps = default_stream_caps(true, true, false);
-    let workbuddy_caps = default_stream_caps(true, true, false);
-    let taiyi_caps = default_stream_caps(true, true, false);
-    let cursor_caps = default_stream_caps(true, true, false);
-    let gemini_caps = default_stream_caps(true, true, false);
-    let opencode_caps = default_stream_caps(true, true, false);
-    let iflow_caps = default_stream_caps(true, false, false);
-    let deepseek_caps = CliCapabilities {
-        streaming: true,
-        tools: true,
-        resume: true,
-        worktrees: true,
-        plan_mode: true,
-        effort: true,
-        custom_base_url: true,
-        cancel: true,
-        permission_modes: vec![
-            "default".into(),
-            "plan".into(),
-            "acceptEdits".into(),
-            "bypassPermissions".into(),
-        ],
-    };
-    let simple_caps = CliCapabilities {
-        streaming: true,
-        tools: true,
-        resume: false,
-        worktrees: true,
-        plan_mode: false,
-        effort: false,
-        custom_base_url: true,
-        cancel: true,
-        permission_modes: vec!["default".into()],
-    };
-    let pi_caps = CliCapabilities {
-        resume: true,
-        ..simple_caps.clone()
-    };
-
-    let (
-        kimi,
-        deepseek,
-        qoder,
-        qwen,
-        codebuddy,
-        workbuddy,
-        taiyi,
-        iflow,
-        trae,
-        claude,
-        codex,
-        gemini,
-        cursor,
-        opencode,
-        pi,
-    ) = tokio::join!(
-        probe_single_peer(PeerProbeSpec {
-            kind: "kimi-code",
-            binaries: &["kimi"],
-            display_name: "Kimi Code CLI",
-            region: "domestic",
-            vendor: "Moonshot AI",
-            brand_key: "moonshot",
-            login_command: Some("kimi login"),
-            protocol: "acp-stdio",
-            install_hint: Some("curl -fsSL https://code.kimi.com/install.sh | bash"),
-            default_models: &["kimi-code/k3", "kimi-code/k3.1-pro", "kimi-code/kimi-for-coding"],
-            capabilities: kimi_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "deepseek-harness",
-            binaries: &["dsh", "deepseek-harness"],
-            display_name: "DeepSeek Harness (dsh)",
-            region: "domestic",
-            vendor: "DeepSeek",
-            brand_key: "deepseek",
-            login_command: Some("export DEEPSEEK_API_KEY=<key> && dsh web"),
-            protocol: "acp-stdio / headless",
-            install_hint: Some("npm i -g @deepseek-ai/dsh"),
-            default_models: &[
-                "deepseek-chat",
-                "deepseek-reasoner",
-                "deepseek-v4-flash",
-                "deepseek-v4-pro",
-            ],
-            capabilities: deepseek_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "qoder",
-            binaries: &["qodercli", "qoderclicn", "qoder"],
-            display_name: "Qoder CLI",
-            region: "domestic",
-            vendor: "Alibaba / Qoder",
-            brand_key: "alibaba",
-            login_command: Some("qodercli login"),
-            protocol: "acp-stdio / stream-json",
-            install_hint: Some("npm i -g @qoder-ai/qodercli"),
-            default_models: &["auto", "qwen3-coder-plus", "qwen3.5-plus"],
-            capabilities: qoder_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "qwen-code",
-            binaries: &["qwen"],
-            display_name: "Qwen Code CLI",
-            region: "domestic",
-            vendor: "Alibaba / Qwen",
-            brand_key: "alibaba",
-            login_command: Some("qwen"),
-            protocol: "acp-stdio / stream-json",
-            install_hint: Some("npm i -g @qwen-code/qwen-code"),
-            default_models: &["qwen3-coder-plus", "qwen3-coder-flash", "qwen3.5-plus"],
-            capabilities: qwen_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "codebuddy",
-            binaries: &["codebuddy", "codebuddy-code", "cbc"],
-            display_name: "CodeBuddy CLI",
-            region: "domestic",
-            vendor: "Tencent",
-            brand_key: "tencentcloud",
-            login_command: Some("codebuddy"),
-            protocol: "acp-stdio / stream-json",
-            install_hint: Some("npm i -g @tencent-ai/codebuddy-code"),
-            default_models: &["hunyuan-turbos", "deepseek-v4-flash", "claude-sonnet-5-5", "glm-5"],
-            capabilities: codebuddy_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "workbuddy",
-            binaries: &["workbuddy", "workbuddy-cli", "workbuddy-acp"],
-            display_name: "WorkBuddy (腾讯)",
-            region: "domestic",
-            vendor: "Tencent",
-            brand_key: "tencentcloud",
-            login_command: Some("workbuddy"),
-            protocol: "acp-stdio / stream-json",
-            install_hint: Some("curl -fsSL https://www.codebuddy.cn/cli/install.sh | bash"),
-            default_models: &["hunyuan-turbos", "deepseek-v4-flash", "claude-sonnet-5-5", "glm-5"],
-            capabilities: workbuddy_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "taiyi",
-            binaries: &["taiyi"],
-            display_name: "太一工作 CLI",
-            region: "domestic",
-            vendor: "Taiyi Work",
-            brand_key: "taiyi",
-            login_command: Some("taiyi doctor"),
-            protocol: "exec-jsonl / mcp",
-            install_hint: Some("打开「太一工作」桌面端自动安装 ~/.taiyi/bin/taiyi"),
-            default_models: &["taiyi-agent", "auto"],
-            capabilities: taiyi_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "iflow",
-            binaries: &["iflow"],
-            display_name: "iFlow CLI",
-            region: "domestic",
-            vendor: "Alibaba / iFlow",
-            brand_key: "alibaba",
-            login_command: Some("iflow"),
-            protocol: "acp-stdio",
-            install_hint: Some("npm i -g @iflow-ai/iflow-cli"),
-            default_models: &["qwen3-coder-plus", "deepseek-r1"],
-            capabilities: iflow_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "trae",
-            binaries: &["trae"],
-            display_name: "Trae CLI",
-            region: "domestic",
-            vendor: "ByteDance",
-            brand_key: "volcengine",
-            login_command: Some("trae"),
-            protocol: "stdio",
-            install_hint: Some("npm i -g @trae-ai/cli"),
-            default_models: &["doubao-seed-code", "doubao-1.5-pro"],
-            capabilities: simple_caps.clone(),
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "claude-code",
-            binaries: &["claude"],
-            display_name: "Claude Code",
-            region: "global",
-            vendor: "Anthropic",
-            brand_key: "anthropic",
-            login_command: Some("claude login"),
-            protocol: "stream-json",
-            install_hint: Some("npm i -g @anthropic-ai/claude-code"),
-            default_models: &["claude-opus-5-5", "claude-sonnet-5-5"],
-            capabilities: claude_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "codex",
-            binaries: &["codex"],
-            display_name: "Codex CLI",
-            region: "global",
-            vendor: "OpenAI",
-            brand_key: "openai",
-            login_command: Some("codex login"),
-            protocol: "app-server-jsonrpc",
-            install_hint: Some("npm i -g @openai/codex"),
-            default_models: &["gpt-6.3-astra", "gpt-6.2-sol", "gpt-5.4"],
-            capabilities: codex_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "gemini-cli",
-            binaries: &["gemini"],
-            display_name: "Gemini CLI",
-            region: "global",
-            vendor: "Google",
-            brand_key: "google",
-            login_command: Some("gemini"),
-            protocol: "acp-stdio",
-            install_hint: Some("npm i -g @google/gemini-cli"),
-            default_models: &["gemini-2.5-pro", "gemini-2.5-flash"],
-            capabilities: gemini_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "cursor-agent",
-            binaries: &["cursor-agent"],
-            display_name: "Cursor Agent CLI",
-            region: "global",
-            vendor: "Cursor",
-            brand_key: "cursor",
-            login_command: Some("cursor-agent login"),
-            protocol: "stream-json",
-            install_hint: Some("curl https://cursor.com/install -fsS | bash"),
-            default_models: &["auto", "sonnet-4", "gpt-5"],
-            capabilities: cursor_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "opencode",
-            binaries: &["opencode"],
-            display_name: "OpenCode / ACP",
-            region: "global",
-            vendor: "OpenCode",
-            brand_key: "opencode",
-            login_command: Some("opencode auth login"),
-            protocol: "acp-stdio",
-            install_hint: Some("curl -fsSL https://opencode.ai/install | bash"),
-            default_models: &["auto"],
-            capabilities: opencode_caps,
-        }),
-        probe_single_peer(PeerProbeSpec {
-            kind: "pi",
-            binaries: &["pi"],
-            display_name: "Pi Coding Agent",
-            region: "global",
-            vendor: "Pi Agent",
-            brand_key: "pi",
-            login_command: None,
-            protocol: "pi-json",
-            install_hint: None,
-            default_models: &["auto"],
-            capabilities: pi_caps,
-        }),
-    );
-
-    let descriptors = vec![
-        kimi, deepseek, qoder, qwen, codebuddy, workbuddy, taiyi, iflow, trae, claude, codex,
-        gemini, cursor, opencode, pi,
-    ];
+    let descriptors = futures::future::join_all(
+        all_peer_specs().into_iter().map(probe_single_peer),
+    )
+    .await;
     {
         let mut guard = cache.lock();
         *guard = Some((Instant::now(), descriptors.clone()));
     }
     descriptors
+}
+
+fn probe_config_files_or_env_login(
+    home_rel_files: &[&str],
+    env_keys: &[&str],
+) -> (bool, Option<String>) {
+    for key in env_keys {
+        if std::env::var(key).is_ok_and(|v| !v.trim().is_empty()) {
+            return (true, Some(format!("env:{key}")));
+        }
+    }
+    if let Some(home) = home_dir() {
+        for rel in home_rel_files {
+            let p = home.join(rel);
+            if p.is_file() {
+                if let Ok(meta) = std::fs::metadata(&p) {
+                    if meta.len() > 2 {
+                        return (true, Some(format!("config:{rel}")));
+                    }
+                }
+            }
+        }
+    }
+    (false, None)
 }

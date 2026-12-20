@@ -83,6 +83,18 @@ pub fn acp_profile_for_harness(canonical: &str) -> Option<AcpPeerProfile> {
             acp_args: &["--profile", "acp"],
             binary_label: "dsh --profile acp",
         }),
+        "github-copilot" => Some(AcpPeerProfile {
+            canonical_kind: "github-copilot",
+            binary_candidates: &["copilot", "github-copilot-cli"],
+            acp_args: &["--acp"],
+            binary_label: "copilot --acp",
+        }),
+        "goose" => Some(AcpPeerProfile {
+            canonical_kind: "goose",
+            binary_candidates: &["goose"],
+            acp_args: &["acp"],
+            binary_label: "goose acp",
+        }),
         _ => None,
     }
 }

@@ -1,0 +1,149 @@
+import { useMemo } from 'react';
+import { useI18n } from '../../i18n';
+import { computeLineDiff, type ArenaDiffLine } from './arenaMetrics';
+
+export interface ArenaDiffViewProps {
+  leftText: string;
+  rightText: string;
+  leftLabel: string;
+  rightLabel: string;
+}
+
+type DiffDisplayItem =
+  | { type: 'line'; line: ArenaDiffLine; index: number }
+  | { type: 'fold'; count: number; key: string };
+
+function foldIdenticalRuns(lines: ArenaDiffLine[]): DiffDisplayItem[] {
+  const out: DiffDisplayItem[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (lines[i].kind !== 'same') {
+      out.push({ type: 'line', line: lines[i], index: i });
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < lines.length && lines[j].kind === 'same') {
+      j += 1;
+    }
+    const runLen = j - i;
+    if (runLen <= 6) {
+      for (let k = i; k < j; k++) {
+        out.push({ type: 'line', line: lines[k], index: k });
+      }
+    } else {
+      out.push({ type: 'line', line: lines[i], index: i });
+      out.push({ type: 'line', line: lines[i + 1], index: i + 1 });
+      out.push({ type: 'fold', count: runLen - 4, key: `fold-${i}` });
+      out.push({ type: 'line', line: lines[j - 2], index: j - 2 });
+      out.push({ type: 'line', line: lines[j - 1], index: j - 1 });
+    }
+    i = j;
+  }
+  return out;
+}
+
+export function ArenaDiffView({
+  leftText,
+  rightText,
+  leftLabel,
+  rightLabel,
+}: ArenaDiffViewProps) {
+  const { t } = useI18n();
+  const diff = useMemo(() => computeLineDiff(leftText, rightText), [leftText, rightText]);
+  const displayItems = useMemo(() => foldIdenticalRuns(diff.lines), [diff.lines]);
+
+  return (
+    <div
+      data-testid="arena-diff-view"
+      className="space-y-2.5 rounded-xl border p-3"
+      style={{
+        backgroundColor: 'var(--mo-bg-surface)',
+        borderColor: 'var(--mo-border-default)',
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className="rounded-full px-2 py-0.5 font-semibold"
+            style={{
+              backgroundColor: 'var(--mo-pill-bg)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            {t('arena.diffSimilarity', { pct: diff.similarityPct })}
+          </span>
+          <span className="rounded-full bg-rose-500/12 px-2 py-0.5 font-mono text-[10px] text-rose-400">
+            − {t('arena.diffLeftOnly', { count: diff.leftOnlyCount })}
+          </span>
+          <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] text-emerald-400">
+            + {t('arena.diffRightOnly', { count: diff.rightOnlyCount })}
+          </span>
+          <span
+            className="rounded-full px-2 py-0.5 font-mono text-[10px]"
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              color: 'var(--mo-fg-muted)',
+            }}
+          >
+            = {t('arena.diffSame', { count: diff.sameCount })}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+          <span className="text-rose-400">A: {leftLabel}</span>
+          <span>/</span>
+          <span className="text-emerald-400">B: {rightLabel}</span>
+        </div>
+      </div>
+
+      <div
+        className="max-h-[420px] overflow-auto rounded-lg border font-mono text-xs leading-relaxed"
+        style={{
+          backgroundColor: 'var(--mo-bg-canvas)',
+          borderColor: 'var(--mo-border-default)',
+        }}
+      >
+        {displayItems.map((item) => {
+          if (item.type === 'fold') {
+            return (
+              <div
+                key={item.key}
+                className="border-y px-3 py-1 text-center text-[10px]"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  color: 'var(--mo-fg-muted)',
+                }}
+              >
+                ··· {t('arena.diffSame', { count: item.count })} ···
+              </div>
+            );
+          }
+          const { line, index } = item;
+          const isLeft = line.kind === 'left';
+          const isRight = line.kind === 'right';
+          return (
+            <div
+              key={index}
+              className={`flex gap-2 whitespace-pre-wrap break-words px-2.5 py-0.5 ${
+                isLeft
+                  ? 'bg-rose-500/10 text-rose-300'
+                  : isRight
+                    ? 'bg-emerald-500/10 text-emerald-300'
+                    : ''
+              }`}
+              style={
+                !isLeft && !isRight ? { color: 'var(--mo-fg-secondary)' } : undefined
+              }
+            >
+              <span className="w-3 shrink-0 select-none opacity-70">
+                {isLeft ? '−' : isRight ? '+' : ' '}
+              </span>
+              <span className="min-w-0 flex-1">{line.text || ' '}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

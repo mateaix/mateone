@@ -1,6 +1,7 @@
 mod command;
 mod images;
 mod parser;
+mod peers;
 mod probe;
 #[cfg(test)]
 mod tests;
@@ -187,6 +188,7 @@ async fn run_cli_turn_inner(
                 "codebuddy" => &["codebuddy", "codebuddy-code", "cbc"],
                 "workbuddy" => &["workbuddy", "workbuddy-cli", "workbuddy-acp"],
                 "taiyi" => &["taiyi"],
+                "github-copilot" => &["copilot", "github-copilot-cli"],
                 _ => &[&spec.binary],
             };
             find_binary_candidates(candidates).unwrap_or_else(|| spec.binary.clone())

@@ -1,6 +1,12 @@
 import { SidebarCompanionsSection } from './SidebarCompanionsSection';
 import { SidebarGroupedSessionsList } from './SidebarGroupedSessionsList';
 import { SidebarTaskMenu } from './SidebarTaskMenu';
+import { SidebarNavCustomizeModal } from './SidebarNavCustomizeModal';
+import {
+  readSidebarNavPrefs,
+  type CustomizableNavId,
+  type SidebarNavPrefs,
+} from './sidebarNavPrefs';
 import {
   computeVisibleUnreadIds,
   effectiveSidebarSortTimestamp,
@@ -131,7 +137,6 @@ type TaskFilter = 'all' | 'inbox' | 'working' | 'snoozed' | 'archived';
 type SidebarDensity = 'compact' | 'detailed';
 
 const DENSITY_STORAGE_KEY = 'mateone.sidebarDensity';
-const MORE_MENU_SECTIONS: NavSection[] = ['inbox', 'goals', 'orca', 'prs', 'workflows'];
 
 export interface UnifiedSidebarProps {
   profile: AccountProfile;
@@ -182,6 +187,8 @@ export function UnifiedSidebar({
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [navPrefs, setNavPrefs] = useState<SidebarNavPrefs>(() => readSidebarNavPrefs());
+  const [navCustomizeOpen, setNavCustomizeOpen] = useState(false);
   const [settingsQuery, setSettingsQuery] = useState('');
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -577,15 +584,49 @@ export function UnifiedSidebar({
     );
   }, [settingsItems, settingsQuery]);
 
-  const moreItems: { id: NavSection; label: string; icon: typeof Inbox }[] = [
-    { id: 'inbox', label: t('nav.inbox'), icon: Inbox },
-    { id: 'goals', label: t('nav.goals'), icon: Target },
-    { id: 'orca', label: t('nav.orca'), icon: Users },
-    { id: 'prs', label: t('nav.prs'), icon: GitPullRequest },
-    { id: 'workflows', label: t('nav.workflows'), icon: GitFork },
-  ];
+  const navIcons: Record<CustomizableNavId, typeof Inbox> = useMemo(
+    () => ({
+      scheduler: Timer,
+      skills: Plug,
+      inbox: Inbox,
+      goals: Target,
+      orca: Users,
+      prs: GitPullRequest,
+      workflows: GitFork,
+    }),
+    [],
+  );
 
-  const isMoreSectionActive = MORE_MENU_SECTIONS.includes(activeSection);
+  const navLabels: Record<CustomizableNavId, string> = useMemo(
+    () => ({
+      scheduler: t('nav.automations'),
+      skills: t('nav.plugins'),
+      inbox: t('nav.inbox'),
+      goals: t('nav.goals'),
+      orca: t('nav.orca'),
+      prs: t('nav.prs'),
+      workflows: t('nav.workflows'),
+    }),
+    [t],
+  );
+
+  const pinnedNavItems = useMemo(
+    () =>
+      navPrefs.order
+        .filter((id) => navPrefs.pinnedIds.includes(id) && !navPrefs.hiddenIds.includes(id))
+        .map((id) => ({ id, label: navLabels[id], icon: navIcons[id] })),
+    [navPrefs, navLabels, navIcons],
+  );
+
+  const moreItems = useMemo(
+    () =>
+      navPrefs.order
+        .filter((id) => !navPrefs.pinnedIds.includes(id) && !navPrefs.hiddenIds.includes(id))
+        .map((id) => ({ id, label: navLabels[id], icon: navIcons[id] })),
+    [navPrefs, navLabels, navIcons],
+  );
+
+  const isMoreSectionActive = moreItems.some((item) => item.id === activeSection);
 
   const navigateAndCloseMobile = (section: NavSection, sessionId?: string | null, queryStr?: string) => {
     if (section === 'chat' && sessionId && unreadSet.has(sessionId)) {
@@ -925,47 +966,33 @@ export function UnifiedSidebar({
             <span className="truncate">{t('nav.newTask')}</span>
           </button>
 
-          <a
-            href={sectionToPath('scheduler')}
-            onClick={(e) => {
-              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
-                e.preventDefault();
-                navigateAndCloseMobile('scheduler');
-              }
-            }}
-            aria-current={activeSection === 'scheduler' ? 'page' : undefined}
-            className={`flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-full px-3 text-left text-[13px] font-medium transition-colors ${
-              activeSection === 'scheduler' ? 'shadow-2xs' : 'mo-hover'
-            }`}
-            style={{
-              backgroundColor: activeSection === 'scheduler' ? 'var(--mo-composer-bg)' : 'transparent',
-              color: activeSection === 'scheduler' ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-            }}
-          >
-            <Timer className="h-4 w-4 shrink-0" />
-            <span className="truncate">{t('nav.automations')}</span>
-          </a>
-
-          <a
-            href={sectionToPath('skills')}
-            onClick={(e) => {
-              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
-                e.preventDefault();
-                navigateAndCloseMobile('skills');
-              }
-            }}
-            aria-current={activeSection === 'skills' ? 'page' : undefined}
-            className={`flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-full px-3 text-left text-[13px] font-medium transition-colors ${
-              activeSection === 'skills' ? 'shadow-2xs' : 'mo-hover'
-            }`}
-            style={{
-              backgroundColor: activeSection === 'skills' ? 'var(--mo-composer-bg)' : 'transparent',
-              color: activeSection === 'skills' ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-            }}
-          >
-            <Plug className="h-4 w-4 shrink-0" />
-            <span className="truncate">{t('nav.plugins')}</span>
-          </a>
+          {pinnedNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <a
+                key={item.id}
+                href={sectionToPath(item.id)}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    navigateAndCloseMobile(item.id);
+                  }
+                }}
+                aria-current={active ? 'page' : undefined}
+                className={`flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-full px-3 text-left text-[13px] font-medium transition-colors ${
+                  active ? 'shadow-2xs' : 'mo-hover'
+                }`}
+                style={{
+                  backgroundColor: active ? 'var(--mo-composer-bg)' : 'transparent',
+                  color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                }}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </a>
+            );
+          })}
 
           <button
             type="button"
@@ -1067,6 +1094,19 @@ export function UnifiedSidebar({
                 >
                   <Settings className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{t('nav.settings')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="sidebar-customize-nav-btn"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setNavCustomizeOpen(true);
+                  }}
+                  className="mo-hover flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 text-xs font-medium"
+                  style={{ color: 'var(--mo-fg-secondary)' }}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{t('sidebarNav.customize')}</span>
                 </button>
               </div>
             )}
@@ -1407,6 +1447,15 @@ export function UnifiedSidebar({
           </div>
         </div>
       </div>
+
+      <SidebarNavCustomizeModal
+        open={navCustomizeOpen}
+        prefs={navPrefs}
+        labels={navLabels}
+        icons={navIcons}
+        onChange={setNavPrefs}
+        onClose={() => setNavCustomizeOpen(false)}
+      />
     </div>
   );
 }

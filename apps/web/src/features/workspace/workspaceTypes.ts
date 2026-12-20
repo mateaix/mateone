@@ -674,7 +674,7 @@ export function parseUserDisplayParts(raw: string): {
   const { images, cleanedText: withoutImages } = parseAttachedImagesFromPrompt(withoutQuote);
   const attachments: Array<{ kind: string; label: string; content?: string; lineCount?: number }> = [];
   const tagPattern =
-    /<(file|git-diff|attached-file|companion|memory|pasted-text)\b([^>]*)>([\s\S]*?)<\/\1>\s*/g;
+    /<(file|git-diff|attached-file|companion|memory|pasted-text|extra-dir)\b([^>]*)>([\s\S]*?)<\/\1>\s*/g;
   const body = withoutImages
     .replace(tagPattern, (_full, tag: string, attrs: string, inner: string) => {
       const attrMatch = /(?:path|name|title|label)="([^"]*)"/.exec(attrs);

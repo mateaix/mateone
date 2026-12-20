@@ -580,3 +580,68 @@ body,
   border-radius: 14px;
   transition: outline-color 180ms ease;
 }
+
+/* Voice dictation equalizer bars */
+@keyframes mo-voice-bar {
+  0%,
+  100% {
+    height: 3px;
+    opacity: 0.55;
+  }
+  50% {
+    height: 11px;
+    opacity: 1;
+  }
+}
+
+.mo-voice-bars > span {
+  display: inline-block;
+  width: 2px;
+  height: 4px;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+
+.mo-voice-bars.is-active > span {
+  animation: mo-voice-bar 0.72s ease-in-out infinite;
+}
+
+.mo-voice-bars.is-active > span:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.mo-voice-bars.is-active > span:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+.mo-voice-bars.is-active > span:nth-child(4) {
+  animation-delay: 360ms;
+}
+
+/* Appearance personalization: chat font scale & user bubble styles */
+.mo-chat-text-scale {
+  font-size: calc(14px * var(--mo-chat-font-scale, 1));
+}
+
+.mo-chat-text-scale .mo-markdown,
+.mo-chat-text-scale .mo-user-bubble {
+  font-size: inherit;
+}
+
+.mo-user-bubble {
+  background-color: var(--mo-bg-elevated);
+  border: 1px solid transparent;
+}
+
+:root[data-user-bubble="outlined"] .mo-user-bubble {
+  background-color: transparent;
+  border-color: var(--mo-border-default);
+}
+
+:root[data-user-bubble="minimal"] .mo-user-bubble {
+  background-color: transparent;
+  border-color: transparent;
+  border-right: 2px solid var(--mo-accent-primary);
+  border-radius: 12px 4px 4px 12px;
+  padding-right: 12px;
+}

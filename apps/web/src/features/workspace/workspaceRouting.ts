@@ -24,6 +24,7 @@ import {
   stripImageDataUrlsForCli,
 } from './composerImages';
 import { serializePastedTextTag } from './composerLongPaste';
+import { readExtraDirs, serializeExtraDirTags } from './extraDirsStore';
 import type { AttachedContextChip } from './composerPalette';
 import {
   buildStableLocalModelSelection,
@@ -408,7 +409,8 @@ export async function resolveAttachedContextPure(
   workspaceRoot: string,
   chips: AttachedContextChip[],
 ): Promise<string> {
-  if (chips.length === 0) return '';
+  const extraDirs = readExtraDirs(workspaceRoot);
+  if (chips.length === 0 && extraDirs.length === 0) return '';
   const sections = await Promise.all(
     chips.map(async (chip) => {
       if (chip.type === 'file' && chip.path) {
@@ -445,6 +447,9 @@ export async function resolveAttachedContextPure(
       return '';
     }),
   );
+  if (extraDirs.length > 0) {
+    sections.push(serializeExtraDirTags(extraDirs));
+  }
   return sections.filter(Boolean).join('\n\n');
 }
 

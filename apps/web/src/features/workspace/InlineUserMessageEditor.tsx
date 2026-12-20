@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { SendHorizontal, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { mergeDictationTranscript } from './useVoiceDictation';
+import { VoiceInputButton } from './VoiceInputButton';
 
 export interface InlineUserMessageEditorProps {
   initialText: string;
@@ -76,6 +78,23 @@ export function InlineUserMessageEditor({
             : t('chat.inlineEditShortcutHint')}
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
+          <VoiceInputButton
+            compact
+            disabled={busy}
+            onTranscript={(chunk) => {
+              const caret = textareaRef.current?.selectionStart ?? text.length;
+              const merged = mergeDictationTranscript(text, caret, chunk);
+              setText(merged.text);
+              setTimeout(() => {
+                const el = textareaRef.current;
+                if (!el) return;
+                el.focus();
+                el.setSelectionRange(merged.nextCaret, merged.nextCaret);
+                el.style.height = 'auto';
+                el.style.height = `${Math.min(320, el.scrollHeight)}px`;
+              }, 0);
+            }}
+          />
           <button
             type="button"
             disabled={busy}

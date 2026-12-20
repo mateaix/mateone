@@ -12,6 +12,7 @@ import { MessageActionBar } from './MessageActionBar';
 import { MessageNavRail } from './MessageNavRail';
 import { SelectionQuotePopover } from './SelectionQuotePopover';
 import { formatCompactTokens } from './sessionTelemetry';
+import { syncSessionActivitySnapshot } from './usageActivityStore';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
 import { PersistedToolCallsFold } from './PersistedToolCallsFold';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
@@ -232,6 +233,22 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const [inlineEditBusy, setInlineEditBusy] = useState(false);
   const [hasNewWhileScrolledUp, setHasNewWhileScrolledUp] = useState(false);
   const [prevUserAbove, setPrevUserAbove] = useState<{ id: string; snippet: string } | null>(null);
+
+  useEffect(() => {
+    if (!selectedId || persistedMessages.length === 0) return;
+    let turns = 0;
+    let tokens = 0;
+    let costUsd = 0;
+    for (const pm of persistedMessages) {
+      if (pm.role === 'user') turns += 1;
+      const badge = parseUsageBadge(pm.usageJson);
+      if (badge) {
+        tokens += (badge.inputTokens ?? 0) + (badge.outputTokens ?? 0);
+        costUsd += (badge.costUsdMicros ?? 0) / 1_000_000;
+      }
+    }
+    syncSessionActivitySnapshot(selectedId, { turns, tokens, costUsd });
+  }, [selectedId, persistedMessages]);
 
   useEffect(() => {
     setSelectMode(false);
@@ -456,7 +473,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               )}
             </div>
           )}
-          <div className="space-y-6 pb-6">
+          <div className="mo-chat-text-scale space-y-6 pb-6">
             {persistedMessages.map((m, msgIdx) => {
               if (m.role === 'user') {
                 const parsedUser = parseUserDisplayParts(m.contentText ?? '');
@@ -516,9 +533,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     <>
                     <div
                       data-selection-quote-body="1"
-                      className="max-w-[82%] space-y-2 rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                      className="mo-user-bubble max-w-[82%] space-y-2 rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
                       style={{
-                        backgroundColor: 'var(--mo-bg-elevated)',
                         color: 'var(--mo-fg-primary)',
                       }}
                     >

@@ -2,6 +2,7 @@ import { Globe, Moon, Sun } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { useTheme } from '../theme';
 import type { LocaleCode } from '../lib/api';
+import { AppearanceTuningPopover } from './AppearanceTuningPopover';
 import { UiSelect } from './ui';
 
 export function ThemeLanguageControls({
@@ -30,6 +31,8 @@ export function ThemeLanguageControls({
           options={locales.map((l) => ({ value: l.code, label: l.displayName }))}
         />
       )}
+
+      {variant === 'icon' && <AppearanceTuningPopover />}
 
       <button
         type="button"

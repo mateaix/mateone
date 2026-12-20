@@ -34,6 +34,15 @@ import { ImageLightboxModal } from './ImageLightboxModal';
 import { PastedTextPreviewModal } from './PastedTextPreviewModal';
 import { ProjectFolderDialog } from './ProjectFolderDialog';
 import {
+  EXTRA_DIRS_CHANGED_EVENT,
+  addExtraDir,
+  readExtraDirs,
+  removeExtraDir,
+} from './extraDirsStore';
+import { QuickWorkspacePopover } from './QuickWorkspacePopover';
+import { mergeDictationTranscript } from './useVoiceDictation';
+import { VoiceInputButton } from './VoiceInputButton';
+import {
   ComposerEffortControl,
   type ReasoningEffortLevel,
 } from './ComposerEffortControl';
@@ -183,6 +192,20 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
   }, [onAttachLocalFiles, textareaRef]);
   const [previewGalleryIndex, setPreviewGalleryIndex] = useState<number | null>(null);
   const [previewPastedChip, setPreviewPastedChip] = useState<AttachedContextChip | null>(null);
+  const [quickWsOpen, setQuickWsOpen] = useState(false);
+  const [folderPickerMode, setFolderPickerMode] = useState<'root' | 'extra-dir'>('root');
+  const [extraDirs, setExtraDirs] = useState<string[]>(() => readExtraDirs(workspaceRoot));
+
+  useEffect(() => {
+    setExtraDirs(readExtraDirs(workspaceRoot));
+    const onExtraDirsChanged = () => setExtraDirs(readExtraDirs(workspaceRoot));
+    window.addEventListener(EXTRA_DIRS_CHANGED_EVENT, onExtraDirsChanged);
+    window.addEventListener('storage', onExtraDirsChanged);
+    return () => {
+      window.removeEventListener(EXTRA_DIRS_CHANGED_EVENT, onExtraDirsChanged);
+      window.removeEventListener('storage', onExtraDirsChanged);
+    };
+  }, [workspaceRoot]);
   const imageChips = attachedChips.filter((c) => c.type === 'image');
   const pastedTextChips = attachedChips.filter((c) => c.type === 'pasted-text');
   const contextChips = attachedChips.filter((c) => c.type !== 'image' && c.type !== 'pasted-text');
@@ -637,30 +660,81 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               </span>
             ) : null}
 
-            <button
-              type="button"
-              data-testid="composer-cwd-toggle"
-              onClick={() => {
-                onSetShowCwdEditor((v) => {
-                  const next = !v;
-                  if (next) onSetShowCliOptions(false);
-                  return next;
-                });
-              }}
-              className="mo-hover inline-flex h-7 max-w-[104px] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2 font-mono text-[11px] leading-none whitespace-nowrap transition-colors"
-              style={{
-                backgroundColor: 'var(--mo-pill-bg)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-              title={workspaceRoot}
-            >
-              <Folder className="h-3 w-3 shrink-0" />
-              <span className="hidden truncate leading-none @[520px]:inline">
-                {workspaceRoot.split('/').pop() || workspaceRoot}
-              </span>
-            </button>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                data-testid="composer-cwd-toggle"
+                onClick={() => {
+                  setQuickWsOpen((v) => {
+                    const next = !v;
+                    if (next) onSetShowCliOptions(false);
+                    return next;
+                  });
+                }}
+                aria-expanded={quickWsOpen}
+                className="mo-hover inline-flex h-7 max-w-[132px] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2 font-mono text-[11px] leading-none whitespace-nowrap transition-colors"
+                style={{
+                  backgroundColor: quickWsOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-pill-bg)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+                title={workspaceRoot}
+              >
+                <Folder className="h-3 w-3 shrink-0" />
+                <span className="hidden truncate leading-none @[520px]:inline">
+                  {workspaceRoot.split('/').pop() || workspaceRoot}
+                </span>
+                {extraDirs.length > 0 && (
+                  <span
+                    className="rounded-full px-1 py-0.5 text-[9px] font-semibold leading-none"
+                    style={{
+                      backgroundColor: 'var(--mo-accent-primary)',
+                      color: '#ffffff',
+                    }}
+                  >
+                    +{extraDirs.length}
+                  </span>
+                )}
+              </button>
+              <QuickWorkspacePopover
+                open={quickWsOpen}
+                workspaceRoot={workspaceRoot}
+                extraDirs={extraDirs}
+                onClose={() => setQuickWsOpen(false)}
+                onSelectWorkspace={(next) => {
+                  onWorkspaceRootChange(next);
+                  setQuickWsOpen(false);
+                  textareaRef.current?.focus();
+                }}
+                onOpenFolderPicker={() => {
+                  setFolderPickerMode('root');
+                  setQuickWsOpen(false);
+                  onSetShowCwdEditor(true);
+                }}
+                onOpenAddExtraDirPicker={() => {
+                  setFolderPickerMode('extra-dir');
+                  setQuickWsOpen(false);
+                  onSetShowCwdEditor(true);
+                }}
+                onRemoveExtraDir={(dir) => {
+                  setExtraDirs(removeExtraDir(workspaceRoot, dir));
+                }}
+              />
+            </div>
           </div>
 
+          <div className="flex shrink-0 items-center gap-1">
+            <VoiceInputButton
+              disabled={streaming}
+              onTranscript={(chunk) => {
+                const caret = textareaRef.current?.selectionStart ?? draft.length;
+                const merged = mergeDictationTranscript(draft, caret, chunk);
+                onDraftChange(merged.text, merged.nextCaret);
+                setTimeout(() => {
+                  textareaRef.current?.focus();
+                  textareaRef.current?.setSelectionRange(merged.nextCaret, merged.nextCaret);
+                }, 0);
+              }}
+            />
           {streaming ? (
             <div className="flex shrink-0 items-center gap-1">
               {onQueueWhileStreaming && (draft.trim() || attachedChips.length > 0) && (
@@ -712,6 +786,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               <ArrowUp className="h-3.5 w-3.5" />
             </button>
           )}
+          </div>
         </div>
 
         {hasCliSelection && showCliOptions && (
@@ -803,10 +878,18 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
         <ProjectFolderDialog
           open={showCwdEditor}
-          onClose={() => onSetShowCwdEditor(false)}
+          onClose={() => {
+            setFolderPickerMode('root');
+            onSetShowCwdEditor(false);
+          }}
           currentPath={workspaceRoot}
           onSelect={(next) => {
-            onWorkspaceRootChange(next);
+            if (folderPickerMode === 'extra-dir') {
+              setExtraDirs(addExtraDir(workspaceRoot, next));
+            } else {
+              onWorkspaceRootChange(next);
+            }
+            setFolderPickerMode('root');
             onSetShowCwdEditor(false);
             textareaRef.current?.focus();
           }}

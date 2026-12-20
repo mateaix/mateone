@@ -27,6 +27,6 @@ Una CLI local puede llamar a la nube. Antes de adjuntar archivos o diferencias, 
 
 ## Ajusta la lectura
 
-Al abrir MateOne por primera vez se detecta automáticamente el idioma del navegador, y puedes cambiar entre los 5 idiomas cuando quieras. También puedes elegir modo claro, oscuro, High Contrast Dark, Midnight OLED o del sistema. Esta guía guarda sus preferencias por separado.
+Al abrir MateOne por primera vez se detecta automáticamente el idioma del navegador, y puedes cambiar entre los 5 idiomas cuando quieras. También puedes elegir modo claro, oscuro, High Contrast Dark, Midnight OLED o del sistema. Desde el botón de lectura en la barra superior ajustas el tamaño del texto (`90%–125%` con `⌘-` / `⌘+` / `⌘0`) y el estilo de las burbujas (Relleno, Borde o Mínimo); en el menú Más personalizas la navegación lateral y en Monitor ves el mapa de actividad de 12 semanas. Esta guía guarda sus preferencias por separado.
 
 **¿Por qué cambió el idioma al reiniciar?** Una preferencia más reciente de Runtime puede sustituir la del navegador. Conecta el Runtime correcto, vuelve a elegir el idioma y abre el mismo espacio.

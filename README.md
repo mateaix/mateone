@@ -93,6 +93,8 @@ Use `/diff` to see whether each note has its own timer and whether the test cove
 - Mention a companion with `@` or mention two to compare their answers.
 - Approve or deny tool requests in chat. Check each turn’s changes and look for later edits before reverting.
 - Open Monitor to inspect tokens, costs, context usage and local processes, or release idle engines. Compare estimated routing costs in [model settings](docs/content/en/models/accounts.md).
+- Paste or drag images with inline lightbox annotation, attach Extra Dirs or switch Git Worktrees from the folder popover, use voice dictation, track progress with the pinned Plan/Todo bar and interactive clarification cards, and export selected messages as Markdown or a 2× PNG card.
+- Customize sidebar navigation ordering and pins, review the 12-week activity heatmap in Monitor, tune reading text size (`⌘-`/`⌘+`/`⌘0`) and user bubble styles, and use `⌘F` (in-chat search) or `⌘/` (shortcut cheat sheet).
 - Switch among English, Simplified Chinese, Japanese, Spanish and Korean in Settings.
 
 </details>

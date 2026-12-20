@@ -64,7 +64,7 @@ bash scripts/desktop-release.sh --linux --linux-bundles deb,rpm,appimage
 
 ## 4. 固定打包流程（6 个阶段）
 
-1. **Stage 0 — 预检与版本锁定**：校验 `apps/desktop/src-tauri/tauri.conf.json`、`apps/desktop/package.json`、`apps/desktop/src-tauri/Cargo.toml`、`rust/Cargo.toml`、`apps/web/package.json` 版本号完全一致；校验工具链、签名身份、Docker `linux/amd64` 上下文及剩余磁盘空间，并清除待重建平台的旧包。
+1. **Stage 0 — 预检与版本锁定**：校验 `apps/desktop/src-tauri/tauri.conf.json`、`apps/desktop/package.json`、`apps/desktop/src-tauri/Cargo.toml`、`rust/Cargo.toml`、`apps/web/package.json` 版本号完全一致（Java 侧 5 个 Maven POM 已统一由根 `java/pom.xml` 的 `${revision}` 属性配合 `flatten-maven-plugin` 管理，生成的 `.flattened-pom.xml` 已被 `.gitignore` 忽略）；校验工具链、签名身份、Docker `linux/amd64` 上下文及剩余磁盘空间，并清除待重建平台的旧包。
 2. **Stage 1 — 前端与桌面 CLI 依赖**：如缺失 `node_modules`，分别在 `apps/web` 与 `apps/desktop` 执行 `npm ci`。
 3. **Stage 2 — macOS 正式签名打包**：
    - 自动发现本机钥匙串 `Developer ID Application`（方式 A）或使用 CI `.p12`（方式 B）。
@@ -124,6 +124,9 @@ bash scripts/desktop-publish-github.sh --push-tags --tag=v0.1.0 --notes-lang=en
 # 仅发布到 GitHub Release（草稿预览 / 代理 / 覆盖重试）
 bash scripts/desktop-publish-github.sh --draft
 bash scripts/desktop-publish-github.sh --proxy --retry
+
+# 仅发布/更新 Gitee Release（不改动 GitHub Release）
+bash scripts/desktop-publish-github.sh --gitee-only --tag=v0.1.0 --notes-lang=zh-CN
 ```
 
 - **Release Notes 自动解析顺序**：`--notes-file` → `docs/releases/<lang>/<VERSION>.md` → `docs/releases/<other-lang>/<VERSION>.md` → Git 附注 tag 说明 → commit message → GitHub `--generate-notes`。

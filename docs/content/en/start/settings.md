@@ -27,6 +27,6 @@ A local CLI can still call a cloud service. Before attaching files or diffs, che
 
 ## Adjust reading preferences
 
-On first visit, MateOne detects your browser language automatically, and you can switch anytime between English, Simplified Chinese, Japanese, Spanish, and Korean (saved locally). Choose light, dark, High Contrast Dark, Midnight OLED, or system appearance. The documentation site stores its own language and theme separately.
+On first visit, MateOne detects your browser language automatically, and you can switch anytime between English, Simplified Chinese, Japanese, Spanish, and Korean (saved locally). Choose light, dark, High Contrast Dark, Midnight OLED, or system appearance. Use the top-bar reading appearance popover to scale chat text (`90%–125%` via `⌘-` / `⌘+` / `⌘0`) and pick a user bubble style (Tinted, Outlined, or Minimal), customize sidebar navigation order/pins under the More menu, and view the 12-week activity heatmap inside Monitor. The documentation site stores its own language and theme separately.
 
 **Why did the language change back?** A newer Runtime preference can override the browser copy. Reconnect the intended Runtime, choose the language again and reopen the same workspace.

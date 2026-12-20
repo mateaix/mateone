@@ -112,7 +112,7 @@ codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 
 ## 自动化打包、签名与清理
 
-如需按固定流程一次打包 `0.1.0` 全平台版本（macOS arm64/x64 Developer ID 正式签名、Windows x64 NSIS、Linux x64），直接运行统一发布脚本。脚本会锁定校验各端版本号、依次预签 sidecar / 校验 `.app` / 签名 `.dmg`、生成 `release-artifacts/SHA256SUMS.txt`，并在结束后自动清理临时文件与构建缓存。证书配置与清理参数详见 [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) 与 [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md)。
+如需按固定流程一次打包 `0.1.0` 全平台版本（macOS arm64/x64 Developer ID 正式签名、Windows x64 NSIS、Linux x64），直接运行统一发布脚本。脚本会锁定校验各端版本号、依次预签 sidecar / 校验 `.app` / 签名 `.dmg`、生成 `release-artifacts/SHA256SUMS.txt`，并在结束后自动清理临时文件与构建缓存。证书配置与清理参数详见 `apps/desktop/PACKAGING.md` 与 `apps/desktop/CODESIGNING.md`。
 
 ```bash
 bash scripts/desktop-release.sh --all

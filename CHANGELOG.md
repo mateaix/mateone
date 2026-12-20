@@ -10,7 +10,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0-SNAPSHOT] - Unreleased
 
 ### Added
-- **Workspace & Composer UX**: Clipboard image paste/drag-drop upload with lightbox preview and multimodal dispatch, native + in-app project folder picker dialog, modular long-paste auto-collapse cards with preview modal, upgraded gallery image lightbox and Mermaid fullscreen lightbox, in-conversation find-in-page (`⌘F` / `Ctrl+F`), long user message auto-collapse, inline user message edit & resend, and searchable keyboard shortcuts cheat sheet (`⌘/` / `Ctrl+/`).
+- **Workspace Composer & Multimodal Input**:
+  - Clipboard image paste and drag-and-drop upload with gallery lightbox preview and multimodal dispatch; inline image annotation canvas (pen, rectangle, arrow) burning annotations straight back into the composer.
+  - Native and in-app project folder picker dialog (`ProjectFolderDialog`), plus a quick workspace popover anchored on the folder pill for **Extra Dirs** multi-directory context, Git Worktree switching, and recent projects.
+  - Voice input / dictation (`VoiceInputButton` with animated equalizer bars) inside both the composer and inline user message editor, with multi-locale speech recognition mapping and graceful permission/support notices.
+  - Modular long-paste auto-collapse cards with preview/expand modal, composer prompt history navigation (`↑` / `↓`), and automatic chip detection for pasted local paths and session links.
+- **Conversation Reading, Navigation & Review**:
+  - Clickable local file link chips (`path:line:col`) with context menu, Inspector line jump, and Tauri desktop reveal-in-file-manager / open-in-editor actions.
+  - Collapsible tool-call work-groups with payload inspection lightbox, sanitized inline SVG code-block preview reusing the fullscreen lightbox, and upgraded gallery image & Mermaid fullscreen lightboxes.
+  - In-conversation find-in-page (`⌘F` / `Ctrl+F`), stream navigation chips (jump to previous user prompt & jump to bottom with new-content pulse), and interrupted-turn recovery banner.
+  - Long user message auto-collapse, inline user message edit & resend, real-time pinned Plan/Todo progress bar, and interactive single/multi-select clarification question cards.
+  - Multi-select message share export supporting Markdown copy/download and 2× HiDPI PNG share cards.
+- **Personalization & Telemetry**:
+  - Customizable sidebar navigation modal (`SidebarNavCustomizeModal`) with drag-and-drop and button reordering, pin to primary nav, move to More menu, show/hide toggles, and reset to defaults.
+  - 12-week Usage Activity Heatmap with per-session incremental delta tracking, hover breakdown, active streak counter, and 7-day cadence bars inside Monitor (`ResourceMonitorPanel`).
+  - Reading appearance popover (`AppearanceTuningPopover`) with chat text scale (`90%–125%`, `⌘-` / `⌘+` / `⌘0`) and user bubble styles (`Tinted` / `Outlined` / `Minimal`).
+  - Searchable keyboard shortcuts cheat sheet (`⌘/` / `Ctrl+/`).
+
+### Changed
+- **Build & Release Engineering**:
+  - Bumped repository version across Rust, Java, Web, Desktop, and dev scripts to `0.2.0-SNAPSHOT`.
+  - Unified all 5 Java Maven POMs under CI-friendly `${revision}` with `flatten-maven-plugin:1.7.0` (with `.flattened-pom.xml` gitignored).
+  - Added `--gitee-only` flag to `scripts/desktop-publish-github.sh` to create or update Gitee Releases independently without modifying GitHub Releases.
 
 ## [0.1.0] - 2026-12-20
 

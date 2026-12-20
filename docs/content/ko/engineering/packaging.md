@@ -100,7 +100,7 @@ DMG 검증이 성공해도 앱 서명은 실패할 수 있습니다. 내장 실�
 
 ## 자동 패키징, 서명 및 정리
 
-macOS(Developer ID 서명 arm64/x64), Windows(x64 NSIS), Linux(x64)용 `0.1.0` 공식 배포본을 고정 절차로 빌드하려면 통합 스크립트를 실행하세요. 매니페스트 버전 일치 검증, sidecar·`.app`·`.dmg` 서명, `release-artifacts/SHA256SUMS.txt` 생성, 빌드 후 임시 파일 및 캐시 자동 정리를 수행합니다. 자세한 설정은 [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) 및 [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md)를 참고하세요.
+macOS(Developer ID 서명 arm64/x64), Windows(x64 NSIS), Linux(x64)용 `0.1.0` 공식 배포본을 고정 절차로 빌드하려면 통합 스크립트를 실행하세요. 매니페스트 버전 일치 검증, sidecar·`.app`·`.dmg` 서명, `release-artifacts/SHA256SUMS.txt` 생성, 빌드 후 임시 파일 및 캐시 자동 정리를 수행합니다. 자세한 설정은 `apps/desktop/PACKAGING.md` 및 `apps/desktop/CODESIGNING.md`를 참고하세요.
 
 ```bash
 bash scripts/desktop-release.sh --all

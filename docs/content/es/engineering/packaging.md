@@ -100,7 +100,7 @@ Si falta el motor, revisa el sufijo y CARGO_TARGET_DIR. Para aislar errores de l
 
 ## Empaquetado automático, firma y limpieza
 
-Para generar los instaladores oficiales `0.1.0` de macOS (arm64/x64 firmados con Developer ID), Windows (x64 NSIS) y Linux (x64) con pasos fijos, usa el script unificado. Verifica la versión en los manifiestos, firma el sidecar, `.app` y `.dmg`, genera `release-artifacts/SHA256SUMS.txt` y elimina los archivos temporales y cachés al finalizar. Consulta [PACKAGING.md](../../../../apps/desktop/PACKAGING.md) y [CODESIGNING.md](../../../../apps/desktop/CODESIGNING.md) para configurar certificados y limpieza.
+Para generar los instaladores oficiales `0.1.0` de macOS (arm64/x64 firmados con Developer ID), Windows (x64 NSIS) y Linux (x64) con pasos fijos, usa el script unificado. Verifica la versión en los manifiestos, firma el sidecar, `.app` y `.dmg`, genera `release-artifacts/SHA256SUMS.txt` y elimina los archivos temporales y cachés al finalizar. Consulta `apps/desktop/PACKAGING.md` y `apps/desktop/CODESIGNING.md` para configurar certificados y limpieza.
 
 ```bash
 bash scripts/desktop-release.sh --all

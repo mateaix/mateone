@@ -44,6 +44,12 @@ import {
 import { BotGroupsPanel } from './BotGroupsPanel';
 import { BotSettingsDrawer } from './BotSettingsDrawer';
 import { CompanionModelRecoveryBanner } from './CompanionModelRecoveryBanner';
+import { CompanionQuickTestButton } from './CompanionQuickTestButton';
+import { CompanionPkPickerPopover } from './CompanionPkPickerPopover';
+import {
+  COMPANION_STATS_UPDATED_EVENT,
+  getCompanionStats,
+} from './companionStatsStore';
 import { EnterpriseRolePacksPanel } from './EnterpriseRolePacksPanel';
 import { detectCompanionModelIssue } from './companionModelHealth';
 import {
@@ -111,6 +117,13 @@ export function BotsView({
   const [providers, setProviders] = useState<CustomProviderOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [statsTick, setStatsTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setStatsTick((n) => n + 1);
+    window.addEventListener(COMPANION_STATS_UPDATED_EVENT, bump);
+    return () => window.removeEventListener(COMPANION_STATS_UPDATED_EVENT, bump);
+  }, []);
 
   useEffect(() => {
     void Promise.all([
@@ -667,6 +680,19 @@ export function BotsView({
                             {t('bots.startersCount', { count: bot.avatar.starterPrompts.length })}
                           </span>
                         )}
+                        {(() => {
+                          void statsTick;
+                          const st = getCompanionStats(bot.id);
+                          if (st.turns <= 0) return null;
+                          return (
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] tabular-nums"
+                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
+                            >
+                              {t('companionProbe.turnsCount', { count: st.turns })}
+                            </span>
+                          );
+                        })()}
                       </div>
 
                       {modelIssue && (
@@ -682,7 +708,14 @@ export function BotsView({
                       )}
                     </div>
 
-                    <div className="flex items-center justify-end gap-1.5 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                      <CompanionQuickTestButton
+                        bot={bot.raw}
+                        cliHarnesses={cliHarnesses}
+                        localModels={localModels}
+                        providers={providers}
+                      />
+                      <CompanionPkPickerPopover sourceBot={bot.raw} allBots={bots} />
                       {onStartCompanionChat && !isPaused && (
                         <button
                           type="button"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AttachedContextChip } from './composerPalette';
+import { COMPOSER_STEER_EVENT } from './composerDeliveryPrefs';
 
 export interface QueuedTurnEntry {
   id: string;
@@ -236,6 +237,46 @@ export function useTurnQueue(params: {
     [queue, sessionId, streaming, onAbortActiveStream],
   );
 
+  const enqueueAndSteerTurn = useCallback(
+    (entry: Omit<QueuedTurnEntry, 'id' | 'createdAt'>) => {
+      const cleanText = entry.text.trim();
+      if (!cleanText && entry.chips.length === 0) return;
+      const item: QueuedTurnEntry = {
+        id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        text: cleanText,
+        chips: entry.chips,
+        quotedText: entry.quotedText,
+        createdAt: Date.now(),
+      };
+      setQueue((prev) => [item, ...prev.slice(0, MAX_ENTRIES_PER_SESSION - 1)]);
+      setQueueHeld(false);
+      if (streaming) {
+        onAbortActiveStream();
+      }
+    },
+    [streaming, onAbortActiveStream],
+  );
+
+  useEffect(() => {
+    const onSteerNow = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{
+          text?: string;
+          chips?: AttachedContextChip[];
+          quotedText?: string | null;
+        }>
+      ).detail;
+      if (!detail) return;
+      enqueueAndSteerTurn({
+        text: detail.text ?? '',
+        chips: Array.isArray(detail.chips) ? detail.chips : [],
+        quotedText: detail.quotedText ?? null,
+      });
+    };
+    window.addEventListener(COMPOSER_STEER_EVENT, onSteerNow);
+    return () => window.removeEventListener(COMPOSER_STEER_EVENT, onSteerNow);
+  }, [enqueueAndSteerTurn]);
+
   const clearQueue = useCallback(() => {
     setQueue([]);
     clearSessionQueueBucket(sessionId);
@@ -291,6 +332,7 @@ export function useTurnQueue(params: {
     moveQueuedTurn,
     editQueuedTurn,
     steerQueuedTurn,
+    enqueueAndSteerTurn,
     mergeQueuedTurnWithNext,
     mergeAllQueuedTurns,
     clearQueue,

@@ -1,0 +1,190 @@
+import type { SessionMessage } from './workspaceTypes';
+
+export interface SessionContextUsage {
+  estimatedTokens: number;
+  maxTokens: number;
+  ratio: number;
+  percent: number;
+  level: 'ok' | 'warn' | 'high';
+  messageCount: number;
+}
+
+export interface SessionCompactionRecord {
+  sessionId: string;
+  afterMessageId: string | null;
+  messageCount: number;
+  estimatedTokensBefore: number;
+  focusInstruction: string | null;
+  digest: string;
+  compactedAtMs: number;
+}
+
+export const CONTEXT_COMPACTION_STORAGE_KEY = 'mateone.contextCompaction.v1';
+export const CONTEXT_COMPACTION_UPDATED_EVENT = 'mateone:context-compaction-updated';
+export const CONTEXT_USAGE_SNAPSHOT_EVENT = 'mateone:context-usage-snapshot';
+export const TRIGGER_CONTEXT_COMPACT_EVENT = 'mateone:trigger-context-compact';
+
+export const DEFAULT_CONTEXT_WINDOW_TOKENS = 128_000;
+
+function estimateTextTokens(text: string): number {
+  if (!text) return 0;
+  let cjkCount = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x4e00 && code <= 0x9fff) cjkCount += 1;
+  }
+  const nonCjk = text.length - cjkCount;
+  return Math.ceil(cjkCount * 0.65 + nonCjk / 4);
+}
+
+export function estimateSessionContextUsage(
+  messages: Pick<SessionMessage, 'contentText' | 'role'>[],
+  contextWindowTokens = DEFAULT_CONTEXT_WINDOW_TOKENS,
+): SessionContextUsage {
+  const maxTokens = Math.max(1000, contextWindowTokens);
+  let estimatedTokens = 0;
+  for (const m of messages) {
+    estimatedTokens += estimateTextTokens(m.contentText ?? '') + 8;
+  }
+  const ratio = Math.min(1, estimatedTokens / maxTokens);
+  const percent = Math.round(ratio * 100);
+  const level: 'ok' | 'warn' | 'high' = ratio >= 0.8 ? 'high' : ratio >= 0.55 ? 'warn' : 'ok';
+  return {
+    estimatedTokens,
+    maxTokens,
+    ratio,
+    percent,
+    level,
+    messageCount: messages.length,
+  };
+}
+
+export function buildCompactedContextDigest(
+  messages: Pick<SessionMessage, 'role' | 'contentText'>[],
+  focusInstruction?: string,
+): string {
+  const userMsgs = messages.filter((m) => m.role === 'user');
+  const assistantMsgs = messages.filter((m) => m.role === 'assistant');
+
+  const pathSet = new Set<string>();
+  const decisionSet = new Set<string>();
+  const pathRegex = /(?:[a-zA-Z0-9_.-]+\/)+[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+/g;
+
+  for (const m of messages) {
+    const text = m.contentText ?? '';
+    const foundPaths = text.match(pathRegex);
+    if (foundPaths) {
+      for (const p of foundPaths) {
+        if (pathSet.size >= 8) break;
+        if (!p.startsWith('http') && p.length <= 90) pathSet.add(p);
+      }
+    }
+    if (m.role === 'assistant') {
+      const headings = text.split(/\r?\n/).filter((line) => /^#{1,3}\s+\S/.test(line.trim()));
+      for (const h of headings) {
+        if (decisionSet.size >= 6) break;
+        decisionSet.add(h.replace(/^#{1,3}\s+/, '').trim().slice(0, 80));
+      }
+    }
+  }
+
+  const lines: string[] = [];
+  lines.push(`Turns summarized: ${userMsgs.length} user / ${assistantMsgs.length} assistant`);
+  if (focusInstruction?.trim()) {
+    lines.push(`Focus to keep: ${focusInstruction.trim()}`);
+  }
+
+  if (decisionSet.size > 0) {
+    lines.push('');
+    lines.push('Key topics:');
+    for (const topic of decisionSet) {
+      lines.push(`- ${topic}`);
+    }
+  }
+
+  if (pathSet.size > 0) {
+    lines.push('');
+    lines.push('Referenced files:');
+    for (const p of pathSet) {
+      lines.push(`- \`${p}\``);
+    }
+  }
+
+  const lastUser = userMsgs[userMsgs.length - 1]?.contentText?.replace(/\s+/g, ' ').trim();
+  const lastAssistant = assistantMsgs[assistantMsgs.length - 1]?.contentText
+    ?.replace(/```[\s\S]*?```/g, '[code]')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (lastUser || lastAssistant) {
+    lines.push('');
+    lines.push('Latest exchange:');
+    if (lastUser) lines.push(`- User: ${lastUser.slice(0, 160)}${lastUser.length > 160 ? '...' : ''}`);
+    if (lastAssistant) {
+      lines.push(
+        `- Assistant: ${lastAssistant.slice(0, 200)}${lastAssistant.length > 200 ? '...' : ''}`,
+      );
+    }
+  }
+
+  return lines.join('\n').trim();
+}
+
+function readAllCompactions(): Record<string, SessionCompactionRecord> {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(CONTEXT_COMPACTION_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, SessionCompactionRecord>;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getSessionCompaction(
+  sessionId: string | null | undefined,
+): SessionCompactionRecord | null {
+  if (!sessionId) return null;
+  const all = readAllCompactions();
+  return all[sessionId] ?? null;
+}
+
+export function saveSessionCompaction(
+  sessionId: string,
+  record: SessionCompactionRecord,
+): void {
+  const all = readAllCompactions();
+  all[sessionId] = record;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(CONTEXT_COMPACTION_STORAGE_KEY, JSON.stringify(all));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CONTEXT_COMPACTION_UPDATED_EVENT, { detail: { sessionId, record } }),
+    );
+  }
+}
+
+export function clearSessionCompaction(sessionId: string | null | undefined): void {
+  if (!sessionId) return;
+  const all = readAllCompactions();
+  if (!(sessionId in all)) return;
+  delete all[sessionId];
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(CONTEXT_COMPACTION_STORAGE_KEY, JSON.stringify(all));
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CONTEXT_COMPACTION_UPDATED_EVENT, { detail: { sessionId, record: null } }),
+    );
+  }
+}

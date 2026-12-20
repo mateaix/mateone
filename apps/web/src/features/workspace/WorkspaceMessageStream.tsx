@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { Check, Eraser, FileCode2, FileText, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
+import { Bookmark, Check, ChevronDown, ChevronRight, Eraser, FileCode2, FileText, Minimize2, Pencil, RefreshCw, RotateCcw, Shuffle, X } from 'lucide-react';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTheme } from '../../theme';
 import { useI18n, type I18nParams } from '../../i18n';
@@ -10,6 +10,23 @@ import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { AttachedContextChip, BotSummary } from './composerPalette';
 import { MessageActionBar } from './MessageActionBar';
 import { MessageNavRail } from './MessageNavRail';
+import { useMessageReadAloud } from './useMessageReadAloud';
+import {
+  MESSAGE_BOOKMARKS_UPDATED_EVENT,
+  listMessageBookmarks,
+  removeMessageBookmark,
+  toggleMessageBookmark,
+} from './messageBookmarkStore';
+import {
+  CONTEXT_COMPACTION_UPDATED_EVENT,
+  TRIGGER_CONTEXT_COMPACT_EVENT,
+  buildCompactedContextDigest,
+  clearSessionCompaction,
+  estimateSessionContextUsage,
+  getSessionCompaction,
+  saveSessionCompaction,
+} from './contextCompaction';
+import { publishContextUsageSnapshot } from './ComposerContextRing';
 import { SelectionQuotePopover } from './SelectionQuotePopover';
 import { formatCompactTokens } from './sessionTelemetry';
 import { syncSessionActivitySnapshot } from './usageActivityStore';
@@ -207,12 +224,18 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     return null;
   }, [selectedCompanion, selectedId, bots]);
 
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { resolvedAppearance } = useTheme();
+  const readAloud = useMessageReadAloud(locale);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedShareIds, setSelectedShareIds] = useState<string[]>([]);
   const [dismissedAskMsgId, setDismissedAskMsgId] = useState<string | null>(null);
   const [resetTick, setResetTick] = useState(0);
+  const [bookmarkTick, setBookmarkTick] = useState(0);
+  const [compactionTick, setCompactionTick] = useState(0);
+  const [compactionExpanded, setCompactionExpanded] = useState(false);
+  const [bookmarksExpanded, setBookmarksExpanded] = useState(true);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
 
   const sessionPlan = useMemo(
     () => deriveLatestSessionPlan({ persistedMessages, liveTools: cliTools, streamBuffer }),
@@ -312,13 +335,150 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   }, [streamBuffer.length, persistedMessages.length, streaming, showScrollBottom]);
   useEffect(() => {
     const bump = () => setResetTick((n) => n + 1);
+    const bumpBookmarks = () => setBookmarkTick((n) => n + 1);
+    const bumpCompaction = () => setCompactionTick((n) => n + 1);
+    const onClearEvent = () => {
+      if (selectedId && persistedMessages.length > 0) {
+        handleContextResetCommand(selectedId, persistedMessages);
+      }
+    };
+    const onCompactEvent = (ev: Event) => {
+      if (!selectedId || persistedMessages.length === 0) return;
+      const focusInstruction = (ev as CustomEvent<{ focusInstruction?: string }>).detail
+        ?.focusInstruction;
+      const usage = estimateSessionContextUsage(persistedMessages);
+      const lastId = persistedMessages[persistedMessages.length - 1]?.id ?? null;
+      const digest = buildCompactedContextDigest(persistedMessages, focusInstruction);
+      saveSessionCompaction(selectedId, {
+        sessionId: selectedId,
+        afterMessageId: lastId,
+        messageCount: persistedMessages.length,
+        estimatedTokensBefore: usage.estimatedTokens,
+        focusInstruction: focusInstruction?.trim() || null,
+        digest,
+        compactedAtMs: Date.now(),
+      });
+      setCompactionExpanded(true);
+    };
     window.addEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
+    window.addEventListener(MESSAGE_BOOKMARKS_UPDATED_EVENT, bumpBookmarks);
+    window.addEventListener(CONTEXT_COMPACTION_UPDATED_EVENT, bumpCompaction);
+    window.addEventListener('mateone:trigger-context-clear', onClearEvent);
+    window.addEventListener(TRIGGER_CONTEXT_COMPACT_EVENT, onCompactEvent);
     window.addEventListener('storage', bump);
     return () => {
       window.removeEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
+      window.removeEventListener(MESSAGE_BOOKMARKS_UPDATED_EVENT, bumpBookmarks);
+      window.removeEventListener(CONTEXT_COMPACTION_UPDATED_EVENT, bumpCompaction);
+      window.removeEventListener('mateone:trigger-context-clear', onClearEvent);
+      window.removeEventListener(TRIGGER_CONTEXT_COMPACT_EVENT, onCompactEvent);
       window.removeEventListener('storage', bump);
     };
-  }, []);
+  }, [selectedId, persistedMessages]);
+
+  useEffect(() => {
+    publishContextUsageSnapshot(estimateSessionContextUsage(persistedMessages));
+  }, [persistedMessages, selectedId]);
+
+  const jumpToMessage = (messageId: string) => {
+    const el = scrollContainerRef.current?.querySelector<HTMLElement>(
+      `[data-msg-id="${messageId.replace(/"/g, '\\"')}"]`,
+    );
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMsgId(messageId);
+    window.setTimeout(() => {
+      setHighlightedMsgId((cur) => (cur === messageId ? null : cur));
+    }, 1800);
+  };
+
+  useEffect(() => {
+    if (!selectedId || persistedMessages.length === 0 || typeof window === 'undefined') return;
+    const match = window.location.hash.match(/^#msg=([^&]+)/);
+    if (!match) return;
+    const targetId = decodeURIComponent(match[1]);
+    if (persistedMessages.some((pm) => pm.id === targetId)) {
+      window.setTimeout(() => jumpToMessage(targetId), 120);
+    }
+  }, [selectedId, persistedMessages.length]);
+
+  const bookmarks = useMemo(() => {
+    void bookmarkTick;
+    return listMessageBookmarks(selectedId);
+  }, [selectedId, bookmarkTick]);
+
+  const bookmarkedIdSet = useMemo(
+    () => new Set(bookmarks.map((b) => b.messageId)),
+    [bookmarks],
+  );
+
+  const compaction = useMemo(() => {
+    void compactionTick;
+    return getSessionCompaction(selectedId);
+  }, [selectedId, compactionTick]);
+
+  const copyMessageAnchorLink = (messageId: string) => {
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}#msg=${encodeURIComponent(messageId)}`;
+    void copyTextToClipboard(url);
+  };
+
+  const renderCompactionCard = () => {
+    if (!compaction || !selectedId) return null;
+    return (
+      <div
+        data-testid="context-compaction-card"
+        className="my-3 rounded-xl border px-3 py-2 text-xs"
+        style={{
+          backgroundColor: 'var(--mo-bg-surface)',
+          borderColor: 'var(--mo-border-default)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setCompactionExpanded((v) => !v)}
+            className="inline-flex cursor-pointer items-center gap-1.5 font-medium"
+            style={{ color: 'var(--mo-fg-primary)' }}
+          >
+            {compactionExpanded ? (
+              <ChevronDown className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
+            )}
+            <Minimize2 className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
+            <span>
+              {t('contextRing.compactedHeader', {
+                count: compaction.messageCount,
+                tokens: formatCompactTokens(compaction.estimatedTokensBefore),
+              })}
+            </span>
+          </button>
+          <button
+            type="button"
+            data-testid="context-compaction-restore"
+            onClick={() => clearSessionCompaction(selectedId)}
+            className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+          >
+            <RotateCcw className="h-2.5 w-2.5" />
+            <span>{t('contextRing.restoreBtn')}</span>
+          </button>
+        </div>
+        {compactionExpanded && (
+          <pre
+            className="mt-2 max-h-48 overflow-auto rounded-lg border p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap"
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-secondary)',
+            }}
+          >
+            {compaction.digest}
+          </pre>
+        )}
+      </div>
+    );
+  };
   const contextReset = useMemo(() => {
     void resetTick;
     return getSessionContextReset(selectedId);
@@ -475,6 +635,65 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               )}
             </div>
           )}
+          {bookmarks.length > 0 && selectedId && (
+            <div
+              data-testid="pinned-bookmarks-strip"
+              className="mb-3 rounded-xl border px-3 py-1.5 text-[11px]"
+              style={{
+                backgroundColor: 'var(--mo-bg-surface)',
+                borderColor: 'var(--mo-border-default)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setBookmarksExpanded((v) => !v)}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 font-medium"
+                style={{ color: 'var(--mo-fg-secondary)' }}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Bookmark className="h-3 w-3" style={{ color: 'var(--mo-accent-primary)' }} />
+                  <span>{t('bookmarks.header', { count: bookmarks.length })}</span>
+                </span>
+                {bookmarksExpanded ? (
+                  <ChevronDown className="h-3 w-3 opacity-70" />
+                ) : (
+                  <ChevronRight className="h-3 w-3 opacity-70" />
+                )}
+              </button>
+              {bookmarksExpanded && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {bookmarks.map((bm) => (
+                    <span
+                      key={bm.messageId}
+                      className="inline-flex max-w-xs items-center gap-1 rounded-full border py-0.5 pl-2.5 pr-1"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => jumpToMessage(bm.messageId)}
+                        className="min-w-0 cursor-pointer truncate text-left hover:underline"
+                        title={bm.excerpt}
+                      >
+                        {bm.excerpt || bm.role}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeMessageBookmark(selectedId, bm.messageId)}
+                        className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-60 hover:opacity-100"
+                        aria-label={t('msg.unbookmark')}
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="mo-chat-text-scale space-y-6 pb-6">
             {persistedMessages.map((m, msgIdx) => {
               if (m.role === 'user') {
@@ -492,7 +711,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     data-role="user"
                     className={`group flex flex-col items-end ${
                       selectMode ? 'cursor-pointer rounded-2xl p-1 transition-colors' : ''
-                    }`}
+                    } ${highlightedMsgId === m.id ? 'rounded-2xl ring-2 ring-[var(--mo-accent-primary)] transition-shadow' : ''}`}
                     style={
                       selectMode && isSelected
                         ? { backgroundColor: 'rgba(59, 130, 246, 0.08)' }
@@ -656,6 +875,18 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
                       onRewind={onRewindToMessage ? () => onRewindToMessage(m) : undefined}
                       onStartThread={onStartThreadFromMessage ? () => onStartThreadFromMessage(m) : undefined}
+                      bookmarked={bookmarkedIdSet.has(m.id)}
+                      onToggleBookmark={
+                        selectedId
+                          ? () =>
+                              toggleMessageBookmark(selectedId, {
+                                messageId: m.id,
+                                role: 'user',
+                                excerpt: parsedUser.bodyText || '',
+                                createdAt: m.createdAt ?? Date.now(),
+                              })
+                          : undefined
+                      }
                     />
                     </>
                     )}
@@ -684,7 +915,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                   data-msg-id={m.id}
                   className={`space-y-3 ${
                     selectMode ? 'cursor-pointer rounded-2xl p-1 transition-colors' : ''
-                  }`}
+                  } ${highlightedMsgId === m.id ? 'rounded-2xl p-1 ring-2 ring-[var(--mo-accent-primary)] transition-shadow' : ''}`}
                   style={
                     selectMode && isSelected
                       ? { backgroundColor: 'rgba(59, 130, 246, 0.08)' }
@@ -795,6 +1026,25 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                         prevUser?.contentText ? () => onRegenerateMessage(m, prevUser) : undefined
                       }
                       onShareLink={selectedId ? onShareSession : undefined}
+                      onCopyMessageLink={selectedId ? () => copyMessageAnchorLink(m.id) : undefined}
+                      speaking={readAloud.speakingId === m.id}
+                      onToggleReadAloud={
+                        readAloud.available && hasBodyText
+                          ? () => readAloud.toggleSpeak(m.id, stripThinkingTags(m.contentText ?? ''))
+                          : undefined
+                      }
+                      bookmarked={bookmarkedIdSet.has(m.id)}
+                      onToggleBookmark={
+                        selectedId
+                          ? () =>
+                              toggleMessageBookmark(selectedId, {
+                                messageId: m.id,
+                                role: 'assistant',
+                                excerpt: stripThinkingTags(m.contentText ?? ''),
+                                createdAt: m.createdAt ?? Date.now(),
+                              })
+                          : undefined
+                      }
                       onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
                       onStartThread={onStartThreadFromMessage ? () => onStartThreadFromMessage(m) : undefined}
                     />
@@ -817,10 +1067,14 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     })()}
                   </div>
                 </div>
+                {compaction?.afterMessageId === m.id && renderCompactionCard()}
                 {contextReset?.afterMessageId === m.id && renderContextResetDivider()}
                 </div>
               );
             })}
+            {compaction &&
+              !persistedMessages.some((pm) => pm.id === compaction.afterMessageId) &&
+              renderCompactionCard()}
             {contextReset && !resetAfterIdFound && renderContextResetDivider()}
 
             {arenaState && (

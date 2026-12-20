@@ -1298,7 +1298,7 @@ export function WorkspaceIdeView({
             companionBannerNode={
               activeBannerBot ? (
                 <CompanionChatBanner
-                  bot={activeBannerBot}
+                  bot={activeBannerBot} allBots={bots}
                   isZh={isZh}
                   resolvedRouteLabel={companionRouteLabels?.[`bot:${activeBannerBot.id}`] ?? null}
                   activeSessionId={selectedId}

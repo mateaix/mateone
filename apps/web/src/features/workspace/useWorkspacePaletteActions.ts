@@ -291,6 +291,17 @@ export function useWorkspacePaletteActions(params: {
       } else if (cmd.name === 'terminal') {
         setInspectorOpen(true);
         setInspectorTab('terminal');
+      } else if (cmd.name === 'compact') {
+        const focusNote = nextText.trim() || undefined;
+        window.dispatchEvent(
+          new CustomEvent('mateone:trigger-context-compact', {
+            detail: { focusInstruction: focusNote },
+          }),
+        );
+        setDraft('');
+        setCaretPos(0);
+        focusComposerAt(0);
+        return;
       } else if (cmd.name === 'clear') {
         setDraft('');
         setCaretPos(0);

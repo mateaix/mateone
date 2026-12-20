@@ -1,5 +1,19 @@
 import { useState, type ReactNode } from 'react';
-import { Check, Copy, GitBranch, History, Link2, MessageSquarePlus, Pencil, Quote, RotateCcw } from 'lucide-react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  Copy,
+  GitBranch,
+  History,
+  Link2,
+  MessageSquarePlus,
+  Pencil,
+  Quote,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import {
@@ -49,6 +63,11 @@ export function MessageActionBar({
   onEdit,
   onRegenerate,
   onShareLink,
+  onCopyMessageLink,
+  speaking = false,
+  onToggleReadAloud,
+  bookmarked = false,
+  onToggleBookmark,
   onFork,
   onRewind,
   onStartThread,
@@ -63,6 +82,11 @@ export function MessageActionBar({
   onEdit?: (text: string) => void;
   onRegenerate?: () => void;
   onShareLink?: () => Promise<void>;
+  onCopyMessageLink?: () => void;
+  speaking?: boolean;
+  onToggleReadAloud?: () => void;
+  bookmarked?: boolean;
+  onToggleBookmark?: () => void;
   onFork?: () => void;
   onRewind?: () => void;
   onStartThread?: () => void;
@@ -168,11 +192,47 @@ export function MessageActionBar({
         </ActionIconButton>
       )}
 
-      {role === 'assistant' && onShareLink && (
+      {role === 'assistant' && onToggleReadAloud && (
+        <ActionIconButton
+          label={speaking ? t('msg.stopReadAloud') : t('msg.readAloud')}
+          testId="msg-action-read-aloud"
+          onClick={onToggleReadAloud}
+        >
+          {speaking ? (
+            <VolumeX className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} strokeWidth={1.85} />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+          )}
+        </ActionIconButton>
+      )}
+
+      {onToggleBookmark && (
+        <ActionIconButton
+          label={bookmarked ? t('msg.unbookmark') : t('msg.bookmark')}
+          testId="msg-action-bookmark"
+          onClick={onToggleBookmark}
+        >
+          {bookmarked ? (
+            <BookmarkCheck className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} strokeWidth={1.85} />
+          ) : (
+            <Bookmark className="h-3.5 w-3.5" strokeWidth={1.85} />
+          )}
+        </ActionIconButton>
+      )}
+
+      {role === 'assistant' && (onShareLink || onCopyMessageLink) && (
         <ActionIconButton
           label={shared ? t('chat.linkCopied') : t('chat.shareLink')}
           testId="msg-action-share"
-          onClick={() => void handleShare()}
+          onClick={() => {
+            if (onCopyMessageLink) {
+              onCopyMessageLink();
+              setShared(true);
+              setTimeout(() => setShared(false), 1800);
+              return;
+            }
+            void handleShare();
+          }}
         >
           {shared ? (
             <Check className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-primary)' }} strokeWidth={1.85} />

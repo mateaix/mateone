@@ -1,6 +1,7 @@
 import { CompanionFallbackChainEditor } from './CompanionFallbackChainEditor';
 import { CompanionImBindingPanel } from './CompanionImBindingPanel';
 import { CompanionMemoryPanel } from './CompanionMemoryPanel';
+import { CompanionQuickTestButton } from './CompanionQuickTestButton';
 import { AvatarPicker, CompanionAvatar, findIcon } from './CompanionAvatar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,8 +24,17 @@ import {
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
-import { discoverLocalModelsDualPlane } from '../../lib/localRuntime';
+import {
+  discoverLocalModelsDualPlane,
+  probeLocalServices,
+  type LocalCliHarnessInfo,
+} from '../../lib/localRuntime';
 import { parseModelsJsonArray } from '../models/types';
+import {
+  HARNESS_OPTIONS,
+  type CustomProviderOption,
+  type DiscoveredLocalModel,
+} from '../workspace/workspaceTypes';
 import { UiInput, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
 import {
   COMPANION_TEMPLATES,
@@ -42,25 +52,6 @@ interface SkillOption {
   name: string;
   summary?: string;
 }
-
-const HARNESS_LIST = [
-  'codex',
-  'claude-code',
-  'kimi-code',
-  'deepseek-harness',
-  'opencode',
-  'gemini-cli',
-  'qoder',
-  'qwen-code',
-  'cursor-agent',
-  'codebuddy',
-  'workbuddy',
-  'taiyi',
-  'iflow',
-  'trae',
-  'pi',
-  'agentscope',
-];
 
 const QUICK_EMOJIS = ['🤖', '🧠', '⚡', '🛡️', '🎯', '🔍', '📐', '🧪'];
 const QUICK_COLORS = ['indigo', 'emerald', 'violet', 'amber', 'copper', 'slate'];
@@ -122,6 +113,9 @@ export function BotSettingsDrawer({
   const [newStarter, setNewStarter] = useState('');
   const [availableSkills, setAvailableSkills] = useState<SkillOption[]>([]);
   const [knownModels, setKnownModels] = useState<string[] | null>(null);
+  const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
+  const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
+  const [enabledProviders, setEnabledProviders] = useState<CustomProviderOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -133,15 +127,19 @@ export function BotSettingsDrawer({
       .then((list) => setAvailableSkills(Array.isArray(list) ? list : []))
       .catch(() => setAvailableSkills([]));
     Promise.all([
-      apiRequest<{ customProviders?: Array<{ enabled: boolean; modelsJson?: string | null }> }>(
+      apiRequest<{ customProviders?: CustomProviderOption[] }>(
         '/api/v1/models/catalog',
-      ).catch(() => ({ customProviders: [] })),
+      ).catch(() => ({ customProviders: [] as CustomProviderOption[] })),
       apiRequest<Array<{ modelId: string; enabled: boolean }>>('/api/v1/billing/managed-models').catch(
         () => [],
       ),
       discoverLocalModelsDualPlane().then((r) => r.report.models ?? []).catch(() => []),
+      probeLocalServices().catch(() => ({ harnesses: [] as LocalCliHarnessInfo[] })),
     ])
-      .then(([cat, cloud, locals]) => {
+      .then(([cat, cloud, locals, probe]) => {
+        setCliHarnesses(probe.harnesses ?? []);
+        setLocalModels(locals);
+        setEnabledProviders((cat.customProviders ?? []).filter((p) => p.enabled));
         const ids = new Set<string>();
         for (const p of cat.customProviders ?? []) {
           if (!p.enabled) continue;
@@ -668,9 +666,19 @@ export function BotSettingsDrawer({
           {/* Section 2: Harness, Model & Execution Policy */}
           {((!bot && showAdvancedCreate) || (bot && activeTab === 'engine')) && (
           <section className={`space-y-3 ${!bot ? 'border-t pt-4' : ''}`} style={{ borderColor: 'var(--mo-border-default)' }}>
-            <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-              {t('bots.drawer.sec2')}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
+                {t('bots.drawer.sec2')}
+              </h3>
+              {bot && (
+                <CompanionQuickTestButton
+                  bot={bot}
+                  cliHarnesses={cliHarnesses}
+                  localModels={localModels}
+                  providers={enabledProviders}
+                />
+              )}
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
@@ -681,7 +689,17 @@ export function BotSettingsDrawer({
                   ariaLabel={t('bots.drawer.harnessLabel')}
                   value={defaultHarness}
                   onChange={setDefaultHarness}
-                  options={HARNESS_LIST.map((h) => ({ value: h, label: h }))}
+                  options={HARNESS_OPTIONS.map((opt) => {
+                    const info = cliHarnesses.find((h) => h.kind === opt.id);
+                    const tags: string[] = [];
+                    if (info?.available) tags.push('✓');
+                    if (info?.protocol?.includes('acp')) tags.push('ACP');
+                    if (info?.defaultModels?.[0]) tags.push(info.defaultModels[0]);
+                    return {
+                      value: opt.id,
+                      label: tags.length > 0 ? `${opt.label} (${tags.join(' · ')})` : opt.label,
+                    };
+                  })}
                 />
               </label>
               <label className="space-y-1">

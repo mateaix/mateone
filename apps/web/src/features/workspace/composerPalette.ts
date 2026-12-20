@@ -152,6 +152,15 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     actionKind: 'action',
   },
   {
+    id: 'builtin-compact',
+    name: 'compact',
+    description: 'Compact conversation context into a summary checkpoint',
+    descriptionZh: '将当前对话上下文压缩为结构化摘要检查点',
+    descKey: 'palette.cmd.compact.desc',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
     id: 'builtin-clear',
     name: 'clear',
     description: 'Clear composer draft, quotes, and attached files',

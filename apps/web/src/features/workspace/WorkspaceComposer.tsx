@@ -5,7 +5,6 @@ import {
   AtSign,
   Columns2,
   Folder,
-  ListPlus,
   Paperclip,
   Scale,
   Slash,
@@ -49,6 +48,19 @@ import {
   ComposerEffortControl,
   type ReasoningEffortLevel,
 } from './ComposerEffortControl';
+import {
+  COMPOSER_STEER_EVENT,
+  readComposerDeliveryPrefs,
+  resolveComposerEnterAction,
+  type ComposerDeliveryPrefs,
+} from './composerDeliveryPrefs';
+import { SendDeliveryControls } from './SendDeliveryControls';
+import { ComposerContextRing } from './ComposerContextRing';
+import {
+  START_COMPANION_PK_EVENT,
+  consumePendingCompanionPk,
+  type PendingCompanionPkPayload,
+} from '../bots/CompanionPkPickerPopover';
 
 export interface WorkspaceComposerProps {
   popoverPlacement: 'above' | 'below';
@@ -108,6 +120,7 @@ export interface WorkspaceComposerProps {
   streaming: boolean;
   onStopStream?: () => void;
   onQueueWhileStreaming?: () => void;
+  onSteerWhileStreaming?: () => void;
   queueBannerNode?: ReactNode;
   activeCliTurnIdRef: RefObject<string | null>;
   abortRef: RefObject<AbortController | null>;
@@ -171,6 +184,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     streaming,
     onStopStream,
     onQueueWhileStreaming,
+    onSteerWhileStreaming,
     queueBannerNode,
     activeCliTurnIdRef,
     abortRef,
@@ -198,6 +212,84 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
   const [previewPastedChip, setPreviewPastedChip] = useState<AttachedContextChip | null>(null);
   const [quickWsOpen, setQuickWsOpen] = useState(false);
   const [folderPickerMode, setFolderPickerMode] = useState<'root' | 'extra-dir'>('root');
+  const [deliveryPrefs, setDeliveryPrefs] = useState<ComposerDeliveryPrefs>(() =>
+    readComposerDeliveryPrefs(),
+  );
+  const triggerSteerNow = () => {
+    if (draft.trim()) recordPrompt(draft);
+    if (onSteerWhileStreaming) {
+      onSteerWhileStreaming();
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent(COMPOSER_STEER_EVENT, {
+        detail: { text: draft, chips: attachedChips, quotedText },
+      }),
+    );
+    onDraftChange('', 0);
+    onClearQuote();
+  };
+  const triggerQueueNow = () => {
+    if (!onQueueWhileStreaming) return;
+    if (draft.trim()) recordPrompt(draft);
+    onQueueWhileStreaming();
+  };
+  useEffect(() => {
+    const applyCompanionPk = (payload: PendingCompanionPkPayload | null) => {
+      if (!payload) return;
+      const findOption = (harness: string, model: string | null) => {
+        if (model) {
+          const byModel = modelSourceOptions.find(
+            (opt) => opt.value.endsWith(`::${model}`) || opt.label.toLowerCase().includes(model.toLowerCase()),
+          );
+          if (byModel) return byModel.value;
+        }
+        const byCli = modelSourceOptions.find((opt) => opt.value === `cli::${harness}`);
+        return byCli?.value ?? null;
+      };
+      const leftOpt = findOption(payload.leftHarness, payload.leftModel);
+      const rightOpt = findOption(payload.rightHarness, payload.rightModel);
+      onCompareModeChange(true);
+      if (leftOpt) onModelSelectionChange(leftOpt);
+      if (rightOpt && rightOpt !== (leftOpt ?? modelSelection)) {
+        onCompareSelectionChange(rightOpt);
+      } else {
+        const alt = modelSourceOptions.find(
+          (o) => o.value !== (leftOpt ?? modelSelection) && o.value !== 'auto' && o.value !== 'none',
+        );
+        if (alt) onCompareSelectionChange(alt.value);
+      }
+      setTimeout(() => textareaRef.current?.focus(), 60);
+    };
+
+    const pending = consumePendingCompanionPk();
+    if (pending) {
+      if (modelSourceOptions.length === 0) {
+        try {
+          sessionStorage.setItem('mateone.pendingCompanionPk', JSON.stringify(pending));
+        } catch {
+          // ignore
+        }
+      } else {
+        applyCompanionPk(pending);
+      }
+    }
+
+    const onStartPk = (ev: Event) => {
+      const payload = (ev as CustomEvent<PendingCompanionPkPayload>).detail ?? consumePendingCompanionPk();
+      applyCompanionPk(payload);
+    };
+    window.addEventListener(START_COMPANION_PK_EVENT, onStartPk);
+    return () => window.removeEventListener(START_COMPANION_PK_EVENT, onStartPk);
+  }, [
+    modelSourceOptions,
+    modelSelection,
+    onCompareModeChange,
+    onModelSelectionChange,
+    onCompareSelectionChange,
+    textareaRef,
+  ]);
+
   const [extraDirs, setExtraDirs] = useState<string[]>(() => readExtraDirs(workspaceRoot));
 
   useEffect(() => {
@@ -412,11 +504,22 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               }
             }
 
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            const enterAction = resolveComposerEnterAction({
+              key: e.key,
+              shiftKey: e.shiftKey,
+              metaKey: e.metaKey,
+              ctrlKey: e.ctrlKey,
+              isComposing: e.nativeEvent.isComposing,
+              streaming,
+              hasPayload: Boolean(draft.trim() || attachedChips.length > 0 || quotedText?.trim()),
+              prefs: deliveryPrefs,
+            });
+            if (enterAction !== 'none') {
               e.preventDefault();
-              if (streaming && onQueueWhileStreaming && (draft.trim() || attachedChips.length > 0)) {
-                if (draft.trim()) recordPrompt(draft);
-                onQueueWhileStreaming();
+              if (enterAction === 'steer') {
+                triggerSteerNow();
+              } else if (enterAction === 'queue' && onQueueWhileStreaming) {
+                triggerQueueNow();
               } else {
                 handleSendWithHistory();
               }
@@ -788,6 +891,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            <ComposerContextRing />
             <VoiceInputButton
               disabled={streaming}
               onTranscript={(chunk) => {
@@ -800,24 +904,16 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 }, 0);
               }}
             />
+            <SendDeliveryControls
+              streaming={streaming}
+              hasPayload={Boolean(draft.trim() || attachedChips.length > 0)}
+              prefs={deliveryPrefs}
+              onPrefsChange={setDeliveryPrefs}
+              onQueue={triggerQueueNow}
+              onSteer={triggerSteerNow}
+            />
           {streaming ? (
             <div className="flex shrink-0 items-center gap-1">
-              {onQueueWhileStreaming && (draft.trim() || attachedChips.length > 0) && (
-                <button
-                  type="button"
-                  onClick={onQueueWhileStreaming}
-                  className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium leading-none whitespace-nowrap"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-surface)',
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                  title={t('composer.queueTitle')}
-                >
-                  <ListPlus className="h-3 w-3 shrink-0" />
-                  <span className="hidden @[440px]:inline">{t('composer.queueShort')}</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Activity, MessageSquareQuote } from 'lucide-react';
+import { Activity, MessageSquare, MessageSquareQuote } from 'lucide-react';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { useI18n } from '../../i18n';
 import { CompanionAvatar } from './CompanionAvatar';
+import type { GroupThreadSummary } from './botGroupThreads';
 import {
   getGroupMessageReactions,
   parseGroupMessageMeta,
@@ -60,6 +61,9 @@ export function BotGroupMessageItem({
   botInfo,
   memberNames,
   actorLabel,
+  threadSummary,
+  threadResponders,
+  onOpenThread,
   onMentionMember,
   onQuoteMessage,
   onInspectTrace,
@@ -69,6 +73,9 @@ export function BotGroupMessageItem({
   botInfo: NormalizedBotProfile | null;
   memberNames: string[];
   actorLabel: string;
+  threadSummary?: GroupThreadSummary | null;
+  threadResponders?: Array<{ id: string; name: string; emoji: string | null; color: string }>;
+  onOpenThread?: (msg: BotGroupMessage) => void;
   onMentionMember: (name: string) => void;
   onQuoteMessage: (quote: GroupQuoteMeta) => void;
   onInspectTrace: (msg: BotGroupMessage, bot: NormalizedBotProfile | null) => void;
@@ -196,7 +203,38 @@ export function BotGroupMessageItem({
           </div>
         )}
 
-        {/* Lightweight inline actions (quote / react / execution trace) */}
+        {/* Thread preview pill */}
+        {threadSummary && threadSummary.replyCount > 0 && onOpenThread && (
+          <button
+            type="button"
+            data-testid={`group-thread-preview-${message.id}`}
+            onClick={() => onOpenThread(message)}
+            className="mo-hover mt-1.5 inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border px-2.5 py-1 text-[11px]"
+            style={{
+              backgroundColor: 'var(--mo-bg-surface)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            {threadResponders && threadResponders.length > 0 && (
+              <span className="flex shrink-0 items-center -space-x-1">
+                {threadResponders.slice(-3).map((r) => (
+                  <span key={r.id} className="inline-flex h-4 w-4 overflow-hidden rounded-full ring-1 ring-[var(--mo-bg-surface)]">
+                    <CompanionAvatar emoji={r.emoji} color={r.color} name={r.name} />
+                  </span>
+                ))}
+              </span>
+            )}
+            <span className="shrink-0 font-semibold" style={{ color: 'var(--mo-accent-primary)' }}>
+              {t('groupThread.replyCount', { count: threadSummary.replyCount })}
+            </span>
+            <span className="min-w-0 truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {threadSummary.latestExcerpt}
+            </span>
+          </button>
+        )}
+
+        {/* Lightweight inline actions (quote / react / thread / execution trace) */}
         <div className="mt-1 flex flex-wrap items-center gap-1 px-1 opacity-80 transition-opacity group-hover:opacity-100">
           {QUICK_EMOJIS.map((emoji) => (
             <button
@@ -210,6 +248,18 @@ export function BotGroupMessageItem({
               {emoji}
             </button>
           ))}
+          {onOpenThread && (
+            <button
+              type="button"
+              data-testid="group-msg-thread-btn"
+              onClick={() => onOpenThread(message)}
+              className="mo-hover inline-flex h-5 cursor-pointer items-center gap-1 rounded-full px-1.5 text-[10px]"
+              style={{ color: 'var(--mo-fg-muted)' }}
+            >
+              <MessageSquare className="h-3 w-3" />
+              <span>{t('groupThread.replyBtn')}</span>
+            </button>
+          )}
           <button
             type="button"
             data-testid="group-msg-quote-btn"

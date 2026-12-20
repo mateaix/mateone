@@ -10,30 +10,12 @@ import {
   UiSegmentedControl,
   UiSelect,
 } from '../../components/ui';
+import { HARNESS_OPTIONS } from '../workspace/workspaceTypes';
 import {
   buildBotUpsertPayload,
   type BotPermissionPolicy,
   type NormalizedBotProfile,
 } from './companionTypes';
-
-const BASE_HARNESSES = [
-  'claude-code',
-  'codex',
-  'kimi-code',
-  'deepseek-harness',
-  'opencode',
-  'gemini-cli',
-  'qoder',
-  'qwen-code',
-  'cursor-agent',
-  'codebuddy',
-  'workbuddy',
-  'taiyi',
-  'iflow',
-  'trae',
-  'pi',
-  'agentscope',
-];
 
 export function GroupMemberQuickEditModal({
   bot,
@@ -74,8 +56,8 @@ export function GroupMemberQuickEditModal({
     for (const h of cliHarnesses) {
       add(h.kind, `${h.displayName || h.kind}${h.available ? '' : ' (offline)'}`);
     }
-    for (const k of BASE_HARNESSES) {
-      add(k);
+    for (const opt of HARNESS_OPTIONS) {
+      add(opt.id, opt.label);
     }
     if (bot?.defaultHarness) add(bot.defaultHarness);
     return out;

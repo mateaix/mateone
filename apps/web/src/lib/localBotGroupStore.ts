@@ -134,9 +134,16 @@ export async function handleLocalBotGroupApiRequest(
     const gid = decodeURIComponent(messagesMatch[1]);
     if (method === 'GET') {
       const qs = rawQuery ? `?${rawQuery}` : '';
+      const params = new URLSearchParams(rawQuery ?? '');
+      const filterThreadRoot = params.get('threadRootId');
       const data = await withRuntimeOrBrowserFallback<BotGroupMessage[]>(
         () => runtimeStoreFetch(`/v1/local-store/bot-groups/${encodeURIComponent(gid)}/messages${qs}`),
-        () => (readBrowserFallback().botGroupMessages ?? []).filter((m) => m.groupId === gid),
+        () =>
+          (readBrowserFallback().botGroupMessages ?? []).filter((m) => {
+            if (m.groupId !== gid) return false;
+            if (filterThreadRoot) return m.threadRootId === filterThreadRoot;
+            return true;
+          }),
       );
       return { handled: true, data };
     }

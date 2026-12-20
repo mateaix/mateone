@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CompanionAvatar } from '../bots/CompanionAvatar';
+import { CompanionPkPickerPopover } from '../bots/CompanionPkPickerPopover';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
 import { AlertTriangle, KeyRound, LayoutGrid, Loader2, RotateCcw, Settings2, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -21,6 +22,7 @@ function harnessSlugMatchesRoute(harness: string, routeLabel: string): boolean {
 
 export function CompanionChatBanner({
   bot,
+  allBots = [],
   resolvedRouteLabel,
   activeSessionId,
   onSelectSession,
@@ -31,6 +33,7 @@ export function CompanionChatBanner({
   onOpenInputHandoff,
 }: {
   bot: BotSummary;
+  allBots?: BotSummary[];
   isZh?: boolean;
   resolvedRouteLabel?: string | null;
   activeSessionId?: string | null;
@@ -123,6 +126,9 @@ export function CompanionChatBanner({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {allBots.length > 1 && (
+            <CompanionPkPickerPopover sourceBot={bot} allBots={allBots} />
+          )}
           {onOpenGlance && (
             <button
               type="button"

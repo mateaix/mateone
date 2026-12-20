@@ -4,12 +4,16 @@ import {
   AtSign,
   Bell,
   BellOff,
+  Check,
   CheckCircle2,
   ClipboardList,
+  Download,
+  ListChecks,
+  MessageSquare,
   Play,
   RotateCcw,
   Plus,
-  Send,
+  Search,
   Settings2,
   Square,
   Trash2,
@@ -33,6 +37,12 @@ import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiEmptyState, UiInput, UiSelect } from '../../components/ui';
 import { BotGroupExecutionDrawer } from './BotGroupExecutionDrawer';
 import { BotGroupMessageItem } from './BotGroupMessageItem';
+import { BotGroupThreadDrawer } from './BotGroupThreadDrawer';
+import { BotGroupComposer } from './BotGroupComposer';
+import { filterGroupMessages, partitionGroupThreads } from './botGroupThreads';
+import { formatGroupMinutesMarkdown, slugifyGroupFilename } from './groupMinutesExport';
+import { downloadBlobFile } from '../workspace/messageShareExport';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { CompanionModelRecoveryBanner } from './CompanionModelRecoveryBanner';
 import { GroupMemberQuickEditModal } from './GroupMemberQuickEditModal';
 import { detectCompanionModelIssue } from './companionModelHealth';
@@ -120,8 +130,15 @@ export function BotGroupsPanel({
   const [traceTarget, setTraceTarget] = useState<{ msg: BotGroupMessage; bot: NormalizedBotProfile | null } | null>(null);
   const [editingMember, setEditingMember] = useState<NormalizedBotProfile | null>(null);
   const [notifyMode, setNotifyMode] = useState<GroupNotificationMode>('all');
+  const [activeThreadRootId, setActiveThreadRootId] = useState<string | null>(null);
+  const [roundtableMode, setRoundtableMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [senderFilter, setSenderFilter] = useState<string>('all');
+  const [threadedOnly, setThreadedOnly] = useState(false);
+  const [exportedMinutes, setExportedMinutes] = useState(false);
+  const [runningPlanId, setRunningPlanId] = useState<string | null>(null);
   const selectedGroupIdRef = useRef<string | null>(null);
-  const composerInputRef = useRef<HTMLInputElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
@@ -265,13 +282,36 @@ export function BotGroupsPanel({
     [t],
   );
 
+  const partitioned = useMemo(() => partitionGroupThreads(messages), [messages]);
+  const filteredRoots = useMemo(
+    () =>
+      filterGroupMessages(partitioned.rootMessages, {
+        query: searchQuery,
+        senderId: senderFilter,
+        threadedOnly,
+        repliesByRootId: partitioned.repliesByRootId,
+      }),
+    [partitioned, searchQuery, senderFilter, threadedOnly],
+  );
+  const activeThreadRoot = useMemo(
+    () =>
+      activeThreadRootId
+        ? (messages.find((m) => m.id === activeThreadRootId) ?? null)
+        : null,
+    [activeThreadRootId, messages],
+  );
+  const activeThreadReplies = activeThreadRootId
+    ? (partitioned.repliesByRootId[activeThreadRootId] ?? [])
+    : [];
+
   const runCompanionReply = async (
     gid: string,
     targetBot: NormalizedBotProfile,
     userPrompt: string,
     historyMsgs: BotGroupMessage[],
     signal: AbortSignal,
-  ) => {
+    threadRootId?: string | null,
+  ): Promise<string> => {
     const exec = resolveCompanionExecution({
       bot: {
         ...targetBot.raw,
@@ -402,6 +442,7 @@ export function BotGroupsPanel({
           {
             method: 'POST',
             body: JSON.stringify({
+              threadRootId: threadRootId || undefined,
               senderType: 'bot',
               senderId: targetBot.id,
               contentText: finalOutput.trim(),
@@ -432,6 +473,7 @@ export function BotGroupsPanel({
           .then(setGovernance)
           .catch(() => {});
       }
+      return finalOutput.trim();
     } finally {
       setRunningSpeakers((prev) => {
         const copy = { ...prev };
@@ -524,6 +566,31 @@ export function BotGroupsPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
+      if (roundtableMode && targets.length > 0) {
+        const activeMembers = memberBots.filter((b) => b.avatar.status === 'active');
+        const panel = activeMembers.length >= 2 ? activeMembers : targets;
+        const transcriptParts: string[] = [];
+        for (const speaker of panel) {
+          if (controller.signal.aborted) break;
+          const promptForSpeaker =
+            transcriptParts.length > 0
+              ? `${effectivePrompt}\n\n[Prior roundtable points]\n${transcriptParts.join('\n\n')}\n\nRespond concisely with your unique perspective.`
+              : `${effectivePrompt}\n\n[Roundtable discussion] Share your concise opening view.`;
+          const out = await runCompanionReply(selectedGroupId, speaker, promptForSpeaker, nextHistory, controller.signal);
+          if (out) transcriptParts.push(`**${speaker.name}**: ${out.slice(0, 600)}`);
+        }
+        if (!controller.signal.aborted && transcriptParts.length >= 2 && panel[0]) {
+          await runCompanionReply(
+            selectedGroupId,
+            panel[0],
+            `Synthesize a concise consensus summary and concrete next steps from this roundtable on "${text}":\n\n${transcriptParts.join('\n\n')}`,
+            nextHistory,
+            controller.signal,
+          );
+        }
+        return;
+      }
+
       const settled = await Promise.allSettled(
         targets.map((bot) => runCompanionReply(selectedGroupId, bot, effectivePrompt, nextHistory, controller.signal)),
       );
@@ -547,6 +614,107 @@ export function BotGroupsPanel({
     } finally {
       abortRef.current = null;
     }
+  };
+
+  const handleSendThreadReply = async (rootMessageId: string, text: string) => {
+    if (!selectedGroupId || !text.trim() || Object.keys(runningSpeakers).length > 0) return;
+    const savedUser = await apiRequest<BotGroupMessage>(
+      `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/messages`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          threadRootId: rootMessageId,
+          senderType: 'user',
+          senderId: 'user',
+          contentText: text.trim(),
+          metadataJson: '{}',
+        }),
+      },
+    );
+    const rootMsg = messages.find((m) => m.id === rootMessageId);
+    const threadHistory = [
+      ...(rootMsg ? [rootMsg] : []),
+      ...(partitioned.repliesByRootId[rootMessageId] ?? []),
+      savedUser,
+    ];
+    setMessages((prev) => [...prev, savedUser]);
+    const targets = resolveMentionTargets(text, null);
+    if (targets.length === 0) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      await Promise.allSettled(
+        targets.map((bot) =>
+          runCompanionReply(selectedGroupId, bot, text, threadHistory, controller.signal, rootMessageId),
+        ),
+      );
+    } finally {
+      abortRef.current = null;
+    }
+  };
+
+  const handleRunAllPlanSteps = async (planItem: BotGroupPlanWithSteps) => {
+    if (!selectedGroupId || runningStepId || runningPlanId) return;
+    const pending = planItem.steps.filter((s) => s.status !== 'COMPLETED');
+    if (pending.length === 0) return;
+    setRunningPlanId(planItem.plan.id);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let prevContext = '';
+    try {
+      for (const st of pending) {
+        if (controller.signal.aborted) break;
+        const bot =
+          (st.assigneeBotId ? botMap.get(st.assigneeBotId) : undefined) ??
+          memberBots.find((b) => b.avatar.status === 'active') ??
+          memberBots[0];
+        if (!bot) break;
+        setRunningStepId(st.id);
+        await apiRequest(
+          `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planItem.plan.id)}/steps/${encodeURIComponent(st.id)}`,
+          { method: 'PUT', body: JSON.stringify({ status: 'RUNNING' }) },
+        ).catch(() => null);
+        const stepPrompt = prevContext
+          ? `${t('bots.groups.stepPrompt', { worktreeNote: '', description: st.description })}\n\n[Previous step result]\n${prevContext.slice(0, 700)}`
+          : t('bots.groups.stepPrompt', { worktreeNote: '', description: st.description });
+        const out = await runCompanionReply(selectedGroupId, bot, stepPrompt, messages, controller.signal);
+        await apiRequest(
+          `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planItem.plan.id)}/steps/${encodeURIComponent(st.id)}`,
+          { method: 'PUT', body: JSON.stringify({ status: 'COMPLETED' }) },
+        );
+        prevContext = out;
+        await loadGroupDetail(selectedGroupId);
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      setRunningStepId(null);
+      setRunningPlanId(null);
+      abortRef.current = null;
+      await loadGroupDetail(selectedGroupId);
+    }
+  };
+
+  const handleExportMinutes = () => {
+    if (!currentGroup) return;
+    const md = formatGroupMinutesMarkdown({
+      group: currentGroup,
+      members,
+      botMap,
+      rootMessages: partitioned.rootMessages,
+      repliesByRootId: partitioned.repliesByRootId,
+      plans,
+      userLabel: t('companionUx.group.selfLabel'),
+    });
+    void copyTextToClipboard(md);
+    downloadBlobFile(
+      new Blob([md], { type: 'text/markdown;charset=utf-8' }),
+      slugifyGroupFilename(currentGroup.name),
+    );
+    setExportedMinutes(true);
+    window.setTimeout(() => setExportedMinutes(false), 1800);
   };
 
   const handleCreatePlan = async () => {
@@ -857,8 +1025,73 @@ export function BotGroupsPanel({
                 >
                   @all
                 </button>
+                <button
+                  type="button"
+                  data-testid="group-export-minutes-btn"
+                  onClick={handleExportMinutes}
+                  title={t('groupComposer.exportMinutesTitle')}
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                >
+                  {exportedMinutes ? <Check className="h-3 w-3 text-emerald-500" /> : <Download className="h-3 w-3" />}
+                  <span>{exportedMinutes ? t('chat.copied') : t('groupComposer.exportMinutes')}</span>
+                </button>
               </div>
             </div>
+
+            {/* Compact search & filter strip */}
+            {messages.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-1.5 border-b px-4 py-1.5 text-[11px]"
+                style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+              >
+                <div className="relative min-w-[140px] flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-2 h-3 w-3 -translate-y-1/2 opacity-50" />
+                  <input
+                    type="text"
+                    data-testid="group-search-input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t('groupComposer.searchPlaceholder')}
+                    className="h-6 w-full rounded-full border bg-transparent pr-2 pl-6 text-[11px] outline-none"
+                    style={{ borderColor: 'var(--mo-border-default)' }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-label={t('groupComposer.filterSender')}
+                  title={t('groupComposer.filterSender')}
+                  onClick={() =>
+                    setSenderFilter((cur) => {
+                      const opts = ['all', 'user', ...memberBots.map((b) => b.id)];
+                      return opts[(opts.indexOf(cur) + 1) % opts.length];
+                    })
+                  }
+                  className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-full border px-2 text-[10px]"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                >
+                  {senderFilter === 'all'
+                    ? t('groupComposer.allSenders')
+                    : senderFilter === 'user'
+                      ? t('companionUx.group.selfLabel')
+                      : (botMap.get(senderFilter)?.name ?? senderFilter)}
+                </button>
+                <button
+                  type="button"
+                  data-testid="group-filter-threaded"
+                  onClick={() => setThreadedOnly((v) => !v)}
+                  className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px]"
+                  style={{
+                    backgroundColor: threadedOnly ? 'var(--mo-send-bg)' : 'transparent',
+                    borderColor: threadedOnly ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                    color: threadedOnly ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <MessageSquare className="h-2.5 w-2.5" />
+                  <span>{t('groupThread.filterOnly')}</span>
+                </button>
+              </div>
+            )}
 
             {selectedGroupId && (
               <BotGroupGovernanceBar
@@ -883,29 +1116,46 @@ export function BotGroupsPanel({
             )}
 
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-              {messages.length === 0 && activeSpeakersList.length === 0 && (
+              {filteredRoots.length === 0 && activeSpeakersList.length === 0 && (
                 <div className="py-12 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {t('bots.groups.emptyChat')}
+                  {messages.length > 0 ? t('groupComposer.noMatches') : t('bots.groups.emptyChat')}
                 </div>
               )}
-              {messages.map((m) => (
-                <BotGroupMessageItem
-                  key={m.id}
-                  groupId={selectedGroupId ?? 'default'}
-                  message={m}
-                  botInfo={m.senderType === 'bot' ? (botMap.get(m.senderId) ?? null) : null}
-                  memberNames={memberBots.map((mb) => mb.name)}
-                  actorLabel={t('companionUx.group.selfLabel')}
-                  onMentionMember={insertMentionInComposer}
-                  onQuoteMessage={(q) => {
-                    setReplyQuote(q);
-                    if (q.senderType === 'bot' && q.senderName) {
-                      insertMentionInComposer(q.senderName);
-                    }
-                  }}
-                  onInspectTrace={(msg, bot) => setTraceTarget({ msg, bot })}
-                />
-              ))}
+              {filteredRoots.map((m) => {
+                const summary = partitioned.threadSummariesByRootId[m.id] ?? null;
+                const responders = summary
+                  ? summary.responderIds.map((rid) => {
+                      const b = botMap.get(rid);
+                      return {
+                        id: rid,
+                        name: b?.name ?? t('companionUx.group.selfLabel'),
+                        emoji: b?.avatar.emoji ?? null,
+                        color: b?.avatar.color ?? 'slate',
+                      };
+                    })
+                  : [];
+                return (
+                  <BotGroupMessageItem
+                    key={m.id}
+                    groupId={selectedGroupId ?? 'default'}
+                    message={m}
+                    botInfo={m.senderType === 'bot' ? (botMap.get(m.senderId) ?? null) : null}
+                    memberNames={memberBots.map((mb) => mb.name)}
+                    actorLabel={t('companionUx.group.selfLabel')}
+                    threadSummary={summary}
+                    threadResponders={responders}
+                    onOpenThread={(msg) => setActiveThreadRootId(msg.id)}
+                    onMentionMember={insertMentionInComposer}
+                    onQuoteMessage={(q) => {
+                      setReplyQuote(q);
+                      if (q.senderType === 'bot' && q.senderName) {
+                        insertMentionInComposer(q.senderName);
+                      }
+                    }}
+                    onInspectTrace={(msg, bot) => setTraceTarget({ msg, bot })}
+                  />
+                );
+              })}
 
               {failedReplies.map((fail) => (
                 <div
@@ -982,81 +1232,20 @@ export function BotGroupsPanel({
               })}
             </div>
 
-            <div className="border-t p-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-              {replyQuote && (
-                <div
-                  data-testid="group-composer-quote-bar"
-                  className="mb-2 flex items-center justify-between gap-2 rounded-xl border-l-2 px-3 py-1.5 text-[11px]"
-                  style={{
-                    borderColor: 'var(--mo-accent-primary)',
-                    backgroundColor: 'var(--mo-bg-surface)',
-                    color: 'var(--mo-fg-secondary)',
-                  }}
-                >
-                  <div className="min-w-0 truncate">
-                    <span className="font-semibold">{replyQuote.senderName}: </span>
-                    <span>{replyQuote.excerpt}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setReplyQuote(null)}
-                    className="mo-hover shrink-0 cursor-pointer opacity-70 hover:opacity-100"
-                    aria-label={t('common.cancel')}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-              <div className="mb-1.5 flex flex-wrap gap-1">
-                {memberBots.map((mb) => (
-                  <button
-                    key={mb.id}
-                    type="button"
-                    onClick={() => insertMentionInComposer(mb.name)}
-                    className="mo-hover cursor-pointer rounded-full border px-2 py-0.5 text-[10px]"
-                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                  >
-                    @{mb.name}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2">
-                <UiInput
-                  ref={composerInputRef}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSendGroupMessage();
-                    }
-                  }}
-                  placeholder={t('bots.groups.messagePlaceholder')}
-                />
-                {activeSpeakersList.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => abortRef.current?.abort()}
-                    className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full"
-                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-                    aria-label="Stop"
-                  >
-                    <Square className="h-3.5 w-3.5" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!draft.trim()}
-                    onClick={() => void handleSendGroupMessage()}
-                    className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:opacity-40"
-                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-                    aria-label="Send"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
+            <BotGroupComposer
+              draft={draft}
+              setDraft={setDraft}
+              textareaRef={composerInputRef}
+              memberBots={memberBots}
+              replyQuote={replyQuote}
+              onClearQuote={() => setReplyQuote(null)}
+              isBusy={activeSpeakersList.length > 0}
+              roundtableMode={roundtableMode}
+              onToggleRoundtable={() => setRoundtableMode((v) => !v)}
+              onInsertMention={insertMentionInComposer}
+              onSend={() => void handleSendGroupMessage()}
+              onStop={() => abortRef.current?.abort()}
+            />
           </div>
 
           {/* Right: Group Collaborative Plans */}
@@ -1153,12 +1342,38 @@ export function BotGroupsPanel({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate font-semibold">{plan.title}</span>
-                      <span
-                        className="rounded-full px-2 py-0.5 font-mono text-[10px]"
-                        style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
-                      >
-                        {plan.status}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {steps.some((s) => s.status !== 'COMPLETED') && (
+                          <button
+                            type="button"
+                            data-testid={`group-run-all-plan-${plan.id}`}
+                            disabled={Boolean(runningStepId) && runningPlanId !== plan.id}
+                            onClick={() => {
+                              if (runningPlanId === plan.id) abortRef.current?.abort();
+                              else void handleRunAllPlanSteps({ plan, steps });
+                            }}
+                            className="mo-hover inline-flex h-5 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px] font-medium disabled:opacity-40"
+                            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                          >
+                            {runningPlanId === plan.id ? (
+                              <Square className="h-2.5 w-2.5" />
+                            ) : (
+                              <ListChecks className="h-2.5 w-2.5" />
+                            )}
+                            <span>
+                              {runningPlanId === plan.id
+                                ? t('common.stop')
+                                : t('groupComposer.runAllSteps')}
+                            </span>
+                          </button>
+                        )}
+                        <span
+                          className="rounded-full px-2 py-0.5 font-mono text-[10px]"
+                          style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                        >
+                          {plan.status}
+                        </span>
+                      </div>
                     </div>
                     <div className="space-y-1.5">
                       {steps.map((st) => {
@@ -1235,6 +1450,19 @@ export function BotGroupsPanel({
         cliHarnesses={cliHarnesses}
         onClose={() => setEditingMember(null)}
         onSaved={() => onBotsMutated?.()}
+      />
+
+      <BotGroupThreadDrawer
+        open={Boolean(activeThreadRoot)}
+        rootMessage={activeThreadRoot}
+        replies={activeThreadReplies}
+        memberBots={memberBots}
+        botMap={botMap}
+        actorLabel={t('companionUx.group.selfLabel')}
+        liveSpeakers={activeThreadRootId ? activeSpeakersList : []}
+        onClose={() => setActiveThreadRootId(null)}
+        onSendReply={handleSendThreadReply}
+        onStop={() => abortRef.current?.abort()}
       />
     </div>
   );

@@ -5,6 +5,7 @@ export interface ArenaModelStat {
   label: string;
   wins: number;
   losses: number;
+  ties?: number;
   updatedAt: number;
 }
 
@@ -18,11 +19,13 @@ function sanitizeStats(raw: unknown): ArenaStatsMap {
     const item = v as Partial<ArenaModelStat>;
     const wins = Number.isFinite(item.wins) ? Math.max(0, Math.floor(item.wins as number)) : 0;
     const losses = Number.isFinite(item.losses) ? Math.max(0, Math.floor(item.losses as number)) : 0;
-    if (wins === 0 && losses === 0) continue;
+    const ties = Number.isFinite(item.ties) ? Math.max(0, Math.floor(item.ties as number)) : 0;
+    if (wins === 0 && losses === 0 && ties === 0) continue;
     out[k] = {
       label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : k,
       wins,
       losses,
+      ...(ties > 0 ? { ties } : {}),
       updatedAt: Number.isFinite(item.updatedAt) ? (item.updatedAt as number) : 0,
     };
   }
@@ -84,6 +87,35 @@ export function recordArenaWin(winnerLabel: string, loserLabel: string): ArenaSt
   return trimmed;
 }
 
+export function recordArenaTie(labelA: string, labelB: string): ArenaStatsMap {
+  const keyA = labelA.trim();
+  const keyB = labelB.trim();
+  if (!keyA || !keyB || keyA === keyB) return readArenaStats();
+
+  const now = Date.now();
+  const current = readArenaStats();
+  for (const key of [keyA, keyB]) {
+    const prev = current[key] ?? { label: key, wins: 0, losses: 0, ties: 0, updatedAt: now };
+    current[key] = {
+      label: key,
+      wins: prev.wins,
+      losses: prev.losses,
+      ties: (prev.ties ?? 0) + 1,
+      updatedAt: now,
+    };
+  }
+  const entries = Object.entries(current).sort((a, b) => {
+    if (b[1].wins !== a[1].wins) return b[1].wins - a[1].wins;
+    return b[1].updatedAt - a[1].updatedAt;
+  });
+  const trimmed: ArenaStatsMap = {};
+  for (const [k, v] of entries.slice(0, MAX_TRACKED_MODELS)) {
+    trimmed[k] = v;
+  }
+  writeArenaStats(trimmed);
+  return trimmed;
+}
+
 export function clearArenaStats(): void {
   try {
     window.localStorage.removeItem(ARENA_STATS_STORAGE_KEY);
@@ -94,11 +126,11 @@ export function clearArenaStats(): void {
 
 export function formatTopArenaLeaders(stats: ArenaStatsMap, max = 3): ArenaModelStat[] {
   return Object.values(stats)
-    .filter((s) => s.wins > 0 || s.losses > 0)
+    .filter((s) => s.wins > 0 || s.losses > 0 || (s.ties ?? 0) > 0)
     .sort((a, b) => {
       if (b.wins !== a.wins) return b.wins - a.wins;
-      const rateA = a.wins / Math.max(1, a.wins + a.losses);
-      const rateB = b.wins / Math.max(1, b.wins + b.losses);
+      const rateA = a.wins / Math.max(1, a.wins + a.losses + (a.ties ?? 0));
+      const rateB = b.wins / Math.max(1, b.wins + b.losses + (b.ties ?? 0));
       if (rateB !== rateA) return rateB - rateA;
       return b.updatedAt - a.updatedAt;
     })

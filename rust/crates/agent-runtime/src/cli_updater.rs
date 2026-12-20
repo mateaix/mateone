@@ -113,6 +113,11 @@ const CLI_PACKAGE_SPECS: &[CliPackageSpec] = &[
         npm_package: None,
         brew_formula: Some("acli"),
     },
+    CliPackageSpec {
+        kind: "roo-code",
+        npm_package: Some("@roo-code/cli"),
+        brew_formula: None,
+    },
 ];
 
 fn lookup_package_spec(kind: &str) -> Option<&'static CliPackageSpec> {

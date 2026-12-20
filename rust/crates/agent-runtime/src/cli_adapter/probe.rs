@@ -593,6 +593,15 @@ pub(crate) fn probe_cli_configured_model(kind: &str) -> Option<String> {
             let h = home?;
             read_yaml_scalar_field(&h.join(".rovodev/config.yml"), &["model", "modelId"])
         }
+        "roo-code" => {
+            let h = home?;
+            read_json_model_field(&h.join(".roo/config.json"))
+                .or_else(|| read_json_model_field(&h.join(".roo/settings.json")))
+        }
+        "plandex" => {
+            let h = home?;
+            read_json_model_field(&h.join(".plandex/config.json"))
+        }
         _ => None,
     }
 }
@@ -1206,6 +1215,14 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
             "rovo-dev" => probe_config_files_or_env_login(
                 &[".rovodev/config.yml", ".config/acli/credentials.json"],
                 &["ATLASSIAN_API_TOKEN"],
+            ),
+            "roo-code" => probe_config_files_or_env_login(
+                &[".roo/auth.json", ".roo/config.json"],
+                &["ROO_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+            ),
+            "plandex" => probe_config_files_or_env_login(
+                &[".plandex/auth.json", ".plandex/config.json"],
+                &["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"],
             ),
             _ => (false, None),
         }

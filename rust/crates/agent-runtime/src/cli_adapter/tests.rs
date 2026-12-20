@@ -1159,7 +1159,7 @@ fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
     use crate::acp_client::acp_profile_for_harness;
 
     let specs = all_peer_specs();
-    assert_eq!(specs.len(), 28);
+    assert_eq!(specs.len(), 30);
     for expected in [
         "aider",
         "github-copilot",
@@ -1174,6 +1174,8 @@ fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
         "vibe",
         "openhands",
         "rovo-dev",
+        "roo-code",
+        "plandex",
     ] {
         assert!(specs.iter().any(|s| s.kind == expected), "missing peer {expected}");
     }
@@ -1355,7 +1357,7 @@ fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
     let rovo_spec = build_cli_command_spec(&CliTurnStreamRequest {
         harness_kind: "rovo-dev".into(),
         permission_mode: Some("bypassPermissions".into()),
-        ..aider_req
+        ..aider_req.clone()
     });
     assert_eq!(rovo_spec.binary, "acli");
     assert!(rovo_spec.args.contains(&"--yolo".into()));
@@ -1371,6 +1373,50 @@ fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
     assert_eq!(oh_env.get("LLM_BASE_URL").map(String::as_str), Some("http://127.0.0.1:8081/v1"));
     assert_eq!(oh_env.get("LLM_API_KEY").map(String::as_str), Some("mateone-local-bridge"));
     assert_eq!(oh_env.get("LLM_MODEL").map(String::as_str), Some("gpt-5.4"));
+
+    // Round 4 expanded peers: roo-code, plandex (total 30)
+    assert_eq!(normalize_harness_kind("roo-cli"), "roo-code");
+    assert_eq!(normalize_harness_kind("pdx"), "plandex");
+
+    let roo_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "roo-code".into(),
+        permission_mode: Some("plan".into()),
+        model: Some("claude-sonnet-4-6".into()),
+        ..aider_req.clone()
+    });
+    assert_eq!(roo_spec.binary, "roo");
+    assert!(roo_spec.args.contains(&"stream-json".into()));
+    assert!(roo_spec.args.windows(2).any(|w| w == ["--mode", "ask"]));
+
+    let roo_env = build_cli_env_for_request(
+        "roo-code",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081/v1"),
+        None,
+        None,
+        &BTreeMap::new(),
+    );
+    assert_eq!(roo_env.get("ANTHROPIC_BASE_URL").map(String::as_str), Some("http://127.0.0.1:8081"));
+    assert_eq!(roo_env.get("ROO_API_KEY").map(String::as_str), Some("mateone-local-bridge"));
+
+    let plandex_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "plandex".into(),
+        permission_mode: Some("plan".into()),
+        ..aider_req
+    });
+    assert_eq!(plandex_spec.binary, "plandex");
+    assert_eq!(plandex_spec.args[0], "tell");
+    assert!(plandex_spec.args.contains(&"--no-auto-apply".into()));
+
+    let plandex_env = build_cli_env_for_request(
+        "plandex",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        None,
+        &BTreeMap::new(),
+    );
+    assert_eq!(plandex_env.get("OPENAI_API_BASE").map(String::as_str), Some("http://127.0.0.1:8081/v1"));
 }
 
 #[test]

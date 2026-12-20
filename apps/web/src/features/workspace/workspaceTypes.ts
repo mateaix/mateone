@@ -449,6 +449,8 @@ export const HARNESS_OPTIONS = [
   { id: 'vibe', label: 'Mistral Vibe CLI' },
   { id: 'openhands', label: 'OpenHands CLI' },
   { id: 'rovo-dev', label: 'Rovo Dev CLI (Atlassian)' },
+  { id: 'roo-code', label: 'Roo Code CLI' },
+  { id: 'plandex', label: 'Plandex CLI' },
   { id: 'agentscope', label: 'AgentScope' },
 ];
 

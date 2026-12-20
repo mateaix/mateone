@@ -12,6 +12,7 @@ import {
   clearArenaStats,
   formatTopArenaLeaders,
   readArenaStats,
+  recordArenaTie,
   recordArenaWin,
 } from '../features/workspace/arenaStatsStore';
 
@@ -100,6 +101,17 @@ describe('arenaStatsStore', () => {
 
     clearArenaStats();
     expect(Object.keys(readArenaStats())).toHaveLength(0);
+  });
+
+  it('tracks ties alongside wins/losses and ignores identical labels', () => {
+    recordArenaWin('Model A', 'Model B');
+    recordArenaTie('Model A', 'Model B');
+    recordArenaTie('Model A', 'Model A');
+    const stats = readArenaStats();
+    expect(stats['Model A'].wins).toBe(1);
+    expect(stats['Model A'].ties).toBe(1);
+    expect(stats['Model B'].losses).toBe(1);
+    expect(stats['Model B'].ties).toBe(1);
   });
 });
 

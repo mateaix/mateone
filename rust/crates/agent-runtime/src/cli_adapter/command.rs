@@ -37,6 +37,8 @@ pub fn normalize_harness_kind(raw: &str) -> &'static str {
         "vibe" | "mistral-vibe" => "vibe",
         "openhands" | "open-hands" => "openhands",
         "rovo-dev" | "rovodev" | "acli" => "rovo-dev",
+        "roo-code" | "roo" | "roo-cli" => "roo-code",
+        "plandex" | "pdx" => "plandex",
         _ => "claude-code",
     }
 }
@@ -377,6 +379,22 @@ pub fn build_cli_env_for_request(
                         }
                         if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty() && *s != "auto") {
                             env.insert("LLM_MODEL".to_string(), m.to_string());
+                        }
+                    }
+                    "roo-code" => {
+                        if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                            let trimmed = url.trim_end_matches('/');
+                            let root = trimmed.strip_suffix("/v1").unwrap_or(trimmed);
+                            if !root.is_empty() {
+                                env.insert("ANTHROPIC_BASE_URL".to_string(), root.to_string());
+                            }
+                        }
+                        env.insert("ANTHROPIC_API_KEY".to_string(), effective_key.to_string());
+                        env.insert("ROO_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "plandex" => {
+                        if let Some(api_v1) = normalize_openai_v1_base_url(base_url) {
+                            env.insert("OPENAI_API_BASE".to_string(), api_v1);
                         }
                     }
                     _ => {}
@@ -1011,6 +1029,38 @@ pub fn build_cli_command_spec_with_images(
                 args,
             }
         }
+        "roo-code" => {
+            let mut args = vec![
+                "--print".to_string(),
+                "--output-format".to_string(),
+                "stream-json".to_string(),
+            ];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            if perm == "plan" {
+                args.push("--mode".to_string());
+                args.push("ask".to_string());
+            }
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "roo".to_string(),
+                args,
+            }
+        }
+        "plandex" => {
+            let mut args = vec!["tell".to_string(), prompt_text];
+            if perm == "plan" {
+                args.push("--no-auto-apply".to_string());
+            } else if perm == "bypassPermissions" {
+                args.push("--auto-confirm".to_string());
+            }
+            CliCommandSpec {
+                binary: "plandex".to_string(),
+                args,
+            }
+        }
         _ => {
             let mut args = vec!["run".to_string()];
             if let Some(m) = model {
@@ -1087,6 +1137,8 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
             "vibe" => "export MISTRAL_API_KEY=<your-key>",
             "openhands" => "export LLM_API_KEY=<your-key>",
             "rovo-dev" => "acli rovodev auth login",
+            "roo-code" => "roo auth",
+            "plandex" => "export OPENAI_API_KEY=<your-key>",
             _ => "对应的 CLI 登录命令",
         };
         return format!(

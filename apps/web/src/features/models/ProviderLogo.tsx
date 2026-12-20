@@ -142,6 +142,8 @@ function resolveKey(brandOrId: string): string {
   if (low.includes('vibe')) return 'mistral';
   if (low.includes('openhands')) return 'openhands';
   if (low.includes('rovo-dev') || low.includes('atlassian') || low === 'acli') return 'atlassian';
+  if (low.includes('roo-code') || low.includes('roocode') || low === 'roo') return 'roocode';
+  if (low.includes('plandex')) return 'plandex';
   return low;
 }
 

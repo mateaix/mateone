@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Check, Copy, Play, RefreshCw, Search, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
@@ -47,18 +47,45 @@ export function ModelsLocalCliPanel({
   >({});
   const [checkError, setCheckError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [acpOnly, setAcpOnly] = useState(false);
   const [testingKind, setTestingKind] = useState<string | null>(null);
+  const [batchTesting, setBatchTesting] = useState(false);
+  const [batchSummary, setBatchSummary] = useState<{ passed: number; total: number } | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [testResults, setTestResults] = useState<
     Record<string, { ok: boolean; latencyMs: number; message: string }>
   >({});
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const displayedCliHarnesses = normalizedQuery
-    ? filteredCliHarnesses.filter((peer) => {
-        const hay = `${peer.displayName ?? ''} ${peer.kind} ${peer.vendor ?? ''} ${peer.protocol ?? ''} ${peer.binary ?? ''}`.toLowerCase();
-        return hay.includes(normalizedQuery);
-      })
-    : filteredCliHarnesses;
+  const displayedCliHarnesses = filteredCliHarnesses.filter((peer) => {
+    if (acpOnly && !(peer.protocol ?? '').toLowerCase().includes('acp')) return false;
+    if (!normalizedQuery) return true;
+    const hay = `${peer.displayName ?? ''} ${peer.kind} ${peer.vendor ?? ''} ${peer.protocol ?? ''} ${peer.binary ?? ''}`.toLowerCase();
+    return hay.includes(normalizedQuery);
+  });
+
+  const handleBatchTestReady = async () => {
+    const ready = displayedCliHarnesses.filter(
+      (p) => p.available || Boolean(cliPrefs[p.kind]?.customBinaryPath?.trim()),
+    );
+    if (ready.length === 0) return;
+    setBatchTesting(true);
+    setBatchSummary({ passed: 0, total: ready.length });
+    let passed = 0;
+    for (const peer of ready) {
+      if (!mountedRef.current) break;
+      const ok = await handleQuickTestCli(peer);
+      if (ok) passed += 1;
+      if (mountedRef.current) setBatchSummary({ passed, total: ready.length });
+    }
+    if (mountedRef.current) setBatchTesting(false);
+  };
 
   const handleQuickTestCli = async (peer: LocalCliHarnessInfo) => {
     const pref = cliPrefs[peer.kind] ?? {};
@@ -87,6 +114,7 @@ export function ModelsLocalCliPanel({
           message: (summary.finalText || 'OK').trim().slice(0, 80),
         },
       }));
+      return true;
     } catch (err) {
       const latencyMs = Math.max(1, Math.round(performance.now() - t0));
       const msg = err instanceof Error ? err.message : 'Test failed';
@@ -98,6 +126,7 @@ export function ModelsLocalCliPanel({
           message: msg.slice(0, 140),
         },
       }));
+      return false;
     } finally {
       window.clearTimeout(timer);
       setTestingKind((cur) => (cur === peer.kind ? null : cur));
@@ -178,6 +207,30 @@ export function ModelsLocalCliPanel({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-testid="cli-test-all-btn"
+            disabled={batchTesting || testingKind !== null || scanningCli}
+            onClick={() => void handleBatchTestReady()}
+            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+          >
+            <Play className={`h-3 w-3 ${batchTesting ? 'animate-pulse' : ''}`} />
+            <span>
+              {batchTesting
+                ? t('models.cli.testingAllBtn')
+                : t('models.cli.testAllBtn')}
+            </span>
+          </button>
+          {batchSummary && (
+            <span
+              data-testid="cli-test-all-summary"
+              className="rounded-full px-2.5 py-1 font-mono text-[10.5px] font-medium"
+              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-primary)' }}
+            >
+              {t('models.cli.testAllSummary', { passed: batchSummary.passed, total: batchSummary.total })}
+            </span>
+          )}
+          <button
+            type="button"
             data-testid="cli-check-updates-btn"
             disabled={checkingUpdates || scanningCli}
             onClick={() => void handleCheckUpdates()}
@@ -230,30 +283,45 @@ export function ModelsLocalCliPanel({
             },
           ]}
         />
-        <div className="relative min-w-[180px] max-w-[260px] flex-1">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-            style={{ color: 'var(--mo-fg-muted)' }}
-          />
-          <UiInput
-            data-testid="cli-search-input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('models.cli.searchPlaceholder')}
-            className="h-8 pl-8 pr-7 text-xs"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              data-testid="cli-search-clear"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 hover:opacity-80"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="cli-filter-acp"
+            onClick={() => setAcpOnly((v) => !v)}
+            className="mo-hover inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-[11px] font-medium transition-colors"
+            style={{
+              backgroundColor: acpOnly ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
+              borderColor: acpOnly ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+              color: acpOnly ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+            }}
+          >
+            {t('models.cli.filterAcpOnly')}
+          </button>
+          <div className="relative min-w-[180px] max-w-[260px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
               style={{ color: 'var(--mo-fg-muted)' }}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
+            />
+            <UiInput
+              data-testid="cli-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('models.cli.searchPlaceholder')}
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                data-testid="cli-search-clear"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 hover:opacity-80"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

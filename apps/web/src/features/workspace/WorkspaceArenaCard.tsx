@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Check,
   CheckCircle2,
   Columns2,
   Copy,
+  Download,
   Eye,
   EyeOff,
   FileDown,
@@ -30,6 +31,7 @@ import {
   clearArenaStats,
   formatTopArenaLeaders,
   readArenaStats,
+  recordArenaTie,
   recordArenaWin,
   type ArenaStatsMap,
 } from './arenaStatsStore';
@@ -67,6 +69,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
   const [viewMode, setViewMode] = useState<'side-by-side' | 'diff'>('side-by-side');
   const [copiedSide, setCopiedSide] = useState<'left' | 'right' | null>(null);
   const [copiedReport, setCopiedReport] = useState(false);
+  const [tieRecorded, setTieRecorded] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
   const [stats, setStats] = useState<ArenaStatsMap>(() => readArenaStats());
@@ -105,8 +108,29 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
     setTimeout(() => setCopiedSide((cur) => (cur === side ? null : cur)), 1500);
   };
 
-  const handleExportMarkdown = () => {
-    const md = buildArenaMarkdownReport({
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'b') {
+        e.preventDefault();
+        setBlindMode((v) => !v);
+      } else if (key === 'd' && proposalsReady) {
+        e.preventDefault();
+        setViewMode((v) => (v === 'diff' ? 'side-by-side' : 'diff'));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [proposalsReady]);
+
+  const buildReport = () =>
+    buildArenaMarkdownReport({
       prompt: arenaState.displayPrompt || arenaState.composedPrompt,
       left: arenaState.left,
       right: arenaState.right,
@@ -117,9 +141,28 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
       verdictText: arenaState.debate?.verdict?.buffer,
       freeLabel: t('arena.costFree'),
     });
-    void copyTextToClipboard(md);
+
+  const handleExportMarkdown = () => {
+    void copyTextToClipboard(buildReport());
     setCopiedReport(true);
     setTimeout(() => setCopiedReport(false), 1800);
+  };
+
+  const handleDownloadMarkdown = () => {
+    const blob = new Blob([buildReport()], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mateone-pk-comparison.md';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRecordTie = () => {
+    setStats(recordArenaTie(arenaState.left.label, arenaState.right.label));
+    setTieRecorded(true);
   };
 
   const handleAdopt = (side: 'left' | 'right') => {
@@ -247,7 +290,8 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                     </div>
                     <div className="space-y-1.5">
                       {leaders.map((item, idx) => {
-                        const total = Math.max(1, item.wins + item.losses);
+                        const ties = item.ties ?? 0;
+                        const total = Math.max(1, item.wins + item.losses + ties);
                         const rate = Math.round((item.wins / total) * 100);
                         return (
                           <div key={item.label} className="space-y-0.5 text-[10.5px]">
@@ -256,7 +300,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                                 #{idx + 1} {item.label}
                               </span>
                               <span className="shrink-0 font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                                {item.wins}W-{item.losses}L · {t('arena.leaderboardWinRate', { pct: rate })}
+                                {item.wins}W-{item.losses}L{ties > 0 ? `-${ties}T` : ''} · {t('arena.leaderboardWinRate', { pct: rate })}
                               </span>
                             </div>
                             <div className="h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--mo-bg-canvas)' }}>
@@ -335,6 +379,22 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                 <span>
                   {copiedReport ? t('arena.exportedMarkdown') : t('arena.exportMarkdown')}
                 </span>
+              </button>
+            )}
+
+            {proposalsReady && (
+              <button
+                type="button"
+                data-testid="arena-download-md-btn"
+                onClick={handleDownloadMarkdown}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                <Download className="h-3 w-3" />
+                <span>{t('arena.downloadMarkdown')}</span>
               </button>
             )}
 
@@ -431,6 +491,21 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                 {t('arena.summaryTokenPair', { a: summary.leftTokens, b: summary.rightTokens })}
               </span>
             )}
+            <button
+              type="button"
+              data-testid="arena-tie-btn"
+              disabled={tieRecorded}
+              onClick={handleRecordTie}
+              className="mo-hover ml-auto inline-flex h-5 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10px] font-medium disabled:cursor-default disabled:opacity-75"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                backgroundColor: tieRecorded ? 'var(--mo-pill-bg)' : 'var(--mo-bg-surface)',
+                color: tieRecorded ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
+              }}
+            >
+              {tieRecorded ? <Check className="h-2.5 w-2.5 text-emerald-500" /> : <Scale className="h-2.5 w-2.5" />}
+              <span>{tieRecorded ? t('arena.tieRecorded') : t('arena.markTie')}</span>
+            </button>
           </div>
         )}
 

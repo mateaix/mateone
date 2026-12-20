@@ -61,6 +61,8 @@ pub(super) fn all_peer_specs() -> Vec<PeerProbeSpec<'static>> {
     let vibe_caps = default_stream_caps(true, false, false);
     let openhands_caps = default_stream_caps(false, false, false);
     let rovo_caps = default_stream_caps(true, false, false);
+    let roo_caps = default_stream_caps(true, true, false);
+    let plandex_caps = default_stream_caps(false, true, false);
     let simple_caps = CliCapabilities {
         streaming: true,
         tools: true,
@@ -451,6 +453,32 @@ pub(super) fn all_peer_specs() -> Vec<PeerProbeSpec<'static>> {
             install_hint: Some("brew install acli"),
             default_models: &["auto", "claude-sonnet-4-6"],
             capabilities: rovo_caps,
+        },
+        PeerProbeSpec {
+            kind: "roo-code",
+            binaries: &["roo", "roo-cli"],
+            display_name: "Roo Code CLI",
+            region: "global",
+            vendor: "Roo Code",
+            brand_key: "roocode",
+            login_command: Some("roo auth"),
+            protocol: "stream-json",
+            install_hint: Some("npm i -g @roo-code/cli"),
+            default_models: &["auto", "claude-sonnet-4-6", "gpt-5.4"],
+            capabilities: roo_caps,
+        },
+        PeerProbeSpec {
+            kind: "plandex",
+            binaries: &["plandex"],
+            display_name: "Plandex CLI",
+            region: "global",
+            vendor: "Plandex",
+            brand_key: "plandex",
+            login_command: Some("export OPENAI_API_KEY=<key>"),
+            protocol: "headless-text",
+            install_hint: Some("curl -sL https://plandex.ai/install.sh | bash"),
+            default_models: &["auto", "claude-sonnet-4-6", "gpt-5.4"],
+            capabilities: plandex_caps,
         },
     ]
 }

@@ -723,6 +723,8 @@ pub fn parse_cli_output_line(
                     | "vibe"
                     | "openhands"
                     | "rovo-dev"
+                    | "roo-code"
+                    | "plandex"
             ) && (ev_type == "error" || ev_type == "turn.failed")
             {
                 let msg = val

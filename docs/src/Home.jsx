@@ -2,7 +2,6 @@ import { guideURL } from './routes';
 import { useLayoutEffect, useEffect, useRef, useState, useMemo, lazy, Suspense } from 'react';
 import { Pause, Play, RotateCcw, X } from 'lucide-react';
 import './home.css';
-import './film.css';
 import { duration, guides, shots, scripts, shotLength } from './film';
 
 const FilmDesk = lazy(() => import('./FilmDesk').then(({ FilmDesk }) => ({ default: FilmDesk })));
@@ -21,7 +20,7 @@ const views = {
   es: ['Gira al arrastrar · Elige un modelo', 'Restablecer vista'],
   ko: ['드래그로 회전 · 모델 선택', '시점 초기화'],
 };
-function Film({ engine, lang, exit, onChapter, ready }) {
+function Film({ engine, lang, script, exit, onChapter, ready }) {
   const reduced = useRef(matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [seconds, seek] = useState(reduced.current ? shotLength * 0.92 : 0);
   const [running, run] = useState(!reduced.current);
@@ -31,7 +30,7 @@ function Film({ engine, lang, exit, onChapter, ready }) {
   useEffect(() => onChapter(chapter), [chapter, onChapter]);
   const progress = seconds / shotLength - chapter;
   const node = shots[chapter];
-  const [watch, close, position, replay] = scripts[lang].controls;
+  const [watch, close, position, replay] = script.controls;
   const ended = seconds >= duration;
   const goToChapter = (index) => {
     // Show the completed operation when stepping through a paused demo.
@@ -104,11 +103,11 @@ function Film({ engine, lang, exit, onChapter, ready }) {
         <Suspense
           fallback={
             <div className="film-desk" role="status">
-              {scripts[lang].titles[chapter]}…
+              {script.titles[chapter]}…
             </div>
           }
         >
-          <FilmDesk chapter={chapter} progress={progress} script={scripts[lang]} />
+          <FilmDesk chapter={chapter} progress={progress} script={script} />
         </Suspense>
       </div>
       <button className="film-exit" aria-label={close} title={close} onClick={exit}>
@@ -116,11 +115,11 @@ function Film({ engine, lang, exit, onChapter, ready }) {
       </button>
       <div className="film-bar">
         <select
-          aria-label={scripts[lang].chapter}
+          aria-label={script.chapter}
           value={chapter}
           onChange={(e) => goToChapter(Number(e.target.value))}
         >
-          {scripts[lang].titles.map((title, i) => (
+          {script.titles.map((title, i) => (
             <option value={i} key={title}>
               {i + 1} · {title}
             </option>
@@ -136,7 +135,7 @@ function Film({ engine, lang, exit, onChapter, ready }) {
           step=".1"
           value={seconds}
           aria-label={position}
-          aria-valuetext={scripts[lang].titles[chapter] + ' · ' + Math.floor(seconds) + ' / ' + duration}
+          aria-valuetext={script.titles[chapter] + ' · ' + Math.floor(seconds) + ' / ' + duration}
           onChange={(e) => {
             seek(Number(e.target.value));
             if (ended) run(false);
@@ -149,7 +148,9 @@ function Film({ engine, lang, exit, onChapter, ready }) {
     </div>
   );
 }
-function Diagram({ Markdown, body, index, lang, film, screen, opener }) {
+const posterSizes = '(max-width: 900px) calc(88vw - 2px), min(1038px, 92vw - 254px)';
+
+function Diagram({ script, Markdown, body, index, lang, film, screen, opener }) {
   const ref = useRef(null),
     engine = useRef(null);
 
@@ -208,7 +209,7 @@ function Diagram({ Markdown, body, index, lang, film, screen, opener }) {
           <img
             className="scene-poster"
             src={image}
-            srcSet={[480, 800, 1120, 1500]
+            srcSet={[480, 640, 800, 1040, 1120, 1280, 1500]
               .map(
                 (width) =>
                   (width === 1500 ? image : image.replace('.webp', '-' + width + '.webp')) +
@@ -217,7 +218,8 @@ function Diagram({ Markdown, body, index, lang, film, screen, opener }) {
                   'w',
               )
               .join(', ')}
-            sizes="(max-width: 900px) 88vw, min(1040px, 92vw - 252px)"
+            sizes={index === 0 ? posterSizes : 'auto, ' + posterSizes}
+            decoding="async"
             alt=""
             width="1500"
             height="600"
@@ -235,11 +237,12 @@ function Diagram({ Markdown, body, index, lang, film, screen, opener }) {
             }}
           >
             <Play fill="currentColor" />
-            {scripts[lang].controls[0]} · 0:{duration}
+            {script.controls[0]} · 0:{duration}
           </button>
         )}
         {film && (
           <Film
+            script={script}
             lang={lang}
             onChapter={setChapter}
             ready={ready}
@@ -289,7 +292,7 @@ function Diagram({ Markdown, body, index, lang, film, screen, opener }) {
           <span>
             {chapter + 1} / {shots.length}
           </span>
-          <a href={guideURL(lang, ...guides[chapter].split('/'))}>{scripts[lang].steps[chapter]} →</a>
+          <a href={guideURL(lang, ...guides[chapter].split('/'))}>{script.steps[chapter]} →</a>
         </div>
       )}
       {!film && (
@@ -343,6 +346,7 @@ function CompiledCopy({ html }) {
 }
 
 export function Home({ page, lang, Markdown: Renderer }) {
+  const script = import.meta.env.DEV ? scripts[lang] : page.script;
   const Markdown = useMemo(() => {
     if (!page.copy) return Renderer;
     return function Fragment({ children }) {
@@ -368,7 +372,7 @@ export function Home({ page, lang, Markdown: Renderer }) {
             } else screen(true);
           }}
         >
-          <Play fill="currentColor" /> {scripts[lang].controls[0]} <time>0:{duration}</time>
+          <Play fill="currentColor" /> {script.controls[0]} <time>0:{duration}</time>
         </button>
       </div>
       {page.sections.map(({ heading, body }, i) => (
@@ -382,6 +386,7 @@ export function Home({ page, lang, Markdown: Renderer }) {
           </div>
           {i < 2 ? (
             <Diagram
+              script={script}
               Markdown={Markdown}
               body={body}
               index={i}

@@ -1,3 +1,4 @@
+import './film.css';
 import {
   Check,
   CodeXml,

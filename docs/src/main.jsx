@@ -26,7 +26,7 @@ import './style.css';
 const initial = import.meta.env.SSR ? null : document.documentElement;
 const entry = initial?.dataset.page ? [initial.lang, initial.dataset.page] : [];
 // Published landing pages contain compiled copy. Keep the article parser off their critical path.
-const Markdown = entry[1] === 'home' ? null : (await import('./markdown.jsx')).Markdown;
+const { Markdown, imageSizes } = entry[1] === 'home' ? {} : await import('./markdown.jsx');
 function hashParts() {
   if (location.hash.includes('/')) return location.hash.slice(1).split('/');
   const section = location.hash.match(/^#part-(\d+)$/);
@@ -342,7 +342,7 @@ export function App({ start, guide }) {
       ),
       pre: (props) => <Code t={t}>{props.children}</Code>,
       img: ({ src: path, alt }) => {
-        const { vector, ...size } = __IMAGE_SIZES__[path] ?? {};
+        const { vector, ...size } = imageSizes[path] ?? {};
         const src = vector ?? path;
         return (
           <button

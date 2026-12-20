@@ -96,6 +96,9 @@ The target is 100 in every category. To allow for runner variation, the [regress
 | Largest Contentful Paint | 2,200 ms |
 | Total Blocking Time | 150 ms |
 | Cumulative Layout Shift | 0.05 |
-| JavaScript transferred | 105 KiB |
+| JavaScript transferred | 94 KiB |
+| Total transfer (mobile / desktop) | 140 KiB / 170 KiB |
+
+The audit requires exactly one request for the first diagram. Generate each responsive WebP from the original using `cwebp -resize WIDTH HEIGHT -q 80 -m 6 input.webp -o output.webp`. Set the height to 40% of the width. The build checks the encoded dimensions against the responsive image descriptors.
 
 五语首页分别以移动和桌面配置执行检测。首页首屏不应加载完整语言包、Markdown 解析器、演示面板或 3D 引擎。若检查失败，先查看对应页面的 JSON 报告，确认是下载量、长任务还是布局偏移导致回退。线上体验还取决于服务器压缩、缓存和用户网络。

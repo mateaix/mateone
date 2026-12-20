@@ -71,8 +71,8 @@ export function topicId(id) {
 
 // The static homepage only needs navigation labels and its own content.
 export function homeGuide(pages) {
-  return pages.map(({ id, title, menu, lead, sections, copy }) =>
-    id === 'home' ? { id, title, menu, lead, sections, copy } : { id, title, menu },
+  return pages.map(({ id, title, menu, lead, sections, copy, script }) =>
+    id === 'home' ? { id, title, menu, lead, sections, copy, script } : { id, title, menu },
   );
 }
 

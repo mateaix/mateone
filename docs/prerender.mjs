@@ -3,6 +3,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
+import { scripts } from './src/film.js';
 import { plain } from './src/search.js';
 
 const site = process.env.DOCS_SITE_URL ? new URL(process.env.DOCS_SITE_URL) : null;
@@ -19,7 +20,9 @@ const stylesheet = template.match(/<link rel="stylesheet"[^>]*href="\.\/(assets\
 if (!stylesheet) throw Error('Missing site stylesheet');
 const css = await readFile('dist/' + stylesheet[1], 'utf8');
 // Start downloading the UI immediately, but let the visible diagram win on slow links.
+const icon = await readFile('public/logo.svg', 'base64');
 const shell = template
+  .replace('href="./logo.svg"', 'href="data:image/svg+xml;base64,' + icon + '"')
   .replace(stylesheet[0], () => `<style>${css}</style>`)
   .replace('<script type="module"', '<script type="module" fetchpriority="low"')
   .replaceAll('<link rel="modulepreload"', '<link rel="modulepreload" fetchpriority="low"');
@@ -45,6 +48,7 @@ try {
       .join('');
     const pages = await loadGuide(lang);
     const landingPage = pages.find((p) => p.id === 'home');
+    landingPage.script = scripts[lang];
     const fragments = [
       landingPage.lead,
       ...landingPage.sections.flatMap(({ body }, i) => (i < 2 ? body.split(/\n\n+/).slice(1) : [body])),

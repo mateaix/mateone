@@ -30,10 +30,14 @@ for (const [file, html] of pages) {
     assert.ok(html.includes('id="home-guide"'), file + ': missing homepage data');
     assert.doesNotMatch(html, /<link[^>]+href="\.\/assets\/(guide-|markdown-|scenes-|three-core-)/, file);
     for (const index of [0, 1]) {
-      for (const width of [480, 800, 1120]) {
+      for (const width of [480, 640, 800, 1040, 1120, 1280]) {
         const poster = `diagrams/home-${index}-${width}.webp`;
         assert.ok(html.includes(poster + ' ' + width + 'w'), file + ': ' + poster);
-        assert.ok((await readFile('dist/' + poster)).length > 0, poster);
+        // Responsive posters are simple lossy WebP frames with a 5:2 stage.
+        const bytes = await readFile('dist/' + poster);
+        assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8 ', poster);
+        assert.equal(bytes.readUInt16LE(26) & 0x3fff, width, poster);
+        assert.equal(bytes.readUInt16LE(28) & 0x3fff, width * 2 / 5, poster);
       }
     }
   }

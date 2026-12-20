@@ -18,6 +18,10 @@ Type `/` to open the menu. Some commands run immediately and others fill in a dr
 
 If two files share a name, check their paths. Use `/clear` to remove a draft and its attachments. Use `/new` to leave the current discussion behind. Before choosing `/review`, read the warning in [Review changes](review.md).
 
+**How can I check a command without sending code?** Type `/diff` and choose the row labeled `/diff`. The list can also show `/review`, which sends the changes for review immediately.
+
+![Compare the two matching commands before selecting one.](../../../public/screens/en-inspect.png)
+
 ## Ask for evidence
 
 Try “Use only the two attached files. Where does the login error message come from? Name the function and tell me what evidence is missing.”

@@ -12,7 +12,12 @@ Tauri는 개발 중에는 5173 포트에서, 설치 후에는 내장 리소스�
 
 ## 엔진 관리
 
-`apps/desktop/src-tauri/src/lib.rs`는 8081과 8082에 모두 연결되면 엔진 실행을 건너뜁니다. 서비스 종류와 나머지 포트는 확인하지 않습니다. 실행할 때는 MATEONE_CLI_BIN, 앱 옆 실행 파일, release, debug, PATH 순서로 찾습니다. 종료 시 직접 실행한 자식 프로세스만 중지합니다.
+데스크톱의 `apps/desktop/src-tauri/src/lib.rs`는 두 `/health` 요청 모두 HTTP 200과 예상 서비스 이름을 반환해야 기존 엔진을 사용합니다. 8083과 8084는 별도로 확인하세요.
+
+- `8081` → `mateone-llm-bridge`
+- `8082` → `mateone-agent-runtime`
+
+시작 시 `MATEONE_CLI_BIN`, 앱 옆 실행 파일, release, debug, `PATH` 순서로 찾습니다. 직접 시작한 자식 프로세스만 종료합니다. 한쪽만 성공하면 포트 충돌을 확인하세요.
 
 ## 서비스 네 개
 

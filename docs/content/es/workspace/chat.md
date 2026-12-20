@@ -18,6 +18,10 @@ Escribe `/` y lee la descripción antes de elegir. Algunos comandos se ejecutan 
 
 Si hay archivos con el mismo nombre, revisa la ruta. Con `/clear` borras el borrador y los adjuntos. Con `/new` inicias otro hilo. Antes de usar `/review`, consulta [qué se envía](review.md).
 
+**¿Cómo reviso cambios sin enviarlos?** Escribe `/diff` y selecciona la fila del mismo nombre. También puede aparecer `/review`, que envía los cambios inmediatamente.
+
+![Compara las dos coincidencias antes de elegir.](../../../public/screens/es-inspect.png)
+
 ## Pide pruebas
 
 Prueba con «Usa solo los dos archivos adjuntos. ¿Qué función genera el error de inicio de sesión? Indica qué información falta».

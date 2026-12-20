@@ -8,9 +8,21 @@
 
 `docker compose ps`로 3000 포트를 확인하세요. 로그인만 실패하면 `docker compose logs --tail=60 mateone-java`를 확인하세요.
 
+전체 Compose 환경에서는 저장소 루트에서 실행하세요. 페이지 오류는 웹 로그, 로그인 실패는 Java 로그를 확인하세요.
+
+```bash
+docker compose ps
+docker compose logs --tail=60 mateone-web
+docker compose logs --tail=60 mateone-java
+```
+
 ## 모델 목록이 비어 있음
 
 연결 모드, 공급자, 표시 설정과 사용 한도를 확인하세요. 로컬 모델은 해당 앱에서 먼저 시험한 후 [연결 확인](../models/models.md)을 진행하세요.
+
+- `401` / `403` — 요청을 거부한 서비스에 따라 로그인 상태나 공급자 권한을 확인하세요.
+- `404` — 모델 ID와 URL의 중복 경로를 확인하세요.
+- `429` — 할당량과 요청 빈도 제한을 확인하고 잠시 후 짧은 메시지 하나만 보내세요.
 
 ## 로컬 파일이 보이지 않음
 
@@ -27,6 +39,19 @@ curl http://127.0.0.1:8082/health
 
 ![고급 설정에서 Bridge와 Runtime 주소를 확인하세요.](../../../public/screens/ko-ports.png)
 
+**프로세스 목록이 비어 있으면 실행 중인 작업이 없나요?** 모니터에 `Failed to fetch`가 표시되면 프로세스 정보를 읽지 못한 상태입니다. 작업을 중복 실행하지 않도록 Runtime 포트를 확인하고 새로 고치세요.
+
+![Runtime 연결이 끊긴 모니터입니다. 숫자만으로 작업 상태를 판단할 수 없습니다.](../../../public/screens/ko-diagnostics.png)
+
+`/files`는 작동하지만 `/review`가 변경을 찾지 못하면 [스테이징된 변경](../workspace/review.md)을 확인하세요.
+
 ## 문제 보고
 
 운영체제, 모드, 재현 단계와 기대 결과를 적으세요. 캡처와 로그에서 키, 이메일, 개인 경로와 코드를 지우세요.
+
+```text
+OS 및 버전 / 연결 모드 / 앱 버전
+예제 데이터로 재현하는 절차
+예상 결과 / 실제 결과 / 시각과 시간대
+민감 정보를 제거한 오류 / 서비스 포트
+```

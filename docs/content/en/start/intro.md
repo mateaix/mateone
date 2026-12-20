@@ -23,6 +23,8 @@ Follow up with “How should the two timers appear?” If you have a second mode
 
 For a concrete test, delete “Report” at second 0 and “Budget” at second 6. Undo “Budget” at second 9. If each note has its own timer, “Report” should have just one second left. Ask which behavior after a refresh still requires a product decision.
 
+![Example draft before sending. Choose the model below the message.](../../../public/screens/en-draft.png)
+
 ## Find your way around
 
 The sidebar holds your conversations. Use the composer to attach context and select a model. Open Code and Terminal at the top right to inspect files. The screenshots show local mode without a connected account or model.

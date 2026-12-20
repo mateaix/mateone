@@ -12,7 +12,12 @@ Tauri loads React from port 5173 in development and embedded assets after instal
 
 ## Engine lifecycle
 
-`apps/desktop/src-tauri/src/lib.rs` skips launch if both 8081 and 8082 accept connections. This checks neither identity nor the other ports. Otherwise it tries `MATEONE_CLI_BIN`, a sibling executable, source builds (release then debug) and PATH. On exit or restart it stops only its own child. Check any occupied port before launching a second daemon.
+The desktop launcher in `apps/desktop/src-tauri/src/lib.rs` reuses an engine only when both `/health` requests return HTTP 200 with the expected service names. Check 8083 and 8084 separately.
+
+- `8081` → `mateone-llm-bridge`
+- `8082` → `mateone-agent-runtime`
+
+Startup order is `MATEONE_CLI_BIN`, an executable beside the desktop app, release and debug builds, then `PATH`. The app stops only its own child. Check for conflicts if only one probe succeeds.
 
 ## Four services
 

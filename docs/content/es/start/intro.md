@@ -23,6 +23,8 @@ Pregunta después cómo mostrar los dos temporizadores. Si tienes otro modelo, [
 
 Borra «Informe» en el segundo 0 y «Presupuesto» en el 6. Recupera «Presupuesto» en el 9. Con temporizadores independientes, a «Informe» le queda un segundo. Decide aparte qué debe ocurrir al recargar.
 
+![Borrador antes de enviar. Comprueba el modelo bajo el mensaje.](../../../public/screens/es-draft.png)
+
 ## Explora el espacio
 
 Busca conversaciones en la barra lateral y adjunta contexto en el cuadro central. Arriba a la derecha puedes abrir los archivos y la terminal. Las capturas muestran el modo local sin cuenta ni modelo conectado.

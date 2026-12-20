@@ -4,15 +4,19 @@ Check the exact ID your provider accepts. A display alias does not change the mo
 
 ## Add a missing model
 
+Use the ID returned by your provider in place of the sample `gpt-6.3-astra`. An alias changes only the label.
+
 Choose your own saved provider, clear filters and check visibility.
 
 ![Look for the ID before adding it again.](../../../public/screens/en-list.png)
 
-Choose Add Model, enter `gpt-6.3-astra` and optionally name it GPT-6.3 Astra. Use your service’s actual limits.
+Choose Add Model, enter the exact ID and optionally set a display alias. Use the limits supplied by the provider.
 
 ![The sample context size is a form default.](../../../public/screens/en-manual.png)
 
 The chat picker lists up to 12 visible IDs per custom provider. Hide unused entries if the one you want falls below that limit.
+
+**Example with 13 IDs.** Hide the first visible model and reopen the picker. If the thirteenth appears, restore the original setting after testing. No new provider or key is needed.
 
 ## Adjust model settings
 

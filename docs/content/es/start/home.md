@@ -1,6 +1,6 @@
 # MateOne · Varios agentes, un solo espacio
 
-Usa tus sesiones de Codex y Claude Code. Reparte la investigación y las pruebas, y comenta las líneas que requieren cambios.
+Empieza con un modelo. Compara dos respuestas en Arena y usa una CLI local para investigar el fallo y revisar los cambios línea por línea.
 
 [Primeros pasos](intro.md) [Conoce MateOne](product.md) [Modelos](../models/models.md)
 

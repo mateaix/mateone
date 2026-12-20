@@ -11,33 +11,33 @@ Codex is editing files and Claude Code needs input. Which workspace helps you fi
 
 MateOne’s built-in Agent Teams feature works without installing the standalone Orca desktop application.
 
-Approximate GitHub stars on 13 December 2026. This comparison uses project documentation and MateOne source code, without performance benchmarks.
+Try the same read-only task in each tool. Record which branch it used, where the result appeared and how to resume after a pause. Follow the linked projects for version-specific details.
 
 ## Orca · Compare patches
 
-[Orca](https://github.com/stablyai/orca) [★ 179.4k](https://github.com/stablyai/orca/stargazers) provides a desktop workspace for parallel coding agents. Follow the [parallel workflow](https://orca.dev/docs/recipes/parallel-agents) to try two fixes for a disappearing Undo button in separate Git worktrees. Run the same test in each, compare diffs and comment on a line before choosing a branch.
+[Orca](https://github.com/stablyai/orca) provides a desktop workspace for parallel coding agents. Follow the [parallel workflow](https://orca.dev/docs/recipes/parallel-agents) to try two fixes for a disappearing Undo button in separate Git worktrees. Run the same test in each, compare diffs and comment on a line before choosing a branch.
 
 ## T3 Code · Continue on another device
 
-[T3 Code](https://github.com/pingdotgg/t3code) [★ 99.3k](https://github.com/pingdotgg/t3code/stargazers) uses agents already signed in on your computer. Desktop, browser and phone clients connected to the same server share threads. Approve the next step from your phone or hand a task from Claude to Codex.
+[T3 Code](https://github.com/pingdotgg/t3code) uses agents already signed in on your computer. Desktop, browser and phone clients connected to the same server share threads. Approve the next step from your phone or hand a task from Claude to Codex.
 
 Try starting a read-only investigation on desktop. From a second device, ask which file contains the timer before allowing edits.
 
 ## AionUi · Discover local agents
 
-[AionUi](https://github.com/iOfficeAI/AionUi) [★ 34.8k](https://github.com/iOfficeAI/AionUi/stargazers) detects installed agents such as Claude Code and Codex. Run them in parallel sessions with independent context.
+[AionUi](https://github.com/iOfficeAI/AionUi) detects installed agents such as Claude Code and Codex. Run them in parallel sessions with independent context.
 
 In team mode a leader delegates subtasks. Members exchange results through a mailbox and a shared task board. Check which settings you can reuse the next time you need the same reviewer.
 
 ## cmux · Track terminals
 
-[cmux](https://github.com/manaflow-ai/cmux) [★ 29.2k](https://github.com/manaflow-ai/cmux/stargazers) shows branches, working directories, listening ports and notifications in a macOS terminal sidebar. Jump from a notification to the session that needs input.
+[cmux](https://github.com/manaflow-ai/cmux) shows branches, working directories, listening ports and notifications in a macOS terminal sidebar. Jump from a notification to the session that needs input.
 
 Claude Code teammates can work in separate panes. Check their paths before parallel edits because a split pane alone does not isolate files.
 
 ## Happy · Share a session
 
-[Happy](https://github.com/slopus/happy) [★ 25.1k](https://github.com/slopus/happy/stargazers) lets you invite a colleague into the same agent session. Both participants can watch and steer it. It reuses existing Claude and Codex logins and lets you continue from a phone.
+[Happy](https://github.com/slopus/happy) lets you invite a colleague into the same agent session. Both participants can watch and steer it. It reuses existing Claude and Codex logins and lets you continue from a phone.
 
 Agree on who sends the next instruction. For independent patches, use separate sessions and worktrees.
 

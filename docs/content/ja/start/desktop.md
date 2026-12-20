@@ -10,12 +10,12 @@
 
 | OS・CPU | 形式 | 初回起動時の補足 |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Applications にコピーして起動します。未公証のプレビュー版で警告が出る場合は一度 `xattr -dr com.apple.quarantine /Applications/MateOne.app` を実行します |
-| macOS (Intel) | `.dmg` (`x86_64`) | 同上の手順で起動できます |
-| Windows (64-bit) | `.exe` (NSIS / `.msi`) | SmartScreen が表示された場合は「詳細情報 → 実行」を選びます |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | MateOne を「アプリケーション」に移動します。 |
+| macOS (Intel) | `.dmg` (`x86_64`) | MateOne を「アプリケーション」に移動します。 |
+| Windows (64-bit) | `.exe` (NSIS / `.msi`) | インストーラーを開き、発行元を確認します。 |
 | Linux (64-bit) | `.deb` / `.AppImage` (`x86_64`) | Debian/Ubuntu は `.deb`、その他は実行権限を付けて `.AppImage` を起動します |
 
-ソースがある場合は下の手順か `mateone start --open` でも起動できます。
+**対応する配布物がない、または発行元が違う場合**はインストールを中止してバージョンと CPU を確認します。[ソース版](install.md)でウェブ画面を試すか、以下の手順でデスクトップ版をビルドします。
 
 ## 初回起動
 

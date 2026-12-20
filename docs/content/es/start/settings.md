@@ -19,6 +19,8 @@ Abre Ajustes abajo a la izquierda para elegir idioma, tema y modo de ejecución,
 
 Envía primero texto sin adjuntos y luego abre una carpeta con `/files`. Si solo falla la carpeta, revisa el motor local antes de tocar las credenciales.
 
+Si las pruebas dan resultados diferentes, [consulta la ayuda](../support/help.md).
+
 ## Comprueba el destino
 
 Una CLI local puede llamar a la nube. Antes de adjuntar archivos o diferencias, revisa la dirección del modelo y la cuenta de la CLI. Para trabajar sin conexión, descarga antes los pesos y verifica que no salgan peticiones externas.
@@ -26,3 +28,5 @@ Una CLI local puede llamar a la nube. Antes de adjuntar archivos o diferencias, 
 ## Ajusta la lectura
 
 Al abrir MateOne por primera vez se detecta automáticamente el idioma del navegador, y puedes cambiar entre los 5 idiomas cuando quieras. También puedes elegir modo claro, oscuro, High Contrast Dark, Midnight OLED o del sistema. Esta guía guarda sus preferencias por separado.
+
+**¿Por qué cambió el idioma al reiniciar?** Una preferencia más reciente de Runtime puede sustituir la del navegador. Conecta el Runtime correcto, vuelve a elegir el idioma y abre el mismo espacio.

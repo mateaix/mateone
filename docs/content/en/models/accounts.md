@@ -10,6 +10,8 @@ Select the provider, then Add Account. Check the platform, plan and account labe
 
 Use the selection test to inspect the preferred account and then send a short message. Never share passwords or browser cookies.
 
+**Can I disable an account by setting quota to 0?** No. The current form converts 0 or an empty field to 100 on save. Reopen the account to verify the stored value. To test priority, set two authorized accounts to 1 and 2 and check the selection test.
+
 ## Inspect Smart Routing
 
 Test each source separately, then check bridge health and usage in Smart Routing.

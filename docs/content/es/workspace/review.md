@@ -14,6 +14,14 @@ Selecciona la raíz y compara `/diff` con `git status --short`. Los archivos sin
 
 Descarta secretos y datos privados antes de usar `/review`. Para un solo archivo, selecciónalo con `@` y pide análisis sin ediciones.
 
+```bash
+git status --short
+git diff --stat
+git diff --cached --stat
+```
+
+**Ejemplo** Con `MM undo.ts` hay cambios preparados y sin preparar. `?? undo.test.ts` aún no se sigue en Git. Revisa el contenido de la prueba y adjúntala por separado.
+
 ## Verifica los hallazgos
 
 Pide el archivo, las condiciones y los pasos de reproducción. Lee el código, ejecuta las pruebas y revisa `/diff` antes de confirmar.

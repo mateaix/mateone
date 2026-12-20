@@ -10,12 +10,12 @@
 
 | 系统与芯片 | 安装包后缀 | 适用说明 |
 | --- | --- | --- |
-| macOS (Apple Silicon M1–M4) | `.dmg` (`aarch64`) | 拖入 Applications 后使用；若当前是未公证预览包提示“无法打开/已损坏”，可运行一次 `xattr -dr com.apple.quarantine /Applications/MateOne.app` |
-| macOS (Intel) | `.dmg` (`x86_64`) | 拖入 Applications 后使用（同上放行说明） |
-| Windows (64 位) | `.exe`（NSIS，含可选 `.msi`） | 双击安装；若 SmartScreen 拦截未签名预览版，点「更多信息 → 仍要运行」 |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | 将 MateOne 拖入「应用程序」。 |
+| macOS (Intel) | `.dmg` (`x86_64`) | 将 MateOne 拖入「应用程序」。 |
+| Windows (64 位) | `.exe`（NSIS，含可选 `.msi`） | 打开安装程序，核对发布者。 |
 | Linux (64 位) | `.deb` / `.AppImage` (`x86_64`) | Debian/Ubuntu 直接 `apt install ./MateOne*.deb`，通用发行版给 `.AppImage` 加可执行权限即可 |
 
-如果有源码，也可以直接按下方「从源码启动」或运行 `mateone start --open` 启动。
+**没有匹配的安装包，或发布者与预期不符？** 暂停安装，核对版本和处理器架构。可按[源码启动指南](install.md)试用网页版，或按下文构建桌面端。
 
 ## 第一次打开
 

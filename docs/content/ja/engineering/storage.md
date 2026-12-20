@@ -10,7 +10,7 @@
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-既定の保存先は `~/.mateone/local-workspace.json` で、同じフォルダーにローカル記憶 `memory.db` や定期タスク履歴 `schedules.json` も保存されます。`MATEONE_DATA_DIR` で変更できます。障害時の記録がブラウザーにだけ残る場合もあるため、更新前は `~/.mateone` フォルダーごと控えておくと安全です。
+返された `dbPath` の親フォルダーを保存します。既定は `~/.mateone/local-workspace.json` です。変更する場合は Runtime 起動前に `MATEONE_DATA_DIR` を設定します。`memory.db` と `schedules.json` も含めます。ブラウザーや WebView だけにあるデータはコピーされません。
 
 ## 更新前のバックアップ
 

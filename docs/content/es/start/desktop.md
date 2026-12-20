@@ -10,12 +10,12 @@ Descarga el paquete que corresponda a tu sistema y procesador, y verifica el has
 
 | Sistema y CPU | Paquete | Nota del primer inicio |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Arrastra a Aplicaciones; en versiones preliminares sin notarizar ejecuta una vez `xattr -dr com.apple.quarantine /Applications/MateOne.app` |
-| macOS (Intel) | `.dmg` (`x86_64`) | Misma indicación para versiones preliminares sin notarizar |
-| Windows (64 bits) | `.exe` (NSIS / `.msi`) | Si aparece SmartScreen en compilaciones sin firma, elige **Más información → Ejecutar de todas formas** |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Arrastra MateOne a Aplicaciones. |
+| macOS (Intel) | `.dmg` (`x86_64`) | Arrastra MateOne a Aplicaciones. |
+| Windows (64 bits) | `.exe` (NSIS / `.msi`) | Abre el instalador y verifica el editor. |
 | Linux (64 bits) | `.deb` / `.AppImage` (`x86_64`) | Instala `.deb` en Debian/Ubuntu o da permiso de ejecución al `.AppImage` |
 
-Si tienes el código fuente, también puedes seguir los pasos inferiores o usar `mateone start --open`.
+**¿Falta el instalador o no reconoces al editor?** Detén la instalación y revisa la versión y la arquitectura. Prueba la [versión web desde el código fuente](install.md) o compila la aplicación de escritorio como se indica abajo.
 
 ## Primer inicio
 

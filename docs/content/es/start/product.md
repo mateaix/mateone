@@ -18,6 +18,8 @@ MateOne es un espacio de trabajo de IA de código abierto. Compara propuestas de
 
 Con la segunda opción ya tienes una prueba concreta. Al borrar otra nota, el primer botón y su plazo deben mantenerse.
 
+**Invierte la prueba.** Recupera Informe a los 9 s. Presupuesto debe caducar a los 16 s. Si ambos botones desaparecen, los temporizadores siguen vinculados.
+
 ## Una pregunta, dos respuestas
 
 Elige dos modelos y pregunta qué se ve a los 6, 9 y 10 segundos. Cada solicitud puede facturarse por separado.
@@ -33,6 +35,8 @@ Abre el proyecto en el escritorio. Pide al agente que localice el temporizador y
 ![Comprueba las diferencias de Git.](../../../public/screens/es-diff.png)
 
 [Herramientas locales](../models/local.md) · [Revisar código](../workspace/review.md)
+
+Para separar la investigación de las pruebas, [reparte las tareas entre agentes](../workspace/orca.md).
 
 ## Decide con tu equipo
 

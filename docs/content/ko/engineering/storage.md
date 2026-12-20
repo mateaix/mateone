@@ -10,7 +10,7 @@
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-기본 파일은 `~/.mateone/local-workspace.json`이며, 같은 폴더에 로컬 메모리(`memory.db`)와 백그라운드 예약 작업·실행 이력(`schedules.json`)도 함께 저장됩니다. `MATEONE_DATA_DIR`로 폴더를 바꿀 수 있고, 장애 시 일부 기록은 브라우저에만 남을 수 있으므로 업그레이드 전 `~/.mateone` 폴더 전체를 백업하세요.
+반환된 `dbPath`의 상위 폴더를 백업하세요. 기본 파일은 `~/.mateone/local-workspace.json`입니다. 경로를 바꾸려면 Runtime 실행 전에 `MATEONE_DATA_DIR`를 설정하세요. `memory.db`와 `schedules.json`도 포함하세요. 브라우저나 WebView에만 있는 데이터는 복사되지 않습니다.
 
 ## 업데이트 전 백업
 

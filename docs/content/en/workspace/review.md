@@ -14,6 +14,14 @@ Choose the repository root and run `/diff`. Compare the file list with `git stat
 
 Check for credentials or private data before using `/review` to attach the diff. To focus on one file, select it with `@` and ask for analysis without edits.
 
+```bash
+git status --short
+git diff --stat
+git diff --cached --stat
+```
+
+**Example** If status shows `MM undo.ts` and `?? undo.test.ts`, the first file has staged and unstaged edits. The new test is untracked. Ask for the test separately after checking its contents.
+
 ## Verify findings
 
 Ask for the file, trigger and reproduction steps for each issue. Read the referenced code, run the existing tests and check `/diff` again before committing.

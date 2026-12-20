@@ -10,6 +10,8 @@ En el proveedor, pulsa Añadir cuenta. Revisa la plataforma y el plan. Pon una e
 
 Prueba la selección y envía una consulta. Nunca compartas contraseñas ni cookies.
 
+**¿Puedo desactivar una cuenta poniendo la cuota a 0?** No. El formulario actual guarda 100 si introduces 0 o dejas el campo vacío. Abre la cuenta de nuevo para comprobarlo. Para comparar prioridades, asigna 1 y 2 a dos cuentas autorizadas y prueba la selección.
+
 ## Revisa las rutas
 
 Prueba cada fuente por separado y revisa la disponibilidad y el consumo en el enrutamiento inteligente.

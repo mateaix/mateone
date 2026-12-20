@@ -10,7 +10,7 @@ Local mode or a desktop with no backend URL routes supported requests to local s
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-`dbPath` normally points to `~/.mateone/local-workspace.json`. The same folder also stores local memory (`memory.db`) and background Cron schedules with run history (`schedules.json`). `MATEONE_DATA_DIR` overrides the directory. Some fallback records may live only in browser or WebView storage, so back up the whole `~/.mateone` folder before upgrading.
+Use the parent directory of the returned `dbPath` for backups. The default file is `~/.mateone/local-workspace.json`. Set `MATEONE_DATA_DIR` before starting Runtime to change the directory. Include `memory.db` and `schedules.json`. Copying this directory does not include data held only in the browser or WebView.
 
 ## Back up before upgrading
 

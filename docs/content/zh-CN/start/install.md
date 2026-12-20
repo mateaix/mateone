@@ -55,3 +55,9 @@ docker compose ps
 ## 停止和恢复
 
 用 `mateone start` 启动时，在终端按 Ctrl + C 即可全部停止。用 Docker 启动的在仓库根目录运行 `docker compose stop` 停止、用 `docker compose start` 恢复。若第二天能聊天却看不到本机文件，先检查本地引擎终端是否还在运行。
+
+**第二天怎么重新打开？** 源码版重新运行 `make start`。如果改过前端，先重新构建。已有 `dist/index.html` 时，Make 会复用它。
+
+```bash
+npm --prefix apps/web run build && make start
+```

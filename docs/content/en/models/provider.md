@@ -1,8 +1,10 @@
-# Connect GPT-6.3 Astra by API
+# Connect an API provider
 
-Use an API key and an available model ID from the [OpenAI model catalog](https://developers.openai.com/api/docs/models). To keep using your Codex login, follow [Local tools](local.md).
+Use the API key and model ID issued for the same project. The screenshots and JSON use `gpt-6.3-astra` as sample data. Replace it with an ID your account can call. Already signed in to Codex? [Use the CLI](local.md).
 
 ## Choose a preset
+
+**More → Model Providers → Add Provider** → OpenAI
 
 Go to **Model Providers → Add Provider** and search for OpenAI. Choose the preset that issued your key.
 
@@ -22,7 +24,7 @@ Use `openai-chat` for `/chat/completions`, `openai-responses` for `/responses`, 
 
 ## Probe and save
 
-Click **Probe Models**. Recheck the detected protocol and count. Leave remote calls off for a private source. Save and select `gpt-6.3-astra` in a new chat.
+Click **Probe Models**. Recheck the detected protocol and count. Leave remote calls off for a private source. Save and select the verified model ID in a new chat.
 
 ![Example response with one model. Test a real message separately.](../../../public/screens/en-probe.png)
 
@@ -47,3 +49,5 @@ Choose **Import from file**. Load a JSON file or paste the example. Check the UR
 ![Preview the settings before confirming.](../../../public/screens/en-file.png)
 
 For multiple providers use an array. If an import stops midway, check which entries already exist before retrying. Keep keys out of shared files.
+
+**Can I quote the sharing flag?** Use the JSON boolean `false`. The importer treats a nonempty string such as `"false"` as true. Recheck the switch before saving.

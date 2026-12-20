@@ -55,3 +55,9 @@ Use one engine per host on ports `8081–8084`. Compose already binds them. To w
 ## Stop and restart
 
 Press Ctrl + C in the `mateone start` or daemon terminal to stop local services. For Docker, run `docker compose stop` to pause and `docker compose start` to resume.
+
+**How do I reopen the workspace tomorrow?** For a source build run `make start` again. After editing the web app, rebuild it first. The Make target reuses an existing `dist/index.html`.
+
+```bash
+npm --prefix apps/web run build && make start
+```

@@ -4,6 +4,8 @@
 
 ## Codex の認証を使う
 
+**その他 → モデルとプール → ローカル CLI ピア** → Codex → **チャット有効**
+
 普段の端末で確認し、未認証なら `codex login` を実行します。
 
 ```bash
@@ -11,7 +13,7 @@ codex --version
 codex login status
 ```
 
-ローカル CLI を再スキャンし、Codex のチャット利用を有効にします。認証は Native CLI Auth を選びます。
+ローカル CLI を再スキャンし、Codex のチャット利用を有効にします。認証は「ネイティブ認証」を選びます。
 
 ![自動を選ぶと Codex の既定値を使います。](../../../public/screens/ja-cli.png)
 
@@ -32,6 +34,18 @@ Ollama や LM Studio でモデルを読み込み、ローカルアプリの取�
 ![この例では Ollama に 1 件あります。](../../../public/screens/ja-local.png)
 
 既定ポートは Magpie 3425、Ollama 11434、LM Studio 1234、llama.cpp 8088 です。Docker 利用時はホスト側の Ollama や LM Studio も自動検出されます。オフラインならサービスを起動し、0 件ならモデルを読み込んで再検索します。アカウントへの保存にはサーバー接続が必要です。
+
+サーバーのある端末で該当するコマンドを実行します。例は既定のポートです。空の一覧なら通信は成功していますが、モデル ID は返っていません。
+
+```bash
+# Ollama
+curl -fsS http://127.0.0.1:11434/api/tags
+
+# LM Studio
+curl -fsS http://127.0.0.1:1234/v1/models
+```
+
+端末で一覧が表示されても画面に出ない場合は[接続設定](../start/settings.md)でブリッジの URL を確認します。
 
 ## Magpie を接続
 

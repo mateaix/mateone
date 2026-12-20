@@ -55,3 +55,9 @@ Compose가 `8081–8084` 포트를 사용합니다. 호스트 저장소를 쓰�
 ## 중지와 재시작
 
 `mateone start`나 직접 띄운 엔진은 터미널에서 Ctrl + C로 종료합니다. Docker는 `docker compose stop`으로 중지하고 `docker compose start`로 재시작합니다.
+
+**다음 날 다시 열려면 어떻게 하나요?** 소스 버전은 `make start`를 다시 실행하세요. 기존 `dist/index.html`을 재사용하므로 화면을 수정했다면 먼저 다시 빌드하세요.
+
+```bash
+npm --prefix apps/web run build && make start
+```

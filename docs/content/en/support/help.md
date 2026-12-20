@@ -8,9 +8,21 @@ For `make start`, check the URL printed in the terminal (default port `5173`). I
 
 Run `docker compose ps` and check the web port mapping for 3000. If the page loads but sign-in fails, inspect `docker compose logs --tail=60 mateone-java`.
 
+For the full Compose stack, run these commands at the repository root. Check the web logs for page errors and the Java logs for sign-in failures.
+
+```bash
+docker compose ps
+docker compose logs --tail=60 mateone-web
+docker compose logs --tail=60 mateone-java
+```
+
 ## The model list is empty
 
 Check the connection mode, provider, visibility and quota. Test local models in their own app before [checking the connection](../models/models.md).
+
+- `401` / `403` — Check which service rejected the request. Verify the workspace login or provider access accordingly.
+- `404` — Check the model ID and endpoint for repeated path segments.
+- `429` — Check quota and rate limits. Wait before retrying with one short message.
 
 ## Local files are missing
 
@@ -27,6 +39,19 @@ When chat works but files do not, remember that 8081 serves the model bridge and
 
 ![Check Bridge and Runtime in Advanced & Developer Settings.](../../../public/screens/en-ports.png)
 
+**Does an empty process list mean nothing is running?** If Monitor also shows `Failed to fetch`, it could not read process data. Check Runtime on the configured port and refresh before starting a duplicate job.
+
+![Monitor with Runtime disconnected. The counters cannot confirm task status.](../../../public/screens/en-diagnostics.png)
+
+If `/files` works but `/review` finds no edits, [check staged changes](../workspace/review.md).
+
 ## Report an issue
 
 Include your OS, mode, steps and expected result. Remove tokens, emails, private paths and project content from screenshots and logs.
+
+```text
+OS and version / connection mode / app version
+Steps with sample data
+Expected / actual result / time and time zone
+Redacted error / relevant service port
+```

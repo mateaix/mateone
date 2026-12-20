@@ -18,6 +18,8 @@ MateOne is an open-source AI workspace. Start with a bug report, compare two exp
 
 If you choose independent timers, write down the test. Deleting a second note must leave the first button and its original deadline intact.
 
+**Reverse the test.** Restore Report at 9s instead. Budget should expire at 16s. If both buttons disappear, the timers are still coupled.
+
 ## Ask once, compare both answers
 
 In Arena, select two models and ask what appears at 6, 9 and 10 seconds. Each side makes a separate request and may incur a charge.

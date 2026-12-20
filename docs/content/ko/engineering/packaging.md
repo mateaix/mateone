@@ -45,6 +45,12 @@ Copy-Item "rust/target/$target/release/mateone.exe" "apps/desktop/src-tauri/bina
 
 Tauri는 binaries/mateone에 대상 플랫폼 접미사가 붙은 파일을 찾습니다. Windows에서는 .exe도 유지하세요. 엔진을 수정하면 이 과정을 반복합니다.
 
+macOS 또는 Linux에서는 패키징 전에 복사한 실행 파일이 버전을 출력하는지 확인하세요.
+
+```bash
+"apps/desktop/src-tauri/binaries/mateone-$target" version
+```
+
 ## 설치 형식 선택
 
 해당 운영체제의 명령만 실행합니다. Tauri가 apps/web/dist를 빌드해 포함합니다. Java와 데이터베이스는 별도로 배포합니다.
@@ -84,7 +90,7 @@ DMG 검증이 성공해도 앱 서명은 실패할 수 있습니다. 내장 실�
 
 - **버전 통일과 식별자 고정**: `tauri.conf.json`, `apps/desktop/package.json`, `rust/Cargo.toml`, `apps/web/package.json`, `java/pom.xml`의 버전을 맞추고 `apps/desktop/package-lock.json`을 커밋하며, 첫 배포 이후 `identifier`를 바꾸지 마세요.
 - **종료 정리와 CLI 탐색**: GUI 런처에서 실행했을 때 Homebrew/npm 경로의 CLI가 인식되는지, 앱을 완전히 종료한 뒤 `mateone` 백그라운드 프로세스가 남지 않는지 확인하세요.
-- **서명·공증 또는 안내**: CI에 macOS 공증 및 Windows 코드 서명 인증서를 등록하거나, 미서명 프리뷰 빌드라면 릴리스 노트에 실행 허용 명령(`xattr -dr com.apple.quarantine /Applications/MateOne.app`)을 꼭 적으세요.
+- 깨끗한 환경에서 macOS 서명과 공증 또는 Windows 게시자를 확인하세요. 설치가 차단되면 배포 파일을 확인하고 올바른 서명으로 다시 빌드하세요.
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

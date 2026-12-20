@@ -4,6 +4,8 @@ Use the CLI settings for any of the 15 supported local coding tools (including C
 
 ## Reuse your Codex login
 
+**More → Model Providers → Local CLI Peers** → Codex → **In Chat**
+
 Run these in the terminal you normally use. If signed out, run `codex login`.
 
 ```bash
@@ -32,6 +34,18 @@ Load a model in Ollama or LM Studio first. Choose Import from local app and chec
 ![The sample has one model available in Ollama.](../../../public/screens/en-local.png)
 
 Default ports are Magpie 3425, Ollama 11434, LM Studio 1234 and llama.cpp 8088; Docker containers also discover host Ollama and LM Studio automatically. If offline, check the service. If the count is zero, load a model and rescan. Saving an account connection also needs a backend.
+
+Run the check for your server on the machine that hosts it. These examples use default ports. An empty list means the server responded but returned no model IDs.
+
+```bash
+# Ollama
+curl -fsS http://127.0.0.1:11434/api/tags
+
+# LM Studio
+curl -fsS http://127.0.0.1:1234/v1/models
+```
+
+If the terminal can list models but the workspace cannot, check the bridge URL in [Connection settings](../start/settings.md).
 
 ## Connect Magpie
 

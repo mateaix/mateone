@@ -47,6 +47,12 @@ Copy-Item "rust/target/$target/release/mateone.exe" "apps/desktop/src-tauri/bina
 
 Apple 芯片的 Mac 上应出现 `apps/desktop/src-tauri/binaries/mateone-aarch64-apple-darwin`。Windows 的文件名以 `.exe` 结束。**只给旧程序换一个后缀不会改变架构。** 更新了 Rust 引擎后，要重新编译并复制它。
 
+macOS 或 Linux 打包前，先确认复制后的程序可执行并能输出版本号。
+
+```bash
+"apps/desktop/src-tauri/binaries/mateone-$target" version
+```
+
 ## 选择一种安装包格式
 
 只执行当前系统对应的那一段。Tauri 会先运行 Web 构建，把 `apps/web/dist` 嵌入应用。无需同时运行前端开发服务器，也不用把 Java 后端和数据库装进桌面包。
@@ -93,7 +99,7 @@ codesign --verify --deep --strict --verbose=2 "$bundle/macos/MateOne.app"
 
 - **版本与身份锁死**：公开版需在发布前统一 `tauri.conf.json`、`apps/desktop/package.json`、`rust/Cargo.toml`、`apps/web/package.json` 与 `java/pom.xml` 的版本号并提交 `apps/desktop/package-lock.json`；`identifier` 一经发布不要再改。
 - **冷机清理与 CLI 发现**：从 Finder/开始菜单双击启动后，确认能识别 Homebrew / npm / nvm 下安装的本机 CLI；彻底退出桌面应用后 `ps` 中不应残留 `mateone` 后台进程。
-- **签名与公证**：macOS 需配置 Apple Developer 签名与公证凭证、Windows 需配置代码签名证书；若仅发未公证预览包，必须在发行说明里附带一次性放行命令（如 `xattr -dr com.apple.quarantine /Applications/MateOne.app`）。
+- 在干净环境验证 macOS 签名和公证，或核对 Windows 发布者。系统拦截时，检查发行文件并用正确签名重新构建。
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

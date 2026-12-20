@@ -4,6 +4,8 @@ La CLI permite usar una herramienta de programación. La importación de aplicac
 
 ## Usa tu sesión de Codex
 
+**Más → Modelos y Pool → Pares CLI locales** → Codex → **En chat**
+
 Ejecuta los comandos en tu terminal. Si hace falta, inicia sesión con `codex login`.
 
 ```bash
@@ -11,7 +13,7 @@ codex --version
 codex login status
 ```
 
-Vuelve a explorar las CLI locales. Activa Codex en el chat y selecciona Native CLI Auth.
+Vuelve a explorar las CLI locales. Activa Codex en el chat y selecciona Auth CLI nativa.
 
 ![Auto conserva el modelo predeterminado de Codex.](../../../public/screens/es-cli.png)
 
@@ -32,6 +34,18 @@ Carga el modelo en Ollama o LM Studio. Abre la importación local y revisa direc
 ![En el ejemplo hay un modelo en Ollama.](../../../public/screens/es-local.png)
 
 Puertos habituales de Magpie, Ollama, LM Studio y llama.cpp: 3425, 11434, 1234 y 8088. Con Docker también se detectan automáticamente Ollama y LM Studio del anfitrión. Si aparece desconectado, inicia el servicio. Si hay cero modelos, carga uno y repite. Guardar la fuente en la cuenta requiere acceso al servidor.
+
+En el equipo que aloja el servicio, ejecuta la consulta correspondiente. Los ejemplos usan puertos predeterminados. Una lista vacía indica que el servicio respondió sin devolver modelos.
+
+```bash
+# Ollama
+curl -fsS http://127.0.0.1:11434/api/tags
+
+# LM Studio
+curl -fsS http://127.0.0.1:1234/v1/models
+```
+
+Si la lista aparece en la terminal pero no en la aplicación, revisa la URL del puente en [Conexión](../start/settings.md).
 
 ## Conectar Magpie
 

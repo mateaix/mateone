@@ -4,6 +4,8 @@ Send one prompt to two models. Each side makes a separate request and may incur 
 
 ## Set up both sides
 
+**Composer** → **Arena** → A / B
+
 Enable Arena below the composer. Pick a model for A and another for B. Start with a text task so two agents cannot edit the same files at once.
 
 ![Arena · Choose both models before sending](../../../public/screens/en-arena.png)
@@ -11,6 +13,12 @@ Enable Arena below the composer. Pick a model for A and another for B. Start wit
 ## Evaluate the answers
 
 Use the [notes example](../start/intro.md#send-your-first-message). Which note is restored? Do the timers run independently? What survives a refresh?
+
+```text
+Compare two designs for Undo after deletions at 0s and 6s.
+At 9s restore the second note. List the remaining buttons at 9s, 10s and 16s.
+Label any assumption about reloading the page.
+```
 
 ## Continue the conversation
 

@@ -10,12 +10,12 @@
 
 | 운영체제 및 CPU | 패키지 형식 | 처음 실행 안내 |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Applications로 복사해 실행하세요. 미공증 프리뷰 빌드에서 경고가 뜨면 `xattr -dr com.apple.quarantine /Applications/MateOne.app`을 한 번 실행하세요 |
-| macOS (Intel) | `.dmg` (`x86_64`) | 미공증 프리뷰 빌드는 위와 동일하게 허용하세요 |
-| Windows (64비트) | `.exe` (NSIS / `.msi`) | 미서명 프리뷰 빌드에서 SmartScreen이 뜨면 **추가 정보 → 실행**을 누르세요 |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | MateOne을 응용 프로그램 폴더로 옮기세요. |
+| macOS (Intel) | `.dmg` (`x86_64`) | MateOne을 응용 프로그램 폴더로 옮기세요. |
+| Windows (64비트) | `.exe` (NSIS / `.msi`) | 설치 프로그램을 열고 게시자를 확인하세요. |
 | Linux (64비트) | `.deb` / `.AppImage` (`x86_64`) | Debian/Ubuntu는 `.deb`를 설치하고, 기타 배포판은 `.AppImage`에 실행 권한을 부여하세요 |
 
-소스가 있다면 아래 절차 또는 `mateone start --open`으로 실행할 수 있습니다.
+**설치 파일이 없거나 게시자가 다른가요?** 설치를 멈추고 버전과 CPU 아키텍처를 확인하세요. [소스로 웹 버전 실행](install.md)을 시도하거나 아래 절차로 데스크톱 앱을 빌드하세요.
 
 ## 처음 실행
 

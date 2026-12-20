@@ -45,6 +45,12 @@ Copy-Item "rust/target/$target/release/mateone.exe" "apps/desktop/src-tauri/bina
 
 Tauri busca binaries/mateone con el sufijo de la plataforma. Conserva .exe en Windows. Repite este paso cada vez que cambie el motor.
 
+En macOS o Linux comprueba que el binario copiado muestra su versión antes de empaquetarlo.
+
+```bash
+"apps/desktop/src-tauri/binaries/mateone-$target" version
+```
+
 ## Elegir formato
 
 Ejecuta solo el bloque de tu sistema. Tauri compila e incorpora apps/web/dist. Java y la base de datos se instalan aparte.
@@ -84,7 +90,7 @@ La verificación del DMG no valida la firma de la aplicación. Si falla la firma
 
 - **Versiones y lockfile**: Alinea la versión entre `tauri.conf.json`, `apps/desktop/package.json`, `rust/Cargo.toml`, `apps/web/package.json` y `java/pom.xml`, guarda `apps/desktop/package-lock.json` y no cambies `identifier` tras el lanzamiento.
 - **Cierre limpio y CLI**: Abre la app desde el lanzador gráfico para confirmar que detecta CLI instaladas con Homebrew/npm y comprueba que al salir no quedan procesos `mateone`.
-- **Firma y notarización**: Configura credenciales de firma/notarización en CI o documenta claramente en las notas de versión cómo abrir compilaciones preliminares sin firmar (`xattr -dr com.apple.quarantine /Applications/MateOne.app`).
+- Verifica la firma y notarización de macOS o el editor de Windows en un equipo limpio. Si el sistema bloquea el instalador, revisa los archivos y recompila con la firma correcta.
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

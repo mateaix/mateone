@@ -55,3 +55,9 @@ Compose ocupa los puertos `8081–8084`. Para trabajar con un repositorio del eq
 ## Detén y reanuda
 
 Pulsa Ctrl + C en la terminal de `mateone start` o del motor manual para detenerlo. En Docker usa `docker compose stop` para parar y `docker compose start` para continuar.
+
+**¿Cómo vuelvo a abrirlo mañana?** Ejecuta de nuevo `make start`. Si cambiaste la interfaz, compílala primero. Make reutiliza `dist/index.html` si existe.
+
+```bash
+npm --prefix apps/web run build && make start
+```

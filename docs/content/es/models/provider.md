@@ -1,8 +1,10 @@
-# Conecta GPT-6.3 Astra por API
+# Conectar un proveedor de API
 
-Comprueba el ID en el [catálogo de OpenAI](https://developers.openai.com/api/docs/models). Si prefieres usar tu sesión de Codex, abre [Herramientas locales](local.md).
+Usa una clave y un ID del mismo proyecto. Sustituye `gpt-6.3-astra` en el ejemplo JSON por un ID disponible para tu cuenta. Las capturas son ilustrativas. Si ya usas Codex, [conecta la CLI](local.md).
 
 ## Elige el proveedor
+
+**Más → Modelos y Pool → Añadir proveedor** → OpenAI
 
 Pulsa Añadir proveedor y busca OpenAI. Selecciona el servicio que emitió tu clave.
 
@@ -22,7 +24,7 @@ Usa `openai-chat` para `/chat/completions`, `openai-responses` para `/responses`
 
 ## Prueba y guarda
 
-Prueba la conexión, revisa el protocolo detectado y el número de modelos. Deja desactivado el acceso remoto para uso privado. Guarda y selecciona `gpt-6.3-astra` en una conversación nueva.
+Prueba la conexión, revisa el protocolo detectado y el número de modelos. Deja desactivado el acceso remoto para uso privado. Guarda y selecciona el ID verificado en una conversación nueva.
 
 ![Ejemplo con un modelo detectado. Comprueba también el envío.](../../../public/screens/es-probe.png)
 
@@ -47,3 +49,5 @@ Elige un JSON o pega este ejemplo. Introduce tu propia clave después, al editar
 ![Revisa la dirección y los permisos antes de confirmar.](../../../public/screens/es-file.png)
 
 Para varias fuentes usa una matriz. Si se interrumpe la importación, comprueba cuáles se guardaron antes de repetir.
+
+**¿Puedo entrecomillar la opción de compartir?** Usa el booleano JSON `false`. El importador interpreta la cadena no vacía `"false"` como verdadera. Comprueba la opción antes de guardar.

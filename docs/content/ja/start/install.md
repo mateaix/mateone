@@ -55,3 +55,9 @@ Compose が `8081–8084` を使用するため、同じ PC で別のエンジ�
 ## 停止と再開
 
 `mateone start` や手元のエンジンは端末で Ctrl + C を押して終了します。Docker の停止は `docker compose stop`、再開は `docker compose start` です。
+
+**翌日また使うには？** ソース版では `make start` を再実行します。`dist/index.html` があると再利用されるため、画面を変更した場合は先に再ビルドします。
+
+```bash
+npm --prefix apps/web run build && make start
+```

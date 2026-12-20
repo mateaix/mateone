@@ -10,12 +10,12 @@ Pick the package matching your OS and CPU architecture and verify against `SHA25
 
 | Platform & CPU | Installer | First-launch note |
 | --- | --- | --- |
-| macOS (Apple Silicon M1–M4) | `.dmg` (`aarch64`) | Drag into Applications; for unsigned preview builds blocked by Gatekeeper, run `xattr -dr com.apple.quarantine /Applications/MateOne.app` once |
-| macOS (Intel) | `.dmg` (`x86_64`) | Same Gatekeeper note for unsigned preview builds |
-| Windows (64-bit) | `.exe` (NSIS, optional `.msi`) | Double-click to install; for unsigned preview builds click **More info → Run anyway** on SmartScreen |
+| macOS (Apple Silicon) | `.dmg` (`aarch64`) | Drag MateOne into Applications. |
+| macOS (Intel) | `.dmg` (`x86_64`) | Drag MateOne into Applications. |
+| Windows (64-bit) | `.exe` (NSIS, optional `.msi`) | Open the installer and verify the publisher. |
 | Linux (64-bit) | `.deb` / `.AppImage` (`x86_64`) | Install `.deb` via `apt` on Debian/Ubuntu, or `chmod +x` and run `.AppImage` |
 
-From a source checkout, follow **Run from source** below or run `mateone start --open`.
+**No matching installer or an unexpected publisher?** Stop and check the release and CPU architecture. Use the [source build](install.md) to try the web workspace, or build the desktop window below.
 
 ## First launch
 

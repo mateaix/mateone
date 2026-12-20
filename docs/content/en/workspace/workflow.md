@@ -4,6 +4,8 @@ Save repeated tasks as a workflow. You need a connected backend and permission t
 
 ## Start small
 
+**More → Workflows**
+
 Open Workflows and create a workflow. For release notes, collect changes, check for omissions and ask someone to review. Use sample text on the first run.
 
 Edit the JSON in the creation dialog. In the default example, Plan Task branches into Rust Audit and Java Audit. Human Gate waits for approval before Merge & Ship. Labels describe the flow. Actual actions depend on node configuration.
@@ -21,3 +23,5 @@ Choose the saved workflow and select Execute Run. Read the preceding output befo
 Open the matching run in Execution History. At `WAITING_APPROVAL`, check the run ID and both branch results. Choose **Approve** to continue or **Reject** to decline. A node named “Merge & Ship” alone is no evidence that a deployment took place.
 
 ![Example run waiting for a decision at Human Gate.](../../../public/screens/en-approval.png)
+
+**Two approvals on one run?** The banner shows the first 12 characters of the run ID. Match the node label as well. Decide on one node, then check which nodes still show `WAITING_APPROVAL`.

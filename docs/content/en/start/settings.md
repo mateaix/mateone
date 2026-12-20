@@ -19,6 +19,8 @@ Open Settings at the bottom left to choose your language, theme, and connection 
 
 Test both connections separately: send a short message without files, then run `/files` on a known folder. If only `/files` fails, check the local runtime before changing API keys.
 
+If the checks disagree, [troubleshoot by symptom](../support/help.md).
+
 ## Check what leaves your computer
 
 A local CLI can still call a cloud service. Before attaching files or diffs, check your model endpoint and CLI account. For offline work, download the weights first and verify that tools do not contact outside services.
@@ -26,3 +28,5 @@ A local CLI can still call a cloud service. Before attaching files or diffs, che
 ## Adjust reading preferences
 
 On first visit, MateOne detects your browser language automatically, and you can switch anytime between English, Simplified Chinese, Japanese, Spanish, and Korean (saved locally). Choose light, dark, High Contrast Dark, Midnight OLED, or system appearance. The documentation site stores its own language and theme separately.
+
+**Why did the language change back?** A newer Runtime preference can override the browser copy. Reconnect the intended Runtime, choose the language again and reopen the same workspace.

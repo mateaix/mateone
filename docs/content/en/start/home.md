@@ -1,6 +1,6 @@
 # MateOne · Many agents, one workspace
 
-Use your existing Codex and Claude Code logins. Trace a bug, ask a second companion for a regression test, then leave feedback on the exact lines that need attention.
+Start with one model. Compare two answers in Arena, then use a local coding CLI to trace a bug and review the patch line by line.
 
 [Get started](intro.md) [Meet MateOne](product.md) [Connect models](../models/models.md)
 

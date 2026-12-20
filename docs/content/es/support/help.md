@@ -8,9 +8,21 @@ Con `make start`, abre la URL de la terminal (puerto `5173` por defecto). Si el 
 
 Comprueba el puerto 3000 con `docker compose ps`. Si falla el acceso a la cuenta, revisa `docker compose logs --tail=60 mateone-java`.
 
+Para el despliegue completo con Compose, ejecuta esto en la raíz. Comprueba los registros web si falla la página y los de Java si falla el acceso.
+
+```bash
+docker compose ps
+docker compose logs --tail=60 mateone-web
+docker compose logs --tail=60 mateone-java
+```
+
 ## No aparecen modelos
 
 Revisa el modo, el proveedor, la visibilidad y la cuota. Prueba los modelos locales en su aplicación y luego [verifica la conexión](../models/models.md).
+
+- `401` / `403` — Identifica el servicio que rechazó la petición. Revisa la sesión o los permisos del proveedor.
+- `404` — Comprueba el ID y busca segmentos duplicados en la URL.
+- `429` — Revisa la cuota y los límites de frecuencia. Espera antes de probar con un solo mensaje corto.
 
 ## Faltan archivos locales
 
@@ -27,6 +39,19 @@ El puerto 8081 corresponde al puente de modelos y el 8082 a archivos y Git. Si a
 
 ![Revisa Bridge y Runtime en la configuración avanzada.](../../../public/screens/es-ports.png)
 
+**¿Una lista vacía significa que no hay procesos?** Si el monitor muestra `Failed to fetch`, no pudo leer los procesos. Comprueba el puerto configurado de Runtime y actualiza la lista antes de repetir el trabajo.
+
+![Monitor sin conexión a Runtime. Los contadores no confirman el estado.](../../../public/screens/es-diagnostics.png)
+
+Si `/files` funciona pero `/review` no encuentra cambios, [comprueba el área de preparación](../workspace/review.md).
+
 ## Comunica un problema
 
 Incluye el sistema, modo, pasos y resultado esperado. Oculta claves, correos, rutas privadas y código en las capturas y registros.
+
+```text
+Sistema y versión / modo de conexión / versión de la aplicación
+Pasos con datos de ejemplo
+Resultado esperado / real / hora y zona horaria
+Error sin datos privados / puerto del servicio
+```

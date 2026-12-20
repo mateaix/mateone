@@ -1,10 +1,14 @@
 # Choose a model source
 
-Open **Settings → Model Providers**. If you already use Codex in a terminal, start with the local CLI. You only need an API key for a separate API connection.
+If Codex already works in your terminal, try the local CLI first. For an API connection, use the credentials issued for that endpoint.
 
 ![Select a source on the left to inspect its models.](../../../public/screens/en-models.png)
 
 ## Start with what you have
+
+**Where is the provider list?** **More → Model Providers**
+
+![The sidebar menu also links to team tools and settings.](../../../public/screens/en-more.png)
 
 - Signed in to Codex? [Reuse your CLI login](local.md).
 - Have an API key? [Add a provider](provider.md).
@@ -24,3 +28,5 @@ Start a new chat and ask for a one-word reply without attachments. Verify the se
 ![Check the selected provider and model below the composer before sending.](../../../public/screens/en-selected.png)
 
 > Screenshots show MateOne with example data. Availability depends on your account.
+
+**Does a reply prove which source ran?** Open two new chats. Pick the CLI in one and the API provider in the other. Send “Reply OK” to each and check the source labels and usage records. Either request may incur charges.

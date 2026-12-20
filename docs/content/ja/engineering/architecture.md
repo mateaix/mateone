@@ -12,7 +12,12 @@ Tauri は開発時に 5173、配布版では内蔵の React を使います。�
 
 ## 起動と終了
 
-`apps/desktop/src-tauri/src/lib.rs` は 8081 と 8082 の両方に接続できると起動を省略します。サービスの識別や残りのポートの確認は行いません。起動時は MATEONE_CLI_BIN、隣の実行ファイル、release、debug、PATH の順に探します。終了時に停止するのは自身が起動した子プロセスだけです。
+デスクトップ版の `apps/desktop/src-tauri/src/lib.rs` は両方の `/health` が HTTP 200 と所定のサービス名を返す場合に既存エンジンを使います。8083 と 8084 は別に確認します。
+
+- `8081` → `mateone-llm-bridge`
+- `8082` → `mateone-agent-runtime`
+
+起動時は `MATEONE_CLI_BIN`、アプリと同じ場所の実行ファイル、release、debug、`PATH` の順で探します。停止するのは自分の子プロセスだけです。片方だけ成功したらポートの競合を調べます。
 
 ## サービスの確認
 

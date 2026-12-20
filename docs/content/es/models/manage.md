@@ -4,15 +4,19 @@ El nombre visible identifica el modelo para ti. El servicio usa el ID exacto.
 
 ## Añade un modelo
 
+Sustituye el ejemplo `gpt-6.3-astra` por el ID devuelto por el proveedor. El alias solo cambia la etiqueta.
+
 Selecciona tu proveedor, borra los filtros y revisa la visibilidad.
 
 ![Si el ID ya aparece, evita duplicarlo.](../../../public/screens/es-list.png)
 
-Pulsa Añadir modelo, indica `gpt-6.3-astra` y usa GPT-6.3 Astra como alias opcional.
+Pulsa Añadir modelo, introduce el ID exacto y elige un alias si lo necesitas. Usa los límites de tu proveedor.
 
 ![El contexto precargado es un valor del formulario.](../../../public/screens/es-manual.png)
 
 El selector muestra hasta 12 ID visibles por proveedor personalizado. Oculta los que no uses si falta uno.
+
+**Ejemplo con 13 ID.** Oculta el primer modelo y abre el selector. Si aparece el decimotercero, restaura el ajuste inicial. No hace falta crear otro proveedor ni cambiar la clave.
 
 ## Ajusta las preferencias
 

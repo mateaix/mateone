@@ -17,6 +17,19 @@ def headings(path):
     return re.findall(r"^## (.+)$", path.read_text(encoding="utf-8"), re.M)
 
 
+def guide_features(path, lang):
+    text = path.read_text(encoding="utf-8")
+    screenshots = re.findall(r"!\[.*?\]\(\.\./\.\./\.\./public/screens/([^)]+)\)", text)
+    return {
+        "localized screenshots": [name.removeprefix(lang + "-") for name in screenshots],
+        "linked topics": set(re.findall(r"\]\(([^)#\s:]+\.md)(?:#[^)]*)?\)", text)),
+        "slash commands": set(re.findall(r"`(/[a-z]+)`", text)),
+        "command and configuration examples": re.findall(
+            r"^```(bash|powershell|json)\n(.*?)^```", text, re.M | re.S
+        ),
+    }
+
+
 def anchors(path):
     for heading in re.findall(r"^#{1,6} (.+)$", path.read_text(encoding="utf-8"), re.M):
         yield re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
@@ -26,12 +39,16 @@ def check():
     errors = []
     pages = [*ROOT.glob("README*.md"), *DOCS.glob("*.md")]
     reference = articles("en")
+    features = {key: guide_features(path, "en") for key, path in reference.items()}
     for lang in LANGUAGES:
         translated = articles(lang)
         pages.extend(translated.values())
         for key in reference.keys() ^ translated.keys():
             errors.append(f"{lang}: article mismatch {key}")
         for key in reference.keys() & translated.keys():
+            for field, value in guide_features(translated[key], lang).items():
+                if value != features[key][field]:
+                    errors.append(f"{lang}: {field} differ in {key}")
             if len(headings(reference[key])) != len(headings(translated[key])):
                 errors.append(f"{lang}: section count mismatch {key}")
 

@@ -10,6 +10,8 @@ Choose one of 16 icons and eight colors, use an initial or add your own emoji. C
 
 ![Preview the reviewer’s icon and color.](../../../public/screens/en-companion.png)
 
+![Draft a reviewer with /hire. Check the saved profile before scheduling a task.](../../../public/screens/en-hire.png)
+
 ## Schedule a task
 
 Use `/task` with a time, source and outcome, such as a Monday summary of unresolved issues. Check the saved schedule, time zone and permissions in Automations.
@@ -24,6 +26,10 @@ Select Run Now and inspect the run history. Pause the schedule before changing i
 
 A scheduled task needs its own instructions. Include the file name, checks and output format. For example, “Read README.md and quote each step missing a working directory. If you cannot open the file, report the path.” Check the run history for an actual result, not just a start time.
 
+**Why did the local schedule stop?** Keep the computer awake and Runtime running. After five consecutive failures, check for `hibernated`. Fix the reported error and reactivate the task. Returning to `active` resets the failure count and recalculates the next run.
+
 ## Choose backup models
 
 In the companion profile, choose a default model and up to five alternatives in priority order. Check access and data sharing rules for each provider before adding it.
+
+[Test the instructions in chat](chat.md) before scheduling them. Use a [workflow](workflow.md) if a person must approve the next step.

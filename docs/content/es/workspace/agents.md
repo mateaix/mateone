@@ -10,6 +10,8 @@ Elige entre 16 iconos y ocho colores, una inicial o un emoji. Para quitar el mod
 
 ![Vista previa del icono y del color.](../../../public/screens/es-companion.png)
 
+![Borrador con /hire. Revisa el perfil guardado antes de programar la tarea.](../../../public/screens/es-hire.png)
+
 ## Programa una tarea
 
 Con `/task`, indica cuándo, qué fuente usar y qué entregar. Por ejemplo, resume los asuntos pendientes cada lunes. Comprueba el horario, la zona y los permisos en Automatizaciones.
@@ -24,6 +26,10 @@ Ejecuta ahora y revisa el historial. Pausa la programación antes de modificar l
 
 Especifica archivo, comprobaciones y formato en la tarea. Por ejemplo, «Cita los pasos de README.md que no indican el directorio. Si no puedes leerlo, indica la ruta». Comprueba el resultado en el historial además de la hora de inicio.
 
+**¿Por qué se detuvo la tarea local?** Mantén el equipo despierto y Runtime en marcha. Tras cinco fallos seguidos, comprueba si figura `hibernated`. Corrige el error y reactiva la tarea. Al volver a `active`, el contador se reinicia y se recalcula la próxima ejecución.
+
 ## Modelos de reserva
 
 En el perfil elige el modelo predeterminado y hasta cinco alternativas en orden de preferencia. Comprueba los permisos y el destino de los datos.
+
+[Prueba las instrucciones en el chat](chat.md) antes de programarlas. Si se requiere aprobación, usa un [flujo de trabajo](workflow.md).

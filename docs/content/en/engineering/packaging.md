@@ -45,6 +45,12 @@ Copy-Item "rust/target/$target/release/mateone.exe" "apps/desktop/src-tauri/bina
 
 On Apple silicon expect `mateone-aarch64-apple-darwin`. Keep the .exe extension on Windows. Repeat this step whenever the engine changes.
 
+Before bundling on macOS or Linux, check that the staged binary runs and reports a version.
+
+```bash
+"apps/desktop/src-tauri/binaries/mateone-$target" version
+```
+
 ## Build the installer
 
 Run only the block for your OS. Tauri builds and embeds `apps/web/dist`. Java and the database are deployed separately.
@@ -86,7 +92,7 @@ A valid disk image can still contain an incorrectly signed app. If verification 
 
 - **Versions & lockfiles**: Align versions across `tauri.conf.json`, `apps/desktop/package.json`, `rust/Cargo.toml`, `apps/web/package.json`, and `java/pom.xml`, commit `apps/desktop/package-lock.json`, and keep `identifier` unchanged after launch.
 - **Clean exit & GUI PATH**: Launch from Finder/Start menu and confirm Homebrew/npm/nvm CLIs are discovered; quit completely and verify no `mateone` background process remains.
-- **Signing & notarization**: Provide Apple Developer signing/notarization secrets (macOS) and a Windows code-signing cert in CI—or clearly document unsigned preview steps (such as `xattr -dr com.apple.quarantine /Applications/MateOne.app`) in the release notes.
+- Verify macOS signing and notarization or the Windows publisher on a clean machine. If the OS blocks the installer, check the release files and rebuild with the correct signature.
 
 [Tauri · Sidecar](https://v2.tauri.app/develop/sidecar/) · [macOS](https://v2.tauri.app/distribute/sign/macos/) · [Windows](https://v2.tauri.app/distribute/windows-installer/) · [AppImage](https://v2.tauri.app/distribute/appimage/)
 

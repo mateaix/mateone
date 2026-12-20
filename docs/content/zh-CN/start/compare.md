@@ -11,11 +11,11 @@
 
 独立开源应用 Orca 与 MateOne 内置的「智能体团队」侧重点不同；使用 MateOne 的团队协同无需另装 Orca。
 
-GitHub Star 约数，记录于 2026 年 12 月 13 日。以下比较依据公开文档和 MateOne 源码，未做性能排名。
+在每个工具里试同一项只读任务，记录它使用的分支、结果显示的位置，以及中断后如何继续。版本差异请核对各项目链接。
 
 ## Orca · 桌面并行开发
 
-[Orca](https://github.com/stablyai/orca) [★ 179.4k](https://github.com/stablyai/orca/stargazers) · [并行开发示例](https://orca.dev/docs/recipes/parallel-agents)
+[Orca](https://github.com/stablyai/orca) · [并行开发示例](https://orca.dev/docs/recipes/parallel-agents)
 
 假设用户连续删除两条笔记，第一条的撤销按钮提前消失了。你怀疑计时器被覆盖，同事怀疑是通知队列只保留了最后一条。
 
@@ -25,25 +25,25 @@ GitHub Star 约数，记录于 2026 年 12 月 13 日。以下比较依据公开
 
 ## T3 Code · 跨设备继续任务
 
-离开工位前，Claude Code 刚查到撤销按钮消失的原因。路上你想确认下一步，又不想重新解释一遍。[T3 Code](https://github.com/pingdotgg/t3code) [★ 99.3k](https://github.com/pingdotgg/t3code/stargazers) 沿用电脑上已登录的 CLI，桌面、浏览器和手机连接同一台服务端，就能打开同一段对话。你可以在手机上批准下一步，也可以让 Claude 把工作交给 Codex。
+离开工位前，Claude Code 刚查到撤销按钮消失的原因。路上你想确认下一步，又不想重新解释一遍。[T3 Code](https://github.com/pingdotgg/t3code) 沿用电脑上已登录的 CLI，桌面、浏览器和手机连接同一台服务端，就能打开同一段对话。你可以在手机上批准下一步，也可以让 Claude 把工作交给 Codex。
 
 试用时可以先开一项只读任务，换一台设备接着问「刚才查到的计时器在哪个文件？」核对它能否接上原来的上下文，再决定是否开放编辑权限。
 
 ## AionUi · 自动发现本机工具
 
-如果电脑上装了好几种编程工具，先看 [AionUi](https://github.com/iOfficeAI/AionUi) [★ 34.8k](https://github.com/iOfficeAI/AionUi/stargazers) 能认出哪些。它可以检测 Claude Code、Codex 等已安装的工具，在同一界面开启多段各自保留上下文的会话。
+如果电脑上装了好几种编程工具，先看 [AionUi](https://github.com/iOfficeAI/AionUi) 能认出哪些。它可以检测 Claude Code、Codex 等已安装的工具，在同一界面开启多段各自保留上下文的会话。
 
 要把同一个缺陷交给几个人查，团队模式下由负责人拆分任务，成员并行处理，通过共享任务板和消息交换结果。对照 MateOne 时，值得试的是从识别 CLI 到给不同角色指定引擎和权限，哪些设置能留给下一次任务复用。
 
 ## cmux · 终端会话管理
 
-如果你习惯在 macOS 终端里直接操作 CLI，[cmux](https://github.com/manaflow-ai/cmux) [★ 29.2k](https://github.com/manaflow-ai/cmux/stargazers) 把分支、目录、监听端口和最新通知放进工作区侧栏。两个项目同时启动了预览服务时，可以先看端口，再打开对应页面。收到通知后，直接跳到需要输入的会话。
+如果你习惯在 macOS 终端里直接操作 CLI，[cmux](https://github.com/manaflow-ai/cmux) 把分支、目录、监听端口和最新通知放进工作区侧栏。两个项目同时启动了预览服务时，可以先看端口，再打开对应页面。收到通知后，直接跳到需要输入的会话。
 
 它也能把 Claude Code 团队成员放进独立分屏。这里比较的是终端如何组织进程和提醒你接手，分屏本身不会隔离两个进程写入的文件。
 
 ## Happy · 邀请同事接手
 
-一个人负责复现，另一个人熟悉旧代码。与其把终端输出一段段贴到群里，可以用 [Happy](https://github.com/slopus/happy) [★ 25.1k](https://github.com/slopus/happy/stargazers) 邀请同事进入同一个会话。两个人能看到同一个智能体在做什么，也都能继续给它指令。它支持沿用 Claude、Codex 等已有登录，并在手机上接着查看会话。
+一个人负责复现，另一个人熟悉旧代码。与其把终端输出一段段贴到群里，可以用 [Happy](https://github.com/slopus/happy) 邀请同事进入同一个会话。两个人能看到同一个智能体在做什么，也都能继续给它指令。它支持沿用 Claude、Codex 等已有登录，并在手机上接着查看会话。
 
 先说好由谁发下一条指令。需要两人独立给出修复方案时，分开会话和工作树更合适。
 
@@ -51,7 +51,7 @@ GitHub Star 约数，记录于 2026 年 12 月 13 日。以下比较依据公开
 
 如果修这个问题只需要一份补丁，可以让一位伙伴排查计时器，另一位独立设计测试。你要验收的是**代码和测试是否遵守同一条规则**。
 
-1. **先认出本机工具。** 在「设置 → 模型供应商 → 本机 CLI 对端」重新扫描，核对 Codex 和 Claude Code 的路径与登录方式。先分别让它们只读检查项目目录。
+1. **先认出本机工具。** 在「更多 → 模型供应商 → 本机 CLI 对端」重新扫描，核对 Codex 和 Claude Code 的路径与登录方式。先分别让它们只读检查项目目录。
 2. **给每位伙伴一份明确的任务。** 在[伙伴档案](../workspace/agents.md)里选引擎、设置权限。到[团队分工](../workspace/orca.md)中给需要改文件的成员分配独立工作树，再点「拆解并执行」。这个按钮会直接启动任务。
 3. **回来后先看谁交了结果。** 对照时间线上的分派和汇报。只收到一部分报告也能生成汇总。少了测试结果，先单独重跑测试成员，再决定是否合并。
 

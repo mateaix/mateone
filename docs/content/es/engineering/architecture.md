@@ -12,7 +12,12 @@ Tauri carga React desde el puerto 5173 en desarrollo y desde recursos integrados
 
 ## Ciclo del motor
 
-Si 8081 y 8082 aceptan conexiones, `apps/desktop/src-tauri/src/lib.rs` omite el arranque sin verificar la identidad ni los otros puertos. En caso contrario busca en MATEONE_CLI_BIN, junto al ejecutable, en release, en debug y en PATH. Solo detiene el proceso hijo que inició.
+El lanzador de escritorio en `apps/desktop/src-tauri/src/lib.rs` reutiliza el motor cuando ambas consultas a `/health` devuelven HTTP 200 y los nombres esperados. Comprueba 8083 y 8084 por separado.
+
+- `8081` → `mateone-llm-bridge`
+- `8082` → `mateone-agent-runtime`
+
+El orden de búsqueda es `MATEONE_CLI_BIN`, el ejecutable junto a la aplicación, las compilaciones release y debug y finalmente `PATH`. Solo se detiene el proceso hijo propio. Si solo responde uno, comprueba los puertos ocupados.
 
 ## Los cuatro servicios
 

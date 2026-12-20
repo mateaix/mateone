@@ -25,10 +25,14 @@ import {
 } from '../bots/companionUxStore';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
+import { AskUserQuestionCard } from './AskUserQuestionCard';
+import { extractLatestClarificationCard } from './askUserQuestionParser';
 import { ChatFindInPageBar } from './ChatFindInPageBar';
 import { CollapsibleUserMessage } from './CollapsibleUserMessage';
 import { InlineUserMessageEditor } from './InlineUserMessageEditor';
 import { InterruptedTurnBanner } from './InterruptedTurnBanner';
+import { PinnedPlanTodoBar } from './PinnedPlanTodoBar';
+import { deriveLatestSessionPlan } from './planTodoProjection';
 import {
   copyPngBlobToClipboard,
   downloadBlobFile,
@@ -99,6 +103,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onEditMessage: (text: string) => void;
   onCommitInlineEdit?: (msg: SessionMessage, nextText: string) => Promise<void>;
   onContinueInterrupted?: () => void;
+  onQuickSendPrompt?: (prompt: string) => void;
   onRegenerateMessage: (assistantMsg: SessionMessage, prevUser: SessionMessage) => void;
   onShareSession: () => Promise<void>;
   onNavigateSection?: (section: 'models' | 'settings') => void;
@@ -164,6 +169,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onEditMessage,
     onCommitInlineEdit,
     onContinueInterrupted,
+    onQuickSendPrompt,
     onRegenerateMessage,
     onShareSession,
     onNavigateSection,
@@ -202,7 +208,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const { resolvedAppearance } = useTheme();
   const [selectMode, setSelectMode] = useState(false);
   const [selectedShareIds, setSelectedShareIds] = useState<string[]>([]);
+  const [dismissedAskMsgId, setDismissedAskMsgId] = useState<string | null>(null);
   const [resetTick, setResetTick] = useState(0);
+
+  const sessionPlan = useMemo(
+    () => deriveLatestSessionPlan({ persistedMessages, liveTools: cliTools, streamBuffer }),
+    [persistedMessages, cliTools, streamBuffer],
+  );
+  const clarificationCard = useMemo(
+    () => (!streaming ? extractLatestClarificationCard(persistedMessages) : null),
+    [persistedMessages, streaming],
+  );
   const [previewGallery, setPreviewGallery] = useState<{
     images: LightboxImageItem[];
     initialIndex: number;
@@ -220,6 +236,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   useEffect(() => {
     setSelectMode(false);
     setSelectedShareIds([]);
+    setDismissedAskMsgId(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -916,6 +933,25 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           </div>
 
           {chatError && <div className="mt-2">{errorBannerNode}</div>}
+          {clarificationCard && dismissedAskMsgId !== clarificationCard.messageId && !chatError && (
+            <AskUserQuestionCard
+              card={clarificationCard}
+              streaming={streaming}
+              onSendAnswer={(answer) => {
+                setDismissedAskMsgId(clarificationCard.messageId);
+                if (onQuickSendPrompt) {
+                  onQuickSendPrompt(answer);
+                } else {
+                  onEditMessage(answer);
+                }
+              }}
+              onInsertIntoComposer={(answer) => {
+                setDismissedAskMsgId(clarificationCard.messageId);
+                onEditMessage(answer);
+              }}
+              onDismiss={() => setDismissedAskMsgId(clarificationCard.messageId)}
+            />
+          )}
           {onContinueInterrupted && (
             <InterruptedTurnBanner
               sessionId={selectedId}
@@ -1029,6 +1065,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         />
 
         <div className="mx-auto max-w-3xl">
+          <PinnedPlanTodoBar
+            sessionId={selectedId}
+            plan={sessionPlan}
+            streaming={streaming}
+            onContinueNextStep={
+              onQuickSendPrompt
+                ? (step) => onQuickSendPrompt(t('planBar.continueStepPrompt', { step }))
+                : undefined
+            }
+            onQuoteStep={onQuote}
+          />
           {selectMode && (
             <ShareSelectionBar
               selectedCount={selectedShareIds.length}

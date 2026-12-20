@@ -474,6 +474,7 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
   chunk: string;
   isTailStreaming: boolean;
 }) {
+  const { t } = useI18n();
   const effective = useMemo(() => {
     const base = isTailStreaming ? repairStreamingMarkdown(chunk) : chunk;
     return normalizeBareLatexMath(protectCurrencyAndShellDollars(base));
@@ -508,6 +509,21 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
             }
             if (lang === 'svg' || lang === 'xml+svg') {
               return <MarkdownSvgBlock code={rawText} isStreaming={isTailStreaming} />;
+            }
+            if (lang === 'ask-user' || lang === 'questions') {
+              return (
+                <div
+                  className="my-2 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                  <span>{t('askCard.structuredBadge')}</span>
+                </div>
+              );
             }
             if (lang === 'diff') {
               return <UnifiedDiffBlock code={rawText} />;

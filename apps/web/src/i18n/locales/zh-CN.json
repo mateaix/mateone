@@ -2596,5 +2596,18 @@
   "shareSelect.imageCopied": "已复制图片",
   "shareSelect.cmdLabel": "多选消息导出 / 生成分享图",
   "richCard.svgTitle": "SVG 预览",
-  "richCard.previewView": "预览"
+  "richCard.previewView": "预览",
+  "planBar.title": "执行计划",
+  "planBar.allDone": "全部 {count} 步已完成",
+  "planBar.progress": "{done}/{total}",
+  "planBar.continueNext": "继续下一步",
+  "planBar.continueStepPrompt": "请继续执行下一步：{step}",
+  "planBar.quoteStep": "引用此步骤",
+  "askCard.title": "请选择方案或补充需求",
+  "askCard.recommended": "推荐",
+  "askCard.multiHint": "可多选",
+  "askCard.otherPlaceholder": "其他 / 自定义补充说明…",
+  "askCard.insertBtn": "填入输入框",
+  "askCard.sendBtn": "发送选择",
+  "askCard.structuredBadge": "交互式选项追问"
 }

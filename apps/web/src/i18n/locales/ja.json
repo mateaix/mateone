@@ -2596,5 +2596,18 @@
   "shareSelect.imageCopied": "画像をコピーしました",
   "shareSelect.cmdLabel": "メッセージを選択して共有 / エクスポート",
   "richCard.svgTitle": "SVG プレビュー",
-  "richCard.previewView": "プレビュー"
+  "richCard.previewView": "プレビュー",
+  "planBar.title": "実行計画",
+  "planBar.allDone": "全 {count} ステップ完了",
+  "planBar.progress": "{done}/{total}",
+  "planBar.continueNext": "次のステップを続行",
+  "planBar.continueStepPrompt": "次のステップを続行してください：{step}",
+  "planBar.quoteStep": "このステップを引用",
+  "askCard.title": "選択してください",
+  "askCard.recommended": "推奨",
+  "askCard.multiHint": "複数選択可",
+  "askCard.otherPlaceholder": "その他 / 補足メモ…",
+  "askCard.insertBtn": "入力欄に挿入",
+  "askCard.sendBtn": "選択を送信",
+  "askCard.structuredBadge": "インタラクティブな選択肢"
 }

@@ -2596,5 +2596,18 @@
   "shareSelect.imageCopied": "Image copied",
   "shareSelect.cmdLabel": "Select Messages to Share / Export",
   "richCard.svgTitle": "SVG Preview",
-  "richCard.previewView": "Preview"
+  "richCard.previewView": "Preview",
+  "planBar.title": "Execution Plan",
+  "planBar.allDone": "All {count} steps completed",
+  "planBar.progress": "{done}/{total}",
+  "planBar.continueNext": "Continue next step",
+  "planBar.continueStepPrompt": "Please continue with the next step: {step}",
+  "planBar.quoteStep": "Quote step",
+  "askCard.title": "Needs your input",
+  "askCard.recommended": "Recommended",
+  "askCard.multiHint": "Multi-select",
+  "askCard.otherPlaceholder": "Other / custom note…",
+  "askCard.insertBtn": "Insert into input",
+  "askCard.sendBtn": "Send selection",
+  "askCard.structuredBadge": "Interactive question options"
 }

@@ -1391,6 +1391,7 @@ export function WorkspaceIdeView({
             onEditMessage={handleEditMessage}
             onCommitInlineEdit={handleCommitInlineEdit}
             onContinueInterrupted={() => void handleSendStream(t('stream.continueInterruptedPrompt'))}
+            onQuickSendPrompt={(prompt) => void handleSendStream(prompt)}
             onRegenerateMessage={(assistantMsg, prevUser) => void handleRegenerateMessage(assistantMsg, prevUser)}
             onShareSession={handleShareSession}
             onNavigateSection={onNavigateSection}

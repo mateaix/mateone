@@ -2596,5 +2596,18 @@
   "shareSelect.imageCopied": "이미지 복사됨",
   "shareSelect.cmdLabel": "메시지 선택 공유 / 내보내기",
   "richCard.svgTitle": "SVG 미리보기",
-  "richCard.previewView": "미리보기"
+  "richCard.previewView": "미리보기",
+  "planBar.title": "실행 계획",
+  "planBar.allDone": "전체 {count}단계 완료",
+  "planBar.progress": "{done}/{total}",
+  "planBar.continueNext": "다음 단계 계속",
+  "planBar.continueStepPrompt": "다음 단계를 계속 진행해 주세요: {step}",
+  "planBar.quoteStep": "단계 인용",
+  "askCard.title": "선택이 필요합니다",
+  "askCard.recommended": "추천",
+  "askCard.multiHint": "복수 선택",
+  "askCard.otherPlaceholder": "기타 / 추가 메모…",
+  "askCard.insertBtn": "입력창에 넣기",
+  "askCard.sendBtn": "선택 전송",
+  "askCard.structuredBadge": "대화형 질문 옵션"
 }

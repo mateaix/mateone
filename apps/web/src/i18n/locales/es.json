@@ -2596,5 +2596,18 @@
   "shareSelect.imageCopied": "Imagen copiada",
   "shareSelect.cmdLabel": "Seleccionar mensajes para compartir / exportar",
   "richCard.svgTitle": "Vista previa SVG",
-  "richCard.previewView": "Vista previa"
+  "richCard.previewView": "Vista previa",
+  "planBar.title": "Plan de ejecución",
+  "planBar.allDone": "Los {count} pasos completados",
+  "planBar.progress": "{done}/{total}",
+  "planBar.continueNext": "Continuar siguiente paso",
+  "planBar.continueStepPrompt": "Por favor continúa con el siguiente paso: {step}",
+  "planBar.quoteStep": "Citar paso",
+  "askCard.title": "Necesita tu elección",
+  "askCard.recommended": "Recomendado",
+  "askCard.multiHint": "Selección múltiple",
+  "askCard.otherPlaceholder": "Otro / nota adicional…",
+  "askCard.insertBtn": "Insertar en editor",
+  "askCard.sendBtn": "Enviar selección",
+  "askCard.structuredBadge": "Opciones interactivas"
 }

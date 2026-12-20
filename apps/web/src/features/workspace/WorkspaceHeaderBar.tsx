@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, ArrowRightCircle, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles, Users } from 'lucide-react';
+import { Activity, ArrowRightCircle, Keyboard, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Search, Shuffle, Sparkles, Users } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { UiSelect } from '../../components/ui';
@@ -27,6 +27,7 @@ export interface WorkspaceHeaderBarProps {
   onOpenInputHandoff?: () => void;
   onOpenContinueHandoff?: () => void;
   hasCompanion?: boolean;
+  hasMessages?: boolean;
   glanceOpen?: boolean;
   onToggleGlance?: () => void;
 }
@@ -47,6 +48,7 @@ export function WorkspaceHeaderBar({
   onOpenInputHandoff,
   onOpenContinueHandoff,
   hasCompanion,
+  hasMessages,
   glanceOpen,
   onToggleGlance,
 }: WorkspaceHeaderBarProps) {
@@ -174,6 +176,30 @@ export function WorkspaceHeaderBar({
             <Users className="h-3.5 w-3.5 shrink-0" />
           </button>
         )}
+        {hasMessages && (
+          <button
+            type="button"
+            data-testid="header-find-in-chat"
+            onClick={() => window.dispatchEvent(new CustomEvent('mateone:open-chat-find'))}
+            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
+            style={{ color: 'var(--mo-fg-muted)' }}
+            title={t('chat.findTitle')}
+            aria-label={t('chat.findTitle')}
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        )}
+        <button
+          type="button"
+          data-testid="header-open-shortcuts"
+          onClick={() => window.dispatchEvent(new CustomEvent('mateone:open-shortcuts'))}
+          className="mo-hover hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap sm:inline-flex"
+          style={{ color: 'var(--mo-fg-muted)' }}
+          title={t('shortcuts.openTitle')}
+          aria-label={t('shortcuts.openTitle')}
+        >
+          <Keyboard className="h-3.5 w-3.5 shrink-0" />
+        </button>
         <button
           type="button"
           onClick={onToggleInspector}

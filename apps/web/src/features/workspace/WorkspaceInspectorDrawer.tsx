@@ -17,6 +17,7 @@ import type { GitWorktreeItem, RuntimeResourceSnapshot } from '../../lib/enginee
 import type { ExecutionPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
+import { ProjectFolderDialog } from './ProjectFolderDialog';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
 import { TerminalQuickCommandsBar } from './TerminalQuickCommandsBar';
 import { WorkspaceCleanupModal } from './WorkspaceCleanupModal';
@@ -164,6 +165,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
     readInspectorWidths(),
   );
   const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const draggingRef = useRef<{ startX: number; startWidth: number; tab: InspectorTabId } | null>(
     null,
   );
@@ -304,6 +306,17 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
               borderColor: 'var(--mo-border-default)',
             }}
           />
+          <button
+            type="button"
+            data-testid="inspector-pick-folder-btn"
+            onClick={() => setPickerOpen(true)}
+            className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            title={t('inspector.pickFolderBtn')}
+            aria-label={t('inspector.pickFolderBtn')}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -680,6 +693,15 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
         open={cleanupOpen}
         workspaceRoot={workspaceRoot}
         onClose={() => setCleanupOpen(false)}
+      />
+      <ProjectFolderDialog
+        open={pickerOpen}
+        currentPath={workspaceRoot}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(next) => {
+          onWorkspaceRootChange(next);
+          setPickerOpen(false);
+        }}
       />
     </aside>
   );

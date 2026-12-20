@@ -1,0 +1,276 @@
+import {
+  AlertTriangle,
+  FileText,
+  Image as ImageIcon,
+  Paperclip,
+  Quote,
+  X,
+} from 'lucide-react';
+import { useI18n } from '../../i18n';
+import { formatImageBytes } from './composerImages';
+import { countPasteLines } from './composerLongPaste';
+import type { AttachedContextChip } from './composerPalette';
+
+export interface ComposerAttachmentTrayProps {
+  quotedText: string | null;
+  onClearQuote: () => void;
+  attachmentNotice?: string | null;
+  onDismissAttachmentNotice?: () => void;
+  imageChips: AttachedContextChip[];
+  pastedTextChips: AttachedContextChip[];
+  contextChips: AttachedContextChip[];
+  companionRouteLabels?: Record<string, string>;
+  onRemoveChip: (key: string) => void;
+  onPreviewImage: (index: number) => void;
+  onPreviewPastedText: (chip: AttachedContextChip) => void;
+}
+
+export function ComposerDropOverlay({ visible }: { visible: boolean }) {
+  const { t } = useI18n();
+  if (!visible) return null;
+  return (
+    <div
+      data-testid="composer-drop-overlay"
+      className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-1 rounded-3xl border-2 border-dashed backdrop-blur-[2px]"
+      style={{
+        backgroundColor: 'rgba(59, 130, 246, 0.12)',
+        borderColor: 'var(--mo-accent-primary)',
+        color: 'var(--mo-fg-primary)',
+      }}
+    >
+      <div
+        className="flex h-9 w-9 items-center justify-center rounded-full"
+        style={{ backgroundColor: 'rgba(59, 130, 246, 0.18)', color: 'var(--mo-accent-primary)' }}
+      >
+        <Paperclip className="h-4 w-4" />
+      </div>
+      <div className="text-xs font-semibold">{t('composer.dropOverlayTitle')}</div>
+      <div className="text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+        {t('composer.dropOverlaySubtitle')}
+      </div>
+    </div>
+  );
+}
+
+export function ComposerAttachmentTray({
+  quotedText,
+  onClearQuote,
+  attachmentNotice,
+  onDismissAttachmentNotice,
+  imageChips,
+  pastedTextChips,
+  contextChips,
+  companionRouteLabels,
+  onRemoveChip,
+  onPreviewImage,
+  onPreviewPastedText,
+}: ComposerAttachmentTrayProps) {
+  const { t } = useI18n();
+
+  return (
+    <>
+      {quotedText && (
+        <div
+          className="mb-2 flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+          style={{
+            backgroundColor: 'var(--mo-bg-canvas)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-secondary)',
+          }}
+        >
+          <div className="flex min-w-0 items-start gap-1.5">
+            <Quote
+              className="mt-0.5 h-3 w-3 shrink-0"
+              style={{ color: 'var(--mo-fg-secondary)' }}
+            />
+            <span className="line-clamp-2 text-[11px]">
+              <strong className="mr-1 font-medium">{t('chat.quoting')}:</strong>
+              {quotedText}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClearQuote}
+            className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
+            aria-label="Clear quote"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
+      {attachmentNotice && (
+        <div
+          role="status"
+          data-testid="composer-attachment-notice"
+          className="mb-2 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            borderColor: 'rgba(239, 68, 68, 0.28)',
+            color: 'var(--mo-status-error)',
+          }}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{attachmentNotice}</span>
+          </span>
+          {onDismissAttachmentNotice && (
+            <button
+              type="button"
+              onClick={onDismissAttachmentNotice}
+              className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
+              aria-label="Dismiss notice"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {imageChips.length > 0 && (
+        <div
+          data-testid="composer-image-strip"
+          className="mb-2 flex flex-wrap items-center gap-2"
+        >
+          {imageChips.map((chip, idx) => (
+            <div
+              key={chip.key}
+              className="group relative h-14 w-14 overflow-hidden rounded-xl border"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                borderColor: 'var(--mo-border-default)',
+              }}
+              title={`${chip.label}${chip.sizeBytes ? ` (${formatImageBytes(chip.sizeBytes)})` : ''}`}
+            >
+              {chip.dataUrl ? (
+                <button
+                  type="button"
+                  onClick={() => onPreviewImage(idx)}
+                  className="h-full w-full cursor-pointer overflow-hidden"
+                  aria-label={t('composer.imagePreviewTitle')}
+                >
+                  <img
+                    src={chip.dataUrl}
+                    alt={chip.label}
+                    className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
+                  />
+                </button>
+              ) : (
+                <div className="flex h-full w-full items-center justify-center">
+                  <ImageIcon className="h-5 w-5" style={{ color: 'var(--mo-fg-muted)' }} />
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => onRemoveChip(chip.key)}
+                className="absolute right-1 top-1 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-black/65 text-white opacity-90 transition-opacity hover:bg-black/85"
+                aria-label={`Remove ${chip.label}`}
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {pastedTextChips.length > 0 && (
+        <div
+          data-testid="composer-pasted-text-strip"
+          className="mb-2 flex flex-wrap items-center gap-1.5"
+        >
+          {pastedTextChips.map((chip) => {
+            const lines = chip.lineCount ?? countPasteLines(chip.content ?? '');
+            return (
+              <div
+                key={chip.key}
+                className="inline-flex max-w-full items-center gap-1 rounded-xl border px-2 py-1 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--mo-bg-canvas)',
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onPreviewPastedText(chip)}
+                  className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 text-left"
+                  title={t('composer.pastedTextPreviewTitle')}
+                >
+                  <FileText
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: 'var(--mo-accent-primary)' }}
+                  />
+                  <span className="truncate font-medium">{chip.label}</span>
+                  <span
+                    className="shrink-0 rounded px-1.5 py-px font-mono text-[10px]"
+                    style={{
+                      backgroundColor: 'var(--mo-pill-bg)',
+                      color: 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    {t('composer.pastedTextLines', { lines })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveChip(chip.key)}
+                  className="mo-hover ml-0.5 cursor-pointer rounded-full p-0.5"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                  aria-label={`Remove ${chip.label}`}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {contextChips.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {contextChips.map((chip) => {
+            const routeLabel = chip.type === 'bot' ? companionRouteLabels?.[chip.key] : undefined;
+            return (
+              <span
+                key={chip.key}
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--mo-bg-elevated)',
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+                title={
+                  routeLabel
+                    ? t('composer.companionRouteTip', { route: routeLabel })
+                    : undefined
+                }
+              >
+                <span className="font-mono">@{chip.label}</span>
+                {routeLabel && (
+                  <span
+                    className="rounded px-1 py-px text-[10px] font-medium"
+                    style={{
+                      backgroundColor: 'var(--mo-pill-bg)',
+                      color: 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    → {routeLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRemoveChip(chip.key)}
+                  className="mo-hover cursor-pointer rounded-full p-0.5"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                  aria-label={`Remove ${chip.label}`}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}

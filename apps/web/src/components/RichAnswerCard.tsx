@@ -35,11 +35,13 @@ import {
   Code2,
   Copy,
   GitCompare,
+  Maximize2,
   Network,
   Sparkles,
   Table2,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { MermaidLightboxModal } from './MermaidLightboxModal';
 
 const FencedCodeContext = createContext(false);
 
@@ -185,6 +187,7 @@ function MermaidDiagramBlock({ code, isStreaming }: { code: string; isStreaming:
   const [svg, setSvg] = useState<string | null>(null);
   const [renderFailed, setRenderFailed] = useState(false);
   const [showSource, setShowSource] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     if (isStreaming || !code.trim()) return;
@@ -235,25 +238,43 @@ function MermaidDiagramBlock({ code, isStreaming }: { code: string; isStreaming:
         </span>
         <div className="flex items-center gap-1">
           {svg && !renderFailed && (
-            <button
-              type="button"
-              onClick={() => setShowSource((v) => !v)}
-              className="mo-hover cursor-pointer rounded px-2 py-0.5 text-[11px]"
-            >
-              {toggleLabel}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
+                title={t('richCard.fullscreen')}
+                aria-label={t('richCard.fullscreen')}
+              >
+                <Maximize2 className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSource((v) => !v)}
+                className="mo-hover cursor-pointer rounded px-2 py-0.5 text-[11px]"
+              >
+                {toggleLabel}
+              </button>
+            </>
           )}
           <CopyButton text={code} />
         </div>
       </div>
       {svg && !renderFailed && !showSource ? (
         <div
-          className="overflow-x-auto p-4 [&_svg]:mx-auto [&_svg]:max-w-full"
+          onClick={() => setLightboxOpen(true)}
+          title={t('richCard.fullscreen')}
+          className="cursor-zoom-in overflow-x-auto p-4 [&_svg]:mx-auto [&_svg]:max-w-full"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ) : (
         <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-relaxed">{code}</pre>
       )}
+      <MermaidLightboxModal
+        svg={lightboxOpen ? svg : null}
+        source={code}
+        onClose={() => setLightboxOpen(false)}
+      />
     </div>
   );
 }

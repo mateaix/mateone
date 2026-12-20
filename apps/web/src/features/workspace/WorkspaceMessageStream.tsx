@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Eraser, FileCode2, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
+import { ArrowDown, Eraser, FileCode2, FileText, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -23,7 +23,11 @@ import {
 } from '../bots/companionUxStore';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
-import { ImageLightboxModal } from './ImageLightboxModal';
+import { ChatFindInPageBar } from './ChatFindInPageBar';
+import { CollapsibleUserMessage } from './CollapsibleUserMessage';
+import { InlineUserMessageEditor } from './InlineUserMessageEditor';
+import { ImageLightboxModal, type LightboxImageItem } from './ImageLightboxModal';
+import { PastedTextPreviewModal } from './PastedTextPreviewModal';
 import { WorkspaceInlineSetupCard } from './WorkspaceInlineSetupCard';
 import { AssistantAvatar, UserQuoteCard } from './WorkspaceMessageComponents';
 import {
@@ -80,6 +84,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onInspectAttachment: (kind: string, label: string) => void;
   onQuote: (text: string) => void;
   onEditMessage: (text: string) => void;
+  onCommitInlineEdit?: (msg: SessionMessage, nextText: string) => Promise<void>;
   onRegenerateMessage: (assistantMsg: SessionMessage, prevUser: SessionMessage) => void;
   onShareSession: () => Promise<void>;
   onNavigateSection?: (section: 'models' | 'settings') => void;
@@ -143,6 +148,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onInspectAttachment,
     onQuote,
     onEditMessage,
+    onCommitInlineEdit,
     onRegenerateMessage,
     onShareSession,
     onNavigateSection,
@@ -179,7 +185,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
 
   const { t } = useI18n();
   const [resetTick, setResetTick] = useState(0);
-  const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null);
+  const [previewGallery, setPreviewGallery] = useState<{
+    images: LightboxImageItem[];
+    initialIndex: number;
+  } | null>(null);
+  const [previewPastedText, setPreviewPastedText] = useState<{
+    title: string;
+    content: string;
+    lineCount?: number;
+  } | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [inlineEditBusy, setInlineEditBusy] = useState(false);
   useEffect(() => {
     const bump = () => setResetTick((n) => n + 1);
     window.addEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
@@ -270,6 +286,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         }}
         className="relative min-h-0 flex-1 overflow-y-auto"
       >
+        <ChatFindInPageBar
+          containerRef={scrollContainerRef}
+          contentSignature={`${persistedMessages.length}:${streamBuffer.length}`}
+        />
         <div
           className={`mx-auto flex min-h-full flex-col px-4 py-6 ${arenaState ? 'max-w-5xl' : 'max-w-3xl'}`}
         >
@@ -311,8 +331,32 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
             {persistedMessages.map((m, msgIdx) => {
               if (m.role === 'user') {
                 const parsedUser = parseUserDisplayParts(m.contentText ?? '');
+                const isEditingThis = editingMsgId === m.id && Boolean(onCommitInlineEdit);
+                const subsequentCount = persistedMessages.filter((pm) => pm.seq > m.seq).length;
+                const galleryForMsg: LightboxImageItem[] = parsedUser.images
+                  .filter((img): img is typeof img & { dataUrl: string } => Boolean(img.dataUrl))
+                  .map((img) => ({ src: img.dataUrl, alt: img.name }));
                 return (
                   <div key={m.id} data-msg-id={m.id} className="group flex flex-col items-end">
+                    {isEditingThis ? (
+                      <InlineUserMessageEditor
+                        initialText={parsedUser.bodyText}
+                        subsequentCount={subsequentCount}
+                        busy={inlineEditBusy}
+                        onCancel={() => setEditingMsgId(null)}
+                        onSaveAndResend={async (nextText) => {
+                          if (!onCommitInlineEdit) return;
+                          setInlineEditBusy(true);
+                          try {
+                            await onCommitInlineEdit(m, nextText);
+                            setEditingMsgId(null);
+                          } finally {
+                            setInlineEditBusy(false);
+                          }
+                        }}
+                      />
+                    ) : (
+                    <>
                     <div
                       data-selection-quote-body="1"
                       className="max-w-[82%] space-y-2 rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
@@ -324,6 +368,39 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       {parsedUser.attachments.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
                           {parsedUser.attachments.map((att, aIdx) => {
+                            if (att.kind === 'pasted-text' && att.content) {
+                              return (
+                                <button
+                                  key={`${att.kind}-${att.label}-${aIdx}`}
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewPastedText({
+                                      title: att.label,
+                                      content: att.content!,
+                                      lineCount: att.lineCount,
+                                    })
+                                  }
+                                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px]"
+                                  style={{
+                                    backgroundColor: 'var(--mo-bg-surface)',
+                                    borderColor: 'var(--mo-border-default)',
+                                    color: 'var(--mo-fg-secondary)',
+                                  }}
+                                  title={t('composer.pastedTextPreviewTitle')}
+                                >
+                                  <FileText
+                                    className="h-3 w-3 shrink-0"
+                                    style={{ color: 'var(--mo-accent-primary)' }}
+                                  />
+                                  <span className="font-medium">{att.label}</span>
+                                  {att.lineCount ? (
+                                    <span className="font-mono text-[10px] opacity-75">
+                                      ({att.lineCount})
+                                    </span>
+                                  ) : null}
+                                </button>
+                              );
+                            }
                             const canInspect = att.kind === 'file' || att.kind === 'git-diff';
                             if (!canInspect) {
                               return (
@@ -373,7 +450,15 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                               <button
                                 key={`${img.name}-${iIdx}`}
                                 type="button"
-                                onClick={() => setPreviewImage({ src: img.dataUrl!, alt: img.name })}
+                                onClick={() => {
+                                  const gIdx = galleryForMsg.findIndex(
+                                    (g) => g.src === img.dataUrl && g.alt === img.name,
+                                  );
+                                  setPreviewGallery({
+                                    images: galleryForMsg,
+                                    initialIndex: gIdx >= 0 ? gIdx : 0,
+                                  });
+                                }}
                                 className="group block h-24 w-24 cursor-pointer overflow-hidden rounded-xl border"
                                 style={{ borderColor: 'var(--mo-border-default)' }}
                                 title={img.name}
@@ -405,7 +490,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       {parsedUser.quoteText && (
                         <UserQuoteCard quoteText={parsedUser.quoteText} />
                       )}
-                      {parsedUser.bodyText && <div>{parsedUser.bodyText}</div>}
+                      {parsedUser.bodyText && (
+                        <CollapsibleUserMessage text={parsedUser.bodyText} />
+                      )}
                     </div>
                     <MessageActionBar
                       role="user"
@@ -413,11 +500,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       createdAt={m.createdAt}
                       revealOnHover
                       onQuote={onQuote}
-                      onEdit={onEditMessage}
+                      onEdit={
+                        onCommitInlineEdit && !streaming
+                          ? () => setEditingMsgId(m.id)
+                          : onEditMessage
+                      }
                       onFork={onForkFromMessage ? () => onForkFromMessage(m) : undefined}
                       onRewind={onRewindToMessage ? () => onRewindToMessage(m) : undefined}
                       onStartThread={onStartThreadFromMessage ? () => onStartThreadFromMessage(m) : undefined}
                     />
+                    </>
+                    )}
                     {contextReset?.afterMessageId === m.id && renderContextResetDivider()}
                   </div>
                 );
@@ -774,9 +867,16 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         <div className="mx-auto max-w-3xl">{composerNode}</div>
       </div>
       <ImageLightboxModal
-        src={previewImage?.src ?? null}
-        alt={previewImage?.alt ?? ''}
-        onClose={() => setPreviewImage(null)}
+        images={previewGallery?.images}
+        initialIndex={previewGallery?.initialIndex ?? 0}
+        onClose={() => setPreviewGallery(null)}
+      />
+      <PastedTextPreviewModal
+        open={Boolean(previewPastedText)}
+        title={previewPastedText?.title ?? ''}
+        content={previewPastedText?.content ?? ''}
+        lineCount={previewPastedText?.lineCount}
+        onClose={() => setPreviewPastedText(null)}
       />
     </>
   );

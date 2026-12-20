@@ -1,14 +1,11 @@
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
-  AlertTriangle,
   ArrowUp,
   AtSign,
   Columns2,
   Folder,
-  Image as ImageIcon,
   ListPlus,
   Paperclip,
-  Quote,
   Scale,
   Slash,
   SlidersHorizontal,
@@ -27,8 +24,11 @@ import {
   type SlashCommandItem,
 } from './composerPalette';
 import { AtMentionPopover, SlashCommandPopover } from './ComposerPalettes';
-import { extractClipboardFiles, formatImageBytes } from './composerImages';
+import { extractClipboardFiles } from './composerImages';
+import { isLongPasteText } from './composerLongPaste';
+import { ComposerAttachmentTray, ComposerDropOverlay } from './ComposerAttachmentTray';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import { PastedTextPreviewModal } from './PastedTextPreviewModal';
 import { ProjectFolderDialog } from './ProjectFolderDialog';
 import {
   ComposerEffortControl,
@@ -49,6 +49,7 @@ export interface WorkspaceComposerProps {
   draggingFiles: boolean;
   onDraggingFilesChange: (dragging: boolean) => void;
   onAttachLocalFiles: (files: FileList | File[] | null) => void;
+  onAttachPastedText?: (text: string) => void;
   attachmentNotice?: string | null;
   onDismissAttachmentNotice?: () => void;
   quotedText: string | null;
@@ -111,6 +112,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     draggingFiles,
     onDraggingFilesChange,
     onAttachLocalFiles,
+    onAttachPastedText,
     attachmentNotice,
     onDismissAttachmentNotice,
     quotedText,
@@ -159,9 +161,15 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     abortRef,
   } = props;
 
-  const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null);
+  const dragDepthRef = useRef(0);
+  const [previewGalleryIndex, setPreviewGalleryIndex] = useState<number | null>(null);
+  const [previewPastedChip, setPreviewPastedChip] = useState<AttachedContextChip | null>(null);
   const imageChips = attachedChips.filter((c) => c.type === 'image');
-  const contextChips = attachedChips.filter((c) => c.type !== 'image');
+  const pastedTextChips = attachedChips.filter((c) => c.type === 'pasted-text');
+  const contextChips = attachedChips.filter((c) => c.type !== 'image' && c.type !== 'pasted-text');
+  const galleryImages = imageChips
+    .filter((c): c is AttachedContextChip & { dataUrl: string } => Boolean(c.dataUrl))
+    .map((c) => ({ src: c.dataUrl, alt: c.label }));
 
   const hasCliSelection =
     modelSelection.startsWith('cli::') ||
@@ -202,171 +210,54 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
       {queueBannerNode}
 
       <div
+        onDragEnter={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+            dragDepthRef.current += 1;
+            onDraggingFilesChange(true);
+          }
+        }}
         onDragOver={(e) => {
           if (e.dataTransfer?.types?.includes('Files')) {
             e.preventDefault();
             onDraggingFilesChange(true);
           }
         }}
-        onDragLeave={() => onDraggingFilesChange(false)}
+        onDragLeave={() => {
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+          if (dragDepthRef.current === 0) {
+            onDraggingFilesChange(false);
+          }
+        }}
         onDrop={(e) => {
           e.preventDefault();
+          dragDepthRef.current = 0;
           onDraggingFilesChange(false);
           onAttachLocalFiles(e.dataTransfer?.files ?? null);
         }}
-        className={`mo-composer-card rounded-3xl px-4 pb-3 pt-3.5 ${
+        className={`mo-composer-card relative rounded-3xl px-4 pb-3 pt-3.5 ${
           draggingFiles ? 'ring-2 ring-blue-500/40' : ''
         }`}
       >
-        {quotedText && (
-          <div
-            className="mb-2 flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
-            style={{
-              backgroundColor: 'var(--mo-bg-canvas)',
-              borderColor: 'var(--mo-border-default)',
-              color: 'var(--mo-fg-secondary)',
-            }}
-          >
-            <div className="flex min-w-0 items-start gap-1.5">
-              <Quote
-                className="mt-0.5 h-3 w-3 shrink-0"
-                style={{ color: 'var(--mo-fg-secondary)' }}
-              />
-              <span className="line-clamp-2 text-[11px]">
-                <strong className="mr-1 font-medium">{t('chat.quoting')}:</strong>
-                {quotedText}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={onClearQuote}
-              className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
-              aria-label="Clear quote"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        )}
-
-        {attachmentNotice && (
-          <div
-            role="status"
-            data-testid="composer-attachment-notice"
-            className="mb-2 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
-            style={{
-              backgroundColor: 'rgba(239, 68, 68, 0.08)',
-              borderColor: 'rgba(239, 68, 68, 0.28)',
-              color: 'var(--mo-status-error)',
-            }}
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{attachmentNotice}</span>
-            </span>
-            {onDismissAttachmentNotice && (
-              <button
-                type="button"
-                onClick={onDismissAttachmentNotice}
-                className="mo-hover shrink-0 cursor-pointer rounded p-0.5"
-                aria-label="Dismiss notice"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        )}
-
-        {imageChips.length > 0 && (
-          <div
-            data-testid="composer-image-strip"
-            className="mb-2 flex flex-wrap items-center gap-2"
-          >
-            {imageChips.map((chip) => (
-              <div
-                key={chip.key}
-                className="group relative h-14 w-14 overflow-hidden rounded-xl border"
-                style={{
-                  backgroundColor: 'var(--mo-bg-canvas)',
-                  borderColor: 'var(--mo-border-default)',
-                }}
-                title={`${chip.label}${chip.sizeBytes ? ` (${formatImageBytes(chip.sizeBytes)})` : ''}`}
-              >
-                {chip.dataUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewImage({ src: chip.dataUrl!, alt: chip.label })}
-                    className="h-full w-full cursor-pointer overflow-hidden"
-                    aria-label={t('composer.imagePreviewTitle')}
-                  >
-                    <img
-                      src={chip.dataUrl}
-                      alt={chip.label}
-                      className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
-                    />
-                  </button>
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center">
-                    <ImageIcon className="h-5 w-5" style={{ color: 'var(--mo-fg-muted)' }} />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onRemoveChip(chip.key)}
-                  className="absolute right-1 top-1 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-black/65 text-white opacity-90 transition-opacity hover:bg-black/85"
-                  aria-label={`Remove ${chip.label}`}
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {contextChips.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {contextChips.map((chip) => {
-              const routeLabel = chip.type === 'bot' ? companionRouteLabels?.[chip.key] : undefined;
-              return (
-                <span
-                  key={chip.key}
-                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-elevated)',
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                  title={
-                    routeLabel
-                      ? t('composer.companionRouteTip', { route: routeLabel })
-                      : undefined
-                  }
-                >
-                  <span className="font-mono">@{chip.label}</span>
-                  {routeLabel && (
-                    <span
-                      className="rounded px-1 py-px text-[10px] font-medium"
-                      style={{
-                        backgroundColor: 'var(--mo-pill-bg)',
-                        color: 'var(--mo-fg-secondary)',
-                      }}
-                    >
-                      → {routeLabel}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onRemoveChip(chip.key)}
-                    className="mo-hover cursor-pointer rounded-full p-0.5"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                    aria-label={`Remove ${chip.label}`}
-                  >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        )}
+        <ComposerDropOverlay visible={draggingFiles} />
+        <ComposerAttachmentTray
+          quotedText={quotedText}
+          onClearQuote={onClearQuote}
+          attachmentNotice={attachmentNotice}
+          onDismissAttachmentNotice={onDismissAttachmentNotice}
+          imageChips={imageChips}
+          pastedTextChips={pastedTextChips}
+          contextChips={contextChips}
+          companionRouteLabels={companionRouteLabels}
+          onRemoveChip={onRemoveChip}
+          onPreviewImage={(idx) => {
+            const target = imageChips[idx];
+            if (!target?.dataUrl) return;
+            const gIdx = galleryImages.findIndex((g) => g.src === target.dataUrl && g.alt === target.label);
+            setPreviewGalleryIndex(gIdx >= 0 ? gIdx : 0);
+          }}
+          onPreviewPastedText={(chip) => setPreviewPastedChip(chip)}
+        />
 
         <textarea
           ref={textareaRef}
@@ -391,6 +282,14 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             if (images.length > 0 || otherFiles.length > 0) {
               e.preventDefault();
               onAttachLocalFiles([...images, ...otherFiles]);
+              return;
+            }
+            if (onAttachPastedText) {
+              const plain = e.clipboardData?.getData('text/plain') ?? '';
+              if (isLongPasteText(plain)) {
+                e.preventDefault();
+                onAttachPastedText(plain);
+              }
             }
           }}
           onKeyDown={(e) => {
@@ -864,9 +763,36 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
         />
       </div>
       <ImageLightboxModal
-        src={previewImage?.src ?? null}
-        alt={previewImage?.alt ?? ''}
-        onClose={() => setPreviewImage(null)}
+        images={previewGalleryIndex !== null ? galleryImages : undefined}
+        initialIndex={previewGalleryIndex ?? 0}
+        onClose={() => setPreviewGalleryIndex(null)}
+      />
+      <PastedTextPreviewModal
+        open={Boolean(previewPastedChip)}
+        title={previewPastedChip?.label ?? ''}
+        content={previewPastedChip?.content ?? ''}
+        lineCount={previewPastedChip?.lineCount}
+        onClose={() => setPreviewPastedChip(null)}
+        onExpandToInput={
+          previewPastedChip
+            ? () => {
+                const text = previewPastedChip.content ?? '';
+                const next = draft ? `${draft}${draft.endsWith('\n') ? '' : '\n'}${text}` : text;
+                onDraftChange(next, next.length);
+                onRemoveChip(previewPastedChip.key);
+                setPreviewPastedChip(null);
+                setTimeout(() => textareaRef.current?.focus(), 0);
+              }
+            : undefined
+        }
+        onRemove={
+          previewPastedChip
+            ? () => {
+                onRemoveChip(previewPastedChip.key);
+                setPreviewPastedChip(null);
+              }
+            : undefined
+        }
       />
     </div>
   );

@@ -8,6 +8,10 @@ import {
   readAndStageImageFile,
 } from './composerImages';
 import {
+  buildPastedTextChip,
+  MAX_PASTED_TEXT_CHIPS,
+} from './composerLongPaste';
+import {
   detectComposerTrigger,
   filterAtResources,
   mergeAndFilterSlashCommands,
@@ -67,6 +71,27 @@ export function useWorkspacePaletteActions(params: {
   const [fuzzyFiles, setFuzzyFiles] = useState<AtResourceItem[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const clearAttachmentNotice = useCallback(() => setAttachmentNotice(null), []);
+
+  const handleAttachPastedText = useCallback(
+    (text: string) => {
+      if (!text) return;
+      let hitLimit = false;
+      setAttachedChips((prev) => {
+        const count = prev.filter((c) => c.type === 'pasted-text').length;
+        if (count >= MAX_PASTED_TEXT_CHIPS) {
+          hitLimit = true;
+          return prev;
+        }
+        return [...prev, buildPastedTextChip(text, count)];
+      });
+      if (hitLimit) {
+        setAttachmentNotice(t('composer.pastedTextLimitReached', { max: MAX_PASTED_TEXT_CHIPS }));
+      } else {
+        setAttachmentNotice(null);
+      }
+    },
+    [setAttachedChips, t],
+  );
 
   const handleAttachLocalFiles = useCallback(
     async (fileList: FileList | File[] | null) => {
@@ -334,6 +359,7 @@ export function useWorkspacePaletteActions(params: {
     slashItems,
     atItems,
     handleAttachLocalFiles,
+    handleAttachPastedText,
     attachmentNotice,
     clearAttachmentNotice,
     handleSelectSlash,

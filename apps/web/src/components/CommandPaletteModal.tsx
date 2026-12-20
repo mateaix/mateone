@@ -4,6 +4,7 @@ import {
   Brain,
   FileCode2,
   GitCompare,
+  Keyboard,
   MessageSquare,
   MessagesSquare,
   Plus,
@@ -328,6 +329,28 @@ export function CommandPaletteModal({
             onSelectSection('chat');
             dispatchOpenInspectorTab('terminal');
             onClose();
+          },
+        },
+        {
+          key: 'action:find-in-chat',
+          group: 'actions',
+          label: t('cmd.findInChat'),
+          sublabel: '⌘F / Ctrl+F',
+          icon: Search,
+          onSelect: () => {
+            onClose();
+            setTimeout(() => window.dispatchEvent(new CustomEvent('mateone:open-chat-find')), 0);
+          },
+        },
+        {
+          key: 'action:open-shortcuts',
+          group: 'actions',
+          label: t('cmd.openShortcuts'),
+          sublabel: '⌘/ / Ctrl+/',
+          icon: Keyboard,
+          onSelect: () => {
+            onClose();
+            setTimeout(() => window.dispatchEvent(new CustomEvent('mateone:open-shortcuts')), 0);
           },
         },
         {

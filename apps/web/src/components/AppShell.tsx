@@ -22,6 +22,7 @@ import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
 import type { NavSection } from '../lib/router';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { ShortcutCheatSheetModal } from './ShortcutCheatSheetModal';
 import { readUnreadSessionMap, subscribeUnreadChanges } from './sidebarUnread';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
 import { UnifiedSidebar, type SidebarBotSummary } from './UnifiedSidebar';
@@ -90,6 +91,7 @@ export function AppShell({
   const mobileMenuOpen = controlledMobileOpen ?? internalMobileOpen;
   const setMobileMenuOpen = onMobileMenuOpenChange ?? setInternalMobileOpen;
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [health, setHealth] = useState<HealthSummary | null>(null);
   const [unreadCount, setUnreadCount] = useState<number>(
     () => Object.keys(readUnreadSessionMap()).length,
@@ -102,14 +104,33 @@ export function AppShell({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const lower = e.key.toLowerCase();
+      if (lower === 'k') {
         e.preventDefault();
         setCmdOpen((v) => !v);
+      } else if (e.key === '/' || (e.shiftKey && e.key === '?')) {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      } else if (lower === 'n' && !e.shiftKey && !e.altKey) {
+        const tag = (document.activeElement?.tagName ?? '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || document.querySelector('[role="dialog"]')) return;
+        e.preventDefault();
+        if (onNewChat) {
+          onNewChat();
+        } else {
+          onSelectSection('chat', null);
+        }
       }
     };
+    const onOpenShortcuts = () => setShortcutsOpen(true);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+    window.addEventListener('mateone:open-shortcuts', onOpenShortcuts);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mateone:open-shortcuts', onOpenShortcuts);
+    };
+  }, [onNewChat, onSelectSection]);
 
   useEffect(() => {
     apiRequest<HealthSummary>('/api/v1/health')
@@ -351,6 +372,10 @@ export function AppShell({
         onSelectSection={onSelectSection}
         onNewChat={onNewChat}
         onStartCompanionChat={onStartCompanionChat}
+      />
+      <ShortcutCheatSheetModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
     </div>
   );

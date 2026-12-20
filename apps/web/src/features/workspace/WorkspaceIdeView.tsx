@@ -48,6 +48,7 @@ import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
 import { useWorkspaceArena } from './useWorkspaceArena';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
+import { useWorkspaceShortcuts } from './useWorkspaceShortcuts';
 import { resolveFailoverRetryTarget } from './quotaFailover';
 import {
   buildModelSourceOptions,
@@ -253,18 +254,13 @@ export function WorkspaceIdeView({
   const userPinnedBottomRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
-      if (e.key === '\\') {
-        e.preventDefault();
-        setInspectorOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  const triggerActiveRef = useRef(false);
+  useWorkspaceShortcuts({
+    streaming,
+    triggerActiveRef,
+    onToggleInspector: () => setInspectorOpen((v) => !v),
+    onStopStream: () => { stopSessionStream(selectedId, (tid) => void cancelLocalCliTurn(tid)); arenaAbortRef.current?.abort(); },
+  });
 
   // Right Inspector state
   const {
@@ -1094,7 +1090,7 @@ export function WorkspaceIdeView({
     trigger,
     slashItems,
     atItems,
-    handleAttachLocalFiles, attachmentNotice, clearAttachmentNotice,
+    handleAttachLocalFiles, handleAttachPastedText, attachmentNotice, clearAttachmentNotice,
     handleSelectSlash,
     handleSelectAt,
     insertComposerChar,
@@ -1118,9 +1114,10 @@ export function WorkspaceIdeView({
     handleSendStream,
   });
 
+  triggerActiveRef.current = trigger.kind !== 'none';
   const collabPanels = useWorkspaceCollabPanels();
-  const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind } =
-    useSessionBranching({ selectedId, detail, streaming, locale, setDetail, selectSession, onRestoreDraft: handleEditMessage, onSessionsMutated });
+  const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind, handleCommitInlineEdit } =
+    useSessionBranching({ selectedId, detail, streaming, locale, setDetail, selectSession, onRestoreDraft: handleEditMessage, onResendAfterRewind: (nextText, priorMessages) => handleSendStream(nextText, [], { priorMessagesOverride: priorMessages }), onSessionsMutated });
 
   const turnQueue = useTurnQueue({
     sessionId: selectedId,
@@ -1184,6 +1181,7 @@ export function WorkspaceIdeView({
       draggingFiles={draggingFiles}
       onDraggingFilesChange={setDraggingFiles}
       onAttachLocalFiles={(files) => void handleAttachLocalFiles(files)}
+      onAttachPastedText={handleAttachPastedText}
       attachmentNotice={attachmentNotice} onDismissAttachmentNotice={clearAttachmentNotice}
       quotedText={quotedText}
       onClearQuote={() => setQuotedText(null)}
@@ -1288,6 +1286,7 @@ export function WorkspaceIdeView({
           onOpenInputHandoff={() => collabPanels.setHandoffOpen(true)}
           onOpenContinueHandoff={selectedId && persistedMessages.length > 0 ? () => setHandoffModalOpen(true) : undefined}
           hasCompanion={Boolean(activeBannerBot)}
+          hasMessages={persistedMessages.length > 0}
           glanceOpen={collabPanels.glanceOpen}
           onToggleGlance={collabPanels.toggleGlance}
         />
@@ -1390,6 +1389,7 @@ export function WorkspaceIdeView({
             }}
             onQuote={handleQuote}
             onEditMessage={handleEditMessage}
+            onCommitInlineEdit={handleCommitInlineEdit}
             onRegenerateMessage={(assistantMsg, prevUser) => void handleRegenerateMessage(assistantMsg, prevUser)}
             onShareSession={handleShareSession}
             onNavigateSection={onNavigateSection}

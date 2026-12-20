@@ -659,7 +659,7 @@ export function deriveSessionTitle(prompt: string): string {
 
 export function parseUserDisplayParts(raw: string): {
   quoteText: string | null;
-  attachments: Array<{ kind: string; label: string }>;
+  attachments: Array<{ kind: string; label: string; content?: string; lineCount?: number }>;
   images: ParsedImageAttachment[];
   bodyText: string;
 } {
@@ -672,18 +672,26 @@ export function parseUserDisplayParts(raw: string): {
     return '';
   });
   const { images, cleanedText: withoutImages } = parseAttachedImagesFromPrompt(withoutQuote);
-  const attachments: Array<{ kind: string; label: string }> = [];
+  const attachments: Array<{ kind: string; label: string; content?: string; lineCount?: number }> = [];
   const tagPattern =
-    /<(file|git-diff|attached-file|companion|memory)\b([^>]*)>[\s\S]*?<\/\1>\s*/g;
+    /<(file|git-diff|attached-file|companion|memory|pasted-text)\b([^>]*)>([\s\S]*?)<\/\1>\s*/g;
   const body = withoutImages
-    .replace(tagPattern, (_full, tag: string, attrs: string) => {
-      const attrMatch = /(?:path|name|title)="([^"]*)"/.exec(attrs);
-      const label = attrMatch?.[1] || tag;
-      attachments.push({ kind: tag, label });
+    .replace(tagPattern, (_full, tag: string, attrs: string, inner: string) => {
+      const attrMatch = /(?:path|name|title|label)="([^"]*)"/.exec(attrs);
+      const label = (attrMatch?.[1] || tag).replace(/&quot;/g, '"');
+      const linesMatch = /\blines="(\d+)"/.exec(attrs);
+      const lineCount = linesMatch ? Number(linesMatch[1]) : undefined;
+      if (tag === 'pasted-text' || tag === 'attached-file') {
+        attachments.push({ kind: tag, label, content: inner.trim(), lineCount });
+      } else {
+        attachments.push({ kind: tag, label });
+      }
       return '';
     })
     .trim();
-  const fallbackBody = images.length > 0 ? '' : (withoutImages.trim() || raw);
+  const hasRichAttachment =
+    images.length > 0 || attachments.some((a) => a.kind === 'pasted-text');
+  const fallbackBody = hasRichAttachment ? '' : (withoutImages.trim() || raw);
   return { quoteText, attachments, images, bodyText: body || fallbackBody };
 }
 

@@ -23,6 +23,7 @@ import {
   serializeAttachedImageTag,
   stripImageDataUrlsForCli,
 } from './composerImages';
+import { serializePastedTextTag } from './composerLongPaste';
 import type { AttachedContextChip } from './composerPalette';
 import {
   buildStableLocalModelSelection,
@@ -428,6 +429,9 @@ export async function resolveAttachedContextPure(
       }
       if (chip.type === 'local-file') {
         return `<attached-file name="${chip.label}">\n${chip.content ?? ''}\n</attached-file>`;
+      }
+      if (chip.type === 'pasted-text') {
+        return serializePastedTextTag(chip);
       }
       if (chip.type === 'image') {
         return serializeAttachedImageTag(chip);

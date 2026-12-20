@@ -74,6 +74,7 @@ export function useSessionBranching(params: {
   setDetail: React.Dispatch<React.SetStateAction<SessionDetailView | null>>;
   selectSession: (sid: string | null) => void;
   onRestoreDraft: (text: string) => void;
+  onResendAfterRewind?: (nextText: string, priorMessages: SessionMessage[]) => Promise<void>;
   onSessionsMutated?: () => void;
 }) {
   const {
@@ -85,6 +86,7 @@ export function useSessionBranching(params: {
     setDetail,
     selectSession,
     onRestoreDraft,
+    onResendAfterRewind,
     onSessionsMutated,
   } = params;
 
@@ -116,10 +118,29 @@ export function useSessionBranching(params: {
     onSessionsMutated?.();
   }, [selectedId, rewindTarget, streaming, setDetail, onRestoreDraft, onSessionsMutated]);
 
+  const handleCommitInlineEdit = useCallback(
+    async (targetUserMsg: SessionMessage, nextText: string) => {
+      const trimmed = nextText.trim();
+      if (!selectedId || streaming || !trimmed) return;
+      await rewindSessionToUserMessagePure({
+        sessionId: selectedId,
+        targetUserMsg,
+      });
+      const cutoffSeq = targetUserMsg.seq;
+      const priorMessages = (detail?.messages ?? []).filter((m) => m.seq < cutoffSeq);
+      setDetail((cur) => (cur ? { ...cur, messages: priorMessages } : cur));
+      void collabHubApi.tripRewindFence(selectedId, cutoffSeq).catch(() => {});
+      onSessionsMutated?.();
+      await onResendAfterRewind?.(trimmed, priorMessages);
+    },
+    [selectedId, detail, streaming, setDetail, onSessionsMutated, onResendAfterRewind],
+  );
+
   return {
     rewindTarget,
     setRewindTarget,
     handleForkFromMessage,
     handleConfirmRewind,
+    handleCommitInlineEdit,
   };
 }

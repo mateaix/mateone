@@ -147,6 +147,9 @@ export function useInlineSetupCards(params: {
     rawPrompt: string,
     quotedContext?: string | null,
   ): Promise<boolean> => {
+    if (/<(?:attached-image|attached-file|pasted-text|file|git-diff|extra-dir)\b/i.test(rawPrompt)) {
+      return false;
+    }
     const { commandText, inlineQuote, indentedCodeBlock } = extractLeadingBlockquoteAndCommand(rawPrompt);
     if (indentedCodeBlock || !commandText || !isConversationalSetupPrompt(commandText)) return false;
     const effectiveQuote =

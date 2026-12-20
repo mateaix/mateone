@@ -283,6 +283,8 @@ export function WorkspaceErrorBanner({
                   <div className="w-44">
                     <UiSelect
                       variant="toolbar"
+                      align="right"
+                      minMenuWidth={300}
                       ariaLabel={t('errorBanner.pickAltAria')}
                       value={altSelection}
                       onChange={setAltSelection}

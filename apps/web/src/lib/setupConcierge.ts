@@ -385,8 +385,19 @@ function parseTaskSessionDraft(raw: string): {
   };
 }
 
+const ATTACHMENT_BLOCK_RE =
+  /<(attached-image|attached-file|pasted-text|file|git-diff|extra-dir|memory|companion)\b[^>]*>[\s\S]*?<\/\1>\s*/gi;
+
+const STRUCTURED_ATTACHMENT_TAG_RE =
+  /<(?:attached-image|attached-file|pasted-text|file|git-diff|extra-dir)\b/i;
+
+export function stripAttachmentTagsForSetupDetection(raw: string): string {
+  return raw.replace(ATTACHMENT_BLOCK_RE, ' ').trim();
+}
+
 export function isConversationalSetupPrompt(raw: string): boolean {
-  const text = raw.trim();
+  if (STRUCTURED_ATTACHMENT_TAG_RE.test(raw)) return false;
+  const text = stripAttachmentTagsForSetupDetection(raw);
   if (!text) return false;
   if (isCompanionControlPrompt(text)) return true;
   if (/^\/(?:connect|hire|companion|bot|task|goal)\b/i.test(text)) return true;

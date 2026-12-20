@@ -2,7 +2,7 @@ import { AlertCircle, CheckCircle2, Loader2, Sparkles, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiButton, UiInput } from '../../components/ui';
-import type { InlineSetupCardItem } from './workspaceTypes';
+import { parseUserDisplayParts, type InlineSetupCardItem } from './workspaceTypes';
 
 export interface WorkspaceInlineSetupCardProps {
   card: InlineSetupCardItem;
@@ -36,17 +36,18 @@ export function WorkspaceInlineSetupCard({
     card.plan.kind === 'bot_update' ||
     card.plan.kind === 'bot_toggle_status' ||
     card.plan.kind === 'bot_memory_add';
+  const displayPrompt = parseUserDisplayParts(card.userPrompt).bodyText || card.userPrompt;
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
         <div
-          className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+          className="mo-user-bubble max-w-[82%] overflow-hidden rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
           style={{
             backgroundColor: 'var(--mo-bg-elevated)',
             color: 'var(--mo-fg-primary)',
           }}
         >
-          {card.userPrompt}
+          {displayPrompt}
         </div>
       </div>
 

@@ -7,7 +7,84 @@ import type { AttachedContextChip } from './composerPalette';
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGES_PER_TURN = 5;
-export const MAX_INLINE_DATA_URL_BYTES = 1_200_000;
+export const MAX_INLINE_DATA_URL_BYTES = 600_000;
+
+export const UPLOAD_IMAGE_MAX_LONG_EDGE = 1600;
+export const UPLOAD_IMAGE_MIN_SHORT_EDGE = 640;
+export const UPLOAD_IMAGE_MAX_PIXELS = 4_000_000;
+export const UPLOAD_IMAGE_HARD_MAX_LONG_EDGE = 4096;
+
+export interface UploadImageResizeLimits {
+  maxLongEdge?: number;
+  minShortEdge?: number;
+  maxPixels?: number;
+  hardMaxLongEdge?: number;
+}
+
+export interface UploadImageResizeTarget {
+  width: number;
+  height: number;
+  longEdge: number;
+}
+
+function normalizePositiveDim(value: number | null | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+}
+
+export function planUploadImageResize(
+  width?: number | null,
+  height?: number | null,
+  limits: UploadImageResizeLimits = {},
+): UploadImageResizeTarget | null {
+  const w = normalizePositiveDim(width);
+  const h = normalizePositiveDim(height);
+  if (w <= 0 || h <= 0) return null;
+
+  const hardMaxLongEdge = Math.max(
+    1,
+    Math.floor(limits.hardMaxLongEdge && limits.hardMaxLongEdge > 0 ? limits.hardMaxLongEdge : UPLOAD_IMAGE_HARD_MAX_LONG_EDGE),
+  );
+  const maxLongEdge = Math.min(
+    limits.maxLongEdge && limits.maxLongEdge > 0 ? limits.maxLongEdge : UPLOAD_IMAGE_MAX_LONG_EDGE,
+    hardMaxLongEdge,
+  );
+  const minShortEdge =
+    limits.minShortEdge && limits.minShortEdge > 0 ? limits.minShortEdge : UPLOAD_IMAGE_MIN_SHORT_EDGE;
+  const maxPixels = Math.max(
+    1,
+    limits.maxPixels && limits.maxPixels > 0 ? limits.maxPixels : UPLOAD_IMAGE_MAX_PIXELS,
+  );
+
+  const longEdge = Math.max(w, h);
+  const shortEdge = Math.min(w, h);
+  const totalPixels = w * h;
+  if (longEdge <= maxLongEdge && totalPixels <= maxPixels) return null;
+
+  let scale = maxLongEdge / longEdge;
+  const shortFloor = Math.min(shortEdge, minShortEdge);
+  if (shortEdge * scale < shortFloor) {
+    scale = shortFloor / shortEdge;
+  }
+  if (totalPixels * scale * scale > maxPixels) {
+    scale = Math.min(scale, Math.sqrt(maxPixels / totalPixels));
+  }
+  if (longEdge * scale > hardMaxLongEdge) {
+    scale = Math.min(scale, hardMaxLongEdge / longEdge);
+  }
+  if (scale >= 1) return null;
+
+  const roundedLong = Math.min(Math.max(1, Math.round(longEdge * scale)), hardMaxLongEdge);
+  const shortUpperBound = Math.max(1, Math.ceil((shortEdge * roundedLong) / longEdge));
+  const targetLong = Math.max(1, Math.min(roundedLong, Math.floor(maxPixels / shortUpperBound)));
+  if (targetLong >= longEdge) return null;
+
+  const targetShort = Math.max(1, Math.round((shortEdge * targetLong) / longEdge));
+  return {
+    width: w >= h ? targetLong : targetShort,
+    height: h > w ? targetLong : targetShort,
+    longEdge: targetLong,
+  };
+}
 
 const ALLOWED_IMAGE_MIME = new Set([
   'image/png',
@@ -134,8 +211,13 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-async function downscaleDataUrlIfNeeded(dataUrl: string, maxChars = MAX_INLINE_DATA_URL_BYTES): Promise<string> {
-  if (dataUrl.length <= maxChars) return dataUrl;
+async function downscaleDataUrlIfNeeded(
+  dataUrl: string,
+  mimeType?: string,
+  maxChars = MAX_INLINE_DATA_URL_BYTES,
+): Promise<string> {
+  const convertWebp = (mimeType || '').toLowerCase() === 'image/webp' || dataUrl.startsWith('data:image/webp;');
+  if (!convertWebp && dataUrl.length <= maxChars) return dataUrl;
   if (typeof document === 'undefined' || typeof Image === 'undefined') return dataUrl;
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -144,18 +226,24 @@ async function downscaleDataUrlIfNeeded(dataUrl: string, maxChars = MAX_INLINE_D
       el.onerror = () => reject(new Error('Image decode failed'));
       el.src = dataUrl;
     });
-    const maxEdge = 1600;
-    const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
-    const width = Math.max(1, Math.round((img.width || 1) * scale));
-    const height = Math.max(1, Math.round((img.height || 1) * scale));
+    const planned = planUploadImageResize(img.width, img.height);
+    if (!convertWebp && !planned && dataUrl.length <= maxChars) {
+      return dataUrl;
+    }
+    const width = planned?.width ?? Math.max(1, img.width || 1);
+    const height = planned?.height ?? Math.max(1, img.height || 1);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return dataUrl;
     ctx.drawImage(img, 0, 0, width, height);
-    const compressed = canvas.toDataURL('image/jpeg', 0.85);
-    return compressed.length < dataUrl.length ? compressed : dataUrl;
+    const jpeg = canvas.toDataURL('image/jpeg', 0.85);
+    if (convertWebp) {
+      const png = canvas.toDataURL('image/png');
+      return png.length <= jpeg.length && png.length <= maxChars ? png : jpeg;
+    }
+    return jpeg.length < dataUrl.length ? jpeg : dataUrl;
   } catch {
     return dataUrl;
   }
@@ -195,9 +283,11 @@ export async function readAndStageImageFile(file: File): Promise<StageImageResul
     // Local runtime offline: keep inline data URL so vision models still receive the image.
   }
 
-  const inlineDataUrl = await downscaleDataUrlIfNeeded(rawDataUrl);
+  const inlineDataUrl = await downscaleDataUrlIfNeeded(rawDataUrl, finalMime);
   if (inlineDataUrl.startsWith('data:image/jpeg;')) {
     finalMime = 'image/jpeg';
+  } else if (inlineDataUrl.startsWith('data:image/png;')) {
+    finalMime = 'image/png';
   }
 
   return {

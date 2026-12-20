@@ -69,11 +69,13 @@ export function ImageLightboxModal({
   const [strokes, setStrokes] = useState<AnnotationStroke[]>([]);
   const [redoStack, setRedoStack] = useState<AnnotationStroke[]>([]);
   const [activeStroke, setActiveStroke] = useState<AnnotationStroke | null>(null);
+  const activeStrokeRef = useRef<AnnotationStroke | null>(null);
   const [burning, setBurning] = useState(false);
 
   const clearAnnotationState = useCallback(() => {
     setStrokes([]);
     setRedoStack([]);
+    activeStrokeRef.current = null;
     setActiveStroke(null);
     setBurning(false);
   }, []);
@@ -405,30 +407,33 @@ export function ImageLightboxModal({
               strokes={strokes}
               activeStroke={activeStroke}
               onStartStroke={(pt) => {
-                setActiveStroke({
+                const next: AnnotationStroke = {
                   id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                   tool,
                   color,
                   width: 3,
                   points: [pt],
-                });
+                };
+                activeStrokeRef.current = next;
+                setActiveStroke(next);
               }}
               onExtendStroke={(pt) => {
-                setActiveStroke((cur) => {
-                  if (!cur) return cur;
-                  if (cur.tool === 'pen') {
-                    return { ...cur, points: [...cur.points, pt] };
-                  }
-                  return { ...cur, points: [cur.points[0], pt] };
-                });
+                const cur = activeStrokeRef.current;
+                if (!cur) return;
+                const next: AnnotationStroke =
+                  cur.tool === 'pen'
+                    ? { ...cur, points: [...cur.points, pt] }
+                    : { ...cur, points: [cur.points[0], pt] };
+                activeStrokeRef.current = next;
+                setActiveStroke(next);
               }}
               onFinishStroke={() => {
-                setActiveStroke((cur) => {
-                  if (!cur || cur.points.length === 0) return null;
-                  setStrokes((prev) => [...prev, cur]);
-                  setRedoStack([]);
-                  return null;
-                });
+                const cur = activeStrokeRef.current;
+                activeStrokeRef.current = null;
+                setActiveStroke(null);
+                if (!cur || cur.points.length === 0) return;
+                setStrokes((prev) => (prev.some((s) => s.id === cur.id) ? prev : [...prev, cur]));
+                setRedoStack([]);
               }}
             />
           )}

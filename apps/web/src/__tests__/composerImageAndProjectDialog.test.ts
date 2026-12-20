@@ -5,9 +5,15 @@ import {
   formatImageBytes,
   isImageFile,
   parseAttachedImagesFromPrompt,
+  planUploadImageResize,
   serializeAttachedImageTag,
   stripImageDataUrlsForCli,
 } from '../features/workspace/composerImages';
+import {
+  resolveUserImageTileGeometry,
+  userImageTileHeight,
+} from '../features/workspace/UserMessageImageStrip';
+import { isConversationalSetupPrompt } from '../lib/setupConcierge';
 import {
   addRecentWorkspaceRoot,
   filterWorkspaceRoots,
@@ -125,5 +131,45 @@ describe('ProjectFolderDialog recent roots helpers', () => {
 
     const afterRemove = removeRecentWorkspaceRoot('/Users/demo/alpha');
     expect(afterRemove.map((r) => r.path)).toEqual(['/Users/demo/beta']);
+  });
+});
+
+describe('multimodal setup guard, image resizing, and adaptive strip geometry', () => {
+  it('never hijacks prompts with attached image tags even when base64 contains setup keywords', () => {
+    const prompt =
+      '<attached-image name="pasted-image.png" mime="image/png" data-url="data:image/png;base64,AAAAaddBBBnvidiaCCCnimDDD">[attached image: pasted-image.png]</attached-image>\n\n这张图有啥';
+    expect(isConversationalSetupPrompt(prompt)).toBe(false);
+    expect(isConversationalSetupPrompt('帮我接入 NVIDIA NIM')).toBe(true);
+  });
+
+  it('plans upload image resizes cleanly without over-shrinking legible screenshots', () => {
+    expect(planUploadImageResize(800, 600)).toBeNull();
+    expect(planUploadImageResize(0, 100)).toBeNull();
+
+    const retina = planUploadImageResize(3200, 1800);
+    expect(retina).toEqual({ width: 1600, height: 900, longEdge: 1600 });
+
+    const tall = planUploadImageResize(1000, 4000);
+    expect(tall).not.toBeNull();
+    expect(tall!.width).toBeLessThan(1000);
+    expect(tall!.height).toBeLessThan(4000);
+    expect(tall!.width * tall!.height).toBeLessThanOrEqual(4_000_000);
+  });
+
+  it('computes aspect-aware user message image tile geometry', () => {
+    expect(userImageTileHeight(1)).toBe(176);
+    expect(userImageTileHeight(2)).toBe(132);
+    expect(userImageTileHeight(4)).toBe(104);
+
+    const wide = resolveUserImageTileGeometry({ width: 1600, height: 900 }, 176);
+    expect(wide.width).toBeGreaterThan(wide.height);
+    expect(wide.fit).toBe('cover');
+
+    const tall = resolveUserImageTileGeometry({ width: 400, height: 1600 }, 176);
+    expect(tall.anchor).toBe('top');
+    expect(tall.width).toBe(Math.round(0.7 * 176));
+
+    const tiny = resolveUserImageTileGeometry({ width: 32, height: 32 }, 176);
+    expect(tiny.fit).toBe('natural');
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { Check, Eraser, FileCode2, FileText, Image as ImageIcon, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
+import { Check, Eraser, FileCode2, FileText, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTheme } from '../../theme';
 import { useI18n, type I18nParams } from '../../i18n';
@@ -32,6 +32,8 @@ import { ChatFindInPageBar } from './ChatFindInPageBar';
 import { CollapsibleUserMessage } from './CollapsibleUserMessage';
 import { InlineUserMessageEditor } from './InlineUserMessageEditor';
 import { InterruptedTurnBanner } from './InterruptedTurnBanner';
+import { clearSessionInterrupted } from './useStreamBuffer';
+import { UserMessageImageStrip } from './UserMessageImageStrip';
 import { PinnedPlanTodoBar } from './PinnedPlanTodoBar';
 import { deriveLatestSessionPlan } from './planTodoProjection';
 import {
@@ -533,7 +535,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     <>
                     <div
                       data-selection-quote-body="1"
-                      className="mo-user-bubble max-w-[82%] space-y-2 rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                      className="mo-user-bubble max-w-[82%] space-y-2 overflow-hidden rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
                       style={{
                         color: 'var(--mo-fg-primary)',
                       }}
@@ -617,48 +619,21 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                         </div>
                       )}
                       {parsedUser.images.length > 0 && (
-                        <div className="flex flex-wrap gap-2" data-testid="message-image-strip">
-                          {parsedUser.images.map((img, iIdx) =>
-                            img.dataUrl ? (
-                              <button
-                                key={`${img.name}-${iIdx}`}
-                                type="button"
-                                onClick={() => {
-                                  const gIdx = galleryForMsg.findIndex(
-                                    (g) => g.src === img.dataUrl && g.alt === img.name,
-                                  );
-                                  setPreviewGallery({
-                                    images: galleryForMsg,
-                                    initialIndex: gIdx >= 0 ? gIdx : 0,
-                                  });
-                                }}
-                                className="group block h-24 w-24 cursor-pointer overflow-hidden rounded-xl border"
-                                style={{ borderColor: 'var(--mo-border-default)' }}
-                                title={img.name}
-                              >
-                                <img
-                                  src={img.dataUrl}
-                                  alt={img.name}
-                                  className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
-                                />
-                              </button>
-                            ) : (
-                              <span
-                                key={`${img.name}-${iIdx}`}
-                                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
-                                style={{
-                                  backgroundColor: 'var(--mo-bg-surface)',
-                                  borderColor: 'var(--mo-border-default)',
-                                  color: 'var(--mo-fg-secondary)',
-                                }}
-                                title={img.path || img.name}
-                              >
-                                <ImageIcon className="h-3 w-3 shrink-0" />
-                                <span>{img.name}</span>
-                              </span>
-                            ),
-                          )}
-                        </div>
+                        <UserMessageImageStrip
+                          images={parsedUser.images}
+                          onOpenGallery={(iIdx) => {
+                            const target = parsedUser.images[iIdx];
+                            const gIdx = target?.dataUrl
+                              ? galleryForMsg.findIndex(
+                                  (g) => g.src === target.dataUrl && g.alt === target.name,
+                                )
+                              : 0;
+                            setPreviewGallery({
+                              images: galleryForMsg,
+                              initialIndex: gIdx >= 0 ? gIdx : 0,
+                            });
+                          }}
+                        />
                       )}
                       {parsedUser.quoteText && (
                         <UserQuoteCard quoteText={parsedUser.quoteText} />
@@ -875,19 +850,36 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               />
             ))}
 
-            {optimisticUserText && (
-              <div className="flex justify-end">
-                <div
-                  className="max-w-[82%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-elevated)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                >
-                  {optimisticUserText}
+            {optimisticUserText && (() => {
+              const parsedOpt = parseUserDisplayParts(optimisticUserText);
+              const optGallery: LightboxImageItem[] = parsedOpt.images
+                .filter((img): img is typeof img & { dataUrl: string } => Boolean(img.dataUrl))
+                .map((img) => ({ src: img.dataUrl, alt: img.name }));
+              return (
+                <div className="flex justify-end">
+                  <div
+                    className="mo-user-bubble max-w-[82%] space-y-2 overflow-hidden rounded-3xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
+                    style={{
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    {parsedOpt.images.length > 0 && (
+                      <UserMessageImageStrip
+                        images={parsedOpt.images}
+                        onOpenGallery={(iIdx) => {
+                          if (optGallery.length === 0) return;
+                          setPreviewGallery({
+                            images: optGallery,
+                            initialIndex: Math.min(iIdx, optGallery.length - 1),
+                          });
+                        }}
+                      />
+                    )}
+                    {parsedOpt.bodyText && <div>{parsedOpt.bodyText}</div>}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {streaming && !arenaState && (
               <div className="flex items-start gap-3.5">
@@ -968,7 +960,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               onDismiss={() => setDismissedAskMsgId(clarificationCard.messageId)}
             />
           )}
-          {onContinueInterrupted && (
+          {onContinueInterrupted && !trailingUnansweredBody && (
             <InterruptedTurnBanner
               sessionId={selectedId}
               streaming={streaming}
@@ -992,7 +984,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               <button
                 type="button"
                 data-testid="unanswered-retry-btn"
-                onClick={() => onRetryUnanswered(trailingUnansweredRaw)}
+                onClick={() => {
+                  clearSessionInterrupted(selectedId);
+                  onRetryUnanswered(trailingUnansweredRaw);
+                }}
                 className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium"
                 style={{
                   borderColor: 'var(--mo-border-default)',
@@ -1008,6 +1003,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                   <div className="w-40">
                     <UiSelect
                       variant="toolbar"
+                      align="right"
+                      minMenuWidth={300}
                       ariaLabel={t('stream.pickAltModelAria')}
                       value={unansweredAlt}
                       onChange={setUnansweredAlt}
@@ -1017,7 +1014,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                   <button
                     type="button"
                     data-testid="unanswered-switch-retry-btn"
-                    onClick={() => onRetryUnanswered(trailingUnansweredRaw, unansweredAlt)}
+                    onClick={() => {
+                      clearSessionInterrupted(selectedId);
+                      onRetryUnanswered(trailingUnansweredRaw, unansweredAlt);
+                    }}
                     className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-opacity hover:opacity-90"
                     style={{
                       backgroundColor: 'var(--mo-send-bg)',

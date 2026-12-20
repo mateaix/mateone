@@ -67,7 +67,8 @@ export function detectPastedPathOrSessionLink(
   const isAbs = normPath.startsWith('/') || /^[A-Za-z]:\//.test(normPath);
 
   if (isAbs) {
-    if (!normRoot || normRoot === '.' || !normPath.startsWith(`${normRoot}/`)) {
+    const rootPrefix = normRoot.endsWith('/') ? normRoot : `${normRoot}/`;
+    if (!normRoot || normRoot === '.' || !normPath.startsWith(rootPrefix)) {
       return null;
     }
   }

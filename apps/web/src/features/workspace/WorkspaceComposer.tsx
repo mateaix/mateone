@@ -174,6 +174,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
   } = props;
 
   const dragDepthRef = useRef(0);
+  const cwdBtnRef = useRef<HTMLButtonElement | null>(null);
   const { recordPrompt, resetNavigation, navigateHistory } = useComposerPromptHistory();
   const handleSendWithHistory = () => {
     if (draft.trim()) recordPrompt(draft);
@@ -662,6 +663,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
             <div className="relative shrink-0">
               <button
+                ref={cwdBtnRef}
                 type="button"
                 data-testid="composer-cwd-toggle"
                 onClick={() => {
@@ -697,6 +699,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               </button>
               <QuickWorkspacePopover
                 open={quickWsOpen}
+                anchorRef={cwdBtnRef}
                 workspaceRoot={workspaceRoot}
                 extraDirs={extraDirs}
                 onClose={() => setQuickWsOpen(false)}

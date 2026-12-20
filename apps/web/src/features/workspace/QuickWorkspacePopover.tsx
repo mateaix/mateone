@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Folder,
@@ -15,6 +16,7 @@ import { getRecentWorkspaceRoots } from './ProjectFolderDialog';
 
 export interface QuickWorkspacePopoverProps {
   open: boolean;
+  anchorRef?: RefObject<HTMLElement | null>;
   workspaceRoot: string;
   extraDirs: string[];
   onClose: () => void;
@@ -26,6 +28,7 @@ export interface QuickWorkspacePopoverProps {
 
 export function QuickWorkspacePopover({
   open,
+  anchorRef,
   workspaceRoot,
   extraDirs,
   onClose,
@@ -38,8 +41,18 @@ export function QuickWorkspacePopover({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [worktrees, setWorktrees] = useState<GitWorktreeItem[]>([]);
   const [loadingWt, setLoadingWt] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number }>({
+    top: 120,
+    left: 16,
+    width: 300,
+  });
 
   const normalizedRoot = normalizeExtraDirPath(workspaceRoot);
+  const isBareRoot =
+    !normalizedRoot ||
+    normalizedRoot === '.' ||
+    normalizedRoot === '/' ||
+    /^[A-Za-z]:[\\/]?$/.test(normalizedRoot);
 
   const recentRoots = useMemo(() => {
     if (!open) return [];
@@ -48,12 +61,47 @@ export function QuickWorkspacePopover({
       .slice(0, 5);
   }, [open, normalizedRoot]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const reposition = () => {
+      const anchor = anchorRef?.current;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(300, Math.max(220, vw - 24));
+      if (!anchor) {
+        setCoords({ top: Math.max(16, vh - 260), left: Math.max(12, vw - width - 12), width });
+        return;
+      }
+      const rect = anchor.getBoundingClientRect();
+      const popH = rootRef.current?.offsetHeight || 220;
+      const spaceAbove = rect.top - 12;
+      const spaceBelow = vh - rect.bottom - 12;
+      let top =
+        spaceAbove >= popH || spaceAbove >= spaceBelow
+          ? rect.top - popH - 8
+          : rect.bottom + 8;
+      top = Math.max(12, Math.min(vh - popH - 12, top));
+      let left = rect.left;
+      if (left + width > vw - 12) left = vw - width - 12;
+      left = Math.max(12, left);
+      setCoords({ top, left, width });
+    };
+    reposition();
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    return () => {
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
+    };
+  }, [open, anchorRef, extraDirs.length, worktrees.length, recentRoots.length]);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+      const target = e.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      if (anchorRef?.current?.contains(target)) return;
+      onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -68,11 +116,12 @@ export function QuickWorkspacePopover({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, onClose]);
+  }, [open, anchorRef, onClose]);
 
   useEffect(() => {
-    if (!open || !normalizedRoot || normalizedRoot === '.') {
+    if (!open || isBareRoot) {
       setWorktrees([]);
+      setLoadingWt(false);
       return;
     }
     let cancelled = false;
@@ -92,17 +141,23 @@ export function QuickWorkspacePopover({
     return () => {
       cancelled = true;
     };
-  }, [open, normalizedRoot]);
+  }, [open, normalizedRoot, isBareRoot]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       ref={rootRef}
       data-testid="quick-workspace-popover"
       role="dialog"
       aria-label={t('wsQuick.title')}
-      className="mo-popover-panel absolute bottom-9 right-0 z-50 w-[300px] max-w-[calc(100vw-2rem)] rounded-2xl p-2.5 text-xs shadow-xl sm:left-0 sm:right-auto"
+      style={{
+        position: 'fixed',
+        top: `${coords.top}px`,
+        left: `${coords.left}px`,
+        width: `${coords.width}px`,
+      }}
+      className="mo-popover-panel z-[80] max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl p-2.5 text-xs shadow-xl"
     >
       {/* Primary Workspace */}
       <div className="flex items-center justify-between gap-2 pb-2">
@@ -277,6 +332,7 @@ export function QuickWorkspacePopover({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

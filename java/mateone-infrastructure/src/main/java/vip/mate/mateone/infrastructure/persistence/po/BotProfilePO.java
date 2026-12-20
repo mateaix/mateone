@@ -1,6 +1,8 @@
 package vip.mate.mateone.infrastructure.persistence.po;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -12,9 +14,12 @@ public class BotProfilePO {
     private String accountId;
     private String name;
     private String avatarJson;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String rolePrompt;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String systemInstructions;
     private String defaultHarness;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String defaultModel;
     private String skillsJson;
     private String toolsJson;

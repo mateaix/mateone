@@ -13,6 +13,7 @@ import { CLI_PREFS_EVENT, MODELS_PREFS_EVENT, PREF_HIDDEN_KEY, readJsonMap, read
 import { parseModelsJsonArray, type AccountWalletView, type ManagedCloudModelView } from '../models/types';
 import { type AttachedContextChip, type BotSummary, type MemorySummary, type SkillSummary } from './composerPalette';
 import { normalizeBotProfile } from '../bots/companionTypes';
+import { handleContextResetCommand, sliceMessagesAfterReset } from '../bots/companionUxStore';
 import { buildCliCompanionPrompt, buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
 import { SessionHandoffModal } from './SessionHandoffModal';
@@ -739,6 +740,7 @@ export function WorkspaceIdeView({
       setSessionError(effectiveSelectedId, null);
     }
 
+    if (/^\/clear(?:\s+context)?$/i.test(rawUserText)) { handleContextResetCommand(effectiveSelectedId, detail?.messages ?? []); return; }
     const canTrySetup = activeChips.length === 0 && (!activeQuote || rawUserText.startsWith('/') || rawUserText.startsWith('>'));
     if (canTrySetup && (await tryStartConversationalSetup(rawInput, activeQuote))) {
       return;
@@ -761,7 +763,7 @@ export function WorkspaceIdeView({
     const resolvedPriorMessages = options?.priorMessagesOverride ?? detail?.messages ?? [];
 
     try {
-      const priorMessages = options?.priorMessagesOverride ?? detail?.messages ?? [];
+      const priorMessages = sliceMessagesAfterReset(effectiveSelectedId, options?.priorMessagesOverride ?? detail?.messages ?? []);
       const contextBlock = await resolveAttachedContext(activeChips);
       const clippedQuote = activeQuote
         ? activeQuote

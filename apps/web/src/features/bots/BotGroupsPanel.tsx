@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Plus,
   Send,
+  Settings2,
   Square,
   Trash2,
   UserPlus,
@@ -32,6 +33,9 @@ import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiEmptyState, UiInput, UiSelect } from '../../components/ui';
 import { BotGroupExecutionDrawer } from './BotGroupExecutionDrawer';
 import { BotGroupMessageItem } from './BotGroupMessageItem';
+import { CompanionModelRecoveryBanner } from './CompanionModelRecoveryBanner';
+import { GroupMemberQuickEditModal } from './GroupMemberQuickEditModal';
+import { detectCompanionModelIssue } from './companionModelHealth';
 import {
   GROUP_UNREAD_UPDATED_EVENT,
   cycleGroupNotificationMode,
@@ -86,9 +90,11 @@ interface FailedGroupReply {
 
 export function BotGroupsPanel({
   bots,
+  onBotsMutated,
 }: {
   bots: RawBotProfile[];
   isZh?: boolean;
+  onBotsMutated?: () => void;
 }) {
   const { t, locale } = useI18n();
   const isZh = locale === 'zh-CN';
@@ -112,6 +118,7 @@ export function BotGroupsPanel({
   const [replyQuote, setReplyQuote] = useState<GroupQuoteMeta | null>(null);
   const [failedReplies, setFailedReplies] = useState<FailedGroupReply[]>([]);
   const [traceTarget, setTraceTarget] = useState<{ msg: BotGroupMessage; bot: NormalizedBotProfile | null } | null>(null);
+  const [editingMember, setEditingMember] = useState<NormalizedBotProfile | null>(null);
   const [notifyMode, setNotifyMode] = useState<GroupNotificationMode>('all');
   const selectedGroupIdRef = useRef<string | null>(null);
   const composerInputRef = useRef<HTMLInputElement | null>(null);
@@ -214,6 +221,11 @@ export function BotGroupsPanel({
     window.addEventListener(GROUP_UNREAD_UPDATED_EVENT, syncNotify);
     return () => window.removeEventListener(GROUP_UNREAD_UPDATED_EVENT, syncNotify);
   }, []);
+
+  const healthEnv = useMemo(
+    () => ({ cliHarnesses, localModels, providers }),
+    [cliHarnesses, localModels, providers],
+  );
 
   const memberBots = useMemo(
     () =>
@@ -719,8 +731,9 @@ export function BotGroupsPanel({
               </div>
               <div className="space-y-1">
                 {memberBots.map((mb) => {
+                  const memberIssue = detectCompanionModelIssue(mb, healthEnv);
                   return (
-                    <div key={mb.id} className="flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 text-xs">
+                    <div key={mb.id} className="flex items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-xs">
                       <button
                         type="button"
                         onClick={() => setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@${mb.name} `)}
@@ -728,11 +741,26 @@ export function BotGroupsPanel({
                         title={t('bots.groups.mentionTitle')}
                       >
                         <span
-                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+                          className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
                         >
                           <CompanionAvatar emoji={mb.avatar.emoji} color={mb.avatar.color} name={mb.name} />
+                          {memberIssue && (
+                            <span
+                              className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border bg-amber-400"
+                              style={{ borderColor: 'var(--mo-composer-bg)' }}
+                            />
+                          )}
                         </span>
                         <span className="truncate font-medium">{mb.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`group-member-edit-btn-${mb.id}`}
+                        onClick={() => setEditingMember(mb)}
+                        title={t('companionUx3.groupEdit.btnTooltip')}
+                        className="cursor-pointer rounded p-0.5 opacity-60 hover:opacity-100"
+                      >
+                        <Settings2 className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
@@ -917,6 +945,17 @@ export function BotGroupsPanel({
                       <summary className="cursor-pointer">{t('companionUx.group.failedDetail')}</summary>
                       <pre className="mt-1 whitespace-pre-wrap font-mono text-[10px] text-red-500">{fail.error}</pre>
                     </details>
+                    <CompanionModelRecoveryBanner
+                      bot={fail.bot.raw}
+                      issue={detectCompanionModelIssue(fail.bot, healthEnv)}
+                      runtimeError={fail.error}
+                      compact
+                      onFixed={() => {
+                        setFailedReplies((prev) => prev.filter((r) => r.id !== fail.id));
+                        onBotsMutated?.();
+                      }}
+                      onOpenSettings={() => setEditingMember(fail.bot)}
+                    />
                   </div>
                 </div>
               ))}
@@ -1189,6 +1228,13 @@ export function BotGroupsPanel({
         message={traceTarget?.msg ?? null}
         botInfo={traceTarget?.bot ?? null}
         onClose={() => setTraceTarget(null)}
+      />
+
+      <GroupMemberQuickEditModal
+        bot={editingMember}
+        cliHarnesses={cliHarnesses}
+        onClose={() => setEditingMember(null)}
+        onSaved={() => onBotsMutated?.()}
       />
     </div>
   );

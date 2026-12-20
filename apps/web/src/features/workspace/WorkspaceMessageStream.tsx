@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, FileCode2, Pencil, RefreshCw, Shuffle } from 'lucide-react';
+import { ArrowDown, Eraser, FileCode2, Pencil, RefreshCw, RotateCcw, Shuffle } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -14,7 +14,14 @@ import { TurnChangeSetCard } from './TurnChangeSetCard';
 import { PersistedToolCallsFold } from './PersistedToolCallsFold';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
 import { CompanionLearningFooter } from './CompanionLearningFooter';
-import { findCompanionIdForDmSession } from '../bots/companionUxStore';
+import {
+  CONTEXT_RESET_UPDATED_EVENT,
+  clearSessionContextReset,
+  findCompanionIdForDmSession,
+  getSessionContextReset,
+  handleContextResetCommand,
+} from '../bots/companionUxStore';
+import { normalizeBotProfile } from '../bots/companionTypes';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
 import { WorkspaceInlineSetupCard } from './WorkspaceInlineSetupCard';
 import { AssistantAvatar, UserQuoteCard } from './WorkspaceMessageComponents';
@@ -158,12 +165,62 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const activeDmCompanion = useMemo<SidebarBotSummary | null>(() => {
     if (selectedCompanion) return selectedCompanion;
     const ownerId = findCompanionIdForDmSession(selectedId);
-    if (!ownerId) return null;
-    const found = bots.find((b) => b.id === ownerId);
-    return found ? (found as SidebarBotSummary) : null;
+    if (ownerId) {
+      const found = bots.find((b) => b.id === ownerId);
+      if (found) return found as SidebarBotSummary;
+    }
+    if (selectedId) {
+      const canonical = bots.find((b) => normalizeBotProfile(b).avatar.canonicalSessionId === selectedId);
+      if (canonical) return canonical as SidebarBotSummary;
+    }
+    return null;
   }, [selectedCompanion, selectedId, bots]);
 
   const { t } = useI18n();
+  const [resetTick, setResetTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setResetTick((n) => n + 1);
+    window.addEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
+    window.addEventListener('storage', bump);
+    return () => {
+      window.removeEventListener(CONTEXT_RESET_UPDATED_EVENT, bump);
+      window.removeEventListener('storage', bump);
+    };
+  }, []);
+  const contextReset = useMemo(() => {
+    void resetTick;
+    return getSessionContextReset(selectedId);
+  }, [selectedId, resetTick]);
+  const resetAfterIdFound = Boolean(
+    contextReset?.afterMessageId && persistedMessages.some((pm) => pm.id === contextReset.afterMessageId),
+  );
+  const renderContextResetDivider = () => {
+    if (!contextReset || !selectedId) return null;
+    return (
+      <div
+        data-testid="companion-context-reset-divider"
+        className="my-3 flex items-center gap-3 text-[11px]"
+        style={{ color: 'var(--mo-fg-muted)' }}
+      >
+        <div className="h-px flex-1" style={{ backgroundColor: 'var(--mo-border-default)' }} />
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <Eraser className="h-3 w-3 opacity-75" />
+          <span>{t('companionUx3.clear.dividerLabel')}</span>
+          <button
+            type="button"
+            data-testid="companion-context-reset-undo"
+            onClick={() => clearSessionContextReset(selectedId)}
+            className="mo-hover inline-flex cursor-pointer items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+          >
+            <RotateCcw className="h-2.5 w-2.5" />
+            <span>{t('companionUx3.clear.undoBtn')}</span>
+          </button>
+        </span>
+        <div className="h-px flex-1" style={{ backgroundColor: 'var(--mo-border-default)' }} />
+      </div>
+    );
+  };
   const lastMsg = persistedMessages.length > 0 ? persistedMessages[persistedMessages.length - 1] : null;
   const trailingUnansweredRaw =
     !streaming && !arenaState && !chatError && lastMsg?.role === 'user'
@@ -215,19 +272,37 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           className={`mx-auto flex min-h-full flex-col px-4 py-6 ${arenaState ? 'max-w-5xl' : 'max-w-3xl'}`}
         >
           {activeDmCompanion && onOpenSession && (
-            <div className="mb-4 border-b pb-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <CompanionDmThreadsBar
-                bot={activeDmCompanion}
-                activeSessionId={selectedId}
-                onSelectSession={(sid) => {
-                  if (sid) {
-                    onOpenSession(sid);
-                  } else {
-                    onStartCompanionChat?.(activeDmCompanion);
-                  }
-                }}
-                onSessionsMutated={onSessionsMutated}
-              />
+            <div
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-2.5"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+            >
+              <div className="min-w-0 flex-1">
+                <CompanionDmThreadsBar
+                  bot={activeDmCompanion}
+                  activeSessionId={selectedId}
+                  onSelectSession={(sid) => {
+                    if (sid) {
+                      onOpenSession(sid);
+                    } else {
+                      onStartCompanionChat?.(activeDmCompanion);
+                    }
+                  }}
+                  onSessionsMutated={onSessionsMutated}
+                />
+              </div>
+              {selectedId && persistedMessages.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="companion-clear-context-btn"
+                  title={t('companionUx3.clear.btnTooltip')}
+                  onClick={() => handleContextResetCommand(selectedId, persistedMessages)}
+                  className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-medium"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                >
+                  <Eraser className="h-3 w-3" />
+                  <span>{t('companionUx3.clear.btnLabel')}</span>
+                </button>
+              )}
             </div>
           )}
           <div className="space-y-6 pb-6">
@@ -305,6 +380,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       onRewind={onRewindToMessage ? () => onRewindToMessage(m) : undefined}
                       onStartThread={onStartThreadFromMessage ? () => onStartThreadFromMessage(m) : undefined}
                     />
+                    {contextReset?.afterMessageId === m.id && renderContextResetDivider()}
                   </div>
                 );
               }
@@ -323,7 +399,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               const persistedTools = parsePersistedToolCalls(m.toolCallsJson);
               const hasBodyText = Boolean((m.contentText ?? '').trim());
               return (
-                <div key={m.id} data-msg-id={m.id} className="flex items-start gap-3.5">
+                <div key={m.id} data-msg-id={m.id} className="space-y-3">
+                <div className="flex items-start gap-3.5">
                   <AssistantAvatar companion={turnCompanion} />
                   <div data-selection-quote-body="1" className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm">
                     {persistedTools.length > 0 && (
@@ -436,8 +513,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     })()}
                   </div>
                 </div>
+                {contextReset?.afterMessageId === m.id && renderContextResetDivider()}
+                </div>
               );
             })}
+            {contextReset && !resetAfterIdFound && renderContextResetDivider()}
 
             {arenaState && (
               <WorkspaceArenaCard

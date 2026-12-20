@@ -24,6 +24,12 @@ import { useI18n } from '../../i18n';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import {
+  discoverLocalModelsDualPlane,
+  probeLocalServices,
+  type LocalCliHarnessInfo,
+} from '../../lib/localRuntime';
+import type { CustomProviderOption, DiscoveredLocalModel } from '../workspace/workspaceTypes';
+import {
   STREAMING_SESSIONS_EVENT,
   getActiveStreamingSessionIds,
 } from '../workspace/useStreamBuffer';
@@ -37,7 +43,9 @@ import {
 } from '../../components/ui';
 import { BotGroupsPanel } from './BotGroupsPanel';
 import { BotSettingsDrawer } from './BotSettingsDrawer';
+import { CompanionModelRecoveryBanner } from './CompanionModelRecoveryBanner';
 import { EnterpriseRolePacksPanel } from './EnterpriseRolePacksPanel';
+import { detectCompanionModelIssue } from './companionModelHealth';
 import {
   listCompanionDmThreads,
   listLearningReceipts,
@@ -98,8 +106,32 @@ export function BotsView({
   const [showDiscovery, setShowDiscovery] = useState(false);
   const [streamingIds, setStreamingIds] = useState<string[]>(() => getActiveStreamingSessionIds());
   const [imBindingsByBot, setImBindingsByBot] = useState<Record<string, string[]>>({});
+  const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
+  const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
+  const [providers, setProviders] = useState<CustomProviderOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void Promise.all([
+      probeLocalServices().catch(() => ({ harnesses: [] as LocalCliHarnessInfo[] })),
+      discoverLocalModelsDualPlane()
+        .then((r) => r.report)
+        .catch(() => ({ models: [] as DiscoveredLocalModel[] })),
+      apiRequest<{ customProviders?: CustomProviderOption[] }>('/api/v1/models/catalog').catch(
+        () => ({ customProviders: [] as CustomProviderOption[] }),
+      ),
+    ]).then(([probe, disc, cat]) => {
+      if (probe.harnesses) setCliHarnesses(probe.harnesses);
+      setLocalModels(disc.models ?? []);
+      setProviders((cat.customProviders ?? []).filter((p) => p.enabled));
+    });
+  }, []);
+
+  const healthEnv = useMemo(
+    () => ({ cliHarnesses, localModels, providers }),
+    [cliHarnesses, localModels, providers],
+  );
 
   useEffect(() => {
     const syncStreaming = () => setStreamingIds(getActiveStreamingSessionIds());
@@ -336,7 +368,7 @@ export function BotsView({
       )}
 
       {activeTab === 'groups' ? (
-        <BotGroupsPanel bots={bots} />
+        <BotGroupsPanel bots={bots} onBotsMutated={() => void refresh()} />
       ) : (
         <>
           {bots.length === 0 ? (
@@ -506,6 +538,7 @@ export function BotsView({
                   ...dmThreads.map((th) => th.sessionId),
                 ].filter((id): id is string => Boolean(id));
                 const isStreaming = botSessionIds.some((sid) => streamingSet.has(sid));
+                const modelIssue = detectCompanionModelIssue(bot, healthEnv);
                 return (
                   <div
                     key={bot.id}
@@ -635,6 +668,18 @@ export function BotsView({
                           </span>
                         )}
                       </div>
+
+                      {modelIssue && (
+                        <div className="mt-2.5">
+                          <CompanionModelRecoveryBanner
+                            bot={bot.raw}
+                            issue={modelIssue}
+                            compact
+                            onFixed={() => void refresh()}
+                            onOpenSettings={() => openEditDrawer(bot.raw)}
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-end gap-1.5 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>

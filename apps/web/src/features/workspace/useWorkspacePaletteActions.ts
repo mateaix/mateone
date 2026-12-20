@@ -217,6 +217,7 @@ export function useWorkspacePaletteActions(params: {
         setQuotedText(null);
         setAttachedChips([]);
         focusComposerAt(0);
+        void handleSendStream('/clear');
         return;
       } else if (cmd.name === 'handoff') {
         const idx = HARNESS_OPTIONS.findIndex((h) => h.id === activeHarness);

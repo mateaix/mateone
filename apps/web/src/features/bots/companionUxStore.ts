@@ -63,13 +63,21 @@ export interface SidebarGroupBadge {
   collapsedGrayContribution: number;
 }
 
+export interface SessionContextReset {
+  sessionId: string;
+  afterMessageId: string | null;
+  resetAtMs: number;
+}
+
 export const GROUP_UNREAD_UPDATED_EVENT = 'mateone:group-unread-updated';
+export const CONTEXT_RESET_UPDATED_EVENT = 'mateone:context-reset-updated';
 
 const DM_THREADS_KEY = 'mateone.companion.dmThreads.v1';
 const LEARNING_RECEIPTS_KEY = 'mateone.companion.learningReceipts.v1';
 const GROUP_REACTIONS_KEY = 'mateone.group.reactions.v1';
 const GROUP_NOTIFY_MODE_KEY = 'mateone.group.notifyMode.v1';
 const GROUP_UNREAD_KEY = 'mateone.group.unread.v1';
+const CONTEXT_RESET_KEY = 'mateone.companion.contextReset.v1';
 
 const MAX_THREADS_PER_BOT = 30;
 const MAX_RECEIPTS_PER_BOT = 120;
@@ -418,4 +426,87 @@ export function computeSidebarGroupBadge(
     collapsedBlueDot,
     collapsedGrayContribution,
   };
+}
+
+function dispatchContextResetUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(CONTEXT_RESET_UPDATED_EVENT));
+  }
+}
+
+export function getSessionContextReset(
+  sessionId: string | null | undefined,
+): SessionContextReset | null {
+  if (!sessionId) return null;
+  const all = readStorageJson<Record<string, SessionContextReset>>(CONTEXT_RESET_KEY, {});
+  const entry = all[sessionId];
+  if (!entry || typeof entry.resetAtMs !== 'number') return null;
+  return entry;
+}
+
+export function setSessionContextReset(
+  sessionId: string,
+  afterMessageId: string | null,
+): SessionContextReset {
+  const all = readStorageJson<Record<string, SessionContextReset>>(CONTEXT_RESET_KEY, {});
+  const entry: SessionContextReset = {
+    sessionId,
+    afterMessageId,
+    resetAtMs: Date.now(),
+  };
+  all[sessionId] = entry;
+  writeStorageJson(CONTEXT_RESET_KEY, all);
+  dispatchContextResetUpdated();
+  return entry;
+}
+
+export function clearSessionContextReset(sessionId: string): void {
+  const all = readStorageJson<Record<string, SessionContextReset>>(CONTEXT_RESET_KEY, {});
+  if (!(sessionId in all)) return;
+  delete all[sessionId];
+  writeStorageJson(CONTEXT_RESET_KEY, all);
+  dispatchContextResetUpdated();
+}
+
+export function handleContextResetCommand(
+  sessionId: string | null | undefined,
+  messages: Array<{ id: string }>,
+): boolean {
+  if (!sessionId) return false;
+  const afterMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
+  setSessionContextReset(sessionId, afterMessageId);
+  return true;
+}
+
+export function sliceMessagesAfterReset<T extends { id: string; createdAt?: number }>(
+  sessionId: string | null | undefined,
+  messages: T[],
+): T[] {
+  const reset = getSessionContextReset(sessionId);
+  if (!reset) return messages;
+  if (reset.afterMessageId) {
+    const idx = messages.findIndex((m) => m.id === reset.afterMessageId);
+    if (idx >= 0) {
+      return messages.slice(idx + 1);
+    }
+  }
+  return messages.filter((m) => typeof m.createdAt === 'number' && m.createdAt > reset.resetAtMs);
+}
+
+export function listAllCompanionDmThreads(): CompanionDmThread[] {
+  const all = readStorageJson<Record<string, CompanionDmThread[]>>(DM_THREADS_KEY, {});
+  const out: CompanionDmThread[] = [];
+  for (const list of Object.values(all)) {
+    if (Array.isArray(list)) out.push(...list);
+  }
+  return out.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+}
+
+export function listAllLearningReceipts(): CompanionLearningReceipt[] {
+  const all = readStorageJson<Record<string, CompanionLearningReceipt[]>>(LEARNING_RECEIPTS_KEY, {});
+  const out: CompanionLearningReceipt[] = [];
+  for (const list of Object.values(all)) {
+    if (Array.isArray(list)) out.push(...list);
+  }
+  return out.sort((a, b) => b.createdAtMs - a.createdAtMs);
 }

@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
+  Brain,
   FileCode2,
   GitCompare,
   MessageSquare,
+  MessagesSquare,
   Plus,
   Search,
   SunMoon,
   Terminal,
+  Users,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { apiRequest } from '../lib/api';
@@ -21,7 +24,25 @@ import {
 import type { NavSection } from '../lib/router';
 import { useTheme } from '../theme';
 import { getStoredWorkspaceRoot } from '../features/workspace/workspaceTypes';
+import {
+  normalizeBotProfile,
+  type BotGroup,
+  type RawBotProfile,
+} from '../features/bots/companionTypes';
+import {
+  listAllCompanionDmThreads,
+  listAllLearningReceipts,
+  type CompanionDmThread,
+  type CompanionLearningReceipt,
+} from '../features/bots/companionUxStore';
 import type { SidebarBotSummary } from './UnifiedSidebar';
+
+interface CompanionMemorySearchRow {
+  id: string;
+  category?: string;
+  content: string;
+  botId?: string | null;
+}
 
 interface SessionRow {
   session: {
@@ -109,7 +130,7 @@ export function CommandPaletteModal({
   open: boolean;
   onClose: () => void;
   navItems: PaletteNavItem[];
-  onSelectSection: (section: NavSection, sessionId?: string | null) => void;
+  onSelectSection: (section: NavSection, sessionId?: string | null, queryStr?: string) => void;
   onNewChat?: () => void;
   onStartCompanionChat?: (bot: SidebarBotSummary) => void;
 }) {
@@ -121,6 +142,10 @@ export function CommandPaletteModal({
   const [sessionHits, setSessionHits] = useState<SessionSearchHit[]>([]);
   const [searchingSessions, setSearchingSessions] = useState(false);
   const [bots, setBots] = useState<SidebarBotSummary[]>([]);
+  const [botGroups, setBotGroups] = useState<BotGroup[]>([]);
+  const [dmThreads, setDmThreads] = useState<CompanionDmThread[]>([]);
+  const [learningReceipts, setLearningReceipts] = useState<CompanionLearningReceipt[]>([]);
+  const [memoryItems, setMemoryItems] = useState<CompanionMemorySearchRow[]>([]);
   const [fileMatches, setFileMatches] = useState<WorkspaceFuzzyMatch[]>([]);
   const [searchingFiles, setSearchingFiles] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -168,6 +193,18 @@ export function CommandPaletteModal({
       .catch(() => {
         // tolerate backend unreachable
       });
+    apiRequest<BotGroup[]>('/api/v1/bot-groups')
+      .then((items) => setBotGroups(Array.isArray(items) ? items : []))
+      .catch(() => {
+        setBotGroups([]);
+      });
+    apiRequest<CompanionMemorySearchRow[]>('/api/v1/memory')
+      .then((items) => setMemoryItems(Array.isArray(items) ? items : []))
+      .catch(() => {
+        setMemoryItems([]);
+      });
+    setDmThreads(listAllCompanionDmThreads());
+    setLearningReceipts(listAllLearningReceipts());
   }, [open]);
 
   useEffect(() => {
@@ -313,18 +350,16 @@ export function CommandPaletteModal({
     }
 
     if (scope === 'all' || scope === 'companions') {
+      const botById = new Map(bots.map((b) => [b.id, b]));
       for (const b of bots) {
-        if (
-          !q ||
-          b.name.toLowerCase().includes(q) ||
-          b.defaultHarness.toLowerCase().includes(q) ||
-          (b.rolePrompt ?? '').toLowerCase().includes(q)
-        ) {
+        const norm = normalizeBotProfile(b as unknown as RawBotProfile);
+        const hay = `${b.name} ${b.defaultHarness} ${b.defaultModel ?? ''} ${b.rolePrompt ?? ''} ${norm.avatar.linkedWorkspace ?? ''} ${norm.skills.join(' ')}`.toLowerCase();
+        if (!q || hay.includes(q)) {
           out.push({
             key: `bot:${b.id}`,
             group: 'companions',
             label: b.name,
-            sublabel: b.defaultHarness,
+            sublabel: b.defaultModel ? `${b.defaultHarness} · ${b.defaultModel}` : b.defaultHarness,
             icon: Bot,
             onSelect: () => {
               if (onStartCompanionChat) {
@@ -335,6 +370,104 @@ export function CommandPaletteModal({
               onClose();
             },
           });
+        }
+      }
+      for (const g of botGroups) {
+        const gHay = `${g.name} ${g.description ?? ''}`.toLowerCase();
+        if (!q || gHay.includes(q)) {
+          out.push({
+            key: `group:${g.id}`,
+            group: 'companions',
+            label: g.name,
+            sublabel: t('companionUx3.search.groupBadge'),
+            snippet: g.description ?? null,
+            icon: Users,
+            onSelect: () => {
+              onSelectSection('bots', null, `tab=groups&group=${encodeURIComponent(g.id)}`);
+              onClose();
+            },
+          });
+        }
+      }
+      if (q || scope === 'companions') {
+        const threadLimit = scope === 'companions' ? 10 : 5;
+        let tAdded = 0;
+        for (const th of dmThreads) {
+          if (tAdded >= threadLimit) break;
+          const owner = botById.get(th.botId);
+          const ownerName = owner?.name ?? '';
+          const thHay = `${ownerName} ${th.title}`.toLowerCase();
+          if (!q || thHay.includes(q)) {
+            tAdded += 1;
+            out.push({
+              key: `dmThread:${th.sessionId}`,
+              group: 'companions',
+              label: ownerName ? `${ownerName} · ${th.title}` : th.title,
+              sublabel: t('companionUx3.search.threadBadge'),
+              icon: MessagesSquare,
+              onSelect: () => {
+                onSelectSection('chat', th.sessionId);
+                onClose();
+              },
+            });
+          }
+        }
+        const memLimit = scope === 'companions' ? 10 : 5;
+        let mAdded = 0;
+        const seenMemIds = new Set<string>();
+        for (const r of learningReceipts) {
+          if (mAdded >= memLimit) break;
+          const owner = botById.get(r.botId);
+          const ownerName = owner?.name ?? '';
+          const rHay = `${ownerName} ${r.summary} ${r.content} ${r.category}`.toLowerCase();
+          if (q && rHay.includes(q)) {
+            mAdded += 1;
+            seenMemIds.add(r.memoryId);
+            out.push({
+              key: `mem:${r.id}`,
+              group: 'companions',
+              label: ownerName ? `${ownerName} · ${r.summary}` : r.summary,
+              sublabel: t('companionUx3.search.memoryBadge'),
+              snippet: r.content,
+              icon: Brain,
+              onSelect: () => {
+                if (owner && onStartCompanionChat) {
+                  onStartCompanionChat(owner);
+                } else {
+                  onSelectSection('memory');
+                }
+                onClose();
+              },
+            });
+          }
+        }
+        if (q) {
+          for (const mi of memoryItems) {
+            if (mAdded >= memLimit) break;
+            if (seenMemIds.has(mi.id)) continue;
+            const owner = mi.botId ? botById.get(mi.botId) : undefined;
+            const ownerName = owner?.name ?? '';
+            const mHay = `${ownerName} ${mi.category ?? ''} ${mi.content}`.toLowerCase();
+            if (mHay.includes(q)) {
+              mAdded += 1;
+              out.push({
+                key: `mem:${mi.id}`,
+                group: 'companions',
+                label: ownerName ? `${ownerName} · ${mi.content.slice(0, 48)}` : mi.content.slice(0, 48),
+                sublabel: t('companionUx3.search.memoryBadge'),
+                snippet: mi.content,
+                icon: Brain,
+                onSelect: () => {
+                  if (owner && onStartCompanionChat) {
+                    onStartCompanionChat(owner);
+                  } else {
+                    onSelectSection('memory');
+                  }
+                  onClose();
+                },
+              });
+            }
+          }
         }
       }
     }
@@ -401,8 +534,12 @@ export function CommandPaletteModal({
 
     return out;
   }, [
+    botGroups,
     bots,
+    dmThreads,
     fileMatches,
+    learningReceipts,
+    memoryItems,
     navItems,
     onClose,
     onNewChat,

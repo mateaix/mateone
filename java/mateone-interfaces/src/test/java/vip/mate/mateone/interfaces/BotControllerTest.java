@@ -104,4 +104,44 @@ class BotControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void clearingDefaultModelWithEmptyStringPersistsNull() throws Exception {
+        String token = issueLocalToken();
+
+        var created = mockMvc.perform(post("/api/v1/bots")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Broken Model Bot",
+                                  "defaultHarness": "codex",
+                                  "defaultModel": "broken-model-v0"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.defaultModel").value("broken-model-v0"))
+                .andReturn();
+
+        String botId = objectMapper.readTree(created.getResponse().getContentAsString())
+                .path("data").path("id").asText();
+
+        mockMvc.perform(put("/api/v1/bots/" + botId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Broken Model Bot",
+                                  "defaultHarness": "codex",
+                                  "defaultModel": ""
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.defaultModel").value(org.hamcrest.Matchers.nullValue()));
+
+        mockMvc.perform(get("/api/v1/bots/" + botId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.defaultModel").value(org.hamcrest.Matchers.nullValue()));
+    }
 }

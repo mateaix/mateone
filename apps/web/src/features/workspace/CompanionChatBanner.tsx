@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
-import { KeyRound, LayoutGrid, Settings2, Sparkles } from 'lucide-react';
+import { AlertTriangle, KeyRound, LayoutGrid, Loader2, RotateCcw, Settings2, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { applyCompanionModelFix } from '../bots/companionModelHealth';
 import {
   normalizeBotProfile,
 } from '../bots/companionTypes';
@@ -40,9 +42,26 @@ export function CompanionChatBanner({
   onOpenInputHandoff?: () => void;
 }) {
   const { t } = useI18n();
+  const [fixingRoute, setFixingRoute] = useState(false);
   const norm = normalizeBotProfile(bot);
   const routeSwitched =
     Boolean(resolvedRouteLabel) && !harnessSlugMatchesRoute(norm.defaultHarness, resolvedRouteLabel!);
+
+  const handleResetRoute = async () => {
+    if (fixingRoute) return;
+    setFixingRoute(true);
+    try {
+      await applyCompanionModelFix(bot, {
+        harness: resolvedRouteLabel && !resolvedRouteLabel.includes(' ')
+          ? resolvedRouteLabel
+          : norm.defaultHarness,
+        model: null,
+      });
+      onSessionsMutated?.();
+    } finally {
+      setFixingRoute(false);
+    }
+  };
 
   return (
     <div
@@ -139,6 +158,32 @@ export function CompanionChatBanner({
           )}
         </div>
       </div>
+
+      {routeSwitched && (
+        <div
+          data-testid="companion-banner-recovery-strip"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-200"
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="truncate">
+              {t('companionUx3.recovery.routeSwitchedHint', {
+                configured: norm.defaultHarness,
+                resolved: resolvedRouteLabel ?? '',
+              })}
+            </span>
+          </span>
+          <button
+            type="button"
+            disabled={fixingRoute}
+            onClick={() => void handleResetRoute()}
+            className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-medium disabled:opacity-50"
+          >
+            {fixingRoute ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <RotateCcw className="h-2.5 w-2.5" />}
+            <span>{t('companionUx3.recovery.resetDefault')}</span>
+          </button>
+        </div>
+      )}
 
       {norm.avatar.starterPrompts.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">

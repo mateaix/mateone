@@ -54,6 +54,13 @@ pub(super) fn all_peer_specs() -> Vec<PeerProbeSpec<'static>> {
     let amp_caps = default_stream_caps(false, false, false);
     let droid_caps = default_stream_caps(true, true, false);
     let cline_caps = default_stream_caps(false, true, false);
+    let kiro_caps = default_stream_caps(true, true, false);
+    let auggie_caps = default_stream_caps(true, false, false);
+    let kilo_caps = default_stream_caps(true, true, false);
+    let crush_caps = default_stream_caps(false, false, false);
+    let vibe_caps = default_stream_caps(true, false, false);
+    let openhands_caps = default_stream_caps(false, false, false);
+    let rovo_caps = default_stream_caps(true, false, false);
     let simple_caps = CliCapabilities {
         streaming: true,
         tools: true,
@@ -353,6 +360,97 @@ pub(super) fn all_peer_specs() -> Vec<PeerProbeSpec<'static>> {
             install_hint: Some("npm i -g cline"),
             default_models: &["auto", "claude-sonnet-4-6", "gpt-5.4"],
             capabilities: cline_caps,
+        },
+        PeerProbeSpec {
+            kind: "kiro",
+            binaries: &["kiro-cli", "kiro"],
+            display_name: "Kiro CLI (AWS)",
+            region: "global",
+            vendor: "AWS",
+            brand_key: "bedrock",
+            login_command: Some("kiro-cli login"),
+            protocol: "acp-stdio / headless",
+            install_hint: Some("curl -fsSL https://cli.kiro.dev/install | bash"),
+            default_models: &["auto", "claude-sonnet-4-6", "claude-opus-4-6"],
+            capabilities: kiro_caps,
+        },
+        PeerProbeSpec {
+            kind: "auggie",
+            binaries: &["auggie"],
+            display_name: "Augment Code CLI",
+            region: "global",
+            vendor: "Augment",
+            brand_key: "augment",
+            login_command: Some("auggie login"),
+            protocol: "acp-stdio / headless",
+            install_hint: Some("npm i -g @augmentcode/auggie"),
+            default_models: &["auto", "claude-sonnet-4-6", "gpt-5.4"],
+            capabilities: auggie_caps,
+        },
+        PeerProbeSpec {
+            kind: "kilo",
+            binaries: &["kilo", "kilocode"],
+            display_name: "Kilo Code CLI",
+            region: "global",
+            vendor: "Kilo Code",
+            brand_key: "kilo",
+            login_command: Some("kilo auth"),
+            protocol: "acp-stdio / headless",
+            install_hint: Some("npm i -g @kilocode/cli"),
+            default_models: &["auto", "claude-sonnet-4-6", "gpt-5.4"],
+            capabilities: kilo_caps,
+        },
+        PeerProbeSpec {
+            kind: "crush",
+            binaries: &["crush"],
+            display_name: "Charm Crush CLI",
+            region: "global",
+            vendor: "Charm",
+            brand_key: "crush",
+            login_command: Some("export OPENAI_API_KEY=<key>"),
+            protocol: "headless-text",
+            install_hint: Some("brew install charmbracelet/tap/crush"),
+            default_models: &["auto", "claude-sonnet-4-6", "gpt-5.4"],
+            capabilities: crush_caps,
+        },
+        PeerProbeSpec {
+            kind: "vibe",
+            binaries: &["vibe"],
+            display_name: "Mistral Vibe CLI",
+            region: "global",
+            vendor: "Mistral",
+            brand_key: "mistral",
+            login_command: Some("export MISTRAL_API_KEY=<key>"),
+            protocol: "acp-stdio / headless",
+            install_hint: Some("uv tool install mistral-vibe"),
+            default_models: &["devstral-2", "mistral-large-latest"],
+            capabilities: vibe_caps,
+        },
+        PeerProbeSpec {
+            kind: "openhands",
+            binaries: &["openhands"],
+            display_name: "OpenHands CLI",
+            region: "global",
+            vendor: "All Hands AI",
+            brand_key: "openhands",
+            login_command: Some("export LLM_API_KEY=<key>"),
+            protocol: "headless-text",
+            install_hint: Some("uv tool install openhands"),
+            default_models: &["auto", "claude-sonnet-4-6", "gpt-5.4"],
+            capabilities: openhands_caps,
+        },
+        PeerProbeSpec {
+            kind: "rovo-dev",
+            binaries: &["acli"],
+            display_name: "Rovo Dev CLI (Atlassian)",
+            region: "global",
+            vendor: "Atlassian",
+            brand_key: "atlassian",
+            login_command: Some("acli rovodev auth login"),
+            protocol: "acp-stdio / headless",
+            install_hint: Some("brew install acli"),
+            default_models: &["auto", "claude-sonnet-4-6"],
+            capabilities: rovo_caps,
         },
     ]
 }

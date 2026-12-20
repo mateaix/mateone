@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   ArrowLeftRight,
   ArrowUp,
@@ -41,6 +41,8 @@ import {
   removeExtraDir,
 } from './extraDirsStore';
 import { QuickWorkspacePopover } from './QuickWorkspacePopover';
+import { buildPkPresetMatchups } from './arenaMetrics';
+import { HARNESS_OPTIONS } from './workspaceTypes';
 import { mergeDictationTranscript } from './useVoiceDictation';
 import { VoiceInputButton } from './VoiceInputButton';
 import {
@@ -223,6 +225,19 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     : compareMode && compareSelection.startsWith('cli::')
       ? compareSelection.slice('cli::'.length)
       : null;
+  const activeCliLabel = activeCliKind
+    ? (HARNESS_OPTIONS.find((h) => h.id === activeCliKind)?.label ?? activeCliKind)
+    : null;
+  const pkPresets = useMemo(
+    () => (compareMode ? buildPkPresetMatchups(modelSourceOptions) : []),
+    [compareMode, modelSourceOptions],
+  );
+  const presetLabelFor = (id: 'local-vs-cloud' | 'model-vs-cli' | 'cli-vs-cli') =>
+    id === 'local-vs-cloud'
+      ? t('composer.pkPresetLocalVsCloud')
+      : id === 'model-vs-cli'
+        ? t('composer.pkPresetModelVsCli')
+        : t('composer.pkPresetCliVsCli');
   const permShort =
     cliPermissionMode === 'acceptEdits'
       ? t('composer.permAutoEditShort')
@@ -509,6 +524,36 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+            {pkPresets.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {t('composer.pkPresetsLabel')}
+                </span>
+                {pkPresets.map((preset) => {
+                  const active =
+                    modelSelection === preset.left && compareSelection === preset.right;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-testid={`composer-pk-preset-${preset.id}`}
+                      onClick={() => {
+                        onModelSelectionChange(preset.left);
+                        onCompareSelectionChange(preset.right);
+                      }}
+                      className="mo-hover inline-flex h-5 cursor-pointer items-center rounded-full border px-2 text-[10px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: active ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
+                        borderColor: active ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                        color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      {presetLabelFor(preset.id)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {debateMode && (
               <div
                 className="flex flex-wrap items-center justify-between gap-2 border-t pt-1.5"
@@ -814,6 +859,17 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-2"
             style={{ borderColor: 'var(--mo-border-default)' }}
           >
+            {activeCliLabel && (
+              <span
+                className="inline-flex h-5 items-center rounded-full px-2 text-[10px] font-medium"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                {t('composer.cliActiveTarget').replace('{name}', activeCliLabel)}
+              </span>
+            )}
             <div className="flex items-center gap-1.5">
               <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {t('composer.permissionLabel')}

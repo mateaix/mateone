@@ -57,6 +57,27 @@ pub(crate) fn preview_json(val: &Value, max_len: usize) -> String {
     }
 }
 
+fn is_aider_banner_line(trimmed: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "Aider v",
+        "Main model:",
+        "Weak model:",
+        "Git repo:",
+        "Repo-map:",
+        "Tokens:",
+        "Cost:",
+        "Model: ",
+        "Added ",
+        "You can skip this check",
+    ];
+    if PREFIXES.iter().any(|p| trimmed.starts_with(p)) {
+        return true;
+    }
+    trimmed.len() >= 3
+        && (trimmed.chars().all(|c| c == '─' || c == '━' || c == '═')
+            || trimmed.chars().all(|c| c == '-'))
+}
+
 pub fn parse_cli_output_line(
     harness_kind: &str,
     line: &str,
@@ -66,7 +87,11 @@ pub fn parse_cli_output_line(
         return (Vec::new(), ParsedLineMeta::default());
     }
 
+    let canonical = normalize_harness_kind(harness_kind);
     let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+        if canonical == "aider" && is_aider_banner_line(trimmed) {
+            return (Vec::new(), ParsedLineMeta::default());
+        }
         return (
             vec![CliStreamEvent::Delta {
                 delta: format!("{line}\n"),
@@ -77,7 +102,6 @@ pub fn parse_cli_output_line(
 
     let mut events = Vec::new();
     let mut meta = ParsedLineMeta::default();
-    let canonical = normalize_harness_kind(harness_kind);
     let ev_type = val.get("type").and_then(Value::as_str).unwrap_or("");
     let top_role = val.get("role").and_then(Value::as_str).unwrap_or("");
 
@@ -562,19 +586,102 @@ pub fn parse_cli_output_line(
                 is_error,
             });
         }
-        // Generic streaming text fallback (e.g. Gemini stream-json message/delta)
+        // Cline headless JSON output (`type: "say"`)
+        "say" => {
+            let say_kind = val.get("say").and_then(Value::as_str).unwrap_or("");
+            let text = val.get("text").and_then(Value::as_str).unwrap_or("");
+            if !text.is_empty() {
+                match say_kind {
+                    "text" | "completion_result" => events.push(CliStreamEvent::Delta {
+                        delta: text.to_string(),
+                    }),
+                    "reasoning" => events.push(CliStreamEvent::Thinking {
+                        delta: text.to_string(),
+                    }),
+                    _ => {}
+                }
+            }
+        }
+        // Generic streaming text fallback (e.g. Gemini stream-json message/delta, Goose message.content[])
         "message" | "content_block_delta" => {
-            let delta = val
-                .get("content")
-                .or_else(|| val.get("delta").and_then(|d| d.get("text")))
-                .or_else(|| val.get("text"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let role = val.get("role").and_then(Value::as_str).unwrap_or("assistant");
-            if !delta.is_empty() && role != "user" {
-                events.push(CliStreamEvent::Delta {
-                    delta: delta.to_string(),
-                });
+            if let Some(msg_arr) = val.pointer("/message/content").and_then(Value::as_array) {
+                let msg_role = val
+                    .pointer("/message/role")
+                    .and_then(Value::as_str)
+                    .unwrap_or("assistant");
+                if msg_role != "user" {
+                    for part in msg_arr {
+                        match part.get("type").and_then(Value::as_str).unwrap_or("") {
+                            "text" => {
+                                if let Some(t) = part.get("text").and_then(Value::as_str) {
+                                    if !t.is_empty() {
+                                        events.push(CliStreamEvent::Delta {
+                                            delta: t.to_string(),
+                                        });
+                                    }
+                                }
+                            }
+                            "toolRequest" => {
+                                let id = part
+                                    .get("id")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("goose_tool")
+                                    .to_string();
+                                let tc = part.pointer("/toolCall/value");
+                                let name = tc
+                                    .and_then(|v| v.get("name"))
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("tool")
+                                    .to_string();
+                                let input_preview = tc
+                                    .and_then(|v| v.get("arguments"))
+                                    .map(|v| preview_json(v, 180))
+                                    .unwrap_or_default();
+                                events.push(CliStreamEvent::ToolCall {
+                                    tool_call_id: id,
+                                    tool_name: name,
+                                    input_preview,
+                                });
+                            }
+                            "toolResponse" => {
+                                let id = part
+                                    .get("id")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("goose_tool")
+                                    .to_string();
+                                let tr = part.get("toolResult");
+                                let is_error = tr
+                                    .and_then(|v| v.get("status"))
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|s| s == "error");
+                                let out = tr
+                                    .and_then(|v| v.get("value").or_else(|| v.get("error")))
+                                    .map(|v| preview_json(v, 180))
+                                    .unwrap_or_default();
+                                events.push(CliStreamEvent::ToolResult {
+                                    tool_call_id: id,
+                                    tool_name: "tool".to_string(),
+                                    output_preview: out,
+                                    is_error,
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            } else {
+                let delta = val
+                    .get("content")
+                    .or_else(|| val.get("delta").and_then(|d| d.get("text")))
+                    .or_else(|| val.get("text"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let role = val.get("role").and_then(Value::as_str).unwrap_or("assistant");
+                if !delta.is_empty() && role != "user" {
+                    events.push(CliStreamEvent::Delta {
+                        delta: delta.to_string(),
+                    });
+                }
             }
         }
         _ => {
@@ -597,13 +704,26 @@ pub fn parse_cli_output_line(
                     }
                 }
             }
-            if (canonical == "gemini-cli"
-                || canonical == "kimi-code"
-                || canonical == "qoder"
-                || canonical == "taiyi"
-                || canonical == "workbuddy"
-                || canonical == "codebuddy")
-                && (ev_type == "error" || ev_type == "turn.failed")
+            if matches!(
+                canonical,
+                "gemini-cli"
+                    | "kimi-code"
+                    | "qoder"
+                    | "taiyi"
+                    | "workbuddy"
+                    | "codebuddy"
+                    | "goose"
+                    | "amp"
+                    | "droid"
+                    | "cline"
+                    | "kiro"
+                    | "auggie"
+                    | "kilo"
+                    | "crush"
+                    | "vibe"
+                    | "openhands"
+                    | "rovo-dev"
+            ) && (ev_type == "error" || ev_type == "turn.failed")
             {
                 let msg = val
                     .get("message")

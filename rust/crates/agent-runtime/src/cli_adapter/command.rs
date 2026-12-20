@@ -30,6 +30,13 @@ pub fn normalize_harness_kind(raw: &str) -> &'static str {
         "amp" | "amp-cli" => "amp",
         "droid" | "factory" | "factory-droid" => "droid",
         "cline" | "cline-cli" => "cline",
+        "kiro" | "kiro-cli" | "aws-kiro" => "kiro",
+        "auggie" | "augment" | "augment-code" => "auggie",
+        "kilo" | "kilocode" | "kilo-code" => "kilo",
+        "crush" | "charm-crush" => "crush",
+        "vibe" | "mistral-vibe" => "vibe",
+        "openhands" | "open-hands" => "openhands",
+        "rovo-dev" | "rovodev" | "acli" => "rovo-dev",
         _ => "claude-code",
     }
 }
@@ -349,6 +356,28 @@ pub fn build_cli_env_for_request(
                     }
                     "cline" => {
                         env.insert("CLINE_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "kilo" | "crush" => {
+                        if let Some(url) = base_url.map(str::trim).filter(|s| !s.is_empty()) {
+                            let trimmed = url.trim_end_matches('/');
+                            let root = trimmed.strip_suffix("/v1").unwrap_or(trimmed);
+                            if !root.is_empty() {
+                                env.insert("ANTHROPIC_BASE_URL".to_string(), root.to_string());
+                            }
+                        }
+                        env.insert("ANTHROPIC_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "vibe" => {
+                        env.insert("MISTRAL_API_KEY".to_string(), effective_key.to_string());
+                    }
+                    "openhands" => {
+                        env.insert("LLM_API_KEY".to_string(), effective_key.to_string());
+                        if let Some(api_v1) = normalize_openai_v1_base_url(base_url) {
+                            env.insert("LLM_BASE_URL".to_string(), api_v1);
+                        }
+                        if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty() && *s != "auto") {
+                            env.insert("LLM_MODEL".to_string(), m.to_string());
+                        }
                     }
                     _ => {}
                 }
@@ -896,6 +925,92 @@ pub fn build_cli_command_spec_with_images(
                 args,
             }
         }
+        "kiro" => {
+            let mut args = vec!["chat".to_string(), "--no-interactive".to_string()];
+            if perm == "bypassPermissions" {
+                args.push("--trust-all-tools".to_string());
+            }
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "kiro-cli".to_string(),
+                args,
+            }
+        }
+        "auggie" => {
+            let mut args = vec!["--print".to_string(), "--quiet".to_string()];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "auggie".to_string(),
+                args,
+            }
+        }
+        "kilo" => {
+            let mut args = vec!["run".to_string(), "--auto".to_string()];
+            if perm == "plan" {
+                args.push("--mode".to_string());
+                args.push("ask".to_string());
+            }
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "kilo".to_string(),
+                args,
+            }
+        }
+        "crush" => {
+            let mut args = vec!["run".to_string()];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            args.push(prompt_text);
+            CliCommandSpec {
+                binary: "crush".to_string(),
+                args,
+            }
+        }
+        "vibe" => {
+            let mut args = vec!["-p".to_string(), prompt_text];
+            if perm == "bypassPermissions" {
+                args.push("--auto-approve".to_string());
+            }
+            CliCommandSpec {
+                binary: "vibe".to_string(),
+                args,
+            }
+        }
+        "openhands" => {
+            let mut args = vec!["--headless".to_string(), "-t".to_string(), prompt_text];
+            if let Some(m) = model {
+                args.push("--model".to_string());
+                args.push(m.to_string());
+            }
+            CliCommandSpec {
+                binary: "openhands".to_string(),
+                args,
+            }
+        }
+        "rovo-dev" => {
+            let mut args = vec!["rovodev".to_string(), "run".to_string(), prompt_text];
+            if perm == "bypassPermissions" {
+                args.push("--yolo".to_string());
+            }
+            CliCommandSpec {
+                binary: "acli".to_string(),
+                args,
+            }
+        }
         _ => {
             let mut args = vec!["run".to_string()];
             if let Some(m) = model {
@@ -965,6 +1080,13 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
             "amp" => "amp login",
             "droid" => "droid",
             "cline" => "cline auth",
+            "kiro" => "kiro-cli login",
+            "auggie" => "auggie login",
+            "kilo" => "kilo auth",
+            "crush" => "export OPENAI_API_KEY=<your-key>",
+            "vibe" => "export MISTRAL_API_KEY=<your-key>",
+            "openhands" => "export LLM_API_KEY=<your-key>",
+            "rovo-dev" => "acli rovodev auth login",
             _ => "对应的 CLI 登录命令",
         };
         return format!(

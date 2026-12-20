@@ -411,6 +411,35 @@ fn read_json_model_field(path: &Path) -> Option<String> {
     None
 }
 
+pub(super) fn parse_yaml_scalar_field(content: &str, keys: &[&str]) -> Option<String> {
+    for raw_line in content.lines() {
+        let stripped = raw_line.split('#').next().unwrap_or("");
+        if stripped.starts_with(' ') || stripped.starts_with('\t') {
+            continue;
+        }
+        let line = stripped.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some((lhs, rhs)) = line.split_once(':') else {
+            continue;
+        };
+        let key = lhs.trim();
+        if keys.iter().any(|k| *k == key) {
+            let val = unquote_toml_value(rhs);
+            if !val.is_empty() && val != "null" && val != "~" {
+                return Some(val);
+            }
+        }
+    }
+    None
+}
+
+fn read_yaml_scalar_field(path: &Path, keys: &[&str]) -> Option<String> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    parse_yaml_scalar_field(&raw, keys)
+}
+
 fn env_nonempty(keys: &[&str]) -> Option<String> {
     for key in keys {
         if let Ok(v) = std::env::var(key) {
@@ -497,6 +526,72 @@ pub(crate) fn probe_cli_configured_model(kind: &str) -> Option<String> {
                 }
             }
             None
+        }
+        "aider" => {
+            if let Some(m) = env_nonempty(&["AIDER_MODEL"]) {
+                return Some(m);
+            }
+            let h = home?;
+            read_yaml_scalar_field(&h.join(".aider.conf.yml"), &["model"])
+        }
+        "goose" => {
+            if let Some(m) = env_nonempty(&["GOOSE_MODEL"]) {
+                return Some(m);
+            }
+            let h = home?;
+            read_yaml_scalar_field(&h.join(".config/goose/config.yaml"), &["GOOSE_MODEL", "model"])
+        }
+        "github-copilot" => {
+            if let Some(m) = env_nonempty(&["COPILOT_MODEL"]) {
+                return Some(m);
+            }
+            let h = home?;
+            read_json_model_field(&h.join(".copilot/config.json"))
+        }
+        "droid" => {
+            let h = home?;
+            read_json_model_field(&h.join(".factory/config.json"))
+                .or_else(|| read_json_model_field(&h.join(".factory/settings.json")))
+        }
+        "cline" => {
+            let h = home?;
+            read_json_model_field(&h.join(".cline/config.json"))
+        }
+        "crush" => {
+            let h = home?;
+            read_json_model_field(&h.join(".config/crush/crush.json"))
+                .or_else(|| read_json_model_field(&h.join(".crush.json")))
+        }
+        "kiro" => {
+            let h = home?;
+            read_json_model_field(&h.join(".kiro/settings/cli.json"))
+                .or_else(|| read_json_model_field(&h.join(".kiro/config.json")))
+        }
+        "auggie" => {
+            let h = home?;
+            read_json_model_field(&h.join(".augment/settings.json"))
+        }
+        "kilo" => {
+            let h = home?;
+            read_json_model_field(&h.join(".kilo/config.json"))
+        }
+        "vibe" => {
+            if let Some(m) = env_nonempty(&["MISTRAL_MODEL"]) {
+                return Some(m);
+            }
+            let raw = std::fs::read_to_string(home?.join(".vibe/config.toml")).ok()?;
+            parse_codex_config_model(&raw)
+        }
+        "openhands" => {
+            if let Some(m) = env_nonempty(&["LLM_MODEL"]) {
+                return Some(m);
+            }
+            let raw = std::fs::read_to_string(home?.join(".openhands/config.toml")).ok()?;
+            parse_codex_config_model(&raw)
+        }
+        "rovo-dev" => {
+            let h = home?;
+            read_yaml_scalar_field(&h.join(".rovodev/config.yml"), &["model", "modelId"])
         }
         _ => None,
     }
@@ -1083,6 +1178,34 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
             "cline" => probe_config_files_or_env_login(
                 &[".cline/config.json", ".cline/auth.json"],
                 &["CLINE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+            ),
+            "kiro" => probe_config_files_or_env_login(
+                &[".kiro/settings/cli.json", ".kiro/credentials.json"],
+                &["AWS_ACCESS_KEY_ID", "AWS_PROFILE"],
+            ),
+            "auggie" => probe_config_files_or_env_login(
+                &[".augment/session.json", ".augment/settings.json"],
+                &["AUGMENT_SESSION_AUTH", "AUGMENT_API_TOKEN"],
+            ),
+            "kilo" => probe_config_files_or_env_login(
+                &[".kilo/config.json", ".kilo/auth.json"],
+                &["KILO_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"],
+            ),
+            "crush" => probe_config_files_or_env_login(
+                &[".config/crush/crush.json", ".crush.json"],
+                &["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"],
+            ),
+            "vibe" => probe_config_files_or_env_login(
+                &[".vibe/config.toml"],
+                &["MISTRAL_API_KEY"],
+            ),
+            "openhands" => probe_config_files_or_env_login(
+                &[".openhands/config.toml", ".openhands/settings.json"],
+                &["LLM_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+            ),
+            "rovo-dev" => probe_config_files_or_env_login(
+                &[".rovodev/config.yml", ".config/acli/credentials.json"],
+                &["ATLASSIAN_API_TOKEN"],
             ),
             _ => (false, None),
         }

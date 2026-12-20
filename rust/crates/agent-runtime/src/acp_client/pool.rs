@@ -95,6 +95,36 @@ pub fn acp_profile_for_harness(canonical: &str) -> Option<AcpPeerProfile> {
             acp_args: &["acp"],
             binary_label: "goose acp",
         }),
+        "kiro" => Some(AcpPeerProfile {
+            canonical_kind: "kiro",
+            binary_candidates: &["kiro-cli", "kiro"],
+            acp_args: &["acp"],
+            binary_label: "kiro-cli acp",
+        }),
+        "auggie" => Some(AcpPeerProfile {
+            canonical_kind: "auggie",
+            binary_candidates: &["auggie"],
+            acp_args: &["--acp"],
+            binary_label: "auggie --acp",
+        }),
+        "kilo" => Some(AcpPeerProfile {
+            canonical_kind: "kilo",
+            binary_candidates: &["kilo", "kilocode"],
+            acp_args: &["acp"],
+            binary_label: "kilo acp",
+        }),
+        "vibe" => Some(AcpPeerProfile {
+            canonical_kind: "vibe",
+            binary_candidates: &["vibe-acp", "vibe"],
+            acp_args: &["--acp"],
+            binary_label: "vibe --acp",
+        }),
+        "rovo-dev" => Some(AcpPeerProfile {
+            canonical_kind: "rovo-dev",
+            binary_candidates: &["acli"],
+            acp_args: &["rovodev", "acp"],
+            binary_label: "acli rovodev acp",
+        }),
         _ => None,
     }
 }

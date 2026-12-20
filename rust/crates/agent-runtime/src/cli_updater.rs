@@ -93,6 +93,26 @@ const CLI_PACKAGE_SPECS: &[CliPackageSpec] = &[
         npm_package: Some("cline"),
         brew_formula: None,
     },
+    CliPackageSpec {
+        kind: "auggie",
+        npm_package: Some("@augmentcode/auggie"),
+        brew_formula: None,
+    },
+    CliPackageSpec {
+        kind: "kilo",
+        npm_package: Some("@kilocode/cli"),
+        brew_formula: None,
+    },
+    CliPackageSpec {
+        kind: "crush",
+        npm_package: None,
+        brew_formula: Some("crush"),
+    },
+    CliPackageSpec {
+        kind: "rovo-dev",
+        npm_package: None,
+        brew_formula: Some("acli"),
+    },
 ];
 
 fn lookup_package_spec(kind: &str) -> Option<&'static CliPackageSpec> {

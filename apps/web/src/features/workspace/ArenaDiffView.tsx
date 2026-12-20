@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { computeLineDiff, type ArenaDiffLine } from './arenaMetrics';
 
@@ -11,7 +11,7 @@ export interface ArenaDiffViewProps {
 
 type DiffDisplayItem =
   | { type: 'line'; line: ArenaDiffLine; index: number }
-  | { type: 'fold'; count: number; key: string };
+  | { type: 'fold'; count: number; key: string; lines: Array<{ line: ArenaDiffLine; index: number }> };
 
 function foldIdenticalRuns(lines: ArenaDiffLine[]): DiffDisplayItem[] {
   const out: DiffDisplayItem[] = [];
@@ -34,7 +34,11 @@ function foldIdenticalRuns(lines: ArenaDiffLine[]): DiffDisplayItem[] {
     } else {
       out.push({ type: 'line', line: lines[i], index: i });
       out.push({ type: 'line', line: lines[i + 1], index: i + 1 });
-      out.push({ type: 'fold', count: runLen - 4, key: `fold-${i}` });
+      const folded: Array<{ line: ArenaDiffLine; index: number }> = [];
+      for (let k = i + 2; k < j - 2; k++) {
+        folded.push({ line: lines[k], index: k });
+      }
+      out.push({ type: 'fold', count: runLen - 4, key: `fold-${i}`, lines: folded });
       out.push({ type: 'line', line: lines[j - 2], index: j - 2 });
       out.push({ type: 'line', line: lines[j - 1], index: j - 1 });
     }
@@ -50,8 +54,17 @@ export function ArenaDiffView({
   rightLabel,
 }: ArenaDiffViewProps) {
   const { t } = useI18n();
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  const [expandedFolds, setExpandedFolds] = useState<Record<string, boolean>>({});
   const diff = useMemo(() => computeLineDiff(leftText, rightText), [leftText, rightText]);
-  const displayItems = useMemo(() => foldIdenticalRuns(diff.lines), [diff.lines]);
+  const displayItems = useMemo(() => {
+    if (onlyChanges) {
+      return diff.lines
+        .map((line, index) => ({ type: 'line' as const, line, index }))
+        .filter((item) => item.line.kind !== 'same');
+    }
+    return foldIdenticalRuns(diff.lines);
+  }, [diff.lines, onlyChanges]);
 
   return (
     <div
@@ -88,6 +101,19 @@ export function ArenaDiffView({
           >
             = {t('arena.diffSame', { count: diff.sameCount })}
           </span>
+          <button
+            type="button"
+            data-testid="arena-diff-only-toggle"
+            onClick={() => setOnlyChanges((v) => !v)}
+            className="mo-hover inline-flex h-5 cursor-pointer items-center rounded-full border px-2 text-[10px] font-medium transition-colors"
+            style={{
+              backgroundColor: onlyChanges ? 'var(--mo-send-bg)' : 'transparent',
+              borderColor: onlyChanges ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+              color: onlyChanges ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+            }}
+          >
+            {t('arena.diffOnlyChanges')}
+          </button>
         </div>
         <div className="flex items-center gap-2 font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
           <span className="text-rose-400">A: {leftLabel}</span>
@@ -105,18 +131,39 @@ export function ArenaDiffView({
       >
         {displayItems.map((item) => {
           if (item.type === 'fold') {
+            if (expandedFolds[item.key]) {
+              return (
+                <div key={item.key}>
+                  {item.lines.map(({ line, index }) => (
+                    <div
+                      key={index}
+                      className="flex gap-2 whitespace-pre-wrap break-words px-2.5 py-0.5"
+                      style={{ color: 'var(--mo-fg-secondary)' }}
+                    >
+                      <span className="w-3 shrink-0 select-none opacity-70"> </span>
+                      <span className="min-w-0 flex-1">{line.text || ' '}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
             return (
-              <div
+              <button
                 key={item.key}
-                className="border-y px-3 py-1 text-center text-[10px]"
+                type="button"
+                data-testid={`arena-diff-fold-${item.key}`}
+                onClick={() =>
+                  setExpandedFolds((prev) => ({ ...prev, [item.key]: true }))
+                }
+                className="mo-hover w-full cursor-pointer border-y px-3 py-1 text-center text-[10px]"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: 'var(--mo-bg-surface)',
                   color: 'var(--mo-fg-muted)',
                 }}
               >
-                ··· {t('arena.diffSame', { count: item.count })} ···
-              </div>
+                ··· {t('arena.diffExpandFold', { count: item.count })} ···
+              </button>
             );
           }
           const { line, index } = item;

@@ -15,6 +15,7 @@ import type { ConsensusDebateState, DebateSlotResult } from './consensusDebate';
 
 export interface WorkspaceDebateSectionProps {
   debate: ConsensusDebateState;
+  blindMode?: boolean;
   isZh?: boolean;
   streamElapsedSec: number;
   onRetryDebate: () => void;
@@ -79,6 +80,7 @@ function renderSlotBody(
 
 export function WorkspaceDebateSection({
   debate,
+  blindMode = false,
   streamElapsedSec,
   onRetryDebate,
   onAdoptConsensus,
@@ -152,7 +154,12 @@ export function WorkspaceDebateSection({
                       color: 'var(--mo-fg-primary)',
                     }}
                   >
-                    {item.tag} · {item.slot.label}
+                    {item.tag} ·{' '}
+                    {blindMode
+                      ? item.key === 'a'
+                        ? t('arena.blindModelA')
+                        : t('arena.blindModelB')
+                      : item.slot.label}
                   </span>
                 </div>
                 {renderSlotBody(
@@ -198,7 +205,7 @@ export function WorkspaceDebateSection({
                   color: 'var(--mo-fg-secondary)',
                 }}
               >
-                {t('composer.judgeLabel')} · {debate.judgeLabel}
+                {t('composer.judgeLabel')} · {blindMode ? t('arena.blindJudge') : debate.judgeLabel}
               </span>
             </div>
             <div className="flex items-center gap-2">

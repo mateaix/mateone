@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpCircle, Check, Copy, Play, RefreshCw, Search } from 'lucide-react';
+import { ArrowUpCircle, Check, Copy, Play, RefreshCw, Search, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import {
@@ -240,8 +240,20 @@ export function ModelsLocalCliPanel({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('models.cli.searchPlaceholder')}
-            className="h-8 pl-8 text-xs"
+            className="h-8 pl-8 pr-7 text-xs"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              data-testid="cli-search-clear"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 hover:opacity-80"
+              style={{ color: 'var(--mo-fg-muted)' }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -367,6 +379,18 @@ export function ModelsLocalCliPanel({
                           {peer.loggedIn
                             ? peer.authSummary || t('models.cli.authOk')
                             : t('models.cli.authRequired')}
+                        </span>
+                      )}
+                      {isReady && peer.detectedModel && !pref.defaultModel && (
+                        <span
+                          className="rounded-full border px-2 py-0.5 font-mono text-[10px]"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-bg-canvas)',
+                            color: 'var(--mo-fg-secondary)',
+                          }}
+                        >
+                          {t('models.cli.detectedModelTag', { model: peer.detectedModel })}
                         </span>
                       )}
                     </div>

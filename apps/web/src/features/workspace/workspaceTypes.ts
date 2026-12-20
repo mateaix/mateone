@@ -373,6 +373,8 @@ export interface ArenaSlotState<TTool = LiveToolItem> {
   engine: string;
   inputTokens: number;
   outputTokens: number;
+  supplier?: string;
+  costUsdMicros?: number | null;
   routeOverride?: ResolvedRoute;
   systemPrompt?: string;
   executionPromptOverride?: string;
@@ -434,6 +436,19 @@ export const HARNESS_OPTIONS = [
   { id: 'pi', label: 'Pi' },
   { id: 'gemini-cli', label: 'Gemini CLI' },
   { id: 'opencode', label: 'OpenCode / ACP' },
+  { id: 'aider', label: 'Aider CLI' },
+  { id: 'github-copilot', label: 'GitHub Copilot CLI' },
+  { id: 'goose', label: 'Goose CLI (Block)' },
+  { id: 'amp', label: 'Amp CLI (Sourcegraph)' },
+  { id: 'droid', label: 'Factory Droid CLI' },
+  { id: 'cline', label: 'Cline CLI' },
+  { id: 'kiro', label: 'Kiro CLI (AWS)' },
+  { id: 'auggie', label: 'Augment Code CLI' },
+  { id: 'kilo', label: 'Kilo Code CLI' },
+  { id: 'crush', label: 'Charm Crush CLI' },
+  { id: 'vibe', label: 'Mistral Vibe CLI' },
+  { id: 'openhands', label: 'OpenHands CLI' },
+  { id: 'rovo-dev', label: 'Rovo Dev CLI (Atlassian)' },
   { id: 'agentscope', label: 'AgentScope' },
 ];
 

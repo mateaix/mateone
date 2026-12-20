@@ -1159,8 +1159,22 @@ fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
     use crate::acp_client::acp_profile_for_harness;
 
     let specs = all_peer_specs();
-    assert_eq!(specs.len(), 21);
-    for expected in ["aider", "github-copilot", "goose", "amp", "droid", "cline"] {
+    assert_eq!(specs.len(), 28);
+    for expected in [
+        "aider",
+        "github-copilot",
+        "goose",
+        "amp",
+        "droid",
+        "cline",
+        "kiro",
+        "auggie",
+        "kilo",
+        "crush",
+        "vibe",
+        "openhands",
+        "rovo-dev",
+    ] {
         assert!(specs.iter().any(|s| s.kind == expected), "missing peer {expected}");
     }
 
@@ -1269,8 +1283,142 @@ fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
     let cline_spec = build_cli_command_spec(&CliTurnStreamRequest {
         harness_kind: "cline".into(),
         permission_mode: Some("plan".into()),
-        ..aider_req
+        ..aider_req.clone()
     });
     assert_eq!(cline_spec.binary, "cline");
     assert!(cline_spec.args.contains(&"--plan".into()));
+
+    // Round 2 expanded peers: kiro, auggie, kilo, crush
+    assert_eq!(normalize_harness_kind("kiro-cli"), "kiro");
+    assert_eq!(normalize_harness_kind("augment-code"), "auggie");
+    assert_eq!(normalize_harness_kind("kilocode"), "kilo");
+    assert_eq!(normalize_harness_kind("charm-crush"), "crush");
+
+    assert_eq!(acp_profile_for_harness("kiro").unwrap().binary_label, "kiro-cli acp");
+    assert_eq!(acp_profile_for_harness("auggie").unwrap().binary_label, "auggie --acp");
+    assert_eq!(acp_profile_for_harness("kilo").unwrap().binary_label, "kilo acp");
+
+    let kiro_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "kiro".into(),
+        permission_mode: Some("bypassPermissions".into()),
+        ..aider_req.clone()
+    });
+    assert_eq!(kiro_spec.binary, "kiro-cli");
+    assert!(kiro_spec.args.contains(&"--trust-all-tools".into()));
+    assert!(kiro_spec.args.contains(&"--no-interactive".into()));
+
+    let auggie_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "auggie".into(),
+        ..aider_req.clone()
+    });
+    assert_eq!(auggie_spec.binary, "auggie");
+    assert!(auggie_spec.args.contains(&"--print".into()));
+
+    let kilo_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "kilo".into(),
+        permission_mode: Some("plan".into()),
+        ..aider_req.clone()
+    });
+    assert_eq!(kilo_spec.binary, "kilo");
+    assert!(kilo_spec.args.windows(2).any(|w| w == ["--mode", "ask"]));
+
+    let crush_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "crush".into(),
+        ..aider_req.clone()
+    });
+    assert_eq!(crush_spec.binary, "crush");
+    assert_eq!(crush_spec.args[0], "run");
+
+    // Round 3 expanded peers: vibe, openhands, rovo-dev
+    assert_eq!(normalize_harness_kind("mistral-vibe"), "vibe");
+    assert_eq!(normalize_harness_kind("open-hands"), "openhands");
+    assert_eq!(normalize_harness_kind("acli"), "rovo-dev");
+
+    assert_eq!(acp_profile_for_harness("vibe").unwrap().binary_label, "vibe --acp");
+    assert_eq!(acp_profile_for_harness("rovo-dev").unwrap().binary_label, "acli rovodev acp");
+
+    let vibe_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "vibe".into(),
+        permission_mode: Some("bypassPermissions".into()),
+        ..aider_req.clone()
+    });
+    assert_eq!(vibe_spec.binary, "vibe");
+    assert!(vibe_spec.args.contains(&"--auto-approve".into()));
+
+    let oh_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "openhands".into(),
+        ..aider_req.clone()
+    });
+    assert_eq!(oh_spec.binary, "openhands");
+    assert!(oh_spec.args.contains(&"--headless".into()));
+
+    let rovo_spec = build_cli_command_spec(&CliTurnStreamRequest {
+        harness_kind: "rovo-dev".into(),
+        permission_mode: Some("bypassPermissions".into()),
+        ..aider_req
+    });
+    assert_eq!(rovo_spec.binary, "acli");
+    assert!(rovo_spec.args.contains(&"--yolo".into()));
+
+    let oh_env = build_cli_env_for_request(
+        "openhands",
+        CliCredentialMode::Bridge,
+        Some("http://127.0.0.1:8081"),
+        None,
+        Some("gpt-5.4"),
+        &BTreeMap::new(),
+    );
+    assert_eq!(oh_env.get("LLM_BASE_URL").map(String::as_str), Some("http://127.0.0.1:8081/v1"));
+    assert_eq!(oh_env.get("LLM_API_KEY").map(String::as_str), Some("mateone-local-bridge"));
+    assert_eq!(oh_env.get("LLM_MODEL").map(String::as_str), Some("gpt-5.4"));
+}
+
+#[test]
+fn parses_aider_banners_goose_messages_cline_say_and_yaml_models() {
+    use super::probe::parse_yaml_scalar_field;
+
+    // Aider banner noise is filtered out, reply text is preserved
+    for noise in [
+        "Aider v0.86.2",
+        "Main model: openai/gemma4:latest with whole edit format",
+        "Weak model: openai/gemma4:latest",
+        "Git repo: .git with 12 files",
+        "Repo-map: using 1024 tokens",
+        "Tokens: 120 sent, 30 received.",
+        "Cost: $0.00 message, $0.00 session.",
+        "────────────────────",
+    ] {
+        let (evs, _) = parse_cli_output_line("aider", noise);
+        assert!(evs.is_empty(), "expected banner filtered: {noise}");
+    }
+    let (reply_evs, _) = parse_cli_output_line("aider", "OK");
+    assert!(matches!(reply_evs.first(), Some(CliStreamEvent::Delta { delta }) if delta == "OK\n"));
+
+    // Cline headless JSON `type: "say"`
+    let (cline_txt, _) = parse_cli_output_line("cline", r#"{"type":"say","say":"text","text":"Hello Cline"}"#);
+    assert!(matches!(cline_txt.first(), Some(CliStreamEvent::Delta { delta }) if delta == "Hello Cline"));
+    let (cline_think, _) = parse_cli_output_line("cline", r#"{"type":"say","say":"reasoning","text":"Checking file"}"#);
+    assert!(matches!(cline_think.first(), Some(CliStreamEvent::Thinking { delta }) if delta == "Checking file"));
+    let (cline_skip, _) = parse_cli_output_line("cline", r#"{"type":"say","say":"api_req_started","text":"{}"}"#);
+    assert!(cline_skip.is_empty());
+
+    // Goose stream-json message.content array
+    let goose_line = r#"{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"Done"},{"type":"toolRequest","id":"tr_1","toolCall":{"value":{"name":"read_file","arguments":{"path":"README.md"}}}},{"type":"toolResponse","id":"tr_1","toolResult":{"status":"success","value":"ok"}}]}}"#;
+    let (goose_evs, _) = parse_cli_output_line("goose", goose_line);
+    assert_eq!(goose_evs.len(), 3);
+    assert!(matches!(&goose_evs[0], CliStreamEvent::Delta { delta } if delta == "Done"));
+    assert!(matches!(&goose_evs[1], CliStreamEvent::ToolCall { tool_name, .. } if tool_name == "read_file"));
+    assert!(matches!(&goose_evs[2], CliStreamEvent::ToolResult { is_error: false, .. }));
+
+    // YAML scalar model extraction for Aider & Goose
+    let aider_yaml = "# config\nmodel: 'anthropic/claude-sonnet-4-6' # inline\nnested:\n  model: ignore-me\n";
+    assert_eq!(
+        parse_yaml_scalar_field(aider_yaml, &["model"]).as_deref(),
+        Some("anthropic/claude-sonnet-4-6")
+    );
+    let goose_yaml = "GOOSE_PROVIDER: openai\nGOOSE_MODEL: \"gpt-5.4\"\n";
+    assert_eq!(
+        parse_yaml_scalar_field(goose_yaml, &["GOOSE_MODEL", "model"]).as_deref(),
+        Some("gpt-5.4")
+    );
 }

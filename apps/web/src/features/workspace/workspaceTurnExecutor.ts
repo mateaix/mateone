@@ -252,6 +252,14 @@ export async function runArenaSlotPure<TTool>(
               : magpieTarget?.supplier,
           inputTokens: summary.inputTokens,
           outputTokens: summary.outputTokens,
+          costUsdMicros: overrides.localModelMeta
+            ? computeTurnCostMicros(
+                summary.inputTokens,
+                summary.outputTokens,
+                overrides.localModelMeta.inputCostPerMtok,
+                overrides.localModelMeta.outputCostPerMtok,
+              )
+            : undefined,
         }));
         return snapshotSlot;
       } catch (cliErr) {
@@ -301,6 +309,14 @@ export async function runArenaSlotPure<TTool>(
         supplier: parsedMagpie?.supplierLabel ?? undefined,
         inputTokens: localRes.inputTokens,
         outputTokens: localRes.outputTokens,
+        costUsdMicros: overrides.localModelMeta
+          ? computeTurnCostMicros(
+              localRes.inputTokens,
+              localRes.outputTokens,
+              overrides.localModelMeta.inputCostPerMtok,
+              overrides.localModelMeta.outputCostPerMtok,
+            )
+          : undefined,
       }));
       return snapshotSlot;
     }

@@ -143,3 +143,190 @@ export function computeLineDiff(leftText: string, rightText: string): ArenaDiffR
     truncated,
   };
 }
+
+export function formatSlotCost(
+  costUsdMicros?: number | null,
+  engine?: string,
+  freeLabel = 'Free',
+): string | null {
+  if (typeof costUsdMicros === 'number' && costUsdMicros > 0) {
+    const usd = costUsdMicros / 1_000_000;
+    if (usd < 0.0001) return '<$0.0001';
+    if (usd < 0.01) return `$${usd.toFixed(4)}`;
+    return `$${usd.toFixed(3)}`;
+  }
+  const eng = (engine ?? '').toLowerCase();
+  if (eng.includes('ollama') || eng.includes('lmstudio') || eng.includes('lm-studio') || eng.includes('llama')) {
+    return freeLabel;
+  }
+  return null;
+}
+
+export interface ArenaMarkdownReportSlot {
+  label: string;
+  buffer: string;
+  latencyMs: number | null;
+  inputTokens: number;
+  outputTokens: number;
+  costUsdMicros?: number | null;
+  engine?: string;
+}
+
+export interface ArenaMarkdownReportInput {
+  prompt: string;
+  left: ArenaMarkdownReportSlot;
+  right: ArenaMarkdownReportSlot;
+  blindMode?: boolean;
+  blindLabelA?: string;
+  blindLabelB?: string;
+  verdictLabel?: string;
+  verdictText?: string;
+  freeLabel?: string;
+}
+
+export function buildArenaMarkdownReport(input: ArenaMarkdownReportInput): string {
+  const {
+    prompt,
+    left,
+    right,
+    blindMode = false,
+    blindLabelA = 'Model A',
+    blindLabelB = 'Model B',
+    verdictLabel = 'Judge Consensus',
+    verdictText,
+    freeLabel = 'Free',
+  } = input;
+
+  const labelA = blindMode ? blindLabelA : left.label;
+  const labelB = blindMode ? blindLabelB : right.label;
+  const metricsA = computeSlotMetrics(left);
+  const metricsB = computeSlotMetrics(right);
+  const diff = computeLineDiff(left.buffer, right.buffer);
+
+  const fmtLatency = (ms: number | null) => (ms != null ? `${ms} ms` : '-');
+  const fmtTokens = (out: number) => (out > 0 ? `${out}` : '-');
+  const fmtSpeed = (tps: number | null) => (tps != null ? `${tps} tok/s` : '-');
+  const fmtCost = (slot: ArenaMarkdownReportSlot) =>
+    formatSlotCost(slot.costUsdMicros, slot.engine, freeLabel) ?? '-';
+
+  const lines: string[] = [
+    '# MateOne PK Comparison Report',
+    '',
+    '## Prompt',
+    prompt.trim() || '(empty)',
+    '',
+    '## Summary',
+    '| Model | Latency | Output Tokens | Speed | Cost |',
+    '| --- | --- | --- | --- | --- |',
+    `| A · ${labelA.replace(/\|/g, '\\|')} | ${fmtLatency(left.latencyMs)} | ${fmtTokens(metricsA.outputTokens)} | ${fmtSpeed(metricsA.tokensPerSec)} | ${fmtCost(left)} |`,
+    `| B · ${labelB.replace(/\|/g, '\\|')} | ${fmtLatency(right.latencyMs)} | ${fmtTokens(metricsB.outputTokens)} | ${fmtSpeed(metricsB.tokensPerSec)} | ${fmtCost(right)} |`,
+    '',
+    `- Line similarity: **${diff.similarityPct}%** (${diff.sameCount} identical, ${diff.leftOnlyCount} A-only, ${diff.rightOnlyCount} B-only)`,
+    '',
+    `## A · ${labelA}`,
+    left.buffer.trim() || '(empty)',
+    '',
+    `## B · ${labelB}`,
+    right.buffer.trim() || '(empty)',
+  ];
+
+  if (verdictText && verdictText.trim()) {
+    lines.push('', `## ${verdictLabel}`, verdictText.trim());
+  }
+
+  return lines.join('\n');
+}
+
+export type PkPresetId = 'local-vs-cloud' | 'model-vs-cli' | 'cli-vs-cli';
+
+export interface PkPresetMatchup {
+  id: PkPresetId;
+  left: string;
+  right: string;
+}
+
+export function buildPkPresetMatchups(
+  options: Array<{ value: string; label: string }>,
+): PkPresetMatchup[] {
+  const usable = options.filter((o) => o.value && o.value !== 'auto');
+  const cliOptions = usable.filter((o) => o.value.startsWith('cli::'));
+  const nonCliOptions = usable.filter((o) => !o.value.startsWith('cli::'));
+  const localOptions = usable.filter((o) => o.value.startsWith('local::'));
+  const cloudOrCustom = usable.filter(
+    (o) => o.value.startsWith('cloud::') || o.value.startsWith('custom::'),
+  );
+
+  const presets: PkPresetMatchup[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (id: PkPresetId, left?: string, right?: string) => {
+    if (!left || !right || left === right) return;
+    const key = `${left}__${right}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    presets.push({ id, left, right });
+  };
+
+  if (localOptions.length > 0) {
+    const preferredLocal =
+      localOptions.find((o) => !o.label.toLowerCase().includes('magpie') && !o.value.toLowerCase().includes('magpie')) ??
+      localOptions[0];
+    const remotePeer =
+      cloudOrCustom[0] ??
+      localOptions.find((o) => o.value !== preferredLocal.value);
+    pushUnique('local-vs-cloud', preferredLocal.value, remotePeer?.value);
+  }
+
+  if (nonCliOptions.length > 0 && cliOptions.length > 0) {
+    pushUnique('model-vs-cli', nonCliOptions[0].value, cliOptions[0].value);
+  }
+
+  if (cliOptions.length >= 2) {
+    pushUnique('cli-vs-cli', cliOptions[0].value, cliOptions[1].value);
+  }
+
+  return presets;
+}
+
+export interface ArenaComparisonSummary {
+  fasterSide: 'left' | 'right' | null;
+  latencyDeltaMs: number | null;
+  speedRatio: number | null;
+  similarityPct: number;
+  leftTokens: number;
+  rightTokens: number;
+}
+
+export function buildArenaComparisonSummary(
+  left: ArenaSpeedCandidate & ArenaSlotMetricInput,
+  right: ArenaSpeedCandidate & ArenaSlotMetricInput,
+): ArenaComparisonSummary {
+  const fasterSide = detectFasterSide(left, right);
+  const bothTimed =
+    !left.streaming &&
+    !right.streaming &&
+    !left.error &&
+    !right.error &&
+    left.latencyMs != null &&
+    left.latencyMs > 0 &&
+    right.latencyMs != null &&
+    right.latencyMs > 0;
+  const latencyDeltaMs = bothTimed
+    ? Math.abs((left.latencyMs as number) - (right.latencyMs as number))
+    : null;
+  const rawRatio = bothTimed
+    ? Math.max(left.latencyMs as number, right.latencyMs as number) /
+      Math.max(1, Math.min(left.latencyMs as number, right.latencyMs as number))
+    : null;
+  const speedRatio =
+    rawRatio != null && rawRatio >= 1.15 ? Math.round(rawRatio * 10) / 10 : null;
+  const diff = computeLineDiff(left.buffer, right.buffer);
+
+  return {
+    fasterSide,
+    latencyDeltaMs,
+    speedRatio,
+    similarityPct: diff.similarityPct,
+    leftTokens: left.outputTokens > 0 ? left.outputTokens : 0,
+    rightTokens: right.outputTokens > 0 ? right.outputTokens : 0,
+  };
+}

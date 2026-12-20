@@ -135,6 +135,13 @@ function resolveKey(brandOrId: string): string {
   if (low.includes('goose')) return 'goose';
   if (low === 'amp' || low.includes('sourcegraph')) return 'amp';
   if (low.includes('cline')) return 'cline';
+  if (low.includes('kiro')) return 'bedrock';
+  if (low.includes('auggie') || low.includes('augment')) return 'augment';
+  if (low.includes('kilo')) return 'kilo';
+  if (low.includes('crush')) return 'crush';
+  if (low.includes('vibe')) return 'mistral';
+  if (low.includes('openhands')) return 'openhands';
+  if (low.includes('rovo-dev') || low.includes('atlassian') || low === 'acli') return 'atlassian';
   return low;
 }
 

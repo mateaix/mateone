@@ -6,6 +6,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  FileDown,
   GitCompareArrows,
   Loader2,
   RefreshCw,
@@ -18,7 +19,13 @@ import { copyTextToClipboard } from '../../lib/clipboard';
 import { RichAnswerCard, ThinkingBlockCard } from '../../components/RichAnswerCard';
 import type { UiSelectOption } from '../../components/ui';
 import { ArenaDiffView } from './ArenaDiffView';
-import { computeSlotMetrics, detectFasterSide } from './arenaMetrics';
+import {
+  buildArenaComparisonSummary,
+  buildArenaMarkdownReport,
+  computeSlotMetrics,
+  detectFasterSide,
+  formatSlotCost,
+} from './arenaMetrics';
 import {
   clearArenaStats,
   formatTopArenaLeaders,
@@ -59,6 +66,8 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
   const [blindMode, setBlindMode] = useState(false);
   const [viewMode, setViewMode] = useState<'side-by-side' | 'diff'>('side-by-side');
   const [copiedSide, setCopiedSide] = useState<'left' | 'right' | null>(null);
+  const [copiedReport, setCopiedReport] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
   const [stats, setStats] = useState<ArenaStatsMap>(() => readArenaStats());
 
@@ -77,7 +86,10 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
     Boolean(arenaState.debate?.verdict?.streaming);
 
   const fasterSide = detectFasterSide(arenaState.left, arenaState.right);
-  const leaders = formatTopArenaLeaders(stats, 3);
+  const summary = proposalsReady
+    ? buildArenaComparisonSummary(arenaState.left, arenaState.right)
+    : null;
+  const leaders = formatTopArenaLeaders(stats, 5);
   const parsedUser = parseUserDisplayParts(arenaState.composedPrompt || arenaState.displayPrompt);
 
   const displayLabelFor = (side: 'left' | 'right') => {
@@ -91,6 +103,23 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
     void copyTextToClipboard(text);
     setCopiedSide(side);
     setTimeout(() => setCopiedSide((cur) => (cur === side ? null : cur)), 1500);
+  };
+
+  const handleExportMarkdown = () => {
+    const md = buildArenaMarkdownReport({
+      prompt: arenaState.displayPrompt || arenaState.composedPrompt,
+      left: arenaState.left,
+      right: arenaState.right,
+      blindMode,
+      blindLabelA: t('arena.blindModelA'),
+      blindLabelB: t('arena.blindModelB'),
+      verdictLabel: t('debate.round3Title'),
+      verdictText: arenaState.debate?.verdict?.buffer,
+      freeLabel: t('arena.costFree'),
+    });
+    void copyTextToClipboard(md);
+    setCopiedReport(true);
+    setTimeout(() => setCopiedReport(false), 1800);
   };
 
   const handleAdopt = (side: 'left' | 'right') => {
@@ -169,28 +198,80 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
               </span>
             )}
             {leaders.length > 0 && !blindMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  clearArenaStats();
-                  setStats({});
-                }}
-                title={t('arena.statsClear')}
-                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-normal"
-                style={{
-                  borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-bg-surface)',
-                  color: 'var(--mo-fg-muted)',
-                }}
-              >
-                <Trophy className="h-2.5 w-2.5 text-amber-500" />
-                <span>
-                  {t('arena.statsBadge', {
-                    label: leaders[0].label,
-                    wins: leaders[0].wins,
-                  })}
-                </span>
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  data-testid="arena-leaderboard-btn"
+                  onClick={() => setShowLeaderboard((v) => !v)}
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-normal"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: showLeaderboard ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                    color: 'var(--mo-fg-muted)',
+                  }}
+                >
+                  <Trophy className="h-2.5 w-2.5 text-amber-500" />
+                  <span>
+                    {t('arena.statsBadge', {
+                      label: leaders[0].label,
+                      wins: leaders[0].wins,
+                    })}
+                  </span>
+                </button>
+                {showLeaderboard && (
+                  <div
+                    data-testid="arena-leaderboard-popover"
+                    className="absolute left-0 top-7 z-30 w-64 space-y-2 rounded-xl border p-3 shadow-xl"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-surface)',
+                      borderColor: 'var(--mo-border-default)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {t('arena.leaderboardTitle')}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="arena-leaderboard-clear"
+                        onClick={() => {
+                          clearArenaStats();
+                          setStats({});
+                          setShowLeaderboard(false);
+                        }}
+                        className="cursor-pointer text-[10px] hover:underline"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                      >
+                        {t('arena.statsClear')}
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      {leaders.map((item, idx) => {
+                        const total = Math.max(1, item.wins + item.losses);
+                        const rate = Math.round((item.wins / total) * 100);
+                        return (
+                          <div key={item.label} className="space-y-0.5 text-[10.5px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                                #{idx + 1} {item.label}
+                              </span>
+                              <span className="shrink-0 font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                                {item.wins}W-{item.losses}L · {t('arena.leaderboardWinRate', { pct: rate })}
+                              </span>
+                            </div>
+                            <div className="h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--mo-bg-canvas)' }}>
+                              <div
+                                className="h-full rounded-full bg-amber-500/80"
+                                style={{ width: `${rate}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -231,6 +312,28 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                 )}
                 <span>
                   {viewMode === 'diff' ? t('arena.viewSideBySide') : t('arena.viewDiff')}
+                </span>
+              </button>
+            )}
+
+            {proposalsReady && (
+              <button
+                type="button"
+                data-testid="arena-export-md-btn"
+                onClick={handleExportMarkdown}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: copiedReport ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
+                }}
+              >
+                {copiedReport ? (
+                  <Check className="h-3 w-3 text-emerald-500" />
+                ) : (
+                  <FileDown className="h-3 w-3" />
+                )}
+                <span>
+                  {copiedReport ? t('arena.exportedMarkdown') : t('arena.exportMarkdown')}
                 </span>
               </button>
             )}
@@ -298,6 +401,39 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
           </div>
         </div>
 
+        {summary && (
+          <div
+            data-testid="arena-summary-strip"
+            className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-1.5 text-[10.5px]"
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-secondary)',
+            }}
+          >
+            {summary.fasterSide && summary.latencyDeltaMs != null && (
+              <span className="inline-flex items-center gap-1 font-medium text-amber-500">
+                <Zap className="h-3 w-3" />
+                <span>
+                  {t('arena.summaryFasterDelta', {
+                    side: summary.fasterSide === 'left' ? 'A' : 'B',
+                    delta: (summary.latencyDeltaMs / 1000).toFixed(1),
+                    ratio: summary.speedRatio ? ` (${summary.speedRatio}×)` : '',
+                  })}
+                </span>
+              </span>
+            )}
+            <span className="rounded-full px-2 py-0.5 font-mono text-[10px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-primary)' }}>
+              {t('arena.summarySimilarity', { pct: summary.similarityPct })}
+            </span>
+            {(summary.leftTokens > 0 || summary.rightTokens > 0) && (
+              <span className="font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                {t('arena.summaryTokenPair', { a: summary.leftTokens, b: summary.rightTokens })}
+              </span>
+            )}
+          </div>
+        )}
+
         {isDebateActive && (
           <div className="grid grid-cols-3 gap-2">
             {[
@@ -335,6 +471,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
             {(['left', 'right'] as const).map((side) => {
               const slot = side === 'left' ? arenaState.left : arenaState.right;
               const metrics = computeSlotMetrics(slot);
+              const costBadge = formatSlotCost(slot.costUsdMicros, slot.engine, t('arena.costFree'));
               const isFastest = fasterSide === side;
               const runningSlotTool = [...slot.tools].reverse().find((item) => item.status === 'running');
               const slotPhase = runningSlotTool
@@ -375,6 +512,17 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                         >
                           {side === 'left' ? 'A' : 'B'} · {displayLabelFor(side)}
                         </span>
+                        {!blindMode && slot.supplier && (
+                          <span
+                            className="rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium"
+                            style={{
+                              borderColor: 'var(--mo-border-default)',
+                              color: 'var(--mo-fg-muted)',
+                            }}
+                          >
+                            {slot.supplier}
+                          </span>
+                        )}
                         {isFastest && (
                           <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-500">
                             <Zap className="h-2.5 w-2.5" />
@@ -408,6 +556,9 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
                           )}
                           {metrics.tokensPerSec != null && (
                             <span>· {metrics.tokensPerSec} tok/s</span>
+                          )}
+                          {costBadge && (
+                            <span>· {costBadge}</span>
                           )}
                         </span>
                       ) : null}
@@ -528,6 +679,7 @@ export function WorkspaceArenaCard<TTool extends { status: string; name: string 
         {arenaState.debate && onStartDebate && onAdoptConsensus && (
           <WorkspaceDebateSection
             debate={arenaState.debate}
+            blindMode={blindMode}
             streamElapsedSec={streamElapsedSec}
             onRetryDebate={() => onStartDebate()}
             onAdoptConsensus={onAdoptConsensus}

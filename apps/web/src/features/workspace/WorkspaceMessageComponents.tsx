@@ -11,6 +11,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { formatToolCallDisplay } from './toolCallDisplay';
 import { ToolPayloadLightboxModal, type ToolPayloadPreview } from './ToolPayloadLightboxModal';
 import { summarizeToolWorkGroups } from './workGroupSummary';
 import type { LiveToolItem, ResolvedCompanionAvatar } from './workspaceTypes';
@@ -92,10 +93,28 @@ export function LiveToolTimeline({
   const startedAtMapRef = useRef<Record<string, number>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const workSummary = useMemo(() => summarizeToolWorkGroups(tools), [tools]);
+  const formattedTools = useMemo(
+    () =>
+      tools.map((tool) => ({
+        tool,
+        display: formatToolCallDisplay({ name: tool.name, input: tool.preview }),
+      })),
+    [tools],
+  );
 
-  const runningTools = tools.filter((tool) => tool.status === 'running');
-  const runningCount = runningTools.length;
+  const workSummary = useMemo(
+    () =>
+      summarizeToolWorkGroups(
+        formattedTools.map(({ tool, display }) => ({
+          name: display.isCommand ? 'command' : tool.name,
+          status: tool.status,
+        })),
+      ),
+    [formattedTools],
+  );
+
+  const runningItems = formattedTools.filter(({ tool }) => tool.status === 'running');
+  const runningCount = runningItems.length;
   const errorCount = tools.filter((tool) => tool.status === 'error').length;
 
   useEffect(() => {
@@ -119,204 +138,148 @@ export function LiveToolTimeline({
   if (tools.length === 0) {
     return null;
   }
+
   const doneCount = tools.filter((tool) => tool.status !== 'running').length;
-  const activeTool = runningTools[runningTools.length - 1];
-  const activeElapsedSec = activeTool
-    ? Math.max(0.1, (nowMs - (startedAtMapRef.current[activeTool.id] ?? nowMs)) / 1000)
+  const activeEntry = runningItems[runningItems.length - 1];
+  const activeElapsedSec = activeEntry
+    ? Math.max(0.1, (nowMs - (startedAtMapRef.current[activeEntry.tool.id] ?? nowMs)) / 1000)
     : 0;
 
   return (
-    <div
-      data-testid="live-tool-timeline"
-      className="overflow-hidden rounded-xl border"
-      style={{
-        backgroundColor: 'var(--mo-bg-surface)',
-        borderColor: activeTool ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
-      }}
-    >
+    <div data-testid="live-tool-timeline" className="text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
       <button
         type="button"
         onClick={() => setCollapsed((v) => !v)}
         data-testid="live-tool-timeline-toggle"
         aria-expanded={!collapsed}
-        className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] transition-colors ${
-          !collapsed || activeTool ? 'border-b' : ''
-        }`}
-        style={{
-          borderColor: 'var(--mo-border-default)',
-          color: 'var(--mo-fg-secondary)',
-        }}
+        className="group inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 text-left transition-colors"
+        style={{ color: activeEntry ? 'var(--mo-fg-secondary)' : 'var(--mo-fg-muted)' }}
       >
-        <div className="flex min-w-0 items-center gap-1.5 font-medium">
-          {activeTool ? (
-            <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: 'var(--mo-fg-primary)' }} />
-          ) : (
-            <Terminal className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
-          )}
-          <span className="shrink-0">
-            {runningCount > 0
-              ? t('tools.runningSummary', { done: doneCount, total: tools.length })
-              : t('tools.stepsSummary', { done: doneCount, total: tools.length })}
+        {activeEntry ? (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" style={{ color: 'var(--mo-fg-primary)' }} />
+        ) : (
+          <Terminal className="h-3.5 w-3.5 shrink-0 opacity-70" />
+        )}
+        <span className="shrink-0 font-medium">
+          {runningCount > 0
+            ? t('tools.runningSummary', { done: doneCount, total: tools.length })
+            : t('tools.stepsSummary', { done: doneCount, total: tools.length })}
+        </span>
+        {errorCount > 0 && (
+          <span className="shrink-0 text-[11px] font-medium" style={{ color: 'var(--mo-status-error)' }}>
+            · {t('tools.failedCount', { count: errorCount })}
           </span>
-          {errorCount > 0 && (
-            <span
-              className="shrink-0 rounded-full px-1.5 py-px text-[10px] font-medium"
-              style={{
-                backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                color: 'var(--mo-status-error)',
-              }}
-            >
-              {t('tools.failedCount', { count: errorCount })}
+        )}
+        {!compact && tools.length >= 2 && workSummary.breakdown.length > 1 && (
+          <span className="hidden items-center gap-1 text-[11px] opacity-75 sm:inline-flex">
+            {workSummary.breakdown.map((b) => (
+              <span key={b.category}>
+                · {t(`tools.phase.${b.category}`)} {b.count}
+              </span>
+            ))}
+          </span>
+        )}
+        {activeEntry && (
+          <>
+            <span className="min-w-0 truncate font-mono text-[11px] opacity-80" style={{ color: 'var(--mo-fg-primary)' }}>
+              {activeEntry.display.isCommand ? `$ ${activeEntry.display.primary}` : activeEntry.display.primary}
             </span>
-          )}
-          {!compact && tools.length >= 2 && workSummary.breakdown.length > 0 && (
-            <span className="hidden items-center gap-1 sm:inline-flex">
-              {workSummary.breakdown.map((b) => (
-                <span
-                  key={b.category}
-                  className="rounded-full px-1.5 py-px font-mono text-[10px] font-normal"
-                  style={{
-                    backgroundColor: 'var(--mo-pill-bg)',
-                    color: 'var(--mo-fg-muted)',
-                  }}
-                >
-                  {t(`tools.phase.${b.category}`)} {b.count}
-                </span>
-              ))}
-            </span>
-          )}
-          {activeTool && (
-            <span className="truncate font-mono text-[10.5px]" style={{ color: 'var(--mo-fg-primary)' }}>
-              {activeTool.name}
-            </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {activeTool && (
-            <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+            <span className="shrink-0 font-mono text-[10.5px] tabular-nums opacity-65">
               {activeElapsedSec.toFixed(1)}s
             </span>
-          )}
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-muted)' }} />
-          )}
-        </div>
+          </>
+        )}
+        {collapsed ? (
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-65" />
+        ) : (
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" />
+        )}
       </button>
 
-      {collapsed && activeTool && (
+      {collapsed && activeEntry && (
         <div
           data-testid="live-tool-collapsed-banner"
-          className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
+          className="ml-1.5 mt-1 flex items-center gap-1.5 border-l pl-3 text-[11px]"
           style={{
-            backgroundColor: 'var(--mo-bg-canvas)',
-            color: 'var(--mo-fg-secondary)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-muted)',
           }}
         >
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: 'var(--mo-fg-primary)' }} />
-            <span className="shrink-0 font-mono font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-              {activeTool.name}
-            </span>
-            {activeTool.preview && (
-              <span className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {activeTool.preview}
-              </span>
-            )}
-          </div>
-          <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+          <span className="min-w-0 truncate font-mono">
+            {activeEntry.display.isCommand ? `$ ${activeEntry.display.primary}` : activeEntry.display.primary}
+          </span>
+          <span className="shrink-0 font-mono text-[10.5px] tabular-nums opacity-70">
             {activeElapsedSec.toFixed(1)}s
           </span>
         </div>
       )}
 
       {!collapsed && (
-        <div className={`${compact ? 'max-h-32' : 'max-h-44'} divide-y overflow-y-auto`} style={{ borderColor: 'var(--mo-border-default)' }}>
+        <div
+          className={`ml-1.5 mt-1.5 ${compact ? 'max-h-32' : 'max-h-44'} space-y-1 overflow-y-auto border-l pl-3`}
+          style={{ borderColor: 'var(--mo-border-default)' }}
+        >
           {processNotes && processNotes.length > 0 && (
             <div
               data-testid="live-process-notes"
-              className="space-y-1 px-3 py-1.5 text-[11px] leading-relaxed"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                color: 'var(--mo-fg-muted)',
-              }}
+              className="space-y-1 pb-0.5 text-[11.5px] leading-relaxed"
+              style={{ color: 'var(--mo-fg-muted)' }}
             >
               {processNotes.slice(-3).map((note, idx) => (
-                <div
-                  key={`${idx}-${note.slice(0, 16)}`}
-                  className="border-l-2 pl-2 whitespace-pre-wrap break-words"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
+                <div key={`${idx}-${note.slice(0, 16)}`} className="whitespace-pre-wrap break-words">
                   {note}
                 </div>
               ))}
             </div>
           )}
-          {tools.map((tool, tIdx) => {
+          {formattedTools.map(({ tool, display }, tIdx) => {
             const elapsedSec = Math.max(
               0.1,
               (nowMs - (startedAtMapRef.current[tool.id] ?? nowMs)) / 1000,
             );
+            const isError = tool.status === 'error';
+            const isRunning = tool.status === 'running';
             return (
               <button
                 key={`${tool.id}-${tIdx}`}
                 type="button"
                 onClick={() =>
                   setInspecting({
-                    name: tool.name,
+                    name: display.primary,
+                    rawName: tool.name,
                     status: tool.status,
                     input: tool.preview,
                   })
                 }
                 title={t('tools.inspectPayload')}
-                className="mo-hover group flex w-full cursor-pointer items-start gap-2 px-3 py-1.5 text-left text-[11px]"
-                style={{
-                  borderColor: 'var(--mo-border-default)',
-                  backgroundColor: tool.status === 'running' ? 'var(--mo-bg-canvas)' : 'transparent',
-                }}
+                className="mo-hover group flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11.5px] transition-colors"
               >
-                <span className="mt-0.5 shrink-0">
-                  {tool.status === 'running' ? (
-                    <Loader2 className="h-3 w-3 animate-spin" style={{ color: 'var(--mo-fg-primary)' }} />
-                  ) : tool.status === 'error' ? (
-                    <AlertCircle className="h-3 w-3" style={{ color: 'var(--mo-status-error)' }} />
-                  ) : (
-                    <CheckCircle2 className="h-3 w-3" style={{ color: 'var(--mo-fg-secondary)' }} />
-                  )}
+                {isRunning ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: 'var(--mo-fg-primary)' }} />
+                ) : isError ? (
+                  <AlertCircle className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-status-error)' }} />
+                ) : (
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500/85" />
+                )}
+                {display.isCommand && (
+                  <span className="shrink-0 select-none font-mono text-[11px] opacity-50">$</span>
+                )}
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-[11.5px]"
+                  style={{
+                    color: isError
+                      ? 'var(--mo-status-error)'
+                      : isRunning
+                        ? 'var(--mo-fg-primary)'
+                        : 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  {display.primary}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="truncate font-mono font-medium"
-                      style={{
-                        color:
-                          tool.status === 'error'
-                            ? 'var(--mo-status-error)'
-                            : tool.status === 'running'
-                              ? 'var(--mo-fg-primary)'
-                              : 'var(--mo-fg-secondary)',
-                      }}
-                    >
-                      {tool.name}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                      <span>{tool.status === 'running' ? `${elapsedSec.toFixed(1)}s` : tool.status}</span>
-                      <Maximize2 className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover:opacity-70" />
-                    </span>
-                  </div>
-                  {tool.preview && (
-                    <div
-                      className="mt-0.5 truncate font-mono text-[10px]"
-                      style={{
-                        color: tool.status === 'error' ? 'var(--mo-status-error)' : 'var(--mo-fg-muted)',
-                      }}
-                      title={tool.preview}
-                    >
-                      {tool.preview}
-                    </div>
-                  )}
-                </div>
+                <span className="flex shrink-0 items-center gap-1 font-mono text-[10.5px] tabular-nums opacity-60">
+                  {isRunning && <span>{elapsedSec.toFixed(1)}s</span>}
+                  <Maximize2 className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover:opacity-70" />
+                </span>
               </button>
             );
           })}

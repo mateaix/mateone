@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom';
 import { Check, CheckCircle2, Copy, Loader2, Wrench, X, XCircle } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
+import { formatToolCallDisplay, formatToolInputForModal } from './toolCallDisplay';
 import { formatToolPayloadForDisplay } from './workGroupSummary';
 
 export interface ToolPayloadPreview {
   name: string;
+  rawName?: string;
   status: string;
   input?: string;
   output?: string;
@@ -15,13 +17,15 @@ export interface ToolPayloadPreview {
 function PayloadSection({
   title,
   raw,
+  overrideFormatted,
 }: {
   title: string;
   raw?: string;
+  overrideFormatted?: { text: string; isJson: boolean };
 }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
-  const formatted = formatToolPayloadForDisplay(raw);
+  const formatted = overrideFormatted ?? formatToolPayloadForDisplay(raw);
 
   return (
     <div
@@ -101,6 +105,13 @@ export function ToolPayloadLightboxModal({
 
   const statusIsError = payload.status === 'error';
   const statusIsRunning = payload.status === 'running';
+  const sourceName = payload.rawName ?? payload.name;
+  const display = formatToolCallDisplay({
+    name: sourceName,
+    input: payload.input,
+    output: payload.output,
+  });
+  const formattedInput = formatToolInputForModal(sourceName, payload.input);
 
   return createPortal(
     <div
@@ -126,7 +137,7 @@ export function ToolPayloadLightboxModal({
         >
           <div className="flex min-w-0 items-center gap-2">
             <Wrench className="h-4 w-4 shrink-0" style={{ color: 'var(--mo-fg-secondary)' }} />
-            <span className="truncate font-mono text-sm font-semibold">{payload.name}</span>
+            <span className="truncate font-mono text-sm font-semibold">{display.primary}</span>
             <span
               className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
               style={{
@@ -164,7 +175,11 @@ export function ToolPayloadLightboxModal({
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          <PayloadSection title={t('tools.payloadInput')} raw={payload.input} />
+          <PayloadSection
+            title={t('tools.payloadInput')}
+            raw={payload.input}
+            overrideFormatted={formattedInput}
+          />
           <PayloadSection title={t('tools.payloadOutput')} raw={payload.output} />
         </div>
       </div>

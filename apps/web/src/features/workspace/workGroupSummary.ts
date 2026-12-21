@@ -1,7 +1,13 @@
 export type ToolPhaseCategory = 'explore' | 'search' | 'edit' | 'command' | 'other';
 
+const SHELL_COMMAND_PREFIX_RE =
+  /^\/?(?:usr\/)?(?:local\/)?(?:bin\/)?(?:zsh|bash|sh|fish|pwsh|powershell|cmd)(?:\.exe)?(?:\s|$)/i;
+
 export function classifyToolCategory(toolName: string): ToolPhaseCategory {
   const n = toolName.trim().toLowerCase();
+  if (SHELL_COMMAND_PREFIX_RE.test(n)) {
+    return 'command';
+  }
   if (/(grep|search|glob|find|ripgrep|list_files|locate)/.test(n)) {
     return 'search';
   }
@@ -11,7 +17,7 @@ export function classifyToolCategory(toolName: string): ToolPhaseCategory {
   if (/(edit|write|patch|create|delete|remove|rename|move|replace|apply|update|insert|append)/.test(n)) {
     return 'edit';
   }
-  if (/(bash|shell|exec|cmd|run|terminal|command|test|build|cargo|mvn|npm|pnpm|git)/.test(n)) {
+  if (/(bash|zsh|shell|exec|cmd|run|terminal|command|test|build|cargo|mvn|npm|pnpm|git)/.test(n)) {
     return 'command';
   }
   return 'other';

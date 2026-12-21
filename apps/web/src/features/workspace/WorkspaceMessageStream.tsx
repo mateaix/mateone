@@ -31,6 +31,7 @@ import { SelectionQuotePopover } from './SelectionQuotePopover';
 import { formatCompactTokens } from './sessionTelemetry';
 import { syncSessionActivitySnapshot } from './usageActivityStore';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
+import { formatToolCallDisplay } from './toolCallDisplay';
 import { PersistedToolCallsFold } from './PersistedToolCallsFold';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
 import { CompanionLearningFooter } from './CompanionLearningFooter';
@@ -79,7 +80,7 @@ import {
   type SessionMessage,
 } from './workspaceTypes';
 
-export interface WorkspaceMessageStreamProps<TTool extends { status: string; name: string }> {
+export interface WorkspaceMessageStreamProps<TTool extends { status: string; name: string; preview?: string }> {
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   bottomRef: RefObject<HTMLDivElement | null>;
   userPinnedBottomRef: RefObject<boolean>;
@@ -144,7 +145,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onStartThreadFromMessage?: (msg: SessionMessage) => void;
 }
 
-export function WorkspaceMessageStream<TTool extends { status: string; name: string }>(
+export function WorkspaceMessageStream<TTool extends { status: string; name: string; preview?: string }>(
   props: WorkspaceMessageStreamProps<TTool>,
 ) {
   const {
@@ -540,8 +541,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   }, [altUnansweredOptions, unansweredAlt]);
 
   const runningTool = [...cliTools].reverse().find((item) => item.status === 'running');
+  const runningToolLabel = runningTool
+    ? formatToolCallDisplay({ name: runningTool.name, input: runningTool.preview }).primary
+    : '';
   const phaseLabel = runningTool
-    ? `${t('stream.phaseRunningTool')} · ${runningTool.name}`
+    ? `${t('stream.phaseRunningTool')} · ${runningToolLabel}`
     : cliThinking && !streamBuffer
       ? t('stream.phaseReasoning')
       : streamBuffer

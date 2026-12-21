@@ -73,6 +73,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
 ];
 
 import { translate, type I18nParams } from '../../i18n';
+import { humanizeCron } from './schedulerCronHumanizer';
 
 export type SchedulerTranslate = (key: string, params?: I18nParams) => string;
 
@@ -81,22 +82,8 @@ export function describeCron(
   localeOrIsZh: string | boolean = 'en',
   t?: SchedulerTranslate,
 ): string {
-  const tr: SchedulerTranslate =
-    t ??
-    ((key, params) => {
-      const loc =
-        typeof localeOrIsZh === 'boolean' ? (localeOrIsZh ? 'zh-CN' : 'en') : localeOrIsZh;
-      return translate(loc, key, params);
-    });
-  const expr = cronExpr.trim();
-  if (expr === '*/15 * * * *') return tr('scheduler.cron.15m');
-  if (expr === '*/5 * * * *') return tr('scheduler.cron.5m');
-  if (expr === '0 * * * *') return tr('scheduler.cron.hourly');
-  if (expr === '0 9 * * *') return tr('scheduler.cron.daily9');
-  if (expr === '0 8 * * *') return tr('scheduler.cron.daily8');
-  if (expr === '0 9 * * 1-5') return tr('scheduler.cron.workday9');
-  if (expr === '0 2 * * 1-5') return tr('scheduler.cron.workday2');
-  if (expr === '0 10 * * 1') return tr('scheduler.cron.monday10');
-  if (expr === '0 17 * * 5') return tr('scheduler.cron.fri17');
-  return expr;
+  const loc =
+    typeof localeOrIsZh === 'boolean' ? (localeOrIsZh ? 'zh-CN' : 'en') : localeOrIsZh;
+  const tr: SchedulerTranslate = t ?? ((key, params) => translate(loc, key, params));
+  return humanizeCron(cronExpr, loc, tr);
 }

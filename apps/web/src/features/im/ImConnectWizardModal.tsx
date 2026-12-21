@@ -11,12 +11,15 @@ import {
 import { useI18n } from '../../i18n';
 import {
   getCatalogEntry,
+  PLATFORM_CATALOG,
   type GroupPolicy,
   type ImBindingView,
   type ImDefaultsConfig,
   type PlatformCatalogEntry,
   type WizardAuthMode,
 } from './imCatalog';
+import { getPlatformBrandMeta, ImPlatformLogo } from './ImPlatformLogo';
+import { ImSetupGuideAccordion, parseSetupGuideSteps } from './ImSetupGuideAccordion';
 
 export interface ImWizardSubmitPayload {
   targetId: string | null;
@@ -163,6 +166,7 @@ export function ImConnectWizardModal({
 
   const selectedEntry = getCatalogEntry(wizardPlatform);
   const wizardTargetId = editingBinding?.id ?? null;
+  const guideSteps = parseSetupGuideSteps(t(`im.guide.${selectedEntry.id}`));
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,27 +191,76 @@ export function ImConnectWizardModal({
           ? t('im.wizardTitleEdit', { platform: platformLabel(wizardPlatform) })
           : t('im.wizardTitleNew')
       }
-      subtitle={platformTransport(selectedEntry)}
+      subtitle={`${platformTransport(selectedEntry)} · ${t('im.charsPerMsg', { count: selectedEntry.maxChars })}`}
       size="lg"
     >
       <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-3.5">
+        <div
+          className="flex items-center gap-3 rounded-xl border px-3 py-2.5"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+          }}
+        >
+          <ImPlatformLogo platform={selectedEntry.id} size="md" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+              {platformLabel(selectedEntry.id)}
+            </div>
+            <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {platformTransport(selectedEntry)}
+            </div>
+          </div>
+          <span
+            className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px]"
+            style={{
+              backgroundColor: 'var(--mo-pill-bg)',
+              color: 'var(--mo-fg-muted)',
+            }}
+          >
+            {t('im.charsPerMsg', { count: selectedEntry.maxChars })}
+          </span>
+        </div>
+
         {!wizardTargetId && (
-          <label className="block space-y-1 text-xs">
-            <span style={{ color: 'var(--mo-fg-secondary)' }}>
+          <div className="space-y-1.5 text-xs">
+            <span className="block" style={{ color: 'var(--mo-fg-secondary)' }}>
               {t('im.platformLabel')}
             </span>
-            <UiSelect
-              variant="field"
-              value={wizardPlatform}
-              onChange={(val) => {
-                const next = getCatalogEntry(val);
-                setWizardPlatform(next.id);
-                setWizardMode(next.defaultMode);
-              }}
-              options={platformSelectOptions}
-              ariaLabel={t('im.platformLabel')}
-            />
-          </label>
+            <div
+              className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+              role="radiogroup"
+              aria-label={t('im.platformLabel')}
+            >
+              {PLATFORM_CATALOG.map((p) => {
+                const active = p.id === selectedEntry.id;
+                const brand = getPlatformBrandMeta(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`im-wizard-platform-${p.id}`}
+                    onClick={() => {
+                      setWizardPlatform(p.id);
+                      setWizardMode(p.defaultMode);
+                    }}
+                    className="flex cursor-pointer items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-[11.5px] font-medium transition-colors"
+                    style={{
+                      backgroundColor: active ? 'var(--mo-bg-surface)' : 'transparent',
+                      borderColor: active ? brand.accent : 'var(--mo-border-default)',
+                      color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    <ImPlatformLogo platform={p.id} size="sm" />
+                    <span className="truncate">{brand.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {platformSelectOptions.length < 0 && <span className="hidden" />}
+          </div>
         )}
 
         <label className="block space-y-1 text-xs">
@@ -420,6 +473,12 @@ export function ImConnectWizardModal({
               : t('im.imessageSimHint')}
           </div>
         )}
+
+        <ImSetupGuideAccordion
+          key={selectedEntry.id}
+          title={t('im.setupGuideTitle')}
+          steps={guideSteps}
+        />
 
         <div
           className="grid gap-2.5 rounded-xl border p-3 sm:grid-cols-2"

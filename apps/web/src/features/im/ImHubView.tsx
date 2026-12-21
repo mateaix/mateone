@@ -41,9 +41,9 @@ import {
   type ImDefaultsConfig,
   type ImMessage,
   type PlatformCatalogEntry,
-  type PlatformDescriptor,
 } from './imCatalog';
 import { ImDefaultsCard } from './ImDefaultsCard';
+import { ImPlatformLogo } from './ImPlatformLogo';
 import { ImConnectWizardModal, type ImWizardSubmitPayload } from './ImConnectWizardModal';
 
 function parseDeliveryDiagnostic(
@@ -105,13 +105,6 @@ export function ImHubView() {
     [t],
   );
 
-  const [platforms, setPlatforms] = useState<PlatformDescriptor[]>(
-    PLATFORM_CATALOG.map((p) => ({
-      platform: p.id,
-      maxMessageChars: p.maxChars,
-      adapterRegistered: true,
-    })),
-  );
   const [bindings, setBindings] = useState<ImBindingView[]>([]);
   const [bots, setBots] = useState<BotOptionDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -160,15 +153,11 @@ export function ImHubView() {
       setLoading(true);
       setError(null);
       try {
-        const [pList, bList, botList] = await Promise.all([
-          apiRequest<PlatformDescriptor[]>('/api/v1/im/platforms').catch(() => null),
+        const [bList, botList] = await Promise.all([
           apiRequest<ImBindingView[]>('/api/v1/im/bindings'),
           apiRequest<BotOptionDto[]>('/api/v1/bots').catch(() => [] as BotOptionDto[]),
         ]);
 
-        if (Array.isArray(pList) && pList.length > 0) {
-          setPlatforms(pList);
-        }
         const safeBindings = Array.isArray(bList) ? bList : [];
         setBindings(safeBindings);
         setBots(Array.isArray(botList) ? botList : []);
@@ -411,22 +400,17 @@ export function ImHubView() {
     }
   };
 
-  const countByPlatform = useMemo(() => {
-    const counts: Record<string, number> = {};
+  const statsByPlatform = useMemo(() => {
+    const map: Record<string, { total: number; enabled: number }> = {};
     for (const b of bindings) {
       const key = normalizePlatformId(b.platform);
-      counts[key] = (counts[key] ?? 0) + 1;
-    }
-    return counts;
-  }, [bindings]);
-
-  const maxCharsByPlatform = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const p of platforms) {
-      map[normalizePlatformId(p.platform)] = p.maxMessageChars;
+      const cur = map[key] ?? { total: 0, enabled: 0 };
+      cur.total += 1;
+      if (b.enabled) cur.enabled += 1;
+      map[key] = cur;
     }
     return map;
-  }, [platforms]);
+  }, [bindings]);
 
   const groupedPlatforms = useMemo(
     () => [
@@ -504,104 +488,9 @@ export function ImHubView() {
         </div>
       )}
 
-      {/* 8-Platform Card Gallery */}
-      <section className="space-y-3" data-testid="im-platform-gallery">
-        {groupedPlatforms.map((grp) => (
-          <div key={grp.key} className="space-y-2">
-            <div
-              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--mo-fg-muted)' }}
-            >
-              {grp.key === 'local' ? (
-                <Laptop className="h-3.5 w-3.5" />
-              ) : (
-                <Globe className="h-3.5 w-3.5" />
-              )}
-              <span>{grp.title}</span>
-              <span className="opacity-60">· {grp.items.length}</span>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {grp.items.map((item) => {
-                const count = countByPlatform[item.id] ?? 0;
-                const charLimit = maxCharsByPlatform[item.id] ?? item.maxChars;
-                return (
-                  <div
-                    key={item.id}
-                    data-testid={`im-platform-card-${item.id}`}
-                    className="flex flex-col justify-between rounded-2xl border p-3.5 transition-colors"
-                    style={{
-                      backgroundColor: 'var(--mo-bg-elevated)',
-                      borderColor:
-                        count > 0 ? 'var(--mo-border-strong)' : 'var(--mo-border-default)',
-                    }}
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <span
-                          className="text-sm font-medium"
-                          style={{ color: 'var(--mo-fg-primary)' }}
-                        >
-                          {platformLabel(item.id)}
-                        </span>
-                        <span
-                          className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium"
-                          style={{
-                            borderColor: 'var(--mo-border-default)',
-                            backgroundColor: 'var(--mo-bg-surface)',
-                            color: count > 0 ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-                          }}
-                        >
-                          {count > 0
-                            ? t('im.countBound', { count })
-                            : t('im.statusReady')}
-                        </span>
-                      </div>
-                      <div className="text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-                        {platformTransport(item)}
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2 pt-2">
-                      <span
-                        className="font-mono text-[10px]"
-                        style={{ color: 'var(--mo-fg-muted)' }}
-                      >
-                        {t('im.charsPerMsg', { count: charLimit })}
-                      </span>
-                      <UiButton
-                        type="button"
-                        variant={count > 0 ? 'secondary' : 'primary'}
-                        size="sm"
-                        onClick={() => openWizardForPlatform(item.id)}
-                        className="gap-1"
-                      >
-                        <Plus className="h-3 w-3" />
-                        {count > 0
-                          ? t('im.btnAdd')
-                          : t('im.btnConnect')}
-                      </UiButton>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </section>
-
-      {/* Default IM Routing Settings */}
-      <ImDefaultsCard
-        defaultsCfg={defaultsCfg}
-        setDefaultsCfg={setDefaultsCfg}
-        defaultsSaving={defaultsSaving}
-        defaultsSavedAt={defaultsSavedAt}
-        botSelectOptions={botSelectOptions}
-        onSave={() => void handleSaveDefaults()}
-      />
-
-      {/* Bound Channels Master-Detail View */}
-      <div className="grid gap-4 lg:grid-cols-[310px_1fr]">
+      {/* Connected-First: Bound Channels Master-Detail View */}
+      {bindings.length > 0 && (
+      <div className="grid gap-4 lg:grid-cols-[310px_1fr]" data-testid="im-bound-section">
         <div
           className="rounded-2xl border p-3"
           style={{
@@ -617,70 +506,48 @@ export function ImHubView() {
             <span>{bindings.length}</span>
           </div>
 
-          {bindings.length === 0 ? (
-            <UiEmptyState
-              icon={<MessageSquare className="h-5 w-5" />}
-              title={t('im.emptyTitle')}
-              description={t('im.emptyDesc')}
-            />
-          ) : (
-            <div className="space-y-1.5">
-              {bindings.map((b) => {
-                const isSel = b.id === selectedId;
-                const botName = b.botId ? bots.find((x) => x.id === b.botId)?.name : null;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setSelectedId(b.id)}
-                    className="w-full cursor-pointer rounded-xl border p-2.5 text-left transition-colors"
-                    style={{
-                      backgroundColor: isSel ? 'var(--mo-bg-surface)' : 'transparent',
-                      borderColor: isSel ? 'var(--mo-border-strong)' : 'var(--mo-border-default)',
-                    }}
-                  >
+          <div className="space-y-1.5">
+            {bindings.map((b) => {
+              const isSel = b.id === selectedId;
+              const botName = b.botId ? bots.find((x) => x.id === b.botId)?.name : null;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setSelectedId(b.id)}
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors"
+                  style={{
+                    backgroundColor: isSel ? 'var(--mo-bg-surface)' : 'transparent',
+                    borderColor: isSel ? 'var(--mo-border-strong)' : 'var(--mo-border-default)',
+                  }}
+                >
+                  <ImPlatformLogo platform={b.platform} size="sm" />
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{
-                            backgroundColor: b.enabled
-                              ? 'var(--mo-fg-primary)'
-                              : 'var(--mo-fg-muted)',
-                            opacity: b.enabled ? 1 : 0.35,
-                          }}
-                        />
-                        <span
-                          className="truncate text-xs font-medium"
-                          style={{ color: 'var(--mo-fg-primary)' }}
-                        >
-                          {b.externalChannelId}
-                        </span>
-                      </div>
                       <span
-                        className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px]"
-                        style={{
-                          backgroundColor: 'var(--mo-bg-surface)',
-                          color: 'var(--mo-fg-secondary)',
-                        }}
+                        className="truncate text-xs font-medium"
+                        style={{ color: 'var(--mo-fg-primary)' }}
                       >
-                        {platformLabel(b.platform)}
+                        {b.externalChannelId}
                       </span>
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          b.enabled ? 'bg-emerald-500' : 'bg-[var(--mo-fg-muted)] opacity-40'
+                        }`}
+                      />
                     </div>
                     <div
-                      className="mt-1 flex items-center justify-between gap-2 text-[11px]"
+                      className="mt-0.5 flex items-center justify-between gap-2 text-[11px]"
                       style={{ color: 'var(--mo-fg-muted)' }}
                     >
-                      <span className="truncate font-mono">
-                        {b.credentialsMasked || t('im.simulatedTag')}
-                      </span>
+                      <span className="truncate">{platformLabel(b.platform)}</span>
                       {botName && <span className="shrink-0 truncate">@{botName}</span>}
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Right Detail Panel */}
@@ -705,22 +572,25 @@ export function ImHubView() {
                 className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="text-sm font-medium"
-                      style={{ color: 'var(--mo-fg-primary)' }}
-                    >
-                      {platformLabel(selected.platform)}
-                    </span>
-                    <span className="font-mono text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {selected.externalChannelId}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {t('im.sessionLabel')}: {selected.sessionId || 'auto'} ·{' '}
-                    {t('im.credentialsLabel')}:{' '}
-                    {selected.credentialsMasked || t('im.simulatedSandbox')}
+                <div className="flex min-w-0 items-center gap-3">
+                  <ImPlatformLogo platform={selected.platform} size="md" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="truncate text-sm font-medium"
+                        style={{ color: 'var(--mo-fg-primary)' }}
+                      >
+                        {platformLabel(selected.platform)}
+                      </span>
+                      <span className="truncate font-mono text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {selected.externalChannelId}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('im.sessionLabel')}: {selected.sessionId || 'auto'} ·{' '}
+                      {t('im.credentialsLabel')}:{' '}
+                      {selected.credentialsMasked || t('im.simulatedSandbox')}
+                    </div>
                   </div>
                 </div>
 
@@ -994,6 +864,97 @@ export function ImHubView() {
           )}
         </div>
       </div>
+      )}
+
+      {/* Calm Click-Anywhere 8-Platform Catalog */}
+      <section className="space-y-4" data-testid="im-platform-gallery">
+        {groupedPlatforms.map((grp) => (
+          <div key={grp.key} className="space-y-2">
+            <div
+              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--mo-fg-muted)' }}
+            >
+              {grp.key === 'local' ? (
+                <Laptop className="h-3.5 w-3.5" />
+              ) : (
+                <Globe className="h-3.5 w-3.5" />
+              )}
+              <span>{grp.title}</span>
+              <span className="opacity-60">· {grp.items.length}</span>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-4">
+              {grp.items.map((item) => {
+                const stats = statsByPlatform[item.id] ?? { total: 0, enabled: 0 };
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`im-platform-card-${item.id}`}
+                    onClick={() => openWizardForPlatform(item.id)}
+                    className="mo-hover group flex w-full cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-elevated)',
+                      borderColor:
+                        stats.total > 0 ? 'var(--mo-border-strong)' : 'var(--mo-border-default)',
+                    }}
+                  >
+                    <ImPlatformLogo platform={item.id} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="truncate text-sm font-medium"
+                        style={{ color: 'var(--mo-fg-primary)' }}
+                      >
+                        {platformLabel(item.id)}
+                      </div>
+                      <div
+                        className="mt-0.5 truncate text-[11.5px]"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                      >
+                        {platformTransport(item)}
+                      </div>
+                      {stats.total > 0 && (
+                        <div
+                          className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium"
+                          style={{
+                            color:
+                              stats.enabled > 0 ? '#10b981' : 'var(--mo-fg-muted)',
+                          }}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              stats.enabled > 0 ? 'bg-emerald-500' : 'bg-[var(--mo-fg-muted)] opacity-50'
+                            }`}
+                          />
+                          <span>
+                            {stats.enabled > 0
+                              ? t('im.statusActiveCount', { count: stats.enabled })
+                              : t('im.countBound', { count: stats.total })}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 opacity-35 transition-transform group-hover:translate-x-0.5 group-hover:opacity-80"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* Collapsible Default IM Routing Summary Bar */}
+      <ImDefaultsCard
+        defaultsCfg={defaultsCfg}
+        setDefaultsCfg={setDefaultsCfg}
+        defaultsSaving={defaultsSaving}
+        defaultsSavedAt={defaultsSavedAt}
+        botSelectOptions={botSelectOptions}
+        onSave={() => void handleSaveDefaults()}
+      />
 
       {/* Structured Per-Platform Credential Wizard Modal */}
       <ImConnectWizardModal

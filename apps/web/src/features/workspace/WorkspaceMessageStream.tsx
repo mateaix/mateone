@@ -379,6 +379,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
 
   useEffect(() => {
     publishContextUsageSnapshot(estimateSessionContextUsage(persistedMessages));
+    return () => {
+      publishContextUsageSnapshot(estimateSessionContextUsage([]));
+    };
   }, [persistedMessages, selectedId]);
 
   const jumpToMessage = (messageId: string) => {

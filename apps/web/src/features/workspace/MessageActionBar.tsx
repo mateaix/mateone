@@ -41,6 +41,24 @@ export interface PartitionedMessageActions {
   showInlineBookmark: boolean;
 }
 
+export function formatAssistantUsageMetaLabel(params: {
+  live: boolean;
+  fallbackLabel: string;
+  shortModel?: string;
+  costUsd: number;
+  totalTokens: number;
+}): string | null {
+  if (!params.live) return params.fallbackLabel;
+  const metric =
+    params.costUsd > 0
+      ? formatTurnCostUsd(params.costUsd)
+      : params.totalTokens > 0
+        ? formatTurnTokensText(params.totalTokens)
+        : '';
+  const combined = [params.shortModel?.trim(), metric].filter(Boolean).join(' · ');
+  return combined || null;
+}
+
 export function partitionMessageActionSlots(params: {
   role: 'user' | 'assistant';
   hasEdit: boolean;
@@ -220,13 +238,13 @@ export function MessageActionBar({
     const totalTokens = (badge.inputTokens ?? 0) + (badge.outputTokens ?? 0);
     const costUsd = (badge.costUsdMicros ?? 0) / 1_000_000;
     const shortModel = formatModelShort(badge.model || badge.engine, locale);
-    const metaLabel = !badge.live
-      ? t('msg.fallbackBadge')
-      : costUsd > 0
-        ? formatTurnCostUsd(costUsd)
-        : totalTokens > 0
-          ? formatTurnTokensText(totalTokens)
-          : shortModel;
+    const metaLabel = formatAssistantUsageMetaLabel({
+      live: badge.live,
+      fallbackLabel: t('msg.fallbackBadge'),
+      shortModel,
+      costUsd,
+      totalTokens,
+    });
     if (!metaLabel) return null;
     const tooltipLines = buildUsageTooltipLines(badge, locale, detectedCliModels);
     return { metaLabel, tooltipLines };

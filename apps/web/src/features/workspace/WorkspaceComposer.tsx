@@ -61,6 +61,19 @@ import {
   type PendingCompanionPkPayload,
 } from '../bots/CompanionPkPickerPopover';
 
+export function shouldShowFreeLocalPill(params: {
+  hasCliSelection: boolean;
+  compareMode: boolean;
+  modelSelection: string;
+  selectedPriceTier?: string | null;
+}): boolean {
+  if (params.hasCliSelection || params.compareMode) return false;
+  if (!params.modelSelection.startsWith('local::')) return false;
+  if (params.modelSelection.startsWith('local::magpie::')) return false;
+  if (params.selectedPriceTier && params.selectedPriceTier.toLowerCase() !== 'free') return false;
+  return true;
+}
+
 export interface WorkspaceComposerProps {
   popoverPlacement: 'above' | 'below';
   t?: (key: string) => string;
@@ -828,7 +841,12 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 {reasoningEffort}
               </span>
             )}
-            {!hasCliSelection && !compareMode && modelSelection.startsWith('local::') && (
+            {shouldShowFreeLocalPill({
+              hasCliSelection,
+              compareMode,
+              modelSelection,
+              selectedPriceTier: modelSourceOptions.find((o) => o.value === modelSelection)?.priceTier ?? null,
+            }) && (
               <span
                 data-testid="composer-local-mode-pill"
                 className="hidden h-7 shrink-0 items-center rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap @[560px]:inline-flex"

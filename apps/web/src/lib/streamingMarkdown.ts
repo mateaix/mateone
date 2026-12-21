@@ -64,11 +64,19 @@ export function repairStreamingMarkdown(raw: string): string {
   const lines = raw.split('\n');
   let fence: FenceState | null = null;
   let inDisplayMath = false;
+  let inBracketMath = false;
 
   for (const line of lines) {
     const nextFence = updateFenceState(line, fence);
-    if (!fence && !nextFence && line.trim() === '$$') {
-      inDisplayMath = !inDisplayMath;
+    if (!fence && !nextFence) {
+      const trimmed = line.trim();
+      if (trimmed === '$$' && !inBracketMath) {
+        inDisplayMath = !inDisplayMath;
+      } else if (!inDisplayMath && trimmed.includes('\\[') && !trimmed.includes('\\]')) {
+        inBracketMath = true;
+      } else if (inBracketMath && trimmed.includes('\\]')) {
+        inBracketMath = false;
+      }
     }
     fence = nextFence;
   }
@@ -76,7 +84,7 @@ export function repairStreamingMarkdown(raw: string): string {
   // Strip dangling incomplete trailing link/image syntax outside code fences:
   // e.g. "See [documentation](https://ex" -> "See documentation"
   let repaired = raw;
-  if (!fence && !inDisplayMath) {
+  if (!fence && !inDisplayMath && !inBracketMath) {
     const partialLinkMatch = /(!?)\[([^\]\n]{1,120})\]\(([^)\n]*)$/.exec(repaired);
     if (partialLinkMatch) {
       const prefixIdx = partialLinkMatch.index;
@@ -108,6 +116,13 @@ export function repairStreamingMarkdown(raw: string): string {
       repaired += '\n';
     }
     return `${repaired}$$`;
+  }
+
+  if (inBracketMath) {
+    if (!repaired.endsWith('\n')) {
+      repaired += '\n';
+    }
+    return `${repaired}\\]`;
   }
 
   // Repair unclosed inline code or bold/strike emphasis on the active trailing line
@@ -169,8 +184,15 @@ export function splitStreamingMarkdownChunks(raw: string): StreamingMarkdownChun
     const line = lines[i] ?? '';
     const wasInFence = fence !== null;
     fence = updateFenceState(line, fence);
-    if (!wasInFence && fence === null && line.trim() === '$$') {
-      inDisplayMath = !inDisplayMath;
+    if (!wasInFence && fence === null) {
+      const trimmed = line.trim();
+      if (trimmed === '$$') {
+        inDisplayMath = !inDisplayMath;
+      } else if (trimmed.includes('\\[') && !trimmed.includes('\\]')) {
+        inDisplayMath = true;
+      } else if (inDisplayMath && trimmed.includes('\\]')) {
+        inDisplayMath = false;
+      }
     }
 
     const isBlank = line.trim() === '';
@@ -433,12 +455,33 @@ export function normalizeBareLatexMath(markdown: string): string {
   const outLines: string[] = [];
   let fence: FenceState | null = null;
   let inDisplayDollarMath = false;
+  let inBracketDisplayMath = false;
 
   for (const line of lines) {
     const wasInFence = fence !== null;
     fence = updateFenceState(line, fence);
     if (wasInFence || fence !== null) {
       outLines.push(line);
+      continue;
+    }
+
+    if (inBracketDisplayMath) {
+      const closeIdx = line.indexOf('\\]');
+      if (closeIdx === -1) {
+        outLines.push(line);
+        continue;
+      }
+      const before = line.slice(0, closeIdx).trimEnd();
+      const after = line.slice(closeIdx + 2);
+      if (before.trim().length > 0) {
+        outLines.push(before);
+      }
+      outLines.push('$$');
+      outLines.push('');
+      inBracketDisplayMath = false;
+      if (after.trim().length > 0) {
+        outLines.push(normalizeBareLatexMath(after.trimStart()));
+      }
       continue;
     }
 
@@ -455,15 +498,29 @@ export function normalizeBareLatexMath(markdown: string): string {
         if (line.startsWith('\\[', i)) {
           const closeIdx = line.indexOf('\\]', i + 2);
           if (closeIdx !== -1) {
-            out += `$$${line.slice(i + 2, closeIdx)}$$`;
+            const inner = line.slice(i + 2, closeIdx).trim();
+            out += `\n$$\n${inner}\n$$\n`;
             i = closeIdx + 2;
             continue;
           }
+          const trailing = line.slice(i + 2).trimStart();
+          if (out.trim().length > 0) {
+            outLines.push(out.trimEnd());
+            out = '';
+          }
+          outLines.push('');
+          outLines.push('$$');
+          if (trailing.length > 0) {
+            outLines.push(trailing);
+          }
+          inBracketDisplayMath = true;
+          break;
         }
         if (line.startsWith('\\(', i)) {
           const closeIdx = line.indexOf('\\)', i + 2);
           if (closeIdx !== -1) {
-            out += `$${line.slice(i + 2, closeIdx)}$`;
+            const inner = line.slice(i + 2, closeIdx).trim();
+            out += inner ? `$${inner}$` : '';
             i = closeIdx + 2;
             continue;
           }
@@ -531,7 +588,9 @@ export function normalizeBareLatexMath(markdown: string): string {
       i += 1;
     }
 
-    outLines.push(out);
+    if (!inBracketDisplayMath) {
+      outLines.push(out);
+    }
   }
 
   return outLines.join('\n');

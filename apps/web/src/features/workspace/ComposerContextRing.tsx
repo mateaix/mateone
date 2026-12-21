@@ -37,6 +37,7 @@ export function ComposerContextRing({
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    setUsage(latestContextUsage);
     const sync = (ev: Event) => {
       const next = (ev as CustomEvent<SessionContextUsage>).detail;
       if (next) setUsage(next);

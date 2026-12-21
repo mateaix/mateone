@@ -3,13 +3,11 @@ import {
   ArrowLeftRight,
   ArrowUp,
   AtSign,
-  Columns2,
   Folder,
   MessageSquare,
   Paperclip,
   Scale,
   Slash,
-  SlidersHorizontal,
   Square,
   X,
 } from 'lucide-react';
@@ -46,10 +44,8 @@ import { buildPkPresetMatchups } from './arenaMetrics';
 import { HARNESS_OPTIONS } from './workspaceTypes';
 import { mergeDictationTranscript } from './useVoiceDictation';
 import { VoiceInputButton } from './VoiceInputButton';
-import {
-  ComposerEffortControl,
-  type ReasoningEffortLevel,
-} from './ComposerEffortControl';
+import { type ReasoningEffortLevel } from './ComposerEffortControl';
+import { ComposerModesPopover } from './ComposerModesPopover';
 import {
   COMPOSER_STEER_EVENT,
   readComposerDeliveryPrefs,
@@ -754,89 +750,88 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             </div>
 
             {!compareMode && (
-              <>
-                <UiSelect
-                  variant="pill"
-                  placement="auto"
-                  minMenuWidth={270}
-                  className="ml-0.5 min-w-0 max-w-[88px] shrink @[420px]:max-w-[132px] @[540px]:max-w-[152px] @[640px]:max-w-[172px]"
-                  ariaLabel="Model Source"
-                  value={modelSelection}
-                  onChange={onModelSelectionChange}
-                  options={modelSourceOptions}
-                />
-                {onReasoningEffortChange && (
-                  <ComposerEffortControl
-                    effort={reasoningEffort}
-                    availableLevels={availableEfforts}
-                    onChange={onReasoningEffortChange}
-                    popoverPlacement={popoverPlacement}
-                  />
-                )}
-              </>
+              <UiSelect
+                variant="pill"
+                placement="auto"
+                minMenuWidth={270}
+                className="ml-0.5 min-w-0 max-w-[112px] shrink @[420px]:max-w-[148px] @[540px]:max-w-[168px] @[640px]:max-w-[192px]"
+                ariaLabel="Model Source"
+                value={modelSelection}
+                onChange={onModelSelectionChange}
+                options={modelSourceOptions}
+              />
             )}
 
-            <button
-              type="button"
-              data-testid="composer-pk-toggle"
-              onClick={onTogglePkMode}
-              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-colors"
-              style={{
-                backgroundColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
-                borderColor: compareMode && !debateMode ? 'var(--mo-send-bg)' : 'transparent',
-                color: compareMode && !debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+            <ComposerModesPopover
+              compareMode={compareMode}
+              debateMode={debateMode}
+              onTogglePkMode={onTogglePkMode}
+              onToggleDebateMode={onToggleDebateMode}
+              reasoningEffort={reasoningEffort}
+              availableEfforts={availableEfforts}
+              onReasoningEffortChange={onReasoningEffortChange}
+              hasCliSelection={hasCliSelection}
+              showCliOptions={showCliOptions}
+              onToggleCliOptions={() => {
+                onSetShowCliOptions((v) => {
+                  const next = !v;
+                  if (next) onSetShowCwdEditor(false);
+                  return next;
+                });
               }}
-              title={t('composer.arenaTitle')}
-            >
-              <Columns2 className="h-3 w-3 shrink-0" />
-              <span className="hidden @[460px]:inline">{t('composer.arenaShort')}</span>
-            </button>
+              cliSummaryLabel={hasCliSelection ? `${permShort} · ${credShort}` : undefined}
+              deliveryPrefs={deliveryPrefs}
+              onDeliveryPrefsChange={setDeliveryPrefs}
+            />
 
-            <button
-              type="button"
-              data-testid="composer-debate-toggle"
-              onClick={onToggleDebateMode}
-              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-colors"
-              style={{
-                backgroundColor: debateMode ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
-                borderColor: debateMode ? 'var(--mo-send-bg)' : 'transparent',
-                color: debateMode ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
-              }}
-              title={t('composer.debateTitle')}
-            >
-              <Scale className="h-3 w-3 shrink-0" />
-              <span className="hidden @[460px]:inline">{t('composer.debateShort')}</span>
-            </button>
-
-            {hasCliSelection ? (
+            {/* Progressive-disclosure active mode chips */}
+            {compareMode && !debateMode && (
               <button
                 type="button"
-                data-testid="composer-cli-options-toggle"
-                onClick={() => {
-                  onSetShowCliOptions((v) => {
-                    const next = !v;
-                    if (next) onSetShowCwdEditor(false);
-                    return next;
-                  });
-                }}
-                className="mo-hover inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-colors"
+                data-testid="composer-active-pk-chip"
+                onClick={onTogglePkMode}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
                 style={{
-                  backgroundColor: showCliOptions ? 'var(--mo-send-bg)' : 'var(--mo-pill-bg)',
-                  borderColor: showCliOptions ? 'var(--mo-send-bg)' : 'transparent',
-                  color: showCliOptions ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
                 }}
-                title={`${t('composer.cliSettingsTitle')} · ${permShort} · ${credShort}`}
-                aria-expanded={showCliOptions}
+                title={t('composer.arenaTitle')}
               >
-                <SlidersHorizontal className="h-3 w-3 shrink-0" />
-                <span className="hidden truncate @[560px]:inline">
-                  {permShort} · {credShort}
-                </span>
+                <span>{t('composer.arenaShort')}</span>
+                <X className="h-2.5 w-2.5 shrink-0" />
               </button>
-            ) : modelSelection.startsWith('local::') ? (
+            )}
+            {debateMode && (
+              <button
+                type="button"
+                data-testid="composer-active-debate-chip"
+                onClick={onToggleDebateMode}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+                title={t('composer.debateTitle')}
+              >
+                <span>{t('composer.debateShort')}</span>
+                <X className="h-2.5 w-2.5 shrink-0" />
+              </button>
+            )}
+            {!compareMode && reasoningEffort !== 'auto' && (
+              <span
+                className="hidden h-6 shrink-0 items-center rounded-full px-2 text-[10px] font-medium uppercase leading-none whitespace-nowrap @[520px]:inline-flex"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                {reasoningEffort}
+              </span>
+            )}
+            {!hasCliSelection && !compareMode && modelSelection.startsWith('local::') && (
               <span
                 data-testid="composer-local-mode-pill"
-                className="inline-flex h-7 shrink-0 items-center rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap"
+                className="hidden h-7 shrink-0 items-center rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap @[560px]:inline-flex"
                 style={{
                   backgroundColor: 'var(--mo-pill-bg)',
                   color: 'var(--mo-fg-secondary)',
@@ -844,7 +839,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               >
                 {t('composer.localFreePill')}
               </span>
-            ) : null}
+            )}
 
             <div className="relative shrink-0">
               <button
@@ -933,14 +928,16 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 }, 0);
               }}
             />
-            <SendDeliveryControls
-              streaming={streaming}
-              hasPayload={Boolean(draft.trim() || attachedChips.length > 0)}
-              prefs={deliveryPrefs}
-              onPrefsChange={setDeliveryPrefs}
-              onQueue={triggerQueueNow}
-              onSteer={triggerSteerNow}
-            />
+            {streaming && (
+              <SendDeliveryControls
+                streaming={streaming}
+                hasPayload={Boolean(draft.trim() || attachedChips.length > 0)}
+                prefs={deliveryPrefs}
+                onPrefsChange={setDeliveryPrefs}
+                onQueue={triggerQueueNow}
+                onSteer={triggerSteerNow}
+              />
+            )}
           {streaming ? (
             <div className="flex shrink-0 items-center gap-1">
               <button

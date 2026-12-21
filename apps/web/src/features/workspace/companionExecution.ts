@@ -223,7 +223,7 @@ function pickCompanionCliSelection(params: {
   const isReady = (h: LocalCliHarnessInfo) =>
     isEnabled(h) && (h.loggedIn || cliPrefsMap[h.kind]?.credentialMode === 'bridge');
 
-  if (!explicit) {
+  if (!explicit || (bot.defaultHarness ?? '').trim().toLowerCase() === 'auto') {
     return {
       selection: baseSelection,
       source: baseRoute.route === 'cli' ? 'user-cli' : 'base-route',

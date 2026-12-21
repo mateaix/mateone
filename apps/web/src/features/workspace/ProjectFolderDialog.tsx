@@ -860,34 +860,29 @@ export function ProjectFolderDialog({
         ) : (
           /* BROWSE TAB */
           <div className="space-y-3">
-            {isLocalTarget && (
-              <>
-                <ProjectSavedRootsList
-                  title={t('projectPicker.favoritesTitle')}
-                  icon="star"
-                  items={visibleFavorites}
-                  currentPath={currentPath}
-                  healthMap={healthMap}
-                  testId="project-picker-favorites"
-                  isPinnedList
-                  onSelect={handleConfirm}
-                  onTogglePin={handleTogglePin}
-                  onRemove={(p) => setFavoriteRoots(removeFavoriteWorkspaceRoot(p))}
-                  onCleanAllStale={handleCleanStaleFavorites}
-                />
-                <ProjectSavedRootsList
-                  title={t('projectPicker.recentTitle')}
-                  icon="history"
-                  items={visibleRecent}
-                  currentPath={currentPath}
-                  healthMap={healthMap}
-                  testId="project-picker-recent"
-                  onSelect={handleConfirm}
-                  onTogglePin={handleTogglePin}
-                  onRemove={(p) => setRecentRoots(removeRecentWorkspaceRoot(p))}
-                  onCleanAllStale={handleCleanStaleRecents}
-                />
-              </>
+            {isLocalTarget && visibleFavorites.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                data-testid="project-picker-pinned-chips"
+              >
+                <Star className="h-3 w-3 shrink-0 fill-current" style={{ color: 'var(--mo-accent-primary)' }} />
+                {visibleFavorites.map((fav) => (
+                  <button
+                    key={fav.path}
+                    type="button"
+                    onClick={() => handleConfirm(fav.path)}
+                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-surface)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                    title={fav.path}
+                  >
+                    <span className="max-w-[140px] truncate">{fav.name}</span>
+                  </button>
+                ))}
+              </div>
             )}
 
             {/* One-click isolated worktree inline bar */}

@@ -442,6 +442,9 @@ export function WorkspaceIdeView({
 
   useEffect(() => {
     void loadModelsAndPalettes();
+    const syncBots = () => { void apiRequest<BotSummary[]>('/api/v1/bots').then(setBots).catch(() => {}); };
+    window.addEventListener('mateone:bots-updated', syncBots);
+    return () => window.removeEventListener('mateone:bots-updated', syncBots);
   }, [loadModelsAndPalettes]);
 
   useEffect(() => {

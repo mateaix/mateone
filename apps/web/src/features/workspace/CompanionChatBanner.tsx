@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { CompanionPkPickerPopover } from '../bots/CompanionPkPickerPopover';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
-import { AlertTriangle, KeyRound, LayoutGrid, Loader2, RotateCcw, Settings2, Sparkles } from 'lucide-react';
+import { AlertTriangle, KeyRound, LayoutGrid, Loader2, MoreHorizontal, RotateCcw, Settings2, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { applyCompanionModelFix } from '../bots/companionModelHealth';
 import {
@@ -13,7 +13,7 @@ import type { BotSummary } from './composerPalette';
 function harnessSlugMatchesRoute(harness: string, routeLabel: string): boolean {
   const h = harness.toLowerCase().replace(/[^a-z0-9]/g, '');
   const r = routeLabel.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (!h || !r) return true;
+  if (!h || h === 'auto' || !r) return true;
   if (r.includes(h) || h.includes(r)) return true;
   if (h === 'claudecode' && r.includes('claude')) return true;
   if (h === 'qoderclicn' && r.includes('qoder')) return true;
@@ -46,21 +46,50 @@ export function CompanionChatBanner({
 }) {
   const { t } = useI18n();
   const [fixingRoute, setFixingRoute] = useState(false);
+  const [fixError, setFixError] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
   const norm = normalizeBotProfile(bot);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [moreOpen]);
+
+  const hasSecondaryActions = Boolean(allBots.length > 1 || onOpenGlance || onOpenInputHandoff);
+  const isAutoHarness = norm.defaultHarness.trim().toLowerCase() === 'auto';
   const routeSwitched =
-    Boolean(resolvedRouteLabel) && !harnessSlugMatchesRoute(norm.defaultHarness, resolvedRouteLabel!);
+    !isAutoHarness &&
+    Boolean(resolvedRouteLabel) &&
+    !harnessSlugMatchesRoute(norm.defaultHarness, resolvedRouteLabel!);
 
   const handleResetRoute = async () => {
     if (fixingRoute) return;
     setFixingRoute(true);
+    setFixError(null);
     try {
       await applyCompanionModelFix(bot, {
-        harness: resolvedRouteLabel && !resolvedRouteLabel.includes(' ')
-          ? resolvedRouteLabel
-          : norm.defaultHarness,
+        harness: 'auto',
         model: null,
       });
       onSessionsMutated?.();
+    } catch (err) {
+      setFixError(err instanceof Error ? err.message : String(err));
     } finally {
       setFixingRoute(false);
     }
@@ -99,9 +128,15 @@ export function CompanionChatBanner({
                     : undefined
                 }
               >
-                {norm.defaultHarness}
-                {norm.defaultModel ? ` · ${norm.defaultModel}` : ''}
-                {routeSwitched ? ` → ${resolvedRouteLabel}` : ''}
+                {isAutoHarness
+                  ? (resolvedRouteLabel || t('common.auto'))
+                  : (
+                    <>
+                      {norm.defaultHarness}
+                      {norm.defaultModel ? ` · ${norm.defaultModel}` : ''}
+                      {routeSwitched ? ` → ${resolvedRouteLabel}` : ''}
+                    </>
+                  )}
               </span>
               {norm.capabilities.permissionPolicy !== 'default' && (
                 <span
@@ -126,31 +161,6 @@ export function CompanionChatBanner({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {allBots.length > 1 && (
-            <CompanionPkPickerPopover sourceBot={bot} allBots={allBots} />
-          )}
-          {onOpenGlance && (
-            <button
-              type="button"
-              onClick={onOpenGlance}
-              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
-              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-            >
-              <LayoutGrid className="h-3 w-3" />
-              <span>{t('companionBanner.glanceBtn')}</span>
-            </button>
-          )}
-          {onOpenInputHandoff && (
-            <button
-              type="button"
-              onClick={onOpenInputHandoff}
-              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
-              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-            >
-              <KeyRound className="h-3 w-3" />
-              <span>{t('companionBanner.secretBtn')}</span>
-            </button>
-          )}
           {onOpenSettings && (
             <button
               type="button"
@@ -162,16 +172,87 @@ export function CompanionChatBanner({
               <span>{t('companionBanner.settingsBtn')}</span>
             </button>
           )}
+          {hasSecondaryActions && (
+            <div ref={moreRef} className="relative">
+              <button
+                type="button"
+                data-testid="companion-banner-more-btn"
+                aria-expanded={moreOpen}
+                aria-label={t('companionBanner.moreActions')}
+                title={t('companionBanner.moreActions')}
+                onClick={() => setMoreOpen((v) => !v)}
+                className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: moreOpen ? 'var(--mo-bg-elevated)' : 'transparent',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
+              {moreOpen && (
+                <div
+                  data-testid="companion-banner-more-menu"
+                  role="menu"
+                  className="mo-popover-panel absolute top-full right-0 z-40 mt-1.5 w-48 space-y-1 rounded-xl p-1.5 text-xs shadow-xl"
+                >
+                  {allBots.length > 1 && (
+                    <div className="px-1 py-0.5">
+                      <CompanionPkPickerPopover sourceBot={bot} allBots={allBots} />
+                    </div>
+                  )}
+                  {onOpenGlance && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenGlance();
+                      }}
+                      className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                      style={{ color: 'var(--mo-fg-primary)' }}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                      <span>{t('companionBanner.glanceBtn')}</span>
+                    </button>
+                  )}
+                  {onOpenInputHandoff && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenInputHandoff();
+                      }}
+                      className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                      style={{ color: 'var(--mo-fg-primary)' }}
+                    >
+                      <KeyRound className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                      <span>{t('companionBanner.secretBtn')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {routeSwitched && (
         <div
           data-testid="companion-banner-recovery-strip"
-          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-200"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11.5px]"
+          style={{
+            backgroundColor: 'var(--mo-warning-bg)',
+            borderColor: 'var(--mo-warning-border)',
+            color: 'var(--mo-warning-fg)',
+          }}
         >
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <AlertTriangle
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: 'var(--mo-warning-icon)' }}
+            />
             <span className="truncate">
               {t('companionUx3.recovery.routeSwitchedHint', {
                 configured: norm.defaultHarness,
@@ -181,13 +262,24 @@ export function CompanionChatBanner({
           </span>
           <button
             type="button"
+            data-testid="companion-banner-reset-btn"
             disabled={fixingRoute}
             onClick={() => void handleResetRoute()}
-            className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-medium disabled:opacity-50"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--mo-warning-btn-bg)',
+              borderColor: 'var(--mo-warning-btn-border)',
+              color: 'var(--mo-warning-btn-fg)',
+            }}
           >
             {fixingRoute ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <RotateCcw className="h-2.5 w-2.5" />}
             <span>{t('companionUx3.recovery.resetDefault')}</span>
           </button>
+          {fixError && (
+            <span className="w-full text-[10.5px]" style={{ color: 'var(--mo-status-error)' }}>
+              {fixError}
+            </span>
+          )}
         </div>
       )}
 

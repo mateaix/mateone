@@ -3,6 +3,7 @@ import {
   detectCompanionModelIssue,
   type CompanionModelHealthEnv,
 } from '../features/bots/companionModelHealth';
+import { buildCompanionRouteLabelsMap } from '../features/workspace/companionExecution';
 import {
   addLearningReceipt,
   clearSessionContextReset,
@@ -90,6 +91,30 @@ describe('companionUxBatch3 — model health detection', () => {
         HEALTH_ENV,
       ),
     ).toBeNull();
+    expect(
+      detectCompanionModelIssue(
+        makeBot({ defaultHarness: 'auto', defaultModel: null }),
+        HEALTH_ENV,
+      ),
+    ).toBeNull();
+  });
+
+  it('follows active workspace selection cleanly when defaultHarness is auto', () => {
+    const labels = buildCompanionRouteLabelsMap({
+      attachedChips: [{ key: 'bot:b-auto', type: 'bot', label: 'AutoBot', content: '' }],
+      bots: [{ id: 'b-auto', name: 'AutoBot', rolePrompt: '', defaultHarness: 'auto' }],
+      modelSelection: 'local::ollama::gemma4',
+      cliHarnesses: HEALTH_ENV.cliHarnesses,
+      cliPrefsMap: {},
+      resolveRoute: () => ({
+        route: 'local',
+        label: 'Gemma 4',
+        localModelId: 'gemma4',
+        cliHarnessKind: undefined,
+      }),
+      describeSelectionLabel: () => 'Gemma 4',
+    });
+    expect(labels?.['bot:b-auto']).toBe('Gemma 4');
   });
 });
 

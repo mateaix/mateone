@@ -96,6 +96,7 @@ export function detectCompanionModelIssue(
   if (
     env.cliHarnesses.length > 0 &&
     configuredHarness &&
+    configuredHarness.toLowerCase() !== 'auto' &&
     !availableSet.has(configuredHarness) &&
     !hasKnownModel
   ) {

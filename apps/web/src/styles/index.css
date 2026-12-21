@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @layer base {
   *,
@@ -25,6 +26,13 @@
   --mo-accent-hover: #60a5fa;
   --mo-status-success: #5f6660;
   --mo-status-warning: #8f7b5b;
+  --mo-warning-bg: rgba(245, 158, 11, 0.09);
+  --mo-warning-border: rgba(245, 158, 11, 0.24);
+  --mo-warning-fg: #f3e0b8;
+  --mo-warning-icon: #f5b942;
+  --mo-warning-btn-bg: rgba(245, 158, 11, 0.16);
+  --mo-warning-btn-border: rgba(245, 158, 11, 0.34);
+  --mo-warning-btn-fg: #fde68a;
   --mo-status-error: #b4534e;
   --mo-status-info: #6d737a;
   --mo-code-bg: #131312;
@@ -38,6 +46,16 @@
   --mo-send-fg: #0d0d0d;
   --mo-send-disabled-bg: #323230;
   --mo-send-disabled-fg: #757570;
+}
+
+:root[data-theme="light"] {
+  --mo-warning-bg: #fffbeb;
+  --mo-warning-border: #fde68a;
+  --mo-warning-fg: #78350f;
+  --mo-warning-icon: #d97706;
+  --mo-warning-btn-bg: #ffffff;
+  --mo-warning-btn-border: #f59e0b;
+  --mo-warning-btn-fg: #92400e;
 }
 
 * {

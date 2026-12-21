@@ -36,59 +36,68 @@ export function ProjectTargetHeader({
     }
   };
 
+  const showTargetBar = targets.length > 1;
+  const showTabBar = targets.length > 1 || existingCount > 0;
+
+  if (!showTargetBar && !showTabBar) return null;
+
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5"
+      className={`flex flex-wrap items-center gap-2 border-b pb-2.5 ${
+        showTargetBar ? 'justify-between' : 'justify-end'
+      }`}
       style={{ borderColor: 'var(--mo-border-default)' }}
     >
-      {/* Target machine / device pills */}
-      <div
-        className="flex flex-wrap items-center gap-1"
-        data-testid="project-picker-targets"
-      >
-        {targets.map((target) => {
-          const active = target.id === selectedTargetId;
-          const displayLabel =
-            target.kind === 'local' ? t('projectPicker.targetLocal') : target.label;
-          return (
-            <button
-              key={target.id}
-              type="button"
-              data-testid={`project-picker-target-${target.id}`}
-              onClick={() => onSelectTarget(target.id)}
-              className="mo-hover inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors"
-              style={{
-                backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
-                borderColor: active
-                  ? 'var(--mo-composer-border-focus)'
-                  : 'var(--mo-border-default)',
-                color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-              }}
-              title={target.subtitle || displayLabel}
-            >
-              {renderIcon(target.kind)}
-              <span className="max-w-[140px] truncate">{displayLabel}</span>
-              {target.kind !== 'local' && (
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor: target.online
-                      ? 'var(--mo-status-success, #16a34a)'
-                      : 'var(--mo-fg-muted)',
-                  }}
-                  title={target.online ? displayLabel : t('projectPicker.targetOffline')}
-                />
-              )}
-            </button>
-          );
-        })}
-        {loadingTargets && (
-          <Loader2
-            className="ml-1 h-3 w-3 animate-spin"
-            style={{ color: 'var(--mo-fg-muted)' }}
-          />
-        )}
-      </div>
+      {/* Target machine / device pills (only shown when remote targets exist) */}
+      {showTargetBar && (
+        <div
+          className="flex flex-wrap items-center gap-1"
+          data-testid="project-picker-targets"
+        >
+          {targets.map((target) => {
+            const active = target.id === selectedTargetId;
+            const displayLabel =
+              target.kind === 'local' ? t('projectPicker.targetLocal') : target.label;
+            return (
+              <button
+                key={target.id}
+                type="button"
+                data-testid={`project-picker-target-${target.id}`}
+                onClick={() => onSelectTarget(target.id)}
+                className="mo-hover inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors"
+                style={{
+                  backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
+                  borderColor: active
+                    ? 'var(--mo-composer-border-focus)'
+                    : 'var(--mo-border-default)',
+                  color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                }}
+                title={target.subtitle || displayLabel}
+              >
+                {renderIcon(target.kind)}
+                <span className="max-w-[140px] truncate">{displayLabel}</span>
+                {target.kind !== 'local' && (
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: target.online
+                        ? 'var(--mo-status-success, #16a34a)'
+                        : 'var(--mo-fg-muted)',
+                    }}
+                    title={target.online ? displayLabel : t('projectPicker.targetOffline')}
+                  />
+                )}
+              </button>
+            );
+          })}
+          {loadingTargets && (
+            <Loader2
+              className="ml-1 h-3 w-3 animate-spin"
+              style={{ color: 'var(--mo-fg-muted)' }}
+            />
+          )}
+        </div>
+      )}
 
       {/* Dual tabs: Browse / Existing Projects */}
       <div

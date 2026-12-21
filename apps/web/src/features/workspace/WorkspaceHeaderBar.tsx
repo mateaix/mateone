@@ -1,14 +1,10 @@
 import type { ReactNode } from 'react';
-import { Activity, ArrowRightCircle, Keyboard, KeyRound, LayoutGrid, Menu, PanelLeft, PanelRight, Search, Share2, Shuffle, Sparkles, Users } from 'lucide-react';
+import { Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
-import { UiSelect } from '../../components/ui';
-import {
-  formatCompactTokens,
-  formatUsdCost,
-  type SessionTelemetrySummary,
-} from './sessionTelemetry';
-import { HARNESS_OPTIONS, buildSuggestionSets } from './workspaceTypes';
+import { type SessionTelemetrySummary } from './sessionTelemetry';
+import { WorkspaceHeaderMoreMenu } from './WorkspaceHeaderMoreMenu';
+import { buildSuggestionSets } from './workspaceTypes';
 
 export interface WorkspaceHeaderBarProps {
   t?: (key: string, params?: I18nParams) => string;
@@ -37,8 +33,6 @@ export function WorkspaceHeaderBar({
   desktopSidebarCollapsed,
   onToggleDesktopSidebar,
   sessionTitle,
-  activeHarness,
-  onHandoff,
   inspectorOpen,
   onToggleInspector,
   telemetrySummary,
@@ -91,128 +85,9 @@ export function WorkspaceHeaderBar({
         <span className="truncate text-sm font-medium">
           {sessionTitle || t('nav.newTask')}
         </span>
-        <UiSelect
-          variant="outline-pill"
-          ariaLabel="Agent Harness"
-          minMenuWidth={156}
-          value={activeHarness}
-          onChange={onHandoff}
-          options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
-        />
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        {onOpenMonitor && (
-          <button
-            type="button"
-            onClick={onOpenMonitor}
-            className="mo-hover hidden h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 font-mono text-[11px] whitespace-nowrap md:inline-flex"
-            style={{
-              backgroundColor: 'var(--mo-bg-surface)',
-              borderColor: 'var(--mo-border-default)',
-              color: 'var(--mo-fg-secondary)',
-            }}
-            title={t('workspace.tab.monitor')}
-          >
-            <Activity className="h-3 w-3 shrink-0" />
-            <span>
-              {telemetrySummary && telemetrySummary.totalTokens > 0
-                ? `${formatCompactTokens(telemetrySummary.totalTokens)} tok · ${formatUsdCost(telemetrySummary.costUsd)}${telemetrySummary.savedUsd >= 0.0005 ? ` (${t('headerBar.savedCost', { amount: formatUsdCost(telemetrySummary.savedUsd).replace(/^\$/, '') })})` : ''} · ${telemetrySummary.contextPct}%`
-                : t('workspace.tab.monitor')}
-            </span>
-          </button>
-        )}
-        {hasCompanion && onToggleGlance && (
-          <button
-            type="button"
-            data-testid="header-toggle-glance"
-            onClick={onToggleGlance}
-            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
-            style={{
-              backgroundColor: glanceOpen ? 'var(--mo-bg-elevated)' : 'transparent',
-              color: glanceOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-            }}
-            title={t('headerBar.atAGlance')}
-          >
-            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-          </button>
-        )}
-        {onOpenContinueHandoff && (
-          <button
-            type="button"
-            data-testid="header-continue-handoff"
-            onClick={onOpenContinueHandoff}
-            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
-            style={{ color: 'var(--mo-fg-muted)' }}
-            title={t('workspace.handoff.headerBtn')}
-          >
-            <ArrowRightCircle className="h-3.5 w-3.5 shrink-0" />
-          </button>
-        )}
-        {onOpenInputHandoff && (
-          <button
-            type="button"
-            data-testid="header-input-handoff"
-            onClick={onOpenInputHandoff}
-            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
-            style={{ color: 'var(--mo-fg-muted)' }}
-            title={t('headerBar.zeroLeakHandoff')}
-          >
-            <KeyRound className="h-3.5 w-3.5 shrink-0" />
-          </button>
-        )}
-        {onToggleCollab && (
-          <button
-            type="button"
-            data-testid="header-toggle-collab"
-            onClick={onToggleCollab}
-            className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
-            style={{
-              backgroundColor: collabOpen ? 'var(--mo-bg-elevated)' : 'transparent',
-              color: collabOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-            }}
-            title={t('headerBar.collabTeam')}
-          >
-            <Users className="h-3.5 w-3.5 shrink-0" />
-          </button>
-        )}
-        {hasMessages && (
-          <>
-            <button
-              type="button"
-              data-testid="header-share-select"
-              onClick={() => window.dispatchEvent(new CustomEvent('mateone:toggle-share-select'))}
-              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              title={t('shareSelect.toggleTitle')}
-              aria-label={t('shareSelect.toggleTitle')}
-            >
-              <Share2 className="h-3.5 w-3.5 shrink-0" />
-            </button>
-            <button
-              type="button"
-              data-testid="header-find-in-chat"
-              onClick={() => window.dispatchEvent(new CustomEvent('mateone:open-chat-find'))}
-              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              title={t('chat.findTitle')}
-              aria-label={t('chat.findTitle')}
-            >
-              <Search className="h-3.5 w-3.5 shrink-0" />
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          data-testid="header-open-shortcuts"
-          onClick={() => window.dispatchEvent(new CustomEvent('mateone:open-shortcuts'))}
-          className="mo-hover hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap sm:inline-flex"
-          style={{ color: 'var(--mo-fg-muted)' }}
-          title={t('shortcuts.openTitle')}
-          aria-label={t('shortcuts.openTitle')}
-        >
-          <Keyboard className="h-3.5 w-3.5 shrink-0" />
-        </button>
         <button
           type="button"
           onClick={onToggleInspector}
@@ -226,6 +101,18 @@ export function WorkspaceHeaderBar({
           <PanelRight className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden leading-none sm:inline">{t('chat.toggleInspector')}</span>
         </button>
+        <WorkspaceHeaderMoreMenu
+          telemetrySummary={telemetrySummary}
+          onOpenMonitor={onOpenMonitor}
+          collabOpen={collabOpen}
+          onToggleCollab={onToggleCollab}
+          onOpenInputHandoff={onOpenInputHandoff}
+          onOpenContinueHandoff={onOpenContinueHandoff}
+          hasCompanion={hasCompanion}
+          hasMessages={hasMessages}
+          glanceOpen={glanceOpen}
+          onToggleGlance={onToggleGlance}
+        />
         <ThemeLanguageControls variant="icon" />
       </div>
     </header>
@@ -272,72 +159,67 @@ export function WorkspaceWelcomeHero({
 
         {chatError && <div className="mt-3 w-full">{errorBannerNode}</div>}
 
-        <div className="mt-5 w-full">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {visibleSuggestions.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onPickSuggestion(item.prompt)}
-                  className="mo-hover flex w-full cursor-pointer items-start gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-surface)',
-                    borderColor: 'var(--mo-border-default)',
-                  }}
-                >
-                  <Icon
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ color: 'var(--mo-fg-secondary)' }}
-                  />
-                  <div className="min-w-0">
-                    <div
-                      className="text-xs font-medium"
-                      style={{ color: 'var(--mo-fg-primary)' }}
-                    >
-                      {item.title}
+        {!companionBannerNode && (
+          <div className="mt-5 w-full">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {visibleSuggestions.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onPickSuggestion(item.prompt)}
+                    className="mo-hover flex w-full cursor-pointer items-start gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-surface)',
+                      borderColor: 'var(--mo-border-default)',
+                    }}
+                  >
+                    <Icon
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      style={{ color: 'var(--mo-fg-secondary)' }}
+                    />
+                    <div className="min-w-0">
+                      <div
+                        className="text-xs font-medium"
+                        style={{ color: 'var(--mo-fg-primary)' }}
+                      >
+                        {item.title}
+                      </div>
+                      <div
+                        className="mt-0.5 line-clamp-1 text-[11px]"
+                        style={{ color: 'var(--mo-fg-muted)' }}
+                      >
+                        {item.desc}
+                      </div>
                     </div>
-                    <div
-                      className="mt-0.5 line-clamp-1 text-[11px]"
-                      style={{ color: 'var(--mo-fg-muted)' }}
-                    >
-                      {item.desc}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={onFocusConnectCommand}
-              className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px]"
-              style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-            >
-              <Sparkles
-                className="h-3 w-3"
-                style={{ color: 'var(--mo-fg-secondary)' }}
-              />
-              <span>{t('headerBar.heroShortcutHint')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onShuffleSuggestions}
-              className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]"
-              style={{ color: 'var(--mo-fg-muted)' }}
-            >
-              <Shuffle className="h-3 w-3" />
-              <span>{t('newChat.shuffle')}</span>
-            </button>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onFocusConnectCommand}
+                className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <Sparkles className="h-3 w-3 shrink-0" />
+                <span>{t('headerBar.heroShortcutHint')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onShuffleSuggestions}
+                className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <Shuffle className="h-3 w-3" />
+                <span>{t('newChat.shuffle')}</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

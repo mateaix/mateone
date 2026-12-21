@@ -725,7 +725,7 @@ impl LocalSchedulerStore {
             )
         } else if matches!(
             schedule.execution_mode.to_ascii_lowercase().as_str(),
-            "shell" | "command"
+            "shell" | "command" | "script"
         ) {
             let cwd = resolve_working_dir(schedule.working_dir.as_deref());
             let exec_res = run_workspace_command(&cwd, &schedule.prompt_or_command, 30).await;
@@ -1163,7 +1163,7 @@ mod tests {
                 name: Some("Echo Smoke".into()),
                 cron_expr: Some("*/5 * * * *".into()),
                 agent_kind: Some("native".into()),
-                execution_mode: Some("shell".into()),
+                execution_mode: Some("script".into()),
                 workspace_kind: Some("local".into()),
                 working_dir: Some(dir.display().to_string()),
                 prompt_or_command: Some("echo mateone-cron-ok".into()),

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.automation.SchedulerApplicationService;
 import vip.mate.mateone.domain.automation.RoutineEventAdmission;
@@ -82,6 +83,19 @@ public class SchedulerController {
             @RequestBody(required = false) SchedulerApplicationService.TriggerRunCommand cmd
     ) {
         return ApiResponse.ok(schedulerService.triggerRun(AuthContext.requireAccountId(), id, cmd));
+    }
+
+    @GetMapping("/runs")
+    public ApiResponse<List<ScheduleRun>> listAllRuns(
+            @RequestParam(name = "limit", defaultValue = "200") int limit
+    ) {
+        return ApiResponse.ok(schedulerService.listAllRuns(AuthContext.requireAccountId(), limit));
+    }
+
+    @DeleteMapping("/runs/{runId}")
+    public ApiResponse<Void> deleteRun(@PathVariable("runId") String runId) {
+        schedulerService.deleteRun(AuthContext.requireAccountId(), runId);
+        return ApiResponse.ok(null);
     }
 
     @GetMapping("/{id}/runs")

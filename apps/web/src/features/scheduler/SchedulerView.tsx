@@ -42,6 +42,8 @@ import {
   SchedulerRunHistoryList,
   type ScheduleRunItem,
 } from './SchedulerRunHistoryList';
+import { SchedulerDeleteModal } from './SchedulerDeleteModal';
+import { isRunUnread, loadReadRunIds, markRunRead, markRunsRead } from './schedulerRunHelpers';
 import { EnterprisePipelinesPanel } from './EnterprisePipelinesPanel';
 
 interface Schedule {
@@ -72,7 +74,7 @@ interface CapabilityDecision {
 }
 
 type StatusFilter = 'all' | 'active' | 'paused';
-type ViewTab = 'tasks' | 'pipelines';
+type ViewTab = 'tasks' | 'history' | 'pipelines';
 
 export function SchedulerView({
   onOpenSession,
@@ -83,6 +85,8 @@ export function SchedulerView({
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [runs, setRuns] = useState<ScheduleRunItem[]>([]);
+  const [allRuns, setAllRuns] = useState<ScheduleRunItem[]>([]);
+  const [readRunIds, setReadRunIds] = useState<Set<string>>(() => loadReadRunIds());
   const [capResult, setCapResult] = useState<CapabilityDecision | null>(null);
   const [loading, setLoading] = useState(true);
   const [runningNow, setRunningNow] = useState(false);
@@ -98,7 +102,10 @@ export function SchedulerView({
   const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
   const [modalInitialValues, setModalInitialValues] =
     useState<Partial<SchedulerFormPayload> | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Schedule | null>(null);
+  const [deletingSchedule, setDeletingSchedule] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [briefExpanded, setBriefExpanded] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // Run & sandbox controls (inside Advanced collapsible section)
@@ -112,11 +119,23 @@ export function SchedulerView({
     setRuns(Array.isArray(res) ? res : []);
   }, []);
 
+  const loadAllRuns = useCallback(async () => {
+    try {
+      const res = await apiRequest<ScheduleRunItem[]>('/api/v1/schedules/runs?limit=200');
+      setAllRuns(Array.isArray(res) ? res : []);
+    } catch {
+      setAllRuns([]);
+    }
+  }, []);
+
   const refresh = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const rawList = await apiRequest<Schedule[]>('/api/v1/schedules');
+        const [rawList] = await Promise.all([
+          apiRequest<Schedule[]>('/api/v1/schedules'),
+          loadAllRuns(),
+        ]);
         const list = Array.isArray(rawList) ? rawList : [];
         setSchedules(list);
         setNowMs(Date.now());
@@ -139,21 +158,25 @@ export function SchedulerView({
         if (!silent) setLoading(false);
       }
     },
-    [loadRuns, selectedId],
+    [loadAllRuns, loadRuns, selectedId],
   );
 
   useEffect(() => {
     void refresh(false);
   }, [refresh]);
 
-  // Silent auto-polling every 10s when viewing tasks with any active schedule
+  useEffect(() => {
+    setBriefExpanded(false);
+  }, [selectedId]);
+
+  // Silent auto-polling every 10s when viewing tasks or global history with any active schedule
   const hasActiveSchedule = useMemo(
     () => schedules.some((s) => s.status === 'active'),
     [schedules],
   );
 
   useEffect(() => {
-    if (viewTab !== 'tasks' || !hasActiveSchedule) return;
+    if (viewTab === 'pipelines' || !hasActiveSchedule) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refresh(true);
@@ -161,6 +184,38 @@ export function SchedulerView({
     }, 10_000);
     return () => window.clearInterval(timer);
   }, [viewTab, hasActiveSchedule, refresh]);
+
+  const liveScheduleIds = useMemo(
+    () => new Set(schedules.map((s) => s.id)),
+    [schedules],
+  );
+
+  const unreadBySchedule = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of allRuns) {
+      if (isRunUnread(r, readRunIds)) {
+        counts.set(r.scheduleId, (counts.get(r.scheduleId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [allRuns, readRunIds]);
+
+  const totalUnreadCount = useMemo(
+    () => allRuns.filter((r) => isRunUnread(r, readRunIds)).length,
+    [allRuns, readRunIds],
+  );
+
+  const handleMarkRunRead = useCallback((runId: string) => {
+    setReadRunIds(markRunRead(runId));
+  }, []);
+
+  const handleMarkTaskRunsRead = useCallback(() => {
+    setReadRunIds(markRunsRead(runs.map((r) => r.id)));
+  }, [runs]);
+
+  const handleMarkAllHistoryRead = useCallback(() => {
+    setReadRunIds(markRunsRead(allRuns.map((r) => r.id)));
+  }, [allRuns]);
 
   const selected = useMemo(
     () => schedules.find((s) => s.id === selectedId) ?? null,
@@ -259,11 +314,12 @@ export function SchedulerView({
     await refresh(true);
   };
 
-  const handleTrigger = async () => {
-    if (!selected || runningNow) return;
+  const handleTrigger = async (overrideScheduleId?: string) => {
+    const targetId = overrideScheduleId ?? selected?.id;
+    if (!targetId || runningNow) return;
     setRunningNow(true);
     try {
-      const run = await apiRequest<ScheduleRunItem>(`/api/v1/schedules/${selected.id}/trigger`, {
+      const run = await apiRequest<ScheduleRunItem>(`/api/v1/schedules/${targetId}/trigger`, {
         method: 'POST',
         body: JSON.stringify({
           fireSource: 'manual',
@@ -278,10 +334,38 @@ export function SchedulerView({
     }
   };
 
-  const handleDelete = async (id: string) => {
-    await apiRequest(`/api/v1/schedules/${id}`, { method: 'DELETE' });
-    setNotice(t('scheduler.noticeDeleted'));
-    await refresh(false);
+  const handleConfirmDelete = async (keepRuns: boolean) => {
+    if (!deleteTarget || deletingSchedule) return;
+    setDeletingSchedule(true);
+    try {
+      await apiRequest(`/api/v1/schedules/${deleteTarget.id}?keepRuns=${keepRuns}`, {
+        method: 'DELETE',
+      });
+      setNotice(
+        keepRuns
+          ? t('scheduler.noticeScheduleDeletedKept', { name: deleteTarget.name })
+          : t('scheduler.noticeScheduleDeletedPurged', { name: deleteTarget.name }),
+      );
+      setDeleteTarget(null);
+      await refresh(false);
+    } finally {
+      setDeletingSchedule(false);
+    }
+  };
+
+  const handleDeleteRun = async (runId: string) => {
+    await apiRequest(`/api/v1/schedules/runs/${encodeURIComponent(runId)}`, {
+      method: 'DELETE',
+    });
+    setNotice(t('scheduler.noticeRunDeleted'));
+    await refresh(true);
+  };
+
+  const handleJumpToSchedule = (scheduleId: string) => {
+    if (!liveScheduleIds.has(scheduleId)) return;
+    setSelectedId(scheduleId);
+    setViewTab('tasks');
+    void loadRuns(scheduleId);
   };
 
   const handleValidateCaps = async () => {
@@ -441,10 +525,16 @@ export function SchedulerView({
           onChange={setViewTab}
           options={[
             { id: 'tasks', label: t('scheduler.tabTasks'), count: schedules.length, testId: 'scheduler-tab-tasks' },
+            {
+              id: 'history',
+              label: t('scheduler.tabHistory'),
+              count: allRuns.length,
+              testId: 'scheduler-tab-history',
+            },
             { id: 'pipelines', label: t('scheduler.tabPipelines'), testId: 'scheduler-tab-pipelines' },
           ]}
         />
-        {viewTab === 'tasks' && hasActiveSchedule && (
+        {viewTab !== 'pipelines' && hasActiveSchedule && (
           <span
             className="inline-flex items-center gap-1.5 text-[11px]"
             style={{ color: 'var(--mo-fg-muted)' }}
@@ -477,24 +567,67 @@ export function SchedulerView({
 
       {viewTab === 'pipelines' ? (
         <EnterprisePipelinesPanel />
+      ) : viewTab === 'history' ? (
+        <div
+          data-testid="scheduler-global-history"
+          className="flex-1 rounded-2xl border p-5"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-border-default)',
+            boxShadow: 'var(--mo-composer-shadow)',
+          }}
+        >
+          <SchedulerRunHistoryList
+            runs={allRuns}
+            showScheduleContext
+            liveScheduleIds={liveScheduleIds}
+            readRunIds={readRunIds}
+            onMarkRunRead={handleMarkRunRead}
+            onMarkAllRead={totalUnreadCount > 0 ? handleMarkAllHistoryRead : undefined}
+            onJumpToSchedule={handleJumpToSchedule}
+            onOpenSession={onOpenSession}
+            onRunNow={(sid) => void handleTrigger(sid)}
+            onDeleteRun={handleDeleteRun}
+            runningNow={runningNow}
+          />
+        </div>
       ) : schedules.length === 0 && !loading ? (
         <UiEmptyState
           icon={<Timer className="h-6 w-6" />}
           title={t('scheduler.emptyTitle')}
-          description={t('scheduler.emptyDesc')}
+          description={
+            allRuns.length > 0
+              ? t('scheduler.emptyHistoryHint', { count: allRuns.length })
+              : t('scheduler.emptyDesc')
+          }
           action={
-            <button
-              type="button"
-              onClick={openBlankModal}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--mo-send-bg)',
-                color: 'var(--mo-send-fg)',
-              }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('scheduler.newBtn')}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={openBlankModal}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t('scheduler.newBtn')}</span>
+              </button>
+              {allRuns.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setViewTab('history')}
+                  className="mo-hover inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-xs font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  <span>{t('scheduler.viewAllHistoryBtn', { count: allRuns.length })}</span>
+                </button>
+              )}
+            </div>
           }
         >
           {renderTemplateGallery()}
@@ -597,16 +730,37 @@ export function SchedulerView({
                             {s.name}
                           </span>
                         </span>
-                        {lastOk && (
-                          <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px text-[9.5px] font-medium text-emerald-700 dark:text-emerald-300">
-                            {t('scheduler.status.succeeded')}
-                          </span>
-                        )}
-                        {lastFailed && (
-                          <span className="shrink-0 rounded-full bg-red-500/15 px-1.5 py-px text-[9.5px] font-medium text-red-700 dark:text-red-300">
-                            {t('scheduler.status.failed')}
-                          </span>
-                        )}
+                        {(() => {
+                          const unreadCnt = unreadBySchedule.get(s.id) ?? 0;
+                          if (unreadCnt > 0) {
+                            return (
+                              <span
+                                className={`shrink-0 rounded-full px-1.5 py-px text-[9.5px] font-semibold ${
+                                  lastFailed
+                                    ? 'bg-red-500/20 text-red-700 dark:text-red-300'
+                                    : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                }`}
+                              >
+                                {unreadCnt}
+                              </span>
+                            );
+                          }
+                          if (lastOk) {
+                            return (
+                              <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-px text-[9.5px] font-medium text-emerald-700 dark:text-emerald-300">
+                                {t('scheduler.status.succeeded')}
+                              </span>
+                            );
+                          }
+                          if (lastFailed) {
+                            return (
+                              <span className="shrink-0 rounded-full bg-red-500/15 px-1.5 py-px text-[9.5px] font-medium text-red-700 dark:text-red-300">
+                                {t('scheduler.status.failed')}
+                              </span>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
                       <div
                         className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pl-4 text-[11px]"
@@ -731,7 +885,7 @@ export function SchedulerView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleDelete(selected.id)}
+                          onClick={() => setDeleteTarget(selected)}
                           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border text-red-500 hover:bg-red-500/10"
                           style={{ borderColor: 'var(--mo-border-default)' }}
                           aria-label={t('common.delete')}
@@ -744,32 +898,85 @@ export function SchedulerView({
                   );
                 })()}
 
-                {/* Task Instruction Card */}
+                {/* Collapsible 1-line Task Instruction Brief Bar */}
                 <div
-                  className="rounded-xl border p-4"
+                  className="overflow-hidden rounded-xl border"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
                   }}
                 >
-                  <div
-                    className="mb-1.5 text-[11px] font-medium uppercase tracking-wider"
-                    style={{ color: 'var(--mo-fg-muted)' }}
+                  <button
+                    type="button"
+                    aria-expanded={briefExpanded}
+                    onClick={() => setBriefExpanded((v) => !v)}
+                    className="mo-hover flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-left text-xs"
                   >
-                    {selected.executionMode === 'script'
-                      ? t('scheduler.scriptCommandLabel')
-                      : t('scheduler.promptLabel')}
-                  </div>
-                  <p className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed" style={{ color: 'var(--mo-fg-primary)' }}>
-                    {selected.promptOrCommand}
-                  </p>
+                    <span
+                      className="shrink-0 text-[10.5px] font-medium uppercase tracking-wider"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                    >
+                      {selected.executionMode === 'script'
+                        ? t('scheduler.scriptCommandLabel')
+                        : t('scheduler.promptLabel')}
+                    </span>
+                    {!briefExpanded && (
+                      <span
+                        className="min-w-0 flex-1 truncate font-mono text-[11px]"
+                        style={{ color: 'var(--mo-fg-secondary)' }}
+                        title={selected.promptOrCommand}
+                      >
+                        {selected.promptOrCommand}
+                      </span>
+                    )}
+                    {briefExpanded && <span className="min-w-0 flex-1" />}
+                    {selected.workingDir && (
+                      <span
+                        className="hidden max-w-[180px] shrink-0 truncate rounded-full px-2 py-0.5 font-mono text-[10px] sm:inline-block"
+                        style={{
+                          backgroundColor: 'var(--mo-pill-bg)',
+                          color: 'var(--mo-fg-muted)',
+                        }}
+                      >
+                        {selected.workingDir}
+                      </span>
+                    )}
+                    {briefExpanded ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+                    )}
+                  </button>
+                  {briefExpanded && (
+                    <div
+                      className="space-y-2 border-t px-3.5 py-3"
+                      style={{ borderColor: 'var(--mo-border-default)' }}
+                    >
+                      <p
+                        className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed"
+                        style={{ color: 'var(--mo-fg-primary)' }}
+                      >
+                        {selected.promptOrCommand}
+                      </p>
+                      {selected.workingDir && (
+                        <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {t('scheduler.workingDirLabel')}:{' '}
+                          <code className="font-mono">{selected.workingDir}</code>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Run History List */}
                 <SchedulerRunHistoryList
                   runs={runs}
+                  readRunIds={readRunIds}
+                  onMarkRunRead={handleMarkRunRead}
+                  onMarkAllRead={handleMarkTaskRunsRead}
                   onOpenSession={onOpenSession}
                   onRunNow={() => void handleTrigger()}
+                  onDeleteRun={handleDeleteRun}
                   runningNow={runningNow}
                 />
 
@@ -904,6 +1111,20 @@ export function SchedulerView({
           setEditingScheduleId(null);
         }}
         onSubmit={handleCreateOrUpdate}
+      />
+
+      {/* Delete Automation Confirmation Modal */}
+      <SchedulerDeleteModal
+        open={deleteTarget !== null}
+        scheduleName={deleteTarget?.name ?? ''}
+        runCount={
+          deleteTarget
+            ? allRuns.filter((r) => r.scheduleId === deleteTarget.id).length
+            : 0
+        }
+        deleting={deletingSchedule}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
       />
 
       {/* Templates Gallery Modal */}

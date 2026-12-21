@@ -104,12 +104,51 @@ public class ScheduleRepositoryAdapter implements ScheduleRepository {
                         .eq(ScheduleRunPO::getScheduleId, scheduleId)
                         .orderByDesc(ScheduleRunPO::getStartedAt))
                 .stream()
-                .map(po -> new ScheduleRun(
-                        po.getId(), po.getScheduleId(), po.getFireSource(),
-                        po.getStatus(), po.getPhase(), po.getOutputSummary(),
-                        po.getStartedAt(), po.getFinishedAt()
-                ))
+                .map(ScheduleRepositoryAdapter::toRunDomain)
                 .toList();
+    }
+
+    @Override
+    public List<ScheduleRun> findRecentRunsByAccountId(String accountId, int limit) {
+        List<String> scheduleIds = scheduleMapper.selectList(new LambdaQueryWrapper<SchedulePO>()
+                        .eq(SchedulePO::getAccountId, accountId))
+                .stream()
+                .map(SchedulePO::getId)
+                .toList();
+        if (scheduleIds.isEmpty()) {
+            return List.of();
+        }
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        return runMapper.selectList(new LambdaQueryWrapper<ScheduleRunPO>()
+                        .in(ScheduleRunPO::getScheduleId, scheduleIds)
+                        .orderByDesc(ScheduleRunPO::getStartedAt))
+                .stream()
+                .limit(safeLimit)
+                .map(ScheduleRepositoryAdapter::toRunDomain)
+                .toList();
+    }
+
+    @Override
+    public Optional<String> findRunScheduleOwnerAccountId(String runId) {
+        ScheduleRunPO run = runMapper.selectById(runId);
+        if (run == null) {
+            return Optional.empty();
+        }
+        SchedulePO schedule = scheduleMapper.selectById(run.getScheduleId());
+        return Optional.ofNullable(schedule).map(SchedulePO::getAccountId);
+    }
+
+    @Override
+    public boolean deleteRunById(String runId) {
+        return runMapper.deleteById(runId) > 0;
+    }
+
+    private static ScheduleRun toRunDomain(ScheduleRunPO po) {
+        return new ScheduleRun(
+                po.getId(), po.getScheduleId(), po.getFireSource(),
+                po.getStatus(), po.getPhase(), po.getOutputSummary(),
+                po.getStartedAt(), po.getFinishedAt()
+        );
     }
 
     private static SchedulePO toPO(Schedule s) {

@@ -22,4 +22,16 @@ public interface ScheduleRepository {
     ScheduleRun saveRun(ScheduleRun run);
 
     List<ScheduleRun> findRunsByScheduleId(String scheduleId);
+
+    default List<ScheduleRun> findRecentRunsByAccountId(String accountId, int limit) {
+        return List.of();
+    }
+
+    default Optional<String> findRunScheduleOwnerAccountId(String runId) {
+        return Optional.empty();
+    }
+
+    default boolean deleteRunById(String runId) {
+        return false;
+    }
 }

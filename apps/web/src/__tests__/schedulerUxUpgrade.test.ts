@@ -7,6 +7,14 @@ import {
   humanizeCron,
   parseCronToVisual,
 } from '../features/scheduler/schedulerCronHumanizer';
+import {
+  filterRunsByStatus,
+  foldConsecutiveSkippedRuns,
+  isRunUnread,
+  loadReadRunIds,
+  markRunRead,
+  markRunsRead,
+} from '../features/scheduler/schedulerRunHelpers';
 
 const tMock = (key: string, params?: Record<string, string | number>) => {
   const table: Record<string, string> = {
@@ -110,5 +118,67 @@ describe('schedulerCronHumanizer', () => {
     expect(formatRelativeTime(now + 120_000, now, 'zh-CN', tMock)).toBe('2 分钟后');
     expect(formatRelativeTime(now - 180_000, now, 'zh-CN', tMock)).toBe('3 分钟前');
     expect(formatRelativeTime(now + 7200_000, now, 'zh-CN', tMock)).toBe('2 小时后');
+  });
+});
+
+describe('schedulerRunHelpers', () => {
+  const sampleRuns = [
+    { id: 'r1', status: 'succeeded', startedAt: 5000, finishedAt: 5100 },
+    { id: 'r2', status: 'skipped_precheck', startedAt: 4000, finishedAt: 4000 },
+    { id: 'r3', status: 'hibernated', startedAt: 3000, finishedAt: 3000 },
+    { id: 'r4', status: 'failed', startedAt: 2000, finishedAt: 2200 },
+    { id: 'r5', status: 'deferred', startedAt: 1000, finishedAt: 1000 },
+  ];
+
+  it('filters runs by all, actionable, and failed', () => {
+    expect(filterRunsByStatus(sampleRuns, 'all').map((r) => r.id)).toEqual([
+      'r1',
+      'r2',
+      'r3',
+      'r4',
+      'r5',
+    ]);
+    expect(filterRunsByStatus(sampleRuns, 'actionable').map((r) => r.id)).toEqual(['r1', 'r4']);
+    expect(filterRunsByStatus(sampleRuns, 'failed').map((r) => r.id)).toEqual(['r4']);
+  });
+
+  it('folds consecutive skipped runs while keeping single skipped entries ungrouped', () => {
+    const entries = foldConsecutiveSkippedRuns(sampleRuns);
+    expect(entries).toHaveLength(4);
+    expect(entries[0]).toMatchObject({ kind: 'run', key: 'r1' });
+    expect(entries[1]).toMatchObject({ kind: 'skipped-group' });
+    if (entries[1].kind === 'skipped-group') {
+      expect(entries[1].runs.map((r) => r.id)).toEqual(['r2', 'r3']);
+    }
+    expect(entries[2]).toMatchObject({ kind: 'run', key: 'r4' });
+    expect(entries[3]).toMatchObject({ kind: 'run', key: 'r5' });
+  });
+
+  it('persists unread/read run IDs in localStorage', () => {
+    const store = new Map<string, string>();
+    const orig = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    });
+    try {
+      expect(loadReadRunIds().size).toBe(0);
+      expect(isRunUnread(sampleRuns[0], loadReadRunIds())).toBe(true);
+      expect(isRunUnread(sampleRuns[1], loadReadRunIds())).toBe(false);
+      const afterOne = markRunRead('r1');
+      expect(isRunUnread(sampleRuns[0], afterOne)).toBe(false);
+      expect(isRunUnread(sampleRuns[3], afterOne)).toBe(true);
+      const afterAll = markRunsRead(['r1', 'r4']);
+      expect(isRunUnread(sampleRuns[3], afterAll)).toBe(false);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: orig,
+      });
+    }
   });
 });

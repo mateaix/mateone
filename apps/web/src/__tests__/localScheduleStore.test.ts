@@ -70,13 +70,19 @@ describe('localScheduleStore', () => {
       if (url.endsWith('/v1/local-store/schedules/lsch_rust_1/trigger')) {
         return new Response(JSON.stringify(mockRun), { status: 200 });
       }
+      if (url.includes('/v1/local-store/schedules/runs?limit=')) {
+        return new Response(JSON.stringify([mockRun]), { status: 200 });
+      }
+      if (url.endsWith('/v1/local-store/schedules/runs/lrun_rust_1') && init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ deleted: true }), { status: 200 });
+      }
       if (url.endsWith('/v1/local-store/schedules/lsch_rust_1/runs')) {
         return new Response(JSON.stringify([mockRun]), { status: 200 });
       }
       if (url.endsWith('/v1/local-store/schedules/lsch_rust_1/status')) {
         return new Response(JSON.stringify({ ...mockSchedule, status: 'paused' }), { status: 200 });
       }
-      if (url.endsWith('/v1/local-store/schedules/lsch_rust_1') && init?.method === 'DELETE') {
+      if (url.includes('/v1/local-store/schedules/lsch_rust_1?keepRuns=') && init?.method === 'DELETE') {
         return new Response(JSON.stringify({ deleted: true }), { status: 200 });
       }
       return new Response('{}', { status: 404 });
@@ -105,14 +111,76 @@ describe('localScheduleStore', () => {
     const runs = await handleLocalScheduleApiRequest('/api/v1/schedules/lsch_rust_1/runs', 'GET', {});
     expect((runs.data as LocalScheduleRunRecord[])[0].id).toBe('lrun_rust_1');
 
+    const allRuns = await handleLocalScheduleApiRequest('/api/v1/schedules/runs?limit=50', 'GET', {});
+    expect((allRuns.data as LocalScheduleRunRecord[])).toHaveLength(1);
+
+    const delRun = await handleLocalScheduleApiRequest('/api/v1/schedules/runs/lrun_rust_1', 'DELETE', {});
+    expect((delRun.data as { deleted: boolean }).deleted).toBe(true);
+
     const paused = await handleLocalScheduleApiRequest('/api/v1/schedules/lsch_rust_1/status', 'PATCH', {
       status: 'paused',
     });
     expect((paused.data as LocalScheduleRecord).status).toBe('paused');
 
-    const deleted = await handleLocalScheduleApiRequest('/api/v1/schedules/lsch_rust_1', 'DELETE', {});
+    const deleted = await handleLocalScheduleApiRequest('/api/v1/schedules/lsch_rust_1?keepRuns=true', 'DELETE', {});
     expect((deleted.data as { deleted: boolean }).deleted).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+  });
+
+  it('preserves run history on keepRuns=true delete and supports deleting single runs offline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+
+    const s1 = (
+      await handleLocalScheduleApiRequest('/api/v1/schedules', 'POST', {
+        name: 'Keep History Job',
+        cronExpr: '0 9 * * *',
+        executionMode: 'script',
+        promptOrCommand: 'echo hi',
+      })
+    ).data as LocalScheduleRecord;
+    const r1 = (
+      await handleLocalScheduleApiRequest(`/api/v1/schedules/${s1.id}/trigger`, 'POST', {})
+    ).data as LocalScheduleRunRecord;
+
+    const s2 = (
+      await handleLocalScheduleApiRequest('/api/v1/schedules', 'POST', {
+        name: 'Purge History Job',
+        cronExpr: '0 10 * * *',
+        executionMode: 'agent',
+        promptOrCommand: 'hi',
+      })
+    ).data as LocalScheduleRecord;
+    const r2 = (
+      await handleLocalScheduleApiRequest(`/api/v1/schedules/${s2.id}/trigger`, 'POST', {})
+    ).data as LocalScheduleRunRecord;
+
+    // Delete s1 keeping runs (default)
+    await handleLocalScheduleApiRequest(`/api/v1/schedules/${s1.id}`, 'DELETE', {});
+    const afterKeep = (
+      await handleLocalScheduleApiRequest('/api/v1/schedules/runs?limit=100', 'GET', {})
+    ).data as LocalScheduleRunRecord[];
+    expect(afterKeep.map((r) => r.id)).toContain(r1.id);
+    expect(afterKeep.find((r) => r.id === r1.id)?.scheduleName).toBe('Keep History Job');
+
+    // Delete s2 purging runs
+    await handleLocalScheduleApiRequest(`/api/v1/schedules/${s2.id}?keepRuns=false`, 'DELETE', {});
+    const afterPurge = (
+      await handleLocalScheduleApiRequest('/api/v1/schedules/runs?limit=100', 'GET', {})
+    ).data as LocalScheduleRunRecord[];
+    expect(afterPurge.map((r) => r.id)).toEqual([r1.id]);
+
+    // Delete single run
+    await handleLocalScheduleApiRequest(`/api/v1/schedules/runs/${r1.id}`, 'DELETE', {});
+    const afterSingle = (
+      await handleLocalScheduleApiRequest('/api/v1/schedules/runs?limit=100', 'GET', {})
+    ).data as LocalScheduleRunRecord[];
+    expect(afterSingle).toEqual([]);
+    expect(r2.scheduleName).toBe('Purge History Job');
   });
 
   it('falls back to browser localStorage when Rust runtime is unreachable', async () => {

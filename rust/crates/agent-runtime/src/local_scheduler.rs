@@ -57,6 +57,12 @@ pub struct LocalScheduleRecord {
 pub struct LocalScheduleRunRecord {
     pub id: String,
     pub schedule_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_kind: Option<String>,
     pub fire_source: String,
     pub status: String,
     pub phase: String,
@@ -600,28 +606,117 @@ impl LocalSchedulerStore {
         Ok(Some(updated))
     }
 
-    pub fn delete_schedule(&self, id: &str) -> bool {
+    pub fn delete_schedule(&self, id: &str, keep_runs: bool) -> bool {
         let mut guard = self.data.write();
-        let before = guard.schedules.len();
-        guard.schedules.retain(|s| s.id != id);
-        if guard.schedules.len() == before {
+        let Some(pos) = guard.schedules.iter().position(|s| s.id == id) else {
             return false;
+        };
+        let removed = guard.schedules.remove(pos);
+        if keep_runs {
+            for run in guard.runs.iter_mut().filter(|r| r.schedule_id == id) {
+                if run.schedule_name.is_none() {
+                    run.schedule_name = Some(removed.name.clone());
+                }
+                if run.execution_mode.is_none() {
+                    run.execution_mode = Some(removed.execution_mode.clone());
+                }
+                if run.agent_kind.is_none() {
+                    run.agent_kind = Some(removed.agent_kind.clone());
+                }
+            }
+        } else {
+            guard.runs.retain(|r| r.schedule_id != id);
         }
-        guard.runs.retain(|r| r.schedule_id != id);
         self.persist(&guard);
         true
     }
 
     pub fn list_runs(&self, schedule_id: &str) -> Vec<LocalScheduleRunRecord> {
         let guard = self.data.read();
+        let live_meta = guard
+            .schedules
+            .iter()
+            .find(|s| s.id == schedule_id)
+            .map(|s| {
+                (
+                    s.name.clone(),
+                    s.execution_mode.clone(),
+                    s.agent_kind.clone(),
+                )
+            });
         let mut runs: Vec<LocalScheduleRunRecord> = guard
             .runs
             .iter()
             .filter(|r| r.schedule_id == schedule_id)
             .cloned()
+            .map(|mut r| {
+                if let Some((ref name, ref mode, ref agent)) = live_meta {
+                    if r.schedule_name.is_none() {
+                        r.schedule_name = Some(name.clone());
+                    }
+                    if r.execution_mode.is_none() {
+                        r.execution_mode = Some(mode.clone());
+                    }
+                    if r.agent_kind.is_none() {
+                        r.agent_kind = Some(agent.clone());
+                    }
+                }
+                r
+            })
             .collect();
         runs.sort_by_key(|b| std::cmp::Reverse(b.started_at));
         runs
+    }
+
+    pub fn list_all_runs(&self, limit: usize) -> Vec<LocalScheduleRunRecord> {
+        let guard = self.data.read();
+        let meta_map: std::collections::HashMap<&str, (&str, &str, &str)> = guard
+            .schedules
+            .iter()
+            .map(|s| {
+                (
+                    s.id.as_str(),
+                    (
+                        s.name.as_str(),
+                        s.execution_mode.as_str(),
+                        s.agent_kind.as_str(),
+                    ),
+                )
+            })
+            .collect();
+        let mut runs: Vec<LocalScheduleRunRecord> = guard
+            .runs
+            .iter()
+            .cloned()
+            .map(|mut r| {
+                if let Some(&(name, mode, agent)) = meta_map.get(r.schedule_id.as_str()) {
+                    if r.schedule_name.is_none() {
+                        r.schedule_name = Some(name.to_string());
+                    }
+                    if r.execution_mode.is_none() {
+                        r.execution_mode = Some(mode.to_string());
+                    }
+                    if r.agent_kind.is_none() {
+                        r.agent_kind = Some(agent.to_string());
+                    }
+                }
+                r
+            })
+            .collect();
+        runs.sort_by_key(|b| std::cmp::Reverse(b.started_at));
+        runs.truncate(limit.clamp(1, MAX_STORED_RUNS));
+        runs
+    }
+
+    pub fn delete_run(&self, run_id: &str) -> bool {
+        let mut guard = self.data.write();
+        let before = guard.runs.len();
+        guard.runs.retain(|r| r.id != run_id);
+        if guard.runs.len() == before {
+            return false;
+        }
+        self.persist(&guard);
+        true
     }
 
     pub fn validate_capabilities(
@@ -772,6 +867,9 @@ impl LocalSchedulerStore {
         let run = LocalScheduleRunRecord {
             id: make_id("lrun"),
             schedule_id: id.to_string(),
+            schedule_name: Some(schedule.name.clone()),
+            execution_mode: Some(schedule.execution_mode.clone()),
+            agent_kind: Some(schedule.agent_kind.clone()),
             fire_source: fire_source.clone(),
             status: status.clone(),
             phase: "completed".to_string(),
@@ -1068,6 +1166,9 @@ mod tests {
             data.runs.push(LocalScheduleRunRecord {
                 id: format!("fast_{idx}"),
                 schedule_id: "sched_fast".into(),
+                schedule_name: None,
+                execution_mode: None,
+                agent_kind: None,
                 fire_source: "cron".into(),
                 status: "succeeded".into(),
                 phase: "completed".into(),
@@ -1080,6 +1181,9 @@ mod tests {
         data.runs.push(LocalScheduleRunRecord {
             id: "weekly_1".into(),
             schedule_id: "sched_weekly".into(),
+            schedule_name: None,
+            execution_mode: None,
+            agent_kind: None,
             fire_source: "cron".into(),
             status: "succeeded".into(),
             phase: "completed".into(),
@@ -1144,7 +1248,7 @@ mod tests {
         assert_eq!(list[0].id, created.id);
         assert_eq!(list[0].status, "paused");
 
-        assert!(reopened.delete_schedule(&created.id));
+        assert!(reopened.delete_schedule(&created.id, false));
         assert!(reopened.list_schedules().is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -1211,6 +1315,27 @@ mod tests {
             .output_summary
             .as_deref()
             .is_some_and(|s| s.contains("Blocked")));
+
+        // Verify keep_runs=true preserves runs with backfilled metadata and list_all_runs returns them.
+        assert!(store.delete_schedule(&ok_sched.id, true));
+        assert!(store.list_schedules().iter().all(|s| s.id != ok_sched.id));
+        let all_runs = store.list_all_runs(50);
+        assert_eq!(all_runs.len(), 2);
+        let preserved = all_runs
+            .iter()
+            .find(|r| r.id == run.id)
+            .expect("preserved run after keep_runs=true delete");
+        assert_eq!(preserved.schedule_name.as_deref(), Some("Echo Smoke"));
+        assert_eq!(preserved.execution_mode.as_deref(), Some("script"));
+
+        // Verify delete_run removes a single run record.
+        assert!(store.delete_run(&run.id));
+        assert!(!store.delete_run("lrun_missing"));
+        assert_eq!(store.list_all_runs(50).len(), 1);
+
+        // Verify keep_runs=false removes associated runs.
+        assert!(store.delete_schedule(&bad_sched.id, false));
+        assert!(store.list_all_runs(50).is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

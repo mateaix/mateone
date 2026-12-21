@@ -307,6 +307,19 @@ public class SchedulerApplicationService {
         return scheduleRepo.findRunsByScheduleId(scheduleId);
     }
 
+    public List<ScheduleRun> listAllRuns(String accountId, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        return scheduleRepo.findRecentRunsByAccountId(accountId, safeLimit);
+    }
+
+    public void deleteRun(String accountId, String runId) {
+        var owner = scheduleRepo.findRunScheduleOwnerAccountId(runId);
+        if (owner.isPresent() && !owner.get().equals(accountId)) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "error.scheduler.run_not_found", "Schedule run not found");
+        }
+        scheduleRepo.deleteRunById(runId);
+    }
+
     public ScriptCapabilityPolicy.CapabilityDecision validateScriptCapabilities(
             String accountId,
             String scheduleId,

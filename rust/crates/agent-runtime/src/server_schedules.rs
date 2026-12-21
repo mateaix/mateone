@@ -1,10 +1,11 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::IntoResponse,
-    routing::{get, patch, post, put},
+    routing::{delete, get, patch, post, put},
     Json, Router,
 };
+use serde::Deserialize;
 
 use crate::local_scheduler::{
     CreateScheduleReq, PatchScheduleStatusReq, TriggerScheduleReq, UpdateScheduleReq,
@@ -12,11 +13,40 @@ use crate::local_scheduler::{
 };
 use crate::server::RuntimeAppState;
 
+fn default_keep_runs() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct ListAllRunsQuery {
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeleteScheduleQuery {
+    #[serde(default = "default_keep_runs", rename = "keepRuns")]
+    keep_runs: bool,
+}
+
+impl Default for DeleteScheduleQuery {
+    fn default() -> Self {
+        Self { keep_runs: true }
+    }
+}
+
 pub fn schedule_routes() -> Router<RuntimeAppState> {
     Router::new()
         .route(
             "/v1/local-store/schedules",
             get(list_schedules).post(create_schedule),
+        )
+        .route(
+            "/v1/local-store/schedules/runs",
+            get(list_all_schedule_runs),
+        )
+        .route(
+            "/v1/local-store/schedules/runs/{run_id}",
+            delete(delete_schedule_run),
         )
         .route(
             "/v1/local-store/schedules/{id}",
@@ -46,6 +76,25 @@ fn err_resp(status: StatusCode, msg: impl Into<String>) -> (StatusCode, Json<ser
 
 async fn list_schedules(State(state): State<RuntimeAppState>) -> impl IntoResponse {
     Json(state.scheduler.list_schedules())
+}
+
+async fn list_all_schedule_runs(
+    State(state): State<RuntimeAppState>,
+    Query(query): Query<ListAllRunsQuery>,
+) -> impl IntoResponse {
+    let limit = query.limit.unwrap_or(200);
+    Json(state.scheduler.list_all_runs(limit))
+}
+
+async fn delete_schedule_run(
+    State(state): State<RuntimeAppState>,
+    Path(run_id): Path<String>,
+) -> impl IntoResponse {
+    if state.scheduler.delete_run(&run_id) {
+        Json(serde_json::json!({ "deleted": true })).into_response()
+    } else {
+        err_resp(StatusCode::NOT_FOUND, "Schedule run not found").into_response()
+    }
 }
 
 async fn create_schedule(
@@ -89,9 +138,10 @@ async fn patch_schedule_status(
 async fn delete_schedule(
     State(state): State<RuntimeAppState>,
     Path(id): Path<String>,
+    Query(query): Query<DeleteScheduleQuery>,
 ) -> impl IntoResponse {
-    if state.scheduler.delete_schedule(&id) {
-        Json(serde_json::json!({ "deleted": true })).into_response()
+    if state.scheduler.delete_schedule(&id, query.keep_runs) {
+        Json(serde_json::json!({ "deleted": true, "keepRuns": query.keep_runs })).into_response()
     } else {
         err_resp(StatusCode::NOT_FOUND, "Schedule not found").into_response()
     }

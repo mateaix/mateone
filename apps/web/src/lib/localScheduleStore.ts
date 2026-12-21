@@ -23,6 +23,9 @@ export interface LocalScheduleRecord {
 export interface LocalScheduleRunRecord {
   id: string;
   scheduleId: string;
+  scheduleName?: string;
+  executionMode?: string;
+  agentKind?: string;
   fireSource: string;
   status: string;
   phase: string;
@@ -83,7 +86,10 @@ export async function handleLocalScheduleApiRequest(
   method: string,
   body: Record<string, unknown>,
 ): Promise<{ handled: boolean; data?: unknown }> {
-  if (path === '/api/v1/schedules' && method === 'GET') {
+  const [pathname, queryStr] = path.split('?');
+  const params = new URLSearchParams(queryStr ?? '');
+
+  if (pathname === '/api/v1/schedules' && method === 'GET') {
     const data = await withRuntimeOrBrowserFallback(
       () => runtimeStoreFetch<LocalScheduleRecord[]>('/v1/local-store/schedules'),
       () => readSchedules().sort((a, b) => b.updatedAt - a.updatedAt),
@@ -91,7 +97,7 @@ export async function handleLocalScheduleApiRequest(
     return { handled: true, data };
   }
 
-  if (path === '/api/v1/schedules' && method === 'POST') {
+  if (pathname === '/api/v1/schedules' && method === 'POST') {
     const data = await withRuntimeOrBrowserFallback(
       () =>
         runtimeStoreFetch<LocalScheduleRecord>('/v1/local-store/schedules', {
@@ -123,7 +129,53 @@ export async function handleLocalScheduleApiRequest(
     return { handled: true, data };
   }
 
-  const runsMatch = path.match(/^\/api\/v1\/schedules\/([^/]+)\/runs$/);
+  if (pathname === '/api/v1/schedules/runs' && method === 'GET') {
+    const parsedLimit = Number(params.get('limit') ?? 200);
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.max(1, Math.min(Math.floor(parsedLimit), 500))
+      : 200;
+    const data = await withRuntimeOrBrowserFallback(
+      () =>
+        runtimeStoreFetch<LocalScheduleRunRecord[]>(
+          `/v1/local-store/schedules/runs?limit=${limit}`,
+        ),
+      () => {
+        const meta = new Map(readSchedules().map((s) => [s.id, s]));
+        return readRuns()
+          .map((r) => {
+            const sched = meta.get(r.scheduleId);
+            if (!sched) return r;
+            return {
+              ...r,
+              scheduleName: r.scheduleName ?? sched.name,
+              executionMode: r.executionMode ?? sched.executionMode,
+              agentKind: r.agentKind ?? sched.agentKind,
+            };
+          })
+          .sort((a, b) => b.startedAt - a.startedAt)
+          .slice(0, limit);
+      },
+    );
+    return { handled: true, data };
+  }
+
+  const singleRunMatch = pathname.match(/^\/api\/v1\/schedules\/runs\/([^/]+)$/);
+  if (singleRunMatch && method === 'DELETE') {
+    const runId = decodeURIComponent(singleRunMatch[1]);
+    const data = await withRuntimeOrBrowserFallback(
+      () =>
+        runtimeStoreFetch(`/v1/local-store/schedules/runs/${encodeURIComponent(runId)}`, {
+          method: 'DELETE',
+        }),
+      () => {
+        writeRuns(readRuns().filter((r) => r.id !== runId));
+        return { deleted: true };
+      },
+    );
+    return { handled: true, data };
+  }
+
+  const runsMatch = pathname.match(/^\/api\/v1\/schedules\/([^/]+)\/runs$/);
   if (runsMatch && method === 'GET') {
     const rawId = runsMatch[1];
     const id = decodeURIComponent(rawId);
@@ -140,7 +192,7 @@ export async function handleLocalScheduleApiRequest(
     return { handled: true, data };
   }
 
-  const statusMatch = path.match(/^\/api\/v1\/schedules\/([^/]+)\/status$/);
+  const statusMatch = pathname.match(/^\/api\/v1\/schedules\/([^/]+)\/status$/);
   if (statusMatch && method === 'PATCH') {
     const id = decodeURIComponent(statusMatch[1]);
     const nextStatus = String(body.status ?? 'active');
@@ -170,7 +222,7 @@ export async function handleLocalScheduleApiRequest(
     return { handled: true, data };
   }
 
-  const triggerMatch = path.match(/^\/api\/v1\/schedules\/([^/]+)\/trigger$/);
+  const triggerMatch = pathname.match(/^\/api\/v1\/schedules\/([^/]+)\/trigger$/);
   if (triggerMatch && method === 'POST') {
     const id = decodeURIComponent(triggerMatch[1]);
     const data = await withRuntimeOrBrowserFallback(
@@ -197,6 +249,9 @@ export async function handleLocalScheduleApiRequest(
         const run: LocalScheduleRunRecord = {
           id: makeId('lrun'),
           scheduleId: id,
+          scheduleName: schedule.name,
+          executionMode: schedule.executionMode,
+          agentKind: schedule.agentKind,
           fireSource: String(body.fireSource ?? 'manual'),
           status,
           phase: 'completed',
@@ -216,7 +271,7 @@ export async function handleLocalScheduleApiRequest(
     return { handled: true, data };
   }
 
-  const capMatch = path.match(/^\/api\/v1\/schedules\/([^/]+)\/validate-capabilities$/);
+  const capMatch = pathname.match(/^\/api\/v1\/schedules\/([^/]+)\/validate-capabilities$/);
   if (capMatch && method === 'POST') {
     const id = decodeURIComponent(capMatch[1]);
     const caps = Array.isArray(body.capabilities)
@@ -255,7 +310,7 @@ export async function handleLocalScheduleApiRequest(
     return { handled: true, data };
   }
 
-  const itemMatch = path.match(/^\/api\/v1\/schedules\/([^/]+)$/);
+  const itemMatch = pathname.match(/^\/api\/v1\/schedules\/([^/]+)$/);
   if (itemMatch) {
     const id = decodeURIComponent(itemMatch[1]);
     if (method === 'PUT') {
@@ -297,15 +352,37 @@ export async function handleLocalScheduleApiRequest(
       return { handled: true, data };
     }
     if (method === 'DELETE') {
+      const keepRuns = params.get('keepRuns') !== 'false';
       const data = await withRuntimeOrBrowserFallback(
         () =>
-          runtimeStoreFetch(`/v1/local-store/schedules/${encodeURIComponent(id)}`, {
-            method: 'DELETE',
-          }),
+          runtimeStoreFetch(
+            `/v1/local-store/schedules/${encodeURIComponent(id)}?keepRuns=${keepRuns}`,
+            {
+              method: 'DELETE',
+            },
+          ),
         () => {
-          writeSchedules(readSchedules().filter((s) => s.id !== id));
-          writeRuns(readRuns().filter((r) => r.scheduleId !== id));
-          return { deleted: true };
+          const schedules = readSchedules();
+          const removed = schedules.find((s) => s.id === id);
+          writeSchedules(schedules.filter((s) => s.id !== id));
+          const runs = readRuns();
+          if (keepRuns) {
+            writeRuns(
+              runs.map((r) =>
+                r.scheduleId === id
+                  ? {
+                      ...r,
+                      scheduleName: r.scheduleName ?? removed?.name,
+                      executionMode: r.executionMode ?? removed?.executionMode,
+                      agentKind: r.agentKind ?? removed?.agentKind,
+                    }
+                  : r,
+              ),
+            );
+          } else {
+            writeRuns(runs.filter((r) => r.scheduleId !== id));
+          }
+          return { deleted: true, keepRuns };
         },
       );
       return { handled: true, data };

@@ -18,6 +18,10 @@ describe('IM platform brand metadata', () => {
       expect(meta.accent).toMatch(/^#/);
       expect(meta.shortLabel.length).toBeGreaterThan(0);
       expect(meta.iconSrc).toMatch(/^\/icons\/im\/[a-z]+\.(svg|png)$/);
+      expect(meta.sizePx.sm).toBeLessThan(meta.sizePx.md);
+      expect(meta.sizePx.md).toBeLessThan(meta.sizePx.lg);
+      expect(meta.sizePx.md).toBeGreaterThanOrEqual(20);
+      expect(meta.sizePx.md).toBeLessThanOrEqual(30);
     }
   });
 

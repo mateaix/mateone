@@ -883,7 +883,7 @@ export function ImHubView() {
               <span className="opacity-60">· {grp.items.length}</span>
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
               {grp.items.map((item) => {
                 const stats = statsByPlatform[item.id] ?? { total: 0, enabled: 0 };
                 return (
@@ -892,7 +892,7 @@ export function ImHubView() {
                     type="button"
                     data-testid={`im-platform-card-${item.id}`}
                     onClick={() => openWizardForPlatform(item.id)}
-                    className="mo-hover group flex w-full cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors"
+                    className="mo-hover group flex min-h-[68px] w-full cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors"
                     style={{
                       backgroundColor: 'var(--mo-bg-elevated)',
                       borderColor:

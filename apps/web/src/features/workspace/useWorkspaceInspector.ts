@@ -9,6 +9,10 @@ import {
   type ExecutionPlane,
 } from '../../lib/localRuntime';
 import {
+  isExplicitPureChatMode,
+  setExplicitPureChatMode,
+} from './directoryBrowseAdapter';
+import {
   WORKSPACE_ROOT_STORAGE_KEY,
   type FileEntry,
   type FileReadResult,
@@ -110,16 +114,20 @@ export function useWorkspaceInspector(
     if (typeof window === 'undefined') return;
     const trimmed = workspaceRoot.trim();
     if (trimmed && trimmed !== '.') {
+      setExplicitPureChatMode(false);
       window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, trimmed);
+    } else if (isExplicitPureChatMode()) {
+      window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, '.');
     }
   }, [workspaceRoot]);
 
   useEffect(() => {
     const trimmed = workspaceRoot.trim();
     if (trimmed && trimmed !== '.') return;
+    if (isExplicitPureChatMode()) return;
     let cancelled = false;
     void fetchRuntimeDefaultCwd().then((cwd) => {
-      if (!cancelled && cwd) {
+      if (!cancelled && cwd && !isExplicitPureChatMode()) {
         onWorkspaceRootResolvedRef.current?.(cwd);
       }
     });

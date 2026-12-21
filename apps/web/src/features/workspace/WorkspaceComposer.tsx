@@ -5,6 +5,7 @@ import {
   AtSign,
   Columns2,
   Folder,
+  MessageSquare,
   Paperclip,
   Scale,
   Slash,
@@ -33,6 +34,7 @@ import { ComposerAttachmentTray, ComposerDropOverlay } from './ComposerAttachmen
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { PastedTextPreviewModal } from './PastedTextPreviewModal';
 import { ProjectFolderDialog } from './ProjectFolderDialog';
+import { isPureChatRoot } from './directoryBrowseAdapter';
 import {
   EXTRA_DIRS_CHANGED_EVENT,
   addExtraDir,
@@ -862,11 +864,17 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   backgroundColor: quickWsOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-pill-bg)',
                   color: 'var(--mo-fg-secondary)',
                 }}
-                title={workspaceRoot}
+                title={isPureChatRoot(workspaceRoot) ? t('wsQuick.pureChatTitle') : workspaceRoot}
               >
-                <Folder className="h-3 w-3 shrink-0" />
+                {isPureChatRoot(workspaceRoot) ? (
+                  <MessageSquare className="h-3 w-3 shrink-0" />
+                ) : (
+                  <Folder className="h-3 w-3 shrink-0" />
+                )}
                 <span className="hidden truncate leading-none @[520px]:inline">
-                  {workspaceRoot.split('/').pop() || workspaceRoot}
+                  {isPureChatRoot(workspaceRoot)
+                    ? t('wsQuick.pureChatShort')
+                    : workspaceRoot.split('/').pop() || workspaceRoot}
                 </span>
                 {extraDirs.length > 0 && (
                   <span
@@ -900,6 +908,9 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   setFolderPickerMode('extra-dir');
                   setQuickWsOpen(false);
                   onSetShowCwdEditor(true);
+                }}
+                onAddExtraDir={(dir) => {
+                  setExtraDirs(addExtraDir(workspaceRoot, dir));
                 }}
                 onRemoveExtraDir={(dir) => {
                   setExtraDirs(removeExtraDir(workspaceRoot, dir));
@@ -1068,6 +1079,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
         <ProjectFolderDialog
           open={showCwdEditor}
+          mode={folderPickerMode}
           onClose={() => {
             setFolderPickerMode('root');
             onSetShowCwdEditor(false);

@@ -58,6 +58,41 @@ function localDirectoryBrowserPlugin(): Plugin {
     });
   };
 
+  const expandHomePath = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '.') return resolveDefaultRoot();
+    if (trimmed === '~') return os.homedir();
+    if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+      return path.join(os.homedir(), trimmed.slice(2));
+    }
+    return trimmed;
+  };
+
+  const listWindowsDrives = (): Array<{ label: string; path: string }> => {
+    if (process.platform !== 'win32') return [];
+    const drives: Array<{ label: string; path: string }> = [];
+    for (let code = 65; code <= 90; code += 1) {
+      const letter = String.fromCharCode(code);
+      const root = `${letter}:\\`;
+      try {
+        if (fs.statSync(root).isDirectory()) {
+          drives.push({ label: `${letter}:`, path: root });
+        }
+      } catch {
+        // drive unavailable
+      }
+    }
+    return drives;
+  };
+
+  const readJsonBody = (req: import('node:http').IncomingMessage, cb: (body: string) => void) => {
+    let body = '';
+    req.on('data', (chunk: Buffer) => {
+      body += chunk.toString('utf8');
+    });
+    req.on('end', () => cb(body));
+  };
+
   return {
     name: 'mateone-local-dir-browser',
     configureServer(server) {
@@ -66,25 +101,14 @@ function localDirectoryBrowserPlugin(): Plugin {
           next();
           return;
         }
-        let body = '';
-        req.on('data', (chunk: Buffer) => {
-          body += chunk.toString('utf8');
-        });
-        req.on('end', () => {
+        readJsonBody(req, (body) => {
           res.setHeader('Content-Type', 'application/json');
           try {
             const parsed = body.trim()
               ? (JSON.parse(body) as { path?: string | null; show_hidden?: boolean })
               : {};
             const showHidden = Boolean(parsed.show_hidden);
-            let target = (parsed.path ?? '').trim();
-            if (!target || target === '.') {
-              target = resolveDefaultRoot();
-            } else if (target === '~') {
-              target = os.homedir();
-            } else if (target.startsWith('~/') || target.startsWith('~\\')) {
-              target = path.join(os.homedir(), target.slice(2));
-            }
+            const target = expandHomePath(parsed.path ?? '');
             const resolved = path.resolve(target);
             const stat = fs.statSync(resolved);
             if (!stat.isDirectory()) {
@@ -109,7 +133,12 @@ function localDirectoryBrowserPlugin(): Plugin {
               .map((d) => {
                 const fullPath = path.join(resolved, d.name);
                 const isGitRepo = fs.existsSync(path.join(fullPath, '.git'));
-                return { name: d.name, path: fullPath, is_git_repo: isGitRepo };
+                return {
+                  name: d.name,
+                  path: fullPath,
+                  is_git_repo: isGitRepo,
+                  is_symlink: d.isSymbolicLink(),
+                };
               })
               .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 
@@ -120,6 +149,7 @@ function localDirectoryBrowserPlugin(): Plugin {
                 current_path: resolved,
                 parent_path: parent !== resolved ? parent : null,
                 quick_roots: buildQuickRoots(),
+                drives: listWindowsDrives(),
                 entries,
               }),
             );
@@ -128,6 +158,148 @@ function localDirectoryBrowserPlugin(): Plugin {
             res.end(
               JSON.stringify({
                 error: err instanceof Error ? err.message : 'Failed to read directory',
+              }),
+            );
+          }
+        });
+      });
+
+      server.middlewares.use('/__mateone/mkdir', (req, res, next) => {
+        if (req.method !== 'POST') {
+          next();
+          return;
+        }
+        readJsonBody(req, (body) => {
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const parsed = body.trim()
+              ? (JSON.parse(body) as { parent_path?: string; name?: string })
+              : {};
+            const rawParent = (parsed.parent_path ?? '').trim();
+            const rawName = (parsed.name ?? '').trim();
+            if (!rawParent || rawParent.includes('\0')) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'parent directory path is required' }));
+              return;
+            }
+            if (
+              !rawName ||
+              rawName.includes('\0') ||
+              rawName.startsWith('/') ||
+              rawName.startsWith('\\') ||
+              /^[A-Za-z]:/.test(rawName)
+            ) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'invalid folder name' }));
+              return;
+            }
+            const segments = rawName.split(/[\\/]+/);
+            if (segments.some((s) => !s || s === '.' || s === '..')) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'folder name contains invalid path segment' }));
+              return;
+            }
+            const resolvedParent = path.resolve(expandHomePath(rawParent));
+            const parentStat = fs.statSync(resolvedParent);
+            if (!parentStat.isDirectory()) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: `Not a directory: ${resolvedParent}` }));
+              return;
+            }
+            const target = path.join(resolvedParent, ...segments);
+            const existed = fs.existsSync(target);
+            if (existed && !fs.statSync(target).isDirectory()) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: `Path exists and is not a directory: ${target}` }));
+              return;
+            }
+            fs.mkdirSync(target, { recursive: true });
+            const realPath = fs.realpathSync(target);
+            res.statusCode = 200;
+            res.end(JSON.stringify({ path: realPath, created: !existed }));
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(
+              JSON.stringify({
+                error: err instanceof Error ? err.message : 'Failed to create directory',
+              }),
+            );
+          }
+        });
+      });
+
+      server.middlewares.use('/__mateone/stat', (req, res, next) => {
+        if (req.method !== 'POST') {
+          next();
+          return;
+        }
+        readJsonBody(req, (body) => {
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const parsed = body.trim() ? (JSON.parse(body) as { path?: string }) : {};
+            const raw = (parsed.path ?? '').trim();
+            if (!raw) {
+              res.statusCode = 200;
+              res.end(
+                JSON.stringify({
+                  path: '',
+                  exists: false,
+                  is_dir: false,
+                  is_git_repo: false,
+                  is_symlink: false,
+                }),
+              );
+              return;
+            }
+            const resolved = path.resolve(expandHomePath(raw));
+            let symStat: fs.Stats;
+            try {
+              symStat = fs.lstatSync(resolved);
+            } catch {
+              res.statusCode = 200;
+              res.end(
+                JSON.stringify({
+                  path: resolved,
+                  exists: false,
+                  is_dir: false,
+                  is_git_repo: false,
+                  is_symlink: false,
+                }),
+              );
+              return;
+            }
+            let isDir = false;
+            try {
+              isDir = fs.statSync(resolved).isDirectory();
+            } catch {
+              isDir = false;
+            }
+            let realPath = resolved;
+            try {
+              realPath = fs.realpathSync(resolved);
+            } catch {
+              // keep resolved path for broken symlinks
+            }
+            res.statusCode = 200;
+            res.end(
+              JSON.stringify({
+                path: realPath,
+                exists: true,
+                is_dir: isDir,
+                is_git_repo: isDir && fs.existsSync(path.join(realPath, '.git')),
+                is_symlink: symStat.isSymbolicLink(),
+              }),
+            );
+          } catch (err) {
+            res.statusCode = 200;
+            res.end(
+              JSON.stringify({
+                path: '',
+                exists: false,
+                is_dir: false,
+                is_git_repo: false,
+                is_symlink: false,
+                error: err instanceof Error ? err.message : 'stat failed',
               }),
             );
           }

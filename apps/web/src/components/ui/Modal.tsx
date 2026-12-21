@@ -8,6 +8,7 @@ export interface UiModalProps {
   title: string;
   subtitle?: string;
   size?: 'md' | 'lg' | 'xl';
+  mobileSheet?: boolean;
   footer?: ReactNode;
   children: ReactNode;
 }
@@ -18,6 +19,7 @@ export function UiModal({
   title,
   subtitle,
   size = 'md',
+  mobileSheet = false,
   footer,
   children,
 }: UiModalProps) {
@@ -40,7 +42,11 @@ export function UiModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6 backdrop-blur-[2px]"
+      className={
+        mobileSheet
+          ? 'fixed inset-0 z-50 flex items-end justify-center bg-black/45 px-0 pt-10 pb-0 backdrop-blur-[2px] sm:items-center sm:px-4 sm:py-6'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6 backdrop-blur-[2px]'
+      }
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -49,9 +55,20 @@ export function UiModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`mo-popover-panel flex w-full ${maxWClass} max-h-[85vh] flex-col overflow-hidden rounded-2xl`}
+        className={`mo-popover-panel flex w-full ${maxWClass} flex-col overflow-hidden ${
+          mobileSheet
+            ? 'max-h-[92vh] rounded-t-2xl rounded-b-none sm:max-h-[85vh] sm:rounded-2xl'
+            : 'max-h-[85vh] rounded-2xl'
+        }`}
         style={{ color: 'var(--mo-fg-primary)' }}
       >
+        {mobileSheet && (
+          <div
+            className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full opacity-40 sm:hidden"
+            style={{ backgroundColor: 'var(--mo-fg-muted)' }}
+            aria-hidden="true"
+          />
+        )}
         <div
           className="flex shrink-0 items-start justify-between gap-3 border-b px-5 py-3.5"
           style={{ borderColor: 'var(--mo-border-default)' }}

@@ -282,6 +282,12 @@ export interface DirectoryBrowserEntry {
   name: string;
   path: string;
   is_git_repo: boolean;
+  is_symlink?: boolean;
+}
+
+export interface DriveRootEntry {
+  label: string;
+  path: string;
 }
 
 export interface QuickRootEntry {
@@ -293,33 +299,45 @@ export interface DirectoryBrowserListing {
   current_path: string;
   parent_path: string | null;
   quick_roots: QuickRootEntry[];
+  drives?: DriveRootEntry[];
   entries: DirectoryBrowserEntry[];
 }
 
-export async function listLocalDirectories(
-  path?: string,
-  showHidden = false,
-): Promise<DirectoryBrowserListing> {
+export interface DirectoryCreateResult {
+  path: string;
+  created: boolean;
+}
+
+export interface PathStatResult {
+  path: string;
+  exists: boolean;
+  is_dir: boolean;
+  is_git_repo: boolean;
+  is_symlink: boolean;
+}
+
+async function callLocalFileEndpoint<T>(
+  devPath: string,
+  runtimePath: string,
+  payload: Record<string, unknown>,
+  notExposedHint: string,
+): Promise<T> {
   const cfg = getConnectionConfig();
   const defaults = getDefaultConnectionConfig();
-  const reqBody = JSON.stringify({ path: path?.trim() || null, show_hidden: showHidden });
+  const reqBody = JSON.stringify(payload);
   const tryFetch = async (url: string, timeoutMs = 5000) =>
-    fetchJsonWithTimeout<DirectoryBrowserListing>(
-      url,
-      { method: 'POST', body: reqBody },
-      timeoutMs,
-    );
+    fetchJsonWithTimeout<T>(url, { method: 'POST', body: reqBody }, timeoutMs);
 
   const isDevServer = Boolean(
     typeof import.meta !== 'undefined' &&
       (import.meta as { env?: { DEV?: boolean } }).env?.DEV,
   );
-  const canUseSameOrigin = typeof window !== 'undefined' && isDevServer;
+  const canUseSameOrigin = typeof window !== 'undefined' && isDevServer && !isTauriDesktop();
 
-  // In Vite dev mode, browse directories same-origin first (zero cross-port block, zero backend needed)
+  // In Vite dev mode (non-desktop), use same-origin middleware first (zero cross-port block)
   if (canUseSameOrigin) {
     try {
-      return await tryFetch('/__mateone/list-dirs', 2500);
+      return await tryFetch(devPath, 2500);
     } catch {
       // fall through to runtime endpoints
     }
@@ -327,14 +345,14 @@ export async function listLocalDirectories(
 
   let primaryErrMsg = '';
   try {
-    return await tryFetch(`${cfg.localRuntimeUrl}/v1/files/list-dirs`);
+    return await tryFetch(`${cfg.localRuntimeUrl}${runtimePath}`);
   } catch (err) {
     primaryErrMsg = err instanceof Error ? err.message : String(err);
   }
 
   if (defaults.localRuntimeUrl && defaults.localRuntimeUrl !== cfg.localRuntimeUrl) {
     try {
-      return await tryFetch(`${defaults.localRuntimeUrl}/v1/files/list-dirs`);
+      return await tryFetch(`${defaults.localRuntimeUrl}${runtimePath}`);
     } catch {
       // fall through to clean error below
     }
@@ -342,21 +360,52 @@ export async function listLocalDirectories(
 
   if (!canUseSameOrigin && typeof window !== 'undefined') {
     try {
-      return await tryFetch('/__mateone/list-dirs', 2000);
+      return await tryFetch(devPath, 2000);
     } catch {
       // ignore when not served with dev middleware
     }
   }
 
   if (primaryErrMsg.includes('HTTP 404')) {
-    throw new Error(
-      `HTTP 404 · ${cfg.localRuntimeUrl}/v1/files/list-dirs (runtime version does not expose directory browsing)`,
-    );
+    throw new Error(`HTTP 404 · ${cfg.localRuntimeUrl}${runtimePath} (${notExposedHint})`);
   }
   if (primaryErrMsg.includes(cfg.localRuntimeUrl)) {
     throw new Error(primaryErrMsg);
   }
   throw new Error(`${cfg.localRuntimeUrl} · ${primaryErrMsg}`);
+}
+
+export async function listLocalDirectories(
+  path?: string,
+  showHidden = false,
+): Promise<DirectoryBrowserListing> {
+  return callLocalFileEndpoint<DirectoryBrowserListing>(
+    '/__mateone/list-dirs',
+    '/v1/files/list-dirs',
+    { path: path?.trim() || null, show_hidden: showHidden },
+    'runtime version does not expose directory browsing',
+  );
+}
+
+export async function createLocalDirectory(
+  parentPath: string,
+  name: string,
+): Promise<DirectoryCreateResult> {
+  return callLocalFileEndpoint<DirectoryCreateResult>(
+    '/__mateone/mkdir',
+    '/v1/files/mkdir',
+    { parent_path: parentPath.trim(), name: name.trim() },
+    'runtime version does not expose directory creation',
+  );
+}
+
+export async function statLocalPath(path: string): Promise<PathStatResult> {
+  return callLocalFileEndpoint<PathStatResult>(
+    '/__mateone/stat',
+    '/v1/files/stat',
+    { path: path.trim() },
+    'runtime version does not expose path stat',
+  );
 }
 
 export interface SavedImageAttachment {

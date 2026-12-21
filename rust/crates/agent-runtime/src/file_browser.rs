@@ -40,6 +40,14 @@ pub struct DirectoryBrowserEntry {
     pub name: String,
     pub path: String,
     pub is_git_repo: bool,
+    #[serde(default)]
+    pub is_symlink: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveRootEntry {
+    pub label: String,
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,7 +61,24 @@ pub struct DirectoryBrowserListing {
     pub current_path: String,
     pub parent_path: Option<String>,
     pub quick_roots: Vec<QuickRootEntry>,
+    #[serde(default)]
+    pub drives: Vec<DriveRootEntry>,
     pub entries: Vec<DirectoryBrowserEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DirectoryCreateResult {
+    pub path: String,
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PathStatResult {
+    pub path: String,
+    pub exists: bool,
+    pub is_dir: bool,
+    pub is_git_repo: bool,
+    pub is_symlink: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -396,6 +421,44 @@ fn build_quick_roots() -> Vec<QuickRootEntry> {
     roots
 }
 
+fn expand_tilde_path(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if trimmed == "~" {
+        if let Some(home) = resolve_home_dir() {
+            return home;
+        }
+    } else if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
+        if let Some(home) = resolve_home_dir() {
+            return home.join(rest);
+        }
+    }
+    PathBuf::from(trimmed)
+}
+
+#[cfg(windows)]
+fn list_windows_drives() -> Vec<DriveRootEntry> {
+    let mut drives = Vec::new();
+    for letter in b'A'..=b'Z' {
+        let root = format!("{}:\\", letter as char);
+        let p = Path::new(&root);
+        if p.exists() && p.is_dir() {
+            drives.push(DriveRootEntry {
+                label: format!("{}:", letter as char),
+                path: root,
+            });
+        }
+    }
+    drives
+}
+
+#[cfg(not(windows))]
+fn list_windows_drives() -> Vec<DriveRootEntry> {
+    Vec::new()
+}
+
 /// Lists immediate subdirectories and quick-jump roots for the interactive project folder picker.
 pub fn list_directory_browser(
     path: Option<&str>,
@@ -408,7 +471,7 @@ pub fn list_directory_browser(
             .or_else(resolve_home_dir)
             .ok_or_else(|| FileBrowserError::NotFound("current directory".to_string()))?
     } else {
-        PathBuf::from(raw)
+        expand_tilde_path(raw)
     };
 
     if !target.exists() {
@@ -433,18 +496,22 @@ pub fn list_directory_browser(
         if !show_hidden && name.starts_with('.') {
             continue;
         }
-        let Ok(meta) = fs::metadata(entry.path()) else {
+        let entry_path = entry.path();
+        let Ok(meta) = fs::metadata(&entry_path) else {
             continue;
         };
         if !meta.is_dir() {
             continue;
         }
-        let entry_path = entry.path();
+        let is_symlink = fs::symlink_metadata(&entry_path)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false);
         let is_git_repo = entry_path.join(".git").exists();
         entries.push(DirectoryBrowserEntry {
             name,
             path: entry_path.to_string_lossy().into_owned(),
             is_git_repo,
+            is_symlink,
         });
     }
     entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -453,7 +520,128 @@ pub fn list_directory_browser(
         current_path: canonical.to_string_lossy().into_owned(),
         parent_path,
         quick_roots: build_quick_roots(),
+        drives: list_windows_drives(),
         entries,
+    })
+}
+
+/// Creates a subdirectory (supports nested `a/b`) under an existing parent directory.
+pub fn create_directory_browser(
+    parent_path: &str,
+    folder_name: &str,
+) -> Result<DirectoryCreateResult, FileBrowserError> {
+    let raw_parent = parent_path.trim();
+    let raw_name = folder_name.trim();
+    if raw_parent.is_empty() || raw_parent.contains('\0') {
+        return Err(FileBrowserError::InvalidInput(
+            "parent directory path is required".to_string(),
+        ));
+    }
+    if raw_name.is_empty() || raw_name.contains('\0') {
+        return Err(FileBrowserError::InvalidInput(
+            "folder name is required".to_string(),
+        ));
+    }
+    if raw_name.starts_with('/') || raw_name.starts_with('\\') {
+        return Err(FileBrowserError::InvalidInput(
+            "folder name must be relative".to_string(),
+        ));
+    }
+    let rel = Path::new(raw_name);
+    let mut has_component = false;
+    for comp in rel.components() {
+        match comp {
+            Component::Normal(_) => {
+                has_component = true;
+            }
+            _ => {
+                return Err(FileBrowserError::InvalidInput(
+                    "folder name contains invalid path segment".to_string(),
+                ));
+            }
+        }
+    }
+    if !has_component {
+        return Err(FileBrowserError::InvalidInput(
+            "folder name is required".to_string(),
+        ));
+    }
+    let base = if raw_parent == "." {
+        std::env::current_dir()
+            .ok()
+            .or_else(resolve_home_dir)
+            .ok_or_else(|| FileBrowserError::NotFound("current directory".to_string()))?
+    } else {
+        expand_tilde_path(raw_parent)
+    };
+    if !base.exists() {
+        return Err(FileBrowserError::NotFound(base.to_string_lossy().into_owned()));
+    }
+    let canonical_parent = fs::canonicalize(&base)?;
+    if !canonical_parent.is_dir() {
+        return Err(FileBrowserError::InvalidInput(format!(
+            "not a directory: {}",
+            canonical_parent.to_string_lossy()
+        )));
+    }
+    let target = canonical_parent.join(rel);
+    let existed = target.exists();
+    if existed && !target.is_dir() {
+        return Err(FileBrowserError::InvalidInput(format!(
+            "path exists and is not a directory: {}",
+            target.to_string_lossy()
+        )));
+    }
+    fs::create_dir_all(&target)?;
+    let resolved = fs::canonicalize(&target).unwrap_or(target);
+    Ok(DirectoryCreateResult {
+        path: resolved.to_string_lossy().into_owned(),
+        created: !existed,
+    })
+}
+
+/// Checks whether a directory path exists and whether it is a Git repository or symlink.
+pub fn stat_directory_browser(path: &str) -> Result<PathStatResult, FileBrowserError> {
+    let raw = path.trim();
+    if raw.is_empty() {
+        return Ok(PathStatResult {
+            path: String::new(),
+            exists: false,
+            is_dir: false,
+            is_git_repo: false,
+            is_symlink: false,
+        });
+    }
+    let target = if raw == "." {
+        std::env::current_dir()
+            .ok()
+            .or_else(resolve_home_dir)
+            .unwrap_or_else(|| PathBuf::from("."))
+    } else {
+        expand_tilde_path(raw)
+    };
+    let sym_meta = match fs::symlink_metadata(&target) {
+        Ok(m) => m,
+        Err(_) => {
+            return Ok(PathStatResult {
+                path: target.to_string_lossy().into_owned(),
+                exists: false,
+                is_dir: false,
+                is_git_repo: false,
+                is_symlink: false,
+            });
+        }
+    };
+    let is_symlink = sym_meta.file_type().is_symlink();
+    let is_dir = fs::metadata(&target).map(|m| m.is_dir()).unwrap_or(false);
+    let resolved = fs::canonicalize(&target).unwrap_or(target);
+    let is_git_repo = is_dir && resolved.join(".git").exists();
+    Ok(PathStatResult {
+        path: resolved.to_string_lossy().into_owned(),
+        exists: true,
+        is_dir,
+        is_git_repo,
+        is_symlink,
     })
 }
 
@@ -620,6 +808,72 @@ mod tests {
 
         let with_hidden = list_directory_browser(Some(&dir.to_string_lossy()), true).unwrap();
         assert!(with_hidden.entries.iter().any(|e| e.name == ".hidden-dir"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn creates_nested_directory_and_rejects_traversal() {
+        let dir = std::env::temp_dir().join(format!(
+            "mateone_mkdir_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let created = create_directory_browser(&dir.to_string_lossy(), "nested/app").unwrap();
+        assert!(created.created);
+        assert!(Path::new(&created.path).is_dir());
+
+        let again = create_directory_browser(&dir.to_string_lossy(), "nested/app").unwrap();
+        assert!(!again.created);
+
+        assert!(matches!(
+            create_directory_browser(&dir.to_string_lossy(), "../escape"),
+            Err(FileBrowserError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            create_directory_browser(&dir.to_string_lossy(), "/abs/path"),
+            Err(FileBrowserError::InvalidInput(_))
+        ));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stats_existing_git_repo_and_missing_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "mateone_stat_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(dir.join("repo/.git")).unwrap();
+
+        let ok = stat_directory_browser(&dir.join("repo").to_string_lossy()).unwrap();
+        assert!(ok.exists);
+        assert!(ok.is_dir);
+        assert!(ok.is_git_repo);
+
+        let missing = stat_directory_browser(&dir.join("does-not-exist").to_string_lossy()).unwrap();
+        assert!(!missing.exists);
+        assert!(!missing.is_dir);
+        assert!(!missing.is_git_repo);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn detects_symlink_directories() {
+        let dir = std::env::temp_dir().join(format!(
+            "mateone_symlink_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let real = dir.join("real-target");
+        fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, dir.join("linked-dir")).unwrap();
+
+        let listing = list_directory_browser(Some(&dir.to_string_lossy()), false).unwrap();
+        let linked = listing.entries.iter().find(|e| e.name == "linked-dir").unwrap();
+        let normal = listing.entries.iter().find(|e| e.name == "real-target").unwrap();
+        assert!(linked.is_symlink);
+        assert!(!normal.is_symlink);
         let _ = fs::remove_dir_all(&dir);
     }
 

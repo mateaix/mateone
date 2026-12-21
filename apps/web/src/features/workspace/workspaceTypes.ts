@@ -6,6 +6,7 @@ import type { SetupDraftPlan, SetupExecutionResult } from '../../lib/setupConcie
 import { parseAttachedImagesFromPrompt, type ParsedImageAttachment } from './composerImages';
 import type { BotSummary } from './composerPalette';
 import type { ConsensusDebateState } from './consensusDebate';
+import { parseProcessNotes } from './turnProcessNotes';
 import { formatModelShort } from './usageDisplay';
 
 export interface AgentSession {
@@ -480,6 +481,7 @@ export function parseUsageBadge(usageJson: string | null): {
   turnId?: string;
   changeSet?: TurnChangeSetItem | null;
   companionName?: string;
+  processNotes?: string[];
 } | null {
   if (!usageJson) return null;
   try {
@@ -496,6 +498,7 @@ export function parseUsageBadge(usageJson: string | null): {
       turnId?: string;
       changeSet?: TurnChangeSetItem | null;
       companionName?: string;
+      processNotes?: unknown;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
     const model =
@@ -529,6 +532,10 @@ export function parseUsageBadge(usageJson: string | null): {
       turnId: typeof parsed.turnId === 'string' ? parsed.turnId : undefined,
       changeSet: parsed.changeSet ?? null,
       companionName,
+      processNotes: (() => {
+        const notes = parseProcessNotes(parsed.processNotes);
+        return notes.length > 0 ? notes : undefined;
+      })(),
     };
   } catch {
     return null;

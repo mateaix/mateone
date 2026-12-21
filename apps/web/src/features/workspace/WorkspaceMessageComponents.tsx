@@ -78,9 +78,11 @@ export function UserQuoteCard({ quoteText }: { quoteText: string; isZh?: boolean
 
 export function LiveToolTimeline({
   tools,
+  processNotes,
   compact = false,
 }: {
   tools: LiveToolItem[];
+  processNotes?: string[];
   isZh?: boolean;
   compact?: boolean;
 }) {
@@ -231,6 +233,26 @@ export function LiveToolTimeline({
 
       {!collapsed && (
         <div className={`${compact ? 'max-h-32' : 'max-h-44'} divide-y overflow-y-auto`} style={{ borderColor: 'var(--mo-border-default)' }}>
+          {processNotes && processNotes.length > 0 && (
+            <div
+              data-testid="live-process-notes"
+              className="space-y-1 px-3 py-1.5 text-[11px] leading-relaxed"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                color: 'var(--mo-fg-muted)',
+              }}
+            >
+              {processNotes.slice(-3).map((note, idx) => (
+                <div
+                  key={`${idx}-${note.slice(0, 16)}`}
+                  className="border-l-2 pl-2 whitespace-pre-wrap break-words"
+                  style={{ borderColor: 'var(--mo-border-default)' }}
+                >
+                  {note}
+                </div>
+              ))}
+            </div>
+          )}
           {tools.map((tool, tIdx) => {
             const elapsedSec = Math.max(
               0.1,

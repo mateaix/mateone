@@ -14,12 +14,15 @@ import type { PersistedToolCallItem } from './workspaceTypes';
 
 export function PersistedToolCallsFold({
   tools,
+  processNotes,
   quietTurn,
 }: {
   tools: PersistedToolCallItem[];
+  processNotes?: string[];
   quietTurn: boolean;
 }) {
   const { t } = useI18n();
+  const safeNotes = processNotes ?? [];
   const failedCount = tools.filter((item) => item.status === 'error').length;
   const hasErrors = failedCount > 0;
   const [expanded, setExpanded] = useState(hasErrors);
@@ -30,7 +33,7 @@ export function PersistedToolCallsFold({
     [tools],
   );
 
-  if (tools.length === 0) return null;
+  if (tools.length === 0 && safeNotes.length === 0) return null;
 
   const summaryLabel = hasErrors
     ? t('stream.toolsFoldFailedSummary', { count: tools.length, failed: failedCount })
@@ -77,6 +80,17 @@ export function PersistedToolCallsFold({
               ))}
             </span>
           )}
+          {safeNotes.length > 0 && (
+            <span
+              className="hidden rounded-full px-1.5 py-px text-[10px] font-normal sm:inline-flex"
+              style={{
+                backgroundColor: 'var(--mo-pill-bg)',
+                color: 'var(--mo-fg-muted)',
+              }}
+            >
+              {t('stream.processNotesBadge', { count: safeNotes.length })}
+            </span>
+          )}
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 text-[11px] opacity-75">
           <span>{expanded ? t('stream.toolsFoldCollapse') : t('stream.toolsFoldExpand')}</span>
@@ -89,6 +103,30 @@ export function PersistedToolCallsFold({
           className="space-y-1.5 border-t px-3 py-2"
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
+          {safeNotes.length > 0 && (
+            <div
+              data-testid="persisted-process-notes"
+              className="space-y-1 rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-muted)',
+              }}
+            >
+              <div className="text-[10px] font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                {t('stream.processNotesLabel')}
+              </div>
+              {safeNotes.map((note, idx) => (
+                <div
+                  key={`${idx}-${note.slice(0, 16)}`}
+                  className="border-l-2 pl-2 whitespace-pre-wrap break-words"
+                  style={{ borderColor: 'var(--mo-border-default)' }}
+                >
+                  {note}
+                </div>
+              ))}
+            </div>
+          )}
           {tools.map((item) => (
             <button
               key={item.toolCallId}

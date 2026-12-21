@@ -233,7 +233,7 @@ export function WorkspaceIdeView({
     optimisticUserText,
     streamBuffer,
     cliThinking,
-    cliTools,
+    cliTools, cliProcessNotes,
     streamElapsedSec,
     chatError,
     beginSessionStream,
@@ -1340,7 +1340,7 @@ export function WorkspaceIdeView({
             selectedCompanion={selectedCompanion}
             bots={bots}
             cliTools={cliTools}
-            liveToolTimelineNode={cliTools.length > 0 ? <LiveToolTimeline tools={cliTools} isZh={isZh} /> : null}
+            liveToolTimelineNode={cliTools.length > 0 ? <LiveToolTimeline tools={cliTools} processNotes={cliProcessNotes} isZh={isZh} /> : null}
             renderArenaToolTimeline={(tools) => <LiveToolTimeline tools={tools} isZh={isZh} compact />}
             cliThinking={cliThinking}
             streamBuffer={streamBuffer}

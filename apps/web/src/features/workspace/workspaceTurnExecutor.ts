@@ -32,6 +32,7 @@ import {
   parseAttachedImagesFromPrompt,
   stripImageDataUrlsForCli,
 } from './composerImages';
+import { createTurnNarrationTracker } from './turnProcessNotes';
 import {
   buildPromptWithHistoryPure,
   runCustomProviderViaLocalBridgePure,
@@ -808,6 +809,7 @@ export async function executeCliTurnAndPersist(params: {
 
   const changeSetRef: { current: TurnChangeSetItem | null } = { current: null };
   const capturedTools: PersistedToolCallItem[] = [];
+  const narrationTracker = createTurnNarrationTracker();
   let streamedText = '';
   let needsParagraphBreak = false;
   let cliSummary;
@@ -856,6 +858,7 @@ export async function executeCliTurnAndPersist(params: {
           if (streamedText.length > 0) {
             needsParagraphBreak = true;
           }
+          narrationTracker.markToolCall();
           onToolCall(ev);
         },
         onToolResult: (ev) => {
@@ -888,6 +891,7 @@ export async function executeCliTurnAndPersist(params: {
           onTurnChangeSet?.(cs);
         },
         onDelta: (delta) => {
+          narrationTracker.pushDelta(delta);
           if (needsParagraphBreak && delta.length > 0) {
             needsParagraphBreak = false;
             if (!streamedText.endsWith('\n\n') && !delta.startsWith('\n')) {
@@ -914,13 +918,14 @@ export async function executeCliTurnAndPersist(params: {
         capturedTools.length > 0 ||
         Boolean(changeSetRef.current?.files?.length);
       if (hasPartial) {
+        const partialDelivery = narrationTracker.resolveFinalDelivery(streamedText);
         await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
           method: 'POST',
           body: JSON.stringify({
             role: 'assistant',
             harnessKind: cliKind,
             senderName: companionMeta?.name ?? cliKind,
-            contentText: mergeThinkingIntoContent(cliThinkingRef.current, streamedText),
+            contentText: mergeThinkingIntoContent(cliThinkingRef.current, partialDelivery.finalContent),
             toolCallsJson: capturedTools.length > 0 ? JSON.stringify(capturedTools) : undefined,
             usageJson: JSON.stringify({
               engine: magpieBridge
@@ -930,6 +935,9 @@ export async function executeCliTurnAndPersist(params: {
               supplier: magpieBridge?.supplier,
               companionName: companionMeta?.name,
               companionHarness: companionMeta?.harness,
+              ...(partialDelivery.processNotes.length > 0
+                ? { processNotes: partialDelivery.processNotes }
+                : {}),
               live: true,
               stopped: true,
               changeSet: changeSetRef.current,
@@ -966,13 +974,14 @@ export async function executeCliTurnAndPersist(params: {
         magpieBridge.outputCostPerMtok,
       )
     : undefined;
+  const finalDelivery = narrationTracker.resolveFinalDelivery(cliSummary.finalText || '');
   await apiRequest(`/api/v1/sessions/${targetSessionId}/messages`, {
     method: 'POST',
     body: JSON.stringify({
       role: 'assistant',
       harnessKind: cliKind,
       senderName: companionMeta?.name ?? cliKind,
-      contentText: mergeThinkingIntoContent(cliThinkingRef.current, cliSummary.finalText || ''),
+      contentText: mergeThinkingIntoContent(cliThinkingRef.current, finalDelivery.finalContent),
       toolCallsJson: capturedTools.length > 0 ? JSON.stringify(capturedTools) : undefined,
       usageJson: JSON.stringify({
         turnId: cliSummary.turnId,
@@ -987,6 +996,9 @@ export async function executeCliTurnAndPersist(params: {
         costUsdMicros: computedCostMicros,
         companionName: companionMeta?.name,
         companionHarness: companionMeta?.harness,
+        ...(finalDelivery.processNotes.length > 0
+          ? { processNotes: finalDelivery.processNotes }
+          : {}),
         live: true,
         externalSessionId: cliSummary.externalSessionId,
         changeSet: changeSetRef.current,

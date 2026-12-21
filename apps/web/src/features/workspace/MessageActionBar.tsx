@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
@@ -8,6 +8,7 @@ import {
   History,
   Link2,
   MessageSquarePlus,
+  MoreHorizontal,
   Pencil,
   Quote,
   RotateCcw,
@@ -25,15 +26,67 @@ import {
   type UsageBadgeDetails,
 } from './usageDisplay';
 
+export type OverflowActionKind =
+  | 'readAloud'
+  | 'bookmark'
+  | 'share'
+  | 'fork'
+  | 'thread'
+  | 'rewind';
+
+export interface PartitionedMessageActions {
+  primary: Array<'copy' | 'quote' | 'edit' | 'regenerate'>;
+  overflow: OverflowActionKind[];
+  showInlineReadAloud: boolean;
+  showInlineBookmark: boolean;
+}
+
+export function partitionMessageActionSlots(params: {
+  role: 'user' | 'assistant';
+  hasEdit: boolean;
+  hasRegenerate: boolean;
+  hasReadAloud: boolean;
+  hasBookmark: boolean;
+  hasShare: boolean;
+  hasFork: boolean;
+  hasStartThread: boolean;
+  hasRewind: boolean;
+  speaking: boolean;
+  bookmarked: boolean;
+}): PartitionedMessageActions {
+  const primary: Array<'copy' | 'quote' | 'edit' | 'regenerate'> = ['copy', 'quote'];
+  if (params.role === 'user' && params.hasEdit) primary.push('edit');
+  if (params.role === 'assistant' && params.hasRegenerate) primary.push('regenerate');
+
+  const overflow: OverflowActionKind[] = [];
+  if (params.role === 'assistant' && params.hasReadAloud) overflow.push('readAloud');
+  if (params.hasBookmark) overflow.push('bookmark');
+  if (params.role === 'assistant' && params.hasShare) overflow.push('share');
+  if (params.hasFork) overflow.push('fork');
+  if (params.hasStartThread) overflow.push('thread');
+  if (params.role === 'user' && params.hasRewind) overflow.push('rewind');
+
+  return {
+    primary,
+    overflow,
+    showInlineReadAloud: Boolean(params.role === 'assistant' && params.speaking && params.hasReadAloud),
+    showInlineBookmark: Boolean(params.bookmarked && params.hasBookmark),
+  };
+}
+
 function ActionIconButton({
   label,
   testId,
   onClick,
+  ariaExpanded,
+  ariaHasPopup,
   children,
 }: {
   label: string;
   testId: string;
   onClick: () => void;
+  ariaExpanded?: boolean;
+  ariaHasPopup?: 'menu';
   children: ReactNode;
 }) {
   return (
@@ -41,6 +94,8 @@ function ActionIconButton({
       type="button"
       onClick={onClick}
       aria-label={label}
+      aria-expanded={ariaExpanded}
+      aria-haspopup={ariaHasPopup}
       data-testid={testId}
       className="mo-action-icon-btn inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
     >
@@ -94,10 +149,47 @@ export function MessageActionBar({
   const { t, locale } = useI18n();
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const menuWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(ev.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreOpen]);
 
   const forkLabel = t('msg.forkSession');
   const rewindLabel = t('msg.rewindHere');
   const threadLabel = t('msg.startThread');
+  const moreLabel = t('msg.moreActions');
+
+  const slots = partitionMessageActionSlots({
+    role,
+    hasEdit: Boolean(onEdit),
+    hasRegenerate: Boolean(onRegenerate),
+    hasReadAloud: Boolean(onToggleReadAloud),
+    hasBookmark: Boolean(onToggleBookmark),
+    hasShare: Boolean(onShareLink || onCopyMessageLink),
+    hasFork: Boolean(onFork),
+    hasStartThread: Boolean(onStartThread),
+    hasRewind: Boolean(onRewind),
+    speaking,
+    bookmarked,
+  });
 
   const handleCopy = () => {
     void copyTextToClipboard(copyText);
@@ -106,6 +198,12 @@ export function MessageActionBar({
   };
 
   const handleShare = async () => {
+    if (onCopyMessageLink) {
+      onCopyMessageLink();
+      setShared(true);
+      setTimeout(() => setShared(false), 1800);
+      return;
+    }
     if (!onShareLink) return;
     await onShareLink();
     setShared(true);
@@ -150,6 +248,126 @@ export function MessageActionBar({
     </span>
   );
 
+  const renderOverflowItem = (kind: OverflowActionKind) => {
+    const closeAndRun = (fn: () => void) => () => {
+      setMoreOpen(false);
+      fn();
+    };
+    const itemClass =
+      'mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs whitespace-nowrap transition-colors';
+    if (kind === 'readAloud' && onToggleReadAloud) {
+      return (
+        <button
+          key={kind}
+          type="button"
+          role="menuitem"
+          data-testid="msg-action-read-aloud"
+          onClick={closeAndRun(onToggleReadAloud)}
+          className={itemClass}
+          style={{ color: speaking ? 'var(--mo-accent-primary)' : 'var(--mo-fg-primary)' }}
+        >
+          {speaking ? (
+            <VolumeX className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+          )}
+          <span>{speaking ? t('msg.stopReadAloud') : t('msg.readAloud')}</span>
+        </button>
+      );
+    }
+    if (kind === 'bookmark' && onToggleBookmark) {
+      return (
+        <button
+          key={kind}
+          type="button"
+          role="menuitem"
+          data-testid="msg-action-bookmark"
+          onClick={closeAndRun(onToggleBookmark)}
+          className={itemClass}
+          style={{ color: bookmarked ? 'var(--mo-accent-primary)' : 'var(--mo-fg-primary)' }}
+        >
+          {bookmarked ? (
+            <BookmarkCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} />
+          ) : (
+            <Bookmark className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+          )}
+          <span>{bookmarked ? t('msg.unbookmark') : t('msg.bookmark')}</span>
+        </button>
+      );
+    }
+    if (kind === 'share' && (onShareLink || onCopyMessageLink)) {
+      return (
+        <button
+          key={kind}
+          type="button"
+          role="menuitem"
+          data-testid="msg-action-share"
+          onClick={closeAndRun(() => {
+            void handleShare();
+          })}
+          className={itemClass}
+          style={{ color: 'var(--mo-fg-primary)' }}
+        >
+          {shared ? (
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} />
+          ) : (
+            <Link2 className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+          )}
+          <span>{shared ? t('chat.linkCopied') : t('chat.shareLink')}</span>
+        </button>
+      );
+    }
+    if (kind === 'fork' && onFork) {
+      return (
+        <button
+          key={kind}
+          type="button"
+          role="menuitem"
+          data-testid="msg-action-fork"
+          onClick={closeAndRun(onFork)}
+          className={itemClass}
+          style={{ color: 'var(--mo-fg-primary)' }}
+        >
+          <GitBranch className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+          <span>{forkLabel}</span>
+        </button>
+      );
+    }
+    if (kind === 'thread' && onStartThread) {
+      return (
+        <button
+          key={kind}
+          type="button"
+          role="menuitem"
+          data-testid="msg-action-thread"
+          onClick={closeAndRun(onStartThread)}
+          className={itemClass}
+          style={{ color: 'var(--mo-fg-primary)' }}
+        >
+          <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+          <span>{threadLabel}</span>
+        </button>
+      );
+    }
+    if (kind === 'rewind' && onRewind) {
+      return (
+        <button
+          key={kind}
+          type="button"
+          role="menuitem"
+          data-testid="msg-action-rewind"
+          onClick={closeAndRun(onRewind)}
+          className={itemClass}
+          style={{ color: 'var(--mo-fg-primary)' }}
+        >
+          <History className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+          <span>{rewindLabel}</span>
+        </button>
+      );
+    }
+    return null;
+  };
+
   const actionCluster = (
     <div className={`inline-flex items-center gap-0.5 ${role === 'assistant' ? '-ml-1.5' : ''}`}>
       <ActionIconButton
@@ -192,72 +410,53 @@ export function MessageActionBar({
         </ActionIconButton>
       )}
 
-      {role === 'assistant' && onToggleReadAloud && (
+      {slots.showInlineReadAloud && onToggleReadAloud && (
         <ActionIconButton
-          label={speaking ? t('msg.stopReadAloud') : t('msg.readAloud')}
-          testId="msg-action-read-aloud"
+          label={t('msg.stopReadAloud')}
+          testId="msg-action-read-aloud-active"
           onClick={onToggleReadAloud}
         >
-          {speaking ? (
-            <VolumeX className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} strokeWidth={1.85} />
-          ) : (
-            <Volume2 className="h-3.5 w-3.5" strokeWidth={1.85} />
-          )}
+          <VolumeX className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} strokeWidth={1.85} />
         </ActionIconButton>
       )}
 
-      {onToggleBookmark && (
+      {slots.showInlineBookmark && onToggleBookmark && (
         <ActionIconButton
-          label={bookmarked ? t('msg.unbookmark') : t('msg.bookmark')}
-          testId="msg-action-bookmark"
+          label={t('msg.unbookmark')}
+          testId="msg-action-bookmark-active"
           onClick={onToggleBookmark}
         >
-          {bookmarked ? (
-            <BookmarkCheck className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} strokeWidth={1.85} />
-          ) : (
-            <Bookmark className="h-3.5 w-3.5" strokeWidth={1.85} />
+          <BookmarkCheck className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} strokeWidth={1.85} />
+        </ActionIconButton>
+      )}
+
+      {slots.overflow.length > 0 && (
+        <div ref={menuWrapRef} className="relative inline-flex">
+          <ActionIconButton
+            label={moreLabel}
+            testId="msg-action-more"
+            ariaExpanded={moreOpen}
+            ariaHasPopup="menu"
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.85} />
+          </ActionIconButton>
+          {moreOpen && (
+            <div
+              role="menu"
+              data-testid="msg-action-more-menu"
+              className={`absolute bottom-full z-30 mb-1.5 min-w-[148px] rounded-xl border p-1 shadow-lg ${
+                role === 'user' ? 'right-0' : 'left-0'
+              }`}
+              style={{
+                backgroundColor: 'var(--mo-bg-elevated, var(--mo-composer-bg))',
+                borderColor: 'var(--mo-border-default)',
+              }}
+            >
+              {slots.overflow.map((kind) => renderOverflowItem(kind))}
+            </div>
           )}
-        </ActionIconButton>
-      )}
-
-      {role === 'assistant' && (onShareLink || onCopyMessageLink) && (
-        <ActionIconButton
-          label={shared ? t('chat.linkCopied') : t('chat.shareLink')}
-          testId="msg-action-share"
-          onClick={() => {
-            if (onCopyMessageLink) {
-              onCopyMessageLink();
-              setShared(true);
-              setTimeout(() => setShared(false), 1800);
-              return;
-            }
-            void handleShare();
-          }}
-        >
-          {shared ? (
-            <Check className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-primary)' }} strokeWidth={1.85} />
-          ) : (
-            <Link2 className="h-3.5 w-3.5" strokeWidth={1.85} />
-          )}
-        </ActionIconButton>
-      )}
-
-      {onFork && (
-        <ActionIconButton label={forkLabel} testId="msg-action-fork" onClick={onFork}>
-          <GitBranch className="h-3.5 w-3.5" strokeWidth={1.85} />
-        </ActionIconButton>
-      )}
-
-      {onStartThread && (
-        <ActionIconButton label={threadLabel} testId="msg-action-thread" onClick={onStartThread}>
-          <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.85} />
-        </ActionIconButton>
-      )}
-
-      {role === 'user' && onRewind && (
-        <ActionIconButton label={rewindLabel} testId="msg-action-rewind" onClick={onRewind}>
-          <History className="h-3.5 w-3.5" strokeWidth={1.85} />
-        </ActionIconButton>
+        </div>
       )}
     </div>
   );
@@ -266,7 +465,7 @@ export function MessageActionBar({
     <div
       className={`flex flex-wrap items-center gap-1 pt-1.5 text-[11px] transition-opacity ${
         role === 'user' ? 'justify-end' : 'justify-start'
-      } ${revealOnHover ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : ''}`}
+      } ${revealOnHover && !moreOpen ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : 'opacity-100'}`}
       style={{ color: 'var(--mo-fg-muted)' }}
     >
       {role === 'user' ? (

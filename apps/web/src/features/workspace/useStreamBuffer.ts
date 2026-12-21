@@ -76,6 +76,7 @@ interface SessionStreamSlot {
   streamBuffer: string;
   cliThinking: string;
   cliTools: LiveToolItem[];
+  cliProcessNotes: string[];
   startedAt: number | null;
   pendingDelta: string;
   pendingThinking: string;
@@ -93,6 +94,7 @@ export interface SessionStreamView {
   streamBuffer: string;
   cliThinking: string;
   cliTools: LiveToolItem[];
+  cliProcessNotes: string[];
   startedAt: number | null;
   error: string | null;
 }
@@ -104,6 +106,7 @@ const EMPTY_STREAM_VIEW: SessionStreamView = {
   streamBuffer: '',
   cliThinking: '',
   cliTools: [],
+  cliProcessNotes: [],
   startedAt: null,
   error: null,
 };
@@ -116,6 +119,7 @@ function snapshotSlot(slot: SessionStreamSlot): SessionStreamView {
     streamBuffer: slot.streamBuffer,
     cliThinking: slot.cliThinking,
     cliTools: slot.cliTools,
+    cliProcessNotes: slot.cliProcessNotes,
     startedAt: slot.startedAt,
     error: slot.error,
   };
@@ -211,6 +215,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
         streamBuffer: '',
         cliThinking: '',
         cliTools: [],
+        cliProcessNotes: [],
         startedAt: performance.now(),
         pendingDelta: '',
         pendingThinking: '',
@@ -263,6 +268,18 @@ export function useStreamBuffer(viewSessionId: string | null) {
           scheduleFlush(slot);
         },
         upsertTool: (ev: CliToolCallEvent) => {
+          const preToolNote = (slot.streamBuffer + slot.pendingDelta).trim();
+          if (preToolNote) {
+            if (slot.cliProcessNotes.length < 20) {
+              slot.cliProcessNotes = [...slot.cliProcessNotes, preToolNote.slice(0, 2000)];
+            }
+            slot.streamBuffer = '';
+            slot.pendingDelta = '';
+            if (slot.rafId != null && !slot.pendingThinking) {
+              window.cancelAnimationFrame(slot.rafId);
+              slot.rafId = null;
+            }
+          }
           slot.cliTools = upsertToolCall(slot.cliTools, ev);
           publishSnapshots();
         },
@@ -281,6 +298,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           slot.cliThinking = '';
           slot.cliThinkingRef.current = '';
           slot.cliTools = [];
+          slot.cliProcessNotes = [];
           publishSnapshots();
         },
         flush: () => {
@@ -307,6 +325,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           slot.cliThinking = '';
           slot.cliThinkingRef.current = '';
           slot.cliTools = [];
+          slot.cliProcessNotes = [];
           slot.startedAt = null;
           slot.activeCliTurnIdRef.current = null;
           if (pendingNewKeyRef.current === slot.key) {
@@ -361,6 +380,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
           streamBuffer: '',
           cliThinking: '',
           cliTools: [],
+          cliProcessNotes: [],
           startedAt: null,
           pendingDelta: '',
           pendingThinking: '',
@@ -417,6 +437,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
     streamBuffer: activeView.streamBuffer,
     cliThinking: activeView.cliThinking,
     cliTools: activeView.cliTools,
+    cliProcessNotes: activeView.cliProcessNotes,
     streamElapsedSec,
     chatError: activeView.error,
     beginSessionStream,

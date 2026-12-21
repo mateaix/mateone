@@ -938,8 +938,12 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                   )}
                   <AssistantAvatar companion={turnCompanion} />
                   <div data-selection-quote-body="1" className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm">
-                    {persistedTools.length > 0 && (
-                      <PersistedToolCallsFold tools={persistedTools} quietTurn={!hasBodyText} />
+                    {(persistedTools.length > 0 || (badge?.processNotes?.length ?? 0) > 0) && (
+                      <PersistedToolCallsFold
+                        tools={persistedTools}
+                        processNotes={badge?.processNotes}
+                        quietTurn={!hasBodyText}
+                      />
                     )}
                     {(hasBodyText || persistedTools.length === 0) && (
                       <RichAnswerCard content={m.contentText ?? ''} />

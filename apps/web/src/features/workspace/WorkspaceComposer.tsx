@@ -59,6 +59,7 @@ import { ComposerContextRing } from './ComposerContextRing';
 import {
   START_COMPANION_PK_EVENT,
   consumePendingCompanionPk,
+  peekPendingCompanionPk,
   type PendingCompanionPkPayload,
 } from '../bots/CompanionPkPickerPopover';
 
@@ -262,17 +263,31 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
       setTimeout(() => textareaRef.current?.focus(), 60);
     };
 
-    const pending = consumePendingCompanionPk();
+    const pending = peekPendingCompanionPk();
+    let timer: number | null = null;
     if (pending) {
-      if (modelSourceOptions.length === 0) {
-        try {
-          sessionStorage.setItem('mateone.pendingCompanionPk', JSON.stringify(pending));
-        } catch {
-          // ignore
-        }
-      } else {
-        applyCompanionPk(pending);
-      }
+      const hasLeftOpt =
+        modelSourceOptions.some((o) => o.value === `cli::${pending.leftHarness}`) ||
+        Boolean(
+          pending.leftModel &&
+            modelSourceOptions.some((o) => o.value.endsWith(`::${pending.leftModel}`)),
+        );
+      const hasRightOpt =
+        modelSourceOptions.some((o) => o.value === `cli::${pending.rightHarness}`) ||
+        Boolean(
+          pending.rightModel &&
+            modelSourceOptions.some((o) => o.value.endsWith(`::${pending.rightModel}`)),
+        );
+      const hasBothExact = hasLeftOpt && hasRightOpt;
+      timer = window.setTimeout(
+        () => {
+          const stillPending = peekPendingCompanionPk();
+          if (!stillPending) return;
+          applyCompanionPk(stillPending);
+          consumePendingCompanionPk();
+        },
+        hasBothExact ? 0 : 1200,
+      );
     }
 
     const onStartPk = (ev: Event) => {
@@ -280,7 +295,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
       applyCompanionPk(payload);
     };
     window.addEventListener(START_COMPANION_PK_EVENT, onStartPk);
-    return () => window.removeEventListener(START_COMPANION_PK_EVENT, onStartPk);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener(START_COMPANION_PK_EVENT, onStartPk);
+    };
   }, [
     modelSourceOptions,
     modelSelection,

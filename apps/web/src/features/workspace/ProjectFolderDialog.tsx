@@ -10,6 +10,7 @@ import {
   FolderOpen,
   History,
   Loader2,
+  RefreshCw,
   Search,
   X,
 } from 'lucide-react';
@@ -148,8 +149,17 @@ export function ProjectFolderDialog({
   const [loading, setLoading] = useState(false);
   const [browseError, setBrowseError] = useState<string | null>(null);
   const [nativePicking, setNativePicking] = useState(false);
+  const [browserPickNote, setBrowserPickNote] = useState<string | null>(null);
 
   const isDesktop = useMemo(() => isTauriDesktop(), []);
+  const hasBrowserDirPicker = useMemo(
+    () =>
+      !isDesktop &&
+      typeof window !== 'undefined' &&
+      typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker ===
+        'function',
+    [isDesktop],
+  );
 
   const loadDirectory = useCallback(async (targetPath: string | undefined, hidden: boolean) => {
     setLoading(true);
@@ -195,6 +205,62 @@ export function ProjectFolderDialog({
       if (picked) {
         handleConfirm(picked);
       }
+    } finally {
+      setNativePicking(false);
+    }
+  };
+
+  const handleBrowserPick = async () => {
+    if (nativePicking || !hasBrowserDirPicker) return;
+    setNativePicking(true);
+    setBrowserPickNote(null);
+    try {
+      type BrowserDirEntry = { kind: 'file' | 'directory'; name: string };
+      type BrowserDirHandle = {
+        name: string;
+        values: () => AsyncIterable<BrowserDirEntry>;
+      };
+      const picker = (
+        window as unknown as {
+          showDirectoryPicker: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<BrowserDirHandle>;
+        }
+      ).showDirectoryPicker;
+      const handle = await picker({ mode: 'read' });
+      if (!handle?.name) return;
+
+      const entries: DirectoryBrowserListing['entries'] = [];
+      for await (const item of handle.values()) {
+        if (item.kind === 'directory' && (showHidden || !item.name.startsWith('.'))) {
+          entries.push({ name: item.name, path: item.name, is_git_repo: false });
+        }
+      }
+      entries.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+
+      const recentMatch = recentRoots.find((r) => r.name === handle.name);
+      const basePrefix = recentMatch
+        ? recentMatch.path
+        : (listing?.current_path && listing.current_path !== '.'
+            ? listing.current_path.endsWith(`/${handle.name}`)
+              ? listing.current_path
+              : `${listing.current_path.replace(/\/+$/, '')}/${handle.name}`
+            : handle.name);
+
+      setListing({
+        current_path: basePrefix,
+        parent_path: null,
+        quick_roots: [],
+        entries: entries.map((e) => ({
+          ...e,
+          path: basePrefix.includes('/') ? `${basePrefix.replace(/\/+$/, '')}/${e.name}` : e.name,
+        })),
+      });
+      setPathInput(basePrefix);
+      setBrowseError(null);
+      if (!recentMatch) {
+        setBrowserPickNote(t('projectPicker.browserPickHint', { name: handle.name }));
+      }
+    } catch {
+      // user cancelled or browser denied directory handle
     } finally {
       setNativePicking(false);
     }
@@ -295,7 +361,35 @@ export function ProjectFolderDialog({
               </span>
             </UiButton>
           )}
+          {hasBrowserDirPicker && (
+            <UiButton
+              variant="secondary"
+              size="sm"
+              data-testid="project-picker-browser-btn"
+              onClick={() => void handleBrowserPick()}
+              disabled={nativePicking}
+            >
+              {nativePicking ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FolderOpen className="h-3.5 w-3.5" />
+              )}
+              <span>{t('projectPicker.browserPickBtn')}</span>
+            </UiButton>
+          )}
         </div>
+        {browserPickNote && (
+          <div
+            className="rounded-lg border px-2.5 py-1.5 text-[11px]"
+            style={{
+              backgroundColor: 'var(--mo-bg-surface)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-secondary)',
+            }}
+          >
+            {browserPickNote}
+          </div>
+        )}
 
         {/* Search / filter box */}
         <div
@@ -498,13 +592,44 @@ export function ProjectFolderDialog({
               </div>
             ) : browseError ? (
               <div
-                className="space-y-1 px-3 py-6 text-center text-xs"
+                className="space-y-2.5 px-3 py-6 text-center text-xs"
                 style={{ color: 'var(--mo-fg-muted)' }}
               >
                 <div className="font-medium" style={{ color: 'var(--mo-status-error)' }}>
                   {t('projectPicker.runtimeOffline')}
                 </div>
                 <div className="font-mono text-[10.5px] opacity-80">{browseError}</div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="project-picker-retry"
+                    onClick={() =>
+                      void loadDirectory(currentPath === '.' ? undefined : currentPath, showHidden)
+                    }
+                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-medium"
+                    style={{
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>{t('errorBanner.retryBtn')}</span>
+                  </button>
+                  {hasBrowserDirPicker && (
+                    <button
+                      type="button"
+                      onClick={() => void handleBrowserPick()}
+                      className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-medium"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <FolderOpen className="h-3 w-3" />
+                      <span>{t('projectPicker.browserPickBtn')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             ) : visibleEntries.length === 0 ? (
               <div

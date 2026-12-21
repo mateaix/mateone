@@ -14,6 +14,7 @@ import {
   type CliToolResultEvent,
   type DualArenaSlotSpec,
 } from './workspaceTurnExecutor';
+import { peekPendingCompanionPk } from '../bots/CompanionPkPickerPopover';
 import type {
   ArenaState,
   CustomProviderOption,
@@ -78,7 +79,7 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
     onSessionsMutated,
   } = params;
 
-  const [compareMode, setCompareMode] = useState(false);
+  const [compareMode, setCompareMode] = useState(() => Boolean(peekPendingCompanionPk()));
   const [debateMode, setDebateMode] = useState(false);
   const [compareSelection, setCompareSelection] = useState('auto');
   const [judgeSelection, setJudgeSelection] = useState('same-as-left');
@@ -118,7 +119,9 @@ export function useWorkspaceArena(params: UseWorkspaceArenaParams) {
 
   const resetArena = useCallback(() => {
     setArenaState(null);
-    setCompareMode(false);
+    if (!peekPendingCompanionPk()) {
+      setCompareMode(false);
+    }
     setDebateMode(false);
   }, []);
 

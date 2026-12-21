@@ -49,18 +49,29 @@ export function launchCompanionPk(leftBot: RawBotProfile, rightBot: RawBotProfil
   }
 }
 
-export function consumePendingCompanionPk(): PendingCompanionPkPayload | null {
+export function peekPendingCompanionPk(): PendingCompanionPkPayload | null {
   if (typeof sessionStorage === 'undefined') return null;
   try {
     const raw = sessionStorage.getItem(PENDING_COMPANION_PK_KEY);
     if (!raw) return null;
-    sessionStorage.removeItem(PENDING_COMPANION_PK_KEY);
     const parsed = JSON.parse(raw) as PendingCompanionPkPayload;
     if (!parsed?.leftBotId || !parsed?.rightBotId) return null;
     return parsed;
   } catch {
     return null;
   }
+}
+
+export function consumePendingCompanionPk(): PendingCompanionPkPayload | null {
+  const parsed = peekPendingCompanionPk();
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      sessionStorage.removeItem(PENDING_COMPANION_PK_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return parsed;
 }
 
 export function CompanionPkPickerPopover({

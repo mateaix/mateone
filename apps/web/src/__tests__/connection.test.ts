@@ -68,5 +68,13 @@ describe('connection helpers', () => {
     const overridden = getConnectionConfig();
     expect(overridden.localRuntimeUrl).toBe('http://127.0.0.1:28082');
     expect(overridden.localBridgeUrl).toBe('http://127.0.0.1:19081');
+
+    // Stale stock default (:8082) yields to host-injected runtime port (:19082)
+    store.set(
+      'mateone.connection.v1',
+      JSON.stringify({ localRuntimeUrl: 'http://127.0.0.1:8082' }),
+    );
+    const migrated = getConnectionConfig();
+    expect(migrated.localRuntimeUrl).toBe('http://127.0.0.1:19082');
   });
 });

@@ -1,6 +1,7 @@
 import { apiRequest } from './api';
 import {
   getConnectionConfig,
+  getDefaultConnectionConfig,
   isLoopbackUrl,
   isTauriDesktop,
   type ConnectionConfig,
@@ -300,14 +301,62 @@ export async function listLocalDirectories(
   showHidden = false,
 ): Promise<DirectoryBrowserListing> {
   const cfg = getConnectionConfig();
-  return fetchJsonWithTimeout<DirectoryBrowserListing>(
-    `${cfg.localRuntimeUrl}/v1/files/list-dirs`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ path: path?.trim() || null, show_hidden: showHidden }),
-    },
-    5000,
+  const defaults = getDefaultConnectionConfig();
+  const reqBody = JSON.stringify({ path: path?.trim() || null, show_hidden: showHidden });
+  const tryFetch = async (url: string, timeoutMs = 5000) =>
+    fetchJsonWithTimeout<DirectoryBrowserListing>(
+      url,
+      { method: 'POST', body: reqBody },
+      timeoutMs,
+    );
+
+  const isDevServer = Boolean(
+    typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: { DEV?: boolean } }).env?.DEV,
   );
+  const canUseSameOrigin = typeof window !== 'undefined' && isDevServer;
+
+  // In Vite dev mode, browse directories same-origin first (zero cross-port block, zero backend needed)
+  if (canUseSameOrigin) {
+    try {
+      return await tryFetch('/__mateone/list-dirs', 2500);
+    } catch {
+      // fall through to runtime endpoints
+    }
+  }
+
+  let primaryErrMsg = '';
+  try {
+    return await tryFetch(`${cfg.localRuntimeUrl}/v1/files/list-dirs`);
+  } catch (err) {
+    primaryErrMsg = err instanceof Error ? err.message : String(err);
+  }
+
+  if (defaults.localRuntimeUrl && defaults.localRuntimeUrl !== cfg.localRuntimeUrl) {
+    try {
+      return await tryFetch(`${defaults.localRuntimeUrl}/v1/files/list-dirs`);
+    } catch {
+      // fall through to clean error below
+    }
+  }
+
+  if (!canUseSameOrigin && typeof window !== 'undefined') {
+    try {
+      return await tryFetch('/__mateone/list-dirs', 2000);
+    } catch {
+      // ignore when not served with dev middleware
+    }
+  }
+
+  if (primaryErrMsg.includes('HTTP 404')) {
+    throw new Error(
+      `HTTP 404 · ${cfg.localRuntimeUrl}/v1/files/list-dirs (runtime version does not expose directory browsing)`,
+    );
+  }
+  if (primaryErrMsg.includes(cfg.localRuntimeUrl)) {
+    throw new Error(primaryErrMsg);
+  }
+  throw new Error(`${cfg.localRuntimeUrl} · ${primaryErrMsg}`);
 }
 
 export interface SavedImageAttachment {

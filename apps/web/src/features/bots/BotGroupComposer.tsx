@@ -44,6 +44,7 @@ export function BotGroupComposer({
   const { t } = useI18n();
   const [caret, setCaret] = useState(0);
   const [menuIndex, setMenuIndex] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const localRef = useRef<HTMLTextAreaElement | null>(null);
   const activeRef = textareaRef ?? localRef;
 
@@ -61,7 +62,7 @@ export function BotGroupComposer({
   }, [draft, caret]);
 
   const mentionCandidates = useMemo<MentionCandidate[]>(() => {
-    if (!atMatch) return [];
+    if (!atMatch || atMatch.from === dismissedAt) return [];
     const q = atMatch.query.toLowerCase();
     const list: MentionCandidate[] = [
       { id: 'all', label: 'all', subtitle: t('groupComposer.mentionAllDesc') },
@@ -75,7 +76,7 @@ export function BotGroupComposer({
     return q
       ? list.filter((c) => c.label.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q))
       : list;
-  }, [atMatch, memberBots, t]);
+  }, [atMatch, dismissedAt, memberBots, t]);
 
   const applyCandidate = (cand: MentionCandidate) => {
     if (!atMatch) return;
@@ -178,6 +179,8 @@ export function BotGroupComposer({
         <button
           type="button"
           data-testid="group-roundtable-toggle"
+          aria-pressed={roundtableMode}
+          data-state={roundtableMode ? 'active' : 'inactive'}
           onClick={onToggleRoundtable}
           disabled={memberBots.length < 2}
           title={t('groupComposer.roundtableTitle')}
@@ -202,6 +205,7 @@ export function BotGroupComposer({
             setDraft(e.target.value);
             setCaret(e.target.selectionStart ?? e.target.value.length);
             setMenuIndex(0);
+            setDismissedAt(null);
             e.target.style.height = 'auto';
             e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px`;
           }}
@@ -227,7 +231,7 @@ export function BotGroupComposer({
               }
               if (e.key === 'Escape') {
                 e.preventDefault();
-                setCaret(0);
+                setDismissedAt(atMatch?.from ?? null);
                 return;
               }
             }

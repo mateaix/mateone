@@ -95,6 +95,19 @@ export function isLoopbackUrl(rawUrl: string): boolean {
   }
 }
 
+function resolveLocalServiceUrl(
+  storedRaw: unknown,
+  injectedDefault: string,
+  stockDefault: string,
+): string {
+  const stored = normalizeEndpointUrl(String(storedRaw ?? ''));
+  if (!stored) return injectedDefault;
+  if (injectedDefault !== stockDefault && stored === stockDefault) {
+    return injectedDefault;
+  }
+  return stored;
+}
+
 export function getConnectionConfig(): ConnectionConfig {
   const defaults = getDefaultConnectionConfig();
   try {
@@ -119,17 +132,25 @@ export function getConnectionConfig(): ConnectionConfig {
       mode,
       backendUrl: normalizeEndpointUrl(String(parsed.backendUrl ?? '')),
       servers,
-      localBridgeUrl: normalizeEndpointUrl(
-        String(parsed.localBridgeUrl || defaults.localBridgeUrl),
+      localBridgeUrl: resolveLocalServiceUrl(
+        parsed.localBridgeUrl,
+        defaults.localBridgeUrl,
+        DEFAULT_CONNECTION_CONFIG.localBridgeUrl,
       ),
-      localRuntimeUrl: normalizeEndpointUrl(
-        String(parsed.localRuntimeUrl || defaults.localRuntimeUrl),
+      localRuntimeUrl: resolveLocalServiceUrl(
+        parsed.localRuntimeUrl,
+        defaults.localRuntimeUrl,
+        DEFAULT_CONNECTION_CONFIG.localRuntimeUrl,
       ),
-      localRelayUrl: normalizeEndpointUrl(
-        String(parsed.localRelayUrl || defaults.localRelayUrl),
+      localRelayUrl: resolveLocalServiceUrl(
+        parsed.localRelayUrl,
+        defaults.localRelayUrl,
+        DEFAULT_CONNECTION_CONFIG.localRelayUrl,
       ),
-      localMcpUrl: normalizeEndpointUrl(
-        String(parsed.localMcpUrl || defaults.localMcpUrl),
+      localMcpUrl: resolveLocalServiceUrl(
+        parsed.localMcpUrl,
+        defaults.localMcpUrl,
+        DEFAULT_CONNECTION_CONFIG.localMcpUrl,
       ),
     };
   } catch {

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { listLocalDirectories } from '../lib/localRuntime';
 import {
   buildMultimodalChatContent,
   extractClipboardFiles,
@@ -171,5 +172,47 @@ describe('multimodal setup guard, image resizing, and adaptive strip geometry', 
 
     const tiny = resolveUserImageTileGeometry({ width: 32, height: 32 }, 176);
     expect(tiny.fit).toBe('natural');
+  });
+});
+
+describe('listLocalDirectories same-origin & error formatting', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        location: { origin: 'http://127.0.0.1:5173' },
+        localStorage: {
+          getItem: () => null,
+          setItem: () => {},
+          removeItem: () => {},
+        },
+      },
+    });
+  });
+
+  it('prefers same-origin /__mateone/list-dirs in dev without calling :8082', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        current_path: '/Users/demo/repo',
+        parent_path: '/Users/demo',
+        quick_roots: [],
+        entries: [{ name: 'apps', path: '/Users/demo/repo/apps', is_git_repo: false }],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await listLocalDirectories('.');
+    expect(res.current_path).toBe('/Users/demo/repo');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/__mateone/list-dirs');
+  });
+
+  it('does not duplicate the runtime URL when formatting offline errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    await expect(listLocalDirectories('.')).rejects.toThrow(
+      'http://127.0.0.1:8082 · Failed to fetch',
+    );
   });
 });

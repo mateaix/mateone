@@ -23,6 +23,27 @@ import {
 } from '../../components/sidebarUnread';
 import type { PermissionCardEntry } from './TurnPermissionCard';
 
+export function shouldAutoRefreshOpenDiff(params: {
+  inspectorOpen: boolean;
+  inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
+  nowMs: number;
+  lastRefreshAtMs: number;
+  minIntervalMs?: number;
+}): boolean {
+  if (!params.inspectorOpen || params.inspectorTab !== 'diff') return false;
+  const minInterval = params.minIntervalMs ?? 400;
+  return params.nowMs - params.lastRefreshAtMs >= minInterval;
+}
+
+export function shouldAutoRefreshDiffOnStreamingChange(params: {
+  wasStreaming: boolean;
+  isStreaming: boolean;
+  inspectorOpen: boolean;
+  inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
+}): boolean {
+  return params.wasStreaming && !params.isStreaming && params.inspectorOpen && params.inspectorTab === 'diff';
+}
+
 export function useWorkspaceEngineering(params: {
   selectedId: string | null;
   workspaceRoot: string;
@@ -65,15 +86,45 @@ export function useWorkspaceEngineering(params: {
   const [resourceError, setResourceError] = useState<string | null>(null);
   const [evictNotice, setEvictNotice] = useState<string | null>(null);
   const prevStreamingRef = useRef(false);
+  const inspectorDiffRef = useRef({ inspectorOpen, inspectorTab, onRefreshDiff });
+  inspectorDiffRef.current = { inspectorOpen, inspectorTab, onRefreshDiff };
+  const lastAutoDiffRefreshAtRef = useRef(0);
+
+  const triggerOpenDiffRefresh = useCallback(() => {
+    const nowMs = Date.now();
+    const { inspectorOpen: open, inspectorTab: tab, onRefreshDiff: refresh } = inspectorDiffRef.current;
+    if (
+      !shouldAutoRefreshOpenDiff({
+        inspectorOpen: open,
+        inspectorTab: tab,
+        nowMs,
+        lastRefreshAtMs: lastAutoDiffRefreshAtRef.current,
+      })
+    ) {
+      return;
+    }
+    lastAutoDiffRefreshAtRef.current = nowMs;
+    refresh?.();
+  }, []);
 
   useEffect(() => {
     const isStreaming = Boolean(streaming);
-    if (isStreaming && !prevStreamingRef.current) {
+    const wasStreaming = prevStreamingRef.current;
+    if (isStreaming && !wasStreaming) {
       setPermissionCards([]);
       setLiveUsage({ inputTokens: 0, outputTokens: 0 });
+    } else if (
+      shouldAutoRefreshDiffOnStreamingChange({
+        wasStreaming,
+        isStreaming,
+        inspectorOpen: inspectorDiffRef.current.inspectorOpen,
+        inspectorTab: inspectorDiffRef.current.inspectorTab,
+      })
+    ) {
+      triggerOpenDiffRefresh();
     }
     prevStreamingRef.current = isStreaming;
-  }, [streaming]);
+  }, [streaming, triggerOpenDiffRefresh]);
 
   useEffect(() => {
     setPermissionCards([]);
@@ -156,13 +207,17 @@ export function useWorkspaceEngineering(params: {
     [handlePermissionResolved, selectedId],
   );
 
-  const handleTurnChangeSet = useCallback((cs: TurnChangeSetItem) => {
-    setTurnChangeSets((prev) => {
-      const idx = prev.findIndex((item) => item.turnId === cs.turnId);
-      if (idx === -1) return [...prev, cs];
-      return prev.map((item, i) => (i === idx ? cs : item));
-    });
-  }, []);
+  const handleTurnChangeSet = useCallback(
+    (cs: TurnChangeSetItem) => {
+      setTurnChangeSets((prev) => {
+        const idx = prev.findIndex((item) => item.turnId === cs.turnId);
+        if (idx === -1) return [...prev, cs];
+        return prev.map((item, i) => (i === idx ? cs : item));
+      });
+      triggerOpenDiffRefresh();
+    },
+    [triggerOpenDiffRefresh],
+  );
 
   const refreshSessionChangeSets = useCallback(async (sid: string) => {
     try {

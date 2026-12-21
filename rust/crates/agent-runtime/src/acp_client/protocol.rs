@@ -1,7 +1,9 @@
 use mateone_collections::FxHashMap;
 use serde_json::Value;
 
-use crate::cli_adapter::{preview_json, CliStreamEvent};
+use crate::cli_adapter::{
+    preview_json, CliStreamEvent, TOOL_INPUT_PREVIEW_MAX_CHARS, TOOL_OUTPUT_PREVIEW_MAX_CHARS,
+};
 use crate::permission_gate::{PermissionDecision, PermissionOption};
 
 pub(crate) fn extract_acp_permission_options(params: &Value) -> Vec<PermissionOption> {
@@ -251,14 +253,20 @@ fn format_raw_value_preview(val: &Value) -> String {
             if let Some(s) = obj.get(key).and_then(Value::as_str) {
                 let trimmed = s.trim();
                 if !trimmed.is_empty() {
-                    return preview_json(&Value::String(trimmed.to_string()), 180);
+                    return preview_json(
+                        &Value::String(trimmed.to_string()),
+                        TOOL_OUTPUT_PREVIEW_MAX_CHARS,
+                    );
                 }
             }
         }
         if let Some(s) = val.pointer("/metadata/output").and_then(Value::as_str) {
             let trimmed = s.trim();
             if !trimmed.is_empty() {
-                return preview_json(&Value::String(trimmed.to_string()), 180);
+                return preview_json(
+                    &Value::String(trimmed.to_string()),
+                    TOOL_OUTPUT_PREVIEW_MAX_CHARS,
+                );
             }
         }
     }
@@ -272,9 +280,12 @@ fn format_raw_value_preview(val: &Value) -> String {
                 return format_raw_value_preview(&parsed);
             }
         }
-        return preview_json(&Value::String(trimmed.to_string()), 180);
+        return preview_json(
+            &Value::String(trimmed.to_string()),
+            TOOL_OUTPUT_PREVIEW_MAX_CHARS,
+        );
     }
-    preview_json(val, 180)
+    preview_json(val, TOOL_OUTPUT_PREVIEW_MAX_CHARS)
 }
 
 fn extract_acp_content_array(update: &Value) -> String {
@@ -315,7 +326,7 @@ fn extract_acp_locations_preview(update: &Value) -> String {
     if paths.is_empty() {
         String::new()
     } else {
-        preview_json(&Value::String(paths.join(", ")), 180)
+        preview_json(&Value::String(paths.join(", ")), TOOL_INPUT_PREVIEW_MAX_CHARS)
     }
 }
 

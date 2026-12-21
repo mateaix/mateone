@@ -87,7 +87,13 @@ describe('workspaceTypes helpers', () => {
       isError: false,
     });
     expect(finished).toEqual([
-      { id: 'tc_1', name: 'read_file', status: 'done', preview: 'ok' },
+      {
+        id: 'tc_1',
+        name: 'read_file',
+        status: 'done',
+        preview: '{"path":"README.md"}',
+        outputPreview: 'ok',
+      },
     ]);
   });
 });

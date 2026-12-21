@@ -415,7 +415,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           onDraggingFilesChange(false);
           onAttachLocalFiles(e.dataTransfer?.files ?? null);
         }}
-        className={`mo-composer-card relative rounded-3xl px-4 pb-3 pt-3.5 ${
+        className={`mo-composer-card @container relative rounded-3xl px-4 pb-3 pt-3.5 ${
           draggingFiles ? 'ring-2 ring-blue-500/40' : ''
         }`}
       >
@@ -872,7 +872,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   });
                 }}
                 aria-expanded={quickWsOpen}
-                className="mo-hover inline-flex h-7 max-w-[144px] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2 font-mono text-[11px] leading-none whitespace-nowrap transition-colors"
+                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-transparent px-0 font-mono text-[11px] leading-none whitespace-nowrap transition-colors @[480px]:w-auto @[480px]:max-w-[144px] @[480px]:px-2"
                 style={{
                   backgroundColor: quickWsOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-pill-bg)',
                   color: 'var(--mo-fg-secondary)',
@@ -880,11 +880,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 title={isPureChatRoot(workspaceRoot) ? t('wsQuick.pureChatTitle') : workspaceRoot}
               >
                 {isPureChatRoot(workspaceRoot) ? (
-                  <MessageSquare className="h-3 w-3 shrink-0" />
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <Folder className="h-3 w-3 shrink-0" />
+                  <Folder className="h-3.5 w-3.5 shrink-0" />
                 )}
-                <span className="hidden truncate leading-none @[320px]:inline">
+                <span className="hidden truncate leading-none @[480px]:inline">
                   {isPureChatRoot(workspaceRoot)
                     ? t('wsQuick.pureChatShort')
                     : workspaceRoot.split('/').pop() || workspaceRoot}

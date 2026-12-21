@@ -67,7 +67,7 @@ function PayloadSection({
         )}
       </div>
       {formatted.text ? (
-        <pre className="max-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
+        <pre className="max-h-80 overflow-auto p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
           {formatted.text}
         </pre>
       ) : (
@@ -160,7 +160,13 @@ export function ToolPayloadLightboxModal({
               ) : (
                 <CheckCircle2 className="h-3 w-3" />
               )}
-              <span>{payload.status}</span>
+              <span>
+                {statusIsError
+                  ? t('tools.statusError')
+                  : statusIsRunning
+                    ? t('tools.statusRunning')
+                    : t('tools.statusDone')}
+              </span>
             </span>
           </div>
           <button

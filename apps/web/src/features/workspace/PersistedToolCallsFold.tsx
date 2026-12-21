@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { formatToolCallDisplay } from './toolCallDisplay';
+import { InlineProcessNoteText } from './InlineProcessNoteText';
 import { ToolPayloadLightboxModal, type ToolPayloadPreview } from './ToolPayloadLightboxModal';
 import { summarizeToolWorkGroups } from './workGroupSummary';
 import type { PersistedToolCallItem } from './workspaceTypes';
@@ -120,7 +121,7 @@ export function PersistedToolCallsFold({
             >
               {safeNotes.map((note, idx) => (
                 <div key={`${idx}-${note.slice(0, 16)}`} className="whitespace-pre-wrap break-words">
-                  {note}
+                  <InlineProcessNoteText text={note} />
                 </div>
               ))}
             </div>

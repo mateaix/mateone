@@ -42,13 +42,19 @@ export function estimateSessionContextUsage(
   contextWindowTokens = DEFAULT_CONTEXT_WINDOW_TOKENS,
 ): SessionContextUsage {
   const maxTokens = Math.max(1000, contextWindowTokens);
+  const cumulativeTextTokens: number[] = [];
   let textEstimatedTokens = 0;
-  let lastReportedTokens = 0;
-  let lastReportedIdx = -1;
 
   for (let i = 0; i < messages.length; i += 1) {
     const m = messages[i];
     textEstimatedTokens += estimateTextTokens(m.contentText ?? '') + 8;
+    cumulativeTextTokens.push(textEstimatedTokens);
+  }
+
+  let peakEstimatedTokens = textEstimatedTokens;
+
+  for (let i = 0; i < messages.length; i += 1) {
+    const m = messages[i];
     if (m.role === 'assistant' && m.usageJson) {
       try {
         const parsed = JSON.parse(m.usageJson) as {
@@ -57,9 +63,13 @@ export function estimateSessionContextUsage(
         };
         const inp = typeof parsed.inputTokens === 'number' && parsed.inputTokens > 0 ? parsed.inputTokens : 0;
         const out = typeof parsed.outputTokens === 'number' && parsed.outputTokens > 0 ? parsed.outputTokens : 0;
-        if (inp + out > 0) {
-          lastReportedTokens = inp + out;
-          lastReportedIdx = i;
+        const reported = inp + out;
+        if (reported > 0) {
+          const trailingTextTokens = textEstimatedTokens - cumulativeTextTokens[i];
+          const candidate = reported + trailingTextTokens;
+          if (candidate > peakEstimatedTokens) {
+            peakEstimatedTokens = candidate;
+          }
         }
       } catch {
         // ignore malformed usageJson
@@ -67,14 +77,7 @@ export function estimateSessionContextUsage(
     }
   }
 
-  let trailingTextTokens = 0;
-  if (lastReportedIdx >= 0) {
-    for (let i = lastReportedIdx + 1; i < messages.length; i += 1) {
-      trailingTextTokens += estimateTextTokens(messages[i].contentText ?? '') + 8;
-    }
-  }
-
-  const estimatedTokens = Math.max(textEstimatedTokens, lastReportedTokens + trailingTextTokens);
+  const estimatedTokens = peakEstimatedTokens;
   const ratio = Math.min(1, estimatedTokens / maxTokens);
   const percent = estimatedTokens > 0 ? Math.max(1, Math.round(ratio * 100)) : 0;
   const level: 'ok' | 'warn' | 'high' = ratio >= 0.8 ? 'high' : ratio >= 0.55 ? 'warn' : 'ok';

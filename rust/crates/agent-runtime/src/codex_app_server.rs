@@ -19,6 +19,7 @@ use crate::cli_adapter::{
     build_cli_env, classify_cli_error, codex_custom_provider_config_args, find_binary_candidates,
     normalize_openai_v1_base_url, prepare_cli_prompt_and_images, preview_json, to_sse_event,
     ActiveCliTurns, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
+    TOOL_INPUT_PREVIEW_MAX_CHARS, TOOL_OUTPUT_PREVIEW_MAX_CHARS,
 };
 use crate::permission_gate::{
     assess_permission_risk, build_permission_fingerprint, now_millis,
@@ -630,7 +631,7 @@ pub fn translate_codex_app_server_notification(
                     out.push(CliStreamEvent::ToolCall {
                         tool_call_id: iid,
                         tool_name: map_tool_item_name(item, itype),
-                        input_preview: preview_json(item, 140),
+                        input_preview: preview_json(item, TOOL_INPUT_PREVIEW_MAX_CHARS),
                     });
                 }
             }
@@ -659,7 +660,7 @@ pub fn translate_codex_app_server_notification(
                         .or_else(|| item.get("aggregated_output"))
                         .or_else(|| item.get("result"))
                         .or_else(|| item.get("error"))
-                        .map(|v| preview_json(v, 180))
+                        .map(|v| preview_json(v, TOOL_OUTPUT_PREVIEW_MAX_CHARS))
                         .unwrap_or_else(|| status.to_string());
                     out.push(CliStreamEvent::ToolResult {
                         tool_call_id: iid,

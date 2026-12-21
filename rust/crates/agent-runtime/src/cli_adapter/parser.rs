@@ -44,6 +44,9 @@ fn extract_line_model(val: &Value) -> Option<String> {
     None
 }
 
+pub(crate) const TOOL_INPUT_PREVIEW_MAX_CHARS: usize = 2048;
+pub(crate) const TOOL_OUTPUT_PREVIEW_MAX_CHARS: usize = 8192;
+
 pub(crate) fn preview_json(val: &Value, max_len: usize) -> String {
     let raw = match val {
         Value::String(s) => s.clone(),
@@ -226,7 +229,7 @@ pub fn parse_cli_output_line(
                                 .to_string();
                             let input_preview = b
                                 .get("input")
-                                .map(|v| preview_json(v, 180))
+                                .map(|v| preview_json(v, TOOL_INPUT_PREVIEW_MAX_CHARS))
                                 .unwrap_or_default();
                             events.push(CliStreamEvent::ToolCall {
                                 tool_call_id: id,
@@ -254,7 +257,7 @@ pub fn parse_cli_output_line(
                             .to_string();
                         let output_preview = b
                             .get("content")
-                            .map(|v| preview_json(v, 180))
+                            .map(|v| preview_json(v, TOOL_OUTPUT_PREVIEW_MAX_CHARS))
                             .unwrap_or_default();
                         let is_error = b.get("is_error").and_then(Value::as_bool).unwrap_or(false);
                         events.push(CliStreamEvent::ToolResult {
@@ -342,7 +345,7 @@ pub fn parse_cli_output_line(
                             events.push(CliStreamEvent::ToolCall {
                                 tool_call_id: iid,
                                 tool_name: name,
-                                input_preview: preview_json(item, 140),
+                                input_preview: preview_json(item, TOOL_INPUT_PREVIEW_MAX_CHARS),
                             });
                         } else {
                             let is_error = item
@@ -351,7 +354,7 @@ pub fn parse_cli_output_line(
                                 .is_some_and(|c| c != 0);
                             let out = item
                                 .get("aggregated_output")
-                                .map(|v| preview_json(v, 180))
+                                .map(|v| preview_json(v, TOOL_OUTPUT_PREVIEW_MAX_CHARS))
                                 .unwrap_or_default();
                             events.push(CliStreamEvent::ToolResult {
                                 tool_call_id: iid,
@@ -413,7 +416,7 @@ pub fn parse_cli_output_line(
             let input_preview = val
                 .get("args")
                 .or_else(|| val.get("input"))
-                .map(|v| preview_json(v, 180))
+                .map(|v| preview_json(v, TOOL_INPUT_PREVIEW_MAX_CHARS))
                 .unwrap_or_default();
             events.push(CliStreamEvent::ToolCall {
                 tool_call_id: id,
@@ -446,7 +449,7 @@ pub fn parse_cli_output_line(
                 .get("output")
                 .or_else(|| val.get("result"))
                 .or_else(|| val.get("error"))
-                .map(|v| preview_json(v, 180))
+                .map(|v| preview_json(v, TOOL_OUTPUT_PREVIEW_MAX_CHARS))
                 .unwrap_or_default();
             events.push(CliStreamEvent::ToolResult {
                 tool_call_id: id,
@@ -531,14 +534,14 @@ pub fn parse_cli_output_line(
                 events.push(CliStreamEvent::ToolResult {
                     tool_call_id: id,
                     tool_name: name,
-                    output_preview: preview_json(args_val, 180),
+                    output_preview: preview_json(args_val, TOOL_OUTPUT_PREVIEW_MAX_CHARS),
                     is_error: false,
                 });
             } else {
                 events.push(CliStreamEvent::ToolCall {
                     tool_call_id: id,
                     tool_name: name,
-                    input_preview: preview_json(args_val, 180),
+                    input_preview: preview_json(args_val, TOOL_INPUT_PREVIEW_MAX_CHARS),
                 });
             }
         }
@@ -555,7 +558,7 @@ pub fn parse_cli_output_line(
                 .to_string();
             let input_preview = val
                 .get("args")
-                .map(|v| preview_json(v, 180))
+                .map(|v| preview_json(v, TOOL_INPUT_PREVIEW_MAX_CHARS))
                 .unwrap_or_default();
             events.push(CliStreamEvent::ToolCall {
                 tool_call_id: id,
@@ -577,7 +580,7 @@ pub fn parse_cli_output_line(
             let is_error = val.get("isError").and_then(Value::as_bool).unwrap_or(false);
             let out = val
                 .get("result")
-                .map(|v| preview_json(v, 180))
+                .map(|v| preview_json(v, TOOL_OUTPUT_PREVIEW_MAX_CHARS))
                 .unwrap_or_default();
             events.push(CliStreamEvent::ToolResult {
                 tool_call_id: id,
@@ -635,7 +638,7 @@ pub fn parse_cli_output_line(
                                     .to_string();
                                 let input_preview = tc
                                     .and_then(|v| v.get("arguments"))
-                                    .map(|v| preview_json(v, 180))
+                                    .map(|v| preview_json(v, TOOL_INPUT_PREVIEW_MAX_CHARS))
                                     .unwrap_or_default();
                                 events.push(CliStreamEvent::ToolCall {
                                     tool_call_id: id,
@@ -656,7 +659,7 @@ pub fn parse_cli_output_line(
                                     .is_some_and(|s| s == "error");
                                 let out = tr
                                     .and_then(|v| v.get("value").or_else(|| v.get("error")))
-                                    .map(|v| preview_json(v, 180))
+                                    .map(|v| preview_json(v, TOOL_OUTPUT_PREVIEW_MAX_CHARS))
                                     .unwrap_or_default();
                                 events.push(CliStreamEvent::ToolResult {
                                     tool_call_id: id,

@@ -41,6 +41,8 @@ import {
 import {
   mergeThinkingIntoContent,
   stripThinkingTags,
+  TOOL_INPUT_PREVIEW_MAX_CHARS,
+  TOOL_OUTPUT_PREVIEW_MAX_CHARS,
   type ArenaSlotState,
   type ArenaState,
   type CustomProviderOption,
@@ -846,7 +848,7 @@ export async function executeCliTurnAndPersist(params: {
           const entry: PersistedToolCallItem = {
             toolCallId: ev.toolCallId,
             toolName: ev.toolName,
-            inputPreview: ev.inputPreview.slice(0, 240),
+            inputPreview: ev.inputPreview.slice(0, TOOL_INPUT_PREVIEW_MAX_CHARS),
             status: 'done',
           };
           const idx = capturedTools.findIndex((t) => t.toolCallId === ev.toolCallId);
@@ -866,7 +868,7 @@ export async function executeCliTurnAndPersist(params: {
           if (idx >= 0) {
             capturedTools[idx] = {
               ...capturedTools[idx],
-              outputPreview: ev.outputPreview.slice(0, 320),
+              outputPreview: ev.outputPreview.slice(0, TOOL_OUTPUT_PREVIEW_MAX_CHARS),
               status: ev.isError ? 'error' : 'done',
             };
           } else {
@@ -874,7 +876,7 @@ export async function executeCliTurnAndPersist(params: {
               toolCallId: ev.toolCallId,
               toolName: ev.toolName,
               inputPreview: '',
-              outputPreview: ev.outputPreview.slice(0, 320),
+              outputPreview: ev.outputPreview.slice(0, TOOL_OUTPUT_PREVIEW_MAX_CHARS),
               status: ev.isError ? 'error' : 'done',
             });
           }

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { formatToolCallDisplay } from './toolCallDisplay';
+import { InlineProcessNoteText } from './InlineProcessNoteText';
 import { ToolPayloadLightboxModal, type ToolPayloadPreview } from './ToolPayloadLightboxModal';
 import { summarizeToolWorkGroups } from './workGroupSummary';
 import type { LiveToolItem, ResolvedCompanionAvatar } from './workspaceTypes';
@@ -227,7 +228,7 @@ export function LiveToolTimeline({
             >
               {processNotes.slice(-3).map((note, idx) => (
                 <div key={`${idx}-${note.slice(0, 16)}`} className="whitespace-pre-wrap break-words">
-                  {note}
+                  <InlineProcessNoteText text={note} />
                 </div>
               ))}
             </div>
@@ -249,6 +250,7 @@ export function LiveToolTimeline({
                     rawName: tool.name,
                     status: tool.status,
                     input: tool.preview,
+                    output: tool.outputPreview,
                   })
                 }
                 title={t('tools.inspectPayload')}

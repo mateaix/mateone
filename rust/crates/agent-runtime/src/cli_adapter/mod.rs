@@ -7,6 +7,8 @@ mod probe;
 mod tests;
 #[cfg(test)]
 mod tests_sys_prompt;
+#[cfg(test)]
+mod tests_tool_payload;
 mod types;
 
 use std::collections::BTreeMap;
@@ -40,7 +42,9 @@ pub use images::{
     ResolvedCliImage,
 };
 pub use parser::{parse_cli_output_line, ParsedLineMeta};
-pub(crate) use parser::{preview_json, to_sse_event};
+pub(crate) use parser::{
+    preview_json, to_sse_event, TOOL_INPUT_PREVIEW_MAX_CHARS, TOOL_OUTPUT_PREVIEW_MAX_CHARS,
+};
 pub(crate) use probe::{find_binary_candidates, probe_cli_configured_model};
 pub use probe::inspect_local_cli_harnesses;
 pub use types::{

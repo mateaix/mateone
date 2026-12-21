@@ -39,6 +39,9 @@ export interface SessionMessage {
   createdAt: number;
 }
 
+export const TOOL_INPUT_PREVIEW_MAX_CHARS = 2048;
+export const TOOL_OUTPUT_PREVIEW_MAX_CHARS = 8192;
+
 export interface PersistedToolCallItem {
   toolCallId: string;
   toolName: string;
@@ -62,8 +65,13 @@ export function parsePersistedToolCalls(raw?: string | null): PersistedToolCallI
       out.push({
         toolCallId: String(obj.toolCallId ?? obj.callId ?? `tc_${i}`),
         toolName,
-        inputPreview: String(obj.inputPreview ?? obj.inputSummary ?? '').slice(0, 240),
-        outputPreview: obj.outputPreview ? String(obj.outputPreview).slice(0, 320) : undefined,
+        inputPreview: String(obj.inputPreview ?? obj.inputSummary ?? '').slice(
+          0,
+          TOOL_INPUT_PREVIEW_MAX_CHARS,
+        ),
+        outputPreview: obj.outputPreview
+          ? String(obj.outputPreview).slice(0, TOOL_OUTPUT_PREVIEW_MAX_CHARS)
+          : undefined,
         status: obj.status === 'error' || obj.isError === true ? 'error' : 'done',
       });
     }
@@ -162,6 +170,7 @@ export interface LiveToolItem {
   name: string;
   status: 'running' | 'done' | 'error';
   preview?: string;
+  outputPreview?: string;
 }
 
 export function upsertToolCall(
@@ -193,7 +202,7 @@ export function completeToolCall(
   const idx = list.findIndex((item) => item.id === ev.toolCallId);
   const resolvedName = ev.toolName?.trim();
   const nextStatus: LiveToolItem['status'] = ev.isError ? 'error' : 'done';
-  const nextPreview = ev.outputPreview?.trim() || undefined;
+  const nextOutput = ev.outputPreview?.trim() || undefined;
   if (idx === -1) {
     return [
       ...list,
@@ -201,7 +210,8 @@ export function completeToolCall(
         id: ev.toolCallId,
         name: resolvedName && resolvedName !== 'tool' ? resolvedName : 'tool',
         status: nextStatus,
-        preview: nextPreview,
+        preview: nextOutput,
+        outputPreview: nextOutput,
       },
     ];
   }
@@ -211,7 +221,8 @@ export function completeToolCall(
           ...item,
           name: resolvedName && resolvedName !== 'tool' ? resolvedName : item.name,
           status: nextStatus,
-          preview: nextPreview ?? item.preview,
+          preview: item.preview ?? nextOutput,
+          outputPreview: nextOutput ?? item.outputPreview,
         }
       : item,
   );

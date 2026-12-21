@@ -1,18 +1,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
   Check,
   Folder,
   FolderOpen,
   FolderPlus,
   GitBranch,
+  GitBranchPlus,
   History,
+  Loader2,
   MessageSquare,
   Star,
   X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { listGitWorktrees, type GitWorktreeItem } from '../../lib/engineeringApi';
+import {
+  isolateSessionWorktree,
+  listGitWorktrees,
+  type GitWorktreeItem,
+} from '../../lib/engineeringApi';
+import { statLocalPath } from '../../lib/localRuntime';
 import { AddExtraDirSubpanel } from './AddExtraDirSubpanel';
 import {
   compactParentHint,
@@ -20,10 +28,20 @@ import {
   setExplicitPureChatMode,
 } from './directoryBrowseAdapter';
 import { basenameOfDir, normalizeExtraDirPath } from './extraDirsStore';
-import { getRecentWorkspaceRoots } from './ProjectFolderDialog';
+import {
+  getRecentWorkspaceRoots,
+  removeRecentWorkspaceRoot,
+  type RecentWorkspaceRoot,
+} from './ProjectFolderDialog';
+import {
+  isPathStale,
+  probePathsExistence,
+  type PathHealthStatus,
+} from './workspacePathHealth';
 import {
   FAVORITE_ROOTS_CHANGED_EVENT,
   getFavoriteWorkspaceRoots,
+  removeFavoriteWorkspaceRoot,
   toggleFavoriteWorkspaceRoot,
   type FavoriteWorkspaceRoot,
 } from './workspaceProjectsStore';
@@ -57,8 +75,15 @@ export function QuickWorkspacePopover({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<'main' | 'add-extra'>('main');
   const [favorites, setFavorites] = useState<FavoriteWorkspaceRoot[]>([]);
+  const [recents, setRecents] = useState<RecentWorkspaceRoot[]>([]);
+  const [healthMap, setHealthMap] = useState<Record<string, PathHealthStatus>>({});
   const [worktrees, setWorktrees] = useState<GitWorktreeItem[]>([]);
   const [loadingWt, setLoadingWt] = useState(false);
+  const [showNewWt, setShowNewWt] = useState(false);
+  const [newWtSlug, setNewWtSlug] = useState('');
+  const [creatingWt, setCreatingWt] = useState(false);
+  const [newWtError, setNewWtError] = useState<string | null>(null);
+  const newWtInputRef = useRef<HTMLInputElement | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number; width: number }>({
     top: 120,
     left: 16,
@@ -77,11 +102,20 @@ export function QuickWorkspacePopover({
   useEffect(() => {
     if (!open) return;
     setView('main');
+    setShowNewWt(false);
+    setNewWtError(null);
     setFavorites(getFavoriteWorkspaceRoots());
+    setRecents(getRecentWorkspaceRoots());
     const onFavChange = () => setFavorites(getFavoriteWorkspaceRoots());
     window.addEventListener(FAVORITE_ROOTS_CHANGED_EVENT, onFavChange);
     return () => window.removeEventListener(FAVORITE_ROOTS_CHANGED_EVENT, onFavChange);
   }, [open]);
+
+  useEffect(() => {
+    if (showNewWt) {
+      requestAnimationFrame(() => newWtInputRef.current?.focus());
+    }
+  }, [showNewWt]);
 
   const pinnedRoots = useMemo(() => {
     if (!open) return [];
@@ -95,13 +129,29 @@ export function QuickWorkspacePopover({
 
   const recentRoots = useMemo(() => {
     if (!open) return [];
-    return getRecentWorkspaceRoots()
+    return recents
       .filter((r) => {
         const norm = normalizeExtraDirPath(r.path);
         return norm !== normalizedRoot && !pinnedSet.has(norm);
       })
       .slice(0, 5);
-  }, [open, normalizedRoot, pinnedSet]);
+  }, [open, recents, normalizedRoot, pinnedSet]);
+
+  useEffect(() => {
+    if (!open) return;
+    const allPaths = [...pinnedRoots.map((r) => r.path), ...recentRoots.map((r) => r.path)];
+    if (allPaths.length === 0) {
+      setHealthMap({});
+      return;
+    }
+    let cancelled = false;
+    void probePathsExistence(allPaths, statLocalPath).then((map) => {
+      if (!cancelled) setHealthMap(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, pinnedRoots, recentRoots]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -149,7 +199,10 @@ export function QuickWorkspacePopover({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (view === 'add-extra') {
+        if (showNewWt) {
+          setShowNewWt(false);
+          setNewWtError(null);
+        } else if (view === 'add-extra') {
           setView('main');
         } else {
           onClose();
@@ -162,7 +215,7 @@ export function QuickWorkspacePopover({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, anchorRef, onClose, view]);
+  }, [open, anchorRef, onClose, view, showNewWt]);
 
   useEffect(() => {
     if (!open || isBareRoot) {
@@ -193,6 +246,23 @@ export function QuickWorkspacePopover({
 
   const handleTogglePin = (dirPath: string) => {
     setFavorites(toggleFavoriteWorkspaceRoot(dirPath));
+  };
+
+  const handleCreateQuickWorktree = async () => {
+    const slug = newWtSlug.trim();
+    if (!slug || creatingWt || isBareRoot) return;
+    setCreatingWt(true);
+    setNewWtError(null);
+    try {
+      const wt = await isolateSessionWorktree(normalizedRoot, slug);
+      setExplicitPureChatMode(false);
+      onSelectWorkspace(wt.path);
+      onClose();
+    } catch (err) {
+      setNewWtError(err instanceof Error ? err.message : t('wsQuick.newWorktreeFailed'));
+    } finally {
+      setCreatingWt(false);
+    }
   };
 
   return createPortal(
@@ -361,15 +431,93 @@ export function QuickWorkspacePopover({
           </div>
 
           {/* Git Worktrees */}
-          {(loadingWt || worktrees.length > 1) && (
+          {(loadingWt || worktrees.length >= 1) && (
             <div
               className="border-t py-2"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              <div className="mb-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-                <GitBranch className="h-3 w-3" />
-                <span>{t('wsQuick.worktreesTitle')}</span>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
+                  <GitBranch className="h-3 w-3" />
+                  <span>{t('wsQuick.worktreesTitle')}</span>
+                </div>
+                {!isBareRoot && (
+                  <button
+                    type="button"
+                    data-testid="quick-ws-new-worktree-btn"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setNewWtError(null);
+                      if (!showNewWt) {
+                        const now = new Date();
+                        const pad = (n: number) => String(n).padStart(2, '0');
+                        setNewWtSlug(
+                          `wt-${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`,
+                        );
+                      }
+                      setShowNewWt((v) => !v);
+                    }}
+                    className="mo-hover inline-flex h-5 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[10.5px] font-medium"
+                    style={{ color: 'var(--mo-accent-primary)' }}
+                  >
+                    <GitBranchPlus className="h-3 w-3 shrink-0" />
+                    <span>{t('wsQuick.newWorktreeBtn')}</span>
+                  </button>
+                )}
               </div>
+              {showNewWt && (
+                <div className="mb-1.5 space-y-1">
+                  <div className="flex items-center gap-1">
+                    <input
+                      ref={newWtInputRef}
+                      type="text"
+                      data-testid="quick-ws-worktree-input"
+                      value={newWtSlug}
+                      onChange={(e) => {
+                        setNewWtSlug(e.target.value);
+                        if (newWtError) setNewWtError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleCreateQuickWorktree();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setShowNewWt(false);
+                        }
+                      }}
+                      placeholder={t('wsQuick.newWorktreePlaceholder')}
+                      className="min-w-0 flex-1 rounded-md border px-1.5 py-1 font-mono text-[10.5px] outline-none"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                        borderColor: newWtError ? 'var(--mo-status-error)' : 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      data-testid="quick-ws-worktree-submit"
+                      onMouseDown={(e) => e.preventDefault()}
+                      disabled={!newWtSlug.trim() || creatingWt}
+                      onClick={() => void handleCreateQuickWorktree()}
+                      className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[10.5px] font-medium disabled:opacity-50"
+                      style={{
+                        backgroundColor: 'var(--mo-send-bg)',
+                        color: 'var(--mo-send-fg)',
+                      }}
+                    >
+                      {creatingWt && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
+                      <span>{t('wsQuick.newWorktreeCreate')}</span>
+                    </button>
+                  </div>
+                  {newWtError && (
+                    <div className="text-[10px]" style={{ color: 'var(--mo-status-error)' }}>
+                      {newWtError}
+                    </div>
+                  )}
+                </div>
+              )}
               {loadingWt && worktrees.length === 0 ? (
                 <div className="py-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                   {t('common.loading')}
@@ -426,6 +574,7 @@ export function QuickWorkspacePopover({
               <div className="max-h-[120px] space-y-0.5 overflow-y-auto overscroll-contain">
                 {pinnedRoots.map((fav) => {
                   const hint = compactParentHint(fav.path);
+                  const stale = isPathStale(healthMap[normalizeExtraDirPath(fav.path)]);
                   return (
                     <div
                       key={fav.path}
@@ -433,19 +582,36 @@ export function QuickWorkspacePopover({
                     >
                       <button
                         type="button"
+                        disabled={stale}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
+                          if (stale) return;
                           setExplicitPureChatMode(false);
                           onSelectWorkspace(fav.path);
                           onClose();
                         }}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                        className={`flex min-w-0 flex-1 items-center gap-2 text-left ${stale ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}
                         title={fav.path}
                       >
-                        <Folder className="h-3 w-3 shrink-0 opacity-75" style={{ color: 'var(--mo-accent-primary)' }} />
+                        {stale ? (
+                          <AlertTriangle className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-status-error)' }} />
+                        ) : (
+                          <Folder className="h-3 w-3 shrink-0 opacity-75" style={{ color: 'var(--mo-accent-primary)' }} />
+                        )}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                            {fav.name}
+                          <span className="flex items-center gap-1">
+                            <span className={`truncate font-medium ${stale ? 'line-through' : ''}`} style={{ color: 'var(--mo-fg-primary)' }}>
+                              {fav.name}
+                            </span>
+                            {stale && (
+                              <span
+                                data-testid="quick-ws-stale-badge"
+                                className="shrink-0 rounded px-1 py-px text-[9px] font-medium"
+                                style={{ color: 'var(--mo-status-error)' }}
+                              >
+                                {t('wsQuick.staleBadge')}
+                              </span>
+                            )}
                           </span>
                           {hint && (
                             <span className="block truncate font-mono text-[9.5px]" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -454,17 +620,32 @@ export function QuickWorkspacePopover({
                           )}
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => handleTogglePin(fav.path)}
-                        className="mo-hover inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded opacity-100 sm:opacity-70 sm:hover:opacity-100"
-                        style={{ color: 'var(--mo-accent-primary)' }}
-                        title={t('wsQuick.unpinFavorite')}
-                        aria-label={t('wsQuick.unpinFavorite')}
-                      >
-                        <Star className="h-3 w-3 fill-current" />
-                      </button>
+                      {stale ? (
+                        <button
+                          type="button"
+                          data-testid="quick-ws-remove-stale"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setFavorites(removeFavoriteWorkspaceRoot(fav.path))}
+                          className="mo-hover inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded"
+                          style={{ color: 'var(--mo-status-error)' }}
+                          title={t('wsQuick.removeStale')}
+                          aria-label={t('wsQuick.removeStale')}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleTogglePin(fav.path)}
+                          className="mo-hover inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded opacity-100 sm:opacity-70 sm:hover:opacity-100"
+                          style={{ color: 'var(--mo-accent-primary)' }}
+                          title={t('wsQuick.unpinFavorite')}
+                          aria-label={t('wsQuick.unpinFavorite')}
+                        >
+                          <Star className="h-3 w-3 fill-current" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -485,6 +666,7 @@ export function QuickWorkspacePopover({
               <div className="max-h-[128px] space-y-0.5 overflow-y-auto overscroll-contain">
                 {recentRoots.map((rec) => {
                   const hint = compactParentHint(rec.path);
+                  const stale = isPathStale(healthMap[normalizeExtraDirPath(rec.path)]);
                   return (
                     <div
                       key={rec.path}
@@ -492,20 +674,37 @@ export function QuickWorkspacePopover({
                     >
                       <button
                         type="button"
+                        disabled={stale}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
+                          if (stale) return;
                           setExplicitPureChatMode(false);
                           onSelectWorkspace(rec.path);
                           onClose();
                         }}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                        className={`flex min-w-0 flex-1 items-center gap-2 text-left ${stale ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}
                         style={{ color: 'var(--mo-fg-secondary)' }}
                         title={rec.path}
                       >
-                        <Folder className="h-3 w-3 shrink-0 opacity-70" />
+                        {stale ? (
+                          <AlertTriangle className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-status-error)' }} />
+                        ) : (
+                          <Folder className="h-3 w-3 shrink-0 opacity-70" />
+                        )}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                            {rec.name}
+                          <span className="flex items-center gap-1">
+                            <span className={`truncate font-medium ${stale ? 'line-through' : ''}`} style={{ color: 'var(--mo-fg-primary)' }}>
+                              {rec.name}
+                            </span>
+                            {stale && (
+                              <span
+                                data-testid="quick-ws-stale-badge"
+                                className="shrink-0 rounded px-1 py-px text-[9px] font-medium"
+                                style={{ color: 'var(--mo-status-error)' }}
+                              >
+                                {t('wsQuick.staleBadge')}
+                              </span>
+                            )}
                           </span>
                           {hint && (
                             <span className="block truncate font-mono text-[9.5px]" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -514,17 +713,32 @@ export function QuickWorkspacePopover({
                           )}
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => handleTogglePin(rec.path)}
-                        className="mo-hover inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
-                        style={{ color: 'var(--mo-fg-muted)' }}
-                        title={t('wsQuick.pinFavorite')}
-                        aria-label={t('wsQuick.pinFavorite')}
-                      >
-                        <Star className="h-3 w-3" />
-                      </button>
+                      {stale ? (
+                        <button
+                          type="button"
+                          data-testid="quick-ws-remove-stale"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setRecents(removeRecentWorkspaceRoot(rec.path))}
+                          className="mo-hover inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded"
+                          style={{ color: 'var(--mo-status-error)' }}
+                          title={t('wsQuick.removeStale')}
+                          aria-label={t('wsQuick.removeStale')}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleTogglePin(rec.path)}
+                          className="mo-hover inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                          title={t('wsQuick.pinFavorite')}
+                          aria-label={t('wsQuick.pinFavorite')}
+                        >
+                          <Star className="h-3 w-3" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}

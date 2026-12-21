@@ -171,6 +171,8 @@ pub struct CliTurnStreamRequest {
     #[serde(default)]
     pub reasoning_effort: Option<String>,
     #[serde(default)]
+    pub system_prompt: Option<String>,
+    #[serde(default)]
     pub images: Vec<CliImageAttachment>,
 }
 

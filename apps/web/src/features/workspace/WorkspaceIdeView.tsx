@@ -4,7 +4,7 @@ import { copyTextToClipboard } from '../../lib/clipboard';
 import { CONNECTION_CHANGED_EVENT, getConnectionConfig } from '../../lib/connection';
 import { cancelLocalCliTurn, discoverLocalModelsDualPlane, fetchWorkspaceTree, probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { markSessionUnread, shouldMarkSessionUnreadOnFinish } from '../../components/sidebarUnread';
-import { memoryApi, prependStartupMemoryContext } from '../../lib/localMemoryStore';
+import { memoryApi, buildScopedMemoryContextBlock } from '../../lib/localMemoryStore';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -14,7 +14,7 @@ import { parseModelsJsonArray, type AccountWalletView, type ManagedCloudModelVie
 import { type AttachedContextChip, type BotSummary, type MemorySummary, type SkillSummary } from './composerPalette';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import { handleContextResetCommand, sliceMessagesAfterReset } from '../bots/companionUxStore';
-import { buildCliCompanionPrompt, buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
+import { buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
 import { SessionHandoffModal } from './SessionHandoffModal';
 import { WorkspaceTrustModal } from './WorkspaceTrustModal';
@@ -300,8 +300,7 @@ export function WorkspaceIdeView({
     onWorkspaceRootChange: setWorkspaceRoot,
     inspectorOpen,
     inspectorTab,
-    onRefreshDiff: () => void loadGitDiff(diffStaged),
-    t,
+    onRefreshDiff: () => void loadGitDiff(diffStaged), streaming, t,
   });
 
   const resetToFreshChat = useCallback(() => {
@@ -811,9 +810,7 @@ export function WorkspaceIdeView({
       const cleanExecPrompt = singleCompanionExec
         ? stripCompanionXmlTags(composedPrompt) || displayPrompt
         : composedPrompt;
-      const cliExecPrompt = singleCompanionExec
-        ? buildCliCompanionPrompt(singleCompanionExec.systemPrompt, cleanExecPrompt)
-        : prependStartupMemoryContext(composedPrompt, priorMessages.length, memories);
+      const cliSystemPrompt = singleCompanionExec ? singleCompanionExec.systemPrompt : priorMessages.length === 0 ? buildScopedMemoryContextBlock(memories, effectiveCwd) ?? undefined : undefined;
       const companionMeta = singleCompanionExec
         ? {
             name: singleCompanionExec.companion.name,
@@ -917,7 +914,8 @@ export function WorkspaceIdeView({
         try {
           await executeCliTurnAndPersist({
             targetSessionId, cliKind: activeCliKind, composedPrompt,
-            executionPromptOverride: singleCompanionExec ? cliExecPrompt : undefined,
+            executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined,
+            systemPrompt: cliSystemPrompt,
             modelOverride: overrides.modelId ?? singleCompanionExec?.modelOverride,
             reasoningEffort: effortCtrl.effort,
             permissionOverride: options?.permissionOverride ?? singleCompanionExec?.permissionOverride,

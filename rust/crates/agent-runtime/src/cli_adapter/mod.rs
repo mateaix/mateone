@@ -5,6 +5,8 @@ mod peers;
 mod probe;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_sys_prompt;
 mod types;
 
 use std::collections::BTreeMap;

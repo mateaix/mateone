@@ -854,7 +854,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   });
                 }}
                 aria-expanded={quickWsOpen}
-                className="mo-hover inline-flex h-7 max-w-[132px] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2 font-mono text-[11px] leading-none whitespace-nowrap transition-colors"
+                className="mo-hover inline-flex h-7 max-w-[144px] min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2 font-mono text-[11px] leading-none whitespace-nowrap transition-colors"
                 style={{
                   backgroundColor: quickWsOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-pill-bg)',
                   color: 'var(--mo-fg-secondary)',
@@ -866,7 +866,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 ) : (
                   <Folder className="h-3 w-3 shrink-0" />
                 )}
-                <span className="hidden truncate leading-none @[520px]:inline">
+                <span className="hidden truncate leading-none @[320px]:inline">
                   {isPureChatRoot(workspaceRoot)
                     ? t('wsQuick.pureChatShort')
                     : workspaceRoot.split('/').pop() || workspaceRoot}

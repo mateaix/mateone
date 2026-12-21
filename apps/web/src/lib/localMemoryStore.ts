@@ -693,13 +693,70 @@ export async function handleLocalMemoryApiRequest(
 }
 
 export interface StartupMemoryItem {
+  id?: string;
   scope?: string;
+  scopeId?: string | null;
+  tags?: string[];
   title: string;
   summary?: string;
   content: string;
   pinned?: boolean;
   importance?: number;
   updatedAt?: number;
+}
+
+export function isSeededDemoMemory(m: {
+  id?: string;
+  scope?: string;
+  scopeId?: string | null;
+  tags?: string[];
+}): boolean {
+  if (m.id?.startsWith('orgmem_baseline_')) return true;
+  if (
+    m.scope === 'organization' &&
+    m.scopeId === 'org-default' &&
+    Array.isArray(m.tags) &&
+    m.tags.includes('shared-org')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function normalizeScopePath(raw: string): string {
+  return raw.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
+export function filterMemoriesForWorkspace<
+  T extends Pick<StartupMemoryItem, 'id' | 'scope' | 'scopeId' | 'tags'>,
+>(memories: readonly T[], workspaceRoot?: string | null): T[] {
+  const normRoot = workspaceRoot ? normalizeScopePath(workspaceRoot) : '';
+  const rootBase = normRoot ? normRoot.split('/').pop() ?? '' : '';
+
+  return memories.filter((m) => {
+    if (isSeededDemoMemory(m)) return false;
+    const scope = (m.scope ?? 'project').toLowerCase();
+    if (scope === 'user') return true;
+    if (scope === 'project') {
+      const sid = (m.scopeId ?? '').trim();
+      if (!sid) return true;
+      if (!normRoot || normRoot === '.') return false;
+      const normSid = normalizeScopePath(sid);
+      return normSid === normRoot || (rootBase.length > 0 && normSid === rootBase);
+    }
+    if (scope === 'organization') {
+      return Boolean(m.scopeId && m.scopeId !== 'org-default');
+    }
+    return false;
+  });
+}
+
+export function buildScopedMemoryContextBlock(
+  memories: StartupMemoryItem[],
+  workspaceRoot?: string | null,
+): string | null {
+  const filtered = filterMemoriesForWorkspace(memories, workspaceRoot);
+  return buildStartupMemoryContextBlock(filtered);
 }
 
 export function buildStartupMemoryContextBlock(memories: StartupMemoryItem[]): string | null {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   cleanupWorktreeSafe,
   evictRuntimePools,
@@ -29,6 +29,7 @@ export function useWorkspaceEngineering(params: {
   onWorkspaceRootChange: (next: string) => void;
   inspectorOpen: boolean;
   inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
+  streaming?: boolean;
   onRefreshDiff?: () => void;
   t: (key: string) => string;
 }) {
@@ -38,6 +39,7 @@ export function useWorkspaceEngineering(params: {
     onWorkspaceRootChange,
     inspectorOpen,
     inspectorTab,
+    streaming = false,
     onRefreshDiff,
     t,
   } = params;
@@ -62,6 +64,16 @@ export function useWorkspaceEngineering(params: {
   const [resourceLoading, setResourceLoading] = useState(false);
   const [resourceError, setResourceError] = useState<string | null>(null);
   const [evictNotice, setEvictNotice] = useState<string | null>(null);
+  const prevStreamingRef = useRef(false);
+
+  useEffect(() => {
+    const isStreaming = Boolean(streaming);
+    if (isStreaming && !prevStreamingRef.current) {
+      setPermissionCards([]);
+      setLiveUsage({ inputTokens: 0, outputTokens: 0 });
+    }
+    prevStreamingRef.current = isStreaming;
+  }, [streaming]);
 
   useEffect(() => {
     setPermissionCards([]);

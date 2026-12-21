@@ -1,5 +1,7 @@
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashSet};
 use std::convert::Infallible;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,6 +33,13 @@ use crate::turn_guard::{
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 const WARM_POOL_TTL: Duration = Duration::from_secs(180);
 const MAX_WARM_PER_KEY: usize = 2;
+const MAX_TRACKED_INSTRUCTIONS: usize = 256;
+
+fn compute_instructions_hash(instructions: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    instructions.hash(&mut hasher);
+    hasher.finish()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodexPoolKey {
@@ -320,12 +329,33 @@ struct PooledCodex {
 #[derive(Default)]
 pub struct CodexAppServerPool {
     idle: Mutex<FxHashMap<CodexPoolKey, Vec<PooledCodex>>>,
+    delivered_instructions: Mutex<FxHashMap<String, u64>>,
     evicted_total: AtomicU64,
 }
 
 impl CodexAppServerPool {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn should_send_instructions(&self, thread_id: &str, instructions: &str) -> bool {
+        let hash = compute_instructions_hash(instructions);
+        self.delivered_instructions
+            .lock()
+            .get(thread_id)
+            .copied()
+            != Some(hash)
+    }
+
+    pub fn record_delivered_instructions(&self, thread_id: &str, instructions: &str) {
+        let hash = compute_instructions_hash(instructions);
+        let mut map = self.delivered_instructions.lock();
+        if map.len() >= MAX_TRACKED_INSTRUCTIONS && !map.contains_key(thread_id) {
+            if let Some(first_key) = map.keys().next().cloned() {
+                map.remove(&first_key);
+            }
+        }
+        map.insert(thread_id.to_string(), hash);
     }
 
     pub fn stats(&self) -> PoolStats {
@@ -773,11 +803,17 @@ pub async fn run_codex_app_server_turn(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    let sys_prompt = req
+        .system_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
     let mut early_notifications = Vec::new();
     let mut track = CodexTurnTrackState::default();
     let mut resolved_model: Option<String> = None;
 
+    let mut sent_instructions = false;
     let thread_res = if let Some(tid) = resume {
         let mut params = json!({
             "threadId": tid,
@@ -788,6 +824,12 @@ pub async fn run_codex_app_server_turn(
         });
         if let Some(m) = model {
             params["model"] = json!(m);
+        }
+        if let Some(sp) = sys_prompt {
+            if active_turns.codex_pool.should_send_instructions(tid, sp) {
+                params["developerInstructions"] = json!(sp);
+                sent_instructions = true;
+            }
         }
         match proc
             .send_rpc_and_wait(
@@ -808,6 +850,10 @@ pub async fn run_codex_app_server_turn(
                 if let Some(m) = model {
                     start_params["model"] = json!(m);
                 }
+                if let Some(sp) = sys_prompt {
+                    start_params["developerInstructions"] = json!(sp);
+                    sent_instructions = true;
+                }
                 proc.send_rpc_and_wait(
                     "thread/start",
                     start_params,
@@ -825,6 +871,10 @@ pub async fn run_codex_app_server_turn(
         });
         if let Some(m) = model {
             start_params["model"] = json!(m);
+        }
+        if let Some(sp) = sys_prompt {
+            start_params["developerInstructions"] = json!(sp);
+            sent_instructions = true;
         }
         proc.send_rpc_and_wait(
             "thread/start",
@@ -860,6 +910,13 @@ pub async fn run_codex_app_server_turn(
     };
     if let Some(m) = extract_codex_model(&thread_val) {
         resolved_model = Some(m);
+    }
+    if sent_instructions {
+        if let Some(sp) = sys_prompt {
+            active_turns
+                .codex_pool
+                .record_delivered_instructions(&thread_id, sp);
+        }
     }
     track.external_session_id = Some(thread_id.clone());
 
@@ -1349,111 +1406,5 @@ pub async fn run_codex_app_server_turn(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn translates_codex_app_server_streaming_notifications_without_duplicating_completed_message() {
-        let mut st = CodexTurnTrackState::default();
-
-        let ev1 = translate_codex_app_server_notification(
-            "thread/started",
-            &json!({ "thread": { "id": "th_01" } }),
-            &mut st,
-        );
-        assert!(ev1.is_empty());
-        assert_eq!(st.external_session_id.as_deref(), Some("th_01"));
-
-        let ev_think = translate_codex_app_server_notification(
-            "item/reasoning/summaryTextDelta",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "itemId": "rs_1", "delta": "Checking cwd...", "summaryIndex": 0 }),
-            &mut st,
-        );
-        assert_eq!(
-            ev_think,
-            vec![CliStreamEvent::Thinking {
-                delta: "Checking cwd...".into()
-            }]
-        );
-
-        let ev_tool_start = translate_codex_app_server_notification(
-            "item/started",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "item": { "id": "cmd_1", "type": "commandExecution", "command": "ls -la" } }),
-            &mut st,
-        );
-        assert!(matches!(
-            ev_tool_start.first(),
-            Some(CliStreamEvent::ToolCall { tool_name, .. }) if tool_name == "ls -la"
-        ));
-
-        let ev_tool_end = translate_codex_app_server_notification(
-            "item/completed",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "item": { "id": "cmd_1", "type": "commandExecution", "command": "ls -la", "exitCode": 0, "aggregatedOutput": "ok" } }),
-            &mut st,
-        );
-        assert!(matches!(
-            ev_tool_end.first(),
-            Some(CliStreamEvent::ToolResult { is_error: false, .. })
-        ));
-
-        let d1 = translate_codex_app_server_notification(
-            "item/agentMessage/delta",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "itemId": "msg_1", "delta": "Hello " }),
-            &mut st,
-        );
-        let d2 = translate_codex_app_server_notification(
-            "item/agentMessage/delta",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "itemId": "msg_1", "delta": "world" }),
-            &mut st,
-        );
-        assert_eq!(
-            d1,
-            vec![CliStreamEvent::Delta {
-                delta: "Hello ".into()
-            }]
-        );
-        assert_eq!(
-            d2,
-            vec![CliStreamEvent::Delta {
-                delta: "world".into()
-            }]
-        );
-
-        // Trailing item/completed for msg_1 must NOT duplicate "Hello world"
-        let dup = translate_codex_app_server_notification(
-            "item/completed",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "item": { "id": "msg_1", "type": "agentMessage", "text": "Hello world" } }),
-            &mut st,
-        );
-        assert!(dup.is_empty());
-
-        // Non-streamed item msg_2 SHOULD still emit its completed text as fallback
-        let fallback = translate_codex_app_server_notification(
-            "item/completed",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "item": { "id": "msg_2", "type": "agentMessage", "text": "Fallback" } }),
-            &mut st,
-        );
-        assert_eq!(
-            fallback,
-            vec![CliStreamEvent::Delta {
-                delta: "Fallback".into()
-            }]
-        );
-
-        translate_codex_app_server_notification(
-            "thread/tokenUsage/updated",
-            &json!({ "threadId": "th_01", "turnId": "tu_1", "tokenUsage": { "last": { "inputTokens": 120, "outputTokens": 45 }, "total": { "inputTokens": 240, "outputTokens": 90 } } }),
-            &mut st,
-        );
-        assert_eq!(st.input_tokens, 120);
-        assert_eq!(st.output_tokens, 45);
-
-        translate_codex_app_server_notification(
-            "turn/completed",
-            &json!({ "threadId": "th_01", "turn": { "id": "tu_1", "status": "completed" } }),
-            &mut st,
-        );
-        assert!(st.turn_completed);
-        assert!(st.turn_error.is_none());
-    }
-}
+#[path = "codex_app_server_tests.rs"]
+mod tests;

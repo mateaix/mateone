@@ -1003,6 +1003,7 @@ export async function streamLocalCliTurn(
     apiKey?: string;
     binaryPath?: string;
     reasoningEffort?: string | null;
+    systemPrompt?: string;
     images?: CliImageAttachment[];
     signal?: AbortSignal;
   },
@@ -1033,6 +1034,7 @@ export async function streamLocalCliTurn(
       apiKey: params.apiKey,
       binaryPath: params.binaryPath?.trim() || undefined,
       ...(normalizedEffort ? { reasoningEffort: normalizedEffort } : {}),
+      ...(params.systemPrompt?.trim() ? { systemPrompt: params.systemPrompt.trim() } : {}),
       ...(params.images && params.images.length > 0 ? { images: params.images } : {}),
     }),
     signal: params.signal,

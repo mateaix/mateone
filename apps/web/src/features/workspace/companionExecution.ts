@@ -1,4 +1,5 @@
 import { translate } from '../../i18n';
+import { filterMemoriesForWorkspace } from '../../lib/localMemoryStore';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import {
   normalizeBotProfile,
@@ -133,7 +134,15 @@ export function buildCompanionSystemPrompt(params: {
   normalized?: NormalizedBotProfile;
   workspaceRoot: string;
   skills?: Array<Pick<SkillSummary, 'id' | 'slug' | 'name' | 'summary' | 'contentMarkdown'>>;
-  memories?: Array<Pick<MemorySummary, 'title' | 'content'>>;
+  memories?: Array<
+    Pick<MemorySummary, 'title' | 'content'> & {
+      id?: string;
+      scope?: string;
+      scopeId?: string | null;
+      tags?: string[];
+      summary?: string;
+    }
+  >;
   locale?: string;
   isZh?: boolean;
 }): string {
@@ -144,15 +153,18 @@ export function buildCompanionSystemPrompt(params: {
   const instructions = norm.systemInstructions?.trim();
   const rootPath = norm.avatar.linkedWorkspace || workspaceRoot.trim() || '.';
 
-  const lines: string[] = [
-    translate(effLocale, 'ws.comp.intro', { name: norm.name }),
-    roleDesc
-      ? translate(effLocale, 'ws.comp.roleDesc', { roleDesc })
-      : translate(effLocale, 'ws.comp.defaultRole', { harness: norm.defaultHarness }),
-    instructions ? translate(effLocale, 'ws.comp.instructions', { instructions }) : '',
-    translate(effLocale, 'ws.comp.root', { root: rootPath }),
-    translate(effLocale, 'ws.comp.rules', { name: norm.name }),
-  ].filter(Boolean);
+  const sections: string[] = [
+    `## Role\n${translate(effLocale, 'ws.comp.intro', { name: norm.name })}`,
+  ];
+  if (roleDesc && roleDesc !== instructions) {
+    sections.push(roleDesc);
+  } else if (!roleDesc && !instructions) {
+    sections.push(translate(effLocale, 'ws.comp.defaultRole', { harness: norm.defaultHarness }));
+  }
+  if (instructions) {
+    sections.push(`## Instructions\n${instructions}`);
+  }
+  sections.push(translate(effLocale, 'ws.comp.rules', { name: norm.name }));
 
   if (norm.skills.length > 0 && skills.length > 0) {
     const matchedSkills = skills
@@ -160,29 +172,28 @@ export function buildCompanionSystemPrompt(params: {
       .slice(0, 4)
       .map((s) => {
         const detail = (s.contentMarkdown || s.summary || '').trim().slice(0, 400);
-        return `- [${s.name}]: ${detail}`;
+        return `- **${s.name}**: ${detail}`;
       });
     if (matchedSkills.length > 0) {
-      lines.push(
-        translate(effLocale, 'ws.comp.boundSkills', { skills: matchedSkills.join('\n') }),
-      );
+      sections.push(`## Skills\n${matchedSkills.join('\n')}`);
     }
   }
 
   if (norm.capabilities.memoryEnabled) {
-    const cleanMemories = memories
+    const cleanMemories = filterMemoriesForWorkspace(memories, rootPath)
       .filter((m) => m.content?.trim())
-      .slice(0, 3)
-      .map((m) => `- ${m.title ? `${m.title}: ` : ''}${m.content.trim().slice(0, 300)}`);
+      .slice(0, 5)
+      .map((m) => {
+        const excerpt = (m.summary?.trim() || m.content.replace(/\s+/g, ' ').trim()).slice(0, 140);
+        return m.title ? `- **${m.title}**: ${excerpt}` : `- ${excerpt}`;
+      });
 
     if (cleanMemories.length > 0) {
-      lines.push(
-        translate(effLocale, 'ws.comp.memories', { memories: cleanMemories.join('\n') }),
-      );
+      sections.push(`## Memory\n${cleanMemories.join('\n')}`);
     }
   }
 
-  return lines.join('\n\n');
+  return sections.join('\n\n');
 }
 
 export function resolveCompanionFallbackModels(bot: BotSummary): string[] {
@@ -197,15 +208,10 @@ export function resolveCompanionFallbackModels(bot: BotSummary): string[] {
 
 export function buildCliCompanionPrompt(systemPrompt: string, cleanUserPrompt: string): string {
   const body =
-    cleanUserPrompt.trim() || 'Follow the system instructions and inspect the active workspace.';
-  return [
-    '[COMPANION ROLE & SYSTEM INSTRUCTIONS]',
-    systemPrompt.trim(),
-    '[/COMPANION ROLE & SYSTEM INSTRUCTIONS]',
-    '',
-    '[USER REQUEST]',
-    body,
-  ].join('\n');
+    cleanUserPrompt.trim() || 'Follow the instructions above and inspect the active workspace.';
+  const sys = systemPrompt.trim();
+  if (!sys) return body;
+  return `${sys}\n\n---\n\n${body}`;
 }
 
 function pickCompanionCliSelection(params: {

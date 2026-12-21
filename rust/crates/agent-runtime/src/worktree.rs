@@ -239,12 +239,68 @@ pub fn inspect_git_context(repo_dir: &Path) -> Result<GitContext, GitError> {
     })
 }
 
+const MAX_UNTRACKED_DIFF_FILES: usize = 30;
+const MAX_UNTRACKED_FILE_BYTES: usize = 64 * 1024;
+
 pub fn git_diff_text(repo_dir: &Path, staged: bool) -> Result<String, GitError> {
     if staged {
-        run_git(repo_dir, &["diff", "--cached"])
-    } else {
-        run_git(repo_dir, &["diff"])
+        return run_git(repo_dir, &["diff", "--cached"]);
     }
+    let mut diff = run_git(repo_dir, &["diff"])?;
+    let untracked = match run_git(repo_dir, &["ls-files", "--others", "--exclude-standard"]) {
+        Ok(out) => out,
+        Err(_) => return Ok(diff),
+    };
+    let root = run_git(repo_dir, &["rev-parse", "--show-toplevel"])
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| repo_dir.to_path_buf());
+    for rel in untracked
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .take(MAX_UNTRACKED_DIFF_FILES)
+    {
+        let full = root.join(rel);
+        let Ok(meta) = std::fs::metadata(&full) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Ok(mut bytes) = std::fs::read(&full) else {
+            continue;
+        };
+        let truncated = bytes.len() > MAX_UNTRACKED_FILE_BYTES;
+        if truncated {
+            bytes.truncate(MAX_UNTRACKED_FILE_BYTES);
+        }
+        if !diff.is_empty() && !diff.ends_with('\n') {
+            diff.push('\n');
+        }
+        diff.push_str(&format!("diff --git a/{rel} b/{rel}\nnew file mode 100644\n"));
+        if bytes.contains(&0u8) {
+            diff.push_str(&format!("Binary files /dev/null and b/{rel} differ\n"));
+            continue;
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        if text.is_empty() {
+            continue;
+        }
+        let lines: Vec<&str> = text.lines().collect();
+        diff.push_str(&format!(
+            "--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{} @@\n",
+            lines.len()
+        ));
+        for line in lines {
+            diff.push('+');
+            diff.push_str(line);
+            diff.push('\n');
+        }
+        if truncated {
+            diff.push_str("+... (truncated at 64 KiB)\n");
+        }
+    }
+    Ok(diff)
 }
 
 pub fn list_worktrees(repo_dir: &Path) -> Result<Vec<WorktreeInfo>, GitError> {
@@ -467,13 +523,18 @@ mod tests {
         let wts = list_worktrees(&repo).unwrap();
         assert_eq!(wts.len(), 2);
 
-        // Dirty file produces diff + snapshot
+        // Dirty tracked file + untracked file both appear in diff + snapshot
         fs::write(repo.join("README.md"), "# Demo v2\n").unwrap();
+        fs::write(repo.join("NOTES.md"), "line one\nline two\n").unwrap();
         let diff = git_diff_text(&repo, false).unwrap();
         assert!(diff.contains("+") && diff.contains("Demo v2"));
+        assert!(diff.contains("diff --git a/NOTES.md b/NOTES.md"));
+        assert!(diff.contains("new file mode 100644"));
+        assert!(diff.contains("+line one"));
         let snap = capture_snapshot(&repo).unwrap();
         assert!(snap.dirty);
-        assert_eq!(snap.changed_count, 1);
+        assert_eq!(snap.changed_count, 2);
+        let _ = fs::remove_file(repo.join("NOTES.md"));
 
         remove_worktree(&repo, &wt, true).unwrap();
         assert_eq!(list_worktrees(&repo).unwrap().len(), 1);

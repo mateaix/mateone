@@ -26,10 +26,7 @@ import {
 } from '../models/magpieSource';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import type { AccountWalletView, DiscoveredLocalModel } from '../models/types';
-import {
-  buildCliCompanionPrompt,
-  stripCompanionXmlTags,
-} from './companionExecution';
+import { stripCompanionXmlTags } from './companionExecution';
 import {
   buildMultimodalChatContent,
   parseAttachedImagesFromPrompt,
@@ -194,10 +191,9 @@ export async function runArenaSlotPure<TTool>(
         const pref = cliPrefsMap[cliKind];
         const effCredentialMode =
           magpieTarget?.mode === 'cli' ? 'custom' : resolveEffectiveCliCredentialMode(cliKind);
-        const cliPromptBody = systemPrompt?.trim()
-          ? buildCliCompanionPrompt(systemPrompt, cleanExecPrompt)
-          : cleanExecPrompt;
-        const cliSummaryPrompt = stripImageDataUrlsForCli(buildPromptWithHistoryPure(priorMessages, cliPromptBody));
+        const cliSummaryPrompt = stripImageDataUrlsForCli(
+          buildPromptWithHistoryPure(priorMessages, cleanExecPrompt),
+        );
         const cliImages = parseAttachedImagesFromPrompt(cleanExecPrompt).images.map((img) => ({
           name: img.name,
           mimeType: img.mime,
@@ -209,6 +205,7 @@ export async function runArenaSlotPure<TTool>(
             harnessKind: cliKind,
             cwd: workspaceRoot.trim() || '.',
             prompt: cliSummaryPrompt,
+            systemPrompt: systemPrompt?.trim() || undefined,
             interactivePermissions: false,
             model: overrides.modelId || modelOverride || pref?.defaultModel || undefined,
             binaryPath: pref?.customBinaryPath?.trim() || undefined,
@@ -710,6 +707,7 @@ export async function executeCliTurnAndPersist(params: {
   cliKind: string;
   composedPrompt: string;
   executionPromptOverride?: string;
+  systemPrompt?: string;
   modelOverride?: string;
   reasoningEffort?: string | null;
   permissionOverride?: 'default' | 'plan' | 'acceptEdits';
@@ -749,6 +747,7 @@ export async function executeCliTurnAndPersist(params: {
     cliKind,
     composedPrompt,
     executionPromptOverride,
+    systemPrompt,
     modelOverride,
     reasoningEffort,
     permissionOverride,
@@ -832,6 +831,7 @@ export async function executeCliTurnAndPersist(params: {
             : undefined,
         apiKey: magpieBridge ? 'mateone-magpie-local' : undefined,
         reasoningEffort,
+        systemPrompt: systemPrompt?.trim() || undefined,
         images: cliImages.length > 0 ? cliImages : undefined,
         signal,
       },

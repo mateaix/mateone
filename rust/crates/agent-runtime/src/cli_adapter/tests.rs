@@ -65,6 +65,7 @@ fn builds_command_specs_for_all_cli_peers() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(cc.binary, "claude");
@@ -88,6 +89,7 @@ fn builds_command_specs_for_all_cli_peers() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(codex.binary, "codex");
@@ -109,6 +111,7 @@ fn builds_command_specs_for_all_cli_peers() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(kimi.binary, "kimi");
@@ -131,6 +134,7 @@ fn builds_command_specs_for_all_cli_peers() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert!(!kimi_bypass.args.contains(&"--auto".into()));
@@ -150,6 +154,7 @@ fn builds_command_specs_for_all_cli_peers() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(qoder.binary, "qodercli");
@@ -170,6 +175,7 @@ fn builds_command_specs_for_all_cli_peers() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(cursor.binary, "cursor-agent");
@@ -340,6 +346,7 @@ fn kimi_bridge_env_and_command_spec_and_error_classification() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert!(!bridge_spec.args.contains(&"-m".into()));
@@ -544,6 +551,7 @@ fn deepseek_harness_env_command_spec_and_auth_classification() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(spec.binary, "dsh");
@@ -641,6 +649,7 @@ fn workbuddy_codebuddy_taiyi_and_qoderclicn_integration_works() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(wb.binary, "workbuddy");
@@ -662,6 +671,7 @@ fn workbuddy_codebuddy_taiyi_and_qoderclicn_integration_works() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(ty.binary, "taiyi");
@@ -757,6 +767,7 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(native_spec.args[0], "exec");
@@ -775,6 +786,7 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         api_key: Some("mateone-magpie-local".into()),
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(custom_fresh.args[0], "-c");
@@ -797,6 +809,7 @@ fn builds_codex_command_specs_with_custom_provider_prefix_and_preserves_native()
         api_key: Some("mateone-magpie-local".into()),
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(custom_resume.args[0], "-c");
@@ -855,6 +868,7 @@ fn codex_and_claude_reasoning_effort_args() {
         api_key: None,
         binary_path: None,
         reasoning_effort: Some("xhigh".into()),
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(codex_xhigh.args[0], "-c");
@@ -875,6 +889,7 @@ fn codex_and_claude_reasoning_effort_args() {
         api_key: None,
         binary_path: None,
         reasoning_effort: Some("auto".into()),
+        system_prompt: None,
         images: Vec::new(),
     });
     assert_eq!(codex_auto.args[0], "exec");
@@ -893,6 +908,7 @@ fn codex_and_claude_reasoning_effort_args() {
         api_key: None,
         binary_path: None,
         reasoning_effort: Some("high".into()),
+        system_prompt: None,
         images: Vec::new(),
     });
     let eff_idx = claude_high
@@ -943,6 +959,7 @@ async fn dropping_cli_sse_stream_kills_child_process_and_clears_active_turn() {
             api_key: None,
             binary_path: Some(script_path.to_string_lossy().into_owned()),
             reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
         },
         Arc::clone(&active_turns),
@@ -1129,6 +1146,7 @@ fn builds_multimodal_image_flags_for_codex_and_opencode_without_base64() {
         api_key: None,
         binary_path: None,
         reasoning_effort: None,
+        system_prompt: None,
         images: Vec::new(),
     };
     let codex_spec = build_cli_command_spec_with_images(&codex_req, "Describe it", &[img.clone()]);
@@ -1218,6 +1236,7 @@ fn supports_six_new_cli_peers_aider_images_broken_shim_and_acp_profiles() {
         api_key: None,
         binary_path: None,
         reasoning_effort: Some("high".into()),
+        system_prompt: None,
         images: Vec::new(),
     };
     let aider_spec = build_cli_command_spec_with_images(&aider_req, "Review UI", &[img]);

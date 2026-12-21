@@ -463,7 +463,7 @@ pub fn build_cli_command_spec_with_images(
         .filter_map(|img| img.local_path.as_deref())
         .collect();
     let supports_native_image_flag = matches!(canonical, "codex" | "opencode" | "aider") && !image_paths.is_empty();
-    let prompt_text = if supports_native_image_flag {
+    let base_prompt_text = if supports_native_image_flag {
         clean_prompt.to_string()
     } else {
         append_image_path_hints(clean_prompt, images)
@@ -480,6 +480,21 @@ pub fn build_cli_command_spec_with_images(
         .as_deref()
         .map(str::trim)
         .unwrap_or("default");
+    let sys_prompt = req
+        .system_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let supports_native_sys_prompt = matches!(canonical, "claude-code" | "pi" | "codex");
+    let prompt_text = if !supports_native_sys_prompt && resume.is_none() {
+        if let Some(sp) = sys_prompt {
+            format!("{sp}\n\n---\n\n{base_prompt_text}")
+        } else {
+            base_prompt_text
+        }
+    } else {
+        base_prompt_text
+    };
 
     match canonical {
         "claude-code" => {
@@ -507,6 +522,10 @@ pub fn build_cli_command_spec_with_images(
             if let Some(sid) = resume {
                 args.push("--resume".to_string());
                 args.push(sid.to_string());
+            }
+            if let Some(sp) = sys_prompt {
+                args.push("--append-system-prompt".to_string());
+                args.push(sp.to_string());
             }
             match perm {
                 "plan" => {
@@ -565,6 +584,13 @@ pub fn build_cli_command_spec_with_images(
                     args.push("--model".to_string());
                     args.push(m.to_string());
                 }
+                if let Some(sp) = sys_prompt {
+                    args.push("-c".to_string());
+                    args.push(format!(
+                        "developer_instructions={}",
+                        serde_json::to_string(sp).unwrap_or_default()
+                    ));
+                }
                 match perm {
                     "plan" => {
                         args.push("--sandbox".to_string());
@@ -603,6 +629,10 @@ pub fn build_cli_command_spec_with_images(
             if let Some(sid) = resume {
                 args.push("--session".to_string());
                 args.push(sid.to_string());
+            }
+            if let Some(sp) = sys_prompt {
+                args.push("--append-system-prompt".to_string());
+                args.push(sp.to_string());
             }
             CliCommandSpec {
                 binary: "pi".to_string(),

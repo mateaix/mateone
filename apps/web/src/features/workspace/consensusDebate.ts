@@ -6,7 +6,7 @@ import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
 import { isLoopbackBaseUrl, isMagpieModel } from '../models/magpieSource';
 import type { AccountWalletView } from '../models/types';
-import { buildCliCompanionPrompt, stripCompanionXmlTags } from './companionExecution';
+import { stripCompanionXmlTags } from './companionExecution';
 import {
   buildPromptWithHistoryPure,
   runCustomProviderViaLocalBridgePure,
@@ -169,16 +169,14 @@ export async function streamAnyRouteTurnPure(
     const cliKind = overrides.cliHarnessKind;
     const pref = cliPrefsMap[cliKind];
     const effCredentialMode = resolveEffectiveCliCredentialMode(cliKind);
-    const cliPromptBody = systemPrompt.trim()
-      ? buildCliCompanionPrompt(systemPrompt, cleanPrompt)
-      : cleanPrompt;
     let buf = '';
     let think = '';
     const summary = await streamLocalCliTurn(
       {
         harnessKind: cliKind,
         cwd: workspaceRoot.trim() || '.',
-        prompt: cliPromptBody,
+        prompt: cleanPrompt,
+        systemPrompt: systemPrompt.trim() || undefined,
         interactivePermissions: false,
         model: modelOverride || pref?.defaultModel || undefined,
         binaryPath: pref?.customBinaryPath?.trim() || undefined,

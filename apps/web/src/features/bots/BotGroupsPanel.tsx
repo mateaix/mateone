@@ -57,7 +57,7 @@ import {
   type GroupQuoteMeta,
 } from './companionUxStore';
 import { readJsonMap, readLocalCliPrefs, PREF_HIDDEN_KEY } from '../models/modelPrefs';
-import { buildCliCompanionPrompt, resolveCompanionExecution } from '../workspace/companionExecution';
+import { resolveCompanionExecution } from '../workspace/companionExecution';
 import type { MemorySummary, SkillSummary } from '../workspace/composerPalette';
 import { resolveRouteForSelectionPure } from '../workspace/workspaceRouting';
 import {
@@ -382,7 +382,8 @@ export function BotGroupsPanel({
           {
             harnessKind: cliKind,
             cwd: exec.workspaceOverride || getStoredWorkspaceRoot(),
-            prompt: buildCliCompanionPrompt(fullSysPrompt, body),
+            prompt: body,
+            systemPrompt: fullSysPrompt,
             interactivePermissions: false,
             model: exec.modelOverride || pref?.defaultModel || undefined,
             binaryPath: pref?.customBinaryPath?.trim() || undefined,

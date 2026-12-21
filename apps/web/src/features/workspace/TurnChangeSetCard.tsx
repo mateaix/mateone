@@ -8,6 +8,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
+import { getDiffFileBadgeTokens, getDiffLineTone } from './diffTheme';
 
 export interface TurnChangeSetCardProps {
   changeSet: TurnChangeSetItem;
@@ -58,13 +59,16 @@ export function TurnChangeSetCard({
 
   return (
     <div
-      className="mt-2 rounded-2xl border px-3 py-2 text-xs"
+      className="mt-2 overflow-hidden rounded-xl border text-xs"
       style={{
-        backgroundColor: 'var(--mo-bg-surface)',
+        backgroundColor: 'var(--mo-diff-surface)',
         borderColor: 'var(--mo-border-default)',
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+        style={{ backgroundColor: 'var(--mo-diff-header-bg)' }}
+      >
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -72,9 +76,9 @@ export function TurnChangeSetCard({
           style={{ color: 'var(--mo-fg-primary)' }}
         >
           {expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" />
           )}
           <FileDiff
             className="h-3.5 w-3.5 shrink-0"
@@ -83,10 +87,20 @@ export function TurnChangeSetCard({
           <span className="font-medium">
             {t('eng.changeset.filesChanged').replace('{count}', String(changeSet.files.length))}
           </span>
-          <span className="font-mono text-[11px] text-emerald-500">
+          <span
+            className={`font-mono text-[11px] font-medium tabular-nums ${
+              changeSet.totalAdded === 0 ? 'opacity-45' : ''
+            }`}
+            style={{ color: 'var(--mo-diff-add-fg)' }}
+          >
             +{changeSet.totalAdded}
           </span>
-          <span className="font-mono text-[11px] text-red-400">
+          <span
+            className={`font-mono text-[11px] font-medium tabular-nums ${
+              changeSet.totalRemoved === 0 ? 'opacity-45' : ''
+            }`}
+            style={{ color: 'var(--mo-diff-del-fg)' }}
+          >
             -{changeSet.totalRemoved}
           </span>
           {changeSet.worktreeBranch && (
@@ -107,8 +121,9 @@ export function TurnChangeSetCard({
           <button
             type="button"
             onClick={onInspectDiff}
-            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px]"
+            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium shadow-[0_1px_1px_rgba(0,0,0,0.03)]"
             style={{
+              backgroundColor: 'var(--mo-diff-surface)',
               borderColor: 'var(--mo-border-default)',
               color: 'var(--mo-fg-secondary)',
             }}
@@ -121,8 +136,9 @@ export function TurnChangeSetCard({
               type="button"
               disabled={busyKey !== null}
               onClick={() => setConfirmingTurnRevert(true)}
-              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] disabled:opacity-50"
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium shadow-[0_1px_1px_rgba(0,0,0,0.03)] disabled:opacity-50"
               style={{
+                backgroundColor: 'var(--mo-diff-surface)',
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-primary)',
               }}
@@ -138,7 +154,7 @@ export function TurnChangeSetCard({
                 type="button"
                 disabled={busyKey !== null}
                 onClick={() => void runTurnAction('revert', undefined)}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium text-white disabled:opacity-50"
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-white disabled:opacity-50"
                 style={{ backgroundColor: '#dc2626' }}
               >
                 {t('eng.changeset.confirmRevert')}
@@ -147,8 +163,9 @@ export function TurnChangeSetCard({
                 type="button"
                 disabled={busyKey !== null}
                 onClick={() => setConfirmingTurnRevert(false)}
-                className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[11px]"
+                className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-lg border px-2 text-[11px]"
                 style={{
+                  backgroundColor: 'var(--mo-diff-surface)',
                   borderColor: 'var(--mo-border-default)',
                   color: 'var(--mo-fg-secondary)',
                 }}
@@ -163,8 +180,9 @@ export function TurnChangeSetCard({
               type="button"
               disabled={busyKey !== null}
               onClick={() => void runTurnAction('reapply', undefined)}
-              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] disabled:opacity-50"
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium shadow-[0_1px_1px_rgba(0,0,0,0.03)] disabled:opacity-50"
               style={{
+                backgroundColor: 'var(--mo-diff-surface)',
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-primary)',
               }}
@@ -176,7 +194,7 @@ export function TurnChangeSetCard({
 
           {allReverted && (
             <span
-              className="inline-flex h-6 items-center rounded-md px-2 text-[10px] font-medium"
+              className="inline-flex h-6 items-center rounded-lg px-2 text-[10px] font-medium"
               style={{
                 backgroundColor: 'var(--mo-pill-bg)',
                 color: 'var(--mo-fg-muted)',
@@ -189,37 +207,36 @@ export function TurnChangeSetCard({
       </div>
 
       {revertError && (
-        <div className="mt-1.5 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] text-red-400">
+        <div
+          className="border-t px-3 py-1.5 text-[11px]"
+          style={{
+            backgroundColor: 'var(--mo-diff-error-bg)',
+            borderColor: 'var(--mo-diff-error-border)',
+            color: 'var(--mo-diff-error-fg)',
+          }}
+        >
           {revertError}
         </div>
       )}
 
       {expanded && (
         <div
-          className="mt-2 space-y-1.5 border-t pt-2"
+          className="divide-y border-t"
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
           {changeSet.files.map((file) => {
             const isOpen = Boolean(expandedPaths[file.path]);
             const isReverted = revertedSet.has(file.path);
-            const badgeChar =
-              file.kind === 'created' ? 'A' : file.kind === 'deleted' ? 'D' : 'M';
-            const badgeColor =
-              file.kind === 'created'
-                ? '#22c55e'
-                : file.kind === 'deleted'
-                  ? '#ef4444'
-                  : '#eab308';
+            const badge = getDiffFileBadgeTokens(file.kind);
             return (
               <div
                 key={file.path}
-                className="rounded-lg border"
                 style={{
+                  backgroundColor: 'var(--mo-diff-surface)',
                   borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-bg-canvas)',
                 }}
               >
-                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                <div className="mo-hover flex items-center justify-between gap-2 px-3 py-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -227,16 +244,40 @@ export function TurnChangeSetCard({
                     }
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left font-mono text-[11px]"
                   >
-                    <span className="font-bold" style={{ color: badgeColor }}>
-                      {badgeChar}
+                    {isOpen ? (
+                      <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+                    ) : (
+                      <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
+                    )}
+                    <span
+                      className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded text-[10px] font-bold"
+                      style={{
+                        backgroundColor: badge.backgroundColor,
+                        color: badge.color,
+                      }}
+                    >
+                      {badge.tag}
                     </span>
-                    <span className="truncate" style={{ color: 'var(--mo-fg-primary)' }}>
+                    <span
+                      className="truncate font-medium"
+                      style={{ color: 'var(--mo-fg-primary)' }}
+                    >
                       {file.path}
                     </span>
-                    <span className="shrink-0 text-[10px] text-emerald-500">
+                    <span
+                      className={`shrink-0 text-[10.5px] font-medium tabular-nums ${
+                        file.addedLines === 0 ? 'opacity-45' : ''
+                      }`}
+                      style={{ color: 'var(--mo-diff-add-fg)' }}
+                    >
                       +{file.addedLines}
                     </span>
-                    <span className="shrink-0 text-[10px] text-red-400">
+                    <span
+                      className={`shrink-0 text-[10.5px] font-medium tabular-nums ${
+                        file.removedLines === 0 ? 'opacity-45' : ''
+                      }`}
+                      style={{ color: 'var(--mo-diff-del-fg)' }}
+                    >
                       -{file.removedLines}
                     </span>
                   </button>
@@ -253,8 +294,9 @@ export function TurnChangeSetCard({
                           type="button"
                           disabled={busyKey !== null}
                           onClick={() => void runTurnAction('reapply', file.path)}
-                          className="mo-hover shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[10px] disabled:opacity-50"
+                          className="mo-hover shrink-0 cursor-pointer rounded-md border px-1.5 py-0.5 text-[10px] font-medium disabled:opacity-50"
                           style={{
+                            backgroundColor: 'var(--mo-diff-surface)',
                             borderColor: 'var(--mo-border-default)',
                             color: 'var(--mo-fg-primary)',
                           }}
@@ -269,8 +311,9 @@ export function TurnChangeSetCard({
                         type="button"
                         disabled={busyKey !== null}
                         onClick={() => void runTurnAction('revert', file.path)}
-                        className="mo-hover shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[10px] disabled:opacity-50"
+                        className="mo-hover shrink-0 cursor-pointer rounded-md border px-1.5 py-0.5 text-[10px] font-medium disabled:opacity-50"
                         style={{
+                          backgroundColor: 'var(--mo-diff-surface)',
                           borderColor: 'var(--mo-border-default)',
                           color: 'var(--mo-fg-secondary)',
                         }}
@@ -283,35 +326,55 @@ export function TurnChangeSetCard({
 
                 {isOpen && file.hunks.length > 0 && (
                   <div
-                    className="max-h-56 overflow-auto border-t px-2 py-1.5 font-mono text-[10px] leading-4"
-                    style={{ borderColor: 'var(--mo-border-default)' }}
+                    className="max-h-64 overflow-auto border-t font-mono text-[11px] leading-[1.55]"
+                    style={{
+                      borderColor: 'var(--mo-border-default)',
+                      backgroundColor: 'var(--mo-diff-surface)',
+                    }}
                   >
                     {file.hunks.map((hunk, hIdx) => (
-                      <div key={hIdx} className="mb-1.5 last:mb-0">
-                        <div className="text-sky-400">
+                      <div key={hIdx}>
+                        <div
+                          className={`px-3 py-1 text-[10.5px] font-medium ${
+                            hIdx === 0 ? 'border-b' : 'border-y'
+                          }`}
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-diff-hunk-bg)',
+                            color: 'var(--mo-diff-hunk-fg)',
+                          }}
+                        >
                           @@ -{hunk.oldStart},{hunk.oldCount} +{hunk.newStart},{hunk.newCount} @@
                         </div>
                         {hunk.lines.map((ln, lIdx) => {
-                          const prefix =
-                            ln.kind === 'added' ? '+' : ln.kind === 'removed' ? '-' : ' ';
-                          const color =
-                            ln.kind === 'added'
-                              ? '#4ade80'
-                              : ln.kind === 'removed'
-                                ? '#f87171'
-                                : 'var(--mo-fg-secondary)';
+                          const tone = getDiffLineTone(ln.kind);
                           const lineNo = ln.newLine ?? ln.oldLine ?? '';
                           return (
-                            <div key={lIdx} className="flex gap-2 whitespace-pre" style={{ color }}>
+                            <div
+                              key={lIdx}
+                              className="flex min-w-max items-stretch"
+                              style={{ backgroundColor: tone.rowBg }}
+                            >
                               <span
-                                className="w-7 shrink-0 select-none text-right opacity-50"
-                                style={{ color: 'var(--mo-fg-muted)' }}
+                                className="w-10 shrink-0 select-none py-0.5 pr-2 text-right text-[10.5px] tabular-nums"
+                                style={{
+                                  backgroundColor: tone.gutterBg,
+                                  color: tone.accentFg,
+                                }}
                               >
                                 {lineNo}
                               </span>
-                              <span>
-                                {prefix}
-                                {ln.content}
+                              <span
+                                className="w-5 shrink-0 select-none py-0.5 text-center font-semibold"
+                                style={{ color: tone.accentFg }}
+                              >
+                                {tone.prefix}
+                              </span>
+                              <span
+                                className="flex-1 whitespace-pre py-0.5 pr-3"
+                                style={{ color: tone.textFg }}
+                              >
+                                {ln.content || ' '}
                               </span>
                             </div>
                           );

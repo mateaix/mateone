@@ -46,6 +46,27 @@
   --mo-send-fg: #0d0d0d;
   --mo-send-disabled-bg: #323230;
   --mo-send-disabled-fg: #757570;
+  --mo-diff-surface: #141413;
+  --mo-diff-header-bg: #1c1c1b;
+  --mo-diff-hunk-bg: rgba(56, 189, 248, 0.10);
+  --mo-diff-hunk-fg: #7dd3fc;
+  --mo-diff-add-bg: rgba(34, 197, 94, 0.12);
+  --mo-diff-add-gutter-bg: rgba(34, 197, 94, 0.20);
+  --mo-diff-add-fg: #4ade80;
+  --mo-diff-add-text: #dcfce7;
+  --mo-diff-del-bg: rgba(244, 63, 94, 0.13);
+  --mo-diff-del-gutter-bg: rgba(244, 63, 94, 0.22);
+  --mo-diff-del-fg: #fb7185;
+  --mo-diff-del-text: #ffe4e6;
+  --mo-diff-badge-add-bg: rgba(34, 197, 94, 0.16);
+  --mo-diff-badge-add-fg: #4ade80;
+  --mo-diff-badge-mod-bg: rgba(245, 158, 11, 0.16);
+  --mo-diff-badge-mod-fg: #fbbf24;
+  --mo-diff-badge-del-bg: rgba(244, 63, 94, 0.16);
+  --mo-diff-badge-del-fg: #fb7185;
+  --mo-diff-error-bg: rgba(239, 68, 68, 0.12);
+  --mo-diff-error-border: rgba(239, 68, 68, 0.35);
+  --mo-diff-error-fg: #fca5a5;
 }
 
 :root[data-theme="light"] {
@@ -56,6 +77,27 @@
   --mo-warning-btn-bg: #ffffff;
   --mo-warning-btn-border: #f59e0b;
   --mo-warning-btn-fg: #92400e;
+  --mo-diff-surface: #ffffff;
+  --mo-diff-header-bg: #f6f6f4;
+  --mo-diff-hunk-bg: #eff6ff;
+  --mo-diff-hunk-fg: #1d4ed8;
+  --mo-diff-add-bg: #ecfdf3;
+  --mo-diff-add-gutter-bg: #d1fae5;
+  --mo-diff-add-fg: #116329;
+  --mo-diff-add-text: #14291b;
+  --mo-diff-del-bg: #fff1f2;
+  --mo-diff-del-gutter-bg: #ffe4e6;
+  --mo-diff-del-fg: #be123c;
+  --mo-diff-del-text: #3f151e;
+  --mo-diff-badge-add-bg: #dcfce7;
+  --mo-diff-badge-add-fg: #15803d;
+  --mo-diff-badge-mod-bg: #fef3c7;
+  --mo-diff-badge-mod-fg: #b45309;
+  --mo-diff-badge-del-bg: #ffe4e6;
+  --mo-diff-badge-del-fg: #be123c;
+  --mo-diff-error-bg: #fef2f2;
+  --mo-diff-error-border: #fecaca;
+  --mo-diff-error-fg: #b91c1c;
 }
 
 * {

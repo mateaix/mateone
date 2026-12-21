@@ -86,10 +86,22 @@ export function ArenaDiffView({
           >
             {t('arena.diffSimilarity', { pct: diff.similarityPct })}
           </span>
-          <span className="rounded-full bg-rose-500/12 px-2 py-0.5 font-mono text-[10px] text-rose-400">
+          <span
+            className="rounded-full px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums"
+            style={{
+              backgroundColor: 'var(--mo-diff-del-bg)',
+              color: 'var(--mo-diff-del-fg)',
+            }}
+          >
             − {t('arena.diffLeftOnly', { count: diff.leftOnlyCount })}
           </span>
-          <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] text-emerald-400">
+          <span
+            className="rounded-full px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums"
+            style={{
+              backgroundColor: 'var(--mo-diff-add-bg)',
+              color: 'var(--mo-diff-add-fg)',
+            }}
+          >
             + {t('arena.diffRightOnly', { count: diff.rightOnlyCount })}
           </span>
           <span
@@ -116,16 +128,16 @@ export function ArenaDiffView({
           </button>
         </div>
         <div className="flex items-center gap-2 font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-          <span className="text-rose-400">A: {leftLabel}</span>
+          <span style={{ color: 'var(--mo-diff-del-fg)' }}>A: {leftLabel}</span>
           <span>/</span>
-          <span className="text-emerald-400">B: {rightLabel}</span>
+          <span style={{ color: 'var(--mo-diff-add-fg)' }}>B: {rightLabel}</span>
         </div>
       </div>
 
       <div
         className="max-h-[420px] overflow-auto rounded-lg border font-mono text-xs leading-relaxed"
         style={{
-          backgroundColor: 'var(--mo-bg-canvas)',
+          backgroundColor: 'var(--mo-diff-surface)',
           borderColor: 'var(--mo-border-default)',
         }}
       >
@@ -172,18 +184,30 @@ export function ArenaDiffView({
           return (
             <div
               key={index}
-              className={`flex gap-2 whitespace-pre-wrap break-words px-2.5 py-0.5 ${
-                isLeft
-                  ? 'bg-rose-500/10 text-rose-300'
+              className="flex gap-2 whitespace-pre-wrap break-words px-2.5 py-0.5"
+              style={{
+                backgroundColor: isLeft
+                  ? 'var(--mo-diff-del-bg)'
                   : isRight
-                    ? 'bg-emerald-500/10 text-emerald-300'
-                    : ''
-              }`}
-              style={
-                !isLeft && !isRight ? { color: 'var(--mo-fg-secondary)' } : undefined
-              }
+                    ? 'var(--mo-diff-add-bg)'
+                    : 'transparent',
+                color: isLeft
+                  ? 'var(--mo-diff-del-text)'
+                  : isRight
+                    ? 'var(--mo-diff-add-text)'
+                    : 'var(--mo-fg-secondary)',
+              }}
             >
-              <span className="w-3 shrink-0 select-none opacity-70">
+              <span
+                className="w-3 shrink-0 select-none font-semibold"
+                style={{
+                  color: isLeft
+                    ? 'var(--mo-diff-del-fg)'
+                    : isRight
+                      ? 'var(--mo-diff-add-fg)'
+                      : 'var(--mo-fg-muted)',
+                }}
+              >
                 {isLeft ? '−' : isRight ? '+' : ' '}
               </span>
               <span className="min-w-0 flex-1">{line.text || ' '}</span>

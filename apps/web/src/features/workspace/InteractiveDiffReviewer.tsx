@@ -24,6 +24,7 @@ import {
   type ParsedDiffFile,
   type ParsedDiffLine,
 } from './diffReviewModel';
+import { getDiffFileBadgeTokens, getDiffLineTone } from './diffTheme';
 
 export interface InteractiveDiffReviewerProps {
   diffText: string;
@@ -615,7 +616,7 @@ export function InteractiveDiffReviewer({
               className="overflow-hidden rounded-lg border"
               style={{
                 borderColor: 'var(--mo-border-default)',
-                backgroundColor: 'var(--mo-bg-canvas)',
+                backgroundColor: 'var(--mo-diff-surface)',
               }}
             >
               {/* File Header */}
@@ -623,7 +624,7 @@ export function InteractiveDiffReviewer({
                 className="flex items-center justify-between gap-1.5 border-b px-2 py-1.5 text-[11px]"
                 style={{
                   borderColor: isCollapsed ? 'transparent' : 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-bg-surface)',
+                  backgroundColor: 'var(--mo-diff-header-bg)',
                 }}
               >
                 <button
@@ -638,15 +639,20 @@ export function InteractiveDiffReviewer({
                   ) : (
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
                   )}
-                  <span
-                    className="shrink-0 rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold"
-                    style={{
-                      backgroundColor: 'var(--mo-pill-bg)',
-                      color: 'var(--mo-fg-primary)',
-                    }}
-                  >
-                    {statusShortTag(file.status)}
-                  </span>
+                  {(() => {
+                    const badge = getDiffFileBadgeTokens(file.status);
+                    return (
+                      <span
+                        className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded font-mono text-[9.5px] font-bold"
+                        style={{
+                          backgroundColor: badge.backgroundColor,
+                          color: badge.color,
+                        }}
+                      >
+                        {statusShortTag(file.status)}
+                      </span>
+                    );
+                  })()}
                   <span
                     className="min-w-0 truncate font-mono text-[11px] font-medium"
                     style={{ color: 'var(--mo-fg-primary)' }}
@@ -668,10 +674,16 @@ export function InteractiveDiffReviewer({
                 </button>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="font-mono text-[10px]" style={{ color: '#16a34a' }}>
+                  <span
+                    className="font-mono text-[10px] font-medium tabular-nums"
+                    style={{ color: 'var(--mo-diff-add-fg)' }}
+                  >
                     +{file.additions}
                   </span>
-                  <span className="font-mono text-[10px]" style={{ color: '#dc2626' }}>
+                  <span
+                    className="font-mono text-[10px] font-medium tabular-nums"
+                    style={{ color: 'var(--mo-diff-del-fg)' }}
+                  >
                     -{file.deletions}
                   </span>
                   <button
@@ -727,11 +739,11 @@ export function InteractiveDiffReviewer({
                     file.hunks.map((hunk, hIdx) => (
                       <div key={`${file.filePath}-h-${hIdx}`}>
                         <div
-                          className="border-y px-2 py-0.5 text-[10px] opacity-80"
+                          className="border-y px-2 py-0.5 text-[10px] font-medium"
                           style={{
                             borderColor: 'var(--mo-border-default)',
-                            backgroundColor: 'var(--mo-bg-elevated)',
-                            color: 'var(--mo-fg-secondary)',
+                            backgroundColor: 'var(--mo-diff-hunk-bg)',
+                            color: 'var(--mo-diff-hunk-fg)',
                           }}
                         >
                           {hunk.header}
@@ -740,6 +752,9 @@ export function InteractiveDiffReviewer({
                           const isAdd = line.kind === 'add';
                           const isDel = line.kind === 'del';
                           const isMeta = line.kind === 'meta';
+                          const tone = getDiffLineTone(
+                            isAdd ? 'added' : isDel ? 'removed' : isMeta ? 'meta' : 'context',
+                          );
                           const side: 'modified' | 'original' = isDel ? 'original' : 'modified';
                           const anchorLine = isDel ? line.oldLine : (line.newLine ?? line.oldLine);
                           const isDraftAnchor =
@@ -783,36 +798,30 @@ export function InteractiveDiffReviewer({
                                 style={{
                                   backgroundColor: inDraftRange
                                     ? 'var(--mo-bg-elevated)'
-                                    : isAdd
-                                      ? 'rgba(34, 197, 94, 0.11)'
-                                      : isDel
-                                        ? 'rgba(239, 68, 68, 0.11)'
-                                        : 'transparent',
+                                    : tone.rowBg,
                                 }}
                               >
                                 <span
-                                  className="w-7 shrink-0 select-none text-right text-[10px] opacity-55"
-                                  style={{ color: 'var(--mo-fg-muted)' }}
+                                  className="w-7 shrink-0 select-none text-right text-[10px] tabular-nums opacity-70"
+                                  style={{ color: isAdd || isDel ? tone.accentFg : 'var(--mo-fg-muted)' }}
                                 >
                                   {line.oldLine ?? ''}
                                 </span>
                                 <span
-                                  className="w-7 shrink-0 select-none text-right text-[10px] opacity-55"
-                                  style={{ color: 'var(--mo-fg-muted)' }}
+                                  className="w-7 shrink-0 select-none text-right text-[10px] tabular-nums opacity-70"
+                                  style={{ color: isAdd || isDel ? tone.accentFg : 'var(--mo-fg-muted)' }}
                                 >
                                   {line.newLine ?? ''}
                                 </span>
                                 <span
                                   className="w-3 shrink-0 select-none text-center font-semibold"
-                                  style={{
-                                    color: isAdd ? '#16a34a' : isDel ? '#dc2626' : 'var(--mo-fg-muted)',
-                                  }}
+                                  style={{ color: tone.accentFg }}
                                 >
-                                  {isAdd ? '+' : isDel ? '-' : ' '}
+                                  {tone.prefix}
                                 </span>
                                 <span
                                   className="min-w-0 flex-1 whitespace-pre-wrap break-all"
-                                  style={{ color: 'var(--mo-fg-primary)' }}
+                                  style={{ color: tone.textFg }}
                                 >
                                   {line.text || ' '}
                                 </span>

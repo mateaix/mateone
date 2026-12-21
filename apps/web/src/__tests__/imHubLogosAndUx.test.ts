@@ -9,15 +9,15 @@ import zhCN from '../i18n/locales/zh-CN.json';
 import en from '../i18n/locales/en.json';
 
 describe('IM platform brand metadata', () => {
-  it('provides complete brand metadata for all 8 catalog platforms', () => {
+  it('provides complete brand metadata and real icon paths for all 8 catalog platforms', () => {
     expect(PLATFORM_CATALOG.length).toBe(8);
     for (const entry of PLATFORM_CATALOG) {
       const meta = IM_PLATFORM_BRAND_META[entry.id as keyof typeof IM_PLATFORM_BRAND_META];
       expect(meta).toBeDefined();
       expect(meta.id).toBe(entry.id);
       expect(meta.accent).toMatch(/^#/);
-      expect(meta.tintBg.length).toBeGreaterThan(0);
       expect(meta.shortLabel.length).toBeGreaterThan(0);
+      expect(meta.iconSrc).toMatch(/^\/icons\/im\/[a-z]+\.(svg|png)$/);
     }
   });
 

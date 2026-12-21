@@ -12,22 +12,30 @@ export function PrevUserMessageJumpChip({
   if (!previewText) return null;
 
   return (
-    <div className="pointer-events-none sticky top-2 z-20 flex justify-center px-4">
-      <button
-        type="button"
-        data-testid="prev-prompt-jump-chip"
-        onClick={onJump}
-        className="mo-popover-panel pointer-events-auto inline-flex max-w-[340px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium shadow-md transition-transform hover:-translate-y-px"
+    <div className="pointer-events-none sticky top-0 z-20 h-0 overflow-visible">
+      <div
+        className="flex justify-center px-4 pb-4 pt-2"
         style={{
-          backgroundColor: 'var(--mo-composer-bg)',
-          borderColor: 'var(--mo-composer-border)',
-          color: 'var(--mo-fg-secondary)',
+          background:
+            'linear-gradient(to bottom, var(--mo-bg-canvas) 0%, color-mix(in srgb, var(--mo-bg-canvas) 90%, transparent) 58%, transparent 100%)',
         }}
-        title={t('stream.prevPromptJump')}
       >
-        <ArrowUp className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
-        <span className="truncate">{previewText}</span>
-      </button>
+        <button
+          type="button"
+          data-testid="prev-prompt-jump-chip"
+          onClick={onJump}
+          className="mo-popover-panel pointer-events-auto inline-flex max-w-[340px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium shadow-sm backdrop-blur-md transition-transform hover:-translate-y-px"
+          style={{
+            backgroundColor: 'var(--mo-composer-bg)',
+            borderColor: 'var(--mo-composer-border)',
+            color: 'var(--mo-fg-secondary)',
+          }}
+          title={t('stream.prevPromptJump')}
+        >
+          <ArrowUp className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+          <span className="truncate">{previewText}</span>
+        </button>
+      </div>
     </div>
   );
 }

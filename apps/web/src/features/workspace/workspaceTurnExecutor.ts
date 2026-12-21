@@ -810,6 +810,7 @@ export async function executeCliTurnAndPersist(params: {
   const changeSetRef: { current: TurnChangeSetItem | null } = { current: null };
   const capturedTools: PersistedToolCallItem[] = [];
   let streamedText = '';
+  let needsParagraphBreak = false;
   let cliSummary;
   try {
     cliSummary = await streamLocalCliTurn(
@@ -852,6 +853,9 @@ export async function executeCliTurnAndPersist(params: {
           } else {
             capturedTools.push(entry);
           }
+          if (streamedText.length > 0) {
+            needsParagraphBreak = true;
+          }
           onToolCall(ev);
         },
         onToolResult: (ev) => {
@@ -871,6 +875,9 @@ export async function executeCliTurnAndPersist(params: {
               status: ev.isError ? 'error' : 'done',
             });
           }
+          if (streamedText.length > 0) {
+            needsParagraphBreak = true;
+          }
           onToolResult(ev);
         },
         onPermissionRequest,
@@ -881,6 +888,16 @@ export async function executeCliTurnAndPersist(params: {
           onTurnChangeSet?.(cs);
         },
         onDelta: (delta) => {
+          if (needsParagraphBreak && delta.length > 0) {
+            needsParagraphBreak = false;
+            if (!streamedText.endsWith('\n\n') && !delta.startsWith('\n')) {
+              const sep = streamedText.endsWith('\n') ? '\n' : '\n\n';
+              const chunk = sep + delta;
+              streamedText += chunk;
+              onDelta(chunk);
+              return;
+            }
+          }
           streamedText += delta;
           onDelta(delta);
         },

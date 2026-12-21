@@ -24,6 +24,7 @@ import { copyTextToClipboard } from '../lib/clipboard';
 import { splitThinkingSegments } from '../features/workspace/workspaceTypes';
 import {
   normalizeBareLatexMath,
+  normalizeInlineMarkdownHeadings,
   protectCurrencyAndShellDollars,
   repairStreamingMarkdown,
   splitStreamingMarkdownChunks,
@@ -477,7 +478,9 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
   const { t } = useI18n();
   const effective = useMemo(() => {
     const base = isTailStreaming ? repairStreamingMarkdown(chunk) : chunk;
-    return normalizeBareLatexMath(protectCurrencyAndShellDollars(base));
+    return normalizeBareLatexMath(
+      protectCurrencyAndShellDollars(normalizeInlineMarkdownHeadings(base)),
+    );
   }, [chunk, isTailStreaming]);
 
   return (
@@ -685,9 +688,13 @@ export const RichAnswerCard = memo(function RichAnswerCard({
   isStreaming?: boolean;
 }) {
   const { thinkingBlocks, body } = useMemo(() => extractThinkingBlocks(content), [content]);
+  const normalizedBody = useMemo(
+    () => (body ? normalizeInlineMarkdownHeadings(body) : ''),
+    [body],
+  );
   const streamedChunks = useMemo(
-    () => (isStreaming && body ? splitStreamingMarkdownChunks(body) : null),
-    [body, isStreaming],
+    () => (isStreaming && normalizedBody ? splitStreamingMarkdownChunks(normalizedBody) : null),
+    [normalizedBody, isStreaming],
   );
 
   return (
@@ -701,8 +708,8 @@ export const RichAnswerCard = memo(function RichAnswerCard({
         />
       ))}
 
-      {body && (
-        <MarkdownErrorBoundary fallbackText={body}>
+      {normalizedBody && (
+        <MarkdownErrorBoundary fallbackText={normalizedBody}>
           <div className="mo-markdown">
             {streamedChunks ? (
               <>
@@ -718,7 +725,7 @@ export const RichAnswerCard = memo(function RichAnswerCard({
                 )}
               </>
             ) : (
-              <MarkdownChunkView chunk={body} isTailStreaming={false} />
+              <MarkdownChunkView chunk={normalizedBody} isTailStreaming={false} />
             )}
           </div>
         </MarkdownErrorBoundary>

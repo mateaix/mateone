@@ -62,6 +62,7 @@ export function ImageLightboxModal({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const dragOriginRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const [annotating, setAnnotating] = useState(false);
   const [tool, setTool] = useState<AnnotationTool>('rect');
@@ -169,6 +170,24 @@ export function ImageLightboxModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, annotating, onClose, goPrev, goNext, resetView, handleUndo, handleRedo]);
 
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!isOpen || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (annotating) return;
+      if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? SCALE_STEP : -SCALE_STEP;
+      setScale((s) => {
+        const next = clampScale(s + delta);
+        if (next <= 1) setPan({ x: 0, y: 0 });
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [isOpen, annotating]);
+
   if (!isOpen) return null;
 
   const current = resolvedImages[Math.min(index, resolvedImages.length - 1)];
@@ -215,23 +234,13 @@ export function ImageLightboxModal({
 
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('composer.imagePreviewTitle')}
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/82 p-4 backdrop-blur-xs"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
-      }}
-      onWheel={(e) => {
-        if (annotating) return;
-        if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4) return;
-        e.preventDefault();
-        const delta = e.deltaY < 0 ? SCALE_STEP : -SCALE_STEP;
-        setScale((s) => {
-          const next = clampScale(s + delta);
-          if (next <= 1) setPan({ x: 0, y: 0 });
-          return next;
-        });
       }}
     >
       <div className="fixed left-1/2 top-4 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-black/70 px-2 py-1 text-xs text-white/90 shadow-lg backdrop-blur-sm">

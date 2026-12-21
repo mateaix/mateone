@@ -350,6 +350,75 @@ export function protectCurrencyAndShellDollars(markdown: string): string {
   return outLines.join('\n');
 }
 
+/**
+ * Splits ATX headings glued immediately after sentence-ending punctuation
+ * (e.g. "生效。# Title" or "Done.## Summary") outside fenced code blocks,
+ * display math blocks, and inline code spans.
+ */
+export function normalizeInlineMarkdownHeadings(markdown: string): string {
+  if (!markdown || !markdown.includes('#')) return markdown;
+
+  const lines = markdown.split('\n');
+  const outLines: string[] = [];
+  let fence: FenceState | null = null;
+  let inDisplayMath = false;
+
+  for (const line of lines) {
+    const wasInFence = fence !== null;
+    fence = updateFenceState(line, fence);
+    if (wasInFence || fence !== null) {
+      outLines.push(line);
+      continue;
+    }
+
+    if (line.trim() === '$$') {
+      inDisplayMath = !inDisplayMath;
+      outLines.push(line);
+      continue;
+    }
+
+    if (inDisplayMath || !line.includes('#')) {
+      outLines.push(line);
+      continue;
+    }
+
+    let out = '';
+    let i = 0;
+    let inInlineCode = false;
+
+    while (i < line.length) {
+      const ch = line[i];
+      if (ch === '\\') {
+        out += line.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        inInlineCode = !inInlineCode;
+        out += ch;
+        i += 1;
+        continue;
+      }
+      if (!inInlineCode && /[。！？!?；;：:.]/.test(ch)) {
+        const rest = line.slice(i + 1);
+        const headingMatch = /^(#{1,6}[ \t]+\S)/.exec(rest);
+        const isDecimalDot = ch === '.' && i > 0 && /\d/.test(line[i - 1] ?? '');
+        if (headingMatch && !isDecimalDot) {
+          out += `${ch}\n\n`;
+          i += 1;
+          continue;
+        }
+      }
+      out += ch;
+      i += 1;
+    }
+
+    outLines.push(out);
+  }
+
+  return outLines.join('\n');
+}
+
 export function normalizeBareLatexMath(markdown: string): string {
   if (
     !markdown ||

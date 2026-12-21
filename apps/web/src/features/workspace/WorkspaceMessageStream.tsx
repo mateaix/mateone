@@ -709,7 +709,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     key={m.id}
                     data-msg-id={m.id}
                     data-role="user"
-                    className={`group flex flex-col items-end ${
+                    className={`group flex scroll-mt-14 flex-col items-end ${
                       selectMode ? 'cursor-pointer rounded-2xl p-1 transition-colors' : ''
                     } ${highlightedMsgId === m.id ? 'rounded-2xl ring-2 ring-[var(--mo-accent-primary)] transition-shadow' : ''}`}
                     style={

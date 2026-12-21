@@ -43,6 +43,7 @@ export function MermaidLightboxModal({
   const [showSource, setShowSource] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const dragOriginRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
   const isOpen = Boolean(svg);
@@ -81,6 +82,23 @@ export function MermaidLightboxModal({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isOpen, onClose, resetView]);
 
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!isOpen || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (showSource || (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4)) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? SCALE_STEP : -SCALE_STEP;
+      setScale((s) => {
+        const next = clampScale(s + delta);
+        if (next <= 1) setPan({ x: 0, y: 0 });
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [isOpen, showSource]);
+
   if (!isOpen || !svg) return null;
 
   const handleCopySource = () => {
@@ -103,22 +121,13 @@ export function MermaidLightboxModal({
 
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={title ?? t('lightbox.mermaidTitle')}
       className="fixed inset-0 z-[70] flex flex-col bg-black/82 p-4 backdrop-blur-xs"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
-      }}
-      onWheel={(e) => {
-        if (showSource || (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4)) return;
-        e.preventDefault();
-        const delta = e.deltaY < 0 ? SCALE_STEP : -SCALE_STEP;
-        setScale((s) => {
-          const next = clampScale(s + delta);
-          if (next <= 1) setPan({ x: 0, y: 0 });
-          return next;
-        });
       }}
     >
       <div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-xs text-white/90">

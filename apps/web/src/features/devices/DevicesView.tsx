@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import {
   UiEmptyState,
@@ -81,17 +82,19 @@ export function DevicesView() {
   const [cloudRegion, setCloudRegion] = useState('global');
   const [cloudSpec, setCloudSpec] = useState('8c-32g-nvme');
 
+  const isLocalOffline = shouldUseLocalWorkspaceStore();
+
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const [d, s, c] = await Promise.all([
-        apiRequest<DeviceItem[]>('/api/v1/devices'),
-        apiRequest<SshHostView[]>('/api/v1/ssh-hosts'),
-        apiRequest<CloudComputer[]>('/api/v1/cloud-computers'),
+        apiRequest<DeviceItem[]>('/api/v1/devices').catch(() => [] as DeviceItem[]),
+        apiRequest<SshHostView[]>('/api/v1/ssh-hosts').catch(() => [] as SshHostView[]),
+        apiRequest<CloudComputer[]>('/api/v1/cloud-computers').catch(() => [] as CloudComputer[]),
       ]);
-      setDevices(d);
-      setSshHosts(s);
-      setClouds(c);
+      setDevices(Array.isArray(d) ? d : []);
+      setSshHosts(Array.isArray(s) ? s : []);
+      setClouds(Array.isArray(c) ? c : []);
     } finally {
       setLoading(false);
     }
@@ -252,6 +255,20 @@ export function DevicesView() {
           </>
         }
       />
+
+      {isLocalOffline && (
+        <div
+          data-testid="devices-offline-notice"
+          className="rounded-xl border px-4 py-2.5 text-xs"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-muted)',
+          }}
+        >
+          {t('devices.offlineNoticeDesc')}
+        </div>
+      )}
 
       <CloudOffloadPanel sshHosts={sshHosts} clouds={clouds} />
 

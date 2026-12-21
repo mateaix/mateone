@@ -15,6 +15,8 @@ export function AdminGraphTab({
   onOpenEdgeModal: () => void;
 }) {
   const { t } = useI18n();
+  const safeNodes = Array.isArray(graphNodes) ? graphNodes : [];
+  const safeEdges = Array.isArray(graphEdges) ? graphEdges : [];
   return (
     <section
       className="space-y-4 rounded-2xl border p-5"
@@ -25,7 +27,7 @@ export function AdminGraphTab({
           <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
             <Network className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
             <span>
-              {t('admin.graphTitle')} ({graphNodes.length} {t('admin.graphNodesUnit')} · {graphEdges.length}{' '}
+              {t('admin.graphTitle')} ({safeNodes.length} {t('admin.graphNodesUnit')} · {safeEdges.length}{' '}
               {t('admin.graphEdgesUnit')})
             </span>
           </h3>
@@ -39,7 +41,7 @@ export function AdminGraphTab({
         </UiButton>
       </div>
 
-      {graphNodes.length === 0 ? (
+      {safeNodes.length === 0 ? (
         <UiEmptyState
           icon={<Network className="h-6 w-6" />}
           title={t('admin.emptyGraphTitle')}
@@ -57,9 +59,9 @@ export function AdminGraphTab({
           style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
         >
           <svg viewBox="0 0 640 260" className="min-w-[520px] w-full">
-            {graphEdges.map((edge) => {
-              const sIdx = graphNodes.findIndex((n) => n.id === edge.sourceMemoryId);
-              const tIdx = graphNodes.findIndex((n) => n.id === edge.targetMemoryId);
+            {safeEdges.map((edge) => {
+              const sIdx = safeNodes.findIndex((n) => n.id === edge.sourceMemoryId);
+              const tIdx = safeNodes.findIndex((n) => n.id === edge.targetMemoryId);
               if (sIdx < 0 || tIdx < 0) return null;
               const sx = 65 + (sIdx % 4) * 145;
               const sy = 40 + Math.floor(sIdx / 4) * 75;

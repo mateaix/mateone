@@ -949,6 +949,14 @@ async function dispatchLocalOfflineApiRequest(
   if (path === '/api/v1/billing/ledger' || path === '/api/v1/billing/managed-models') {
     return [];
   }
+  if (
+    method === 'GET' &&
+    (path === '/api/v1/devices' ||
+      path === '/api/v1/ssh-hosts' ||
+      path === '/api/v1/cloud-computers')
+  ) {
+    return [];
+  }
   // ---- Plugins, Skills & MCP (Local-First Marketplace Store) ----
   if (
     path.startsWith('/api/v1/marketplace/') ||

@@ -652,6 +652,32 @@ export async function handleLocalMemoryApiRequest(
   if (path === '/api/v1/memory/scopes' && method === 'GET') {
     return memoryApi.getScopes();
   }
+  if (path === '/api/v1/memory/graph' && method === 'GET') {
+    const entries = await memoryApi.list(scope, scopeId);
+    const nodes = entries.map((e) => ({
+      id: e.id,
+      title: e.title,
+      scope: e.scope,
+      category: e.category,
+      content: e.content,
+      tagsJson: e.tagsJson,
+      importance: e.importance,
+      createdAt: e.createdAt,
+      updatedAt: e.updatedAt,
+    }));
+    return { nodes, edges: [] };
+  }
+  if (path === '/api/v1/memory/edges' && method === 'POST') {
+    const now = Date.now();
+    return {
+      id: `ledge_${now.toString(36)}`,
+      sourceMemoryId: String(body.sourceMemoryId ?? body.sourceId ?? ''),
+      targetMemoryId: String(body.targetMemoryId ?? body.targetId ?? ''),
+      relation: String(body.relation || 'RELATES_TO'),
+      weight: Number(body.weight ?? 1),
+      createdAt: now,
+    };
+  }
   const memIdMatch = path.match(/^\/api\/v1\/memory\/([^/]+)$/);
   if (memIdMatch) {
     const mid = decodeURIComponent(memIdMatch[1]);

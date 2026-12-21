@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { probeProviderDualPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import type { AccountWalletView, ManagedCloudModelView } from '../models/types';
@@ -118,20 +119,28 @@ export function AdminConsoleView() {
   const [cmEnabled, setCmEnabled] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
+  const isLocalOffline = shouldUseLocalWorkspaceStore();
+
   const loadTenants = useCallback(async () => {
+    if (shouldUseLocalWorkspaceStore()) {
+      setTenants([]);
+      return;
+    }
     try {
       const list = await apiRequest<Tenant[]>('/api/v1/tenants');
-      setTenants(list);
-      if (list.length > 0 && !selectedTenantId) {
-        setSelectedTenantId(list[0].id);
+      const safeList = Array.isArray(list) ? list : [];
+      setTenants(safeList);
+      if (safeList.length > 0 && !selectedTenantId) {
+        setSelectedTenantId(safeList[0].id);
       }
     } catch (e) {
+      setTenants([]);
       setError(e instanceof Error ? e.message : 'Failed to load tenants');
     }
   }, [selectedTenantId]);
 
   const loadTenantDetails = useCallback(async (tid: string) => {
-    if (!tid) return;
+    if (!tid || shouldUseLocalWorkspaceStore()) return;
     try {
       const [m, k, logs, verify] = await Promise.all([
         apiRequest<WorkspaceMember[]>(`/api/v1/tenants/${tid}/members`),
@@ -139,10 +148,10 @@ export function AdminConsoleView() {
         apiRequest<AuditLog[]>(`/api/v1/audit/logs?tenantId=${encodeURIComponent(tid)}`),
         apiRequest<AuditVerificationResult>(`/api/v1/audit/verify?tenantId=${encodeURIComponent(tid)}`),
       ]);
-      setMembers(m);
-      setApiKeys(k);
-      setAuditLogs(logs);
-      setAuditVerify(verify);
+      setMembers(Array.isArray(m) ? m : []);
+      setApiKeys(Array.isArray(k) ? k : []);
+      setAuditLogs(Array.isArray(logs) ? logs : []);
+      setAuditVerify(verify && typeof verify === 'object' ? verify : null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load workspace details');
     }
@@ -150,10 +159,12 @@ export function AdminConsoleView() {
 
   const loadGraph = useCallback(async () => {
     try {
-      const g = await apiRequest<{ nodes: MemoryNode[]; edges: MemoryEdge[] }>('/api/v1/memory/graph');
-      setGraphNodes(g.nodes);
-      setGraphEdges(g.edges);
+      const g = await apiRequest<{ nodes?: MemoryNode[]; edges?: MemoryEdge[] }>('/api/v1/memory/graph');
+      setGraphNodes(Array.isArray(g?.nodes) ? g.nodes : []);
+      setGraphEdges(Array.isArray(g?.edges) ? g.edges : []);
     } catch (e) {
+      setGraphNodes([]);
+      setGraphEdges([]);
       setError(e instanceof Error ? e.message : 'Failed to load memory graph');
     }
   }, []);
@@ -164,8 +175,8 @@ export function AdminConsoleView() {
         apiRequest<ManagedCloudModelView[]>('/api/v1/billing/managed-models?includeDisabled=true'),
         apiRequest<AccountWalletView>('/api/v1/billing/wallet'),
       ]);
-      setManagedModels(models);
-      setWallet(w);
+      setManagedModels(Array.isArray(models) ? models : []);
+      setWallet(w ?? null);
     } catch {
       // ignore if billing disabled
     }
@@ -484,6 +495,37 @@ export function AdminConsoleView() {
           </>
         }
       />
+
+      {isLocalOffline && (
+        <div
+          data-testid="admin-offline-notice"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-secondary)',
+          }}
+        >
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+              {t('admin.offlineNoticeTitle')}
+            </div>
+            <p className="text-[11.5px]" style={{ color: 'var(--mo-fg-muted)' }}>
+              {t('admin.offlineNoticeDesc')}
+            </p>
+          </div>
+          <UiButton
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              window.history.pushState({}, '', '/settings');
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }}
+          >
+            {t('admin.offlineConnectBtn')}
+          </UiButton>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center justify-between rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs text-red-500">

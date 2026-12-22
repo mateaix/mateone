@@ -193,8 +193,28 @@ export function ImConnectWizardModal({
       }
       subtitle={`${platformTransport(selectedEntry)} · ${t('im.charsPerMsg', { count: selectedEntry.maxChars })}`}
       size="lg"
+      footer={
+        <>
+          <UiButton type="button" variant="secondary" size="md" onClick={onClose}>
+            {t('im.cancel')}
+          </UiButton>
+          <UiButton
+            type="submit"
+            form="im-connect-wizard-form"
+            variant="primary"
+            size="md"
+            disabled={saving || (!wizardTargetId && !wizardChannel.trim())}
+          >
+            {saving
+              ? t('im.saving')
+              : wizardTargetId
+                ? t('im.saveChanges')
+                : t('im.bindAndActivate')}
+          </UiButton>
+        </>
+      }
     >
-      <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-3.5">
+      <form id="im-connect-wizard-form" onSubmit={(e) => void handleFormSubmit(e)} className="space-y-3.5">
         <div
           className="flex items-center gap-3 rounded-xl border px-3 py-2.5"
           style={{
@@ -524,24 +544,6 @@ export function ImConnectWizardModal({
               ]}
             />
           </div>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-1">
-          <UiButton type="button" variant="secondary" size="md" onClick={onClose}>
-            {t('im.cancel')}
-          </UiButton>
-          <UiButton
-            type="submit"
-            variant="primary"
-            size="md"
-            disabled={saving || (!wizardTargetId && !wizardChannel.trim())}
-          >
-            {saving
-              ? t('im.saving')
-              : wizardTargetId
-                ? t('im.saveChanges')
-                : t('im.bindAndActivate')}
-          </UiButton>
         </div>
       </form>
     </UiModal>

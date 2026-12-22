@@ -45,7 +45,7 @@ export function MessageNavRail({
 
   return (
     <div
-      className="pointer-events-none fixed right-6 top-1/2 z-20 hidden -translate-y-1/2 xl:flex items-center gap-2"
+      className="pointer-events-none absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 xl:flex items-center gap-2"
       aria-label={t('navRail.railAria')}
     >
       {hoveredEntry && (

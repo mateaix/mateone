@@ -558,6 +558,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
 
   return (
     <>
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={scrollContainerRef}
         onScroll={(e) => {
@@ -1319,16 +1320,17 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           containerRef={scrollContainerRef}
           onQuoteSelection={onQuote}
         />
-        <MessageNavRail
-          messages={persistedMessages}
-          onJumpToMessage={(msgId) => {
-            const targetEl = scrollContainerRef.current?.querySelector(`[data-msg-id="${msgId}"]`);
-            if (targetEl instanceof HTMLElement) {
-              userPinnedBottomRef.current = false;
-              targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-          }}
-        />
+      </div>
+      <MessageNavRail
+        messages={persistedMessages}
+        onJumpToMessage={(msgId) => {
+          const targetEl = scrollContainerRef.current?.querySelector(`[data-msg-id="${msgId}"]`);
+          if (targetEl instanceof HTMLElement) {
+            userPinnedBottomRef.current = false;
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }}
+      />
       </div>
 
       <div

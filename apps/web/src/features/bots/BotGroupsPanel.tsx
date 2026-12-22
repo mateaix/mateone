@@ -41,6 +41,7 @@ import { BotGroupThreadDrawer } from './BotGroupThreadDrawer';
 import { BotGroupComposer } from './BotGroupComposer';
 import { filterGroupMessages, partitionGroupThreads } from './botGroupThreads';
 import { formatGroupMinutesMarkdown, slugifyGroupFilename } from './groupMinutesExport';
+import { resolveGroupBaseRoute } from './groupRouting';
 import { downloadBlobFile } from '../workspace/messageShareExport';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { CompanionModelRecoveryBanner } from './CompanionModelRecoveryBanner';
@@ -312,14 +313,20 @@ export function BotGroupsPanel({
     signal: AbortSignal,
     threadRootId?: string | null,
   ): Promise<string> => {
+    const { baseSelection, baseRoute } = resolveGroupBaseRoute({
+      cliHarnesses,
+      cliPrefsMap,
+      localModels,
+      resolveRoute,
+    });
     const exec = resolveCompanionExecution({
       bot: {
         ...targetBot.raw,
         rolePrompt: targetBot.rolePrompt,
       },
       explicit: true,
-      baseRoute: { route: 'auto' },
-      baseSelection: 'auto',
+      baseRoute,
+      baseSelection,
       cliHarnesses,
       cliPrefsMap,
       workspaceRoot: getStoredWorkspaceRoot(),
@@ -571,14 +578,21 @@ export function BotGroupsPanel({
         const activeMembers = memberBots.filter((b) => b.avatar.status === 'active');
         const panel = activeMembers.length >= 2 ? activeMembers : targets;
         const transcriptParts: string[] = [];
+        const failures: FailedGroupReply[] = [];
         for (const speaker of panel) {
           if (controller.signal.aborted) break;
           const promptForSpeaker =
             transcriptParts.length > 0
               ? `${effectivePrompt}\n\n[Prior roundtable points]\n${transcriptParts.join('\n\n')}\n\nRespond concisely with your unique perspective.`
               : `${effectivePrompt}\n\n[Roundtable discussion] Share your concise opening view.`;
-          const out = await runCompanionReply(selectedGroupId, speaker, promptForSpeaker, nextHistory, controller.signal);
-          if (out) transcriptParts.push(`**${speaker.name}**: ${out.slice(0, 600)}`);
+          try {
+            const out = await runCompanionReply(selectedGroupId, speaker, promptForSpeaker, nextHistory, controller.signal);
+            if (out) transcriptParts.push(`**${speaker.name}**: ${out.slice(0, 600)}`);
+          } catch (err) {
+            if ((err as Error).name !== 'AbortError') {
+              failures.push({ id: `fail_${Date.now()}_${speaker.id}`, bot: speaker, prompt: promptForSpeaker, history: nextHistory, error: err instanceof Error ? err.message : String(err), createdAt: Date.now(), quote: currentQuote });
+            }
+          }
         }
         if (!controller.signal.aborted && transcriptParts.length >= 2 && panel[0]) {
           await runCompanionReply(
@@ -587,8 +601,9 @@ export function BotGroupsPanel({
             `Synthesize a concise consensus summary and concrete next steps from this roundtable on "${text}":\n\n${transcriptParts.join('\n\n')}`,
             nextHistory,
             controller.signal,
-          );
+          ).catch(() => {});
         }
+        if (failures.length > 0) setFailedReplies((prev) => [...prev, ...failures]);
         return;
       }
 

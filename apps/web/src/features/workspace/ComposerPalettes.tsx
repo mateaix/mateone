@@ -36,7 +36,7 @@ export function SlashCommandPopover({
         <span className="font-medium">{t('chat.slashHint')}</span>
         <span>{t('chat.paletteNavHint')}</span>
       </div>
-      <div className="max-h-64 overflow-y-auto p-1.5">
+      <div className="max-h-[276px] overflow-y-auto p-1.5">
         {items.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             {t('chat.noMatches')}
@@ -147,7 +147,7 @@ export function AtMentionPopover({
         <span className="font-medium">{t('chat.atHint')}</span>
         <span>{t('chat.paletteNavHint')}</span>
       </div>
-      <div className="max-h-64 overflow-y-auto p-1.5">
+      <div className="max-h-[276px] overflow-y-auto p-1.5">
         {items.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
             {t('chat.noMatches')}

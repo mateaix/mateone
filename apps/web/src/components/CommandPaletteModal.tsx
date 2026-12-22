@@ -623,6 +623,9 @@ export function CommandPaletteModal({
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('cmd.placeholder')}
         data-testid="command-palette-modal"
         className="w-full max-w-xl overflow-hidden rounded-2xl border shadow-2xl"
         style={{

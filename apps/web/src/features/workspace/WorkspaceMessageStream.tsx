@@ -275,7 +275,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       }
     }
     syncSessionActivitySnapshot(selectedId, { turns, tokens, costUsd });
-  }, [selectedId, persistedMessages]);
+  }, [selectedId, persistedMessages, t]);
 
   useEffect(() => {
     setSelectMode(false);
@@ -350,7 +350,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
         ?.focusInstruction;
       const usage = estimateSessionContextUsage(persistedMessages);
       const lastId = persistedMessages[persistedMessages.length - 1]?.id ?? null;
-      const digest = buildCompactedContextDigest(persistedMessages, focusInstruction);
+      const digest = buildCompactedContextDigest(persistedMessages, focusInstruction, t);
       saveSessionCompaction(selectedId, {
         sessionId: selectedId,
         afterMessageId: lastId,
@@ -376,7 +376,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       window.removeEventListener(TRIGGER_CONTEXT_COMPACT_EVENT, onCompactEvent);
       window.removeEventListener('storage', bump);
     };
-  }, [selectedId, persistedMessages]);
+  }, [selectedId, persistedMessages, t]);
 
   useEffect(() => {
     publishContextUsageSnapshot(estimateSessionContextUsage(persistedMessages));
@@ -706,7 +706,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
               )}
             </div>
           )}
-          <div className="mo-chat-text-scale space-y-6 pb-6">
+          <div className="mo-chat-text-scale space-y-6 pb-10">
             {persistedMessages.map((m, msgIdx) => {
               if (m.role === 'user') {
                 const parsedUser = parseUserDisplayParts(m.contentText ?? '');

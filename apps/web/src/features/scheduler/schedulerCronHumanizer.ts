@@ -175,6 +175,38 @@ export function humanizeCron(
   return expr;
 }
 
+export function isOneShotCron(cronExpr: string): boolean {
+  const fields = cronExpr.trim().split(/\s+/);
+  if (fields.length !== 5) return false;
+  const [minF, hourF, domF, monF, dowF] = fields;
+  return (
+    /^\d+$/.test(minF) &&
+    /^\d+$/.test(hourF) &&
+    /^\d+$/.test(domF) &&
+    /^\d+$/.test(monF) &&
+    dowF === '*'
+  );
+}
+
+export function isOneShotScheduleCompleted(
+  schedule: {
+    cronExpr: string;
+    status: string;
+    lastRunAt?: number | null;
+    lastRunStatus?: string | null;
+    nextRunAt?: number | null;
+  },
+  nowMs = Date.now(),
+): boolean {
+  if (!isOneShotCron(schedule.cronExpr)) return false;
+  const hasRun =
+    Boolean(schedule.lastRunAt) ||
+    schedule.lastRunStatus === 'succeeded' ||
+    schedule.lastRunStatus === 'completed';
+  if (!hasRun) return false;
+  return schedule.nextRunAt == null || schedule.nextRunAt - nowMs > 300 * 86_400_000;
+}
+
 export function formatDurationLabel(durationMs: number | null | undefined): string {
   if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
     return '';

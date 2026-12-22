@@ -58,12 +58,14 @@ function stripGitPrefix(raw: string): string {
 export function parseUnifiedGitDiff(diffText: string): ParsedDiffFile[] {
   if (!diffText || !diffText.trim()) return [];
 
-  const rawLines = diffText.split(/\r?\n/);
+  const rawLines = diffText.replace(/\r?\n$/, '').split(/\r?\n/);
   const files: ParsedDiffFile[] = [];
   let curFile: ParsedDiffFile | null = null;
   let curHunk: ParsedDiffHunk | null = null;
   let oldCursor = 0;
   let newCursor = 0;
+  let oldRemaining: number | null = null;
+  let newRemaining: number | null = null;
 
   const flushHunk = () => {
     if (curFile && curHunk) {
@@ -171,9 +173,11 @@ export function parseUnifiedGitDiff(diffText: string): ParsedDiffFile[] {
 
     if (line.startsWith('@@ ')) {
       flushHunk();
-      const hunkMatch = /^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@(.*)$/.exec(line);
+      const hunkMatch = /^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@(.*)$/.exec(line);
       oldCursor = hunkMatch ? Number(hunkMatch[1]) : 1;
-      newCursor = hunkMatch ? Number(hunkMatch[2]) : 1;
+      newCursor = hunkMatch ? Number(hunkMatch[3]) : 1;
+      oldRemaining = hunkMatch ? (hunkMatch[2] !== undefined ? Number(hunkMatch[2]) : 1) : null;
+      newRemaining = hunkMatch ? (hunkMatch[4] !== undefined ? Number(hunkMatch[4]) : 1) : null;
       curHunk = {
         header: line,
         oldStart: oldCursor,
@@ -194,6 +198,7 @@ export function parseUnifiedGitDiff(diffText: string): ParsedDiffFile[] {
         text: line.slice(1),
       });
       newCursor += 1;
+      if (newRemaining !== null && newRemaining > 0) newRemaining -= 1;
     } else if (line.startsWith('-')) {
       curFile.deletions += 1;
       curHunk.lines.push({
@@ -203,6 +208,7 @@ export function parseUnifiedGitDiff(diffText: string): ParsedDiffFile[] {
         text: line.slice(1),
       });
       oldCursor += 1;
+      if (oldRemaining !== null && oldRemaining > 0) oldRemaining -= 1;
     } else if (line.startsWith('\\')) {
       curHunk.lines.push({
         kind: 'meta',
@@ -211,6 +217,9 @@ export function parseUnifiedGitDiff(diffText: string): ParsedDiffFile[] {
         text: line,
       });
     } else {
+      if (line === '' && oldRemaining === 0 && newRemaining === 0) {
+        continue;
+      }
       const content = line.startsWith(' ') ? line.slice(1) : line;
       curHunk.lines.push({
         kind: 'context',
@@ -220,6 +229,8 @@ export function parseUnifiedGitDiff(diffText: string): ParsedDiffFile[] {
       });
       oldCursor += 1;
       newCursor += 1;
+      if (oldRemaining !== null && oldRemaining > 0) oldRemaining -= 1;
+      if (newRemaining !== null && newRemaining > 0) newRemaining -= 1;
     }
   }
 

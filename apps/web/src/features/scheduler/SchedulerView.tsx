@@ -33,7 +33,7 @@ import {
   describeCron,
   type AutomationTemplate,
 } from './schedulerTemplates';
-import { formatRelativeTime } from './schedulerCronHumanizer';
+import { formatRelativeTime, isOneShotScheduleCompleted } from './schedulerCronHumanizer';
 import {
   SchedulerCreateModal,
   type SchedulerFormPayload,
@@ -445,15 +445,24 @@ export function SchedulerView({
     );
   };
 
-  const statusBadgeForSchedule = (status: string) => {
-    if (status === 'active') {
+  const statusBadgeForSchedule = (
+    schedule: Pick<Schedule, 'status' | 'cronExpr' | 'lastRunAt' | 'lastRunStatus' | 'nextRunAt'>,
+  ) => {
+    if (isOneShotScheduleCompleted(schedule, nowMs)) {
+      return {
+        cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
+        dot: 'bg-slate-400',
+        label: t('scheduler.status.completed'),
+      };
+    }
+    if (schedule.status === 'active') {
       return {
         cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
         dot: 'bg-emerald-500',
         label: t('scheduler.filterActive'),
       };
     }
-    if (status === 'hibernated') {
+    if (schedule.status === 'hibernated') {
       return {
         cls: 'bg-red-500/15 text-red-700 dark:text-red-300',
         dot: 'bg-red-500',
@@ -694,9 +703,9 @@ export function SchedulerView({
               ) : (
                 filteredSchedules.map((s) => {
                   const active = s.id === selectedId;
-                  const badge = statusBadgeForSchedule(s.status);
+                  const badge = statusBadgeForSchedule(s);
                   const nextRel =
-                    s.status === 'active' && s.nextRunAt
+                    s.status === 'active' && s.nextRunAt && !isOneShotScheduleCompleted(s, nowMs)
                       ? formatRelativeTime(s.nextRunAt, nowMs, locale, t)
                       : '';
                   const lastOk =
@@ -787,9 +796,11 @@ export function SchedulerView({
             {selected ? (
               <div className="space-y-5">
                 {(() => {
-                  const badge = statusBadgeForSchedule(selected.status);
+                  const badge = statusBadgeForSchedule(selected);
                   const nextRel =
-                    selected.status === 'active' && selected.nextRunAt
+                    selected.status === 'active' &&
+                    selected.nextRunAt &&
+                    !isOneShotScheduleCompleted(selected, nowMs)
                       ? formatRelativeTime(selected.nextRunAt, nowMs, locale, t)
                       : '';
                   return (

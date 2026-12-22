@@ -1,3 +1,4 @@
+import { translate } from '../../i18n';
 import type { SessionMessage } from './workspaceTypes';
 
 export interface SessionContextUsage {
@@ -94,7 +95,16 @@ export function estimateSessionContextUsage(
 export function buildCompactedContextDigest(
   messages: Pick<SessionMessage, 'role' | 'contentText'>[],
   focusInstruction?: string,
+  localeOrTranslator?:
+    | string
+    | ((key: string, params?: Record<string, string | number>) => string),
 ): string {
+  const tr =
+    typeof localeOrTranslator === 'function'
+      ? localeOrTranslator
+      : (key: string, params?: Record<string, string | number>) =>
+          translate(localeOrTranslator ?? 'en', key, params);
+
   const userMsgs = messages.filter((m) => m.role === 'user');
   const assistantMsgs = messages.filter((m) => m.role === 'assistant');
 
@@ -121,14 +131,19 @@ export function buildCompactedContextDigest(
   }
 
   const lines: string[] = [];
-  lines.push(`Turns summarized: ${userMsgs.length} user / ${assistantMsgs.length} assistant`);
+  lines.push(
+    tr('contextRing.digest.turnsSummarized', {
+      user: userMsgs.length,
+      assistant: assistantMsgs.length,
+    }),
+  );
   if (focusInstruction?.trim()) {
-    lines.push(`Focus to keep: ${focusInstruction.trim()}`);
+    lines.push(tr('contextRing.digest.focus', { focus: focusInstruction.trim() }));
   }
 
   if (decisionSet.size > 0) {
     lines.push('');
-    lines.push('Key topics:');
+    lines.push(tr('contextRing.digest.keyTopics'));
     for (const topic of decisionSet) {
       lines.push(`- ${topic}`);
     }
@@ -136,7 +151,7 @@ export function buildCompactedContextDigest(
 
   if (pathSet.size > 0) {
     lines.push('');
-    lines.push('Referenced files:');
+    lines.push(tr('contextRing.digest.referencedFiles'));
     for (const p of pathSet) {
       lines.push(`- \`${p}\``);
     }
@@ -150,11 +165,15 @@ export function buildCompactedContextDigest(
 
   if (lastUser || lastAssistant) {
     lines.push('');
-    lines.push('Latest exchange:');
-    if (lastUser) lines.push(`- User: ${lastUser.slice(0, 160)}${lastUser.length > 160 ? '...' : ''}`);
+    lines.push(tr('contextRing.digest.latestExchange'));
+    if (lastUser) {
+      lines.push(
+        `- ${tr('contextRing.digest.userRole')}: ${lastUser.slice(0, 160)}${lastUser.length > 160 ? '...' : ''}`,
+      );
+    }
     if (lastAssistant) {
       lines.push(
-        `- Assistant: ${lastAssistant.slice(0, 200)}${lastAssistant.length > 200 ? '...' : ''}`,
+        `- ${tr('contextRing.digest.assistantRole')}: ${lastAssistant.slice(0, 200)}${lastAssistant.length > 200 ? '...' : ''}`,
       );
     }
   }

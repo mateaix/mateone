@@ -267,7 +267,7 @@ mod tests {
     #[test]
     fn ffi_roundtrip_platform_theme_translate_and_inbox() {
         let ver = unsafe { take_and_free(mateone_version()) };
-        assert_eq!(ver, "0.2.0-SNAPSHOT");
+        assert_eq!(ver, "0.2.0");
 
         let plat = unsafe { take_and_free(mateone_platform_info_json()) };
         assert!(plat.contains("\"kind\""));

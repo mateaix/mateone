@@ -47,6 +47,18 @@ export function filterSelectOptions(options: UiSelectOption[], query: string): U
   });
 }
 
+export function findFirstEnabledOptionIndex(options: UiSelectOption[]): number {
+  const idx = options.findIndex((opt) => !opt.disabled);
+  return idx >= 0 ? idx : 0;
+}
+
+export function findLastEnabledOptionIndex(options: UiSelectOption[]): number {
+  for (let i = options.length - 1; i >= 0; i -= 1) {
+    if (!options[i]?.disabled) return i;
+  }
+  return 0;
+}
+
 interface MenuCoords {
   left: number;
   width: number;
@@ -82,6 +94,7 @@ export function UiSelect({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const wasOpenRef = useRef(false);
 
   const showSearch = searchable && options.length >= 8;
   const filteredOptions = useMemo(
@@ -135,15 +148,16 @@ export function UiSelect({
 
   useLayoutEffect(() => {
     if (!open) {
+      wasOpenRef.current = false;
       setSearchQuery('');
       return;
     }
     updatePosition();
-    const selectedIdx = Math.max(
-      0,
-      options.findIndex((o) => o.value === value && !o.disabled),
-    );
-    setFocusedIndex(selectedIdx);
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      const selectedIdx = options.findIndex((o) => o.value === value && !o.disabled);
+      setFocusedIndex(selectedIdx >= 0 ? selectedIdx : findFirstEnabledOptionIndex(options));
+    }
   }, [open, options, updatePosition, value]);
 
   useEffect(() => {
@@ -287,10 +301,10 @@ export function UiSelect({
             moveFocus(-1);
           } else if (e.key === 'Home') {
             e.preventDefault();
-            setFocusedIndex(0);
+            setFocusedIndex(findFirstEnabledOptionIndex(filteredOptions));
           } else if (e.key === 'End') {
             e.preventDefault();
-            setFocusedIndex(Math.max(0, filteredOptions.length - 1));
+            setFocusedIndex(findLastEnabledOptionIndex(filteredOptions));
           } else if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             commitOption(filteredOptions[focusedIndex]);
@@ -344,8 +358,11 @@ export function UiSelect({
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
                   onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setFocusedIndex(0);
+                    const nextQuery = e.target.value;
+                    setSearchQuery(nextQuery);
+                    setFocusedIndex(
+                      findFirstEnabledOptionIndex(filterSelectOptions(options, nextQuery)),
+                    );
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowDown') {
@@ -356,10 +373,10 @@ export function UiSelect({
                       moveFocus(-1);
                     } else if (e.key === 'Home') {
                       e.preventDefault();
-                      setFocusedIndex(0);
+                      setFocusedIndex(findFirstEnabledOptionIndex(filteredOptions));
                     } else if (e.key === 'End') {
                       e.preventDefault();
-                      setFocusedIndex(Math.max(0, filteredOptions.length - 1));
+                      setFocusedIndex(findLastEnabledOptionIndex(filteredOptions));
                     } else if (e.key === 'Enter') {
                       e.preventDefault();
                       commitOption(filteredOptions[focusedIndex]);
@@ -379,7 +396,7 @@ export function UiSelect({
                     aria-label="Clear filter"
                     onClick={() => {
                       setSearchQuery('');
-                      setFocusedIndex(0);
+                      setFocusedIndex(findFirstEnabledOptionIndex(options));
                       searchInputRef.current?.focus();
                     }}
                     className="mo-hover inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full"

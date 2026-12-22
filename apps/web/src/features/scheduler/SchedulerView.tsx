@@ -33,7 +33,11 @@ import {
   describeCron,
   type AutomationTemplate,
 } from './schedulerTemplates';
-import { formatRelativeTime, isOneShotScheduleCompleted } from './schedulerCronHumanizer';
+import {
+  formatRelativeTime,
+  isOneShotScheduleCompleted,
+  isScheduleEffectivelyActive,
+} from './schedulerCronHumanizer';
 import {
   SchedulerCreateModal,
   type SchedulerFormPayload,
@@ -225,8 +229,8 @@ export function SchedulerView({
   const filteredSchedules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return schedules.filter((s) => {
-      if (statusFilter === 'active' && s.status !== 'active') return false;
-      if (statusFilter === 'paused' && s.status === 'active') return false;
+      if (statusFilter === 'active' && !isScheduleEffectivelyActive(s, nowMs)) return false;
+      if (statusFilter === 'paused' && isScheduleEffectivelyActive(s, nowMs)) return false;
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -234,7 +238,7 @@ export function SchedulerView({
         s.agentKind.toLowerCase().includes(q)
       );
     });
-  }, [schedules, searchQuery, statusFilter]);
+  }, [schedules, searchQuery, statusFilter, nowMs]);
 
   const openBlankModal = () => {
     setEditingScheduleId(null);
@@ -684,12 +688,12 @@ export function SchedulerView({
                   {
                     id: 'active',
                     label: t('scheduler.filterActive'),
-                    count: schedules.filter((s) => s.status === 'active').length,
+                    count: schedules.filter((s) => isScheduleEffectivelyActive(s, nowMs)).length,
                   },
                   {
                     id: 'paused',
                     label: t('scheduler.filterPaused'),
-                    count: schedules.filter((s) => s.status !== 'active').length,
+                    count: schedules.filter((s) => !isScheduleEffectivelyActive(s, nowMs)).length,
                   },
                 ]}
               />
@@ -858,24 +862,26 @@ export function SchedulerView({
                           )}
                           <span>{t('scheduler.runNow')}</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleStatus(selected)}
-                          className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
-                          style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                        >
-                          {selected.status === 'active' ? (
-                            <>
-                              <Pause className="h-3.5 w-3.5" />
-                              <span>{t('scheduler.pause')}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Play className="h-3.5 w-3.5" />
-                              <span>{t('scheduler.resume')}</span>
-                            </>
-                          )}
-                        </button>
+                        {!isOneShotScheduleCompleted(selected, nowMs) && (
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleStatus(selected)}
+                            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
+                            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                          >
+                            {selected.status === 'active' ? (
+                              <>
+                                <Pause className="h-3.5 w-3.5" />
+                                <span>{t('scheduler.pause')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="h-3.5 w-3.5" />
+                                <span>{t('scheduler.resume')}</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(selected)}

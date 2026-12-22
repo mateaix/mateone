@@ -207,6 +207,19 @@ export function isOneShotScheduleCompleted(
   return schedule.nextRunAt == null || schedule.nextRunAt - nowMs > 300 * 86_400_000;
 }
 
+export function isScheduleEffectivelyActive(
+  schedule: {
+    cronExpr: string;
+    status: string;
+    lastRunAt?: number | null;
+    lastRunStatus?: string | null;
+    nextRunAt?: number | null;
+  },
+  nowMs = Date.now(),
+): boolean {
+  return schedule.status === 'active' && !isOneShotScheduleCompleted(schedule, nowMs);
+}
+
 export function formatDurationLabel(durationMs: number | null | undefined): string {
   if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
     return '';

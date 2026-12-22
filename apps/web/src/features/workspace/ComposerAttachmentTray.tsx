@@ -9,6 +9,7 @@ import {
 import { useI18n } from '../../i18n';
 import { formatImageBytes } from './composerImages';
 import { countPasteLines } from './composerLongPaste';
+import { formatQuotePreviewText } from './quoteFormatting';
 import type { AttachedContextChip } from './composerPalette';
 
 export interface ComposerAttachmentTrayProps {
@@ -85,7 +86,7 @@ export function ComposerAttachmentTray({
             />
             <span className="line-clamp-2 text-[11px]">
               <strong className="mr-1 font-medium">{t('chat.quoting')}:</strong>
-              {quotedText}
+              {formatQuotePreviewText(quotedText)}
             </span>
           </div>
           <button

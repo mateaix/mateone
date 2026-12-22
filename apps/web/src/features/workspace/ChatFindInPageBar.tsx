@@ -117,7 +117,7 @@ export function ChatFindInPageBar({ containerRef, contentSignature }: ChatFindIn
   return (
     <div
       data-find-bar="1"
-      className="mo-popover-panel sticky top-3 z-30 ml-auto mr-3 mb-[-44px] flex w-fit max-w-[calc(100%-24px)] items-center gap-1 rounded-xl border px-2 py-1.5 shadow-lg"
+      className="mo-popover-panel sticky top-2 z-30 ml-auto mr-3 mb-2 flex w-fit max-w-[calc(100%-24px)] items-center gap-1 rounded-xl border px-2 py-1.5 shadow-lg"
       style={{
         backgroundColor: 'var(--mo-composer-bg)',
         borderColor: 'var(--mo-composer-border)',

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { formatToolCallDisplay } from './toolCallDisplay';
+import { formatQuotePreviewText } from './quoteFormatting';
 import { InlineProcessNoteText } from './InlineProcessNoteText';
 import { ToolPayloadLightboxModal, type ToolPayloadPreview } from './ToolPayloadLightboxModal';
 import { summarizeToolWorkGroups } from './workGroupSummary';
@@ -45,7 +46,8 @@ export function AssistantAvatar({
 export function UserQuoteCard({ quoteText }: { quoteText: string; isZh?: boolean }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  const canCollapse = quoteText.split(/\r?\n/).length > 3 || quoteText.length > 180;
+  const displayText = useMemo(() => formatQuotePreviewText(quoteText), [quoteText]);
+  const canCollapse = displayText.split(/\r?\n/).length > 3 || displayText.length > 180;
   return (
     <div
       className="rounded-xl border border-l-2 px-2.5 py-1.5 text-xs"
@@ -62,7 +64,7 @@ export function UserQuoteCard({ quoteText }: { quoteText: string; isZh?: boolean
         }`}
       >
         <Quote className="mt-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
-        <span className="min-w-0 whitespace-pre-wrap break-words">{quoteText}</span>
+        <span className="min-w-0 whitespace-pre-wrap break-words">{displayText}</span>
       </div>
       {canCollapse && (
         <button

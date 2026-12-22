@@ -24,6 +24,14 @@ export function estimateVisualLines(text: string, charsPerLine = 56): number {
   return total;
 }
 
+export function countDisplayUserLines(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  const logicalLines = trimmed.split(/\r?\n/).length;
+  if (logicalLines >= 2) return logicalLines;
+  return estimateVisualLines(trimmed);
+}
+
 export function shouldCollapseUserMessage(
   text: string,
   threshold = USER_MESSAGE_COLLAPSE_LINE_THRESHOLD,
@@ -35,8 +43,9 @@ export function CollapsibleUserMessage({ text }: { text: string }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
 
-  const lineCount = useMemo(() => estimateVisualLines(text), [text]);
-  const collapsible = lineCount > USER_MESSAGE_COLLAPSE_LINE_THRESHOLD;
+  const visualLineCount = useMemo(() => estimateVisualLines(text), [text]);
+  const displayLineCount = useMemo(() => countDisplayUserLines(text), [text]);
+  const collapsible = visualLineCount > USER_MESSAGE_COLLAPSE_LINE_THRESHOLD;
 
   if (!collapsible) {
     return <div>{text}</div>;
@@ -79,7 +88,7 @@ export function CollapsibleUserMessage({ text }: { text: string }) {
           ) : (
             <>
               <ChevronDown className="h-3 w-3" />
-              <span>{t('chat.showMoreLines', { lines: lineCount })}</span>
+              <span>{t('chat.showMoreLines', { lines: displayLineCount })}</span>
             </>
           )}
         </button>

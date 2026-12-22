@@ -204,6 +204,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
 
   const dragDepthRef = useRef(0);
   const cwdBtnRef = useRef<HTMLButtonElement | null>(null);
+  const suppressBareNewlineUntilRef = useRef(0);
   const { recordPrompt, resetNavigation, navigateHistory } = useComposerPromptHistory();
   const handleSendWithHistory = () => {
     if (draft.trim()) recordPrompt(draft);
@@ -444,6 +445,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           rows={popoverPlacement === 'below' ? 3 : 2}
           value={draft}
           onChange={(e) => {
+            if (e.target.value === '\n' && performance.now() < suppressBareNewlineUntilRef.current) {
+              e.target.value = '';
+              e.target.style.height = 'auto';
+              return;
+            }
             resetNavigation();
             onDraftChange(
               e.target.value,
@@ -544,6 +550,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               prefs: deliveryPrefs,
             });
             if (enterAction !== 'none') {
+              suppressBareNewlineUntilRef.current = performance.now() + 100;
               e.preventDefault();
               if (enterAction === 'steer') {
                 triggerSteerNow();
@@ -552,6 +559,17 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               } else {
                 handleSendWithHistory();
               }
+            } else if (
+              e.key === 'Enter' &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing &&
+              trigger.kind === 'none' &&
+              deliveryPrefs.sendKeyMode === 'enter' &&
+              !draft.trim() &&
+              attachedChips.length === 0 &&
+              !quotedText?.trim()
+            ) {
+              e.preventDefault();
             }
           }}
           placeholder={t('chat.inputPlaceholder')}
@@ -733,7 +751,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               <button
                 type="button"
                 onClick={() => onInsertComposerChar('@')}
-                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg @[420px]:h-7 @[420px]:w-7"
                 style={{ color: 'var(--mo-fg-muted)' }}
                 title={t('chat.atHint')}
                 aria-label={t('chat.atHint')}
@@ -743,7 +761,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               <button
                 type="button"
                 onClick={() => onInsertComposerChar('/')}
-                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg @[420px]:h-7 @[420px]:w-7"
                 style={{ color: 'var(--mo-fg-muted)' }}
                 title={t('chat.slashHint')}
                 aria-label={t('chat.slashHint')}
@@ -753,7 +771,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg @[420px]:h-7 @[420px]:w-7"
                 style={{ color: 'var(--mo-fg-muted)' }}
                 title={t('chat.attachFile')}
                 aria-label={t('chat.attachFile')}
@@ -767,7 +785,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 variant="pill"
                 placement="auto"
                 minMenuWidth={270}
-                className="ml-0.5 min-w-0 max-w-[112px] shrink @[420px]:max-w-[148px] @[540px]:max-w-[168px] @[640px]:max-w-[192px]"
+                className="ml-0.5 min-w-0 max-w-[92px] shrink @[400px]:max-w-[132px] @[520px]:max-w-[168px] @[640px]:max-w-[192px]"
                 ariaLabel="Model Source"
                 value={modelSelection}
                 onChange={onModelSelectionChange}

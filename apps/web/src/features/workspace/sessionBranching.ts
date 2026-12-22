@@ -53,6 +53,11 @@ export async function forkSessionAtMessagePure(params: {
   return { id: targetId, title: created.session.title };
 }
 
+export function deriveEditedSessionTitle(nextText: string): string {
+  const collapsed = nextText.replace(/\s+/g, ' ').trim();
+  return collapsed.slice(0, 60);
+}
+
 export async function rewindSessionToUserMessagePure(params: {
   sessionId: string;
   targetUserMsg: SessionMessage;
@@ -128,7 +133,28 @@ export function useSessionBranching(params: {
       });
       const cutoffSeq = targetUserMsg.seq;
       const priorMessages = (detail?.messages ?? []).filter((m) => m.seq < cutoffSeq);
-      setDetail((cur) => (cur ? { ...cur, messages: priorMessages } : cur));
+      const isEditingFirstTurn = priorMessages.length === 0;
+      const nextTitle = isEditingFirstTurn ? deriveEditedSessionTitle(trimmed) : '';
+      setDetail((cur) => {
+        if (!cur) return cur;
+        if (isEditingFirstTurn && nextTitle) {
+          return {
+            ...cur,
+            session: {
+              ...cur.session,
+              session: { ...cur.session.session, title: nextTitle },
+            },
+            messages: priorMessages,
+          };
+        }
+        return { ...cur, messages: priorMessages };
+      });
+      if (isEditingFirstTurn && nextTitle) {
+        await apiRequest(`/api/v1/sessions/${encodeURIComponent(selectedId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ title: nextTitle }),
+        }).catch(() => {});
+      }
       void collabHubApi.tripRewindFence(selectedId, cutoffSeq).catch(() => {});
       onSessionsMutated?.();
       await onResendAfterRewind?.(trimmed, priorMessages);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bookmark, Check, ChevronDown, ChevronRight, Eraser, FileCode2, FileText, Minimize2, Pencil, RefreshCw, RotateCcw, Shuffle, X } from 'lucide-react';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTheme } from '../../theme';
@@ -259,6 +259,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   const [inlineEditBusy, setInlineEditBusy] = useState(false);
   const [hasNewWhileScrolledUp, setHasNewWhileScrolledUp] = useState(false);
   const [prevUserAbove, setPrevUserAbove] = useState<{ id: string; snippet: string } | null>(null);
+  const jumpSuppressUntilRef = useRef(0);
 
   useEffect(() => {
     if (!selectedId || persistedMessages.length === 0) return;
@@ -568,6 +569,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           if (!awayFromBottom) {
             setHasNewWhileScrolledUp(false);
           }
+          if (Date.now() < jumpSuppressUntilRef.current) return;
           const containerTop = el.getBoundingClientRect().top;
           const userNodes = el.querySelectorAll('[data-role="user"]');
           let candidate: { id: string; snippet: string } | null = null;
@@ -601,6 +603,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
             );
             if (targetEl instanceof HTMLElement) {
               userPinnedBottomRef.current = false;
+              jumpSuppressUntilRef.current = Date.now() + 650;
+              setPrevUserAbove(null);
               targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
           }}

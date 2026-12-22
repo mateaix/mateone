@@ -44,18 +44,23 @@ export function MermaidLightboxModal({
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const svgHostRef = useRef<HTMLDivElement>(null);
+  const fitScaleRef = useRef(1);
   const dragOriginRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
   const isOpen = Boolean(svg);
 
   const resetView = useCallback(() => {
-    setScale(1);
+    setScale(fitScaleRef.current);
     setPan({ x: 0, y: 0 });
   }, []);
 
   useEffect(() => {
     if (!isOpen) return;
-    resetView();
+    fitScaleRef.current = 1;
+    setScale(1);
+    setPan({ x: 0, y: 0 });
     setShowSource(false);
     setCopied(false);
     const onKeyDown = (e: KeyboardEvent) => {
@@ -81,6 +86,30 @@ export function MermaidLightboxModal({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isOpen, onClose, resetView]);
+
+  useEffect(() => {
+    if (!isOpen || showSource) return;
+    const raf = requestAnimationFrame(() => {
+      const stageEl = stageRef.current;
+      const svgEl = svgHostRef.current?.querySelector('svg');
+      if (!stageEl || !svgEl) return;
+      const stageRect = stageEl.getBoundingClientRect();
+      const availW = Math.max(120, stageRect.width - 64);
+      const availH = Math.max(120, stageRect.height - 64);
+      const vb = svgEl.viewBox?.baseVal;
+      const svgRect = svgEl.getBoundingClientRect();
+      const natW = vb && vb.width > 0 ? vb.width : svgRect.width;
+      const natH = vb && vb.height > 0 ? vb.height : svgRect.height;
+      if (natW > 0 && natH > 0) {
+        const rawFit = Math.min(availW / natW, availH / natH);
+        const autoFit = clampScale(Math.min(1.8, Math.max(1, rawFit)));
+        fitScaleRef.current = autoFit;
+        setScale(autoFit);
+        setPan({ x: 0, y: 0 });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isOpen, showSource, svg]);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -220,6 +249,7 @@ export function MermaidLightboxModal({
       </div>
 
       <div
+        ref={stageRef}
         className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/10"
         style={{
           backgroundColor: 'var(--mo-code-bg)',
@@ -253,6 +283,7 @@ export function MermaidLightboxModal({
           </pre>
         ) : (
           <div
+            ref={svgHostRef}
             className="max-h-full max-w-full p-6 [&_svg]:max-h-[78vh] [&_svg]:max-w-[88vw]"
             style={{
               transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`,

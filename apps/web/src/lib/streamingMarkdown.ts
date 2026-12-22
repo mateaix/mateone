@@ -61,7 +61,8 @@ function findUnescapedOutsideInlineCode(line: string, marker: string): number {
 export function repairStreamingMarkdown(raw: string): string {
   if (!raw) return raw;
 
-  const lines = raw.split('\n');
+  const normalized = raw.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
   let fence: FenceState | null = null;
   let inDisplayMath = false;
   let inBracketMath = false;
@@ -83,7 +84,7 @@ export function repairStreamingMarkdown(raw: string): string {
 
   // Strip dangling incomplete trailing link/image syntax outside code fences:
   // e.g. "See [documentation](https://ex" -> "See documentation"
-  let repaired = raw;
+  let repaired = normalized;
   if (!fence && !inDisplayMath && !inBracketMath) {
     const partialLinkMatch = /(!?)\[([^\]\n]{1,120})\]\(([^)\n]*)$/.exec(repaired);
     if (partialLinkMatch) {
@@ -174,11 +175,12 @@ export function splitStreamingMarkdownChunks(raw: string): StreamingMarkdownChun
     return { stableChunks: [], activeTail: '' };
   }
 
-  const lines = raw.split('\n');
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
   const blocks: string[] = [];
   let currentLines: string[] = [];
   let fence: FenceState | null = null;
-  let inDisplayMath = false;
+  let inDollarMath = false;
+  let inBracketMath = false;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
@@ -186,17 +188,17 @@ export function splitStreamingMarkdownChunks(raw: string): StreamingMarkdownChun
     fence = updateFenceState(line, fence);
     if (!wasInFence && fence === null) {
       const trimmed = line.trim();
-      if (trimmed === '$$') {
-        inDisplayMath = !inDisplayMath;
-      } else if (trimmed.includes('\\[') && !trimmed.includes('\\]')) {
-        inDisplayMath = true;
-      } else if (inDisplayMath && trimmed.includes('\\]')) {
-        inDisplayMath = false;
+      if (trimmed === '$$' && !inBracketMath) {
+        inDollarMath = !inDollarMath;
+      } else if (!inDollarMath && !inBracketMath && trimmed.includes('\\[') && !trimmed.includes('\\]')) {
+        inBracketMath = true;
+      } else if (inBracketMath && trimmed.includes('\\]')) {
+        inBracketMath = false;
       }
     }
 
     const isBlank = line.trim() === '';
-    if (isBlank && fence === null && !inDisplayMath) {
+    if (isBlank && fence === null && !inDollarMath && !inBracketMath) {
       // Peek next non-blank line: keep contiguous list/indented continuations together
       // when helpful, otherwise finalize the completed block cleanly.
       if (currentLines.length > 0) {
@@ -451,7 +453,7 @@ export function normalizeBareLatexMath(markdown: string): string {
     return markdown;
   }
 
-  const lines = markdown.split('\n');
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const outLines: string[] = [];
   let fence: FenceState | null = null;
   let inDisplayDollarMath = false;

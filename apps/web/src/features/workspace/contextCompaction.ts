@@ -92,6 +92,15 @@ export function estimateSessionContextUsage(
   };
 }
 
+export function stripReasoningTags(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+    .replace(/<think(?:ing)?>[\s\S]*$/gi, '')
+    .trim();
+}
+
 export function buildCompactedContextDigest(
   messages: Pick<SessionMessage, 'role' | 'contentText'>[],
   focusInstruction?: string,
@@ -113,7 +122,7 @@ export function buildCompactedContextDigest(
   const pathRegex = /(?:[a-zA-Z0-9_.-]+\/)+[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+/g;
 
   for (const m of messages) {
-    const text = m.contentText ?? '';
+    const text = stripReasoningTags(m.contentText ?? '');
     const foundPaths = text.match(pathRegex);
     if (foundPaths) {
       for (const p of foundPaths) {
@@ -158,8 +167,8 @@ export function buildCompactedContextDigest(
   }
 
   const lastUser = userMsgs[userMsgs.length - 1]?.contentText?.replace(/\s+/g, ' ').trim();
-  const lastAssistant = assistantMsgs[assistantMsgs.length - 1]?.contentText
-    ?.replace(/```[\s\S]*?```/g, '[code]')
+  const lastAssistant = stripReasoningTags(assistantMsgs[assistantMsgs.length - 1]?.contentText ?? '')
+    .replace(/```[\s\S]*?```/g, '[code]')
     .replace(/\s+/g, ' ')
     .trim();
 

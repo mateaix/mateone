@@ -66,6 +66,45 @@ export interface ArenaDiffResult {
 
 const MAX_LCS_LINES = 400;
 
+function extractSimilarityTokens(raw: string): Set<string> {
+  const cleaned = (raw ?? '')
+    .replace(/\*\*|__|~~|`|#|>|\[|\]|\([^)]*\)/g, ' ')
+    .toLowerCase();
+  const tokens = new Set<string>();
+  const asciiMatches = cleaned.match(/[a-z0-9_]{2,}/g);
+  if (asciiMatches) {
+    for (const w of asciiMatches) tokens.add(w);
+  }
+  const cjkRuns = cleaned.match(/[\u4e00-\u9fff]+/g);
+  if (cjkRuns) {
+    for (const run of cjkRuns) {
+      if (run.length === 1) {
+        tokens.add(run);
+      } else {
+        for (let i = 0; i < run.length - 1; i += 1) {
+          tokens.add(run.slice(i, i + 2));
+        }
+      }
+    }
+  }
+  return tokens;
+}
+
+export function computeTextOverlapSimilarityPct(leftText: string, rightText: string): number {
+  const aTrim = (leftText ?? '').trim();
+  const bTrim = (rightText ?? '').trim();
+  if (!aTrim && !bTrim) return 100;
+  if (!aTrim || !bTrim) return 0;
+  const setA = extractSimilarityTokens(aTrim);
+  const setB = extractSimilarityTokens(bTrim);
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let intersection = 0;
+  for (const tok of setA) {
+    if (setB.has(tok)) intersection += 1;
+  }
+  return Math.min(100, Math.max(0, Math.round(((2 * intersection) / (setA.size + setB.size)) * 100)));
+}
+
 export function computeLineDiff(leftText: string, rightText: string): ArenaDiffResult {
   const rawLeft = (leftText ?? '').replace(/\r\n/g, '\n').split('\n');
   const rawRight = (rightText ?? '').replace(/\r\n/g, '\n').split('\n');
@@ -132,7 +171,11 @@ export function computeLineDiff(leftText: string, rightText: string): ArenaDiffR
   }
 
   const denom = Math.max(m, n);
-  const similarityPct = denom === 0 ? 100 : Math.round((sameCount / denom) * 100);
+  const lineSim = denom === 0 ? 100 : Math.round((sameCount / denom) * 100);
+  const similarityPct =
+    normLeft.length > 0 && normRight.length > 0
+      ? Math.max(lineSim, computeTextOverlapSimilarityPct(leftText, rightText))
+      : lineSim;
 
   return {
     lines,

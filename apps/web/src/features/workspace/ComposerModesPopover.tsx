@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
+  ChevronRight,
   Columns2,
   Gauge,
   Scale,
@@ -23,6 +24,7 @@ export interface ComposerModesPopoverProps {
   availableEfforts: ReasoningEffortLevel[];
   onReasoningEffortChange?: (effort: ReasoningEffortLevel) => void;
   hasCliSelection: boolean;
+  hasCustomCliPermission?: boolean;
   showCliOptions: boolean;
   onToggleCliOptions: () => void;
   cliSummaryLabel?: string;
@@ -51,6 +53,7 @@ export function ComposerModesPopover({
   availableEfforts,
   onReasoningEffortChange,
   hasCliSelection,
+  hasCustomCliPermission = false,
   showCliOptions,
   onToggleCliOptions,
   cliSummaryLabel,
@@ -79,6 +82,7 @@ export function ComposerModesPopover({
     compareMode ||
     debateMode ||
     reasoningEffort !== 'auto' ||
+    hasCustomCliPermission ||
     showCliOptions ||
     deliveryPrefs.sendKeyMode !== 'enter';
 
@@ -294,11 +298,14 @@ export function ComposerModesPopover({
                   }}
                 >
                   <span className="text-[11px] font-medium">{t('composer.cliSettingsShort')}</span>
-                  {cliSummaryLabel && (
-                    <span className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {cliSummaryLabel}
-                    </span>
-                  )}
+                  <span className="flex shrink-0 items-center gap-1">
+                    {cliSummaryLabel && (
+                      <span className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {cliSummaryLabel}
+                      </span>
+                    )}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                  </span>
                 </button>
               </div>
             )}

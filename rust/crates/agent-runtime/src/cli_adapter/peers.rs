@@ -38,7 +38,8 @@ pub(super) fn all_peer_specs() -> Vec<PeerProbeSpec<'static>> {
     let claude_caps = default_stream_caps(true, true, true);
     let codex_caps = default_stream_caps(true, true, true);
     let kimi_caps = default_stream_caps(true, true, true);
-    let qoder_caps = default_stream_caps(true, true, false);
+    let mut qoder_caps = default_stream_caps(true, true, false);
+    qoder_caps.custom_base_url = false;
     let qwen_caps = default_stream_caps(true, true, false);
     let codebuddy_caps = default_stream_caps(true, true, false);
     let workbuddy_caps = default_stream_caps(true, true, false);

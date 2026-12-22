@@ -802,6 +802,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               availableEfforts={availableEfforts}
               onReasoningEffortChange={onReasoningEffortChange}
               hasCliSelection={hasCliSelection}
+              hasCustomCliPermission={hasCliSelection && cliPermissionMode !== 'default'}
               showCliOptions={showCliOptions}
               onToggleCliOptions={() => {
                 onSetShowCliOptions((v) => {
@@ -846,6 +847,23 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               >
                 <span>{t('composer.debateShort')}</span>
                 <X className="h-2.5 w-2.5 shrink-0" />
+              </button>
+            )}
+            {!compareMode && hasCliSelection && cliPermissionMode === 'plan' && (
+              <button
+                type="button"
+                data-testid="composer-active-plan-chip"
+                onClick={() => props.onSetCliPermissionMode('default')}
+                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+                title="Plan"
+              >
+                <span>Plan</span>
+                <X className="h-2.5 w-2.5 shrink-0 opacity-70" />
               </button>
             )}
             {!compareMode && reasoningEffort !== 'auto' && (

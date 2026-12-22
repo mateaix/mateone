@@ -220,11 +220,13 @@ export function buildModelSourceOptions(params: {
         const pref = cliPrefsMap[h.kind];
         const regionTag =
           h.region === 'domestic' ? translate(effLocale, 'ws.route.regionCn') : '';
+        const canAutoBridge =
+          pref?.credentialMode !== 'native' && h.capabilities?.customBaseUrl !== false;
         const statusPart = h.loggedIn
           ? translate(effLocale, 'ws.route.signedIn')
-          : pref?.credentialMode === 'native'
-            ? translate(effLocale, 'ws.route.loginRequired')
-            : translate(effLocale, 'ws.route.autoBridge');
+          : canAutoBridge
+            ? translate(effLocale, 'ws.route.autoBridge')
+            : translate(effLocale, 'ws.route.loginRequired');
         const activeModel = pref?.defaultModel || h.detectedModel || '';
         const modelPart = activeModel ? `${formatModelShort(activeModel, effLocale)} · ` : '';
         return {

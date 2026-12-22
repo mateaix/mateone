@@ -791,9 +791,14 @@ pub fn build_cli_command_spec_with_images(
                 "--json".to_string(),
                 "--client".to_string(),
                 "mateone".to_string(),
-                "-C".to_string(),
-                req.cwd.clone(),
             ];
+            let trimmed_cwd = req.cwd.trim();
+            if trimmed_cwd.is_empty() || trimmed_cwd == "." {
+                args.push("--no-cwd".to_string());
+            } else {
+                args.push("-C".to_string());
+                args.push(trimmed_cwd.to_string());
+            }
             if let Some(sid) = resume {
                 args.push("--conversation".to_string());
                 args.push(sid.to_string());

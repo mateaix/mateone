@@ -38,14 +38,21 @@ All authenticated APIs require `Authorization: Bearer <jwt>` (or `/api/v1/auth/l
 - `/api/v1/schedules/**`, `POST /api/v1/webhooks/{token}` (public webhook receiver)
 - `/api/v1/goals/**`: long-horizon session goals & due evaluation
 - `/api/v1/memory/**`: CRUD, `/search` (64-dim vector + FTS), `/import`, `/export`, `/consolidate`, `/learn`, `/edges`, `/graph`, `/graph-search` (temporal decay), `/distill`
-- `/api/v1/im/**`: 7-platform IM hub (`feishu`, `dingtalk`, `wecom`, `wechat_ilink`, `slack`, `telegram`, `discord`)
+- `/api/v1/im/**`: 8-platform IM hub (`feishu`, `dingtalk`, `wecom`, `wechat`, `slack`, `telegram`, `discord`, `imessage`) with official brand icons and outbound approval notification dispatch (`dispatchNotificationForChannel`)
 - `/api/v1/skills/**`, `/api/v1/plugins/**`, `/api/v1/mcp/servers/**`, `/api/v1/ghost-cards/**`, `/api/v1/mcp/view-states`, `/api/v1/media/**`, `/api/v1/voice/**`
 
-### Enterprise Extensions (Phase VI)
-- `/api/v1/tenants/**`: multi-tenant workspaces, member roles (`OWNER`/`ADMIN`/`MEMBER`/`VIEWER`/`BOT`), scoped API keys (`mo_live_*`), `/rbac/check`
-- `/api/v1/audit/logs`, `/api/v1/audit/verify`: immutable SHA-256 hash-chained security audit trail
-- `/api/v1/events/stream`, `/api/v1/events/publish`, `/api/v1/events/recent`: real-time SSE hub
-- `/api/v1/workflows/**`: Workflow DAG creation (Kahn cycle rejection), parallel wave execution, `APPROVAL` checkpoint pause/resume
+### Enterprise Control Plane & Live Sync (`v0.2.0`, Flyway V1–V7)
+All enterprise endpoints enforce workspace membership and RBAC via `EnterpriseTenantAccessGuard` using `X-Tenant-Id` header or `tenantId` query parameter (falling back cleanly to `org-default` for standalone dev). Auth refresh uses `POST /api/v1/auth/refresh`; server-side `local-skip` login is gated by `MATEONE_LOCAL_SKIP_ENABLED`.
+
+- **Governance & Shared Org Brain**: `GET/PUT /api/v1/enterprise/governance-policy`, `GET/POST /api/v1/enterprise/shared-memories`, `DELETE /api/v1/enterprise/shared-memories/{id}` (persisted in Flyway V6; broadcasts `enterprise.governance.updated`)
+- **Headless Pipelines & IM Approval Cards**: `GET /api/v1/enterprise/pipelines`, `POST /api/v1/enterprise/pipelines/{pipelineId}/trigger`, `GET /api/v1/enterprise/pipelines/runs`, `GET/POST /api/v1/enterprise/approvals`, `POST /api/v1/enterprise/approvals/{approvalId}/decide`, `POST /api/v1/enterprise/pipelines/reset-history` (dispatches IM notifications via enabled bindings; broadcasts `enterprise.approval.updated`)
+- **Real SSH & Cloud Sandbox Compute Offload**: `GET/POST /api/v1/enterprise/offload/jobs`, `POST /api/v1/enterprise/offload/jobs/{id}/complete`, `POST /api/v1/enterprise/offload/jobs/{id}/cancel`, `POST /api/v1/enterprise/offload/jobs/reset` (async execution via `RealComputeOffloadExecutor` for registered SSH hosts and HTTP `/v1/exec` cloud sandboxes; broadcasts `enterprise.offload.updated`)
+- **Server-Aggregated Executive ROI Ledger**: `GET /api/v1/enterprise/roi/summary`, `GET /api/v1/enterprise/roi/report`, `POST /api/v1/enterprise/roi/telemetry` (persisted per tenant/month/seat in Flyway V7 `enterprise_roi_telemetry`; combines live spend/savings/DLP/acceptance rollups with `DailyModelUsageRepository`; broadcasts `enterprise.roi.updated`)
+- **Tenants, Audit & Workflows**:
+  - `/api/v1/tenants/**`: multi-tenant workspaces, member roles (`OWNER`/`ADMIN`/`MEMBER`/`VIEWER`/`BOT`), scoped API keys (`mo_live_*`), `/rbac/check`
+  - `/api/v1/audit/logs` (`GET` requires `AUDIT_READ`, `POST` requires `SESSION_RUN`), `/api/v1/audit/verify`: immutable SHA-256 hash-chained security audit trail
+  - `/api/v1/events/stream` (`Cache-Control: no-cache`, `X-Accel-Buffering: no`), `/api/v1/events/publish`, `/api/v1/events/recent`: authenticated SSE hub consumed via streaming `fetch`
+  - `/api/v1/workflows/**`: Workflow DAG creation (Kahn cycle rejection), parallel wave execution, `APPROVAL` checkpoint pause/resume
 - `/actuator/health`, `/actuator/info`, `/actuator/metrics`: Spring Boot Actuator health & Micrometer metrics
 
 ## 3. Rust Agent Runtime Engineering Endpoints (`--runtime-port`, daemon default `:8082`)

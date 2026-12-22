@@ -41,7 +41,8 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 
 ## 参考资料
 
-- [工作台入口和快捷键](USER_GUIDE.md) · [30 个本机 CLI 与本地桥接说明](CLI_AND_BRIDGE.md)
+- [工作台入口和快捷键](USER_GUIDE.md) · [30 个本机 CLI 与本地桥接说明](CLI_AND_BRIDGE.md) · [v0.2.0 更新日志](../CHANGELOG.md)
+- [v0.2.0 发布说明（中文）](releases/zh-CN/0.2.0.md) · [v0.2.0 Release Notes (EN)](releases/en/0.2.0.md)
 - [部署与本地开发指南](DEPLOYMENT.md) · [接口参考](API.md) · [系统架构](../ARCHITECTURE.md) · [界面规范](UI_DESIGN_SPEC.md)
 
 ## 维护与构建

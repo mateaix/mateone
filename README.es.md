@@ -17,9 +17,9 @@
 | **30 CLI locales + Puente Rust** | Detecta 9 CLI regionales y 21 globales (16 con pool ACP + Codex App Server), lee el modelo configurado (TOML/JSON/YAML) y descarta shims rotos. Permite filtrar **Solo ACP**, probar en lote y usar Ollama, LM Studio, Magpie o tu propia API en cualquier CLI. |
 | **Arena comparativa y debate** | Preajustes `Local vs Nube`, `Modelo vs CLI` y `CLI vs CLI` con intercambio A ⇄ B. El **modo ciego** oculta nombres en críticas y juez; incluye vista Diff, barra de velocidad/tokens/coste, **clasificación W-L-T** y copia/descarga `.md` (`Alt+B` / `Alt+D`). |
 | **Multimodal de 4 protocolos** | Pegar o arrastrar imágenes con anotación en visor. El puente Rust traduce entre **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** y entrega imágenes nativas a `codex`, `opencode`, `aider` y pares ACP. |
-| **Equipos de agentes y Worktrees** | Divide tareas en árboles Git aislados, revisa cambios por turno con reversión puntual y aprueba operaciones sensibles antes de ejecutarlas. |
-| **Flujo diario** | Popover rápido de carpetas (Extra Dirs y Worktrees), barra fija Plan/Todo, tarjetas de aclaración, dictado por voz, cola durante el streaming, exportación Markdown o PNG 2×, mapa de calor de 12 semanas, barra lateral personalizable y `⌘F` / `⌘/` / `⌘±`. |
-| **Equipo personal → Servidor abierto** | Empieza en SQLite local sin Java. Cambia a modo híbrido o Docker Compose para aprobaciones, tareas programadas, objetivos, PR, bots IM, RBAC y FinOps en el mismo repositorio. |
+| **Equipos de agentes y Worktrees** | Trabaja en árboles Git aislados con visor **Split / Unified** (filtro y actualización automática), bloques de código con ajuste/envío a terminal, vista previa de reversión, tarjetas planas de herramientas y aprobaciones. |
+| **Flujo diario** | Popover de carpetas (Extra Dirs y Worktrees), barra fija Plan/Todo, tarjetas de aclaración, dictado por voz, programador Cron visual con línea de tiempo global, **8 plataformas IM** con iconos oficiales, mapa de calor de 12 semanas y `⌘F` / `⌘/` / `⌘±`. |
+| **Equipo personal → Servidor empresarial** | Empieza en SQLite local sin Java. Cambia a modo híbrido o Docker Compose para RBAC multi-tenant, persistencia Flyway V6/V7, consola de Gobernanza, flujo SSE en vivo, envío real de aprobaciones IM, descarga SSH/sandbox y ROI agregado. |
 
 ## Inicio rápido
 
@@ -154,7 +154,7 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 - **Uso diario** · [Guía en español](docs/content/es/start/home.md) · [30 CLI locales y puente](docs/CLI_AND_BRIDGE.md)
 - **Despliegue y API** · [Instalación e inicio](docs/content/es/start/install.md) · [Referencia API](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **Contribuir** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Toda la documentación](docs/README.md)
+- **Contribuir** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.0 Release Notes](docs/releases/en/0.2.0.md) · [Security](SECURITY.md) · [Toda la documentación](docs/README.md)
 
 ## Ayuda y contribuciones
 

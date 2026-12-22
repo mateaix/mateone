@@ -17,9 +17,9 @@
 | **30 Coding CLIs + Bridge Proxy** | Auto-detects 9 regional and 21 global CLIs (16 with ACP warm pools + Codex App Server), reads configured models from TOML/JSON/YAML, and skips broken shims. Filter by **ACP Only**, run single or batch read-only tests, and drive any CLI with Ollama, LM Studio, Magpie, or your own keys. |
 | **Side-by-Side Arena & Debate** | Includes `Local vs Cloud`, `Model vs CLI`, and `CLI vs CLI` presets plus A ⇄ B swap. **Blind Mode** hides names through critiques and the judge; compare with inline Line-Diff, speed/similarity/cost summary, **W-L-T Leaderboard**, and Copy/Save `.md` (`Alt+B` / `Alt+D`). |
 | **4-Way Multimodal Images** | Paste or drag images with inline lightbox annotation. The Rust `llm-bridge` converts image payloads across **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** and forwards native attachments to `codex`, `opencode`, `aider`, and ACP peers. |
-| **Parallel Agent Teams & Worktrees** | Run teammates in isolated Git worktrees, track per-turn ChangeSets with single-turn rollback, annotate `/diff` line by line, and confirm high-risk actions via approval cards. |
-| **Daily workflow** | Folder popover (Extra Dirs + Worktrees), pinned Plan/Todo bar, interactive clarification cards, voice dictation, queue-while-streaming, and long-paste folding. Export selected turns as Markdown or 2× PNG, check the 12-week heatmap, customize the sidebar, and use `⌘F` / `⌘/` / `⌘±`. |
-| **Solo laptop → Team server** | Run solo in SQLite mode with no Java required. Switch to Hybrid or Docker Compose for team approvals, scheduler, goals, PR tracking, IM bots, RBAC, and FinOps—all in this repo. |
+| **Parallel Agent Teams & Worktrees** | Run teammates in isolated Git worktrees, review **Split / Unified** diffs with file filter & post-turn auto-refresh, inspect smart collapsible code blocks (wrap + terminal prefill), track per-turn ChangeSets with rich rewind preview, and confirm high-risk actions via flattened tool-call & approval cards. |
+| **Daily workflow** | Folder popover (Extra Dirs + Worktrees), pinned Plan/Todo bar, interactive clarification cards, voice dictation, visual Cron builder with global run timeline, **8 IM platforms** with official brand icons, and 12-week heatmap. Customize the sidebar and use `⌘F` / `⌘/` / `⌘±`. |
+| **Solo laptop → Enterprise server** | Run solo in SQLite mode with no Java required. Switch to Hybrid or Docker Compose for multi-tenant RBAC, Flyway V6/V7 persistence, org FinOps/DLP Governance console, live SSE sync, IM approval dispatch, real SSH / cloud sandbox compute offload, and Executive ROI—all in this repo. |
 
 ## Quick start
 
@@ -169,7 +169,7 @@ Already using Magpie? [Connect its gateway](docs/content/en/models/local.md#conn
 
 - **Use the workspace** · [Documentation home](docs/content/en/start/home.md) · [30 Local CLIs & bridge reference](docs/CLI_AND_BRIDGE.md) · [Complete Chinese reference](docs/USER_GUIDE.md)
 - **Deploy and integrate** · [Install and quick start](docs/content/en/start/install.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
+- **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.0 Release Notes](docs/releases/en/0.2.0.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
 
 ## Get help or contribute
 

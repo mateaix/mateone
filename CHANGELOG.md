@@ -7,40 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0-SNAPSHOT] - Unreleased
+## [0.2.0] - 2026-12-22
 
 ### Added
-- **Workspace Composer & Multimodal Input**:
-  - Clipboard image paste and drag-and-drop upload with gallery lightbox preview and multimodal dispatch; inline image annotation canvas (pen, rectangle, arrow) burning annotations straight back into the composer.
-  - Native and in-app project folder picker dialog (`ProjectFolderDialog`), plus a quick workspace popover anchored on the folder pill for **Extra Dirs** multi-directory context, Git Worktree switching, and recent projects.
-  - Voice input / dictation (`VoiceInputButton` with animated equalizer bars) inside both the composer and inline user message editor, with multi-locale speech recognition mapping and graceful permission/support notices.
-  - Modular long-paste auto-collapse cards with preview/expand modal, composer prompt history navigation (`↑` / `↓`), and automatic chip detection for pasted local paths and session links.
-- **Conversation Reading, Navigation & Review**:
-  - Clickable local file link chips (`path:line:col`) with context menu, Inspector line jump, and Tauri desktop reveal-in-file-manager / open-in-editor actions.
-  - Collapsible tool-call work-groups with payload inspection lightbox, sanitized inline SVG code-block preview reusing the fullscreen lightbox, and upgraded gallery image & Mermaid fullscreen lightboxes.
-  - In-conversation find-in-page (`⌘F` / `Ctrl+F`), stream navigation chips (jump to previous user prompt & jump to bottom with new-content pulse), and interrupted-turn recovery banner.
-  - Long user message auto-collapse, inline user message edit & resend, real-time pinned Plan/Todo progress bar, and interactive single/multi-select clarification question cards.
-  - Multi-select message share export supporting Markdown copy/download and 2× HiDPI PNG share cards.
-- **Unified 4-Way Multimodal Image Pipeline**:
-  - Java `RustLlmBridgeAdapter` multimodal payloads and fallback sanitization in `SessionApplicationService` & Rust harness preview stripping.
-  - Rust `llm-bridge` 4-way cross-protocol image translation across OpenAI Chat (`image_url`), OpenAI Responses (`input_image`), Anthropic (`image` base64), and Gemini (`inlineData`).
-  - Native CLI image delivery: `codex` App Server `localImage` and `codex exec -i`, `opencode -f` with auto-injected `OPENCODE_CONFIG_CONTENT` image modalities, `aider --read`, and ACP `promptCapabilities.image`.
-- **30 Local CLI Ecosystem & Deep Probing**:
+- **Enterprise Control Plane, Multi-Tenant RBAC & Desktop-to-Java Wiring**:
+  - **Authentication & Security Gates**: Automatic `refreshToken` renewal on HTTP `401` with deduplicated in-flight refresh, `MATEONE_LOCAL_SKIP_ENABLED` server-side gate restricting `local-skip` fallback strictly to non-backend loopback mode, and Tauri origin patterns (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) in CORS defaults.
+  - **Governance Console & Desktop Sync**: Added the Admin **Governance** tab (`AdminGovernanceTab`) for org-wide FinOps/DLP policy publishing, one-click sync to the local Rust bridge, and shared organization memory management; added startup & post-login desktop runtime port sync, public webhook URL resolution, and org governance auto-sync.
+  - **Flyway V6 Persistence & Tenant RBAC**: Added `V6__enterprise_governance_automation_offload.sql` (5 tables: `enterprise_governance_policies`, `enterprise_shared_memories`, `enterprise_pipeline_runs`, `enterprise_approval_cards`, `enterprise_offload_jobs`) and centralized `EnterpriseTenantAccessGuard` enforcing workspace membership and permissions across Governance, Automation, Offload, Audit Log, and Executive ROI controllers (with cross-tenant update protection in `EnterpriseStateRepositoryAdapter` and `SESSION_RUN` gating on audit log writes).
+  - **Flyway V7 Server-Aggregated Executive ROI Ledger**: Added `V7__enterprise_roi_telemetry.sql` (`enterprise_roi_telemetry`) and `POST /api/v1/enterprise/roi/telemetry`. `ExecutiveRoiApplicationService` aggregates spend, savings, cache hit rate, DLP hits/blocks, AI code acceptance, and per-department seats across tenant members, and builds a live model efficiency leaderboard from `DailyModelUsageRepository`.
+  - **Authenticated Live SSE Event Stream**: Added `fetch`-based streaming client (`apps/web/src/lib/enterpriseEventStream.ts`) with Bearer auth, `401` refresh retry, exponential backoff, and live `enterprise.*` event topics (`enterprise.governance.updated`, `enterprise.approval.updated`, `enterprise.offload.updated`, `enterprise.roi.updated`). Added `EventBusRealtimeEventPublisher` and explicit `Cache-Control: no-cache` + `X-Accel-Buffering: no` headers on `/api/v1/events/stream`.
+  - **Real IM Approval Card Dispatch**: Connected `EnterpriseAutomationApplicationService` to `ImGatewayApplicationService.dispatchNotificationForChannel` so high-risk pipeline triggers, approval cards, and approval decisions dispatch outbound notifications to enabled IM channel bindings.
+  - **Real Async SSH & Cloud Sandbox Compute Offload**: Added `ComputeOffloadExecutorPort` and `RealComputeOffloadExecutor` supporting argument-array SSH execution (flag-injection validation, `0600` temp private key cleanup, 16 KB output cap, 60s timeout, force-cancel) and HTTP `POST {endpointUrl}/v1/exec` cloud sandbox execution, plus `failed` job state UI across all 5 locales.
+- **Workspace Chat, Coding & Diff Review**:
+  - **Split / Unified Diff Viewer & Smart Code Blocks**: Added Split and Unified diff modes with file filter and semantic light/dark diff palette tokens; auto-refreshes open Git Diff panel when a turn finishes. Added `CodeBlockCard` with line-wrap toggle, auto-collapse beyond 28 lines, and one-click shell command prefill into the terminal.
+  - **Rich Rewind Preview & Prompt Navigation**: Added `RewindConfirmModal` summarizing affected turns and files before rollback, plus `PrevMessageJumpChip` and bottom jump chip with new-content pulse.
+  - **Flattened Tool-Call Cards & Slim Action Bar**: Replaced nested JSON/shell wrappers with clean flat tool-call summaries (live status while running, collapsed one-line summary on success, expanded formatted command/result, full errors on failure), folded pre-tool process notes, and slimmed the per-message action bar.
+  - **Context, Math & Attribution**: Rendered multiline LaTeX math reliably (`$$` / `\[` + CRLF hardening), stripped `<think>`/`<thinking>` reasoning tags from `/compact` digests and quote previews, added a real monotonic context usage ring, and showed per-message model attribution.
+  - **Composer, Multimodal & Workspace Input**: Clipboard image paste and drag-and-drop upload with gallery lightbox annotation (pen, rectangle, arrow); multi-platform directory picker dialog (`ProjectFolderDialog`) and inline workspace popover for **Extra Dirs**, Git Worktrees, and multi-device targets; voice input/dictation (`VoiceInputButton`); long-paste auto-collapse cards; composer prompt history (`↑` / `↓`); clickable `path:line:col` file links; inline SVG preview lightbox; in-chat find (`⌘F` / `Ctrl+F`); pinned Plan/Todo progress bar; interactive single/multi-select clarification cards; multi-select share export (Markdown & 2× HiDPI PNG).
+- **30 Local CLI Ecosystem & Unified 4-Way Multimodal Images**:
   - Expanded local CLI registry from 15 to **30** peers (`aider`, `github-copilot`, `goose`, `amp`, `droid`, `cline`, `kiro`, `auggie`, `kilo`, `crush`, `vibe`, `openhands`, `rovo-dev`, `roo-code`, `plandex`), bringing ACP warm pools to **16**.
-  - Added broken cross-architecture shim filtering, TOML/JSON/YAML configured model auto-detection, Aider banner noise filtering, Cline `say` JSON and Goose `message.content[]` parsers, ACP-only filter toggle, single & batch read-only quick tests, and package-manager-aware updater specs.
-- **Pro Arena PK & Consensus Debate Polish**:
-  - Quick matchup presets (`Local vs Cloud`, `Model vs CLI`, `CLI vs CLI`), `A ⇄ B` swap, full-chain Blind Mode (propagated through Round 2 critiques and Round 3 judge), inline Line-Diff view (`Only Differences` + expandable identical folds), Comparison Summary Strip (speed delta/multiplier, similarity %, tok/s, per-slot cost), Tie recording + ranked W-L-T Leaderboard popover, Copy/Download `.md` comparison report, and `Alt+B` / `Alt+D` shortcuts.
+  - Added broken cross-architecture shim filtering, TOML/JSON/YAML configured model detection, native system-instruction routing (avoiding prompt injection wrappers), scoped memory injection, honest CLI auth capability reporting, `taiyi --no-cwd`, ACP-only filter toggle, single & batch read-only quick tests, and package-manager-aware updater specs.
+  - Unified 4-way cross-protocol image translation in Rust `llm-bridge` across OpenAI Chat (`image_url`), OpenAI Responses (`input_image`), Anthropic (`image` base64), and Gemini (`inlineData`), plus native CLI image delivery (`codex`, `opencode`, `aider`, ACP `promptCapabilities.image`) and Java `RustLlmBridgeAdapter` multimodal payloads.
+- **8 IM Platforms with Official Brand Icons**:
+  - Added official brand icon assets with consistent optical sizing and streamlined 4-column card layout for all 8 supported platforms: Feishu/Lark, DingTalk, WeCom, WeChat (iLink), Slack, Telegram, Discord, and iMessage (macOS local).
+  - Pinned the IM setup wizard footer for reliable small-viewport actions.
+- **Companions, Group Roundtable & Pro Arena PK**:
+  - Preserved companion avatars in topic turns, added group roundtable auto-route fallback and bridge-capability enforcement (`capabilities.customBaseUrl !== false`), guarded `handleRunAllPlanSteps` failures, and introduced a spacious searchable model picker.
+  - Upgraded Arena PK with quick matchup presets (`Local vs Cloud`, `Model vs CLI`, `CLI vs CLI`), `A ⇄ B` swap, full-chain Blind Mode (propagated through critiques and judge), inline Line-Diff view (`Only Differences` + expandable folds), Comparison Summary Strip, Tie recording + W-L-T Leaderboard popover, Copy/Download `.md` report, and `Alt+B` / `Alt+D` shortcuts.
+- **Visual Automation & Local Cron Scheduler**:
+  - Redesigned automation display with a visual schedule builder, script-mode shell command execution, preserved run history after schedule deletion, and a global execution history timeline.
 - **Personalization & Local Usage Analytics**:
-  - Customizable sidebar navigation modal (`SidebarNavCustomizeModal`) with drag-and-drop and button reordering, pin to primary nav, move to More menu, show/hide toggles, and reset to defaults.
-  - 12-week Usage Activity Heatmap with per-session incremental delta tracking, hover breakdown, active streak counter, and 7-day cadence bars inside Monitor (`ResourceMonitorPanel`).
-  - Reading appearance popover (`AppearanceTuningPopover`) with chat text scale (`90%–125%`, `⌘-` / `⌘+` / `⌘0`) and user bubble styles (`Tinted` / `Outlined` / `Minimal`).
-  - Searchable keyboard shortcuts cheat sheet (`⌘/` / `Ctrl+/`).
+  - Added customizable sidebar navigation (`SidebarNavCustomizeModal`), 12-week Usage Activity Heatmap with active streak counter and 7-day cadence bars, reading appearance popover (`90%–125%` text scale, `⌘-` / `⌘+` / `⌘0`, bubble styles), and searchable keyboard shortcuts cheat sheet (`⌘/` / `Ctrl+/`).
+- **Curated Documentation & Release Notes**:
+  - Added `docs/releases/en/0.2.0.md` and `docs/releases/zh-CN/0.2.0.md`, and refreshed the 5-language READMEs, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/USER_GUIDE.md`, and `apps/desktop/` packaging guides for `v0.2.0`.
 
 ### Changed
-- **Build & Release Engineering**:
-  - Bumped repository version across Rust, Java, Web, Desktop, and dev scripts to `0.2.0-SNAPSHOT`.
-  - Unified all 5 Java Maven POMs under CI-friendly `${revision}` with `flatten-maven-plugin:1.7.0` (with `.flattened-pom.xml` gitignored).
-  - Added `--gitee-only` flag to `scripts/desktop-publish-github.sh` to create or update Gitee Releases independently without modifying GitHub Releases.
+- **Formal `0.2.0` Release & Build Engineering**:
+  - Promoted repository version across Rust, Java, Web, Desktop, FFI tests, and dev scripts from `0.2.0-SNAPSHOT` to **`0.2.0`**.
+  - Unified all 5 Java Maven POMs under CI-friendly `${revision}` with `flatten-maven-plugin:1.7.0` (`.flattened-pom.xml` gitignored).
+  - Added `--gitee-only` flag to `scripts/desktop-publish-github.sh` to create or update Gitee Releases independently.
+  - Updated `AuditLogController.appendLog` permission requirement from `READ_ONLY` to `SESSION_RUN`.
+  - Updated `ExecutiveRoiController` and `ExecutiveRoiApplicationService` to strictly scope ROI snapshots and Markdown exports by `tenantId`.
+
+### Fixed
+- Prevented offline/unauthenticated render crashes across Admin and Settings views.
+- Fixed an infinite SSE refresh loop in `ExecutiveRoiTab` by passing `{ reportTelemetry: false }` when reacting to incoming `enterprise.roi.updated` events.
+- Eliminated a potential duplicate SSE delivery race in standalone mode with atomic `EventBusService.publishToAllConnectedIncluding`.
+- Excluded completed one-shot tasks from the scheduler Active filter and hid Pause/Resume actions for completed one-shot runs.
+- Fixed `UiSelect` keyboard focus bounds when skipping disabled options and stabilized popover open transitions.
+- Fixed turn-1 edited title sync, ghost Enter newline on send, diff trailing blank line calculation, lightbox wheel scrolling, CLI narration heading separation, and narrow composer fitting.
 
 ## [0.1.0] - 2026-12-20
 

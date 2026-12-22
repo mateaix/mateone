@@ -17,9 +17,9 @@
 | **30 種の CLI＋ブリッジ** | 国内 9 種・海外 21 種の CLI（16 種 ACP ウォームプール＋Codex App Server）を自動検出し、TOML/JSON/YAML から既定モデルを取得。破損 shim を除外し、**ACP のみ**フィルタや単体/一括テスト、ローカルモデル経由の駆動に対応。 |
 | **Arena 比較・合意ディベート** | `ローカル vs クラウド` / `モデル vs CLI` / `CLI vs CLI` プリセットと A ⇄ B 入替を内蔵。**ブラインド**は相互批評・審判まで匿名化し、差分ビュー（差分のみ・折りたたみ展開）、速度/コスト集計、**W-L-T ランキング**、`.md` コピー/保存、`Alt+B` / `Alt+D` に対応。 |
 | **4 プロトコル対応マルチモーダル** | 画像の貼付・ドラッグとライトボックス注釈に対応。Rust `llm-bridge` が **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 間で画像を変換し、`codex` / `opencode` / `aider` / ACP にそのまま渡します。 |
-| **並列エージェントチームと Worktree** | 独立した Git Worktree で並列に編集し、ターン単位で変更セットを巻き戻せます。`/diff` の行コメントと危険操作の承認確認を内蔵。 |
-| **普段使いの操作性** | 追加ディレクトリ/Worktree 切替ポップオーバー、固定 Plan/Todo バー、対話型確認カード、音声入力、ストリーミング中の送信キュー、長文の折りたたみ、Markdown / 2× PNG 出力、12 週間ヒートマップ、`⌘F` / `⌘/` / `⌘±`。 |
-| **個人単体 → チーム運用** | 個人は Java 不要の SQLite で即起動。チームはハイブリッドや Docker Compose に切り替え、承認フロー・定期実行・目標・PR 追跡・IM ボット・RBAC・FinOps を利用できます。 |
+| **並列エージェントチームと Worktree** | 独立した Git Worktree で並列編集し、**Split / Unified 差分表示**（フィルタ・ターン後自動更新）、折り返し/端末プリフィル対応コードブロック、リッチ巻き戻しプレビュー、フラットなツール実行カード・承認確認を内蔵。 |
+| **普段使いの操作性** | 追加ディレクトリ/Worktree 切替ポップオーバー、固定 Plan/Todo バー、対話型確認カード、音声入力、ビジュアル Cron ビルダー＋履歴タイムライン、公式アイコン付き **8 大 IM プラットフォーム**、12 週間ヒートマップ、`⌘F` / `⌘/` / `⌘±`。 |
+| **個人単体 → エンタープライズ運用** | 個人は Java 不要の SQLite で即起動。チームはハイブリッド / Docker Compose でマルチテナント RBAC、Flyway V6/V7 永続化、ガバナンス設定、認証付き SSE リアルタイム同期、IM 承認通知、SSH/クラウドサンドボックス実行、ROI 集計を利用できます。 |
 
 ## クイックスタート
 
@@ -154,7 +154,7 @@ docker compose ps
 
 - **ワークスペースを使う** · [日本語マニュアル一覧](docs/content/ja/start/home.md) · [30 種のローカル CLI とブリッジ](docs/CLI_AND_BRIDGE.md)
 - **構築と API** · [インストール手順](docs/content/ja/start/install.md) · [API リファレンス](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **コントリビュート** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [全ドキュメント](docs/README.md)
+- **コントリビュート** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.0 Release Notes](docs/releases/en/0.2.0.md) · [Security](SECURITY.md) · [全ドキュメント](docs/README.md)
 
 ## サポートと貢献
 

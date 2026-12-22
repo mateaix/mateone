@@ -1,6 +1,6 @@
-# MateOne Desktop 多平台打包与清理手册（v0.1.0）
+# MateOne Desktop 多平台打包与清理手册（v0.2.0）
 
-本文档记录 MateOne Desktop `0.1.0` 的固定打包流程、产物规范、macOS 正式签名与公证、以及构建后临时文件与缓存清理方案。所有流程已固化到以下脚本中：
+本文档记录 MateOne Desktop `0.2.0` 的固定打包流程、产物规范、macOS 正式签名与公证、以及构建后临时文件与缓存清理方案。所有流程已固化到以下脚本中：
 
 - [scripts/desktop-release.sh](../../scripts/desktop-release.sh)：多平台一键构建、macOS 正式签名、校验、生成 `SHA256SUMS.txt`、自动清理。
 - [scripts/desktop-notarize-macos.sh](../../scripts/desktop-notarize-macos.sh)：macOS Apple 公证、装订票据（staple）与 Gatekeeper 校验。
@@ -13,10 +13,10 @@
 
 | 平台 | Rust Target | 产物文件名 | 格式说明 |
 |---|---|---|---|
-| macOS (Apple Silicon) | `aarch64-apple-darwin` | `MateOne_0.1.0_aarch64.dmg` | Developer ID 正式签名 + Hardened Runtime + 时间戳 |
-| macOS (Intel) | `x86_64-apple-darwin` | `MateOne_0.1.0_x64.dmg` | Developer ID 正式签名 + Hardened Runtime + 时间戳 |
-| Windows (x64) | `x86_64-pc-windows-msvc` | `MateOne_0.1.0_x64-setup.exe` | NSIS 安装程序 |
-| Linux (x64) | `x86_64-unknown-linux-gnu` | `MateOne_0.1.0_amd64.deb`、`MateOne-0.1.0-1.x86_64.rpm`、`MateOne_0.1.0_amd64.AppImage` | Debian / RPM / AppImage |
+| macOS (Apple Silicon) | `aarch64-apple-darwin` | `MateOne_0.2.0_aarch64.dmg` | Developer ID 正式签名 + Hardened Runtime + 时间戳 |
+| macOS (Intel) | `x86_64-apple-darwin` | `MateOne_0.2.0_x64.dmg` | Developer ID 正式签名 + Hardened Runtime + 时间戳 |
+| Windows (x64) | `x86_64-pc-windows-msvc` | `MateOne_0.2.0_x64-setup.exe` | NSIS 安装程序 |
+| Linux (x64) | `x86_64-unknown-linux-gnu` | `MateOne_0.2.0_amd64.deb`、`MateOne-0.2.0-1.x86_64.rpm`、`MateOne_0.2.0_amd64.AppImage` | Debian / RPM / AppImage |
 | 校验清单 | — | `SHA256SUMS.txt` | 全部发布包的 SHA-256 校验值 |
 
 > 说明：在原生 Linux 主机或 GitHub Actions 上默认构建 `deb,rpm,appimage`；在 macOS 上通过 Docker `linux/amd64` 模拟构建时，`linuxdeploy`（AppImage）可能因模拟环境限制失败，因此脚本在非 Linux 主机下默认构建 `deb,rpm`（如需尝试 AppImage，可显式传入 `--linux-bundles deb,rpm,appimage`）。
@@ -74,7 +74,7 @@ bash scripts/desktop-release.sh --linux --linux-bundles deb,rpm,appimage
    - 严格校验 `.app`、主程序与内嵌 sidecar 签名/架构/Hardened Runtime/时间戳。
    - 对 `.dmg` 容器本身签名并加时间戳，运行 `codesign --verify --strict` 与 `hdiutil verify`。
    - 若配置了公证凭据，调用 `scripts/desktop-notarize-macos.sh` 提交公证、装订票据并通过 `spctl`。
-4. **Stage 3 — Windows x64 NSIS 打包**：通过 `cargo-xwin`（macOS/Linux 主机）或原生 `cargo`（Windows 主机）编译 `mateone-cli` 与 `mateone-desktop` 并打包 NSIS `.exe`，校验文件类型后复制到 `release-artifacts/MateOne_0.1.0_x64-setup.exe`。
+4. **Stage 3 — Windows x64 NSIS 打包**：通过 `cargo-xwin`（macOS/Linux 主机）或原生 `cargo`（Windows 主机）编译 `mateone-cli` 与 `mateone-desktop` 并打包 NSIS `.exe`，校验文件类型后复制到 `release-artifacts/MateOne_0.2.0_x64-setup.exe`。
 5. **Stage 4 — Linux x64 打包**：在 macOS 上使用 `mateone-linux-desktop-builder:latest`（`linux/amd64`，Debian 12 / glibc 2.36）容器隔离复制源码至容器内 `/work`，编译 sidecar 与 Tauri 包并导出 `.deb` / `.rpm` / `.AppImage` 到 `release-artifacts/`；容器采用 `--rm`，退出时自动销毁全部 Linux 编译缓存。
 6. **Stage 5 & 6 — 校验清单与自动清理**：生成 `release-artifacts/SHA256SUMS.txt`，随后自动调用 `scripts/desktop-clean.sh` 清理所有临时文件与编译缓存并打印前后磁盘空间对比。
 
@@ -116,17 +116,17 @@ bash scripts/desktop-clean.sh --purge-xwin   # 额外清除 Windows xwin SDK 缓
 
 ```bash
 # 预览将要上传的产物、校验和与 Release Notes（不推送、不上传）
-bash scripts/desktop-publish-github.sh --dry-run --tag=v0.1.0 --notes-lang=en
+bash scripts/desktop-publish-github.sh --dry-run --tag=v0.2.0 --notes-lang=en
 
-# 创建 tag v0.1.0（若不存在），推送 main + v0.1.0 到 github / gitee / origin，并发布 GitHub Release
-bash scripts/desktop-publish-github.sh --push-tags --tag=v0.1.0 --notes-lang=en
+# 创建 tag v0.2.0（若不存在），推送 main + v0.2.0 到 github / gitee / origin，并发布 GitHub Release
+bash scripts/desktop-publish-github.sh --push-tags --tag=v0.2.0 --notes-lang=en
 
 # 仅发布到 GitHub Release（草稿预览 / 代理 / 覆盖重试）
 bash scripts/desktop-publish-github.sh --draft
 bash scripts/desktop-publish-github.sh --proxy --retry
 
 # 仅发布/更新 Gitee Release（不改动 GitHub Release）
-bash scripts/desktop-publish-github.sh --gitee-only --tag=v0.1.0 --notes-lang=zh-CN
+bash scripts/desktop-publish-github.sh --gitee-only --tag=v0.2.0 --notes-lang=zh-CN
 ```
 
 - **Release Notes 自动解析顺序**：`--notes-file` → `docs/releases/<lang>/<VERSION>.md` → `docs/releases/<other-lang>/<VERSION>.md` → Git 附注 tag 说明 → commit message → GitHub `--generate-notes`。

@@ -17,9 +17,9 @@
 | **30종 CLI + 로컬 브리지** | 국내 9종·글로벌 21종 CLI(16종 ACP 웜 풀 + Codex App Server)를 자동 탐지하고 TOML/JSON/YAML 기본 모델을 읽어 손상 shim을 제외합니다. **ACP 전용** 필터, 단건/일괄 테스트, 로컬 모델 기반 CLI 구동을 지원합니다. |
 | **Arena 비교·합의 토론** | `로컬 vs 클라우드`, `모델 vs CLI`, `CLI vs CLI` 프리셋과 A ⇄ B 교체를 제공합니다. **블라인드 모드**는 상호 비평·심판까지 이름을 가리며, Diff 뷰, 속도/비용 요약, **W-L-T 순위표**, `.md` 복사/저장, `Alt+B` / `Alt+D`를 지원합니다. |
 | **4프로토콜 네이티브 멀티모달** | 이미지 붙여넣기/드래그와 라이트박스 주석을 지원합니다. Rust `llm-bridge`가 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 간 이미지를 변환해 `codex`, `opencode`, `aider`, ACP로 직접 보냅니다. |
-| **병렬 에이전트 팀 & Worktree** | 독립 Git 워크트리로 병렬 작업하고 턴별 변경 세트를 되돌릴 수 있습니다. `/diff` 줄별 리뷰와 고위험 작업 승인 확인을 내장했습니다. |
-| **일상 작업 편의 기능** | 추가 디렉터리/워크트리 팝오버, 고정 Plan/Todo 바, 대화형 확인 카드, 음성 입력, 스트리밍 중 대기열, 긴 텍스트 접기, Markdown / 2× PNG 내보내기, 12주 히트맵, 사이드바 맞춤화, `⌘F` / `⌘/` / `⌘±`. |
-| **개인 단독 → 팀 서버** | 개인은 Java 없는 SQLite 모드로 즉시 실행하고, 팀은 하이브리드 또는 Docker Compose(승인·스케줄러·목표·PR·IM 봇·RBAC·FinOps)로 확장할 수 있습니다. |
+| **병렬 에이전트 팀 & Worktree** | 독립 Git 워크트리에서 병렬 작업하며 **Split / Unified Diff 뷰**(파일 필터·턴 완료 자동 갱신), 스마트 코드 블록(줄바꿈·터미널 프리필), 롤백 영향 미리보기, 간결한 도구 호출 카드와 승인 확인을 제공합니다. |
+| **일상 작업 편의 기능** | 추가 디렉터리/워크트리 팝오버, 고정 Plan/Todo 바, 대화형 확인 카드, 음성 입력, 시각적 Cron 빌더 및 전역 실행 타임라인, 공식 브랜드 아이콘을 갖춘 **8개 IM 플랫폼**, 12주 히트맵, `⌘F` / `⌘/` / `⌘±`. |
+| **개인 단독 → 엔터프라이즈 서버** | 개인은 Java 없는 SQLite 모드로 즉시 실행하고, 팀·기업은 하이브리드/Docker Compose로 멀티테넌트 RBAC, Flyway V6/V7 영속화, 거버넌스 콘솔, 실시간 SSE 동기화, IM 승인 발송, SSH/샌드박스 원격 실행 및 ROI 집계를 확장할 수 있습니다. |
 
 ## 빠른 시작
 
@@ -154,7 +154,7 @@ Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·Ai
 
 - **사용 안내** · [한국어 매뉴얼 홈](docs/content/ko/start/home.md) · [30종 로컬 CLI 및 브리지](docs/CLI_AND_BRIDGE.md)
 - **배포 및 API** · [설치와 실행](docs/content/ko/start/install.md) · [API 레퍼런스](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **기여 및 정책** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [전체 문서](docs/README.md)
+- **기여 및 정책** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.0 Release Notes](docs/releases/en/0.2.0.md) · [Security](SECURITY.md) · [전체 문서](docs/README.md)
 
 ## 지원 및 기여
 

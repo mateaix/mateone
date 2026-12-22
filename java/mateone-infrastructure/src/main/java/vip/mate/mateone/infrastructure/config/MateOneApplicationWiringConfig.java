@@ -24,10 +24,12 @@ import vip.mate.mateone.application.session.SubagentApplicationService;
 import vip.mate.mateone.application.automation.EnterpriseAutomationApplicationService;
 import vip.mate.mateone.application.device.ComputeOffloadApplicationService;
 import vip.mate.mateone.application.tenant.EnterpriseGovernanceApplicationService;
+import vip.mate.mateone.application.tenant.EnterpriseTenantAccessGuard;
 import vip.mate.mateone.application.tenant.ExecutiveRoiApplicationService;
 import vip.mate.mateone.application.tenant.TenantApplicationService;
 import vip.mate.mateone.application.workflow.WorkflowApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
+import vip.mate.mateone.application.port.EnterpriseJsonCodecPort;
 import vip.mate.mateone.application.port.GitHostingPort;
 import vip.mate.mateone.application.port.ImTransportPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
@@ -44,6 +46,7 @@ import vip.mate.mateone.domain.bot.BotGroupRepository;
 import vip.mate.mateone.domain.bot.BotProfileRepository;
 import vip.mate.mateone.domain.device.CloudComputerRepository;
 import vip.mate.mateone.domain.device.SshHostRepository;
+import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository;
 import vip.mate.mateone.domain.identity.AccountRepository;
 import vip.mate.mateone.domain.identity.DeviceRepository;
 import vip.mate.mateone.domain.identity.ScopedApiKeyRepository;
@@ -277,18 +280,32 @@ public class MateOneApplicationWiringConfig {
     }
 
     @Bean
-    public EnterpriseGovernanceApplicationService enterpriseGovernanceApplicationService() {
-        return new EnterpriseGovernanceApplicationService();
+    public EnterpriseTenantAccessGuard enterpriseTenantAccessGuard(
+            TenantRepository tenantRepository
+    ) {
+        return new EnterpriseTenantAccessGuard(tenantRepository);
     }
 
     @Bean
-    public EnterpriseAutomationApplicationService enterpriseAutomationApplicationService() {
-        return new EnterpriseAutomationApplicationService();
+    public EnterpriseGovernanceApplicationService enterpriseGovernanceApplicationService(
+            EnterpriseStateRepository enterpriseStateRepository,
+            EnterpriseJsonCodecPort jsonCodec
+    ) {
+        return new EnterpriseGovernanceApplicationService(enterpriseStateRepository, jsonCodec);
     }
 
     @Bean
-    public ComputeOffloadApplicationService computeOffloadApplicationService() {
-        return new ComputeOffloadApplicationService();
+    public EnterpriseAutomationApplicationService enterpriseAutomationApplicationService(
+            EnterpriseStateRepository enterpriseStateRepository
+    ) {
+        return new EnterpriseAutomationApplicationService(enterpriseStateRepository);
+    }
+
+    @Bean
+    public ComputeOffloadApplicationService computeOffloadApplicationService(
+            EnterpriseStateRepository enterpriseStateRepository
+    ) {
+        return new ComputeOffloadApplicationService(enterpriseStateRepository);
     }
 
     @Bean

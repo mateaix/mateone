@@ -18,12 +18,16 @@ public final class AuthContext {
         return CURRENT.get();
     }
 
-    public static String requireAccountId() {
+    public static Principal require() {
         Principal p = CURRENT.get();
         if (p == null) {
             throw new IllegalStateException("No authenticated principal in context");
         }
-        return p.accountId();
+        return p;
+    }
+
+    public static String requireAccountId() {
+        return require().accountId();
     }
 
     public static void clear() {

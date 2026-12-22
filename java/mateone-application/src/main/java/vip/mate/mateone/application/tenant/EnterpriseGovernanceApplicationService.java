@@ -1,20 +1,27 @@
 package vip.mate.mateone.application.tenant;
 
+import vip.mate.mateone.application.port.EnterpriseJsonCodecPort;
+import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository;
+import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository.StoredGovernancePolicy;
+import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository.StoredSharedMemory;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Org-wide FinOps + Outbound DLP governance policy baseline served by the Java Control Plane
  * so connected local Rust daemons can pull and enforce consistent enterprise rules in one click.
+ * Persists per-tenant state to Flyway V6 tables when backed by {@link EnterpriseStateRepository}.
  */
 public class EnterpriseGovernanceApplicationService {
 
+    private static final String DEFAULT_TENANT_ID = EnterpriseTenantAccessGuard.DEFAULT_TENANT_ID;
     private static final Set<String> VALID_AUTOPILOT_MODES = Set.of(
             "balanced", "max_savings", "privacy_first", "max_quality"
     );
@@ -97,25 +104,57 @@ public class EnterpriseGovernanceApplicationService {
 
     private static final int MAX_SHARED_MEMORIES = 200;
     private final Object lock = new Object();
-    private final AtomicReference<GovernancePolicySnapshot> currentPolicy;
-    private final CopyOnWriteArrayList<SharedMemoryItem> sharedMemories;
+    private final EnterpriseStateRepository repository;
+    private final EnterpriseJsonCodecPort jsonCodec;
+    private final ConcurrentHashMap<String, GovernancePolicySnapshot> policyCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CopyOnWriteArrayList<SharedMemoryItem>> memoryCache = new ConcurrentHashMap<>();
 
     public EnterpriseGovernanceApplicationService() {
-        this.currentPolicy = new AtomicReference<>(defaultBaseline());
-        this.sharedMemories = new CopyOnWriteArrayList<>(defaultSharedMemories());
+        this(null, null);
+    }
+
+    public EnterpriseGovernanceApplicationService(
+            EnterpriseStateRepository repository,
+            EnterpriseJsonCodecPort jsonCodec
+    ) {
+        this.repository = repository;
+        this.jsonCodec = jsonCodec;
     }
 
     public List<SharedMemoryItem> listSharedMemories() {
-        return List.copyOf(sharedMemories);
+        return listSharedMemories(DEFAULT_TENANT_ID);
+    }
+
+    public List<SharedMemoryItem> listSharedMemories(String rawTenantId) {
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
+        if (repository != null && jsonCodec != null) {
+            List<StoredSharedMemory> stored = repository.findSharedMemories(tenantId);
+            if (stored.isEmpty() && DEFAULT_TENANT_ID.equals(tenantId)) {
+                return List.copyOf(defaultSharedMemories());
+            }
+            return stored.stream()
+                    .map(s -> new SharedMemoryItem(
+                            s.id(), s.scopeId(), s.category(), s.title(), s.content(),
+                            jsonCodec.readStringList(s.tagsJson()), s.importance(), s.pinned(),
+                            s.authorName(), s.updatedAt()
+                    ))
+                    .toList();
+        }
+        return List.copyOf(memoriesFor(tenantId));
     }
 
     public SharedMemoryItem publishSharedMemory(PublishSharedMemoryCommand cmd) {
+        return publishSharedMemory(DEFAULT_TENANT_ID, cmd);
+    }
+
+    public SharedMemoryItem publishSharedMemory(String rawTenantId, PublishSharedMemoryCommand cmd) {
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()
                 || cmd.content() == null || cmd.content().isBlank()) {
             throw new IllegalArgumentException("Shared memory title and content are required.");
         }
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
         String scopeId = (cmd.scopeId() == null || cmd.scopeId().isBlank())
-                ? "org-default"
+                ? tenantId
                 : cmd.scopeId().trim();
         String category = (cmd.category() == null || cmd.category().isBlank())
                 ? "project_rule"
@@ -136,20 +175,43 @@ public class EnterpriseGovernanceApplicationService {
         long now = System.currentTimeMillis();
 
         synchronized (lock) {
+            if (repository != null && jsonCodec != null) {
+                List<StoredSharedMemory> existingList = repository.findSharedMemories(tenantId);
+                for (StoredSharedMemory existing : existingList) {
+                    if (existing.title().equalsIgnoreCase(title) && existing.content().equalsIgnoreCase(content)) {
+                        SharedMemoryItem refreshed = new SharedMemoryItem(
+                                existing.id(), scopeId, category, title, content, tags,
+                                Math.max(existing.importance(), importance),
+                                existing.pinned() || pinned, author, now
+                        );
+                        repository.upsertSharedMemory(new StoredSharedMemory(
+                                refreshed.id(), tenantId, refreshed.scopeId(), refreshed.category(),
+                                refreshed.title(), refreshed.content(), jsonCodec.writeStringList(refreshed.tags()),
+                                refreshed.importance(), refreshed.pinned(), refreshed.authorName(), refreshed.updatedAtMs()
+                        ));
+                        return refreshed;
+                    }
+                }
+                SharedMemoryItem created = new SharedMemoryItem(
+                        "orgmem_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                        scopeId, category, title, content, tags, importance, pinned, author, now
+                );
+                repository.upsertSharedMemory(new StoredSharedMemory(
+                        created.id(), tenantId, created.scopeId(), created.category(),
+                        created.title(), created.content(), jsonCodec.writeStringList(created.tags()),
+                        created.importance(), created.pinned(), created.authorName(), created.updatedAtMs()
+                ));
+                return created;
+            }
+
+            CopyOnWriteArrayList<SharedMemoryItem> sharedMemories = memoriesFor(tenantId);
             for (int i = 0; i < sharedMemories.size(); i++) {
                 SharedMemoryItem existing = sharedMemories.get(i);
                 if (existing.title().equalsIgnoreCase(title) && existing.content().equalsIgnoreCase(content)) {
                     SharedMemoryItem refreshed = new SharedMemoryItem(
-                            existing.id(),
-                            scopeId,
-                            category,
-                            title,
-                            content,
-                            tags,
+                            existing.id(), scopeId, category, title, content, tags,
                             Math.max(existing.importance(), importance),
-                            existing.pinned() || pinned,
-                            author,
-                            now
+                            existing.pinned() || pinned, author, now
                     );
                     sharedMemories.set(i, refreshed);
                     return refreshed;
@@ -158,15 +220,7 @@ public class EnterpriseGovernanceApplicationService {
 
             SharedMemoryItem created = new SharedMemoryItem(
                     "orgmem_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
-                    scopeId,
-                    category,
-                    title,
-                    content,
-                    tags,
-                    importance,
-                    pinned,
-                    author,
-                    now
+                    scopeId, category, title, content, tags, importance, pinned, author, now
             );
             sharedMemories.add(0, created);
             while (sharedMemories.size() > MAX_SHARED_MEMORIES) {
@@ -177,12 +231,91 @@ public class EnterpriseGovernanceApplicationService {
     }
 
     public boolean deleteSharedMemory(String id) {
+        return deleteSharedMemory(DEFAULT_TENANT_ID, id);
+    }
+
+    public boolean deleteSharedMemory(String rawTenantId, String id) {
         if (id == null || id.isBlank()) {
             return false;
         }
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
         synchronized (lock) {
-            return sharedMemories.removeIf(item -> item.id().equals(id.trim()));
+            if (repository != null) {
+                return repository.deleteSharedMemory(tenantId, id.trim());
+            }
+            return memoriesFor(tenantId).removeIf(item -> item.id().equals(id.trim()));
         }
+    }
+
+    public GovernancePolicySnapshot getPolicy() {
+        return getPolicy(DEFAULT_TENANT_ID);
+    }
+
+    public GovernancePolicySnapshot getPolicy(String rawTenantId) {
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
+        if (repository != null && jsonCodec != null) {
+            return repository.findPolicy(tenantId)
+                    .map(stored -> {
+                        GovernancePolicySnapshot fallback = defaultBaseline();
+                        AutopilotPolicy ap = jsonCodec.readObject(stored.autopilotJson(), AutopilotPolicy.class);
+                        DlpPolicy dlp = jsonCodec.readObject(stored.dlpJson(), DlpPolicy.class);
+                        return new GovernancePolicySnapshot(
+                                stored.organizationName(),
+                                stored.policyVersion(),
+                                stored.updatedAt(),
+                                ap != null ? ap : fallback.autopilot(),
+                                dlp != null ? dlp : fallback.dlp()
+                        );
+                    })
+                    .orElseGet(EnterpriseGovernanceApplicationService::defaultBaseline);
+        }
+        return policyCache.computeIfAbsent(tenantId, k -> defaultBaseline());
+    }
+
+    public GovernancePolicySnapshot updatePolicy(UpdateGovernancePolicyCommand cmd) {
+        return updatePolicy(DEFAULT_TENANT_ID, cmd);
+    }
+
+    public GovernancePolicySnapshot updatePolicy(String rawTenantId, UpdateGovernancePolicyCommand cmd) {
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
+        if (cmd == null) {
+            return getPolicy(tenantId);
+        }
+        synchronized (lock) {
+            GovernancePolicySnapshot prev = getPolicy(tenantId);
+            String orgName = (cmd.organizationName() == null || cmd.organizationName().isBlank())
+                    ? prev.organizationName()
+                    : truncate(cmd.organizationName().trim(), 120);
+            AutopilotPolicy nextAp = sanitizeAutopilot(cmd.autopilot(), prev.autopilot());
+            DlpPolicy nextDlp = sanitizeDlp(cmd.dlp(), prev.dlp());
+            GovernancePolicySnapshot updated = new GovernancePolicySnapshot(
+                    orgName,
+                    prev.policyVersion() + 1,
+                    System.currentTimeMillis(),
+                    nextAp,
+                    nextDlp
+            );
+            if (repository != null && jsonCodec != null) {
+                repository.upsertPolicy(new StoredGovernancePolicy(
+                        tenantId,
+                        updated.organizationName(),
+                        updated.policyVersion(),
+                        jsonCodec.writeObject(updated.autopilot()),
+                        jsonCodec.writeObject(updated.dlp()),
+                        updated.updatedAtMs()
+                ));
+            } else {
+                policyCache.put(tenantId, updated);
+            }
+            return updated;
+        }
+    }
+
+    private CopyOnWriteArrayList<SharedMemoryItem> memoriesFor(String tenantId) {
+        return memoryCache.computeIfAbsent(
+                tenantId,
+                k -> new CopyOnWriteArrayList<>(DEFAULT_TENANT_ID.equals(k) ? defaultSharedMemories() : List.of())
+        );
     }
 
     private static List<SharedMemoryItem> defaultSharedMemories() {
@@ -213,30 +346,6 @@ public class EnterpriseGovernanceApplicationService {
                         now
                 )
         );
-    }
-
-    public GovernancePolicySnapshot getPolicy() {
-        return currentPolicy.get();
-    }
-
-    public GovernancePolicySnapshot updatePolicy(UpdateGovernancePolicyCommand cmd) {
-        if (cmd == null) {
-            return getPolicy();
-        }
-        return currentPolicy.updateAndGet(prev -> {
-            String orgName = (cmd.organizationName() == null || cmd.organizationName().isBlank())
-                    ? prev.organizationName()
-                    : truncate(cmd.organizationName().trim(), 120);
-            AutopilotPolicy nextAp = sanitizeAutopilot(cmd.autopilot(), prev.autopilot());
-            DlpPolicy nextDlp = sanitizeDlp(cmd.dlp(), prev.dlp());
-            return new GovernancePolicySnapshot(
-                    orgName,
-                    prev.policyVersion() + 1,
-                    System.currentTimeMillis(),
-                    nextAp,
-                    nextDlp
-            );
-        });
     }
 
     private static String truncate(String s, int maxLen) {
@@ -291,15 +400,9 @@ public class EnterpriseGovernanceApplicationService {
                 ? fallback.baselineModel()
                 : input.baselineModel().trim();
         return new AutopilotPolicy(
-                input.enabled(),
-                mode,
-                budget,
-                warnPct,
-                hardAction,
-                input.preferLocalForSimple(),
-                input.privacyPinLocal(),
-                input.semanticCacheEnabled(),
-                baseline
+                input.enabled(), mode, budget, warnPct, hardAction,
+                input.preferLocalForSimple(), input.privacyPinLocal(),
+                input.semanticCacheEnabled(), baseline
         );
     }
 
@@ -310,17 +413,9 @@ public class EnterpriseGovernanceApplicationService {
         String action = normalizeAllowlisted(input.action(), VALID_DLP_ACTIONS, fallback.action());
         List<String> terms = sanitizeTerms(input.customTerms(), fallback.customTerms());
         return new DlpPolicy(
-                input.enabled(),
-                action,
-                input.reversibleRedaction(),
-                input.strictLocalOnly(),
-                input.exemptLocalUpstreams(),
-                input.detectApiKeys(),
-                input.detectPrivateKeys(),
-                input.detectCredentialsAndJwts(),
-                input.detectPrivateIps(),
-                input.detectPii(),
-                terms
+                input.enabled(), action, input.reversibleRedaction(), input.strictLocalOnly(),
+                input.exemptLocalUpstreams(), input.detectApiKeys(), input.detectPrivateKeys(),
+                input.detectCredentialsAndJwts(), input.detectPrivateIps(), input.detectPii(), terms
         );
     }
 

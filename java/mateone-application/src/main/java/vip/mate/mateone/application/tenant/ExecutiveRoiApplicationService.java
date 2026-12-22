@@ -110,11 +110,16 @@ public class ExecutiveRoiApplicationService {
     }
 
     public ExecutiveRoiSnapshot buildSnapshot(LiveFinOpsInputs inputs) {
-        var policy = governanceService.getPolicy();
-        var runs = automationService.listRuns();
-        var approvals = automationService.listApprovals("all");
-        var offloadJobs = offloadService.listJobs();
-        int sharedMemCount = governanceService.listSharedMemories().size();
+        return buildSnapshot(EnterpriseTenantAccessGuard.DEFAULT_TENANT_ID, inputs);
+    }
+
+    public ExecutiveRoiSnapshot buildSnapshot(String rawTenantId, LiveFinOpsInputs inputs) {
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
+        var policy = governanceService.getPolicy(tenantId);
+        var runs = automationService.listRuns(tenantId);
+        var approvals = automationService.listApprovals(tenantId, "all");
+        var offloadJobs = offloadService.listJobs(tenantId);
+        int sharedMemCount = governanceService.listSharedMemories(tenantId).size();
 
         int approvedCount = (int) approvals.stream()
                 .filter(c -> "approved".equalsIgnoreCase(c.status()))
@@ -172,7 +177,11 @@ public class ExecutiveRoiApplicationService {
     }
 
     public MarkdownReportExport exportMarkdownReport(LiveFinOpsInputs inputs) {
-        ExecutiveRoiSnapshot s = buildSnapshot(inputs);
+        return exportMarkdownReport(EnterpriseTenantAccessGuard.DEFAULT_TENANT_ID, inputs);
+    }
+
+    public MarkdownReportExport exportMarkdownReport(String rawTenantId, LiveFinOpsInputs inputs) {
+        ExecutiveRoiSnapshot s = buildSnapshot(rawTenantId, inputs);
         String filename = "mateone-executive-roi-" + s.periodLabel() + ".md";
 
         StringBuilder sb = new StringBuilder();

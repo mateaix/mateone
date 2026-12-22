@@ -55,8 +55,10 @@ public class EnterpriseAutomationController {
             @PathVariable("pipelineId") String pipelineId,
             @RequestBody(required = false) EnterpriseAutomationApplicationService.TriggerPipelineCommand cmd
     ) {
-        String tenantId = authorize(headerTenantId, paramTenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
-        return ApiResponse.ok(automationService.triggerPipeline(tenantId, pipelineId, cmd));
+        var principal = AuthContext.require();
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(headerTenantId, paramTenantId);
+        accessGuard.requirePermission(principal.accountId(), principal.role(), tenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
+        return ApiResponse.ok(automationService.triggerPipeline(tenantId, principal.accountId(), pipelineId, cmd));
     }
 
     @GetMapping("/pipelines/runs")
@@ -84,8 +86,10 @@ public class EnterpriseAutomationController {
             @RequestParam(value = "tenantId", required = false) String paramTenantId,
             @RequestBody EnterpriseAutomationApplicationService.CreateApprovalCommand cmd
     ) {
-        String tenantId = authorize(headerTenantId, paramTenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
-        return ApiResponse.ok(automationService.createApproval(tenantId, cmd));
+        var principal = AuthContext.require();
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(headerTenantId, paramTenantId);
+        accessGuard.requirePermission(principal.accountId(), principal.role(), tenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
+        return ApiResponse.ok(automationService.createApproval(tenantId, principal.accountId(), cmd));
     }
 
     @PostMapping("/approvals/{approvalId}/decide")
@@ -95,8 +99,10 @@ public class EnterpriseAutomationController {
             @PathVariable("approvalId") String approvalId,
             @RequestBody EnterpriseAutomationApplicationService.DecideApprovalCommand cmd
     ) {
-        String tenantId = authorize(headerTenantId, paramTenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
-        return ApiResponse.ok(automationService.decideApproval(tenantId, approvalId, cmd));
+        var principal = AuthContext.require();
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(headerTenantId, paramTenantId);
+        accessGuard.requirePermission(principal.accountId(), principal.role(), tenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
+        return ApiResponse.ok(automationService.decideApproval(tenantId, principal.accountId(), approvalId, cmd));
     }
 
     @PostMapping("/pipelines/reset-history")

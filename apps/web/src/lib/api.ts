@@ -111,7 +111,7 @@ export function resolveApiUrl(path: string): string {
 let refreshInFlight: Promise<string | null> | null = null;
 let tokenRefreshInFlight: Promise<string | null> | null = null;
 
-async function tryRefreshAccessToken(): Promise<string | null> {
+export async function tryRefreshAccessToken(): Promise<string | null> {
   const refreshToken = getStoredRefreshToken();
   if (!refreshToken) return null;
   if (tokenRefreshInFlight) {

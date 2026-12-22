@@ -15,6 +15,7 @@ import {
   type PipelineRunRecord,
   type PipelineTemplate,
 } from '../../lib/enterpriseAutomation';
+import { ENTERPRISE_EVENT_NAME, type EnterpriseRealtimeEvent } from '../../lib/enterpriseEventStream';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { getConnectionConfig } from '../../lib/connection';
 import { useI18n } from '../../i18n';
@@ -61,6 +62,17 @@ export function EnterprisePipelinesPanel() {
 
   useEffect(() => {
     void loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    const onEnterpriseEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<EnterpriseRealtimeEvent>).detail;
+      if (detail?.topic === 'enterprise.approval.updated') {
+        void loadAll();
+      }
+    };
+    window.addEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
+    return () => window.removeEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
   }, [loadAll]);
 
   const localizePipelineName = (pipelineId: string | undefined, fallback: string) => {

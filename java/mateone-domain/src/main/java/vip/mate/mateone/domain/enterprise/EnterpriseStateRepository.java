@@ -84,6 +84,24 @@ public interface EnterpriseStateRepository {
     ) {
     }
 
+    record StoredRoiTelemetry(
+            String id,
+            String tenantId,
+            String accountId,
+            String department,
+            String periodYm,
+            double actualSpendUsd,
+            double baselineSpendUsd,
+            double savedUsd,
+            double cacheHitRatePct,
+            long dlpProtectedEvents,
+            long dlpBlockedEvents,
+            int aiAcceptedSuggestions,
+            int aiTotalSuggestions,
+            long updatedAt
+    ) {
+    }
+
     Optional<StoredGovernancePolicy> findPolicy(String tenantId);
 
     void upsertPolicy(StoredGovernancePolicy policy);
@@ -111,4 +129,11 @@ public interface EnterpriseStateRepository {
     void upsertOffloadJob(StoredOffloadJob job);
 
     void deleteOffloadJobs(String tenantId);
+
+    default void upsertRoiTelemetry(StoredRoiTelemetry row) {
+    }
+
+    default List<StoredRoiTelemetry> findRoiTelemetry(String tenantId, String periodYm) {
+        return List.of();
+    }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Cloud, Play, RefreshCw, Server, XCircle } from 'lucide-react';
 import { offloadApi, type OffloadJobRecord } from '../../lib/enterpriseP2';
+import { ENTERPRISE_EVENT_NAME, type EnterpriseRealtimeEvent } from '../../lib/enterpriseEventStream';
 import { useI18n } from '../../i18n';
 import { UiInput } from '../../components/ui';
 
@@ -60,6 +61,17 @@ export function CloudOffloadPanel({
     void loadJobs();
   }, [loadJobs]);
 
+  useEffect(() => {
+    const onEnterpriseEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<EnterpriseRealtimeEvent>).detail;
+      if (detail?.topic === 'enterprise.offload.updated') {
+        void loadJobs();
+      }
+    };
+    window.addEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
+    return () => window.removeEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
+  }, [loadJobs]);
+
   const handleDispatch = async () => {
     const cleanTitle = title.trim() || t('offload.defaultTaskTitle');
     if (!command.trim()) return;
@@ -112,13 +124,14 @@ export function CloudOffloadPanel({
 
   const statusColor = (status: string) => {
     if (status === 'completed') return '#059669';
-    if (status === 'cancelled') return '#ef4444';
+    if (status === 'cancelled' || status === 'failed') return '#ef4444';
     return '#2563eb';
   };
 
   const statusLabel = (status: string) => {
     if (status === 'completed') return t('offload.status.completed');
     if (status === 'cancelled') return t('offload.status.cancelled');
+    if (status === 'failed') return t('offload.status.failed');
     return t('offload.status.running');
   };
 

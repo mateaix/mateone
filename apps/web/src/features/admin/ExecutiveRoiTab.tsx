@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { costAutopilotApi } from '../../lib/costAutopilot';
 import { dlpGuardApi } from '../../lib/dlpGuard';
+import { ENTERPRISE_EVENT_NAME, type EnterpriseRealtimeEvent } from '../../lib/enterpriseEventStream';
 import {
   executiveRoiApi,
   type ExecutiveRoiSnapshot,
@@ -47,7 +48,7 @@ export function ExecutiveRoiTab() {
     };
   }, []);
 
-  const loadRoi = useCallback(async () => {
+  const loadRoi = useCallback(async (opts?: { reportTelemetry?: boolean }) => {
     setLoading(true);
     setError(null);
     try {
@@ -64,6 +65,9 @@ export function ExecutiveRoiTab() {
         dlpBlocked: dlpRes.summary.totalBlocked ?? 0,
       };
       setInputsCache(liveInputs);
+      if (opts?.reportTelemetry !== false) {
+        void executiveRoiApi.reportTelemetry(liveInputs).catch(() => {});
+      }
       const snap = await executiveRoiApi.getSummary(liveInputs);
       setSnapshot(snap);
     } catch (err) {
@@ -74,7 +78,18 @@ export function ExecutiveRoiTab() {
   }, []);
 
   useEffect(() => {
-    void loadRoi();
+    void loadRoi({ reportTelemetry: true });
+  }, [loadRoi]);
+
+  useEffect(() => {
+    const onEnterpriseEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<EnterpriseRealtimeEvent>).detail;
+      if (detail?.topic === 'enterprise.roi.updated' || detail?.topic === 'enterprise.governance.updated') {
+        void loadRoi({ reportTelemetry: false });
+      }
+    };
+    window.addEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
+    return () => window.removeEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
   }, [loadRoi]);
 
   const handleExportReport = async () => {
@@ -119,7 +134,7 @@ export function ExecutiveRoiTab() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => void loadRoi()}
+            onClick={() => void loadRoi({ reportTelemetry: true })}
             disabled={loading}
             className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border px-3 text-xs"
             style={{

@@ -1973,6 +1973,7 @@
   "offload.onlineBadge": "Plano de Control Conectado",
   "offload.status.cancelled": "Cancelada",
   "offload.status.completed": "Completada",
+  "offload.status.failed": "Fallida",
   "offload.status.running": "Ejecutando",
   "offload.subtitle": "Mantén ligero tu portátil: envía compilaciones pesadas, pruebas y auditorías a sandboxes en la nube o servidores SSH.",
   "offload.targetLabel": "Destino:",

@@ -2,7 +2,13 @@ import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, ty
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import { apiRequest, clearStoredAuthTokens, getStoredToken, type AccountProfile } from './lib/api';
-import { syncDesktopRuntimePorts, syncEnterpriseGovernanceIfNeeded } from './lib/enterpriseSync';
+import {
+  reportLocalFinOpsTelemetryIfNeeded,
+  syncDesktopRuntimePorts,
+  syncEnterpriseGovernanceIfNeeded,
+} from './lib/enterpriseSync';
+import { startEnterpriseEventStream } from './lib/enterpriseEventStream';
+import { shouldUseLocalWorkspaceStore } from './lib/localWorkspaceStore';
 import {
   isSettingsSection,
   parseSectionFromPath,
@@ -214,6 +220,7 @@ function WorkspaceRoot() {
       .then((p) => {
         setProfile(p);
         void syncEnterpriseGovernanceIfNeeded();
+        void reportLocalFinOpsTelemetryIfNeeded();
       })
       .catch(() => {
         if (cfg.mode === 'local') {
@@ -245,6 +252,13 @@ function WorkspaceRoot() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!profile || shouldUseLocalWorkspaceStore() || !getStoredToken()) {
+      return;
+    }
+    return startEnterpriseEventStream();
+  }, [profile]);
+
   if (checking) {
     return (
       <div
@@ -263,6 +277,7 @@ function WorkspaceRoot() {
           setProfile(p);
           void syncDesktopRuntimePorts();
           void syncEnterpriseGovernanceIfNeeded();
+          void reportLocalFinOpsTelemetryIfNeeded();
         }}
       />
     );

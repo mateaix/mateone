@@ -228,4 +228,13 @@ export const executiveRoiApi = {
   async exportReport(inputs: LiveFinOpsInputs): Promise<MarkdownReportExport> {
     return apiRequest<MarkdownReportExport>(`/api/v1/enterprise/roi/report${buildRoiQuery(inputs)}`);
   },
+
+  async reportTelemetry(
+    inputs: LiveFinOpsInputs & { department?: string; periodYm?: string; aiAcceptedSuggestions?: number; aiTotalSuggestions?: number },
+  ): Promise<void> {
+    await apiRequest('/api/v1/enterprise/roi/telemetry', {
+      method: 'POST',
+      body: JSON.stringify(inputs),
+    });
+  },
 };

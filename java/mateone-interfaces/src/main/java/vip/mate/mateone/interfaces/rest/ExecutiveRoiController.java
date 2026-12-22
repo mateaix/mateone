@@ -1,6 +1,8 @@
 package vip.mate.mateone.interfaces.rest;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -64,5 +66,17 @@ public class ExecutiveRoiController {
                 actualUsd, baselineUsd, savedUsd, cacheHitRatePct, dlpHits, dlpBlocked
         );
         return ApiResponse.ok(roiService.exportMarkdownReport(tenantId, inputs));
+    }
+
+    @PostMapping("/telemetry")
+    public ApiResponse<ExecutiveRoiApplicationService.RoiTelemetryReceipt> reportTelemetry(
+            @RequestHeader(value = "X-Tenant-Id", required = false) String headerTenantId,
+            @RequestParam(value = "tenantId", required = false) String paramTenantId,
+            @RequestBody(required = false) ExecutiveRoiApplicationService.ReportRoiTelemetryCommand cmd
+    ) {
+        var principal = AuthContext.require();
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(headerTenantId, paramTenantId);
+        accessGuard.requirePermission(principal.accountId(), principal.role(), tenantId, WorkspaceRole.Permission.SESSION_RUN);
+        return ApiResponse.ok(roiService.reportTelemetry(tenantId, principal.accountId(), cmd));
     }
 }

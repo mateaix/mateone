@@ -1,5 +1,7 @@
 package vip.mate.mateone.application.device;
 
+import vip.mate.mateone.application.port.ComputeOffloadExecutorPort;
+import vip.mate.mateone.application.port.RealtimeEventPublisherPort;
 import vip.mate.mateone.application.tenant.EnterpriseTenantAccessGuard;
 import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository;
 import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository.StoredOffloadJob;
@@ -10,6 +12,8 @@ import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Manages heavy background compute offload jobs dispatched from local developer laptops
@@ -47,14 +51,31 @@ public class ComputeOffloadApplicationService {
 
     private final Object lock = new Object();
     private final EnterpriseStateRepository repository;
+    private final ComputeOffloadExecutorPort executor;
+    private final RealtimeEventPublisherPort eventPublisher;
+    private final ExecutorService asyncPool = Executors.newFixedThreadPool(4, runnable -> {
+        Thread t = new Thread(runnable, "mateone-offload-worker");
+        t.setDaemon(true);
+        return t;
+    });
     private final ConcurrentHashMap<String, CopyOnWriteArrayList<OffloadJobRecord>> jobsByTenant = new ConcurrentHashMap<>();
 
     public ComputeOffloadApplicationService() {
-        this(null);
+        this(null, null, null);
     }
 
     public ComputeOffloadApplicationService(EnterpriseStateRepository repository) {
+        this(repository, null, null);
+    }
+
+    public ComputeOffloadApplicationService(
+            EnterpriseStateRepository repository,
+            ComputeOffloadExecutorPort executor,
+            RealtimeEventPublisherPort eventPublisher
+    ) {
         this.repository = repository;
+        this.executor = executor;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<OffloadJobRecord> listJobs() {
@@ -76,10 +97,14 @@ public class ComputeOffloadApplicationService {
     }
 
     public OffloadJobRecord dispatchJob(DispatchOffloadCommand cmd) {
-        return dispatchJob(DEFAULT_TENANT_ID, cmd);
+        return dispatchJob(DEFAULT_TENANT_ID, null, cmd);
     }
 
     public OffloadJobRecord dispatchJob(String rawTenantId, DispatchOffloadCommand cmd) {
+        return dispatchJob(rawTenantId, null, cmd);
+    }
+
+    public OffloadJobRecord dispatchJob(String rawTenantId, String actorAccountId, DispatchOffloadCommand cmd) {
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()
                 || cmd.commandOrPrompt() == null || cmd.commandOrPrompt().isBlank()) {
             throw new IllegalArgumentException("Offload job title and command/prompt are required.");
@@ -117,7 +142,70 @@ public class ComputeOffloadApplicationService {
                 }
             }
         }
+        publishOffloadEvent(tenantId, actorAccountId, "dispatched", record.id(), record.status());
+
+        if (executor != null) {
+            var execReq = new ComputeOffloadExecutorPort.ExecutionRequest(
+                    record.id(), tenantId, actorAccountId,
+                    record.targetType(), record.targetId(), record.targetLabel(), record.commandOrPrompt()
+            );
+            if (executor.supportsAsyncExecution(execReq)) {
+                asyncPool.submit(() -> runAsyncExecution(tenantId, actorAccountId, execReq));
+            }
+        }
         return record;
+    }
+
+    private void runAsyncExecution(
+            String tenantId,
+            String actorAccountId,
+            ComputeOffloadExecutorPort.ExecutionRequest execReq
+    ) {
+        ComputeOffloadExecutorPort.ExecutionOutcome outcome;
+        try {
+            outcome = executor.execute(execReq);
+        } catch (Exception ex) {
+            outcome = new ComputeOffloadExecutorPort.ExecutionOutcome(
+                    "failed", 100, "[error] Executor failure: " + ex.getMessage()
+            );
+        }
+        if (outcome == null) {
+            return;
+        }
+        String finalStatus = outcome.finalStatus() == null || outcome.finalStatus().isBlank()
+                ? "completed"
+                : outcome.finalStatus();
+        String outputText = outcome.stdoutPreview() == null ? "" : outcome.stdoutPreview();
+        int finalProgress = Math.max(0, Math.min(100, outcome.progressPct()));
+        long now = System.currentTimeMillis();
+        OffloadJobRecord persisted = null;
+        synchronized (lock) {
+            List<OffloadJobRecord> list = listJobs(tenantId);
+            for (int i = 0; i < list.size(); i++) {
+                OffloadJobRecord cur = list.get(i);
+                if (!cur.id().equals(execReq.jobId())) {
+                    continue;
+                }
+                if ("cancelled".equals(cur.status())) {
+                    return;
+                }
+                persisted = new OffloadJobRecord(
+                        cur.id(), cur.title(), cur.targetType(), cur.targetId(),
+                        cur.targetLabel(), cur.commandOrPrompt(), finalStatus, finalProgress,
+                        cur.stdoutPreview() + (outputText.isBlank() ? "" : "\n" + outputText),
+                        cur.createdAtMs(), now
+                );
+                if (repository != null) {
+                    repository.upsertOffloadJob(toStoredJob(tenantId, persisted));
+                } else {
+                    jobsFor(tenantId).set(i, persisted);
+                }
+                break;
+            }
+        }
+        if (persisted != null) {
+            publishOffloadEvent(tenantId, actorAccountId, "finished", persisted.id(), persisted.status());
+        }
     }
 
     public OffloadJobRecord completeJob(String id) {
@@ -133,6 +221,9 @@ public class ComputeOffloadApplicationService {
     }
 
     public OffloadJobRecord cancelJob(String rawTenantId, String id) {
+        if (executor != null && id != null && !id.isBlank()) {
+            executor.cancel(id.trim());
+        }
         return transitionJob(rawTenantId, id, "cancelled", 0, "\n[cancelled] Terminated remote session cleanly.");
     }
 
@@ -149,6 +240,7 @@ public class ComputeOffloadApplicationService {
                 jobsFor(tenantId).clear();
             }
         }
+        publishOffloadEvent(tenantId, null, "reset", tenantId, "cleared");
     }
 
     private OffloadJobRecord transitionJob(
@@ -163,6 +255,7 @@ public class ComputeOffloadApplicationService {
         }
         String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
         long now = System.currentTimeMillis();
+        OffloadJobRecord updated = null;
         synchronized (lock) {
             List<OffloadJobRecord> list = listJobs(tenantId);
             for (int i = 0; i < list.size(); i++) {
@@ -173,7 +266,7 @@ public class ComputeOffloadApplicationService {
                 if (!"running".equals(cur.status())) {
                     return cur;
                 }
-                OffloadJobRecord updated = new OffloadJobRecord(
+                updated = new OffloadJobRecord(
                         cur.id(), cur.title(), cur.targetType(), cur.targetId(),
                         cur.targetLabel(), cur.commandOrPrompt(), nextStatus, nextProgress,
                         cur.stdoutPreview() + suffix, cur.createdAtMs(), now
@@ -183,10 +276,33 @@ public class ComputeOffloadApplicationService {
                 } else {
                     jobsFor(tenantId).set(i, updated);
                 }
-                return updated;
+                break;
             }
         }
-        throw new NoSuchElementException("Offload job not found: " + id);
+        if (updated == null) {
+            throw new NoSuchElementException("Offload job not found: " + id);
+        }
+        publishOffloadEvent(tenantId, null, "updated", updated.id(), updated.status());
+        return updated;
+    }
+
+    private void publishOffloadEvent(
+            String tenantId,
+            String actorAccountId,
+            String action,
+            String jobId,
+            String status
+    ) {
+        if (eventPublisher == null) {
+            return;
+        }
+        String safeTenant = tenantId == null ? DEFAULT_TENANT_ID : tenantId.replace("\"", "");
+        String safeAction = action == null ? "updated" : action.replace("\"", "");
+        String safeJob = jobId == null ? "" : jobId.replace("\"", "");
+        String safeStatus = status == null ? "" : status.replace("\"", "");
+        String payload = "{\"tenantId\":\"" + safeTenant + "\",\"action\":\"" + safeAction
+                + "\",\"jobId\":\"" + safeJob + "\",\"status\":\"" + safeStatus + "\"}";
+        eventPublisher.publishTenantEvent(tenantId, actorAccountId, "enterprise.offload.updated", payload);
     }
 
     private CopyOnWriteArrayList<OffloadJobRecord> jobsFor(String tenantId) {

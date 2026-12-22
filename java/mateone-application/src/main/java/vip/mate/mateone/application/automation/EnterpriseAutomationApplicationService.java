@@ -1,5 +1,7 @@
 package vip.mate.mateone.application.automation;
 
+import vip.mate.mateone.application.im.ImGatewayApplicationService;
+import vip.mate.mateone.application.port.RealtimeEventPublisherPort;
 import vip.mate.mateone.application.tenant.EnterpriseTenantAccessGuard;
 import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository;
 import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository.StoredApprovalCard;
@@ -130,15 +132,27 @@ public class EnterpriseAutomationApplicationService {
 
     private final Object lock = new Object();
     private final EnterpriseStateRepository repository;
+    private final ImGatewayApplicationService imGatewayService;
+    private final RealtimeEventPublisherPort eventPublisher;
     private final ConcurrentHashMap<String, CopyOnWriteArrayList<PipelineRunRecord>> runsByTenant = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CopyOnWriteArrayList<ImApprovalCard>> approvalsByTenant = new ConcurrentHashMap<>();
 
     public EnterpriseAutomationApplicationService() {
-        this(null);
+        this(null, null, null);
     }
 
     public EnterpriseAutomationApplicationService(EnterpriseStateRepository repository) {
+        this(repository, null, null);
+    }
+
+    public EnterpriseAutomationApplicationService(
+            EnterpriseStateRepository repository,
+            ImGatewayApplicationService imGatewayService,
+            RealtimeEventPublisherPort eventPublisher
+    ) {
         this.repository = repository;
+        this.imGatewayService = imGatewayService;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<PipelineTemplate> listPipelines() {
@@ -197,10 +211,19 @@ public class EnterpriseAutomationApplicationService {
     }
 
     public PipelineRunRecord triggerPipeline(String pipelineId, TriggerPipelineCommand cmd) {
-        return triggerPipeline(DEFAULT_TENANT_ID, pipelineId, cmd);
+        return triggerPipeline(DEFAULT_TENANT_ID, null, pipelineId, cmd);
     }
 
     public PipelineRunRecord triggerPipeline(String rawTenantId, String pipelineId, TriggerPipelineCommand cmd) {
+        return triggerPipeline(rawTenantId, null, pipelineId, cmd);
+    }
+
+    public PipelineRunRecord triggerPipeline(
+            String rawTenantId,
+            String actorAccountId,
+            String pipelineId,
+            TriggerPipelineCommand cmd
+    ) {
         if (pipelineId == null || pipelineId.isBlank()) {
             throw new IllegalArgumentException("Pipeline id is required.");
         }
@@ -228,6 +251,8 @@ public class EnterpriseAutomationApplicationService {
         String approvalId = null;
         String status = "completed";
         String outputPreview = "Digest generated and delivered to " + channel + " (read-only, zero approval required).";
+        ImApprovalCard dispatchedCard = null;
+        PipelineRunRecord result;
 
         synchronized (lock) {
             if (tpl.requiresApproval()) {
@@ -239,6 +264,7 @@ public class EnterpriseAutomationApplicationService {
                         requestedBy, runId, tpl.promptTemplate(), "pending",
                         null, null, now, null
                 );
+                dispatchedCard = card;
                 if (repository != null) {
                     repository.upsertApprovalCard(toStoredCard(tenantId, card));
                 } else {
@@ -248,26 +274,52 @@ public class EnterpriseAutomationApplicationService {
                 }
             }
 
-            PipelineRunRecord record = new PipelineRunRecord(
+            result = new PipelineRunRecord(
                     runId, tpl.id(), tpl.name(), source, summary, status,
                     tpl.riskLevel(), approvalId, outputPreview, now, now
             );
             if (repository != null) {
-                repository.upsertPipelineRun(toStoredRun(tenantId, record));
+                repository.upsertPipelineRun(toStoredRun(tenantId, result));
             } else {
                 CopyOnWriteArrayList<PipelineRunRecord> runs = runsFor(tenantId);
-                runs.add(0, record);
+                runs.add(0, result);
                 trimToLimit(runs);
             }
-            return record;
         }
+
+        if (dispatchedCard != null) {
+            var receipt = dispatchApprovalNotification(actorAccountId, dispatchedCard);
+            if (receipt != null) {
+                String enrichedPreview = outputPreview + " [im:" + receipt.status() + "]";
+                PipelineRunRecord enriched = new PipelineRunRecord(
+                        result.id(), result.pipelineId(), result.pipelineName(), result.eventSource(),
+                        result.summary(), result.status(), result.riskLevel(), result.approvalId(),
+                        enrichedPreview, result.createdAtMs(), System.currentTimeMillis()
+                );
+                synchronized (lock) {
+                    replaceRun(tenantId, enriched);
+                }
+                result = enriched;
+            }
+        }
+
+        publishApprovalEvent(tenantId, actorAccountId, "pipeline_triggered", result.id());
+        return result;
     }
 
     public ImApprovalCard createApproval(CreateApprovalCommand cmd) {
-        return createApproval(DEFAULT_TENANT_ID, cmd);
+        return createApproval(DEFAULT_TENANT_ID, null, cmd);
     }
 
     public ImApprovalCard createApproval(String rawTenantId, CreateApprovalCommand cmd) {
+        return createApproval(rawTenantId, null, cmd);
+    }
+
+    public ImApprovalCard createApproval(
+            String rawTenantId,
+            String actorAccountId,
+            CreateApprovalCommand cmd
+    ) {
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()) {
             throw new IllegalArgumentException("Approval title is required.");
         }
@@ -298,14 +350,25 @@ public class EnterpriseAutomationApplicationService {
                 trimToLimit(approvals);
             }
         }
+        dispatchApprovalNotification(actorAccountId, card);
+        publishApprovalEvent(tenantId, actorAccountId, "approval_created", card.id());
         return card;
     }
 
     public ImApprovalCard decideApproval(String approvalId, DecideApprovalCommand cmd) {
-        return decideApproval(DEFAULT_TENANT_ID, approvalId, cmd);
+        return decideApproval(DEFAULT_TENANT_ID, null, approvalId, cmd);
     }
 
     public ImApprovalCard decideApproval(String rawTenantId, String approvalId, DecideApprovalCommand cmd) {
+        return decideApproval(rawTenantId, null, approvalId, cmd);
+    }
+
+    public ImApprovalCard decideApproval(
+            String rawTenantId,
+            String actorAccountId,
+            String approvalId,
+            DecideApprovalCommand cmd
+    ) {
         if (approvalId == null || approvalId.isBlank()) {
             throw new IllegalArgumentException("Approval id is required.");
         }
@@ -329,6 +392,7 @@ public class EnterpriseAutomationApplicationService {
                 : truncate(cmd.decidedBy().trim(), 120);
         String note = cmd.note() != null ? truncate(cmd.note().trim(), 500) : "";
 
+        ImApprovalCard updatedCard = null;
         synchronized (lock) {
             List<ImApprovalCard> list = listApprovals(tenantId, "all");
             for (int i = 0; i < list.size(); i++) {
@@ -355,10 +419,16 @@ public class EnterpriseAutomationApplicationService {
                 if (existing.pipelineRunId() != null) {
                     updateLinkedRun(tenantId, existing.pipelineRunId(), approved, decidedBy, now);
                 }
-                return updated;
+                updatedCard = updated;
+                break;
             }
         }
-        throw new NoSuchElementException("Approval card not found: " + approvalId);
+        if (updatedCard == null) {
+            throw new NoSuchElementException("Approval card not found: " + approvalId);
+        }
+        dispatchDecisionNotification(actorAccountId, updatedCard);
+        publishApprovalEvent(tenantId, actorAccountId, "approval_decided", updatedCard.id());
+        return updatedCard;
     }
 
     public void resetHistory() {
@@ -376,6 +446,63 @@ public class EnterpriseAutomationApplicationService {
                 approvalsFor(tenantId).clear();
             }
         }
+        publishApprovalEvent(tenantId, null, "history_reset", tenantId);
+    }
+
+    private ImGatewayApplicationService.ChannelNotificationReceipt dispatchApprovalNotification(
+            String actorAccountId,
+            ImApprovalCard card
+    ) {
+        if (imGatewayService == null || actorAccountId == null || actorAccountId.isBlank()) {
+            return null;
+        }
+        String text = "[MateOne Approval Required]\n"
+                + "Title: " + card.title() + "\n"
+                + "Risk: " + card.riskLevel() + "\n"
+                + "Summary: " + card.summary() + "\n"
+                + (card.commandPreview() != null && !card.commandPreview().isBlank()
+                ? "Command: " + card.commandPreview() + "\n" : "")
+                + "Approval ID: " + card.id();
+        return imGatewayService.dispatchNotificationForChannel(actorAccountId, card.channel(), text);
+    }
+
+    private void dispatchDecisionNotification(String actorAccountId, ImApprovalCard card) {
+        if (imGatewayService == null || actorAccountId == null || actorAccountId.isBlank()) {
+            return;
+        }
+        String text = "[MateOne Approval " + card.status().toUpperCase(Locale.ROOT) + "]\n"
+                + "Title: " + card.title() + "\n"
+                + "Decided By: " + card.decidedBy() + "\n"
+                + (card.decisionNote() != null && !card.decisionNote().isBlank()
+                ? "Note: " + card.decisionNote() + "\n" : "")
+                + "Approval ID: " + card.id();
+        imGatewayService.dispatchNotificationForChannel(actorAccountId, card.channel(), text);
+    }
+
+    private void replaceRun(String tenantId, PipelineRunRecord updated) {
+        if (repository != null) {
+            repository.upsertPipelineRun(toStoredRun(tenantId, updated));
+            return;
+        }
+        CopyOnWriteArrayList<PipelineRunRecord> runs = runsFor(tenantId);
+        for (int i = 0; i < runs.size(); i++) {
+            if (runs.get(i).id().equals(updated.id())) {
+                runs.set(i, updated);
+                return;
+            }
+        }
+    }
+
+    private void publishApprovalEvent(String tenantId, String actorAccountId, String action, String entityId) {
+        if (eventPublisher == null) {
+            return;
+        }
+        String safeAction = action == null ? "updated" : action.replace("\"", "");
+        String safeEntity = entityId == null ? "" : entityId.replace("\"", "");
+        String safeTenant = tenantId == null ? DEFAULT_TENANT_ID : tenantId.replace("\"", "");
+        String payload = "{\"tenantId\":\"" + safeTenant + "\",\"action\":\"" + safeAction
+                + "\",\"entityId\":\"" + safeEntity + "\"}";
+        eventPublisher.publishTenantEvent(tenantId, actorAccountId, "enterprise.approval.updated", payload);
     }
 
     private void updateLinkedRun(String tenantId, String runId, boolean approved, String decidedBy, long now) {

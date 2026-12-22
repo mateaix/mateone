@@ -54,8 +54,10 @@ public class ComputeOffloadController {
             @RequestParam(value = "tenantId", required = false) String paramTenantId,
             @RequestBody ComputeOffloadApplicationService.DispatchOffloadCommand cmd
     ) {
-        String tenantId = authorize(headerTenantId, paramTenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
-        return ApiResponse.ok(offloadService.dispatchJob(tenantId, cmd));
+        var principal = AuthContext.require();
+        String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(headerTenantId, paramTenantId);
+        accessGuard.requirePermission(principal.accountId(), principal.role(), tenantId, WorkspaceRole.Permission.WORKFLOW_WRITE);
+        return ApiResponse.ok(offloadService.dispatchJob(tenantId, principal.accountId(), cmd));
     }
 
     @PostMapping("/jobs/{id}/complete")

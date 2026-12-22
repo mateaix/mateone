@@ -1973,6 +1973,7 @@
   "offload.onlineBadge": "控制面已连接",
   "offload.status.cancelled": "已取消",
   "offload.status.completed": "已完成",
+  "offload.status.failed": "失败",
   "offload.status.running": "运行中",
   "offload.subtitle": "不占本机 CPU 与风扇 — 一键把全量编译、回归测试与批量审计卸载到云端沙箱或企业 SSH 编译集群。",
   "offload.targetLabel": "目标算力：",

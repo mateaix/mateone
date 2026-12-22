@@ -1,5 +1,6 @@
 package vip.mate.mateone.infrastructure.config;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vip.mate.mateone.application.appearance.AppearanceApplicationService;
@@ -29,12 +30,14 @@ import vip.mate.mateone.application.tenant.ExecutiveRoiApplicationService;
 import vip.mate.mateone.application.tenant.TenantApplicationService;
 import vip.mate.mateone.application.workflow.WorkflowApplicationService;
 import vip.mate.mateone.application.port.AgentHarnessPort;
+import vip.mate.mateone.application.port.ComputeOffloadExecutorPort;
 import vip.mate.mateone.application.port.EnterpriseJsonCodecPort;
 import vip.mate.mateone.application.port.GitHostingPort;
 import vip.mate.mateone.application.port.ImTransportPort;
 import vip.mate.mateone.application.port.LlmBridgePort;
 import vip.mate.mateone.application.port.OrcaTopologyCodecPort;
 import vip.mate.mateone.application.port.PasswordHasherPort;
+import vip.mate.mateone.application.port.RealtimeEventPublisherPort;
 import vip.mate.mateone.application.port.SecretVaultPort;
 import vip.mate.mateone.application.port.TokenIssuerPort;
 import vip.mate.mateone.application.port.WorkflowDefinitionCodecPort;
@@ -289,32 +292,61 @@ public class MateOneApplicationWiringConfig {
     @Bean
     public EnterpriseGovernanceApplicationService enterpriseGovernanceApplicationService(
             EnterpriseStateRepository enterpriseStateRepository,
-            EnterpriseJsonCodecPort jsonCodec
+            EnterpriseJsonCodecPort jsonCodec,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider
     ) {
-        return new EnterpriseGovernanceApplicationService(enterpriseStateRepository, jsonCodec);
+        return new EnterpriseGovernanceApplicationService(
+                enterpriseStateRepository,
+                jsonCodec,
+                eventPublisherProvider.getIfAvailable()
+        );
     }
 
     @Bean
     public EnterpriseAutomationApplicationService enterpriseAutomationApplicationService(
-            EnterpriseStateRepository enterpriseStateRepository
+            EnterpriseStateRepository enterpriseStateRepository,
+            ImGatewayApplicationService imGatewayService,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider
     ) {
-        return new EnterpriseAutomationApplicationService(enterpriseStateRepository);
+        return new EnterpriseAutomationApplicationService(
+                enterpriseStateRepository,
+                imGatewayService,
+                eventPublisherProvider.getIfAvailable()
+        );
     }
 
     @Bean
     public ComputeOffloadApplicationService computeOffloadApplicationService(
-            EnterpriseStateRepository enterpriseStateRepository
+            EnterpriseStateRepository enterpriseStateRepository,
+            ObjectProvider<ComputeOffloadExecutorPort> executorProvider,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider
     ) {
-        return new ComputeOffloadApplicationService(enterpriseStateRepository);
+        return new ComputeOffloadApplicationService(
+                enterpriseStateRepository,
+                executorProvider.getIfAvailable(),
+                eventPublisherProvider.getIfAvailable()
+        );
     }
 
     @Bean
     public ExecutiveRoiApplicationService executiveRoiApplicationService(
             EnterpriseGovernanceApplicationService governanceService,
             EnterpriseAutomationApplicationService automationService,
-            ComputeOffloadApplicationService offloadService
+            ComputeOffloadApplicationService offloadService,
+            EnterpriseStateRepository enterpriseStateRepository,
+            TenantRepository tenantRepository,
+            DailyModelUsageRepository usageRepository,
+            ObjectProvider<RealtimeEventPublisherPort> eventPublisherProvider
     ) {
-        return new ExecutiveRoiApplicationService(governanceService, automationService, offloadService);
+        return new ExecutiveRoiApplicationService(
+                governanceService,
+                automationService,
+                offloadService,
+                enterpriseStateRepository,
+                tenantRepository,
+                usageRepository,
+                eventPublisherProvider.getIfAvailable()
+        );
     }
 
     @Bean

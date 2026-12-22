@@ -83,6 +83,14 @@ public class ImGatewayApplicationService {
     ) {
     }
 
+    public record ChannelNotificationReceipt(
+            boolean delivered,
+            String status,
+            String bindingId,
+            String detail
+    ) {
+    }
+
     private final ImGatewayRepository imRepo;
     private final SecretVaultPort secretVault;
     private final Map<String, ImTransportPort> transportsByPlatform;
@@ -322,6 +330,44 @@ public class ImGatewayApplicationService {
             return new ImTransportPort.ConnectionTestResult(false, "unsupported", "No transport adapter registered");
         }
         return adapter.testConnection(binding, decryptCredentials(binding));
+    }
+
+    public ChannelNotificationReceipt dispatchNotificationForChannel(
+            String accountId,
+            String preferredPlatform,
+            String messageText
+    ) {
+        if (accountId == null || accountId.isBlank()) {
+            return new ChannelNotificationReceipt(false, "no_actor", null, "No authenticated actor");
+        }
+        String platform = (preferredPlatform == null || preferredPlatform.isBlank())
+                ? "feishu"
+                : preferredPlatform.trim().toLowerCase(Locale.ROOT);
+        List<ImBinding> enabled = imRepo.findBindingsByAccountId(accountId, platform).stream()
+                .filter(ImBinding::enabled)
+                .toList();
+        if (enabled.isEmpty()) {
+            return new ChannelNotificationReceipt(
+                    false,
+                    "no_channel_binding",
+                    null,
+                    "No enabled " + platform + " IM binding configured"
+            );
+        }
+        ImBinding target = enabled.get(0);
+        try {
+            List<ImMessage> sent = sendOutboundMessage(
+                    accountId,
+                    target.id(),
+                    new OutboundMessageCommand(messageText, null, null)
+            );
+            String status = sent.isEmpty() ? "simulated" : sent.get(sent.size() - 1).status();
+            String lower = status == null ? "" : status.toLowerCase(Locale.ROOT);
+            boolean delivered = !lower.contains("failed") && !lower.contains("denied");
+            return new ChannelNotificationReceipt(delivered, status, target.id(), "Dispatched via " + platform);
+        } catch (Exception ex) {
+            return new ChannelNotificationReceipt(false, "dispatch_failed", target.id(), ex.getMessage());
+        }
     }
 
     private String decryptCredentials(ImBinding binding) {

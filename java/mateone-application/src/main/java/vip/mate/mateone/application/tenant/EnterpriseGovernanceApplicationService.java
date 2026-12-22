@@ -1,6 +1,7 @@
 package vip.mate.mateone.application.tenant;
 
 import vip.mate.mateone.application.port.EnterpriseJsonCodecPort;
+import vip.mate.mateone.application.port.RealtimeEventPublisherPort;
 import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository;
 import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository.StoredGovernancePolicy;
 import vip.mate.mateone.domain.enterprise.EnterpriseStateRepository.StoredSharedMemory;
@@ -106,19 +107,29 @@ public class EnterpriseGovernanceApplicationService {
     private final Object lock = new Object();
     private final EnterpriseStateRepository repository;
     private final EnterpriseJsonCodecPort jsonCodec;
+    private final RealtimeEventPublisherPort eventPublisher;
     private final ConcurrentHashMap<String, GovernancePolicySnapshot> policyCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CopyOnWriteArrayList<SharedMemoryItem>> memoryCache = new ConcurrentHashMap<>();
 
     public EnterpriseGovernanceApplicationService() {
-        this(null, null);
+        this(null, null, null);
     }
 
     public EnterpriseGovernanceApplicationService(
             EnterpriseStateRepository repository,
             EnterpriseJsonCodecPort jsonCodec
     ) {
+        this(repository, jsonCodec, null);
+    }
+
+    public EnterpriseGovernanceApplicationService(
+            EnterpriseStateRepository repository,
+            EnterpriseJsonCodecPort jsonCodec,
+            RealtimeEventPublisherPort eventPublisher
+    ) {
         this.repository = repository;
         this.jsonCodec = jsonCodec;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<SharedMemoryItem> listSharedMemories() {
@@ -201,6 +212,7 @@ public class EnterpriseGovernanceApplicationService {
                         created.title(), created.content(), jsonCodec.writeStringList(created.tags()),
                         created.importance(), created.pinned(), created.authorName(), created.updatedAtMs()
                 ));
+                publishGovernanceEvent(tenantId, "shared_memory_published", created.id());
                 return created;
             }
 
@@ -239,12 +251,18 @@ public class EnterpriseGovernanceApplicationService {
             return false;
         }
         String tenantId = EnterpriseTenantAccessGuard.normalizeTenantId(rawTenantId);
+        boolean deleted;
         synchronized (lock) {
             if (repository != null) {
-                return repository.deleteSharedMemory(tenantId, id.trim());
+                deleted = repository.deleteSharedMemory(tenantId, id.trim());
+            } else {
+                deleted = memoriesFor(tenantId).removeIf(item -> item.id().equals(id.trim()));
             }
-            return memoriesFor(tenantId).removeIf(item -> item.id().equals(id.trim()));
         }
+        if (deleted) {
+            publishGovernanceEvent(tenantId, "shared_memory_deleted", id.trim());
+        }
+        return deleted;
     }
 
     public GovernancePolicySnapshot getPolicy() {
@@ -307,8 +325,21 @@ public class EnterpriseGovernanceApplicationService {
             } else {
                 policyCache.put(tenantId, updated);
             }
+            publishGovernanceEvent(tenantId, "policy_updated", String.valueOf(updated.policyVersion()));
             return updated;
         }
+    }
+
+    private void publishGovernanceEvent(String tenantId, String action, String entityId) {
+        if (eventPublisher == null) {
+            return;
+        }
+        String safeTenant = tenantId == null ? DEFAULT_TENANT_ID : tenantId.replace("\"", "");
+        String safeAction = action == null ? "updated" : action.replace("\"", "");
+        String safeEntity = entityId == null ? "" : entityId.replace("\"", "");
+        String payload = "{\"tenantId\":\"" + safeTenant + "\",\"action\":\"" + safeAction
+                + "\",\"entityId\":\"" + safeEntity + "\"}";
+        eventPublisher.publishTenantEvent(tenantId, null, "enterprise.governance.updated", payload);
     }
 
     private CopyOnWriteArrayList<SharedMemoryItem> memoriesFor(String tenantId) {

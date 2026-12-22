@@ -3,6 +3,7 @@ import { CheckCircle2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react
 import { apiRequest } from '../../lib/api';
 import { costAutopilotApi, type AutopilotMode, type BudgetHardAction } from '../../lib/costAutopilot';
 import { dlpGuardApi, type DlpAction } from '../../lib/dlpGuard';
+import { ENTERPRISE_EVENT_NAME, type EnterpriseRealtimeEvent } from '../../lib/enterpriseEventStream';
 import type { EnterprisePolicySnapshot } from '../../lib/enterpriseSync';
 import { useI18n } from '../../i18n';
 import { UiButton, UiInput, UiSelect } from '../../components/ui';
@@ -94,6 +95,17 @@ export function AdminGovernanceTab({
 
   useEffect(() => {
     void loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    const onEnterpriseEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<EnterpriseRealtimeEvent>).detail;
+      if (detail?.topic === 'enterprise.governance.updated') {
+        void loadAll();
+      }
+    };
+    window.addEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
+    return () => window.removeEventListener(ENTERPRISE_EVENT_NAME, onEnterpriseEvent);
   }, [loadAll]);
 
   const handlePublishPolicy = async (e: FormEvent) => {

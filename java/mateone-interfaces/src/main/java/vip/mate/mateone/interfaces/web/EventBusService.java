@@ -8,8 +8,11 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -78,6 +81,33 @@ public class EventBusService {
             }
         }
         return event;
+    }
+
+    public void publishToAccounts(Collection<String> accountIds, String topic, String payloadJson) {
+        if (accountIds == null || accountIds.isEmpty()) {
+            return;
+        }
+        Set<String> unique = new LinkedHashSet<>();
+        for (String id : accountIds) {
+            if (id != null && !id.isBlank()) {
+                unique.add(id.trim());
+            }
+        }
+        for (String accountId : unique) {
+            publish(accountId, topic, payloadJson);
+        }
+    }
+
+    public void publishToAllConnected(String topic, String payloadJson) {
+        publishToAllConnectedIncluding(null, topic, payloadJson);
+    }
+
+    public void publishToAllConnectedIncluding(String extraAccountId, String topic, String payloadJson) {
+        Set<String> targets = new LinkedHashSet<>(emitters.keySet());
+        if (extraAccountId != null && !extraAccountId.isBlank()) {
+            targets.add(extraAccountId.trim());
+        }
+        publishToAccounts(targets, topic, payloadJson);
     }
 
     public List<RealtimeEvent> recentEvents(String accountId, int limit) {

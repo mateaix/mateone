@@ -112,3 +112,32 @@ export async function syncEnterpriseGovernanceIfNeeded(tenantId?: string): Promi
     return false;
   }
 }
+
+export async function reportLocalFinOpsTelemetryIfNeeded(tenantId?: string): Promise<boolean> {
+  if (shouldUseLocalWorkspaceStore() || !getStoredToken()) return false;
+  try {
+    const [apRes, dlpRes] = await Promise.all([
+      costAutopilotApi.getSummary(),
+      dlpGuardApi.getSummary(),
+    ]);
+    const headers: Record<string, string> = {};
+    if (tenantId?.trim()) {
+      headers['X-Tenant-Id'] = tenantId.trim();
+    }
+    await apiRequest('/api/v1/enterprise/roi/telemetry', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        actualUsd: apRes.summary.totalActualUsd ?? 0,
+        baselineUsd: apRes.summary.totalBaselineUsd ?? 0,
+        savedUsd: apRes.summary.totalSavedUsd ?? 0,
+        cacheHitRatePct: apRes.summary.cacheHitRatePct ?? 0,
+        dlpHits: dlpRes.summary.totalHits ?? 0,
+        dlpBlocked: dlpRes.summary.totalBlocked ?? 0,
+      }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

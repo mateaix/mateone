@@ -1973,6 +1973,7 @@
   "offload.onlineBadge": "컨트롤 플레인 연결됨",
   "offload.status.cancelled": "취소됨",
   "offload.status.completed": "완료",
+  "offload.status.failed": "실패",
   "offload.status.running": "실행 중",
   "offload.subtitle": "로컬 PC 부하를 줄이고 무거운 빌드·테스트·감사를 클라우드 샌드박스나 SSH 빌드 팜으로 위임하세요.",
   "offload.targetLabel": "대상:",

@@ -1973,6 +1973,7 @@
   "offload.onlineBadge": "コントロールプレーン接続済み",
   "offload.status.cancelled": "キャンセル済み",
   "offload.status.completed": "完了",
+  "offload.status.failed": "失敗",
   "offload.status.running": "実行中",
   "offload.subtitle": "ローカル PC の負荷を抑え、重いビルド・テスト・監査をクラウドサンドボックスや SSH ビルドファームへ委譲します。",
   "offload.targetLabel": "実行先:",

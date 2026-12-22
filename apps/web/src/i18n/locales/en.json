@@ -1973,6 +1973,7 @@
   "offload.onlineBadge": "Control Plane Connected",
   "offload.status.cancelled": "Cancelled",
   "offload.status.completed": "Completed",
+  "offload.status.failed": "Failed",
   "offload.status.running": "Running",
   "offload.subtitle": "Keep your laptop light — dispatch heavy builds, tests, and batch audits to managed cloud sandboxes or SSH build farms.",
   "offload.targetLabel": "Target:",

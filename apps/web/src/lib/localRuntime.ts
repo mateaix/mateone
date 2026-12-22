@@ -89,12 +89,28 @@ export interface CliUpdateRunResult {
 export interface DesktopRuntimeInfo {
   isDesktop: boolean;
   platform: string;
+  appVersion?: string;
   daemonManaged: boolean;
   daemonPid?: number | null;
   bridgePort: number;
   runtimePort: number;
   relayPort: number;
   mcpPort: number;
+}
+
+export interface DesktopAppUpdateInfo {
+  currentVersion: string;
+  updateAvailable: boolean;
+  latestVersion?: string | null;
+  releaseDate?: string | null;
+  releaseNotes?: string | null;
+  checkedAtMs: number;
+}
+
+export interface DesktopAppUpdateInstallResult {
+  installed: boolean;
+  version?: string | null;
+  message: string;
 }
 
 export interface LocalEngineProbeReport {
@@ -1351,4 +1367,34 @@ export async function runLocalCliUpdate(kind: string): Promise<CliUpdateRunResul
     { method: 'POST' },
     190_000,
   );
+}
+
+export async function checkDesktopAppUpdate(): Promise<DesktopAppUpdateInfo> {
+  if (!isTauriDesktop()) {
+    throw new Error('Auto-update is only available inside the MateOne Desktop app.');
+  }
+  const w = window as unknown as {
+    __TAURI_INTERNALS__?: {
+      invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+    };
+  };
+  if (!w.__TAURI_INTERNALS__?.invoke) {
+    throw new Error('Tauri runtime invoke bridge is unavailable.');
+  }
+  return w.__TAURI_INTERNALS__.invoke<DesktopAppUpdateInfo>('check_desktop_update');
+}
+
+export async function installDesktopAppUpdate(): Promise<DesktopAppUpdateInstallResult> {
+  if (!isTauriDesktop()) {
+    throw new Error('Auto-update is only available inside the MateOne Desktop app.');
+  }
+  const w = window as unknown as {
+    __TAURI_INTERNALS__?: {
+      invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+    };
+  };
+  if (!w.__TAURI_INTERNALS__?.invoke) {
+    throw new Error('Tauri runtime invoke bridge is unavailable.');
+  }
+  return w.__TAURI_INTERNALS__.invoke<DesktopAppUpdateInstallResult>('install_desktop_update');
 }

@@ -19,6 +19,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { apiRequest, probeBackendHealth, type BackendHealthProbe, type LocaleCode, type ThemeMode } from '../../lib/api';
+import { SettingsDesktopUpdateSection } from './SettingsDesktopUpdateSection';
 import { SettingsDiagnosticsSection } from './SettingsDiagnosticsSection';
 import { SettingsEnterpriseConnectSection } from './SettingsEnterpriseConnectSection';
 import { SettingsNotificationsSection } from './SettingsNotificationsSection';
@@ -791,6 +792,8 @@ export function SettingsView() {
       <SettingsTrustedWorkspacesSection />
 
       <SettingsNotificationsSection />
+
+      <SettingsDesktopUpdateSection />
 
       <SettingsDiagnosticsSection />
 

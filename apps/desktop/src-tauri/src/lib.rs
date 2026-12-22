@@ -6,8 +6,9 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, RunEvent};
+use tauri_plugin_updater::UpdaterExt;
 
 const MAX_DAEMON_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -16,6 +17,7 @@ const MAX_DAEMON_LOG_BYTES: u64 = 5 * 1024 * 1024;
 pub struct DesktopRuntimeInfo {
     pub is_desktop: bool,
     pub platform: &'static str,
+    pub app_version: &'static str,
     pub daemon_managed: bool,
     pub daemon_pid: Option<u32>,
     pub daemon_log_path: Option<String>,
@@ -23,6 +25,25 @@ pub struct DesktopRuntimeInfo {
     pub runtime_port: u16,
     pub relay_port: u16,
     pub mcp_port: u16,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopUpdateCheckResult {
+    pub current_version: String,
+    pub update_available: bool,
+    pub latest_version: Option<String>,
+    pub release_date: Option<String>,
+    pub release_notes: Option<String>,
+    pub checked_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopUpdateInstallResult {
+    pub installed: bool,
+    pub version: Option<String>,
+    pub message: String,
 }
 
 struct DaemonSupervisorState {
@@ -318,6 +339,7 @@ fn get_desktop_runtime_info(state: tauri::State<'_, DaemonSupervisorState>) -> D
     DesktopRuntimeInfo {
         is_desktop: true,
         platform: std::env::consts::OS,
+        app_version: env!("CARGO_PKG_VERSION"),
         daemon_managed: pid.is_some(),
         daemon_pid: pid,
         daemon_log_path: log_path,
@@ -326,6 +348,78 @@ fn get_desktop_runtime_info(state: tauri::State<'_, DaemonSupervisorState>) -> D
         relay_port: state.relay_port,
         mcp_port: state.mcp_port,
     }
+}
+
+fn current_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+#[tauri::command]
+async fn check_desktop_update(app: tauri::AppHandle) -> Result<DesktopUpdateCheckResult, String> {
+    let current_version = app.package_info().version.to_string();
+    let updater = app
+        .updater()
+        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("Failed to check for updates: {e}"))?;
+    let checked_at_ms = current_epoch_ms();
+
+    if let Some(u) = update {
+        Ok(DesktopUpdateCheckResult {
+            current_version,
+            update_available: true,
+            latest_version: Some(u.version),
+            release_date: u.date.map(|d| d.to_string()),
+            release_notes: u.body,
+            checked_at_ms,
+        })
+    } else {
+        Ok(DesktopUpdateCheckResult {
+            current_version,
+            update_available: false,
+            latest_version: None,
+            release_date: None,
+            release_notes: None,
+            checked_at_ms,
+        })
+    }
+}
+
+#[tauri::command]
+async fn install_desktop_update(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, DaemonSupervisorState>,
+) -> Result<DesktopUpdateInstallResult, String> {
+    let updater = app
+        .updater()
+        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
+    let Some(update) = updater
+        .check()
+        .await
+        .map_err(|e| format!("Failed to check for updates: {e}"))?
+    else {
+        return Ok(DesktopUpdateInstallResult {
+            installed: false,
+            version: None,
+            message: "Already on the latest version.".to_string(),
+        });
+    };
+
+    let target_version = update.version.clone();
+    // Stop managed local Rust sidecar before replacing binaries to avoid file locks.
+    stop_local_daemon(&state);
+
+    if let Err(err) = update.download_and_install(|_, _| {}, || {}).await {
+        spawn_local_daemon(&state);
+        return Err(format!("Failed to install update {target_version}: {err}"));
+    }
+
+    app.restart();
 }
 
 #[tauri::command]
@@ -574,6 +668,7 @@ async fn open_path_in_editor(path: String, line: Option<u32>) -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(DaemonSupervisorState::default())
         .setup(|app| {
             let state = app.state::<DaemonSupervisorState>();
@@ -583,6 +678,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_desktop_runtime_info,
             restart_local_daemon,
+            check_desktop_update,
+            install_desktop_update,
             pick_workspace_directory,
             reveal_path_in_file_manager,
             open_path_in_editor
@@ -689,5 +786,10 @@ mod tests {
         );
         let temp_dir = std::env::temp_dir();
         assert_eq!(resolve_reveal_parent(&temp_dir), Some(temp_dir));
+    }
+
+    #[test]
+    fn desktop_package_version_matches_release() {
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
     }
 }

@@ -214,7 +214,10 @@ for f in \
   "$OUT_DIR"/MateOne_"${VERSION}"_*.exe \
   "$OUT_DIR"/MateOne_"${VERSION}"_*.deb \
   "$OUT_DIR"/MateOne-"${VERSION}"-*.rpm \
-  "$OUT_DIR"/MateOne_"${VERSION}"_*.AppImage; do
+  "$OUT_DIR"/MateOne_"${VERSION}"_*.AppImage \
+  "$OUT_DIR"/MateOne_"${VERSION}"_*.app.tar.gz \
+  "$OUT_DIR"/MateOne_"${VERSION}"_*.sig \
+  "$OUT_DIR"/latest.json; do
   [[ -f "$f" ]] && ARTIFACTS+=("$f")
 done
 shopt -u nullglob

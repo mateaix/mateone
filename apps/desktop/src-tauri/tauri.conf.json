@@ -27,6 +27,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "externalBin": [
       "binaries/mateone"
@@ -43,6 +44,15 @@
       "hardenedRuntime": true,
       "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "10.15"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZDQTI2MTJCQ0EzMEYzNkYKUldSdjh6REtLMkdpYkZvOGtPSkVnMXI3clJabHVQcllCRkNVa3ZSaEIzcGhWNS9Ta0lBQ0pkRzgK",
+      "endpoints": [
+        "https://github.com/mateaix/mateone/releases/latest/download/latest.json",
+        "https://gitee.com/mateos/mateone/raw/main/docs/releases/latest-gitee.json"
+      ]
     }
   }
 }

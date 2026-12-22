@@ -215,6 +215,19 @@ if [[ -f "$ENV_FILE" ]]; then
   done < "$ENV_FILE"
 fi
 
+# Auto-load Tauri updater Ed25519 signing key if available (for createUpdaterArtifacts)
+if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+  if [[ -z "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" && -f "$HOME/.tauri/mateone.key" ]]; then
+    export TAURI_SIGNING_PRIVATE_KEY_PATH="$HOME/.tauri/mateone.key"
+  fi
+  if [[ -n "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" && -f "${TAURI_SIGNING_PRIVATE_KEY_PATH}" ]]; then
+    export TAURI_SIGNING_PRIVATE_KEY="$(cat "${TAURI_SIGNING_PRIVATE_KEY_PATH}")"
+  fi
+fi
+if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" && -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+x}" ]]; then
+  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+fi
+
 # Make OUT_DIR absolute
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -585,6 +598,32 @@ build_macos_target() {
     MAC_NOTARY_SUMMARY="unsigned build"
   fi
 
+  # Package & Ed25519-sign macOS updater bundle (.app.tar.gz + .sig)
+  if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+    local updater_tar="$OUT_DIR/MateOne_${VERSION}_${arch_label}.app.tar.gz"
+    local updater_sig="${updater_tar}.sig"
+    if [[ "$ALLOW_UNSIGNED" == false && "$MAC_NOTARY_SUMMARY" == "notarized + stapled" ]]; then
+      echo "  → Stapling $app_path and building signed updater archive..."
+      xcrun stapler staple "$app_path" >/dev/null 2>&1 || true
+      rm -f "$updater_tar" "$updater_sig"
+      COPYFILE_DISABLE=1 tar -czf "$updater_tar" -C "$(dirname "$app_path")" "$(basename "$app_path")"
+      "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$updater_tar" >/dev/null
+    else
+      shopt -s nullglob
+      local emitted_tars=("$bundle_dir/macos/"*.app.tar.gz)
+      shopt -u nullglob
+      if [[ "${#emitted_tars[@]}" -gt 0 && -f "${emitted_tars[0]}.sig" ]]; then
+        cp -f "${emitted_tars[0]}" "$updater_tar"
+        cp -f "${emitted_tars[0]}.sig" "$updater_sig"
+      else
+        rm -f "$updater_tar" "$updater_sig"
+        COPYFILE_DISABLE=1 tar -czf "$updater_tar" -C "$(dirname "$app_path")" "$(basename "$app_path")"
+        "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$updater_tar" >/dev/null
+      fi
+    fi
+    echo "  ✓ Updater archive: $(basename "$updater_tar") + .sig"
+  fi
+
   echo "  ✓ Ready: $final_dmg ($(ls -lh "$final_dmg" | awk '{print $5}'))"
 }
 
@@ -630,6 +669,14 @@ if [[ "$BUILD_WIN" == true ]]; then
   fi
   final_exe="$OUT_DIR/MateOne_${VERSION}_x64-setup.exe"
   cp -f "${win_exes[0]}" "$final_exe"
+  if [[ -f "${win_exes[0]}.sig" ]]; then
+    cp -f "${win_exes[0]}.sig" "${final_exe}.sig"
+    echo "  ✓ Updater sig: $(basename "${final_exe}.sig")"
+  elif [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+    rm -f "${final_exe}.sig"
+    "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$final_exe" >/dev/null
+    echo "  ✓ Updater sig: $(basename "${final_exe}.sig")"
+  fi
   if command -v file >/dev/null 2>&1; then
     echo "  → Output file type: $(file "$final_exe")"
   fi
@@ -657,8 +704,9 @@ if [[ "$BUILD_LINUX" == true ]]; then
     shopt -s nullglob
     for f in "$TAURI_DIR/target/$LINUX_TARGET/release/bundle/deb/"*.deb \
              "$TAURI_DIR/target/$LINUX_TARGET/release/bundle/rpm/"*.rpm \
-             "$TAURI_DIR/target/$LINUX_TARGET/release/bundle/appimage/"*.AppImage; do
-      cp -f "$f" "$OUT_DIR/$(basename "$f")"
+             "$TAURI_DIR/target/$LINUX_TARGET/release/bundle/appimage/"*.AppImage \
+             "$TAURI_DIR/target/$LINUX_TARGET/release/bundle/appimage/"*.AppImage.sig; do
+      [[ -f "$f" ]] && cp -f "$f" "$OUT_DIR/$(basename "$f")"
     done
     shopt -u nullglob
   else
@@ -679,6 +727,8 @@ if [[ "$BUILD_LINUX" == true ]]; then
       -v "$OUT_DIR:/out" \
       -e LINUX_BUNDLES="$LINUX_BUNDLES" \
       -e VERSION="$VERSION" \
+      -e TAURI_SIGNING_PRIVATE_KEY="${TAURI_SIGNING_PRIVATE_KEY:-}" \
+      -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
       "$BUILDER_IMAGE" \
       bash -euo pipefail -c '
         mkdir -p /work
@@ -711,7 +761,9 @@ if [[ "$BUILD_LINUX" == true ]]; then
         copied=0
         for f in /work/apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb \
                  /work/apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm \
-                 /work/apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage; do
+                 /work/apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage \
+                 /work/apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig; do
+          [[ -f "$f" ]] || continue
           cp -f "$f" "/out/$(basename "$f")"
           echo "  [linux] Exported: $(basename "$f")"
           copied=$((copied + 1))
@@ -726,14 +778,70 @@ if [[ "$BUILD_LINUX" == true ]]; then
 fi
 
 # =============================================================================
-# Stage 5: Generate SHA256SUMS.txt & Summary
+# Stage 5: Generate updater manifests (latest.json / latest-gitee.json), SHA256SUMS.txt & Summary
 # =============================================================================
 echo ""
-echo "── [stage 5] Generating SHA256SUMS.txt ──"
+echo "── [stage 5] Generating updater manifests & SHA256SUMS.txt ──"
+python3 - "$OUT_DIR" "$VERSION" <<'PY'
+import datetime, json, pathlib, sys
+
+out_dir = pathlib.Path(sys.argv[1])
+version = sys.argv[2]
+tag = f"v{version}"
+pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+candidates = [
+    ("darwin-aarch64", f"MateOne_{version}_aarch64.app.tar.gz"),
+    ("darwin-x86_64", f"MateOne_{version}_x64.app.tar.gz"),
+    ("windows-x86_64", f"MateOne_{version}_x64-setup.exe"),
+    ("linux-x86_64", f"MateOne_{version}_amd64.AppImage"),
+]
+
+gh_platforms = {}
+gitee_platforms = {}
+for plat, fname in candidates:
+    art = out_dir / fname
+    sig = out_dir / f"{fname}.sig"
+    if art.is_file() and sig.is_file():
+        sig_text = sig.read_text(encoding="utf-8").strip()
+        gh_platforms[plat] = {
+            "signature": sig_text,
+            "url": f"https://github.com/mateaix/mateone/releases/download/{tag}/{fname}",
+        }
+        gitee_platforms[plat] = {
+            "signature": sig_text,
+            "url": f"https://gitee.com/mateos/mateone/releases/download/{tag}/{fname}",
+        }
+
+if gh_platforms:
+    notes = f"MateOne {tag} release. See https://github.com/mateaix/mateone/releases/tag/{tag}"
+    (out_dir / "latest.json").write_text(
+        json.dumps({"version": version, "notes": notes, "pub_date": pub_date, "platforms": gh_platforms}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    gitee_notes = f"MateOne {tag} 正式版。详见 https://gitee.com/mateos/mateone/releases/tag/{tag}"
+    (out_dir / "latest-gitee.json").write_text(
+        json.dumps({"version": version, "notes": gitee_notes, "pub_date": pub_date, "platforms": gitee_platforms}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(f"  ✓ Generated latest.json & latest-gitee.json for platforms: {', '.join(gh_platforms.keys())}")
+else:
+    print("  [WARN] No signed updater artifacts found; skipping latest.json generation.")
+PY
+
 (
   cd "$OUT_DIR"
   shopt -s nullglob
-  files=(MateOne_${VERSION}_*.dmg MateOne_${VERSION}_*.exe MateOne_${VERSION}_*.deb MateOne-${VERSION}-*.rpm MateOne_${VERSION}_*.AppImage)
+  files=(
+    MateOne_${VERSION}_*.dmg
+    MateOne_${VERSION}_*.exe
+    MateOne_${VERSION}_*.deb
+    MateOne-${VERSION}-*.rpm
+    MateOne_${VERSION}_*.AppImage
+    MateOne_${VERSION}_*.app.tar.gz
+    MateOne_${VERSION}_*.sig
+    latest.json
+  )
   shopt -u nullglob
   if [[ "${#files[@]}" -eq 0 ]]; then
     echo "[release] ERROR: No release installers found in $OUT_DIR!" >&2

@@ -13,6 +13,7 @@ import { useI18n } from '../i18n';
 import {
   apiRequest,
   probeBackendHealth,
+  setStoredRefreshToken,
   setStoredToken,
   type AccountProfile,
   type AuthTokensResult,
@@ -153,6 +154,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
         body: JSON.stringify(body),
       });
       setStoredToken(res.accessToken);
+      setStoredRefreshToken(res.refreshToken ?? null);
       onAuthenticated(res.profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('auth.failed'));
@@ -174,6 +176,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
         }),
       });
       setStoredToken(res.accessToken);
+      setStoredRefreshToken(res.refreshToken ?? null);
       onAuthenticated(res.profile);
     } catch {
       // Allow true offline local desktop mode when remote Java backend is unreachable

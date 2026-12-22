@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Building2, CheckCircle2, ExternalLink, Laptop, RefreshCw, ShieldCheck } from 'lucide-react';
 import { apiRequest, probeBackendHealth } from '../../lib/api';
-import { getConnectionConfig, normalizeEndpointUrl, saveConnectionConfig } from '../../lib/connection';
+import { getConnectionConfig, isLoopbackUrl, normalizeEndpointUrl, saveConnectionConfig } from '../../lib/connection';
 import {
   costAutopilotApi,
   type AutopilotMode,
@@ -53,7 +53,7 @@ interface SyncReceipt {
 export function SettingsEnterpriseConnectSection({ onSynced }: { onSynced?: () => void }) {
   const { t } = useI18n();
   const initialCfg = getConnectionConfig();
-  const [urlDraft, setUrlDraft] = useState(initialCfg.backendUrl || 'http://127.0.0.1:18080');
+  const [urlDraft, setUrlDraft] = useState(initialCfg.backendUrl || 'http://127.0.0.1:8080');
   const [syncing, setSyncing] = useState(false);
   const [receipt, setReceipt] = useState<SyncReceipt | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -72,7 +72,10 @@ export function SettingsEnterpriseConnectSection({ onSynced }: { onSynced?: () =
         return;
       }
 
-      saveConnectionConfig({ backendUrl: targetUrl, mode: 'hybrid' });
+      saveConnectionConfig({
+        backendUrl: targetUrl,
+        mode: isLoopbackUrl(targetUrl) ? 'hybrid' : 'backend',
+      });
       switchedConfig = true;
 
       const policy = await apiRequest<GovernancePolicySnapshot>('/api/v1/enterprise/governance-policy');
@@ -144,7 +147,7 @@ export function SettingsEnterpriseConnectSection({ onSynced }: { onSynced?: () =
           data-testid="enterprise-url-input"
           value={urlDraft}
           onChange={(e) => setUrlDraft(e.target.value)}
-          placeholder="http://127.0.0.1:18080"
+          placeholder="http://127.0.0.1:8080"
           className="min-w-[240px] flex-1 font-mono"
         />
         <UiButton

@@ -29,6 +29,7 @@ import {
   UiSegmentedControl,
   UiSelect,
 } from '../../components/ui';
+import { AdminGovernanceTab } from './AdminGovernanceTab';
 import { AdminGraphTab } from './AdminGraphTab';
 import { AdminModals } from './AdminModals';
 import { ExecutiveRoiTab } from './ExecutiveRoiTab';
@@ -45,10 +46,10 @@ import type {
 export function AdminConsoleView() {
   const { t } = useI18n();
 
-  const [tab, setTab] = useState<'roi' | 'rbac' | 'saas' | 'audit' | 'graph'>(() => {
+  const [tab, setTab] = useState<'roi' | 'governance' | 'rbac' | 'saas' | 'audit' | 'graph'>(() => {
     if (typeof window !== 'undefined') {
       const q = new URLSearchParams(window.location.search).get('tab');
-      if (q === 'roi' || q === 'rbac' || q === 'saas' || q === 'audit' || q === 'graph') {
+      if (q === 'roi' || q === 'governance' || q === 'rbac' || q === 'saas' || q === 'audit' || q === 'graph') {
         return q;
       }
     }
@@ -58,7 +59,7 @@ export function AdminConsoleView() {
   useEffect(() => {
     const syncTabFromUrl = () => {
       const q = new URLSearchParams(window.location.search).get('tab');
-      if (q === 'roi' || q === 'rbac' || q === 'saas' || q === 'audit' || q === 'graph') {
+      if (q === 'roi' || q === 'governance' || q === 'rbac' || q === 'saas' || q === 'audit' || q === 'graph') {
         setTab(q);
       }
     };
@@ -452,7 +453,7 @@ export function AdminConsoleView() {
   }
 
   const primaryAction =
-    tab === 'roi' ? null : tab === 'rbac' ? (
+    tab === 'roi' || tab === 'governance' ? null : tab === 'rbac' ? (
       <UiButton variant="primary" size="sm" onClick={() => setTenantModalOpen(true)}>
         <Plus className="h-3.5 w-3.5" />
         <span>{t('admin.newTenantBtn')}</span>
@@ -541,7 +542,7 @@ export function AdminConsoleView() {
         <UiSegmentedControl
           value={tab}
           onChange={(next) => {
-            const nextTab = next as 'roi' | 'rbac' | 'saas' | 'audit' | 'graph';
+            const nextTab = next as 'roi' | 'governance' | 'rbac' | 'saas' | 'audit' | 'graph';
             setTab(nextTab);
             if (typeof window !== 'undefined') {
               const url = new URL(window.location.href);
@@ -551,6 +552,7 @@ export function AdminConsoleView() {
           }}
           options={[
             { id: 'roi', label: t('admin.tabRoi'), testId: 'admin-tab-roi' },
+            { id: 'governance', label: t('admin.tabGovernance'), testId: 'admin-tab-governance' },
             { id: 'rbac', label: t('admin.tabRbac'), count: tenants.length },
             { id: 'saas', label: t('admin.tabSaas'), count: managedModels.length },
             { id: 'audit', label: t('admin.tabAudit'), count: auditLogs.length },
@@ -579,6 +581,14 @@ export function AdminConsoleView() {
 
       {/* TAB 0: EXECUTIVE ROI */}
       {tab === 'roi' && <ExecutiveRoiTab />}
+
+      {/* TAB 0.5: ENTERPRISE GOVERNANCE */}
+      {tab === 'governance' && (
+        <AdminGovernanceTab
+          selectedTenantId={selectedTenantId}
+          isLocalOffline={isLocalOffline}
+        />
+      )}
 
       {/* TAB 1: TENANTS & RBAC */}
       {tab === 'rbac' && (

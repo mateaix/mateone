@@ -22,6 +22,8 @@ mateone:
     mode: ${MATEONE_DEPLOYMENT_MODE:all-in-one}
   cors:
     allowed-origin-patterns: ${MATEONE_CORS_ALLOWED_ORIGINS:*}
+  security:
+    local-skip-enabled: ${MATEONE_LOCAL_SKIP_ENABLED:true}
   jwt:
     secret: ${MATEONE_JWT_SECRET:mateone-dev-jwt-secret-change-in-production-256bit-key!}
     access-ttl-seconds: 86400

@@ -10,6 +10,7 @@ public class MateOneProperties {
     private Rust rust = new Rust();
     private Deployment deployment = new Deployment();
     private Cors cors = new Cors();
+    private Security security = new Security();
     private SaasCloud saasCloud = new SaasCloud();
 
     public Jwt getJwt() { return jwt; }
@@ -22,6 +23,8 @@ public class MateOneProperties {
     public void setDeployment(Deployment deployment) { this.deployment = deployment; }
     public Cors getCors() { return cors; }
     public void setCors(Cors cors) { this.cors = cors; }
+    public Security getSecurity() { return security; }
+    public void setSecurity(Security security) { this.security = security; }
     public SaasCloud getSaasCloud() { return saasCloud; }
     public void setSaasCloud(SaasCloud saasCloud) { this.saasCloud = saasCloud; }
 
@@ -73,6 +76,13 @@ public class MateOneProperties {
 
         public String getAllowedOriginPatterns() { return allowedOriginPatterns; }
         public void setAllowedOriginPatterns(String allowedOriginPatterns) { this.allowedOriginPatterns = allowedOriginPatterns; }
+    }
+
+    public static class Security {
+        private boolean localSkipEnabled = true;
+
+        public boolean isLocalSkipEnabled() { return localSkipEnabled; }
+        public void setLocalSkipEnabled(boolean localSkipEnabled) { this.localSkipEnabled = localSkipEnabled; }
     }
 
     public static class SaasCloud {

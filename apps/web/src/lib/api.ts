@@ -1,4 +1,4 @@
-import { getConnectionConfig, normalizeEndpointUrl, resolveBackendUrl } from './connection';
+import { getConnectionConfig, isLoopbackUrl, normalizeEndpointUrl, resolveBackendUrl } from './connection';
 import { handleLocalOfflineApiRequest, shouldUseLocalWorkspaceStore } from './localWorkspaceStore';
 
 export interface ApiEnvelope<T> {
@@ -79,11 +79,80 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+export function getStoredRefreshToken(): string | null {
+  try {
+    return localStorage.getItem('mateone.refreshToken');
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredRefreshToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem('mateone.refreshToken', token);
+    } else {
+      localStorage.removeItem('mateone.refreshToken');
+    }
+  } catch {
+    // ignore storage errors in restricted sandboxes
+  }
+}
+
+export function clearStoredAuthTokens(): void {
+  setStoredToken(null);
+  setStoredRefreshToken(null);
+}
+
 export function resolveApiUrl(path: string): string {
   return resolveBackendUrl(path);
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
+let tokenRefreshInFlight: Promise<string | null> | null = null;
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+  if (tokenRefreshInFlight) {
+    return tokenRefreshInFlight;
+  }
+  tokenRefreshInFlight = (async () => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/v1/auth/refresh'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept-Language': currentLocale,
+        },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (res.status === 401 || res.status === 403) {
+        setStoredRefreshToken(null);
+        return null;
+      }
+      if (!res.ok) return null;
+      const envelope = (await res.json()) as ApiEnvelope<AuthTokensResult>;
+      const accessToken = envelope.data?.accessToken;
+      if (!envelope.success || !accessToken) return null;
+      setStoredToken(accessToken);
+      if (envelope.data?.refreshToken) {
+        setStoredRefreshToken(envelope.data.refreshToken);
+      }
+      if (typeof window !== 'undefined' && envelope.data?.profile) {
+        window.dispatchEvent(
+          new CustomEvent('mateone:auth-refreshed', { detail: envelope.data.profile }),
+        );
+      }
+      return accessToken;
+    } catch {
+      return null;
+    } finally {
+      tokenRefreshInFlight = null;
+    }
+  })();
+  return tokenRefreshInFlight;
+}
 
 async function trySilentLocalSkipRefresh(): Promise<string | null> {
   if (refreshInFlight) {
@@ -107,6 +176,9 @@ async function trySilentLocalSkipRefresh(): Promise<string | null> {
       const accessToken = envelope.data?.accessToken;
       if (!envelope.success || !accessToken) return null;
       setStoredToken(accessToken);
+      if (envelope.data?.refreshToken) {
+        setStoredRefreshToken(envelope.data.refreshToken);
+      }
       if (typeof window !== 'undefined' && envelope.data?.profile) {
         window.dispatchEvent(
           new CustomEvent('mateone:auth-refreshed', { detail: envelope.data.profile }),
@@ -183,8 +255,15 @@ export async function apiRequest<T>(
   }
 
   if (res.status === 401 && !retried && !path.startsWith('/api/v1/auth/')) {
+    const refreshedToken = await tryRefreshAccessToken();
+    if (refreshedToken) {
+      const retryHeaders = new Headers(options.headers);
+      retryHeaders.delete('Authorization');
+      return apiRequest<T>(path, { ...options, headers: retryHeaders }, true);
+    }
     setStoredToken(null);
-    if (getConnectionConfig().mode !== 'backend') {
+    const cfg = getConnectionConfig();
+    if (cfg.mode !== 'backend' && isLoopbackUrl(cfg.backendUrl)) {
       const freshToken = await trySilentLocalSkipRefresh();
       if (freshToken) {
         const retryHeaders = new Headers(options.headers);

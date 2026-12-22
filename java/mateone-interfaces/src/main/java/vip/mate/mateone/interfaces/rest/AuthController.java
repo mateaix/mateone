@@ -1,11 +1,15 @@
 package vip.mate.mateone.interfaces.rest;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vip.mate.mateone.application.auth.AuthApplicationService;
+import vip.mate.mateone.domain.shared.DomainException;
+import vip.mate.mateone.domain.shared.ErrorCode;
+import vip.mate.mateone.infrastructure.config.MateOneProperties;
 import vip.mate.mateone.interfaces.web.ApiResponse;
 import vip.mate.mateone.interfaces.web.AuthContext;
 import vip.mate.mateone.interfaces.web.LocaleContext;
@@ -27,9 +31,16 @@ public class AuthController {
     }
 
     private final AuthApplicationService authService;
+    private final MateOneProperties properties;
 
     public AuthController(AuthApplicationService authService) {
+        this(authService, new MateOneProperties());
+    }
+
+    @Autowired
+    public AuthController(AuthApplicationService authService, MateOneProperties properties) {
         this.authService = authService;
+        this.properties = properties != null ? properties : new MateOneProperties();
     }
 
     @PostMapping("/register")
@@ -61,6 +72,13 @@ public class AuthController {
     public ApiResponse<AuthApplicationService.AuthTokensResult> localSkip(
             @RequestBody(required = false) LocalSkipRequest req
     ) {
+        if (properties.getSecurity() != null && !properties.getSecurity().isLocalSkipEnabled()) {
+            throw new DomainException(
+                    ErrorCode.FORBIDDEN,
+                    ErrorCode.FORBIDDEN.messageKey(),
+                    "Local skip login is disabled on this server"
+            );
+        }
         String deviceName = req != null ? req.deviceName() : null;
         String platform = req != null ? req.platform() : null;
         return ApiResponse.ok(authService.localSkip(new AuthApplicationService.LocalSkipCommand(

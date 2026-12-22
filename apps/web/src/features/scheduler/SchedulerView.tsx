@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
+import { resolvePublicWebhookUrl } from '../../lib/enterpriseSync';
 import { useI18n } from '../../i18n';
 import {
   UiEmptyState,
@@ -1051,14 +1052,15 @@ export function SchedulerView({
                           <div className="flex min-w-0 items-center gap-2">
                             <Webhook className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                             <code className="truncate font-mono text-[11px]">
-                              /api/v1/webhooks/{selected.webhookToken}
+                              {resolvePublicWebhookUrl(selected.webhookToken)}
                             </code>
                           </div>
                           <button
                             type="button"
                             onClick={() => {
+                              if (!selected.webhookToken) return;
                               void copyTextToClipboard(
-                                `${window.location.origin}/api/v1/webhooks/${selected.webhookToken}`,
+                                resolvePublicWebhookUrl(selected.webhookToken),
                               );
                               setCopiedWebhook(true);
                               setTimeout(() => setCopiedWebhook(false), 1500);

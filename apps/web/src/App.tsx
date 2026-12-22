@@ -1,7 +1,8 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { I18nProvider } from './i18n';
 import { ThemeProvider } from './theme';
-import { apiRequest, getStoredToken, setStoredToken, type AccountProfile } from './lib/api';
+import { apiRequest, clearStoredAuthTokens, getStoredToken, type AccountProfile } from './lib/api';
+import { syncDesktopRuntimePorts, syncEnterpriseGovernanceIfNeeded } from './lib/enterpriseSync';
 import {
   isSettingsSection,
   parseSectionFromPath,
@@ -208,13 +209,17 @@ function WorkspaceRoot() {
       setChecking(false);
       return;
     }
+    void syncDesktopRuntimePorts();
     apiRequest<AccountProfile>('/api/v1/auth/me')
-      .then(setProfile)
+      .then((p) => {
+        setProfile(p);
+        void syncEnterpriseGovernanceIfNeeded();
+      })
       .catch(() => {
         if (cfg.mode === 'local') {
           setProfile(buildLocalOfflineProfile());
         } else {
-          setStoredToken(null);
+          clearStoredAuthTokens();
         }
       })
       .finally(() => setChecking(false));
@@ -252,7 +257,15 @@ function WorkspaceRoot() {
   }
 
   if (!profile) {
-    return <AuthView onAuthenticated={setProfile} />;
+    return (
+      <AuthView
+        onAuthenticated={(p) => {
+          setProfile(p);
+          void syncDesktopRuntimePorts();
+          void syncEnterpriseGovernanceIfNeeded();
+        }}
+      />
+    );
   }
 
   const activeView =
@@ -341,7 +354,7 @@ function WorkspaceRoot() {
       hideTopHeader={section === 'chat'}
       fullBleed={section === 'chat'}
       onSignOut={() => {
-        setStoredToken(null);
+        clearStoredAuthTokens();
         setProfile(null);
       }}
     >

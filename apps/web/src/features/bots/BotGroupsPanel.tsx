@@ -693,12 +693,17 @@ export function BotGroupsPanel({
         const stepPrompt = prevContext
           ? `${t('bots.groups.stepPrompt', { worktreeNote: '', description: st.description })}\n\n[Previous step result]\n${prevContext.slice(0, 700)}`
           : t('bots.groups.stepPrompt', { worktreeNote: '', description: st.description });
-        const out = await runCompanionReply(selectedGroupId, bot, stepPrompt, messages, controller.signal);
-        await apiRequest(
-          `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planItem.plan.id)}/steps/${encodeURIComponent(st.id)}`,
-          { method: 'PUT', body: JSON.stringify({ status: 'COMPLETED' }) },
-        );
-        prevContext = out;
+        try {
+          const out = await runCompanionReply(selectedGroupId, bot, stepPrompt, messages, controller.signal);
+          await apiRequest(`/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planItem.plan.id)}/steps/${encodeURIComponent(st.id)}`, { method: 'PUT', body: JSON.stringify({ status: 'COMPLETED' }) });
+          prevContext = out;
+        } catch (err) {
+          if ((err as Error).name !== 'AbortError') {
+            setError(err instanceof Error ? err.message : String(err));
+            await apiRequest(`/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/plans/${encodeURIComponent(planItem.plan.id)}/steps/${encodeURIComponent(st.id)}`, { method: 'PUT', body: JSON.stringify({ status: 'FAILED' }) }).catch(() => null);
+          }
+          break;
+        }
         await loadGroupDetail(selectedGroupId);
       }
     } catch (e) {

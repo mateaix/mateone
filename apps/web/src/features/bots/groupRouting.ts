@@ -17,7 +17,9 @@ export function resolveGroupBaseRoute(params: {
     if (h.kind === 'taiyi') return false;
     const pref = cliPrefsMap[h.kind];
     if (!h.available || pref?.enabled === false) return false;
-    return Boolean(h.loggedIn || pref?.credentialMode === 'bridge');
+    return Boolean(
+      h.loggedIn || (pref?.credentialMode === 'bridge' && h.capabilities?.customBaseUrl !== false),
+    );
   };
 
   for (const preferredKind of PREFERRED_CLI_ORDER) {

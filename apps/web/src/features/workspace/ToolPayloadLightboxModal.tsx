@@ -150,7 +150,7 @@ export function ToolPayloadLightboxModal({
                   ? 'var(--mo-status-error)'
                   : statusIsRunning
                     ? 'var(--mo-accent-primary)'
-                    : '#10b981',
+                    : 'var(--mo-diff-add-fg)',
               }}
             >
               {statusIsRunning ? (
@@ -172,7 +172,7 @@ export function ToolPayloadLightboxModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common.close')}
             className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
             style={{ color: 'var(--mo-fg-muted)' }}
           >

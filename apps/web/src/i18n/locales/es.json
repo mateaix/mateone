@@ -594,6 +594,7 @@
   "collab.worktreeCleanedNote": "Se limpiaron {count} worktree(s) limpios.",
   "collab.worktreeDirtyKeptNote": "Se conservaron {count} worktree(s) con cambios sin confirmar.",
   "common.cancel": "Cancelar",
+  "common.close": "Cerrar",
   "common.delete": "Eliminar",
   "common.loading": "Cargando...",
   "common.new": "Nuevo",

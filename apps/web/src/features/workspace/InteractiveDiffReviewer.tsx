@@ -480,10 +480,10 @@ export function InteractiveDiffReviewer({
           <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
             {t('diff.filesCount', { count: files.length })}
           </span>
-          <span className="font-mono text-[10.5px]" style={{ color: '#16a34a' }}>
+          <span className="font-mono text-[10.5px]" style={{ color: 'var(--mo-diff-add-fg)' }}>
             +{stats.additions}
           </span>
-          <span className="font-mono text-[10.5px]" style={{ color: '#dc2626' }}>
+          <span className="font-mono text-[10.5px]" style={{ color: 'var(--mo-diff-del-fg)' }}>
             -{stats.deletions}
           </span>
           <span className="text-[10.5px]" style={{ color: 'var(--mo-fg-muted)' }}>

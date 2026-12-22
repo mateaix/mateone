@@ -155,7 +155,7 @@ export function TurnChangeSetCard({
                 disabled={busyKey !== null}
                 onClick={() => void runTurnAction('revert', undefined)}
                 className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-white disabled:opacity-50"
-                style={{ backgroundColor: '#dc2626' }}
+                style={{ backgroundColor: 'var(--mo-status-error)' }}
               >
                 {t('eng.changeset.confirmRevert')}
               </button>

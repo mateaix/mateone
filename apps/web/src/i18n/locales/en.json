@@ -594,6 +594,7 @@
   "collab.worktreeCleanedNote": "Reclaimed {count} clean isolated worktree(s).",
   "collab.worktreeDirtyKeptNote": "Kept {count} worktree(s) with uncommitted changes.",
   "common.cancel": "Cancel",
+  "common.close": "Close",
   "common.delete": "Delete",
   "common.loading": "Loading...",
   "common.new": "New",

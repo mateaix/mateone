@@ -2686,6 +2686,7 @@
   "tools.statusError": "失敗",
   "tools.statusRunning": "実行中",
   "tools.stepsSummary": "実行ステップ · {done}/{total}",
+  "ui.selectFilterPlaceholder": "モデルや CLI エンジンを検索…",
   "usageHeatmap.activeDays": "日アクティブ",
   "usageHeatmap.emptyHint": "会話を始めると履歴が記録されます",
   "usageHeatmap.last7Days": "過去7日間",

@@ -2686,6 +2686,7 @@
   "tools.statusError": "Falló",
   "tools.statusRunning": "Ejecutando",
   "tools.stepsSummary": "Pasos · {done}/{total}",
+  "ui.selectFilterPlaceholder": "Filtrar modelos o motores CLI…",
   "usageHeatmap.activeDays": "días activos",
   "usageHeatmap.emptyHint": "Inicia un chat para registrar tu actividad",
   "usageHeatmap.last7Days": "Últimos 7 días",

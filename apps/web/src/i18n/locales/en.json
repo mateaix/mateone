@@ -2686,6 +2686,7 @@
   "tools.statusError": "Failed",
   "tools.statusRunning": "Running",
   "tools.stepsSummary": "Task steps · {done}/{total}",
+  "ui.selectFilterPlaceholder": "Filter models or CLI engines…",
   "usageHeatmap.activeDays": "active days",
   "usageHeatmap.emptyHint": "Start chatting to build your activity map",
   "usageHeatmap.last7Days": "Last 7 days",

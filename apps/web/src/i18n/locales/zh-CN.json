@@ -2686,6 +2686,7 @@
   "tools.statusError": "失败",
   "tools.statusRunning": "运行中",
   "tools.stepsSummary": "执行步骤 · {done}/{total}",
+  "ui.selectFilterPlaceholder": "筛选模型或 CLI 引擎…",
   "usageHeatmap.activeDays": "天活跃",
   "usageHeatmap.emptyHint": "发起对话后自动记录活跃度",
   "usageHeatmap.last7Days": "近 7 天",

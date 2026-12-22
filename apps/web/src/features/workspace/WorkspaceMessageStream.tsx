@@ -915,7 +915,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 m.senderName,
                 findLastCompanionName(priorSlice),
                 bots,
-                selectedCompanion,
+                activeDmCompanion,
               );
               const persistedTools = parsePersistedToolCalls(m.toolCallsJson);
               const hasBodyText = Boolean((m.contentText ?? '').trim());
@@ -1158,10 +1158,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     null,
                     streamingCompanionName ??
                       attachedChips.find((c) => c.type === 'bot')?.label ??
-                      selectedCompanion?.name ??
+                      activeDmCompanion?.name ??
                       findLastCompanionName(persistedMessages),
                     bots,
-                    selectedCompanion,
+                    activeDmCompanion,
                   )}
                   pulsing
                 />

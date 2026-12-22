@@ -784,7 +784,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               <UiSelect
                 variant="pill"
                 placement="auto"
-                minMenuWidth={270}
+                minMenuWidth={304}
+                maxMenuHeight={420}
+                searchable
+                searchPlaceholder={t('ui.selectFilterPlaceholder')}
                 className="ml-0.5 min-w-0 max-w-[92px] shrink @[400px]:max-w-[132px] @[520px]:max-w-[168px] @[640px]:max-w-[192px]"
                 ariaLabel="Model Source"
                 value={modelSelection}

@@ -766,6 +766,10 @@ export function resolveCompanionForTurn(
     targetName = sessionCompanionName;
   }
 
+  if (!targetName && selectedCompanion?.name) {
+    targetName = selectedCompanion.name;
+  }
+
   if (!targetName) return null;
 
   const cleanTarget = targetName.trim().toLowerCase();

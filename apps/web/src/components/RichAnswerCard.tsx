@@ -33,7 +33,6 @@ import {
   BarChart3,
   Check,
   ChevronRight,
-  Code2,
   Copy,
   GitCompare,
   Maximize2,
@@ -43,6 +42,9 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { parseLocalFileReference } from '../lib/localPathLinks';
+import { getDiffLineTone } from '../features/workspace/diffTheme';
+import { parseMarkdownDiffLines } from '../features/workspace/diffViewHelpers';
+import { CodeBlockCard } from './CodeBlockCard';
 import { LocalFileLinkChip } from './LocalFileLinkChip';
 import { MarkdownSvgBlock } from './MarkdownSvgBlock';
 import { MermaidLightboxModal } from './MermaidLightboxModal';
@@ -284,47 +286,99 @@ function MermaidDiagramBlock({ code, isStreaming }: { code: string; isStreaming:
 }
 
 function UnifiedDiffBlock({ code }: { code: string }) {
+  const parsed = useMemo(() => parseMarkdownDiffLines(code), [code]);
+  const maxLineNum = parsed.lines.reduce(
+    (mx, l) => (l.lineNum != null && l.lineNum > mx ? l.lineNum : mx),
+    0,
+  );
+  const gutterCh = Math.max(3, String(maxLineNum || 1).length + 1);
+
   return (
     <div
       className="my-3 overflow-hidden rounded-xl border font-mono text-[12px]"
-      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-code-bg)' }}
+      style={{
+        borderColor: 'var(--mo-border-default)',
+        backgroundColor: 'var(--mo-diff-surface)',
+      }}
     >
       <div
-        className="flex items-center justify-between border-b px-3 py-1.5 text-[11px] font-sans"
+        className="flex items-center justify-between border-b px-3 py-1.5 font-sans text-[11px]"
         style={{
           borderColor: 'var(--mo-border-default)',
-          backgroundColor: 'var(--mo-bg-surface)',
+          backgroundColor: 'var(--mo-diff-header-bg)',
           color: 'var(--mo-fg-muted)',
         }}
       >
-        <span className="inline-flex items-center gap-1.5 font-medium">
+        <span className="inline-flex items-center gap-2 font-medium">
           <GitCompare className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
-          <span>Unified Diff</span>
+          <span style={{ color: 'var(--mo-fg-primary)' }}>Unified Diff</span>
+          {parsed.additions > 0 && (
+            <span className="font-mono text-[10.5px] tabular-nums" style={{ color: 'var(--mo-diff-add-fg)' }}>
+              +{parsed.additions}
+            </span>
+          )}
+          {parsed.deletions > 0 && (
+            <span className="font-mono text-[10.5px] tabular-nums" style={{ color: 'var(--mo-diff-del-fg)' }}>
+              -{parsed.deletions}
+            </span>
+          )}
         </span>
         <CopyButton text={code} />
       </div>
-      <div className="overflow-x-auto py-1.5 leading-5">
-        {code.split(/\r?\n/).map((line, idx) => {
-          const isAdd = line.startsWith('+') && !line.startsWith('+++');
-          const isDel = line.startsWith('-') && !line.startsWith('---');
-          const isHunk = line.startsWith('@@');
-          const bg = isAdd
-            ? 'rgba(46, 160, 67, 0.14)'
-            : isDel
-              ? 'rgba(248, 81, 73, 0.14)'
-              : isHunk
-                ? 'rgba(56, 189, 248, 0.10)'
-                : 'transparent';
-          const color = isAdd
-            ? '#2ea043'
-            : isDel
-              ? '#f85149'
-              : isHunk
-                ? '#38bdf8'
-                : 'var(--mo-fg-primary)';
+      <div className="overflow-x-auto leading-[1.55]">
+        {parsed.lines.map((line, idx) => {
+          if (line.kind === 'hunk') {
+            return (
+              <div
+                key={idx}
+                className="border-y px-3 py-0.5 text-[11px] font-medium whitespace-pre"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-diff-hunk-bg)',
+                  color: 'var(--mo-diff-hunk-fg)',
+                }}
+              >
+                {line.text}
+              </div>
+            );
+          }
+          const tone = getDiffLineTone(
+            line.kind === 'add'
+              ? 'added'
+              : line.kind === 'del'
+                ? 'removed'
+                : line.kind === 'meta'
+                  ? 'meta'
+                  : 'context',
+          );
           return (
-            <div key={idx} className="px-3 whitespace-pre" style={{ backgroundColor: bg, color }}>
-              {line || ' '}
+            <div
+              key={idx}
+              className="flex min-w-max items-stretch"
+              style={{ backgroundColor: tone.rowBg }}
+            >
+              <span
+                className="shrink-0 select-none px-2 text-right text-[10.5px] tabular-nums"
+                style={{
+                  minWidth: `${gutterCh + 1}ch`,
+                  backgroundColor: tone.gutterBg,
+                  color: tone.accentFg,
+                }}
+              >
+                {line.lineNum ?? ''}
+              </span>
+              <span
+                className="w-5 shrink-0 select-none text-center font-semibold"
+                style={{ color: tone.accentFg }}
+              >
+                {tone.prefix}
+              </span>
+              <span
+                className="flex-1 whitespace-pre pr-3"
+                style={{ color: tone.textFg }}
+              >
+                {line.text || ' '}
+              </span>
             </div>
           );
         })}
@@ -561,33 +615,16 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
             }
 
             return (
-              <div
-                className="my-3 overflow-hidden rounded-xl border"
-                style={{
-                  borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-code-bg)',
-                }}
+              <CodeBlockCard
+                lang={lang}
+                rawText={rawText}
+                isStreaming={isTailStreaming}
+                copyButton={<CopyButton text={rawText} />}
               >
-                <div
-                  className="flex items-center justify-between border-b px-3 py-1.5 text-[11px]"
-                  style={{
-                    borderColor: 'var(--mo-border-default)',
-                    backgroundColor: 'var(--mo-bg-surface)',
-                    color: 'var(--mo-fg-muted)',
-                  }}
-                >
-                  <span className="inline-flex items-center gap-1.5 font-mono font-medium">
-                    <Code2 className="h-3.5 w-3.5" />
-                    <span>{lang}</span>
-                  </span>
-                  <CopyButton text={rawText} />
-                </div>
                 <FencedCodeContext.Provider value={true}>
-                  <pre className="overflow-x-auto p-3 font-mono text-[12.5px] leading-relaxed">
-                    {children}
-                  </pre>
+                  {children}
                 </FencedCodeContext.Provider>
-              </div>
+              </CodeBlockCard>
             );
           },
           code({ className, children, ...props }) {

@@ -10,6 +10,7 @@ import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { AttachedContextChip, BotSummary } from './composerPalette';
 import { MessageActionBar } from './MessageActionBar';
 import { MessageNavRail } from './MessageNavRail';
+import { PrevMessageJumpChip } from './PrevMessageJumpChip';
 import { useMessageReadAloud } from './useMessageReadAloud';
 import {
   MESSAGE_BOOKMARKS_UPDATED_EVENT,
@@ -1321,6 +1322,23 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
           onQuoteSelection={onQuote}
         />
       </div>
+      <PrevMessageJumpChip
+        scrollRef={scrollContainerRef}
+        resetKey={selectedId}
+        userMessages={persistedMessages
+          .filter((pm) => pm.role === 'user')
+          .map((pm) => ({
+            id: pm.id,
+            preview: parseUserDisplayParts(pm.contentText ?? '').bodyText.split('\n').find((l) => l.trim())?.trim() ?? '',
+          }))}
+        onJump={(msgId) => {
+          const targetEl = scrollContainerRef.current?.querySelector(`[data-msg-id="${msgId}"]`);
+          if (targetEl instanceof HTMLElement) {
+            userPinnedBottomRef.current = false;
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }}
+      />
       <MessageNavRail
         messages={persistedMessages}
         onJumpToMessage={(msgId) => {

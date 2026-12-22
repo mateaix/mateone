@@ -140,6 +140,7 @@ export function useWorkspaceInspector(
     const w = window as unknown as {
       __mateonePendingQuickOpen?: { path: string; mode: 'open' | 'attach'; line?: number };
       __mateonePendingInspectorTab?: 'files' | 'diff' | 'terminal' | 'monitor';
+      __mateonePendingTerminalCmd?: string;
       __mateoneHighlightLine?: { path: string; line: number | null };
     };
     const applyQuickOpen = (detail?: { path?: string; mode?: 'open' | 'attach'; line?: number }) => {
@@ -163,6 +164,13 @@ export function useWorkspaceInspector(
       setInspectorTab(tab);
       onOpenInspectorRef.current?.();
     };
+    const applyTerminalPrefill = (cmd?: string) => {
+      const clean = (cmd ?? '').trim();
+      if (!clean) return;
+      setTermCmd(clean);
+      setInspectorTab('terminal');
+      onOpenInspectorRef.current?.();
+    };
 
     if (w.__mateonePendingQuickOpen) {
       const pending = w.__mateonePendingQuickOpen;
@@ -173,6 +181,11 @@ export function useWorkspaceInspector(
       const pendingTab = w.__mateonePendingInspectorTab;
       delete w.__mateonePendingInspectorTab;
       applyTab(pendingTab);
+    }
+    if (w.__mateonePendingTerminalCmd) {
+      const pendingCmd = w.__mateonePendingTerminalCmd;
+      delete w.__mateonePendingTerminalCmd;
+      applyTerminalPrefill(pendingCmd);
     }
 
     const onQuickOpen = (ev: Event) => {
@@ -185,11 +198,17 @@ export function useWorkspaceInspector(
       delete w.__mateonePendingInspectorTab;
       applyTab((ev as CustomEvent<{ tab: 'files' | 'diff' | 'terminal' | 'monitor' }>).detail?.tab);
     };
+    const onPrefillTerminal = (ev: Event) => {
+      delete w.__mateonePendingTerminalCmd;
+      applyTerminalPrefill((ev as CustomEvent<{ command?: string }>).detail?.command);
+    };
     window.addEventListener('mateone:quick-open-file', onQuickOpen);
     window.addEventListener('mateone:open-inspector-tab', onOpenTab);
+    window.addEventListener('mateone:prefill-terminal', onPrefillTerminal);
     return () => {
       window.removeEventListener('mateone:quick-open-file', onQuickOpen);
       window.removeEventListener('mateone:open-inspector-tab', onOpenTab);
+      window.removeEventListener('mateone:prefill-terminal', onPrefillTerminal);
     };
   }, [handleOpenFile]);
 

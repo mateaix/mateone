@@ -4,10 +4,15 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Columns2,
   Edit3,
   FilePlus2,
   GitCommitHorizontal,
   MessageSquarePlus,
+  Rows2,
+  Search,
   Send,
   Trash2,
 } from 'lucide-react';
@@ -25,6 +30,17 @@ import {
   type ParsedDiffLine,
 } from './diffReviewModel';
 import { getDiffFileBadgeTokens, getDiffLineTone } from './diffTheme';
+import { buildSplitDiffRows } from './diffViewHelpers';
+
+const DIFF_VIEW_MODE_STORAGE_KEY = 'mateone.diffReview.viewMode.v1';
+
+function readDiffViewMode(): 'unified' | 'split' {
+  try {
+    return localStorage.getItem(DIFF_VIEW_MODE_STORAGE_KEY) === 'split' ? 'split' : 'unified';
+  } catch {
+    return 'unified';
+  }
+}
 
 export interface InteractiveDiffReviewerProps {
   diffText: string;
@@ -90,9 +106,39 @@ export function InteractiveDiffReviewer({
     readReviewedFiles(workspaceRoot),
   );
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({});
+  const [viewMode, setViewMode] = useState<'unified' | 'split'>(() => readDiffViewMode());
+  const [fileQuery, setFileQuery] = useState('');
   const [activeDraft, setActiveDraft] = useState<ActiveLineDraft | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingBody, setEditingBody] = useState('');
+
+  const updateViewMode = (mode: 'unified' | 'split') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem(DIFF_VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const visibleFiles = useMemo(() => {
+    const q = fileQuery.trim().toLowerCase();
+    if (!q) return files;
+    return files.filter((f) => f.filePath.toLowerCase().includes(q));
+  }, [files, fileQuery]);
+
+  const allCollapsed =
+    visibleFiles.length > 0 &&
+    visibleFiles.every((f) => collapsedMap[f.filePath] ?? Boolean(reviewedMap[f.filePath]));
+
+  const handleToggleAllFiles = () => {
+    const nextCollapsed = !allCollapsed;
+    setCollapsedMap((prev) => {
+      const next = { ...prev };
+      for (const f of visibleFiles) next[f.filePath] = nextCollapsed;
+      return next;
+    });
+  };
 
   useEffect(() => {
     setComments(readDiffComments(workspaceRoot));
@@ -490,23 +536,98 @@ export function InteractiveDiffReviewer({
             {t('diff.reviewedCount', { reviewed: stats.reviewed, total: files.length })}
           </span>
         </div>
-        {onSendFeedback && (
-          <button
-            type="button"
-            disabled={streaming}
-            onClick={() => onSendFeedback(formatCommitDraftPrompt(files, branch, locale), false)}
-            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[10.5px] font-medium disabled:opacity-45"
-            style={{
-              borderColor: 'var(--mo-border-default)',
-              color: 'var(--mo-fg-secondary)',
-            }}
-            title={t('diff.draftCommitTitle')}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            className="inline-flex items-center rounded border p-0.5"
+            style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
           >
-            <GitCommitHorizontal className="h-3 w-3" />
-            <span>{t('diff.draftCommitBtn')}</span>
-          </button>
-        )}
+            <button
+              type="button"
+              data-testid="diff-view-mode-unified"
+              aria-pressed={viewMode === 'unified'}
+              onClick={() => updateViewMode('unified')}
+              title={t('diff.viewUnified')}
+              className="inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: viewMode === 'unified' ? 'var(--mo-pill-bg)' : 'transparent',
+                color: viewMode === 'unified' ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+              }}
+            >
+              <Rows2 className="h-3 w-3" />
+              <span>{t('diff.viewUnified')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="diff-view-mode-split"
+              aria-pressed={viewMode === 'split'}
+              onClick={() => updateViewMode('split')}
+              title={t('diff.viewSplit')}
+              className="inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: viewMode === 'split' ? 'var(--mo-pill-bg)' : 'transparent',
+                color: viewMode === 'split' ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+              }}
+            >
+              <Columns2 className="h-3 w-3" />
+              <span>{t('diff.viewSplit')}</span>
+            </button>
+          </div>
+          {files.length >= 2 && (
+            <button
+              type="button"
+              data-testid="diff-toggle-all-files"
+              onClick={handleToggleAllFiles}
+              title={t(allCollapsed ? 'diff.expandAll' : 'diff.collapseAll')}
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-1.5 text-[10px]"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              {allCollapsed ? (
+                <ChevronsUpDown className="h-3 w-3" />
+              ) : (
+                <ChevronsDownUp className="h-3 w-3" />
+              )}
+              <span>{t(allCollapsed ? 'diff.expandAll' : 'diff.collapseAll')}</span>
+            </button>
+          )}
+          {onSendFeedback && (
+            <button
+              type="button"
+              disabled={streaming}
+              onClick={() => onSendFeedback(formatCommitDraftPrompt(files, branch, locale), false)}
+              className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 text-[10.5px] font-medium disabled:opacity-45"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+              title={t('diff.draftCommitTitle')}
+            >
+              <GitCommitHorizontal className="h-3 w-3" />
+              <span>{t('diff.draftCommitBtn')}</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {files.length >= 2 && (
+        <div
+          className="flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[11px]"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-canvas)',
+          }}
+        >
+          <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
+          <input
+            type="text"
+            data-testid="diff-file-filter-input"
+            value={fileQuery}
+            onChange={(e) => setFileQuery(e.target.value)}
+            placeholder={t('diff.filterFilesPlaceholder')}
+            className="min-w-0 flex-1 bg-transparent text-[11px] outline-none"
+            style={{ color: 'var(--mo-fg-primary)' }}
+          />
+        </div>
+      )}
 
       {/* Inline Review Queue Actions */}
       {scopeComments.length > 0 && (
@@ -579,7 +700,12 @@ export function InteractiveDiffReviewer({
 
       {/* File Cards */}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
-        {files.map((file) => {
+        {visibleFiles.length === 0 ? (
+          <div className="py-6 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
+            {t('diff.noMatchingFiles')}
+          </div>
+        ) : (
+        visibleFiles.map((file) => {
           const isReviewed = Boolean(reviewedMap[file.filePath]);
           const isCollapsed = collapsedMap[file.filePath] ?? isReviewed;
           const fileComments = scopeComments.filter((c) => c.filePath === file.filePath);
@@ -748,7 +874,92 @@ export function InteractiveDiffReviewer({
                         >
                           {hunk.header}
                         </div>
-                        {hunk.lines.map((line, lIdx) => {
+                        {viewMode === 'split' ? (
+                          <div>
+                            {buildSplitDiffRows(hunk.lines).map((row, rIdx) => {
+                              const renderSplitCell = (
+                                sideLine: ParsedDiffLine | null,
+                                sideIdx: number | null,
+                                cellSide: 'original' | 'modified',
+                              ) => {
+                                if (!sideLine || sideIdx === null) {
+                                  return (
+                                    <div
+                                      className="min-h-[20px] px-1.5 py-0.5"
+                                      style={{ backgroundColor: 'var(--mo-bg-surface)', opacity: 0.45 }}
+                                    />
+                                  );
+                                }
+                                const isAddCell = sideLine.kind === 'add';
+                                const isDelCell = sideLine.kind === 'del';
+                                const isMetaCell = sideLine.kind === 'meta';
+                                const tone = getDiffLineTone(
+                                  isAddCell ? 'added' : isDelCell ? 'removed' : isMetaCell ? 'meta' : 'context',
+                                );
+                                const lineNo = cellSide === 'original' ? sideLine.oldLine : sideLine.newLine;
+                                return (
+                                  <div
+                                    role={isMetaCell ? undefined : 'button'}
+                                    tabIndex={isMetaCell ? undefined : 0}
+                                    onClick={(e) => {
+                                      if (!isMetaCell) handleOpenLineDraft(file, hIdx, sideIdx, sideLine, e.shiftKey);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (!isMetaCell && (e.key === 'Enter' || e.key === ' ')) {
+                                        e.preventDefault();
+                                        handleOpenLineDraft(file, hIdx, sideIdx, sideLine, e.shiftKey);
+                                      }
+                                    }}
+                                    className={`flex min-w-0 items-start gap-1 px-1 py-0.5 ${
+                                      isMetaCell ? 'opacity-60' : 'cursor-pointer hover:brightness-95'
+                                    }`}
+                                    style={{ backgroundColor: tone.rowBg }}
+                                  >
+                                    <span
+                                      className="w-6 shrink-0 select-none text-right text-[10px] tabular-nums opacity-70"
+                                      style={{ color: isAddCell || isDelCell ? tone.accentFg : 'var(--mo-fg-muted)' }}
+                                    >
+                                      {lineNo ?? ''}
+                                    </span>
+                                    <span className="w-2.5 shrink-0 select-none text-center font-semibold" style={{ color: tone.accentFg }}>
+                                      {tone.prefix}
+                                    </span>
+                                    <span className="min-w-0 flex-1 whitespace-pre-wrap break-all" style={{ color: tone.textFg }}>
+                                      {sideLine.text || ' '}
+                                    </span>
+                                  </div>
+                                );
+                              };
+                              const leftAnchor = row.left?.oldLine ?? null;
+                              const rightAnchor = row.right?.newLine ?? row.right?.oldLine ?? null;
+                              const splitComments = [
+                                ...(leftAnchor && row.left?.kind === 'del' ? lineCommentMap.get(`original:${leftAnchor}`) ?? [] : []),
+                                ...(rightAnchor && row.right && row.right.kind !== 'del' && row.right.kind !== 'meta' ? lineCommentMap.get(`modified:${rightAnchor}`) ?? [] : []),
+                              ];
+                              const splitHasDraft = Boolean(
+                                activeDraft &&
+                                  activeDraft.filePath === file.filePath &&
+                                  activeDraft.hunkIndex === hIdx &&
+                                  (activeDraft.lineIndex === row.leftIndex || activeDraft.lineIndex === row.rightIndex),
+                              );
+                              return (
+                                <div key={`sp-${hIdx}-${rIdx}`}>
+                                  <div
+                                    className="grid grid-cols-2 divide-x"
+                                    style={{ borderColor: 'var(--mo-border-default)' }}
+                                  >
+                                    {renderSplitCell(row.left, row.leftIndex, 'original')}
+                                    {renderSplitCell(row.right, row.rightIndex, 'modified')}
+                                  </div>
+                                  {splitComments.length > 0 && (
+                                    <div className="px-2">{splitComments.map(renderCommentCard)}</div>
+                                  )}
+                                  {splitHasDraft && <div className="px-2">{renderDraftBox()}</div>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : hunk.lines.map((line, lIdx) => {
                           const isAdd = line.kind === 'add';
                           const isDel = line.kind === 'del';
                           const isMeta = line.kind === 'meta';
@@ -850,7 +1061,8 @@ export function InteractiveDiffReviewer({
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

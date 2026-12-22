@@ -1415,7 +1415,7 @@ export function WorkspaceIdeView({
         )}
       </section>
 
-      <RewindConfirmModal open={Boolean(rewindTarget)} removedCount={rewindTarget ? persistedMessages.filter((m) => m.seq >= rewindTarget.seq).length : 0} isZh={isZh} onClose={() => setRewindTarget(null)} onConfirm={() => void handleConfirmRewind()} />
+      <RewindConfirmModal open={Boolean(rewindTarget)} removedCount={rewindTarget ? persistedMessages.filter((m) => m.seq >= rewindTarget.seq).length : 0} targetMessage={rewindTarget} removedMessages={rewindTarget ? persistedMessages.filter((m) => m.seq >= rewindTarget.seq) : []} isZh={isZh} onClose={() => setRewindTarget(null)} onConfirm={() => void handleConfirmRewind()} />
 
       <WorkspaceCollabOverlays
         isZh={isZh}

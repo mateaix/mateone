@@ -607,7 +607,7 @@ build_macos_target() {
       xcrun stapler staple "$app_path" >/dev/null 2>&1 || true
       rm -f "$updater_tar" "$updater_sig"
       COPYFILE_DISABLE=1 tar -czf "$updater_tar" -C "$(dirname "$app_path")" "$(basename "$app_path")"
-      "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$updater_tar" >/dev/null
+      env -u TAURI_SIGNING_PRIVATE_KEY_PATH "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$updater_tar" >/dev/null
     else
       shopt -s nullglob
       local emitted_tars=("$bundle_dir/macos/"*.app.tar.gz)
@@ -618,7 +618,7 @@ build_macos_target() {
       else
         rm -f "$updater_tar" "$updater_sig"
         COPYFILE_DISABLE=1 tar -czf "$updater_tar" -C "$(dirname "$app_path")" "$(basename "$app_path")"
-        "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$updater_tar" >/dev/null
+        env -u TAURI_SIGNING_PRIVATE_KEY_PATH "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$updater_tar" >/dev/null
       fi
     fi
     echo "  ✓ Updater archive: $(basename "$updater_tar") + .sig"
@@ -674,7 +674,7 @@ if [[ "$BUILD_WIN" == true ]]; then
     echo "  ✓ Updater sig: $(basename "${final_exe}.sig")"
   elif [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
     rm -f "${final_exe}.sig"
-    "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$final_exe" >/dev/null
+      env -u TAURI_SIGNING_PRIVATE_KEY_PATH "$DESKTOP_DIR/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$final_exe" >/dev/null
     echo "  ✓ Updater sig: $(basename "${final_exe}.sig")"
   fi
   if command -v file >/dev/null 2>&1; then

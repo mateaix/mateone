@@ -303,7 +303,20 @@ function WorkspaceRoot() {
     ) : section === 'im' ? (
       <ImHubView />
     ) : section === 'skills' ? (
-      <SkillHubView />
+      <SkillHubView
+        onLaunchInChat={(params) => {
+          const qs = new URLSearchParams(window.location.search);
+          if (params.skillSlug) qs.set('skill', params.skillSlug);
+          if (params.mcpTool) qs.set('mcp', params.mcpTool);
+          if (params.mcpServerId) qs.set('mcp', params.mcpServerId);
+          setSection('chat');
+          setActiveSessionId(null);
+          window.history.pushState(null, '', `/chat?${qs.toString()}`);
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('mateone:attach-context', { detail: params }));
+          }, 60);
+        }}
+      />
     ) : section === 'workflows' ? (
       <WorkflowDagView />
     ) : section === 'admin' ? (

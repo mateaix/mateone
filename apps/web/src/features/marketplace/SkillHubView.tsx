@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Download,
   Eye,
+  MessageSquare,
+  Pencil,
+  Play,
   Plug,
   Plus,
   Puzzle,
@@ -11,22 +14,24 @@ import {
   Server,
   Sparkles,
   Trash2,
+  Upload,
   Wrench,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { McpToolPlaygroundModal, type PlaygroundMcpTool } from './McpToolPlaygroundModal';
+import { SkillHubCreateModal } from './SkillHubCreateModal';
+import { normalizeMcpDisplayEndpoint, parseSkillMarkdownFile } from './skillMarkdownParser';
 import {
   UiEmptyState,
   UiInput,
   UiModal,
   UiPageHeader,
   UiSegmentedControl,
-  UiSelect,
   UiStatusBadge,
   UiStatusToggle,
-  UiTextarea,
 } from '../../components/ui';
 
 interface SkillRecord {
@@ -114,9 +119,9 @@ interface OpenSourceCatalogView {
   mcpTemplates: CatalogMcpItem[];
 }
 
-interface RustMcpToolInfo {
-  name: string;
-  description?: string;
+interface RustMcpToolInfo extends PlaygroundMcpTool {
+  serverId?: string;
+  server_id?: string;
 }
 
 function parseManifestMeta(raw: string): {
@@ -140,9 +145,14 @@ function parseManifestMeta(raw: string): {
   }
 }
 
-export function SkillHubView() {
+export function SkillHubView({
+  onLaunchInChat,
+}: {
+  onLaunchInChat?: (params: { skillSlug?: string; mcpTool?: string; mcpServerId?: string }) => void;
+} = {}) {
   const { locale, t } = useI18n();
   const preferZh = locale.startsWith('zh');
+  const skillFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [tab, setTab] = useState<'plugins' | 'skills' | 'mcp'>('plugins');
   const [pluginCategory, setPluginCategory] = useState<string>('all');
@@ -168,7 +178,11 @@ export function SkillHubView() {
     title: string;
     subtitle: string;
     markdown: string;
+    slug?: string;
   } | null>(null);
+  const [editingSkillSlug, setEditingSkillSlug] = useState<string | null>(null);
+  const [playgroundOpen, setPlaygroundOpen] = useState(false);
+  const [playgroundToolName, setPlaygroundToolName] = useState('');
 
   // On-demand create modals
   const [createOpen, setCreateOpen] = useState(false);
@@ -247,6 +261,7 @@ export function SkillHubView() {
       setSkillSlug('');
       setSkillName('');
       setSkillSummary('');
+      setEditingSkillSlug(null);
       setCreateOpen(false);
       await loadAll();
     } catch (e) {
@@ -254,9 +269,31 @@ export function SkillHubView() {
     }
   }
 
-  async function installSkill(id: string) {
-    await apiRequest<SkillRecord>(`/api/v1/skills/${id}/install`, { method: 'POST' });
-    await loadAll();
+  function openEditSkill(skill: SkillRecord) {
+    setTab('skills');
+    setEditingSkillSlug(skill.slug);
+    setSkillSlug(skill.slug);
+    setSkillName(skill.name);
+    setSkillSummary(skill.summary || '');
+    setSkillMarkdown(skill.contentMarkdown || '');
+    setCreateOpen(true);
+  }
+
+  async function handleImportSkillFile(file: File | null) {
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = parseSkillMarkdownFile(raw, file.name);
+      setTab('skills');
+      setEditingSkillSlug(null);
+      setSkillSlug(parsed.slug);
+      setSkillName(parsed.name);
+      setSkillSummary(parsed.summary);
+      setSkillMarkdown(parsed.contentMarkdown);
+      setCreateOpen(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to read SKILL.md');
+    }
   }
 
   async function importCatalogSkill(item: CatalogSkillItem) {
@@ -365,11 +402,38 @@ export function SkillHubView() {
     await loadAll();
   }
 
+  async function syncServerToRustGateway(payload: {
+    id?: string;
+    name: string;
+    transport: string;
+    endpointOrCommand: string;
+    enabled: boolean;
+  }): Promise<boolean> {
+    try {
+      const mcpBase = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
+      const res = await fetch(`${mcpBase}/v1/servers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: payload.id || payload.name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-'),
+          name: payload.name,
+          transport: payload.transport,
+          endpoint_or_command: payload.endpointOrCommand,
+          enabled: payload.enabled,
+        }),
+        signal: AbortSignal.timeout(2000),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
   async function registerMcp() {
     if (!mcpName.trim() || !mcpEndpoint.trim()) return;
     setError(null);
     try {
-      await apiRequest<McpServerView>('/api/v1/mcp/servers', {
+      const created = await apiRequest<McpServerView>('/api/v1/mcp/servers', {
         method: 'POST',
         body: JSON.stringify({
           name: mcpName.trim(),
@@ -379,6 +443,12 @@ export function SkillHubView() {
           enabled: true,
         }),
       });
+      const synced = await syncServerToRustGateway(created);
+      setNotice(
+        t(synced ? 'marketplace.mcpSyncedGateway' : 'marketplace.mcpSavedLocalOnly', {
+          name: created.name,
+        }),
+      );
       setMcpName('');
       setMcpEndpoint('');
       setMcpEnvJson('');
@@ -402,7 +472,7 @@ export function SkillHubView() {
     setBusyKey(`mcp:${item.id}`);
     setError(null);
     try {
-      await apiRequest<McpServerView>('/api/v1/mcp/servers', {
+      const created = await apiRequest<McpServerView>('/api/v1/mcp/servers', {
         method: 'POST',
         body: JSON.stringify({
           name: preferZh ? item.nameZh : item.name,
@@ -411,8 +481,9 @@ export function SkillHubView() {
           enabled: true,
         }),
       });
+      const synced = await syncServerToRustGateway(created);
       setNotice(
-        t('marketplace.noticeConnectedMcp', {
+        t(synced ? 'marketplace.mcpSyncedGateway' : 'marketplace.mcpSavedLocalOnly', {
           name: preferZh ? item.nameZh : item.name,
         }),
       );
@@ -437,16 +508,21 @@ export function SkillHubView() {
     await loadAll();
   }
 
-  const primaryCtaLabel =
+  const headerCtaLabel =
     tab === 'skills'
       ? t('marketplace.actionSkills')
       : tab === 'plugins'
         ? t('marketplace.actionPlugins')
         : t('marketplace.actionMcp');
 
+  const primaryCtaLabel =
+    tab === 'skills' && editingSkillSlug ? t('marketplace.saveSkill') : headerCtaLabel;
+
   const modalTitle =
     tab === 'skills'
-      ? t('marketplace.modalSkillTitle')
+      ? editingSkillSlug
+        ? t('marketplace.editSkill')
+        : t('marketplace.modalSkillTitle')
       : tab === 'plugins'
         ? t('marketplace.modalPluginTitle')
         : t('marketplace.modalMcpTitle');
@@ -560,9 +636,41 @@ export function SkillHubView() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
+            {tab === 'skills' && (
+              <>
+                <input
+                  ref={skillFileInputRef}
+                  type="file"
+                  accept=".md,.markdown,.txt,text/markdown"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    e.target.value = '';
+                    void handleImportSkillFile(f);
+                  }}
+                />
+                <button
+                  type="button"
+                  data-testid="import-skill-file-btn"
+                  onClick={() => skillFileInputRef.current?.click()}
+                  className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--mo-composer-bg)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  <Upload className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('marketplace.importSkillFile')}</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setEditingSkillSlug(null);
+                setCreateOpen(true);
+              }}
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium leading-none transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: 'var(--mo-send-bg)',
@@ -570,7 +678,7 @@ export function SkillHubView() {
               }}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="leading-none">{primaryCtaLabel}</span>
+              <span className="leading-none">{headerCtaLabel}</span>
             </button>
           </>
         }
@@ -898,31 +1006,47 @@ export function SkillHubView() {
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPreviewSkill({
-                            title: skillTitle,
-                            subtitle: `/${skill.slug} · ${skill.author}`,
-                            markdown: skill.contentMarkdown,
-                          })
-                        }
-                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
-                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                      >
-                        <Eye className="h-3 w-3" />
-                        <span>{t('marketplace.inspect')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void installSkill(skill.id)}
-                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
-                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-                      >
-                        <Download className="h-3 w-3" />
-                        <span>+{skill.downloads}</span>
-                      </button>
+                    <div className="flex items-center justify-between gap-1.5 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewSkill({
+                              title: skillTitle,
+                              subtitle: `/${skill.slug} · ${skill.author}`,
+                              markdown: skill.contentMarkdown,
+                              slug: skill.slug,
+                            })
+                          }
+                          className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+                          style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>{t('marketplace.inspect')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`edit-skill-${skill.slug}`}
+                          onClick={() => openEditSkill(skill)}
+                          className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+                          style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>{t('marketplace.editSkill')}</span>
+                        </button>
+                      </div>
+                      {onLaunchInChat && (
+                        <button
+                          type="button"
+                          data-testid={`use-skill-${skill.slug}`}
+                          onClick={() => onLaunchInChat({ skillSlug: skill.slug })}
+                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90"
+                          style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                        >
+                          <MessageSquare className="h-3 w-3" />
+                          <span>{t('marketplace.useInChat')}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                   );
@@ -1034,18 +1158,25 @@ export function SkillHubView() {
               {rustMcpTools.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {rustMcpTools.map((tl) => (
-                    <span
+                    <button
                       key={tl.name}
-                      className="rounded-full border px-2 py-0.5 font-mono text-[10px]"
+                      type="button"
+                      data-testid={`mcp-tool-pill-${tl.name}`}
+                      onClick={() => {
+                        setPlaygroundToolName(tl.name);
+                        setPlaygroundOpen(true);
+                      }}
+                      className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px]"
                       style={{
                         borderColor: 'var(--mo-border-default)',
                         backgroundColor: 'var(--mo-bg-surface)',
                         color: 'var(--mo-fg-secondary)',
                       }}
-                      title={tl.description}
+                      title={tl.description || t('marketplace.testTool')}
                     >
-                      {tl.name}
-                    </span>
+                      <Play className="h-2.5 w-2.5 opacity-70" />
+                      <span>{tl.name}</span>
+                    </button>
                   ))}
                 </div>
               )}
@@ -1095,15 +1226,46 @@ export function SkillHubView() {
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <p className="mt-2.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }} title={s.endpointOrCommand}>
-                        {s.endpointOrCommand}
+                      <p className="mt-2.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }} title={normalizeMcpDisplayEndpoint(s, getConnectionConfig().localMcpUrl)}>
+                        {normalizeMcpDisplayEndpoint(s, getConnectionConfig().localMcpUrl)}
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-                      <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {s.hasEnvSecret ? t('marketplace.encryptedEnv') : t('marketplace.standardEnv')}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {/rust mcp gateway/i.test(s.name) && rustMcpTools.length > 0 ? (
+                          <button
+                            type="button"
+                            data-testid="mcp-test-tools-btn"
+                            onClick={() => {
+                              setPlaygroundToolName(
+                                rustMcpTools.find((tl) => tl.name === 'mateone_echo')?.name ??
+                                  rustMcpTools[0].name,
+                              );
+                              setPlaygroundOpen(true);
+                            }}
+                            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium"
+                            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                          >
+                            <Play className="h-2.5 w-2.5" />
+                            <span>{t('marketplace.testTool')}</span>
+                          </button>
+                        ) : onLaunchInChat && s.enabled ? (
+                          <button
+                            type="button"
+                            onClick={() => onLaunchInChat({ mcpServerId: s.id })}
+                            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium"
+                            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+                          >
+                            <MessageSquare className="h-2.5 w-2.5" />
+                            <span>{t('marketplace.useInChat')}</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {s.hasEnvSecret ? t('marketplace.encryptedEnv') : t('marketplace.standardEnv')}
+                          </span>
+                        )}
+                      </div>
                       <UiStatusToggle
                         enabled={s.enabled}
                         label={s.enabled ? t('marketplace.enabled') : t('marketplace.disabled')}
@@ -1189,14 +1351,30 @@ export function SkillHubView() {
         subtitle={previewSkill?.subtitle}
         size="lg"
         footer={
-          <button
-            type="button"
-            onClick={() => setPreviewSkill(null)}
-            className="mo-hover h-8 cursor-pointer rounded-full border px-4 text-xs font-medium"
-            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-          >
-            {t('marketplace.close')}
-          </button>
+          <>
+            {previewSkill?.slug && onLaunchInChat && (
+              <button
+                type="button"
+                onClick={() => {
+                  onLaunchInChat({ skillSlug: previewSkill.slug });
+                  setPreviewSkill(null);
+                }}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-opacity hover:opacity-90"
+                style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>{t('marketplace.useInChat')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPreviewSkill(null)}
+              className="mo-hover h-8 cursor-pointer rounded-full border px-4 text-xs font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+            >
+              {t('marketplace.close')}
+            </button>
+          </>
         }
       >
         {previewSkill && (
@@ -1206,175 +1384,55 @@ export function SkillHubView() {
         )}
       </UiModal>
 
-      {/* Contextual Create Modal */}
-      <UiModal
+      <SkillHubCreateModal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingSkillSlug(null);
+        }}
+        tab={tab}
         title={modalTitle}
-        size="md"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(false)}
-              className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
-              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-            >
-              {t('marketplace.cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (tab === 'skills') void publishSkill();
-                else if (tab === 'plugins') void installPlugin();
-                else void registerMcp();
-              }}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium"
-              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{primaryCtaLabel}</span>
-            </button>
-          </>
-        }
-      >
-        {tab === 'skills' && (
-          <div className="space-y-3 text-xs">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>Slug</span>
-                <UiInput
-                  value={skillSlug}
-                  onChange={(e) => setSkillSlug(e.target.value)}
-                  placeholder="rust-audit"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {t('marketplace.fieldDisplayName')}
-                </span>
-                <UiInput
-                  value={skillName}
-                  onChange={(e) => setSkillName(e.target.value)}
-                  placeholder="Rust Audit"
-                />
-              </label>
-            </div>
-            <label className="block space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {t('marketplace.fieldSummary')}
-              </span>
-              <UiInput
-                value={skillSummary}
-                onChange={(e) => setSkillSummary(e.target.value)}
-                placeholder={t('marketplace.fieldSummaryPlaceholder')}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                Markdown Instructions
-              </span>
-              <UiTextarea
-                rows={5}
-                value={skillMarkdown}
-                onChange={(e) => setSkillMarkdown(e.target.value)}
-                className="font-mono"
-              />
-            </label>
-          </div>
-        )}
+        primaryCtaLabel={primaryCtaLabel}
+        onSubmit={() => {
+          if (tab === 'skills') void publishSkill();
+          else if (tab === 'plugins') void installPlugin();
+          else void registerMcp();
+        }}
+        editingSkillSlug={editingSkillSlug}
+        skillSlug={skillSlug}
+        setSkillSlug={setSkillSlug}
+        skillName={skillName}
+        setSkillName={setSkillName}
+        skillSummary={skillSummary}
+        setSkillSummary={setSkillSummary}
+        skillMarkdown={skillMarkdown}
+        setSkillMarkdown={setSkillMarkdown}
+        onTriggerImportSkill={() => skillFileInputRef.current?.click()}
+        pluginId={pluginId}
+        setPluginId={setPluginId}
+        pluginName={pluginName}
+        setPluginName={setPluginName}
+        pluginVersion={pluginVersion}
+        setPluginVersion={setPluginVersion}
+        mcpName={mcpName}
+        setMcpName={setMcpName}
+        mcpTransport={mcpTransport}
+        setMcpTransport={setMcpTransport}
+        mcpEndpoint={mcpEndpoint}
+        setMcpEndpoint={setMcpEndpoint}
+        mcpEnvJson={mcpEnvJson}
+        setMcpEnvJson={setMcpEnvJson}
+      />
 
-        {tab === 'plugins' && (
-          <div className="space-y-3 text-xs">
-            <label className="block space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>Plugin ID</span>
-              <UiInput
-                value={pluginId}
-                onChange={(e) => setPluginId(e.target.value)}
-                placeholder="github-pr-helper"
-              />
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {t('marketplace.fieldPluginName')}
-                </span>
-                <UiInput
-                  value={pluginName}
-                  onChange={(e) => setPluginName(e.target.value)}
-                  placeholder="GitHub PR Helper"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {t('marketplace.fieldVersion')}
-                </span>
-                <UiInput
-                  value={pluginVersion}
-                  onChange={(e) => setPluginVersion(e.target.value)}
-                  placeholder="1.0.0"
-                />
-              </label>
-            </div>
-          </div>
-        )}
-
-        {tab === 'mcp' && (
-          <div className="space-y-3 text-xs">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {t('marketplace.fieldServerName')}
-                </span>
-                <UiInput
-                  value={mcpName}
-                  onChange={(e) => setMcpName(e.target.value)}
-                  placeholder="postgres-ro"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {t('marketplace.fieldTransport')}
-                </span>
-                <UiSelect
-                  variant="field"
-                  ariaLabel="MCP Transport"
-                  value={mcpTransport}
-                  onChange={(next) => setMcpTransport(next as 'stdio' | 'streamable_http' | 'sse')}
-                  options={[
-                    { value: 'stdio', label: 'stdio' },
-                    { value: 'streamable_http', label: 'streamable_http' },
-                    { value: 'sse', label: 'sse' },
-                  ]}
-                />
-              </label>
-            </div>
-            <label className="block space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {t('marketplace.fieldEndpoint')}
-              </span>
-              <UiInput
-                value={mcpEndpoint}
-                onChange={(e) => setMcpEndpoint(e.target.value)}
-                placeholder="npx -y @modelcontextprotocol/server-filesystem ."
-                className="font-mono"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {t('marketplace.fieldEnvJson')}
-              </span>
-              <UiTextarea
-                rows={3}
-                value={mcpEnvJson}
-                onChange={(e) => setMcpEnvJson(e.target.value)}
-                placeholder='{"API_KEY":"..."}'
-                className="font-mono"
-              />
-            </label>
-          </div>
-        )}
-      </UiModal>
+      <McpToolPlaygroundModal
+        open={playgroundOpen}
+        onClose={() => setPlaygroundOpen(false)}
+        tools={rustMcpTools}
+        selectedToolName={playgroundToolName}
+        onSelectToolName={setPlaygroundToolName}
+        mcpBaseUrl={getConnectionConfig().localMcpUrl}
+        onUseInChat={onLaunchInChat ? (tl) => onLaunchInChat({ mcpTool: tl.name }) : undefined}
+      />
     </div>
   );
 }

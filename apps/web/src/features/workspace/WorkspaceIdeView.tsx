@@ -13,6 +13,8 @@ import { CLI_PREFS_EVENT, MODELS_PREFS_EVENT, PREF_HIDDEN_KEY, readJsonMap, read
 import { parseModelsJsonArray, type AccountWalletView, type ManagedCloudModelView } from '../models/types';
 import { type AttachedContextChip, type BotSummary, type MemorySummary, type SkillSummary } from './composerPalette';
 import { normalizeBotProfile } from '../bots/companionTypes';
+import { buildSkillAndMcpSystemPrompt, mergeSystemPrompts } from './skillMcpContext';
+import { useSkillMcpPalette } from './useSkillMcpPalette';
 import { handleContextResetCommand, sliceMessagesAfterReset } from '../bots/companionUxStore';
 import { buildCompanionRouteLabelsMap, resolveActiveCompanions, resolveCompanionExecution, stripCompanionXmlTags } from './companionExecution';
 import { WorkspaceCollabOverlays, useWorkspaceCollabPanels } from './WorkspaceCollabOverlays';
@@ -225,6 +227,8 @@ export function WorkspaceIdeView({
   const [bots, setBots] = useState<BotSummary[]>([]);
   const [memories, setMemories] = useState<MemorySummary[]>([]);
   const [paletteFiles, setPaletteFiles] = useState<FileEntry[]>([]);
+  const focusComposerNow = useCallback(() => { setTimeout(() => textareaRef.current?.focus(), 0); }, []);
+  const skillMcp = useSkillMcpPalette({ skills, setAttachedChips, focusComposer: focusComposerNow });
   const [copiedLoginCmd, setCopiedLoginCmd] = useState(false);
 
   const {
@@ -401,10 +405,9 @@ export function WorkspaceIdeView({
     setCliHarnesses((prev) =>
       localProbe.harnesses && localProbe.harnesses.length > 0 ? localProbe.harnesses : prev,
     );
-    setSkills(skillList);
-    setBots(botList);
-    setMemories(memList);
-  }, []);
+    setSkills(skillList); setBots(botList); setMemories(memList);
+    void skillMcp.loadMcpCatalog();
+  }, [skillMcp.loadMcpCatalog]);
 
   useEffect(() => {
     fetchWorkspaceTree(workspaceRoot, 4, 250)
@@ -722,7 +725,7 @@ export function WorkspaceIdeView({
 
     const displayPrompt =
       rawUserText ||
-      activeChips.map((c) => `@${c.label}`).join(' ') ||
+      activeChips.map((c) => (c.type === 'skill' || c.type === 'mcp' ? c.label : `@${c.label}`)).join(' ') ||
       t('workspace.defaultQuotedPrompt');
 
     if (!promptOverride) {
@@ -810,7 +813,9 @@ export function WorkspaceIdeView({
       const cleanExecPrompt = singleCompanionExec
         ? stripCompanionXmlTags(composedPrompt) || displayPrompt
         : composedPrompt;
-      const cliSystemPrompt = singleCompanionExec ? singleCompanionExec.systemPrompt : priorMessages.length === 0 ? buildScopedMemoryContextBlock(memories, effectiveCwd) ?? undefined : undefined;
+      const skillMcpPrompt = buildSkillAndMcpSystemPrompt(activeChips, skillMcp.liveMcpBaseUrl);
+      const baseSysPrompt = singleCompanionExec ? singleCompanionExec.systemPrompt : priorMessages.length === 0 ? buildScopedMemoryContextBlock(memories, effectiveCwd) ?? undefined : undefined;
+      const cliSystemPrompt = mergeSystemPrompts(baseSysPrompt, skillMcpPrompt);
       const companionMeta = singleCompanionExec
         ? {
             name: singleCompanionExec.companion.name,
@@ -953,7 +958,7 @@ export function WorkspaceIdeView({
       if ((overrides.route === 'local' || magpieTarget) && bridgeBaseUrl && overrides.modelId) {
         const handled = await executeLocalModelTurnAndPersist({
           targetSessionId, activeHarness, localBaseUrl: bridgeBaseUrl, modelId: overrides.modelId, reasoningEffort: effortCtrl.effort, localModelMeta: overrides.localModelMeta,
-          composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,
+          composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: cliSystemPrompt,
           companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: handle.abortController.signal, cliThinkingRef: handle.cliThinkingRef,
           onThinking: handle.appendThinking, onDelta: handle.appendDelta,
           flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail, resetStreamingState: handle.finish, onSessionsMutated,
@@ -974,7 +979,7 @@ export function WorkspaceIdeView({
       ) {
         const handled = await executeCustomBridgeTurnAndPersist({
           targetSessionId, activeHarness, providerId: overrides.providerId, providers, explicitModelId: overrides.modelId,
-          composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: singleCompanionExec?.systemPrompt,
+          composedPrompt, executionPromptOverride: singleCompanionExec ? cleanExecPrompt : undefined, systemPrompt: cliSystemPrompt,
           companionMeta, priorMessages, skipUserPersistence: effectiveSkipUserPersistence, signal: handle.abortController.signal, cliThinkingRef: handle.cliThinkingRef,
           onThinking: handle.appendThinking, onDelta: handle.appendDelta,
           flushPendingStream: handle.flush, fetchSessionDetail, applySessionDetail, resetStreamingState: handle.finish, onSessionsMutated,
@@ -993,7 +998,7 @@ export function WorkspaceIdeView({
       await executeCloudTurnAndPersist({
         targetSessionId,
         composedPrompt,
-        systemPrompt: singleCompanionExec?.systemPrompt,
+        systemPrompt: cliSystemPrompt,
         overrides,
         signal: handle.abortController.signal,
         onDelta: handle.appendDelta,
@@ -1096,23 +1101,9 @@ export function WorkspaceIdeView({
     handleSelectAt,
     insertComposerChar,
   } = useWorkspacePaletteActions({
-    draft,
-    caretPos,
-    setDraft,
-    setCaretPos,
-    setQuotedText,
-    setAttachedChips,
-    textareaRef,
-    skills,
-    bots,
-    memories,
-    paletteFiles, workspaceRoot,
-    activeHarness,
-    selectSession,
-    setInspectorOpen,
-    setInspectorTab,
-    handleHandoff,
-    handleSendStream,
+    draft, caretPos, setDraft, setCaretPos, setQuotedText, setAttachedChips, textareaRef,
+    skills, bots, memories, mcpServers: skillMcp.mcpServers, liveMcpTools: skillMcp.liveMcpTools, liveMcpBaseUrl: skillMcp.liveMcpBaseUrl,
+    paletteFiles, workspaceRoot, activeHarness, selectSession, setInspectorOpen, setInspectorTab, handleHandoff, handleSendStream,
   });
 
   triggerActiveRef.current = trigger.kind !== 'none';

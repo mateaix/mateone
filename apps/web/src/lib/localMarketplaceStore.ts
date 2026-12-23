@@ -139,10 +139,24 @@ export async function handleLocalMarketplaceApiRequest(
         }),
       () => {
         const db = readBrowserMarketplace();
+        const slug = String(body.slug || '');
+        const existingIdx = db.skills.findIndex((s) => s.slug === slug);
+        if (existingIdx >= 0) {
+          db.skills[existingIdx] = {
+            ...db.skills[existingIdx],
+            name: String(body.name || db.skills[existingIdx].name),
+            summary: String(body.summary ?? db.skills[existingIdx].summary),
+            contentMarkdown: String(body.contentMarkdown ?? db.skills[existingIdx].contentMarkdown),
+            tagsJson: body.tagsJson ? String(body.tagsJson) : db.skills[existingIdx].tagsJson,
+            author: String(body.author || db.skills[existingIdx].author),
+          };
+          writeBrowserMarketplace(db);
+          return db.skills[existingIdx];
+        }
         const item = {
           id: `lskl_${Math.random().toString(36).slice(2, 10)}`,
-          slug: String(body.slug || ''),
-          name: String(body.name || body.slug || 'Skill'),
+          slug,
+          name: String(body.name || slug || 'Skill'),
           summary: String(body.summary || ''),
           contentMarkdown: String(body.contentMarkdown || ''),
           tagsJson: body.tagsJson ? String(body.tagsJson) : '[]',

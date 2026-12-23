@@ -13,6 +13,7 @@ export interface SlashCommandItem {
   actionKind: 'action' | 'template';
   template?: string;
   templateKey?: string;
+  skill?: SkillSummary;
 }
 
 export interface SkillSummary {
@@ -47,7 +48,7 @@ export interface MemorySummary {
 
 export interface AtResourceItem {
   key: string;
-  type: 'file' | 'git-diff' | 'bot' | 'memory';
+  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'skill' | 'mcp';
   name: string;
   relPath: string;
   subtitle?: string;
@@ -56,7 +57,7 @@ export interface AtResourceItem {
 
 export interface AttachedContextChip {
   key: string;
-  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'local-file' | 'image' | 'pasted-text';
+  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'skill' | 'mcp' | 'local-file' | 'image' | 'pasted-text';
   label: string;
   path?: string;
   content?: string;
@@ -251,8 +252,8 @@ export function mergeAndFilterSlashCommands(
     description: s.summary || s.name,
     descriptionZh: s.summary || s.name,
     category: 'skill',
-    actionKind: 'template',
-    template: s.contentMarkdown || `Use skill "${s.name}": `,
+    actionKind: 'action',
+    skill: s,
   }));
 
   const merged = [...BUILTIN_SLASH_COMMANDS, ...skillItems];
@@ -273,6 +274,8 @@ function scoreAtItem(item: AtResourceItem, q: string): number {
   if (!q) {
     if (item.type === 'git-diff') return 120;
     if (item.type === 'bot') return 90;
+    if (item.type === 'skill') return 85;
+    if (item.type === 'mcp') return 82;
     if (item.type === 'memory') return 80;
     return 70;
   }

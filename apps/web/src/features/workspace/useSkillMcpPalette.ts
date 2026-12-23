@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useState } from 'react';
+import { apiRequest } from '../../lib/api';
+import { getConnectionConfig } from '../../lib/connection';
+import type { AttachedContextChip, SkillSummary } from './composerPalette';
+import {
+  buildMcpServerChip,
+  buildMcpToolChip,
+  buildSkillChip,
+  consumeLaunchContextFromUrl,
+  type LiveMcpToolSummary,
+  type McpServerSummary,
+} from './skillMcpContext';
+
+export const ATTACH_CONTEXT_EVENT = 'mateone:attach-context';
+
+export interface AttachContextEventDetail {
+  skillSlug?: string;
+  mcpTool?: string;
+  mcpServerId?: string;
+}
+
+export function useSkillMcpPalette(params: {
+  skills: readonly SkillSummary[];
+  setAttachedChips: React.Dispatch<React.SetStateAction<AttachedContextChip[]>>;
+  focusComposer: () => void;
+}) {
+  const { skills, setAttachedChips, focusComposer } = params;
+  const [mcpServers, setMcpServers] = useState<McpServerSummary[]>([]);
+  const [liveMcpTools, setLiveMcpTools] = useState<LiveMcpToolSummary[]>([]);
+
+  const loadMcpCatalog = useCallback(async () => {
+    const mcpBase = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
+    const [servers, tools] = await Promise.all([
+      apiRequest<McpServerSummary[]>('/api/v1/mcp/servers').catch(() => []),
+      fetch(`${mcpBase}/v1/tools`, { signal: AbortSignal.timeout(1500) })
+        .then(async (res) => (res.ok ? ((await res.json()) as LiveMcpToolSummary[]) : []))
+        .catch(() => []),
+    ]);
+    setMcpServers(Array.isArray(servers) ? servers : []);
+    setLiveMcpTools(Array.isArray(tools) ? tools : []);
+  }, []);
+
+  useEffect(() => {
+    const additions = consumeLaunchContextFromUrl(
+      skills,
+      mcpServers,
+      liveMcpTools,
+      getConnectionConfig().localMcpUrl,
+    );
+    if (additions.length === 0) return;
+    setAttachedChips((prev) => {
+      const seen = new Set(prev.map((c) => c.key));
+      const next = [...prev];
+      for (const item of additions) {
+        if (!seen.has(item.key)) {
+          seen.add(item.key);
+          next.push(item);
+        }
+      }
+      return next;
+    });
+    focusComposer();
+  }, [skills, mcpServers, liveMcpTools, setAttachedChips, focusComposer]);
+
+  useEffect(() => {
+    const onAttach = (ev: Event) => {
+      const detail = (ev as CustomEvent<AttachContextEventDetail>).detail;
+      if (!detail) return;
+      const baseUrl = getConnectionConfig().localMcpUrl;
+      const additions: AttachedContextChip[] = [];
+      if (detail.skillSlug) {
+        const s = skills.find((it) => it.slug === detail.skillSlug || it.id === detail.skillSlug);
+        if (s) additions.push(buildSkillChip(s));
+      }
+      if (detail.mcpTool) {
+        const tl = liveMcpTools.find((it) => it.name === detail.mcpTool);
+        if (tl) additions.push(buildMcpToolChip(tl, baseUrl));
+      }
+      if (detail.mcpServerId) {
+        const sv = mcpServers.find((it) => it.id === detail.mcpServerId);
+        if (sv) additions.push(buildMcpServerChip(sv));
+      }
+      if (additions.length === 0) return;
+      setAttachedChips((prev) => {
+        const seen = new Set(prev.map((c) => c.key));
+        const next = [...prev];
+        for (const item of additions) {
+          if (!seen.has(item.key)) {
+            seen.add(item.key);
+            next.push(item);
+          }
+        }
+        return next;
+      });
+      focusComposer();
+    };
+    window.addEventListener(ATTACH_CONTEXT_EVENT, onAttach);
+    return () => window.removeEventListener(ATTACH_CONTEXT_EVENT, onAttach);
+  }, [skills, mcpServers, liveMcpTools, setAttachedChips, focusComposer]);
+
+  return {
+    mcpServers,
+    liveMcpTools,
+    liveMcpBaseUrl: getConnectionConfig().localMcpUrl,
+    loadMcpCatalog,
+  };
+}

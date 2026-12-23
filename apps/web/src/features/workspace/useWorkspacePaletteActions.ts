@@ -23,6 +23,14 @@ import {
   type SkillSummary,
   type SlashCommandItem,
 } from './composerPalette';
+import { normalizeMcpDisplayEndpoint } from '../marketplace/skillMarkdownParser';
+import {
+  buildMcpServerChip,
+  buildMcpToolChip,
+  buildSkillChip,
+  type LiveMcpToolSummary,
+  type McpServerSummary,
+} from './skillMcpContext';
 import { HARNESS_OPTIONS, type FileEntry } from './workspaceTypes';
 
 export function useWorkspacePaletteActions(params: {
@@ -36,6 +44,9 @@ export function useWorkspacePaletteActions(params: {
   skills: SkillSummary[];
   bots: BotSummary[];
   memories: MemorySummary[];
+  mcpServers?: McpServerSummary[];
+  liveMcpTools?: LiveMcpToolSummary[];
+  liveMcpBaseUrl?: string;
   paletteFiles: FileEntry[];
   workspaceRoot?: string;
   activeHarness: string;
@@ -56,6 +67,9 @@ export function useWorkspacePaletteActions(params: {
     skills,
     bots,
     memories,
+    mcpServers = [],
+    liveMcpTools = [],
+    liveMcpBaseUrl = 'http://127.0.0.1:8084',
     paletteFiles,
     workspaceRoot,
     activeHarness,
@@ -249,8 +263,49 @@ export function useWorkspacePaletteActions(params: {
       subtitle: m.scope,
       content: m.content,
     }));
-    return [...fixed, ...fileItems, ...botItems, ...memItems];
-  }, [paletteFiles, fuzzyFiles, bots, memories]);
+    const skillItems: AtResourceItem[] = skills.map((s) => {
+      const chip = buildSkillChip(s);
+      return {
+        key: chip.key,
+        type: 'skill',
+        name: s.name,
+        relPath: chip.label,
+        subtitle: s.summary || chip.label,
+        content: s.contentMarkdown,
+      };
+    });
+    const mcpItems: AtResourceItem[] = [
+      ...liveMcpTools.map((tl) => {
+        const chip = buildMcpToolChip(tl, liveMcpBaseUrl);
+        return {
+          key: chip.key,
+          type: 'mcp' as const,
+          name: tl.name,
+          relPath: chip.label,
+          subtitle: tl.description || 'MCP Tool',
+          content: chip.content,
+        };
+      }),
+      ...mcpServers
+        .filter((sv) => sv.enabled)
+        .map((sv) => {
+          const normalizedSv = {
+            ...sv,
+            endpointOrCommand: normalizeMcpDisplayEndpoint(sv, liveMcpBaseUrl),
+          };
+          const chip = buildMcpServerChip(normalizedSv);
+          return {
+            key: chip.key,
+            type: 'mcp' as const,
+            name: normalizedSv.name,
+            relPath: chip.label,
+            subtitle: `${normalizedSv.transport} · ${normalizedSv.endpointOrCommand}`,
+            content: chip.content,
+          };
+        }),
+    ];
+    return [...fixed, ...fileItems, ...botItems, ...skillItems, ...mcpItems, ...memItems];
+  }, [paletteFiles, fuzzyFiles, bots, skills, mcpServers, liveMcpTools, liveMcpBaseUrl, memories]);
 
   const atItems = useMemo(() => {
     if (trigger.kind !== 'at') return [];
@@ -276,6 +331,15 @@ export function useWorkspacePaletteActions(params: {
   const handleSelectSlash = (cmd: SlashCommandItem) => {
     if (trigger.kind !== 'slash') return;
     const { nextText, nextCaret } = replaceTriggerRange(draft, trigger, '');
+
+    if (cmd.category === 'skill' && cmd.skill) {
+      const chip = buildSkillChip(cmd.skill);
+      setAttachedChips((prev) => (prev.some((c) => c.key === chip.key) ? prev : [...prev, chip]));
+      setDraft(nextText);
+      setCaretPos(nextCaret);
+      focusComposerAt(nextCaret);
+      return;
+    }
 
     if (cmd.actionKind === 'action') {
       if (cmd.name === 'new') {
@@ -340,8 +404,8 @@ export function useWorkspacePaletteActions(params: {
     const chip: AttachedContextChip = {
       key: item.key,
       type: item.type,
-      label: item.name,
-      path: item.type === 'file' ? item.relPath : undefined,
+      label: item.type === 'skill' || item.type === 'mcp' ? item.relPath : item.name,
+      path: item.type === 'file' ? item.relPath : item.type === 'skill' || item.type === 'mcp' ? item.subtitle : undefined,
       content: item.content,
     };
     setAttachedChips((prev) => (prev.some((c) => c.key === chip.key) ? prev : [...prev, chip]));

@@ -1,4 +1,4 @@
-import { Bot, Brain, FileCode2, GitCompare, Puzzle, Terminal } from 'lucide-react';
+import { Bot, Brain, FileCode2, GitCompare, Puzzle, Terminal, Wrench } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { AtResourceItem, SlashCommandItem } from './composerPalette';
 
@@ -102,6 +102,8 @@ export function SlashCommandPopover({
 function ResourceTypeIcon({ type }: { type: AtResourceItem['type'] }) {
   if (type === 'git-diff') return <GitCompare className="h-3.5 w-3.5 shrink-0 text-amber-400" />;
   if (type === 'bot') return <Bot className="h-3.5 w-3.5 shrink-0 text-emerald-400" />;
+  if (type === 'skill') return <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
+  if (type === 'mcp') return <Wrench className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
   if (type === 'memory') return <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
   return <FileCode2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />;
 }
@@ -123,6 +125,8 @@ export function AtMentionPopover({
   const typeLabel = (type: AtResourceItem['type']) => {
     if (type === 'git-diff') return t('palette.type.gitDiff');
     if (type === 'bot') return t('palette.type.bot');
+    if (type === 'skill') return t('palette.type.skill');
+    if (type === 'mcp') return t('palette.type.mcp');
     if (type === 'memory') return t('palette.type.memory');
     return t('palette.type.file');
   };

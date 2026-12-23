@@ -1,0 +1,177 @@
+import type { AttachedContextChip, SkillSummary } from './composerPalette';
+
+export interface McpServerSummary {
+  id: string;
+  name: string;
+  transport: string;
+  endpointOrCommand: string;
+  enabled: boolean;
+}
+
+export interface LiveMcpToolSummary {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+  input_schema?: Record<string, unknown>;
+  serverId?: string;
+  server_id?: string;
+}
+
+const MAX_SKILL_INSTRUCTION_CHARS = 6000;
+
+export function buildSkillChip(skill: SkillSummary): AttachedContextChip {
+  const cleanSlug = (skill.slug || skill.name).replace(/^\/+/, '');
+  return {
+    key: `skill:${cleanSlug}`,
+    type: 'skill',
+    label: `/${cleanSlug}`,
+    path: skill.summary || skill.name,
+    content: skill.contentMarkdown,
+  };
+}
+
+export function buildMcpToolChip(
+  tool: LiveMcpToolSummary,
+  liveMcpBaseUrl: string,
+): AttachedContextChip {
+  const base = (liveMcpBaseUrl || 'http://127.0.0.1:8084').replace(/\/+$/, '');
+  const schema = tool.inputSchema ?? tool.input_schema;
+  return {
+    key: `mcp:tool:${tool.name}`,
+    type: 'mcp',
+    label: `mcp:${tool.name}`,
+    path: tool.description || `${base}/mcp`,
+    content: JSON.stringify(
+      {
+        kind: 'tool',
+        name: tool.name,
+        endpoint: `${base}/v1/tools/call`,
+        mcpEndpoint: `${base}/mcp`,
+        description: tool.description ?? '',
+        inputSchema: schema ?? null,
+      },
+      null,
+      2,
+    ),
+  };
+}
+
+export function buildMcpServerChip(server: McpServerSummary): AttachedContextChip {
+  return {
+    key: `mcp:server:${server.id}`,
+    type: 'mcp',
+    label: `mcp:${server.name}`,
+    path: `${server.transport} · ${server.endpointOrCommand}`,
+    content: JSON.stringify(
+      {
+        kind: 'server',
+        name: server.name,
+        transport: server.transport,
+        endpointOrCommand: server.endpointOrCommand,
+      },
+      null,
+      2,
+    ),
+  };
+}
+
+export function buildSkillAndMcpSystemPrompt(
+  chips: readonly AttachedContextChip[],
+  liveMcpBaseUrl: string,
+): string | undefined {
+  const skillChips = chips.filter((c) => c.type === 'skill');
+  const mcpChips = chips.filter((c) => c.type === 'mcp');
+  const sections: string[] = [];
+
+  if (skillChips.length > 0) {
+    const blocks = skillChips.map((chip) => {
+      const body = (chip.content ?? '').trim().slice(0, MAX_SKILL_INSTRUCTION_CHARS);
+      const header = chip.path ? `### Skill ${chip.label} — ${chip.path}` : `### Skill ${chip.label}`;
+      return body ? `${header}\n${body}` : header;
+    });
+    sections.push(
+      `[ATTACHED SKILLS]\nFollow these attached skill instructions carefully when relevant to the user's request:\n\n${blocks.join('\n\n')}`,
+    );
+  }
+
+  if (mcpChips.length > 0) {
+    const base = (liveMcpBaseUrl || 'http://127.0.0.1:8084').replace(/\/+$/, '');
+    const blocks = mcpChips.map((chip) => {
+      const details = (chip.content ?? '').trim();
+      return details
+        ? `### ${chip.label}\n${details}`
+        : `### ${chip.label}\n${chip.path ?? `${base}/mcp`}`;
+    });
+    sections.push(
+      `[ATTACHED MCP CONTEXT]\nThe user attached these MCP tool/server references (local gateway: ${base}/mcp, direct HTTP call: POST ${base}/v1/tools/call):\n\n${blocks.join('\n\n')}`,
+    );
+  }
+
+  return sections.length > 0 ? sections.join('\n\n') : undefined;
+}
+
+export function mergeSystemPrompts(
+  ...parts: Array<string | null | undefined>
+): string | undefined {
+  const cleaned: string[] = [];
+  for (const part of parts) {
+    const trimmed = part?.trim();
+    if (trimmed && !cleaned.includes(trimmed)) {
+      cleaned.push(trimmed);
+    }
+  }
+  return cleaned.length > 0 ? cleaned.join('\n\n') : undefined;
+}
+
+export function consumeLaunchContextFromUrl(
+  skills: readonly SkillSummary[],
+  mcpServers: readonly McpServerSummary[],
+  liveMcpTools: readonly LiveMcpToolSummary[],
+  liveMcpBaseUrl: string,
+): AttachedContextChip[] {
+  if (typeof window === 'undefined') return [];
+  const params = new URLSearchParams(window.location.search);
+  const skillSlug = params.get('skill')?.trim();
+  const mcpTarget = params.get('mcp')?.trim();
+  if (!skillSlug && !mcpTarget) return [];
+
+  const matched: AttachedContextChip[] = [];
+  let resolvedAny = false;
+
+  if (skillSlug) {
+    const found = skills.find(
+      (s) => s.slug.toLowerCase() === skillSlug.toLowerCase() || s.id === skillSlug,
+    );
+    if (found) {
+      matched.push(buildSkillChip(found));
+      params.delete('skill');
+      resolvedAny = true;
+    }
+  }
+
+  if (mcpTarget) {
+    const lower = mcpTarget.toLowerCase();
+    const foundTool = liveMcpTools.find((tl) => tl.name.toLowerCase() === lower);
+    if (foundTool) {
+      matched.push(buildMcpToolChip(foundTool, liveMcpBaseUrl));
+      params.delete('mcp');
+      resolvedAny = true;
+    } else {
+      const foundServer = mcpServers.find(
+        (sv) => sv.id === mcpTarget || sv.name.toLowerCase() === lower,
+      );
+      if (foundServer) {
+        matched.push(buildMcpServerChip(foundServer));
+        params.delete('mcp');
+        resolvedAny = true;
+      }
+    }
+  }
+
+  if (resolvedAny) {
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    window.history.replaceState(null, '', nextUrl);
+  }
+  return matched;
+}

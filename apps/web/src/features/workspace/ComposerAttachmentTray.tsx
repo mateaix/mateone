@@ -3,7 +3,9 @@ import {
   FileText,
   Image as ImageIcon,
   Paperclip,
+  Puzzle,
   Quote,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -231,22 +233,39 @@ export function ComposerAttachmentTray({
         <div className="mb-2 flex flex-wrap gap-1.5">
           {contextChips.map((chip) => {
             const routeLabel = chip.type === 'bot' ? companionRouteLabels?.[chip.key] : undefined;
+            const isSkill = chip.type === 'skill';
+            const isMcp = chip.type === 'mcp';
+            const chipText = isSkill || isMcp ? chip.label : `@${chip.label}`;
+            const chipTitle = isSkill
+              ? t('composer.skillAttachedTip', { name: chip.path || chip.label })
+              : isMcp
+                ? t('composer.mcpAttachedTip', { name: chip.path || chip.label })
+                : routeLabel
+                  ? t('composer.companionRouteTip', { route: routeLabel })
+                  : undefined;
             return (
               <span
                 key={chip.key}
+                data-testid={isSkill ? `skill-chip-${chip.label}` : isMcp ? `mcp-chip-${chip.label}` : undefined}
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
                 style={{
-                  backgroundColor: 'var(--mo-bg-elevated)',
-                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: isSkill
+                    ? 'rgba(139, 92, 246, 0.12)'
+                    : isMcp
+                      ? 'rgba(14, 165, 233, 0.12)'
+                      : 'var(--mo-bg-elevated)',
+                  borderColor: isSkill
+                    ? 'rgba(139, 92, 246, 0.32)'
+                    : isMcp
+                      ? 'rgba(14, 165, 233, 0.32)'
+                      : 'var(--mo-border-default)',
                   color: 'var(--mo-fg-primary)',
                 }}
-                title={
-                  routeLabel
-                    ? t('composer.companionRouteTip', { route: routeLabel })
-                    : undefined
-                }
+                title={chipTitle}
               >
-                <span className="font-mono">@{chip.label}</span>
+                {isSkill && <Puzzle className="h-3 w-3 shrink-0 text-violet-400" />}
+                {isMcp && <Wrench className="h-3 w-3 shrink-0 text-sky-400" />}
+                <span className="font-mono">{chipText}</span>
                 {routeLabel && (
                   <span
                     className="rounded px-1 py-px text-[10px] font-medium"

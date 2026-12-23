@@ -4,6 +4,9 @@ import { useI18n } from '../../i18n';
 import { UiSelect } from '../../components/ui';
 import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
+import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
+import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
+import type { LocalCliPeerPref } from '../models/modelPrefs';
 import { HARNESS_OPTIONS, type SessionMessage, type SessionView } from './workspaceTypes';
 
 export type HandoffDepthMode = 'compact' | 'detailed';
@@ -61,7 +64,10 @@ export function SessionHandoffModal({
   currentHarness,
   workingDir,
   messages,
+  cliHarnesses = [],
+  cliPrefsMap = {},
   onClose,
+  onSwitchInPlace,
   onCreateContinuedSession,
 }: {
   open: boolean;
@@ -70,7 +76,10 @@ export function SessionHandoffModal({
   currentHarness: string;
   workingDir: string;
   messages: SessionMessage[];
+  cliHarnesses?: readonly LocalCliHarnessInfo[];
+  cliPrefsMap?: Record<string, LocalCliPeerPref>;
   onClose: () => void;
+  onSwitchInPlace?: (targetHarness: string) => void;
   onCreateContinuedSession: (session: SessionView, seedPrompt: string) => void;
 }) {
   const { t } = useI18n();
@@ -85,9 +94,22 @@ export function SessionHandoffModal({
   useEffect(() => {
     if (!open) return;
     userEditedRef.current = false;
-    setTargetHarness(currentHarness || 'codex');
+    setTargetHarness(
+      cliHarnesses.length > 0
+        ? pickDefaultReadyHarness(cliHarnesses, cliPrefsMap, currentHarness)
+        : currentHarness || 'codex',
+    );
     setError(null);
-  }, [open, currentHarness]);
+  }, [open, currentHarness, cliHarnesses, cliPrefsMap]);
+
+  const harnessSelectOptions =
+    cliHarnesses.length > 0
+      ? buildReadyHarnessOptions(cliHarnesses, cliPrefsMap, {
+          ready: t('cli.status.ready'),
+          authNeeded: t('cli.status.authNeeded'),
+          notInstalled: t('cli.status.notInstalled'),
+        })
+      : HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }));
 
   useEffect(() => {
     if (!open) return;
@@ -229,7 +251,7 @@ export function SessionHandoffModal({
                 ariaLabel={t('workspace.handoff.targetCli')}
                 value={targetHarness}
                 onChange={setTargetHarness}
-                options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+                options={harnessSelectOptions}
               />
             </div>
 
@@ -300,6 +322,17 @@ export function SessionHandoffModal({
           >
             {t('common.cancel')}
           </button>
+          {onSwitchInPlace && (
+            <button
+              type="button"
+              data-testid="session-handoff-switch-btn"
+              onClick={() => onSwitchInPlace(targetHarness)}
+              className="mo-hover cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+            >
+              {t('workspace.handoff.switchInPlace')}
+            </button>
+          )}
           <button
             type="button"
             data-testid="session-handoff-launch-btn"

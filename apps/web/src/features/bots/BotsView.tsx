@@ -89,7 +89,7 @@ export function BotsView({
   const [bots, setBots] = useState<RawBotProfile[]>([]);
   const [activeTab, setActiveTab] = useState<'roster' | 'groups'>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('tab') === 'groups' ? 'groups' : 'roster';
+    return params.get('tab') === 'groups' && !params.get('edit') ? 'groups' : 'roster';
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused'>('all');
@@ -186,34 +186,46 @@ export function BotsView({
   }, [refresh]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    let dirty = false;
-    if (params.get('tab') === 'groups') {
-      setActiveTab('groups');
-    } else if (params.get('new') === '1') {
-      setActiveTab('roster');
-      setEditingBot(null);
-      setDraftTemplate(null);
-      setDrawerOpen(true);
-      params.delete('new');
-      dirty = true;
-    }
-    const editId = params.get('edit');
-    if (editId && bots.length > 0) {
-      const found = bots.find((b) => b.id === editId);
-      if (found) {
-        setEditingBot(found);
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      let dirty = false;
+      const editId = params.get('edit');
+      if (editId) {
+        setActiveTab('roster');
+        if (bots.length > 0) {
+          const found = bots.find((b) => b.id === editId);
+          if (found) {
+            setEditingBot(found);
+            setDraftTemplate(null);
+            setDrawerOpen(true);
+            params.delete('edit');
+            params.delete('tab');
+            dirty = true;
+          }
+        }
+      } else if (params.get('tab') === 'groups') {
+        setActiveTab('groups');
+      } else if (params.get('new') === '1') {
+        setActiveTab('roster');
+        setEditingBot(null);
         setDraftTemplate(null);
         setDrawerOpen(true);
-        params.delete('edit');
+        params.delete('new');
         dirty = true;
       }
-    }
-    if (dirty) {
-      const qs = params.toString();
-      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
-      window.history.replaceState(window.history.state, '', nextUrl);
-    }
+      if (dirty) {
+        const qs = params.toString();
+        const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    };
+    syncFromUrl();
+    window.addEventListener('mateone:bots-route', syncFromUrl);
+    window.addEventListener('popstate', syncFromUrl);
+    return () => {
+      window.removeEventListener('mateone:bots-route', syncFromUrl);
+      window.removeEventListener('popstate', syncFromUrl);
+    };
   }, [bots]);
 
   const normalizedBots = useMemo(

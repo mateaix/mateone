@@ -2989,5 +2989,16 @@
   "palette.type.skill": "技能",
   "palette.type.mcp": "MCP",
   "composer.skillAttachedTip": "已挂载技能指令（不污染输入框）：{name}",
-  "composer.mcpAttachedTip": "已挂载 MCP 上下文：{name}"
+  "composer.mcpAttachedTip": "已挂载 MCP 上下文：{name}",
+  "cli.status.ready": "就绪",
+  "cli.status.authNeeded": "需登录",
+  "cli.status.notInstalled": "未安装",
+  "palette.cmd.team.desc": "打开当前会话的多智能体协同小队面板",
+  "workspace.handoff.switchInPlace": "原地切换引擎",
+  "orca.autoIsolateWorktree": "为该成员自动创建独立 Git Worktree 隔离改动",
+  "orca.diffUnstaged": "未暂存",
+  "orca.diffStaged": "已暂存",
+  "orca.diffWorktreeMissing": "工作树目录不存在或无法读取 Git Diff：{path}",
+  "groupComposer.roundtableActiveBanner": "圆桌模式已开启：成员依次发言并自动汇总共识结论。",
+  "groupComposer.roundtableExit": "退出"
 }

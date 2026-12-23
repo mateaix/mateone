@@ -22,6 +22,12 @@ import {
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
+import {
+  buildReadyHarnessOptions,
+  isValidSessionId,
+  pickDefaultReadyHarness,
+  resolveWorkerWorktreePath,
+} from '../models/cliReadiness';
 import { readLocalCliPrefs } from '../models/modelPrefs';
 import { normalizeBotProfile, type RawBotProfile } from '../bots/companionTypes';
 import { getStoredWorkspaceRoot, type DiscoveredLocalModel } from '../workspace/workspaceTypes';
@@ -37,7 +43,6 @@ import {
 import { OrcaTimelinePanel } from './OrcaTimelinePanel';
 import { OrcaWorkerCard } from './OrcaWorkerCard';
 import {
-  HARNESS_OPTIONS,
   ORCA_STARTERS,
   defaultPermissionForRole,
   type OrcaSavedTeam,
@@ -93,13 +98,14 @@ export function OrcaTeamsView({
   const [diffModal, setDiffModal] = useState<{
     worker: OrcaWorkerView;
     diffText: string;
+    staged: boolean;
     loading: boolean;
     merging: boolean;
   } | null>(null);
 
   const [teamTitle, setTeamTitle] = useState('');
-  const [teamLeadHarness, setTeamLeadHarness] = useState('claude-code');
-  const [teamSessionId, setTeamSessionId] = useState('sess_orca_ui');
+  const [teamLeadHarness, setTeamLeadHarness] = useState('codex');
+  const [teamSessionId, setTeamSessionId] = useState('');
 
   const [selectedCompanionId, setSelectedCompanionId] = useState('');
   const [workerName, setWorkerName] = useState('');
@@ -108,6 +114,7 @@ export function OrcaTeamsView({
   const [workerModel, setWorkerModel] = useState('');
   const [workerPermission, setWorkerPermission] = useState<'default' | 'plan' | 'acceptEdits'>('default');
   const [workerWorktree, setWorkerWorktree] = useState('');
+  const [autoIsolateWorktree, setAutoIsolateWorktree] = useState(true);
   const [workerHostDeviceId, setWorkerHostDeviceId] = useState('');
 
   const [presetName, setPresetName] = useState('');
@@ -167,10 +174,39 @@ export function OrcaTeamsView({
       probeLocalServices().catch(() => ({ harnesses: [] })),
       discoverLocalModelsDualPlane().then((r) => r.report).catch(() => ({ models: [] })),
     ]).then(([probe, disc]) => {
-      if (probe.harnesses) setCliHarnesses(probe.harnesses);
+      if (probe.harnesses) {
+        setCliHarnesses(probe.harnesses);
+        const readyDefault = pickDefaultReadyHarness(probe.harnesses, cliPrefsMap, 'codex');
+        setTeamLeadHarness(readyDefault);
+        setWorkerHarness(readyDefault);
+      }
       setLocalModels(disc.models ?? []);
     });
-  }, []);
+  }, [cliPrefsMap]);
+
+  const harnessSelectOptions = useMemo(
+    () =>
+      buildReadyHarnessOptions(cliHarnesses, cliPrefsMap, {
+        ready: t('cli.status.ready'),
+        authNeeded: t('cli.status.authNeeded'),
+        notInstalled: t('cli.status.notInstalled'),
+      }),
+    [cliHarnesses, cliPrefsMap, t],
+  );
+  const leadSelectOptions = useMemo(
+    () =>
+      buildReadyHarnessOptions(
+        cliHarnesses,
+        cliPrefsMap,
+        {
+          ready: t('cli.status.ready'),
+          authNeeded: t('cli.status.authNeeded'),
+          notInstalled: t('cli.status.notInstalled'),
+        },
+        'Lead: ',
+      ),
+    [cliHarnesses, cliPrefsMap, t],
+  );
 
   const companionPromptMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -367,20 +403,33 @@ export function OrcaTeamsView({
     }
   };
 
-  const handleInspectDiff = async (w: OrcaWorkerView) => {
+  const handleInspectDiff = async (w: OrcaWorkerView, staged = false) => {
     if (!w.worktreePath) return;
-    setDiffModal({ worker: w, diffText: '', loading: true, merging: false });
+    setDiffModal({ worker: w, diffText: '', staged, loading: true, merging: false });
     try {
       const runtimeBase = (getConnectionConfig().localRuntimeUrl || 'http://127.0.0.1:8082').replace(/\/+$/, '');
+      const resolvedRepoDir = resolveWorkerWorktreePath(w.worktreePath, getStoredWorkspaceRoot());
       const res = await fetch(`${runtimeBase}/v1/git/diff`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repo_dir: w.worktreePath, staged: false }),
+        body: JSON.stringify({ repo_dir: resolvedRepoDir, staged }),
       });
-      const json = (await res.json()) as { diff?: string; error?: string };
+      const json = (await res.json().catch(() => ({}))) as { diff?: string; error?: string };
+      if (!res.ok) {
+        const msg = json.error || t('orca.diffWorktreeMissing', { path: resolvedRepoDir });
+        setDiffModal({
+          worker: w,
+          diffText: msg,
+          staged,
+          loading: false,
+          merging: false,
+        });
+        return;
+      }
       setDiffModal({
         worker: w,
         diffText: json.diff?.trim() || t('orca.diffNoUnstaged'),
+        staged,
         loading: false,
         merging: false,
       });
@@ -388,6 +437,7 @@ export function OrcaTeamsView({
       setDiffModal({
         worker: w,
         diffText: e instanceof Error ? e.message : 'Failed to fetch worktree diff',
+        staged,
         loading: false,
         merging: false,
       });
@@ -451,19 +501,34 @@ export function OrcaTeamsView({
 
   const handleSpawnWorker = async () => {
     if (!selectedTeamId || !workerName.trim()) return;
-    await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/workers`, {
-      method: 'POST',
-      body: JSON.stringify({
-        name: workerName.trim(),
-        role: workerRole,
-        harnessKind: workerHarness,
-        modelId: workerModel.trim() || undefined,
-        permissionMode: workerPermission,
-        worktreePath: workerWorktree.trim() || undefined,
-        hostDeviceId: workerHostDeviceId.trim() || undefined,
-        companionId: selectedCompanionId.trim() || undefined,
-      }),
-    });
+    const created = await apiRequest<OrcaWorkerView>(
+      `/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/workers`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          name: workerName.trim(),
+          role: workerRole,
+          harnessKind: workerHarness,
+          modelId: workerModel.trim() || undefined,
+          permissionMode: workerPermission,
+          worktreePath: workerWorktree.trim() || undefined,
+          hostDeviceId: workerHostDeviceId.trim() || undefined,
+          companionId: selectedCompanionId.trim() || undefined,
+        }),
+      },
+    );
+    if (autoIsolateWorktree && !workerWorktree.trim() && created?.id && !workerHostDeviceId.trim()) {
+      try {
+        const slug = `orca-${created.name}-${created.id.slice(-5)}`.toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+        const wt = await isolateSessionWorktree(getStoredWorkspaceRoot(), slug);
+        await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/workers/${encodeURIComponent(created.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ worktreePath: wt.path, worktreeBranch: wt.branch }),
+        }).catch(() => null);
+      } catch (e) {
+        setNotice(e instanceof Error ? e.message : 'Failed to auto-isolate worktree');
+      }
+    }
     setSelectedCompanionId('');
     setWorkerName('');
     setWorkerModel('');
@@ -475,27 +540,30 @@ export function OrcaTeamsView({
 
   const handleStarterQuickCreate = async (starter: (typeof ORCA_STARTERS)[number]) => {
     const title = t(`orca.starter.${starter.id}.title`);
+    const resolvedLead = pickDefaultReadyHarness(cliHarnesses, cliPrefsMap, starter.lead);
+    const resolvedImpl = pickDefaultReadyHarness(cliHarnesses, cliPrefsMap, 'codex');
+    const resolvedReview = pickDefaultReadyHarness(cliHarnesses, cliPrefsMap, 'kimi-code');
     const team = await apiRequest<OrcaTeam>('/api/v1/orca/teams', {
       method: 'POST',
-      body: JSON.stringify({ title, leadHarness: starter.lead }),
+      body: JSON.stringify({ title, leadHarness: resolvedLead }),
     });
     if (starter.id === 'pr-squad') {
       await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(team.id)}/workers`, {
         method: 'POST',
-        body: JSON.stringify({ name: 'patch-author', role: 'implementer', harnessKind: 'codex', permissionMode: 'acceptEdits' }),
+        body: JSON.stringify({ name: 'patch-author', role: 'implementer', harnessKind: resolvedImpl, permissionMode: 'acceptEdits' }),
       });
       await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(team.id)}/workers`, {
         method: 'POST',
-        body: JSON.stringify({ name: 'audit-reviewer', role: 'reviewer', harnessKind: 'kimi-code', permissionMode: 'plan' }),
+        body: JSON.stringify({ name: 'audit-reviewer', role: 'reviewer', harnessKind: resolvedReview, permissionMode: 'plan' }),
       });
     } else {
       await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(team.id)}/workers`, {
         method: 'POST',
-        body: JSON.stringify({ name: 'rust-backend', role: 'implementer', harnessKind: 'codex' }),
+        body: JSON.stringify({ name: 'rust-backend', role: 'implementer', harnessKind: resolvedImpl }),
       });
       await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(team.id)}/workers`, {
         method: 'POST',
-        body: JSON.stringify({ name: 'ui-architect', role: 'architect', harnessKind: 'claude-code', permissionMode: 'plan' }),
+        body: JSON.stringify({ name: 'ui-architect', role: 'architect', harnessKind: resolvedLead, permissionMode: 'plan' }),
       });
     }
     setSelectedTeamId(team.id);
@@ -697,7 +765,7 @@ export function OrcaTeamsView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {onOpenSession && detail.team.sessionId && (
+                    {onOpenSession && isValidSessionId(detail.team.sessionId) && (
                       <button
                         type="button"
                         onClick={() => onOpenSession(detail.team.sessionId)}
@@ -937,7 +1005,7 @@ export function OrcaTeamsView({
             ariaLabel="Lead Harness"
             value={teamLeadHarness}
             onChange={setTeamLeadHarness}
-            options={HARNESS_OPTIONS.map((h) => ({ value: h, label: `Lead: ${h}` }))}
+            options={leadSelectOptions}
           />
           <UiInput
             value={teamSessionId}
@@ -1010,6 +1078,7 @@ export function OrcaTeamsView({
               onChange={(r) => {
                 setWorkerRole(r);
                 setWorkerPermission(defaultPermissionForRole(r));
+                setAutoIsolateWorktree(r === 'implementer');
               }}
               options={[
                 { value: 'implementer', label: 'implementer' },
@@ -1025,7 +1094,7 @@ export function OrcaTeamsView({
               ariaLabel="Worker Harness"
               value={workerHarness}
               onChange={setWorkerHarness}
-              options={HARNESS_OPTIONS.map((h) => ({ value: h, label: h }))}
+              options={harnessSelectOptions}
             />
             <UiInput
               value={workerModel}
@@ -1061,6 +1130,16 @@ export function OrcaTeamsView({
               ))}
             </div>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+            <input
+              type="checkbox"
+              data-testid="orca-auto-isolate-checkbox"
+              checked={autoIsolateWorktree}
+              onChange={(e) => setAutoIsolateWorktree(e.target.checked)}
+              className="rounded border"
+            />
+            <span>{t('orca.autoIsolateWorktree')}</span>
+          </label>
           <div className="grid gap-2.5 sm:grid-cols-2">
             <UiInput
               value={workerWorktree}
@@ -1121,9 +1200,30 @@ export function OrcaTeamsView({
           )
         }
       >
-        <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-          {t('orca.diffHint')}
-        </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
+            {t('orca.diffHint')}
+          </p>
+          {diffModal && (
+            <div className="inline-flex rounded-full border p-0.5 text-[11px]" style={{ borderColor: 'var(--mo-border-default)' }}>
+              {([false, true] as const).map((isStaged) => (
+                <button
+                  key={String(isStaged)}
+                  type="button"
+                  data-testid={isStaged ? 'orca-diff-staged-btn' : 'orca-diff-unstaged-btn'}
+                  onClick={() => void handleInspectDiff(diffModal.worker, isStaged)}
+                  className="cursor-pointer rounded-full px-2.5 py-0.5 font-medium"
+                  style={{
+                    backgroundColor: diffModal.staged === isStaged ? 'var(--mo-send-bg)' : 'transparent',
+                    color: diffModal.staged === isStaged ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  {isStaged ? t('orca.diffStaged') : t('orca.diffUnstaged')}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         {diffModal && (
           <div
             className="max-h-[420px] overflow-auto rounded-xl border p-3 font-mono text-[11px] leading-relaxed"

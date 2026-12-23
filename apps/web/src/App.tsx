@@ -182,6 +182,9 @@ function WorkspaceRoot() {
     const nextPath = queryStr ? `${basePath}${basePath.includes('?') ? '&' : '?'}${queryStr}` : basePath;
     if (window.location.pathname + window.location.search !== nextPath) {
       window.history.pushState({ section: next, sessionId: targetSession }, '', nextPath);
+      if (next === 'bots') {
+        window.dispatchEvent(new Event('mateone:bots-route'));
+      }
     }
   }, [activeSessionId]);
 

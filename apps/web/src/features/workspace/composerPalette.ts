@@ -153,6 +153,15 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     actionKind: 'action',
   },
   {
+    id: 'builtin-team',
+    name: 'team',
+    description: 'Open collaborative multi-agent team drawer for this chat',
+    descriptionZh: '打开当前会话的多智能体协同小队面板',
+    descKey: 'palette.cmd.team.desc',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
     id: 'builtin-compact',
     name: 'compact',
     description: 'Compact conversation context into a summary checkpoint',

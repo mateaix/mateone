@@ -2989,5 +2989,16 @@
   "palette.type.skill": "スキル",
   "palette.type.mcp": "MCP",
   "composer.skillAttachedTip": "システム指示にスキルを添付：{name}",
-  "composer.mcpAttachedTip": "MCP コンテキストを添付：{name}"
+  "composer.mcpAttachedTip": "MCP コンテキストを添付：{name}",
+  "cli.status.ready": "準備完了",
+  "cli.status.authNeeded": "認証が必要",
+  "cli.status.notInstalled": "未インストール",
+  "palette.cmd.team.desc": "このチャットのマルチエージェント連携パネルを開く",
+  "workspace.handoff.switchInPlace": "このチャットで切替",
+  "orca.autoIsolateWorktree": "このワーカー専用の Git ワークツリーを自動作成する",
+  "orca.diffUnstaged": "未ステージ",
+  "orca.diffStaged": "ステージ済み",
+  "orca.diffWorktreeMissing": "ワークツリーが見つからないか Diff を取得できません: {path}",
+  "groupComposer.roundtableActiveBanner": "円卓モード有効：メンバーが順番に発言し、合意をまとめます。",
+  "groupComposer.roundtableExit": "終了"
 }

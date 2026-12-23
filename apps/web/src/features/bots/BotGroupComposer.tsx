@@ -196,6 +196,31 @@ export function BotGroupComposer({
         </button>
       </div>
 
+      {roundtableMode && (
+        <div
+          data-testid="group-roundtable-banner"
+          className="mb-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-[11px]"
+          style={{
+            borderColor: 'var(--mo-accent-primary)',
+            backgroundColor: 'var(--mo-bg-surface)',
+            color: 'var(--mo-fg-primary)',
+          }}
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+            <MessageSquareDashed className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+            <span className="truncate">{t('groupComposer.roundtableActiveBanner')}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onToggleRoundtable}
+            className="mo-hover shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10px]"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+          >
+            {t('groupComposer.roundtableExit')}
+          </button>
+        </div>
+      )}
+
       <div className="flex items-end gap-2">
         <textarea
           ref={activeRef}

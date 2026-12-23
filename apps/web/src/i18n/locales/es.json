@@ -2989,5 +2989,16 @@
   "palette.type.skill": "Skill",
   "palette.type.mcp": "MCP",
   "composer.skillAttachedTip": "Skill adjuntada al prompt del sistema: {name}",
-  "composer.mcpAttachedTip": "Contexto MCP adjunto: {name}"
+  "composer.mcpAttachedTip": "Contexto MCP adjunto: {name}",
+  "cli.status.ready": "Listo",
+  "cli.status.authNeeded": "Requiere sesión",
+  "cli.status.notInstalled": "No instalado",
+  "palette.cmd.team.desc": "Abrir el panel del equipo multiagente para este chat",
+  "workspace.handoff.switchInPlace": "Cambiar en este chat",
+  "orca.autoIsolateWorktree": "Crear automáticamente un worktree Git aislado para este worker",
+  "orca.diffUnstaged": "Sin preparar",
+  "orca.diffStaged": "Preparado",
+  "orca.diffWorktreeMissing": "No se encontró el worktree o su diff de Git: {path}",
+  "groupComposer.roundtableActiveBanner": "Modo mesa redonda activo: los miembros responden en turno y sintetizan consenso.",
+  "groupComposer.roundtableExit": "Salir"
 }

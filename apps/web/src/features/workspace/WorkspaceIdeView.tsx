@@ -1103,7 +1103,7 @@ export function WorkspaceIdeView({
   } = useWorkspacePaletteActions({
     draft, caretPos, setDraft, setCaretPos, setQuotedText, setAttachedChips, textareaRef,
     skills, bots, memories, mcpServers: skillMcp.mcpServers, liveMcpTools: skillMcp.liveMcpTools, liveMcpBaseUrl: skillMcp.liveMcpBaseUrl,
-    paletteFiles, workspaceRoot, activeHarness, selectSession, setInspectorOpen, setInspectorTab, handleHandoff, handleSendStream,
+    paletteFiles, workspaceRoot, activeHarness, selectSession, setInspectorOpen, setInspectorTab, handleHandoff, onOpenHandoffModal: () => setHandoffModalOpen(true), onOpenTeamPanel: () => collabPanels.setCollabOpen(true), handleSendStream,
   });
 
   triggerActiveRef.current = trigger.kind !== 'none';
@@ -1467,19 +1467,10 @@ export function WorkspaceIdeView({
       )}
       <WorkspaceTrustModal {...trustGate.modalProps} />
       <SessionHandoffModal
-        open={handoffModalOpen}
-        sessionId={selectedId}
-        sessionTitle={sessionTitle}
-        currentHarness={activeHarness}
-        workingDir={workspaceRoot}
-        messages={persistedMessages}
+        open={handoffModalOpen} sessionId={selectedId} sessionTitle={sessionTitle} currentHarness={activeHarness} workingDir={workspaceRoot} messages={persistedMessages} cliHarnesses={cliHarnesses} cliPrefsMap={cliPrefsMap}
         onClose={() => setHandoffModalOpen(false)}
-        onCreateContinuedSession={(created, seedPrompt) => {
-          onSessionsMutated?.();
-          selectSession(created.session.id);
-          setDraft(seedPrompt);
-          writeDraftStorage(created.session.id, seedPrompt);
-        }}
+        onSwitchInPlace={(next) => { void handleHandoff(next); setHandoffModalOpen(false); }}
+        onCreateContinuedSession={(created, seedPrompt) => { onSessionsMutated?.(); selectSession(created.session.id); setDraft(seedPrompt); writeDraftStorage(created.session.id, seedPrompt); }}
       />
     </div>
   );

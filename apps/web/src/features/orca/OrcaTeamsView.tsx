@@ -40,6 +40,7 @@ import {
   UiStatusBadge,
   UiTextarea,
 } from '../../components/ui';
+import { OrcaPresetsModal } from './OrcaPresetsModal';
 import { OrcaTimelinePanel } from './OrcaTimelinePanel';
 import { OrcaWorkerCard } from './OrcaWorkerCard';
 import {
@@ -99,6 +100,7 @@ export function OrcaTeamsView({
     worker: OrcaWorkerView;
     diffText: string;
     staged: boolean;
+    missingWorktree?: boolean;
     loading: boolean;
     merging: boolean;
   } | null>(null);
@@ -116,21 +118,6 @@ export function OrcaTeamsView({
   const [workerWorktree, setWorkerWorktree] = useState('');
   const [autoIsolateWorktree, setAutoIsolateWorktree] = useState(true);
   const [workerHostDeviceId, setWorkerHostDeviceId] = useState('');
-
-  const [presetName, setPresetName] = useState('');
-  const [presetTopology, setPresetTopology] = useState(
-    JSON.stringify(
-      {
-        leadHarness: 'claude-code',
-        workers: [
-          { name: 'backend-worker', role: 'implementer', harnessKind: 'codex', permissionMode: 'acceptEdits' },
-          { name: 'reviewer-worker', role: 'reviewer', harnessKind: 'kimi-code', permissionMode: 'plan' },
-        ],
-      },
-      null,
-      2,
-    ),
-  );
 
   const loadDetail = useCallback(async (teamId: string) => {
     const res = await apiRequest<OrcaTeamDetailView>(`/api/v1/orca/teams/${encodeURIComponent(teamId)}`);
@@ -417,10 +404,12 @@ export function OrcaTeamsView({
       const json = (await res.json().catch(() => ({}))) as { diff?: string; error?: string };
       if (!res.ok) {
         const msg = json.error || t('orca.diffWorktreeMissing', { path: resolvedRepoDir });
+        const missing = /no such file|not a git repository|does not exist/i.test(msg);
         setDiffModal({
           worker: w,
           diffText: msg,
           staged,
+          missingWorktree: missing,
           loading: false,
           merging: false,
         });
@@ -468,6 +457,17 @@ export function OrcaTeamsView({
       setDiffModal((prev) => (prev ? { ...prev, merging: false } : prev));
       setNotice(e instanceof Error ? e.message : 'Failed to merge worktree');
     }
+  };
+
+  const handleClearStaleWorktree = async (w: OrcaWorkerView) => {
+    if (!selectedTeamId) return;
+    await apiRequest(`/api/v1/orca/teams/${encodeURIComponent(selectedTeamId)}/workers/${encodeURIComponent(w.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ worktreePath: '', worktreeBranch: '' }),
+    }).catch(() => null);
+    setDiffModal(null);
+    await loadDetail(selectedTeamId);
+    setNotice(t('orca.noticeStaleWorktreeCleared', { name: w.name }));
   };
 
   const handleCreateTeam = async () => {
@@ -1184,18 +1184,31 @@ export function OrcaTeamsView({
               >
                 {t('orca.close')}
               </button>
-              <button
-                type="button"
-                disabled={diffModal.merging}
-                onClick={() => void handleMergeWorktree(diffModal.worker)}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-50"
-                style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-              >
-                <GitMerge className="h-3.5 w-3.5" />
-                <span>
-                  {diffModal.merging ? t('orca.merging') : t('orca.mergeCleanup')}
-                </span>
-              </button>
+              {diffModal.missingWorktree ? (
+                <button
+                  type="button"
+                  data-testid="orca-clear-stale-wt-btn"
+                  onClick={() => void handleClearStaleWorktree(diffModal.worker)}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-xs font-medium text-amber-500"
+                  style={{ borderColor: 'rgba(245, 158, 11, 0.4)', backgroundColor: 'rgba(245, 158, 11, 0.1)' }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t('orca.clearStaleWorktree')}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={diffModal.merging}
+                  onClick={() => void handleMergeWorktree(diffModal.worker)}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                >
+                  <GitMerge className="h-3.5 w-3.5" />
+                  <span>
+                    {diffModal.merging ? t('orca.merging') : t('orca.mergeCleanup')}
+                  </span>
+                </button>
+              )}
             </>
           )
         }
@@ -1251,87 +1264,35 @@ export function OrcaTeamsView({
         )}
       </UiModal>
 
-      {/* Saved Presets Modal */}
-      <UiModal
+      <OrcaPresetsModal
         open={presetsOpen}
         onClose={() => setPresetsOpen(false)}
-        size="lg"
-        title={t('orca.presetsTitle')}
-      >
-        <div className="space-y-4 text-xs">
-          <div className="space-y-2">
-            {savedTeams.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between gap-2 rounded-xl border p-2.5"
-                style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
-              >
-                <span className="font-medium">{p.name}</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void apiRequest('/api/v1/orca/saved-teams/' + encodeURIComponent(p.id) + '/launch', {
-                        method: 'POST',
-                        body: JSON.stringify({}),
-                      }).then(() => {
-                        setPresetsOpen(false);
-                        return refresh();
-                      })
-                    }
-                    className="h-7 cursor-pointer rounded-full px-3 text-[11px] font-medium"
-                    style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-                  >
-                    {t('orca.launchPreset')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void apiRequest(`/api/v1/orca/saved-teams/${encodeURIComponent(p.id)}`, { method: 'DELETE' }).then(
-                        () => void refresh(),
-                      )
-                    }
-                    className="rounded p-1 text-[var(--mo-fg-muted)] hover:bg-red-500/10 hover:text-red-500"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-            <UiInput
-              value={presetName}
-              onChange={(e) => setPresetName(e.target.value)}
-              placeholder={t('orca.presetNamePlaceholder')}
-            />
-            <UiTextarea
-              rows={5}
-              value={presetTopology}
-              onChange={(e) => setPresetTopology(e.target.value)}
-              className="font-mono text-[11px]"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (!presetName.trim()) return;
-                void apiRequest('/api/v1/orca/saved-teams', {
-                  method: 'POST',
-                  body: JSON.stringify({ name: presetName.trim(), topologyJson: presetTopology }),
-                }).then(() => {
-                  setPresetName('');
-                  return refresh();
-                });
-              }}
-              className="h-8 cursor-pointer rounded-full px-4 text-xs font-medium"
-              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-            >
-              {t('orca.savePreset')}
-            </button>
-          </div>
-        </div>
-      </UiModal>
+        savedTeams={savedTeams}
+        leadSelectOptions={leadSelectOptions}
+        harnessSelectOptions={harnessSelectOptions}
+        defaultReadyHarness={teamLeadHarness}
+        onLaunchPreset={async (presetId) => {
+          await apiRequest(`/api/v1/orca/saved-teams/${encodeURIComponent(presetId)}/launch`, {
+            method: 'POST',
+            body: JSON.stringify({}),
+          });
+          setPresetsOpen(false);
+          await refresh();
+        }}
+        onDeletePreset={async (presetId) => {
+          await apiRequest(`/api/v1/orca/saved-teams/${encodeURIComponent(presetId)}`, {
+            method: 'DELETE',
+          });
+          await refresh();
+        }}
+        onSavePreset={async (name, topologyJson) => {
+          await apiRequest('/api/v1/orca/saved-teams', {
+            method: 'POST',
+            body: JSON.stringify({ name, topologyJson }),
+          });
+          await refresh();
+        }}
+      />
     </div>
   );
 }

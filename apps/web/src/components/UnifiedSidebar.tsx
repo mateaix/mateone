@@ -1409,7 +1409,7 @@ export function UnifiedSidebar({
           </button>
 
           <div className="flex shrink-0 items-center gap-1">
-            {walletBalanceMicros !== null && (
+            {walletBalanceMicros !== null && !(connMode === 'local' && walletBalanceMicros <= 0) && (
               <button
                 type="button"
                 onClick={() => navigateAndCloseMobile('models')}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -18,7 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, resolveApiUrl } from '../../lib/api';
+import { probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
+import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
+import { readLocalCliPrefs } from '../models/modelPrefs';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
@@ -120,7 +123,33 @@ export function InboxWorkspaceView({
   const [createOpen, setCreateOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newHarness, setNewHarness] = useState('claude-code');
+  const [newHarness, setNewHarness] = useState('codex');
+  const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
+  const cliPrefsMap = useMemo(() => readLocalCliPrefs(), []);
+  const harnessOptions = useMemo(
+    () =>
+      cliHarnesses.length > 0
+        ? buildReadyHarnessOptions(cliHarnesses, cliPrefsMap, {
+            ready: t('cli.status.ready'),
+            authNeeded: t('cli.status.authNeeded'),
+            notInstalled: t('cli.status.notInstalled'),
+          })
+        : INBOX_HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label })),
+    [cliHarnesses, cliPrefsMap, t],
+  );
+
+  useEffect(() => {
+    void probeLocalServices()
+      .then((res) => {
+        if (Array.isArray(res.harnesses) && res.harnesses.length > 0) {
+          setCliHarnesses(res.harnesses);
+          setNewHarness(pickDefaultReadyHarness(res.harnesses, cliPrefsMap, 'codex'));
+        }
+      })
+      .catch(() => {
+        // fail open with fallback harness options
+      });
+  }, [cliPrefsMap]);
   const [draft, setDraft] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<SessionMessage[] | null>(null);
@@ -875,11 +904,11 @@ export function InboxWorkspaceView({
                   <UiSelect
                     variant="toolbar"
                     ariaLabel="Switch harness"
-                    minMenuWidth={172}
+                    minMenuWidth={210}
                     leadingIcon={<Shuffle className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-fg-secondary)' }} />}
                     value={detailSession.harnessKind}
                     onChange={(next) => void handleHandoff(next)}
-                    options={INBOX_HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+                    options={harnessOptions}
                   />
                   {activeTab !== 'archived' && (
                     <UiButton

@@ -3000,5 +3000,13 @@
   "orca.diffStaged": "ステージ済み",
   "orca.diffWorktreeMissing": "ワークツリーが見つからないか Diff を取得できません: {path}",
   "groupComposer.roundtableActiveBanner": "円卓モード有効：メンバーが順番に発言し、合意をまとめます。",
-  "groupComposer.roundtableExit": "終了"
+  "groupComposer.roundtableExit": "終了",
+  "orca.clearStaleWorktree": "無効なパスを解除",
+  "orca.noticeStaleWorktreeCleared": "「{name}」の無効なワークツリーパスを解除しました。",
+  "orca.presetLeadLabel": "リードエンジン (Lead)",
+  "orca.presetWorkersLabel": "ワーカー一覧",
+  "orca.presetAddWorker": "ワーカーを追加",
+  "orca.presetRawJsonToggle": "JSON を編集",
+  "orca.presetInvalidJson": "JSON トポロジーの形式が不正です。",
+  "orca.presetWorkerCount": "{count} ワーカー"
 }

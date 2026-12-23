@@ -3000,5 +3000,13 @@
   "orca.diffStaged": "Preparado",
   "orca.diffWorktreeMissing": "No se encontró el worktree o su diff de Git: {path}",
   "groupComposer.roundtableActiveBanner": "Modo mesa redonda activo: los miembros responden en turno y sintetizan consenso.",
-  "groupComposer.roundtableExit": "Salir"
+  "groupComposer.roundtableExit": "Salir",
+  "orca.clearStaleWorktree": "Limpiar ruta inválida",
+  "orca.noticeStaleWorktreeCleared": "Se limpió la ruta de worktree inválida de \"{name}\".",
+  "orca.presetLeadLabel": "Motor principal (Lead)",
+  "orca.presetWorkersLabel": "Workers",
+  "orca.presetAddWorker": "Añadir worker",
+  "orca.presetRawJsonToggle": "JSON avanzado",
+  "orca.presetInvalidJson": "El objeto JSON de topología no es válido.",
+  "orca.presetWorkerCount": "{count} workers"
 }

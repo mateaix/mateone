@@ -3,6 +3,8 @@ import { Bot, FolderOpen, Plus, Terminal, Zap } from 'lucide-react';
 import { UiInput, UiModal, UiSelect, UiTextarea } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
+import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
+import { readLocalCliPrefs } from '../models/modelPrefs';
 import { ProjectFolderDialog } from '../workspace/ProjectFolderDialog';
 import { getStoredWorkspaceRoot } from '../workspace/workspaceTypes';
 import {
@@ -92,8 +94,7 @@ export function SchedulerCreateModal({
         const list = Array.isArray(res.harnesses) ? res.harnesses : [];
         setHarnesses(list);
         if (!editingId && !initialValues?.agentKind) {
-          const ready = list.find((h) => h.available && h.loggedIn) ?? list.find((h) => h.available);
-          if (ready?.kind) setAgentKind(ready.kind);
+          setAgentKind(pickDefaultReadyHarness(list, readLocalCliPrefs(), 'codex'));
         }
       })
       .catch(() => {
@@ -106,27 +107,12 @@ export function SchedulerCreateModal({
 
   const engineOptions = useMemo(() => {
     if (harnesses.length === 0) return FALLBACK_ENGINES;
-    const ready: Array<{ value: string; label: string }> = [];
-    const other: Array<{ value: string; label: string }> = [];
-    const seen = new Set<string>();
-    for (const h of harnesses) {
-      if (!h.kind || seen.has(h.kind)) continue;
-      seen.add(h.kind);
-      const label = h.displayName || h.kind;
-      if (h.available && h.loggedIn) {
-        ready.push({ value: h.kind, label: `● ${label}` });
-      } else if (h.available) {
-        other.push({ value: h.kind, label });
-      }
-    }
-    for (const fb of FALLBACK_ENGINES) {
-      if (!seen.has(fb.value)) {
-        seen.add(fb.value);
-        other.push(fb);
-      }
-    }
-    return [...ready, ...other];
-  }, [harnesses]);
+    return buildReadyHarnessOptions(harnesses, readLocalCliPrefs(), {
+      ready: t('cli.status.ready'),
+      authNeeded: t('cli.status.authNeeded'),
+      notInstalled: t('cli.status.notInstalled'),
+    });
+  }, [harnesses, t]);
 
   const computedCron = useMemo(() => buildCronFromVisual(visual), [visual]);
   const previewHuman = useMemo(

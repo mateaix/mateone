@@ -2644,7 +2644,7 @@
   "sidebar.filterArchived": "已归档",
   "sidebar.filterConversations": "搜索会话",
   "sidebar.filterInbox": "收件箱",
-  "sidebar.filterSnoozed": "稍后处理",
+  "sidebar.filterSnoozed": "已延后",
   "sidebar.filterUnread": "仅看未读任务",
   "sidebar.filterWorking": "进行中",
   "sidebar.flatList": "切换为平铺任务列表",
@@ -2672,7 +2672,7 @@
   "sidebar.searchPlaceholder": "筛选标题、模型或引擎...",
   "sidebar.searchSettings": "搜索设置",
   "sidebar.settingsTitle": "设置",
-  "sidebar.snooze2h": "稍后处理 (+2h)",
+  "sidebar.snooze2h": "延后 2 小时",
   "sidebar.switchCompactRows": "切换为紧凑单行视图",
   "sidebar.switchDetailedRows": "切换为详情双行视图",
   "sidebar.taskActions": "更多任务操作",
@@ -3000,5 +3000,13 @@
   "orca.diffStaged": "已暂存",
   "orca.diffWorktreeMissing": "工作树目录不存在或无法读取 Git Diff：{path}",
   "groupComposer.roundtableActiveBanner": "圆桌模式已开启：成员依次发言并自动汇总共识结论。",
-  "groupComposer.roundtableExit": "退出"
+  "groupComposer.roundtableExit": "退出",
+  "orca.clearStaleWorktree": "清理失效路径",
+  "orca.noticeStaleWorktreeCleared": "已清理「{name}」的失效工作树路径。",
+  "orca.presetLeadLabel": "主控引擎（Lead）",
+  "orca.presetWorkersLabel": "协同成员（Workers）",
+  "orca.presetAddWorker": "添加成员",
+  "orca.presetRawJsonToggle": "高级 JSON 编辑",
+  "orca.presetInvalidJson": "JSON 拓扑格式无效，请检查语法。",
+  "orca.presetWorkerCount": "{count} 位成员"
 }

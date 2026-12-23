@@ -29,7 +29,7 @@ import {
 } from './contextCompaction';
 import { publishContextUsageSnapshot } from './ComposerContextRing';
 import { SelectionQuotePopover } from './SelectionQuotePopover';
-import { formatCompactTokens } from './sessionTelemetry';
+import { formatCompactTokens, resolveContextLimit } from './sessionTelemetry';
 import { syncSessionActivitySnapshot } from './usageActivityStore';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
 import { formatToolCallDisplay } from './toolCallDisplay';
@@ -380,7 +380,11 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   }, [selectedId, persistedMessages, t]);
 
   useEffect(() => {
-    publishContextUsageSnapshot(estimateSessionContextUsage(persistedMessages));
+    const lastModelHint = [...persistedMessages]
+      .reverse()
+      .find((m) => m.role === 'assistant' && m.senderName)?.senderName;
+    const limit = resolveContextLimit(lastModelHint);
+    publishContextUsageSnapshot(estimateSessionContextUsage(persistedMessages, limit));
     return () => {
       publishContextUsageSnapshot(estimateSessionContextUsage([]));
     };

@@ -3000,5 +3000,13 @@
   "orca.diffStaged": "Staged",
   "orca.diffWorktreeMissing": "Worktree directory not found or has no git diff: {path}",
   "groupComposer.roundtableActiveBanner": "Roundtable mode active — members respond sequentially, then synthesize consensus.",
-  "groupComposer.roundtableExit": "Exit"
+  "groupComposer.roundtableExit": "Exit",
+  "orca.clearStaleWorktree": "Clear stale worktree",
+  "orca.noticeStaleWorktreeCleared": "Cleared stale worktree path from \"{name}\".",
+  "orca.presetLeadLabel": "Lead Harness",
+  "orca.presetWorkersLabel": "Workers",
+  "orca.presetAddWorker": "Add worker",
+  "orca.presetRawJsonToggle": "Raw JSON",
+  "orca.presetInvalidJson": "Invalid JSON topology object.",
+  "orca.presetWorkerCount": "{count} workers"
 }

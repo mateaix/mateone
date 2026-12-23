@@ -207,6 +207,11 @@ export function buildModelSourceOptions(params: {
         value: `cloud::${cm.modelId}`,
         label: formatModelShort(cm.displayName || cm.modelId, effLocale),
         description: wallet ? `$${(wallet.balanceUsdMicros / 1_000_000).toFixed(2)}` : cm.vendor,
+        icon: createElement(ProviderLogo, {
+          brand: cm.vendor || cm.modelId,
+          label: cm.displayName || cm.modelId,
+          size: 15,
+        }),
         group: cloudGroup,
       }),
     ),
@@ -215,6 +220,15 @@ export function buildModelSourceOptions(params: {
         const pref = cliPrefsMap[h.kind];
         const isReady = h.available || Boolean(pref?.customBinaryPath?.trim());
         return isReady && pref?.enabled !== false;
+      })
+      .sort((a, b) => {
+        const rank = (h: LocalCliHarnessInfo) => {
+          const pref = cliPrefsMap[h.kind];
+          if (h.loggedIn) return 0;
+          if (pref?.credentialMode !== 'native' && h.capabilities?.customBaseUrl !== false) return 1;
+          return 2;
+        };
+        return rank(a) - rank(b);
       })
       .map((h): UiSelectOption => {
         const pref = cliPrefsMap[h.kind];
@@ -233,6 +247,11 @@ export function buildModelSourceOptions(params: {
           value: `cli::${h.kind}`,
           label: h.displayName || formatModelShort(h.kind, effLocale),
           description: [regionTag, `${modelPart}${statusPart}`].filter(Boolean).join(' · '),
+          icon: createElement(ProviderLogo, {
+            brand: h.brandKey || h.kind,
+            label: h.displayName || h.kind,
+            size: 15,
+          }),
           group: cliGroup,
         };
       }),

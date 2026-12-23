@@ -25,6 +25,10 @@ export function publishContextUsageSnapshot(snapshot: SessionContextUsage): void
   }
 }
 
+export function getLatestContextUsage(): SessionContextUsage {
+  return latestContextUsage;
+}
+
 export function ComposerContextRing({
   onClearContext,
 }: {

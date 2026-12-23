@@ -23,6 +23,7 @@ export interface ComposerModesPopoverProps {
   reasoningEffort: ReasoningEffortLevel;
   availableEfforts: ReasoningEffortLevel[];
   onReasoningEffortChange?: (effort: ReasoningEffortLevel) => void;
+  hideEffortSection?: boolean;
   hasCliSelection: boolean;
   hasCustomCliPermission?: boolean;
   showCliOptions: boolean;
@@ -52,6 +53,7 @@ export function ComposerModesPopover({
   reasoningEffort,
   availableEfforts,
   onReasoningEffortChange,
+  hideEffortSection = false,
   hasCliSelection,
   hasCustomCliPermission = false,
   showCliOptions,
@@ -81,7 +83,7 @@ export function ComposerModesPopover({
   const hasCustomSetting =
     compareMode ||
     debateMode ||
-    reasoningEffort !== 'auto' ||
+    (!hideEffortSection && reasoningEffort !== 'auto') ||
     hasCustomCliPermission ||
     showCliOptions ||
     deliveryPrefs.sendKeyMode !== 'enter';
@@ -242,7 +244,7 @@ export function ComposerModesPopover({
             </div>
 
             {/* Reasoning depth */}
-            {onReasoningEffortChange && availableEfforts.length > 0 && !compareMode && (
+            {!hideEffortSection && onReasoningEffortChange && availableEfforts.length > 0 && !compareMode && (
               <div
                 className="space-y-1.5 border-t pt-2.5"
                 style={{ borderColor: 'var(--mo-border-default)' }}

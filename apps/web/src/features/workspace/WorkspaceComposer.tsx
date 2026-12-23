@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   ArrowUp,
   AtSign,
@@ -44,8 +45,14 @@ import { buildPkPresetMatchups } from './arenaMetrics';
 import { HARNESS_OPTIONS } from './workspaceTypes';
 import { mergeDictationTranscript } from './useVoiceDictation';
 import { VoiceInputButton } from './VoiceInputButton';
-import { type ReasoningEffortLevel } from './ComposerEffortControl';
+import { ComposerEffortControl, type ReasoningEffortLevel } from './ComposerEffortControl';
 import { ComposerModesPopover } from './ComposerModesPopover';
+import { UnifiedModelPickerPopover } from './UnifiedModelPickerPopover';
+import {
+  assessModelSwitchWindow,
+  recordRecentModel,
+} from './modelPickerState';
+import { TRIGGER_CONTEXT_COMPACT_EVENT } from './contextCompaction';
 import {
   COMPOSER_STEER_EVENT,
   readComposerDeliveryPrefs,
@@ -53,7 +60,7 @@ import {
   type ComposerDeliveryPrefs,
 } from './composerDeliveryPrefs';
 import { SendDeliveryControls } from './SendDeliveryControls';
-import { ComposerContextRing } from './ComposerContextRing';
+import { ComposerContextRing, getLatestContextUsage } from './ComposerContextRing';
 import {
   START_COMPANION_PK_EVENT,
   consumePendingCompanionPk,
@@ -106,6 +113,8 @@ export interface WorkspaceComposerProps {
   modelSelection: string;
   onModelSelectionChange: (val: string) => void;
   modelSourceOptions: UiSelectOption[];
+  onOpenModelsSettings?: () => void;
+  onQuickCompareWith?: (targetValue: string) => void;
   reasoningEffort?: ReasoningEffortLevel;
   availableEfforts?: ReasoningEffortLevel[];
   onReasoningEffortChange?: (next: ReasoningEffortLevel) => void;
@@ -170,6 +179,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     modelSelection,
     onModelSelectionChange,
     modelSourceOptions,
+    onOpenModelsSettings,
+    onQuickCompareWith,
     reasoningEffort = 'auto',
     availableEfforts = ['auto', 'low', 'medium', 'high', 'xhigh'],
     onReasoningEffortChange,
@@ -228,6 +239,33 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
   const [deliveryPrefs, setDeliveryPrefs] = useState<ComposerDeliveryPrefs>(() =>
     readComposerDeliveryPrefs(),
   );
+  const [switchWindowNotice, setSwitchWindowNotice] = useState<{
+    level: 'warn' | 'overflow';
+    projectedPct: number;
+    targetLabel: string;
+  } | null>(null);
+  const handleSelectModel = (nextVal: string) => {
+    recordRecentModel(nextVal);
+    const nextOpt = modelSourceOptions.find((o) => o.value === nextVal);
+    const assessment = assessModelSwitchWindow(
+      getLatestContextUsage().estimatedTokens,
+      nextVal,
+      nextOpt?.label,
+    );
+    if (assessment.level === 'warn' || assessment.level === 'overflow') {
+      setSwitchWindowNotice({
+        level: assessment.level,
+        projectedPct: assessment.projectedPct,
+        targetLabel: nextOpt?.label || nextVal,
+      });
+    } else {
+      setSwitchWindowNotice(null);
+    }
+    onModelSelectionChange(nextVal);
+  };
+  const showInlineEffort =
+    !compareMode &&
+    Boolean(onReasoningEffortChange && availableEfforts.length > 0 && modelSelection !== 'none');
   const triggerSteerNow = () => {
     if (draft.trim()) recordPrompt(draft);
     if (onSteerWhileStreaming) {
@@ -745,6 +783,68 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           </div>
         )}
 
+        {switchWindowNotice && (
+          <div
+            data-testid="model-switch-window-notice"
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px]"
+            style={{
+              backgroundColor:
+                switchWindowNotice.level === 'overflow'
+                  ? 'rgba(239, 68, 68, 0.08)'
+                  : 'rgba(245, 158, 11, 0.08)',
+              borderColor:
+                switchWindowNotice.level === 'overflow'
+                  ? 'rgba(239, 68, 68, 0.35)'
+                  : 'rgba(245, 158, 11, 0.35)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <AlertTriangle
+                className="h-3.5 w-3.5 shrink-0"
+                style={{
+                  color: switchWindowNotice.level === 'overflow' ? '#ef4444' : '#f59e0b',
+                }}
+              />
+              <span className="truncate">
+                {t(
+                  switchWindowNotice.level === 'overflow'
+                    ? 'modelPicker.switchWindowOverflow'
+                    : 'modelPicker.switchWindowWarn',
+                )
+                  .replace('{model}', switchWindowNotice.targetLabel)
+                  .replace('{pct}', String(switchWindowNotice.projectedPct))}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                data-testid="model-switch-compact-now-btn"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent(TRIGGER_CONTEXT_COMPACT_EVENT));
+                  setSwitchWindowNotice(null);
+                }}
+                className="mo-hover inline-flex h-6 cursor-pointer items-center rounded-lg px-2 text-[10.5px] font-medium"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+              >
+                {t('modelPicker.compactNow')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSwitchWindowNotice(null)}
+                aria-label="Dismiss"
+                className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="mt-2 flex min-w-0 flex-nowrap items-center justify-between gap-1.5">
           <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
             <div className="flex shrink-0 items-center gap-0.5">
@@ -779,124 +879,6 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 <Paperclip className="h-3.5 w-3.5" />
               </button>
             </div>
-
-            {!compareMode && (
-              <UiSelect
-                variant="pill"
-                placement="auto"
-                minMenuWidth={304}
-                maxMenuHeight={420}
-                searchable
-                searchPlaceholder={t('ui.selectFilterPlaceholder')}
-                className="ml-0.5 min-w-0 max-w-[92px] shrink @[400px]:max-w-[132px] @[520px]:max-w-[168px] @[640px]:max-w-[192px]"
-                ariaLabel="Model Source"
-                value={modelSelection}
-                onChange={onModelSelectionChange}
-                options={modelSourceOptions}
-              />
-            )}
-
-            <ComposerModesPopover
-              compareMode={compareMode}
-              debateMode={debateMode}
-              onTogglePkMode={onTogglePkMode}
-              onToggleDebateMode={onToggleDebateMode}
-              reasoningEffort={reasoningEffort}
-              availableEfforts={availableEfforts}
-              onReasoningEffortChange={onReasoningEffortChange}
-              hasCliSelection={hasCliSelection}
-              hasCustomCliPermission={hasCliSelection && cliPermissionMode !== 'default'}
-              showCliOptions={showCliOptions}
-              onToggleCliOptions={() => {
-                onSetShowCliOptions((v) => {
-                  const next = !v;
-                  if (next) onSetShowCwdEditor(false);
-                  return next;
-                });
-              }}
-              cliSummaryLabel={hasCliSelection ? `${permShort} · ${credShort}` : undefined}
-              deliveryPrefs={deliveryPrefs}
-              onDeliveryPrefsChange={setDeliveryPrefs}
-            />
-
-            {/* Progressive-disclosure active mode chips */}
-            {compareMode && !debateMode && (
-              <button
-                type="button"
-                data-testid="composer-active-pk-chip"
-                onClick={onTogglePkMode}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
-                style={{
-                  backgroundColor: 'var(--mo-send-bg)',
-                  color: 'var(--mo-send-fg)',
-                }}
-                title={t('composer.arenaTitle')}
-              >
-                <span>{t('composer.arenaShort')}</span>
-                <X className="h-2.5 w-2.5 shrink-0" />
-              </button>
-            )}
-            {debateMode && (
-              <button
-                type="button"
-                data-testid="composer-active-debate-chip"
-                onClick={onToggleDebateMode}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
-                style={{
-                  backgroundColor: 'var(--mo-send-bg)',
-                  color: 'var(--mo-send-fg)',
-                }}
-                title={t('composer.debateTitle')}
-              >
-                <span>{t('composer.debateShort')}</span>
-                <X className="h-2.5 w-2.5 shrink-0" />
-              </button>
-            )}
-            {!compareMode && hasCliSelection && cliPermissionMode === 'plan' && (
-              <button
-                type="button"
-                data-testid="composer-active-plan-chip"
-                onClick={() => props.onSetCliPermissionMode('default')}
-                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
-                style={{
-                  backgroundColor: 'var(--mo-pill-bg)',
-                  borderColor: 'var(--mo-border-default)',
-                  color: 'var(--mo-fg-primary)',
-                }}
-                title="Plan"
-              >
-                <span>Plan</span>
-                <X className="h-2.5 w-2.5 shrink-0 opacity-70" />
-              </button>
-            )}
-            {!compareMode && reasoningEffort !== 'auto' && (
-              <span
-                className="hidden h-6 shrink-0 items-center rounded-full px-2 text-[10px] font-medium uppercase leading-none whitespace-nowrap @[520px]:inline-flex"
-                style={{
-                  backgroundColor: 'var(--mo-pill-bg)',
-                  color: 'var(--mo-fg-secondary)',
-                }}
-              >
-                {reasoningEffort}
-              </span>
-            )}
-            {shouldShowFreeLocalPill({
-              hasCliSelection,
-              compareMode,
-              modelSelection,
-              selectedPriceTier: modelSourceOptions.find((o) => o.value === modelSelection)?.priceTier ?? null,
-            }) && (
-              <span
-                data-testid="composer-local-mode-pill"
-                className="hidden h-7 shrink-0 items-center rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap @[560px]:inline-flex"
-                style={{
-                  backgroundColor: 'var(--mo-pill-bg)',
-                  color: 'var(--mo-fg-secondary)',
-                }}
-              >
-                {t('composer.localFreePill')}
-              </span>
-            )}
 
             <div className="relative shrink-0">
               <button
@@ -969,9 +951,121 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 }}
               />
             </div>
+
+            <ComposerModesPopover
+              compareMode={compareMode}
+              debateMode={debateMode}
+              onTogglePkMode={onTogglePkMode}
+              onToggleDebateMode={onToggleDebateMode}
+              reasoningEffort={reasoningEffort}
+              availableEfforts={availableEfforts}
+              onReasoningEffortChange={onReasoningEffortChange}
+              hideEffortSection={showInlineEffort}
+              hasCliSelection={hasCliSelection}
+              hasCustomCliPermission={hasCliSelection && cliPermissionMode !== 'default'}
+              showCliOptions={showCliOptions}
+              onToggleCliOptions={() => {
+                onSetShowCliOptions((v) => {
+                  const next = !v;
+                  if (next) onSetShowCwdEditor(false);
+                  return next;
+                });
+              }}
+              cliSummaryLabel={hasCliSelection ? `${permShort} · ${credShort}` : undefined}
+              deliveryPrefs={deliveryPrefs}
+              onDeliveryPrefsChange={setDeliveryPrefs}
+            />
+
+            {/* Progressive-disclosure active mode chips */}
+            {compareMode && !debateMode && (
+              <button
+                type="button"
+                data-testid="composer-active-pk-chip"
+                onClick={onTogglePkMode}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+                title={t('composer.arenaTitle')}
+              >
+                <span>{t('composer.arenaShort')}</span>
+                <X className="h-2.5 w-2.5 shrink-0" />
+              </button>
+            )}
+            {debateMode && (
+              <button
+                type="button"
+                data-testid="composer-active-debate-chip"
+                onClick={onToggleDebateMode}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
+                style={{
+                  backgroundColor: 'var(--mo-send-bg)',
+                  color: 'var(--mo-send-fg)',
+                }}
+                title={t('composer.debateTitle')}
+              >
+                <span>{t('composer.debateShort')}</span>
+                <X className="h-2.5 w-2.5 shrink-0" />
+              </button>
+            )}
+            {!compareMode && hasCliSelection && cliPermissionMode === 'plan' && (
+              <button
+                type="button"
+                data-testid="composer-active-plan-chip"
+                onClick={() => props.onSetCliPermissionMode('default')}
+                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+                title="Plan"
+              >
+                <span>Plan</span>
+                <X className="h-2.5 w-2.5 shrink-0 opacity-70" />
+              </button>
+            )}
+            {shouldShowFreeLocalPill({
+              hasCliSelection,
+              compareMode,
+              modelSelection,
+              selectedPriceTier: modelSourceOptions.find((o) => o.value === modelSelection)?.priceTier ?? null,
+            }) && (
+              <span
+                data-testid="composer-local-mode-pill"
+                className="hidden h-7 shrink-0 items-center rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap @[620px]:inline-flex"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                {t('composer.localFreePill')}
+              </span>
+            )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex min-w-0 shrink-0 items-center gap-1">
+            {!compareMode && (
+              <UnifiedModelPickerPopover
+                value={modelSelection}
+                onChange={handleSelectModel}
+                options={modelSourceOptions}
+                popoverPlacement={popoverPlacement}
+                onQuickCompare={onQuickCompareWith}
+                onOpenModelsSettings={onOpenModelsSettings}
+                className="max-w-[116px] @[460px]:max-w-[152px] @[580px]:max-w-[188px]"
+              />
+            )}
+            {showInlineEffort && onReasoningEffortChange && (
+              <ComposerEffortControl
+                effort={reasoningEffort}
+                availableLevels={availableEfforts}
+                onChange={onReasoningEffortChange}
+                popoverPlacement={popoverPlacement}
+                disabled={streaming}
+              />
+            )}
             <ComposerContextRing />
             <VoiceInputButton
               disabled={streaming}

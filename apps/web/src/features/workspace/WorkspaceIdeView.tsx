@@ -1195,6 +1195,13 @@ export function WorkspaceIdeView({
       modelSelection={modelSelection}
       onModelSelectionChange={handleModelSelectionChange}
       modelSourceOptions={modelSourceOptions}
+      onOpenModelsSettings={onNavigateSection ? () => onNavigateSection('models') : undefined}
+      onQuickCompareWith={(targetVal) => {
+        if (targetVal && targetVal !== modelSelection) {
+          setCompareMode(true);
+          setCompareSelection(targetVal);
+        }
+      }}
       reasoningEffort={effortCtrl.effort}
       availableEfforts={effortCtrl.availableLevels}
       onReasoningEffortChange={effortCtrl.setEffort}

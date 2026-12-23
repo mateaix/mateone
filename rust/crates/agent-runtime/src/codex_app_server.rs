@@ -160,7 +160,7 @@ impl CodexAppServerProcess {
             "clientInfo": {
                 "name": "mateone",
                 "title": "MateOne",
-                "version": "0.2.0"
+                "version": env!("CARGO_PKG_VERSION")
             },
             "capabilities": {
                 "experimentalApi": true

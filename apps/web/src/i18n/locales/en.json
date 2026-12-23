@@ -3008,5 +3008,6 @@
   "orca.presetAddWorker": "Add worker",
   "orca.presetRawJsonToggle": "Raw JSON",
   "orca.presetInvalidJson": "Invalid JSON topology object.",
-  "orca.presetWorkerCount": "{count} workers"
+  "orca.presetWorkerCount": "{count} workers",
+  "collab.openInOrca": "Open Team View"
 }

@@ -184,6 +184,8 @@ function WorkspaceRoot() {
       window.history.pushState({ section: next, sessionId: targetSession }, '', nextPath);
       if (next === 'bots') {
         window.dispatchEvent(new Event('mateone:bots-route'));
+      } else if (next === 'orca') {
+        window.dispatchEvent(new Event('mateone:orca-route'));
       }
     }
   }, [activeSessionId]);
@@ -342,6 +344,13 @@ function WorkspaceRoot() {
         onOpenSession={(sid) => navigateSection('chat', sid)}
         onNavigateSection={(sec) => navigateSection(sec)}
         onOpenBotSettings={(botId) => navigateSection('bots', null, `edit=${encodeURIComponent(botId)}`)}
+        onOpenOrcaTeam={(params) => {
+          const qs = new URLSearchParams();
+          if (params.teamId) qs.set('team', params.teamId);
+          if (params.newTitle) qs.set('newTitle', params.newTitle);
+          if (params.sessionId) qs.set('session', params.sessionId);
+          navigateSection('orca', null, qs.toString());
+        }}
         onSessionChange={(sid) => {
           setActiveSessionId(sid);
           const path = sectionToPath('chat', sid);

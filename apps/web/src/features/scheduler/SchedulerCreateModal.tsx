@@ -67,6 +67,22 @@ export function SchedulerCreateModal({
   const [harnesses, setHarnesses] = useState<LocalCliHarnessInfo[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
+    void probeLocalServices()
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res.harnesses) ? res.harnesses : [];
+        if (list.length > 0) setHarnesses(list);
+      })
+      .catch(() => {
+        // fail open with fallback options
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     const storedRoot = getStoredWorkspaceRoot();
     const defaultDir =
@@ -78,7 +94,12 @@ export function SchedulerCreateModal({
 
     setName(initialValues?.name ?? '');
     setExecutionMode(initialValues?.executionMode === 'script' ? 'script' : 'agent');
-    setAgentKind(initialValues?.agentKind ?? 'codex');
+    setAgentKind(
+      initialValues?.agentKind ??
+        (harnesses.length > 0
+          ? pickDefaultReadyHarness(harnesses, readLocalCliPrefs(), 'codex')
+          : 'codex'),
+    );
     setWorkingDir(defaultDir);
     setPromptOrCommand(initialValues?.promptOrCommand ?? '');
     setVisual(
@@ -92,9 +113,11 @@ export function SchedulerCreateModal({
       .then((res) => {
         if (cancelled) return;
         const list = Array.isArray(res.harnesses) ? res.harnesses : [];
-        setHarnesses(list);
-        if (!editingId && !initialValues?.agentKind) {
-          setAgentKind(pickDefaultReadyHarness(list, readLocalCliPrefs(), 'codex'));
+        if (list.length > 0) {
+          setHarnesses(list);
+          if (!editingId && !initialValues?.agentKind) {
+            setAgentKind(pickDefaultReadyHarness(list, readLocalCliPrefs(), 'codex'));
+          }
         }
       })
       .catch(() => {

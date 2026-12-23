@@ -108,6 +108,7 @@ export function WorkspaceIdeView({
   onOpenSession,
   onNavigateSection,
   onOpenBotSettings,
+  onOpenOrcaTeam,
   onSessionChange,
 }: {
   initialSessionId?: string | null;
@@ -124,6 +125,7 @@ export function WorkspaceIdeView({
   onOpenSession?: (sessionId: string) => void;
   onNavigateSection?: (section: 'models' | 'settings') => void;
   onOpenBotSettings?: (botId: string) => void;
+  onOpenOrcaTeam?: (params: { teamId?: string; newTitle?: string; sessionId?: string | null }) => void;
   onSessionChange?: (sessionId: string | null) => void;
 }) {
   const { t, locale } = useI18n();
@@ -1422,6 +1424,7 @@ export function WorkspaceIdeView({
         panels={collabPanels}
         onQuoteTodo={handleQuote}
         onOpenSession={onOpenSession}
+        onOpenOrcaTeam={onOpenOrcaTeam}
       />
 
       {inspectorOpen && (

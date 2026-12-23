@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  ExternalLink,
   GitBranch,
   GripVertical,
   History,
@@ -26,10 +27,11 @@ import {
 } from '../../lib/collabHubApi';
 import { cleanupWorktreeSafe, isolateSessionWorktree } from '../../lib/engineeringApi';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
+import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
 import type { OrcaTeam, OrcaTeamDetailView, OrcaWorkerView } from '../orca/orcaTypes';
 import { runSingleEnginePrompt } from '../orca/orcaWorkerExecutor';
-import { HARNESS_OPTIONS, type DiscoveredLocalModel } from './workspaceTypes';
+import type { DiscoveredLocalModel } from './workspaceTypes';
 
 const WORKER_ORDER_STORAGE_KEY = 'mateone.orca.workerOrder.v1';
 
@@ -66,6 +68,7 @@ export function SessionCollabTeamDrawer({
   cliHarnesses,
   cliPrefsMap,
   localModels,
+  onOpenOrcaTeam,
   onClose,
 }: {
   open: boolean;
@@ -76,6 +79,7 @@ export function SessionCollabTeamDrawer({
   cliHarnesses: LocalCliHarnessInfo[];
   cliPrefsMap: Record<string, LocalCliPeerPref>;
   localModels: DiscoveredLocalModel[];
+  onOpenOrcaTeam?: (params: { teamId?: string; newTitle?: string; sessionId?: string | null }) => void;
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
@@ -110,6 +114,22 @@ export function SessionCollabTeamDrawer({
     readSavedWorkerOrder(sessionId || 'draft-session'),
   );
   const [draggingWorkerId, setDraggingWorkerId] = useState<string | null>(null);
+
+  const readyHarnessOptions = useMemo(
+    () =>
+      buildReadyHarnessOptions(cliHarnesses, cliPrefsMap, {
+        ready: t('cli.status.ready'),
+        authNeeded: t('cli.status.authNeeded'),
+        notInstalled: t('cli.status.notInstalled'),
+      }),
+    [cliHarnesses, cliPrefsMap, t],
+  );
+
+  useEffect(() => {
+    if (cliHarnesses.length > 0) {
+      setSpawnHarness(pickDefaultReadyHarness(cliHarnesses, cliPrefsMap, 'codex'));
+    }
+  }, [cliHarnesses, cliPrefsMap]);
 
   const effectiveSessionId = sessionId || 'draft-session';
 
@@ -195,9 +215,9 @@ export function SessionCollabTeamDrawer({
         const created = await apiRequest<OrcaTeam>('/api/v1/orca/teams', {
           method: 'POST',
           body: JSON.stringify({
-            sessionId: effectiveSessionId,
+            sessionId: sessionId || undefined,
             title: sessionTitle || t('collab.teamDefaultTitle'),
-            leadHarness: 'claude-code',
+            leadHarness: pickDefaultReadyHarness(cliHarnesses, cliPrefsMap, 'codex'),
           }),
         });
         tid = created.id;
@@ -402,6 +422,29 @@ export function SessionCollabTeamDrawer({
           </div>
         </div>
         <div className="flex items-center gap-1">
+          {onOpenOrcaTeam && (
+            <button
+              type="button"
+              data-testid="collab-open-orca-btn"
+              onClick={() => {
+                if (teamDetail?.team.id) {
+                  onOpenOrcaTeam({ teamId: teamDetail.team.id });
+                } else {
+                  onOpenOrcaTeam({
+                    newTitle: sessionTitle || undefined,
+                    sessionId,
+                  });
+                }
+                onClose();
+              }}
+              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[10px] font-medium"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+              title={t('collab.openInOrca')}
+            >
+              <ExternalLink className="h-3 w-3 shrink-0" />
+              <span>{t('collab.openInOrca')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setSettingsOpen((v) => !v)}
@@ -553,9 +596,10 @@ export function SessionCollabTeamDrawer({
                 />
                 <UiSelect
                   variant="field"
+                  minMenuWidth={240}
                   value={spawnHarness}
                   onChange={setSpawnHarness}
-                  options={HARNESS_OPTIONS.map((h) => ({ value: h.id, label: h.label }))}
+                  options={readyHarnessOptions}
                 />
                 <UiSelect
                   variant="field"

@@ -46,6 +46,7 @@ import { OrcaWorkerCard } from './OrcaWorkerCard';
 import {
   ORCA_STARTERS,
   defaultPermissionForRole,
+  parseOrcaLaunchParams,
   type OrcaSavedTeam,
   type OrcaTeam,
   type OrcaTeamDetailView,
@@ -155,6 +156,35 @@ export function OrcaTeamsView({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    const syncLaunchParams = () => {
+      const launch = parseOrcaLaunchParams(window.location.search);
+      if (!launch.teamId && !launch.newTitle && !launch.sessionId) return;
+      if (launch.teamId) {
+        const found = teams.find((tm) => tm.id === launch.teamId);
+        if (found) {
+          setSelectedTeamId(found.id);
+          void loadDetail(found.id);
+          window.history.replaceState(window.history.state, '', window.location.pathname);
+        }
+        return;
+      }
+      if (launch.newTitle) setTeamTitle(launch.newTitle);
+      if (launch.sessionId && isValidSessionId(launch.sessionId)) {
+        setTeamSessionId(launch.sessionId);
+      }
+      setCreateOpen(true);
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    };
+    syncLaunchParams();
+    window.addEventListener('mateone:orca-route', syncLaunchParams);
+    window.addEventListener('popstate', syncLaunchParams);
+    return () => {
+      window.removeEventListener('mateone:orca-route', syncLaunchParams);
+      window.removeEventListener('popstate', syncLaunchParams);
+    };
+  }, [teams, loadDetail]);
 
   useEffect(() => {
     void Promise.all([

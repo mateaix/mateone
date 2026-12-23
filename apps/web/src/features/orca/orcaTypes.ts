@@ -104,3 +104,21 @@ export function defaultPermissionForRole(role: string): 'default' | 'plan' | 'ac
   }
   return 'default';
 }
+
+export interface OrcaLaunchParams {
+  teamId: string | null;
+  newTitle: string | null;
+  sessionId: string | null;
+}
+
+export function parseOrcaLaunchParams(search: string): OrcaLaunchParams {
+  const params = new URLSearchParams(search);
+  const rawTeam = params.get('team')?.trim() || null;
+  const rawTitle = params.get('newTitle')?.trim() || null;
+  const rawSession = params.get('session')?.trim() || null;
+  const safeSession =
+    rawSession && rawSession !== 'draft-session' && rawSession !== 'sess_orca_ui'
+      ? rawSession
+      : null;
+  return { teamId: rawTeam, newTitle: rawTitle, sessionId: safeSession };
+}

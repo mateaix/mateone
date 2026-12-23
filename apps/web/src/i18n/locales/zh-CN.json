@@ -3008,5 +3008,6 @@
   "orca.presetAddWorker": "添加成员",
   "orca.presetRawJsonToggle": "高级 JSON 编辑",
   "orca.presetInvalidJson": "JSON 拓扑格式无效，请检查语法。",
-  "orca.presetWorkerCount": "{count} 位成员"
+  "orca.presetWorkerCount": "{count} 位成员",
+  "collab.openInOrca": "进入团队工作台"
 }

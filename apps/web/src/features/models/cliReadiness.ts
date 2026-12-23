@@ -63,6 +63,15 @@ export function buildReadyHarnessOptions(
   labels: { ready: string; authNeeded: string; notInstalled: string },
   prefix?: string,
 ): ReadyHarnessOption[] {
+  if (cliHarnesses.length === 0) {
+    return HARNESS_OPTIONS.map((kind) => ({
+      value: kind,
+      label: `${prefix ?? ''}${kind}`,
+      ready: false,
+      available: false,
+    }));
+  }
+
   const byKind = new Map<string, LocalCliHarnessInfo>();
   for (const h of cliHarnesses) {
     byKind.set(h.kind, h);

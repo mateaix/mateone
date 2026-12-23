@@ -3008,5 +3008,6 @@
   "orca.presetAddWorker": "워커 추가",
   "orca.presetRawJsonToggle": "JSON 편집",
   "orca.presetInvalidJson": "유효하지 않은 JSON 토폴로지입니다.",
-  "orca.presetWorkerCount": "워커 {count}명"
+  "orca.presetWorkerCount": "워커 {count}명",
+  "collab.openInOrca": "팀 화면 열기"
 }

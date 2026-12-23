@@ -3008,5 +3008,6 @@
   "orca.presetAddWorker": "ワーカーを追加",
   "orca.presetRawJsonToggle": "JSON を編集",
   "orca.presetInvalidJson": "JSON トポロジーの形式が不正です。",
-  "orca.presetWorkerCount": "{count} ワーカー"
+  "orca.presetWorkerCount": "{count} ワーカー",
+  "collab.openInOrca": "チーム画面へ"
 }

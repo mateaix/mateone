@@ -78,6 +78,7 @@ export function WorkspaceCollabOverlays({
   panels,
   onQuoteTodo,
   onOpenSession,
+  onOpenOrcaTeam,
 }: {
   isZh?: boolean;
   sessionId: string | null;
@@ -92,6 +93,7 @@ export function WorkspaceCollabOverlays({
   panels: ReturnType<typeof useWorkspaceCollabPanels>;
   onQuoteTodo: (text: string) => void;
   onOpenSession?: (sessionId: string) => void;
+  onOpenOrcaTeam?: (params: { teamId?: string; newTitle?: string; sessionId?: string | null }) => void;
 }) {
   return (
     <>
@@ -104,6 +106,7 @@ export function WorkspaceCollabOverlays({
         cliHarnesses={cliHarnesses}
         cliPrefsMap={cliPrefsMap}
         localModels={localModels}
+        onOpenOrcaTeam={onOpenOrcaTeam}
         onClose={() => panels.setCollabOpen(false)}
       />
       <SessionThreadSidePanel

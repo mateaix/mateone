@@ -6,7 +6,9 @@
 
 > **Open Client & Server (Rust + Java)** · **No Java for Solo Use** · **30 Coding CLIs (16 ACP)** · **No Telemetry** · **5 Languages** · **Apache 2.0**
 
-**MateOne keeps the desktop app, Web UI, Rust local engine, and Java team server in one Apache 2.0 repository—no closed cloud backend behind the scenes.** Compare two models or coding CLIs side by side in Arena, manage **30 local coding CLIs** (including running them against Ollama, LM Studio, or Magpie through the Rust bridge), review Git diffs locally, and add the Java team server only when you need shared accounts and approvals.
+**Run any coding CLI on any model—side by side, secret-safe, and fully self-hostable.**
+
+Drive **30 local coding CLIs** (Claude Code, Codex, Gemini, Kimi, Aider, and more) with your existing subscriptions, API keys, or local Ollama/Magpie through a built-in Rust bridge that scrubs secrets before they leave your machine. Compare answers in Arena, run parallel Git worktrees, inspect diffs locally, and add the Apache 2.0 Java server only when your team needs RBAC, IM approvals, and spend controls.
 
 [Try one prompt](docs/content/en/start/intro.md) · [Connect a CLI](docs/content/en/models/local.md) · [Review a patch](docs/content/en/workspace/review.md) · [Set up approvals](docs/content/en/workspace/workflow.md)
 

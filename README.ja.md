@@ -6,7 +6,9 @@
 
 > **クライアント・サーバー同倉公開（Rust + Java）** · **個人利用は Java 不要** · **30 種の CLI（16 種 ACP）** · **テレメトリなし** · **5 言語対応** · **Apache 2.0**
 
-**MateOne は、デスクトップ版・Web UI・Rust ローカルエンジン・Java チームサーバーをひとつのリポジトリ（Apache 2.0）で公開しています。** 裏側に閉鎖型クラウドはありません。Arena で 2 つのモデルや CLI を並べて比較し、手元の **30 種の CLI**（Ollama / LM Studio / Magpie を Rust ブリッジ経由で接続可能）を統一管理。Git 差分レビューからチーム承認まで手元で制御できます。
+**あらゆるコーディング CLI を好きなモデルで——並べて比較し、機密はローカルで自動マスク、チーム運用まで完全セルフホスト。**
+
+内蔵 Rust ブリッジ経由で **30 種のローカル CLI**（Claude Code、Codex、Gemini、Kimi、Aider など）を既存サブスク・API キー・ローカル Ollama / Magpie で駆動し、送信前に機密情報をローカルで自動マスクします。Arena での並列比較、独立 Git Worktree での作業、ローカル差分レビューまで完結し、RBAC や IM 承認が必要なときだけ同一 Apache 2.0 リポジトリの Java サーバーを追加できます。
 
 [最初の質問](docs/content/ja/start/intro.md) · [CLI を接続](docs/content/ja/models/local.md) · [差分を確認](docs/content/ja/workspace/review.md) · [承認を設定](docs/content/ja/workspace/workflow.md)
 

@@ -6,7 +6,9 @@
 
 > **클라이언트·서버 동시 공개(Rust + Java)** · **개인 모드는 Java 불필요** · **코딩 CLI 30종(16종 ACP)** · **텔레메트리 없음** · **5개 언어** · **Apache 2.0**
 
-**MateOne은 데스크톱 앱, 웹 UI, Rust 로컬 엔진, Java 팀 서버를 하나의 Apache 2.0 저장소에 담았습니다.** 뒤에 숨겨진 비공개 클라우드가 없습니다. Arena에서 두 모델이나 CLI를 나란히 비교하고, **30종의 로컬 코딩 CLI**(Rust 브리지로 Ollama·LM Studio·Magpie 연결 가능)를 한곳에서 관리하며, 팀 협업이 필요할 때만 Java 서버를 켜면 됩니다.
+**어떤 코딩 CLI든 원하는 모델로 실행하세요—나란히 비교하고, 기밀은 로컬에서 가리고, 팀 서버까지 직접 호스팅합니다.**
+
+내장 Rust 브리지를 통해 **30종 로컬 코딩 CLI**(Claude Code, Codex, Gemini, Kimi, Aider 등)를 기존 구독, API 키 또는 로컬 Ollama/Magpie와 연결하고, 요청이 기기를 떠나기 전에 키와 민감 정보를 자동으로 가립니다. Arena에서 나란히 비교하고 격리된 Git 워크트리와 로컬 Diff로 검토한 뒤, RBAC·IM 승인·비용 관리가 필요할 때만 같은 Apache 2.0 저장소의 Java 서버를 켜세요.
 
 [첫 질문](docs/content/ko/start/intro.md) · [CLI 연결](docs/content/ko/models/local.md) · [변경 검토](docs/content/ko/workspace/review.md) · [승인 설정](docs/content/ko/workspace/workflow.md)
 

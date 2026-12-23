@@ -6,7 +6,9 @@
 
 > **前后端同仓开源（Rust + Java）** · **个人使用免 Java** · **30 款编程 CLI（16 款 ACP）** · **不采集遥测** · **5 种界面语言** · **Apache 2.0**
 
-**桌面端、Web 界面、Rust 本机引擎和 Java 团队后端都在同一个仓库里（Apache 2.0），没有藏在背后的闭源云。** 你可以在 Arena 里把两个模型或 CLI 放一起对比，统一管理本机 **30 款编程 CLI**（没有官方订阅也能通过 Rust 桥接接本地 Ollama、LM Studio 或 Magpie），在本地逐行看 Git 差异；团队一起用时，再按需启 Java 后端打开审批流和权限管理。
+**用任意模型驱动任意编程 CLI——并排对照、本机脱敏、整套可私有化部署。**
+
+通过内置 Rust 桥接层，用你现有的订阅、API Key 或本地 Ollama / Magpie 统一驱动 **30 款本机编程 CLI**（Claude Code、Codex、Gemini、Kimi、Aider 等），并在请求离开本机前自动脱敏密钥与私网地址。在 Arena 里并排对比、用隔离 Git Worktree 并行开发、本机逐行审阅 Diff；需要团队权限、IM 审批与成本管控时，再按需启用同仓 Apache 2.0 的 Java 服务端。
 
 [试发第一条消息](docs/content/zh-CN/start/intro.md) · [接入本机 CLI](docs/content/zh-CN/models/local.md) · [审查补丁](docs/content/zh-CN/workspace/review.md) · [配置审批](docs/content/zh-CN/workspace/workflow.md)
 

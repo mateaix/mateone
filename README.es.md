@@ -6,7 +6,9 @@
 
 > **Cliente y servidor abiertos (Rust + Java)** · **Local sin Java** · **30 CLI (16 ACP)** · **Sin telemetría** · **5 idiomas** · **Apache 2.0**
 
-**MateOne reúne la app de escritorio, la UI web, el motor local Rust y el servidor de equipo Java en un solo repositorio Apache 2.0, sin una nube cerrada detrás.** Compara dos modelos o CLI en paralelo en Arena, gestiona **30 CLI locales** (también con Ollama, LM Studio o Magpie mediante el puente Rust), revisa cada diff en tu máquina y añade el servidor Java solo cuando tu equipo necesite cuentas compartidas y aprobaciones.
+**Ejecuta cualquier CLI de programación con cualquier modelo: compáralos lado a lado, protege secretos en local y despliega todo en tu propio servidor.**
+
+Conecta **30 CLI locales** (Claude Code, Codex, Gemini, Kimi, Aider y más) a tus suscripciones, claves API o Ollama/Magpie mediante un puente Rust integrado que oculta secretos antes de salir de tu equipo. Compara respuestas en Arena, trabaja en worktrees Git aislados, revisa diffs en local y activa el servidor Java Apache 2.0 solo cuando tu equipo necesite RBAC, aprobaciones por IM y control de gasto.
 
 [Primera consulta](docs/content/es/start/intro.md) · [Conectar una CLI](docs/content/es/models/local.md) · [Revisar cambios](docs/content/es/workspace/review.md) · [Configurar aprobaciones](docs/content/es/workspace/workflow.md)
 

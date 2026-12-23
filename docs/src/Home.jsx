@@ -248,7 +248,39 @@ export function Home({ page, lang, Markdown: Renderer, imageSizes }) {
   const [howIndex, setHowIndex] = useState(0);
   const [startTab, setStartTab] = useState('local');
   const [copied, setCopied] = useState(false);
+  const [videoActive, setVideoActive] = useState(false);
+  const [videoChapter, setVideoChapter] = useState(0);
   const opener = useRef(null);
+  const videoRef = useRef(null);
+
+  function activateVideo(seekSec = 0) {
+    setVideoActive(true);
+    const el = videoRef.current;
+    if (!el) return;
+    const first = !el.getAttribute('src');
+    if (first) {
+      el.preload = 'auto';
+      el.src = el.dataset.src;
+    }
+    if (!el.getAttribute('poster')) el.poster = './readme/mateone-demo-poster.webp';
+    const seekAndPlay = () => {
+      try {
+        if (Number.isFinite(seekSec) && Math.abs(el.currentTime - seekSec) > 0.25) {
+          el.currentTime = seekSec;
+        }
+      } catch {
+        // Ignore seek error before metadata completes.
+      }
+      el.play().catch(() => {});
+    };
+    if (el.readyState >= 1) {
+      seekAndPlay();
+    } else {
+      el.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+      if (first) el.load();
+      el.play().catch(() => {});
+    }
+  }
 
   const howShots = useMemo(
     () => c.how.tabs.map((tab) => resolveShot(imageSizes, lang, tab.shot)),
@@ -322,6 +354,103 @@ export function Home({ page, lang, Markdown: Renderer, imageSizes }) {
             <li key={item}>{item}</li>
           ))}
         </ul>
+      </section>
+
+      {/* 2.5 Real Desktop Product Video */}
+      <section id="product-video" className="home-section video-showcase">
+        <div className="section-head video-head">
+          <div className="video-badge">{c.video.badge}</div>
+          <h2>{c.video.title}</h2>
+          <p>{c.video.subtitle}</p>
+        </div>
+        <div className="video-frame" data-video-frame>
+          <img
+            className="video-poster"
+            src="./readme/mateone-demo-poster.webp"
+            width="960"
+            height="540"
+            loading="lazy"
+            decoding="async"
+            alt={c.video.posterAlt}
+            hidden={videoActive}
+          />
+          <button
+            type="button"
+            className="video-play-btn"
+            data-video-play
+            aria-label={c.video.playLabel}
+            hidden={videoActive}
+            onClick={() => {
+              setVideoChapter(0);
+              activateVideo(0);
+            }}
+          >
+            <Play fill="currentColor" />
+            <span>{c.video.duration}</span>
+          </button>
+          <video
+            ref={videoRef}
+            className="video-el"
+            data-demo-video
+            data-src="./readme/mateone-demo.mp4"
+            controls
+            loop
+            muted
+            playsInline
+            preload="none"
+            width="960"
+            height="540"
+            hidden={!videoActive}
+            onTimeUpdate={(e) => {
+              const t = e.currentTarget.currentTime;
+              const chapters = c.video.chapters;
+              let idx = 0;
+              for (let i = 0; i < chapters.length; i++) {
+                if (t >= chapters[i].time - 0.35) idx = i;
+              }
+              setVideoChapter(idx);
+            }}
+          />
+          <noscript>
+            <img
+              className="video-noscript"
+              src="./readme/mateone-demo.gif"
+              width="960"
+              height="540"
+              alt={c.video.posterAlt}
+            />
+          </noscript>
+        </div>
+        <div className="video-chapters" role="group" aria-label={c.video.title}>
+          {c.video.chapters.map((ch, i) => (
+            <button
+              key={ch.stamp}
+              type="button"
+              data-video-seek={ch.time}
+              aria-pressed={videoChapter === i}
+              onClick={() => {
+                setVideoChapter(i);
+                activateVideo(ch.time);
+              }}
+            >
+              <span>{ch.stamp}</span>
+              <strong>{ch.label}</strong>
+            </button>
+          ))}
+        </div>
+        <div className="video-foot">
+          <a className="video-changelog-link" href={guideURL(lang, c.video.changelogCta[1])}>
+            {c.video.changelogCta[0]} <ArrowRight />
+          </a>
+          <div className="video-foot-links">
+            <a href="./readme/mateone-demo.gif" target="_blank" rel="noopener noreferrer">
+              {c.video.gifLabel}
+            </a>
+            <a href="https://github.com/mateaix/mateone/releases" target="_blank" rel="noopener noreferrer">
+              GitHub Releases ↗
+            </a>
+          </div>
+        </div>
       </section>
 
       {/* 3. Philosophy Quote Banner */}
@@ -588,6 +717,9 @@ export function Home({ page, lang, Markdown: Renderer, imageSizes }) {
             </a>
             <a className="btn-ghost" href={guideURL(lang, c.start.ctaDesktop[1])}>
               {c.start.ctaDesktop[0]}
+            </a>
+            <a className="btn-ghost" href={guideURL(lang, c.start.ctaChangelog[1])}>
+              {c.start.ctaChangelog[0]}
             </a>
             <a
               className="btn-ghost"

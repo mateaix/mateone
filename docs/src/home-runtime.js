@@ -311,6 +311,77 @@ try {
 
     document.querySelector('.hero-actions .watch')?.addEventListener('click', (e) => openFilm(e.currentTarget));
     document.querySelector('.stage .film-start')?.addEventListener('click', (e) => openFilm(e.currentTarget));
+
+    // Real desktop product demo video (#product-video) with lazy activation & chapter seek.
+    const videoFrame = document.querySelector('[data-video-frame]');
+    const videoEl = videoFrame?.querySelector('[data-demo-video]');
+    const videoPoster = videoFrame?.querySelector('.video-poster');
+    const videoPlayBtn = videoFrame?.querySelector('[data-video-play]');
+    const seekBtns = [...document.querySelectorAll('[data-video-seek]')];
+    if (videoEl) {
+      const thresholds = seekBtns.map((b) => parseFloat(b.dataset.videoSeek) || 0);
+      const setActiveChapter = (idx) => {
+        seekBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(i === idx)));
+      };
+      const activateVideo = (seekSec = 0) => {
+        const first = !videoEl.getAttribute('src');
+        if (first) {
+          videoEl.preload = 'auto';
+          videoEl.src = videoEl.dataset.src;
+        }
+        if (!videoEl.getAttribute('poster') && videoPoster?.getAttribute('src')) {
+          videoEl.poster = videoPoster.getAttribute('src');
+        }
+        if (videoPoster) videoPoster.hidden = true;
+        if (videoPlayBtn) videoPlayBtn.hidden = true;
+        videoEl.hidden = false;
+        const seekAndPlay = () => {
+          try {
+            if (Number.isFinite(seekSec) && Math.abs(videoEl.currentTime - seekSec) > 0.25) {
+              videoEl.currentTime = seekSec;
+            }
+          } catch {}
+          videoEl.play().catch(() => {});
+        };
+        if (videoEl.readyState >= 1) {
+          seekAndPlay();
+        } else {
+          videoEl.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+          if (first) videoEl.load();
+          videoEl.play().catch(() => {});
+        }
+      };
+      videoPlayBtn?.addEventListener('click', () => {
+        setActiveChapter(0);
+        activateVideo(0);
+      });
+      seekBtns.forEach((btn, idx) => {
+        btn.addEventListener('click', () => {
+          setActiveChapter(idx);
+          activateVideo(thresholds[idx]);
+        });
+      });
+      videoEl.addEventListener('timeupdate', () => {
+        const t = videoEl.currentTime;
+        let idx = 0;
+        for (let i = 0; i < thresholds.length; i++) {
+          if (t >= thresholds[i] - 0.35) idx = i;
+        }
+        setActiveChapter(idx);
+      });
+      if ('IntersectionObserver' in window && !reduced.matches) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((en) => en.isIntersecting) && window.scrollY > 120) {
+              io.disconnect();
+              activateVideo(0);
+            }
+          },
+          { threshold: 0.35 },
+        );
+        io.observe(videoFrame);
+      }
+    }
   }
 } catch {
   document.documentElement.dataset.static = 'true';

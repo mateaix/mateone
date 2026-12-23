@@ -170,7 +170,7 @@ header.is-home .top-nav {
   color: var(--text);
   background: var(--hover);
 }
-.top-nav a[aria-current='true'] {
+.top-nav a:is([aria-current='true'], [aria-current='page']) {
   color: var(--accent);
   background: var(--tint);
   font-weight: 600;

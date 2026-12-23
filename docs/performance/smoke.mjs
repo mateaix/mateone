@@ -14,6 +14,8 @@ const types = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.gif': 'image/gif',
 };
 
 const server = createServer(async (req, res) => {
@@ -154,7 +156,7 @@ try {
   assert.ok(!requests.some((u) => u.endsWith('/logo.svg')), 'logo.svg should be inlined (0 requests)');
   assert.ok(!requests.some((u) => /\/assets\/(guide-|markdown-|scenes-|three-core-|FilmDesk-|film-player-|search-modal-|viewer-modal-|client-)/.test(u)), 'home cold load must not request lazy chunks');
   assert.equal(await cdp.eval(`document.querySelector('aside') === null`), true, 'homepage should have no left sidebar');
-  assert.equal(await cdp.eval(`document.querySelectorAll('.top-nav a').length`), 5, 'homepage top nav should have 5 links');
+  assert.equal(await cdp.eval(`document.querySelectorAll('.top-nav a').length`), 6, 'homepage top nav should have 6 links');
   assert.equal(await cdp.eval(`document.querySelectorAll('#compare tbody tr').length`), 6, 'compare table should have 6 rows');
   assert.ok((await cdp.eval(`document.querySelectorAll('svg symbol[id^="i"]').length`)) > 0, 'expected inline SVG sprite symbols');
   assert.ok((await cdp.eval(`document.querySelectorAll('svg use[href^="#i"]').length`)) > 0, 'expected SVG <use> references');
@@ -186,6 +188,12 @@ try {
   const afterExplain = await cdp.eval(`document.querySelector('#detail-0')?.textContent`);
   assert.notEqual(beforeExplain, afterExplain);
   assert.match(afterExplain, /^02\s*\/\s*0/);
+
+  // #product-video lazy activation & chapter seek.
+  await cdp.eval(`document.querySelector('[data-video-seek="7.6"]').click()`);
+  assert.equal(await cdp.eval(`document.querySelector('[data-demo-video]').hidden`), false);
+  assert.match(await cdp.eval(`document.querySelector('[data-demo-video]').getAttribute('src') || ''`), /mateone-demo\.mp4$/);
+  assert.equal(await cdp.eval(`document.querySelector('[data-video-seek="7.6"]').getAttribute('aria-pressed')`), 'true');
 
   // #live-demo mode switcher + Arena A/B check.
   await cdp.eval(`document.querySelector('[data-demo-tab="arena"]').click()`);
@@ -236,7 +244,7 @@ try {
   // 3. Product page top nav, collapsible sidebar, comparison, lazy search, lazy zoom viewer.
   await nav('en-product.html', 1280, 800);
   assert.ok(!requests.some((u) => u.endsWith('/logo.svg')), 'product logo.svg should be inlined');
-  assert.equal(await cdp.eval(`document.querySelectorAll('.top-nav a').length`), 5, 'inner top nav should have 5 group tabs');
+  assert.equal(await cdp.eval(`document.querySelectorAll('.top-nav a').length`), 6, 'inner top nav should have 6 links');
   assert.equal(await cdp.eval(`document.querySelectorAll('aside details.nav-group[open]').length`), 1, 'only active group should be open');
   assert.equal(await cdp.eval(`document.querySelectorAll('aside details.nav-group').length`), 5, 'all 5 groups should exist');
   const beforeCmp = await cdp.eval(`document.querySelector('.comparison [role="status"]').textContent`);
@@ -282,6 +290,15 @@ try {
   await waitFor(cdp, `document.querySelector('dialog.search output')?.getAttribute('aria-busy') === 'false'`);
   await pressKey('Escape', 'Escape', 27);
   console.log('✓ zh-CN-compare.html (Ctrl+K lazy Chinese search)');
+
+  // 6. Changelog pages (en + zh-CN) top-nav active highlight.
+  await nav('en-changelog.html', 1280, 800);
+  assert.equal(await cdp.eval(`document.querySelector('h1')?.textContent.trim()`), 'Changelog');
+  assert.equal(await cdp.eval(`document.querySelector('.top-nav a[aria-current="page"]')?.textContent.trim()`), 'Changelog');
+  await nav('zh-CN-changelog.html', 1280, 800);
+  assert.equal(await cdp.eval(`document.querySelector('h1')?.textContent.trim()`), '更新日志');
+  assert.equal(await cdp.eval(`document.querySelector('.top-nav a[aria-current="page"]')?.textContent.trim()`), '更新日志');
+  console.log('✓ en-changelog.html & zh-CN-changelog.html (top-nav active state)');
 
   assert.deepEqual(failedReqs, [], 'Failed HTTP requests: ' + failedReqs.join(', '));
   assert.deepEqual(errors, [], 'Console/runtime errors: ' + errors.join(', '));

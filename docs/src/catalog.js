@@ -21,6 +21,7 @@ import {
   Network,
   Database,
   LifeBuoy,
+  History,
 } from 'lucide-react';
 
 export const languages = {
@@ -63,6 +64,7 @@ const topics = [
   ['architecture', Network, 'engineering', '技术架构'],
   ['storage', Database, 'engineering', '本地数据'],
   ['help', LifeBuoy, 'support', '常见问题'],
+  ['changelog', History, 'support', '更新日志'],
 ];
 // Validate old share links without downloading the entire language bundle.
 export function topicId(id) {
@@ -133,7 +135,7 @@ async function buildGuide(lang) {
     function resolve(markdown) {
       return markdown
         .replaceAll('../../../public/', './')
-        .replace(/\]\(([^)\s]+\.md(?:#[^)]+)?|#[^)]+)\)/g, (_, href) => {
+        .replace(/\]\(((?!https?:\/\/)[^)\s]+\.md(?:#[^)]+)?|#[^)]+)\)/g, (_, href) => {
           const url = new URL(href, base);
           const target = pages.find((p) => '/' + p.path === url.pathname);
           if (!target) throw Error('Broken article link in ' + page.path + ': ' + href);

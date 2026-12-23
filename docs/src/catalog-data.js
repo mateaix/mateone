@@ -43,6 +43,7 @@ export const topicsMeta = [
   ['architecture', 'engineering', '技术架构'],
   ['storage', 'engineering', '本地数据'],
   ['help', 'support', '常见问题'],
+  ['changelog', 'support', '更新日志'],
 ];
 
 export const groups = { start: 2, models: 22, workspace: 3, engineering: 24, support: 4 };
@@ -97,7 +98,7 @@ async function buildGuideData(lang) {
     function resolve(markdown) {
       return markdown
         .replaceAll('../../../public/', './')
-        .replace(/\]\(([^)\s]+\.md(?:#[^)]+)?|#[^)]+)\)/g, (_, href) => {
+        .replace(/\]\(((?!https?:\/\/)[^)\s]+\.md(?:#[^)]+)?|#[^)]+)\)/g, (_, href) => {
           const url = new URL(href, base);
           const target = pages.find((p) => '/' + p.path === url.pathname);
           if (!target) throw Error('Broken article link in ' + page.path + ': ' + href);

@@ -492,15 +492,26 @@ export function App({ start, guide, sizes }) {
                     {label}
                   </a>
                 ))
-              : topNav.groupTabs.map(([group, label, targetId]) => (
-                  <a
-                    key={group}
-                    href={guideURL(lang, targetId)}
-                    aria-current={page.group === group ? 'true' : undefined}
-                  >
-                    {label}
-                  </a>
-                ))}
+              : (
+                  <>
+                    {topNav.groupTabs.map(([group, label, targetId]) => (
+                      <a
+                        key={group}
+                        href={guideURL(lang, targetId)}
+                        aria-current={page.id !== 'changelog' && page.group === group ? 'true' : undefined}
+                      >
+                        {label}
+                      </a>
+                    ))}
+                    <a
+                      key="changelog"
+                      href={guideURL(lang, 'changelog')}
+                      aria-current={page.id === 'changelog' ? 'page' : undefined}
+                    >
+                      {topNav.changelogLabel}
+                    </a>
+                  </>
+                )}
           </nav>
           <div
             className="controls"

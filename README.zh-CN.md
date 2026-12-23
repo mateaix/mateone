@@ -10,6 +10,10 @@
 
 [试发第一条消息](docs/content/zh-CN/start/intro.md) · [接入本机 CLI](docs/content/zh-CN/models/local.md) · [审查补丁](docs/content/zh-CN/workspace/review.md) · [配置审批](docs/content/zh-CN/workspace/workflow.md)
 
+![MateOne 真实产品演示 — Arena、智能体团队、Git Diff 与审批工作流](docs/public/readme/mateone-demo.gif)
+
+[![多智能体协同 — 一个目标、三条隔离工作树、一份已验证补丁](docs/public/readme/zh-CN-orchestration.png)](docs/public/readme/zh-CN-orchestration.svg)
+
 ## 一眼看懂 MateOne
 
 | 模块 | 现在能直接做什么 |
@@ -93,6 +97,8 @@ docker compose ps
 只查计时器时，用 `@` 选取相关文件或直接粘贴批注截图即可。需要分工时，在[智能体团队](docs/content/zh-CN/workspace/orca.md)里给两位成员分配独立工作树再点「拆解并执行」。
 
 [![代码审查 · 在工作台右侧检查 Git 差异](docs/public/readme/zh-CN-diff.png)](docs/public/screens/zh-CN-diff.webp)
+
+![智能体团队 · 多角色在隔离 Git Worktree 中并行协作](docs/public/readme/zh-CN-team.png)
 
 在 `/diff` 里检查计时器是否按笔记编号保存，再看测试有没有覆盖连续删除。**`/review` 会立即发送未暂存的差异。** 已经执行过 `git add` 的内容要单独核对。使用云端模型前请确认代码允许外发。
 

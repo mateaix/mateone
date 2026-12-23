@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" lang="zh-CN" role="img" aria-label="一个目标，三条隔离工作树，一份已验证补丁。">
+  <defs>
+    <radialGradient id="or-softbox" cx="50%" cy="-8%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.085"/>
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#0A0A0C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="or-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="or-rust-top" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#34D399" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="or-java-top" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="or-gate-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="or-filament-l" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="or-filament-r" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+    </linearGradient>
+    <clipPath id="or-outer-clip">
+      <rect x="0.5" y="0.5" width="1599" height="899" rx="28"/>
+    </clipPath>
+    <filter id="or-shadow" x="-12%" y="-12%" width="124%" height="132%">
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#or-outer-clip)">
+    <rect width="1600" height="900" fill="#0A0A0C"/>
+    <rect width="1600" height="900" fill="url(#or-softbox)"/>
+    <line x1="80" y1="146" x2="1520" y2="146" stroke="#FFFFFF" stroke-opacity="0.055"/>
+    <text x="80" y="72" fill="#6E6E73" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="14" font-weight="600" letter-spacing="2.6">多智能体协同</text>
+    <text x="80" y="120" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="38" font-weight="650" letter-spacing="-0.8">一个目标，三条隔离工作树，一份已验证补丁。</text>
+    <g transform="translate(1484, 46)">
+      <rect width="36" height="36" rx="10" fill="#F5F5F2" stroke="#FFFFFF" stroke-opacity="0.22"/>
+      <path fill="#111113" transform="translate(6.6, 4.4) scale(0.41) skewX(-10)" d="M10 50V29a13 13 0 0 1 22-9.38A13 13 0 0 1 54 29v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5Z"/>
+    </g>
+    <!-- Subtle Swiss guide dots -->
+    <g fill="#FFFFFF" fill-opacity="0.045">
+      <circle cx="104" cy="212" r="1.5"/><circle cx="472" cy="212" r="1.5"/><circle cx="1028" cy="212" r="1.5"/><circle cx="1312" cy="212" r="1.5"/>
+      <circle cx="104" cy="762" r="1.5"/><circle cx="472" cy="762" r="1.5"/><circle cx="1028" cy="762" r="1.5"/><circle cx="1312" cy="762" r="1.5"/>
+    </g>
+    <path d="M 356 478 C 414 478, 414 308, 484 308" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.6"/>    <circle cx="484" cy="308" r="3.5" fill="#F59E0B"/>    <path d="M 904 308 C 974 308, 974 478, 1028 478" fill="none" stroke="url(#or-gate-line)" stroke-opacity="0.55" stroke-width="1.6"/>
+    <path d="M 356 478 C 414 478, 414 478, 472 478" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.6"/>    <circle cx="472" cy="478" r="3.5" fill="#34D399"/>    <path d="M 892 478 C 974 478, 974 478, 1028 478" fill="none" stroke="url(#or-gate-line)" stroke-opacity="0.55" stroke-width="1.6"/>
+    <path d="M 356 478 C 414 478, 414 648, 496 648" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.6"/>    <circle cx="496" cy="648" r="3.5" fill="#3B82F6"/>    <path d="M 916 648 C 974 648, 974 478, 1028 478" fill="none" stroke="url(#or-gate-line)" stroke-opacity="0.55" stroke-width="1.6"/>
+    <!-- Goal Monolith -->
+    <g filter="url(#or-shadow)">
+      <rect x="88" y="388" width="268" height="180" rx="18" fill="#151519" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.3"/>
+      <text x="116" y="426" fill="#6E6E73" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="11.5" font-weight="650" letter-spacing="2.2">目标</text>
+      <text x="116" y="472" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="25" font-weight="650" letter-spacing="-0.5">修复撤销计时竞争</text>
+      <line x1="116" y1="502" x2="328" y2="502" stroke="#FFFFFF" stroke-opacity="0.08"/>
+      <text x="116" y="534" fill="#A1A1A6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="14">1 个仓库 · 3 条隔离分支</text>
+    </g>
+    <!-- Parallel Worktree Lanes -->
+    <g filter="url(#or-shadow)">      <rect x="484" y="242" width="420" height="132" rx="16" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1.2"/>      <rect x="484" y="266" width="3.5" height="84" rx="2" fill="#F59E0B"/>      <text x="510" y="280" fill="#F59E0B" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="11.5" font-weight="650" letter-spacing="1.8">架构分析</text>      <rect x="760" y="262" width="122" height="26" rx="13" fill="#1E1E24" stroke="#FFFFFF" stroke-opacity="0.08"/>      <text x="821" y="279.5" text-anchor="middle" fill="#D1D1D6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="12" font-weight="500">Claude Code</text>      <text x="510" y="318" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="22" font-weight="600" letter-spacing="-0.3">追踪计时器生命周期</text>      <text x="510" y="350" fill="#6E6E73" font-family='"SF Mono", "JetBrains Mono", Menlo, ui-monospace, monospace' font-size="13">worktree/audit</text>      <circle cx="870" cy="345" r="4.5" fill="#34D399"/>    </g>
+    <g filter="url(#or-shadow)">      <rect x="472" y="412" width="420" height="132" rx="16" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1.2"/>      <rect x="472" y="436" width="3.5" height="84" rx="2" fill="#34D399"/>      <text x="498" y="450" fill="#34D399" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="11.5" font-weight="650" letter-spacing="1.8">编码实现</text>      <rect x="748" y="432" width="122" height="26" rx="13" fill="#1E1E24" stroke="#FFFFFF" stroke-opacity="0.08"/>      <text x="809" y="449.5" text-anchor="middle" fill="#D1D1D6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="12" font-weight="500">Codex CLI</text>      <text x="498" y="488" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="22" font-weight="600" letter-spacing="-0.3">按笔记隔离定时器</text>      <text x="498" y="520" fill="#6E6E73" font-family='"SF Mono", "JetBrains Mono", Menlo, ui-monospace, monospace' font-size="13">worktree/fix</text>      <circle cx="858" cy="515" r="4.5" fill="#34D399"/>    </g>
+    <g filter="url(#or-shadow)">      <rect x="496" y="582" width="420" height="132" rx="16" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1.2"/>      <rect x="496" y="606" width="3.5" height="84" rx="2" fill="#3B82F6"/>      <text x="522" y="620" fill="#3B82F6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="11.5" font-weight="650" letter-spacing="1.8">回归审查</text>      <rect x="772" y="602" width="122" height="26" rx="13" fill="#1E1E24" stroke="#FFFFFF" stroke-opacity="0.08"/>      <text x="833" y="619.5" text-anchor="middle" fill="#D1D1D6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="12" font-weight="500">Ollama 本地</text>      <text x="522" y="658" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="22" font-weight="600" letter-spacing="-0.3">补齐并发回归测试</text>      <text x="522" y="690" fill="#6E6E73" font-family='"SF Mono", "JetBrains Mono", Menlo, ui-monospace, monospace' font-size="13">worktree/verify</text>      <circle cx="882" cy="685" r="4.5" fill="#34D399"/>    </g>
+    <!-- Human Gate -->
+    <path d="M 1244 478 L 1300 478" fill="none" stroke="#F59E0B" stroke-opacity="0.72" stroke-width="1.8"/>
+    <circle cx="1300" cy="478" r="3.5" fill="#34D399"/>
+    <g filter="url(#or-shadow)">
+      <rect x="1028" y="388" width="216" height="180" rx="18" fill="#191610" stroke="#F59E0B" stroke-opacity="0.48" stroke-width="1.4"/>
+      <text x="1054" y="426" fill="#F59E0B" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="11.5" font-weight="650" letter-spacing="2.0">人工审批</text>
+      <text x="1054" y="474" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="24" font-weight="650" letter-spacing="-0.4">审阅与放行</text>
+      <text x="1054" y="514" fill="#A1A1A6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="14">逐行差异确认</text>
+      <rect x="1054" y="534" width="64" height="10" rx="5" fill="#F59E0B" fill-opacity="0.28"/>
+    </g>
+    <!-- Verified Output -->
+    <g filter="url(#or-shadow)">
+      <rect x="1300" y="388" width="216" height="180" rx="18" fill="#101815" stroke="#34D399" stroke-opacity="0.45" stroke-width="1.4"/>
+      <text x="1326" y="426" fill="#34D399" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="11.5" font-weight="650" letter-spacing="2.0">已验证</text>
+      <text x="1326" y="474" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="24" font-weight="650" letter-spacing="-0.4">干净补丁</text>
+      <text x="1326" y="514" fill="#A1A1A6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="14">可追溯变更集</text>
+      <circle cx="1334" cy="540" r="6" fill="#34D399"/>
+      <rect x="1350" y="535" width="76" height="10" rx="5" fill="#34D399" fill-opacity="0.26"/>
+    </g>
+    <!-- Minimal timeline rail -->
+    <line x1="88" y1="814" x2="1516" y2="814" stroke="#FFFFFF" stroke-opacity="0.06"/>
+    <circle cx="222" cy="814" r="3" fill="#FFFFFF" fill-opacity="0.35"/>
+    <circle cx="694" cy="814" r="3" fill="#34D399" fill-opacity="0.7"/>
+    <circle cx="1136" cy="814" r="3" fill="#F59E0B" fill-opacity="0.8"/>
+    <circle cx="1408" cy="814" r="3" fill="#34D399" fill-opacity="0.9"/>
+
+  </g>
+  <rect x="0.75" y="0.75" width="1598.5" height="898.5" rx="28" fill="none" stroke="url(#or-rim)" stroke-width="1.5"/>
+</svg>

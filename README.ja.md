@@ -10,6 +10,10 @@
 
 [最初の質問](docs/content/ja/start/intro.md) · [CLI を接続](docs/content/ja/models/local.md) · [差分を確認](docs/content/ja/workspace/review.md) · [承認を設定](docs/content/ja/workspace/workflow.md)
 
+![MateOne ライブデモ — Arena・エージェントチーム・Git Diff・承認ワークフロー](docs/public/readme/mateone-demo.gif)
+
+[![マルチエージェント協調 — 1 つの目標、3 つの独立 Worktree、1 つの検証済みパッチ](docs/public/readme/ja-orchestration.png)](docs/public/readme/ja-orchestration.svg)
+
 ## MateOne の全体像
 
 | 項目 | 今すぐ使える機能 |
@@ -93,6 +97,8 @@ docker compose ps
 少し調べるだけなら `@` で関係するファイルや注釈付きスクリーンショットを添付します。調査とテストを分けたいときは[エージェントチーム](docs/content/ja/workspace/orca.md)で個別の Worktree を割り当ててから実行してください。
 
 [![Git Diff · 会話の横で差分と行コメントを確認](docs/public/readme/ja-diff.png)](docs/public/screens/ja-diff.webp)
+
+![エージェントチーム · 独立した Git Worktree で並列実行](docs/public/readme/ja-team.png)
 
 修正後は `/diff` で各メモのタイマーが独立しているか、両方の削除を網羅するテストがあるかを確認します。**`/review` は未ステージの差分を即座に送信します。** クラウドモデルへ送る前に公開してよいコードか確認してください。
 

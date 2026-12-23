@@ -10,6 +10,10 @@
 
 [Primera consulta](docs/content/es/start/intro.md) · [Conectar una CLI](docs/content/es/models/local.md) · [Revisar cambios](docs/content/es/workspace/review.md) · [Configurar aprobaciones](docs/content/es/workspace/workflow.md)
 
+![Demostración real de MateOne — Arena, Equipo Agente, Git Diff y Flujo de aprobación](docs/public/readme/mateone-demo.gif)
+
+[![Orquestación multiagente — Un objetivo, tres worktrees aislados, un parche verificado](docs/public/readme/es-orchestration.png)](docs/public/readme/es-orchestration.svg)
+
 ## MateOne de un vistazo
 
 | Área | Qué funciona hoy |
@@ -93,6 +97,8 @@ Muestra la evidencia y escribe una prueba que falle antes de tocar la implementa
 Para una consulta puntual, adjunta archivos con `@` o pega capturas anotadas. Para cambios mayores, divide el trabajo en [Equipos de agentes](docs/content/es/workspace/orca.md) con árboles Git separados antes de iniciar **Plan & Run**.
 
 [![Git Diff · Revisa cambios y comentarios junto al chat](docs/public/readme/es-diff.png)](docs/public/screens/es-diff.webp)
+
+![Equipo Agente · Delega en árboles Git aislados](docs/public/readme/es-team.png)
 
 Usa `/diff` para confirmar si cada nota conserva su temporizador y si la prueba cubre ambos borrados. **`/review` envía de inmediato los cambios sin preparar.** Verifica qué datos puedes compartir antes de usar modelos en la nube.
 

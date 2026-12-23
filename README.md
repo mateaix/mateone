@@ -10,6 +10,10 @@
 
 [Try one prompt](docs/content/en/start/intro.md) · [Connect a CLI](docs/content/en/models/local.md) · [Review a patch](docs/content/en/workspace/review.md) · [Set up approvals](docs/content/en/workspace/workflow.md)
 
+![MateOne live product demo — Arena, Agent Team, Git Diff, and Workflow Approval](docs/public/readme/mateone-demo.gif)
+
+[![Multi-agent orchestration — One goal, three isolated Git worktrees, one verified patch](docs/public/readme/en-orchestration.png)](docs/public/readme/en-orchestration.svg)
+
 ## MateOne at a glance
 
 | Area | What works today |
@@ -93,6 +97,8 @@ Show the evidence and write a failing test. Wait for my approval before changing
 For a quick check, attach relevant files with `@` or paste annotated screenshots directly into the composer. For a larger change, have one member of an [Agent Team](docs/content/en/workspace/orca.md) trace the timer while another writes a regression test. Set up separate worktrees before choosing **Plan & Run**. That button starts work immediately.
 
 [![Git Diff · Inspect the changes beside the conversation](docs/public/readme/en-diff.png)](docs/public/screens/en-diff.webp)
+
+![Agent Team · Delegate across isolated Git worktrees](docs/public/readme/en-team.png)
 
 Use `/diff` to see whether each note has its own timer and whether the test covers both deletions. **`/review` immediately sends unstaged changes.** Check staged edits separately. Confirm what you can share before sending code to a cloud model.
 

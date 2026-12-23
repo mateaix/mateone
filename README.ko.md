@@ -10,6 +10,10 @@
 
 [첫 질문](docs/content/ko/start/intro.md) · [CLI 연결](docs/content/ko/models/local.md) · [변경 검토](docs/content/ko/workspace/review.md) · [승인 설정](docs/content/ko/workspace/workflow.md)
 
+![MateOne 실제 제품 데모 — Arena, 에이전트 팀, Git Diff, 승인 워크플로](docs/public/readme/mateone-demo.gif)
+
+[![멀티 에이전트 오케스트레이션 — 하나의 목표, 세 개의 격리 워크트리, 검증된 패치](docs/public/readme/ko-orchestration.png)](docs/public/readme/ko-orchestration.svg)
+
 ## 한눈에 보는 MateOne
 
 | 영역 | 지금 바로 되는 기능 |
@@ -93,6 +97,8 @@ docker compose ps
 짧은 확인은 `@`로 관련 파일이나 주석 스크린샷을 첨부하면 됩니다. 구현과 테스트를 나눌 때는 [에이전트 팀](docs/content/ko/workspace/orca.md)에서 별도 워크트리를 할당한 뒤 실행하세요.
 
 [![Git Diff · 대화 옆에서 변경 사항과 줄별 코멘트 확인](docs/public/readme/ko-diff.png)](docs/public/screens/ko-diff.webp)
+
+![에이전트 팀 · 격리된 Git 워크트리에서 병렬 협업](docs/public/readme/ko-team.png)
 
 수정 후 `/diff`로 각 메모의 타이머가 분리되었는지, 테스트가 두 번의 삭제를 모두 다루는지 확인하세요. **`/review`는 스테이징되지 않은 변경 사항을 즉시 전송합니다.** 클라우드 모델을 쓰기 전에 외부 전송 가능 여부를 먼저 확인하세요.
 

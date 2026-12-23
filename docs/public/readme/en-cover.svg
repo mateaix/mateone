@@ -1,25 +1,82 @@
-<svg lang="en" xmlns="http://www.w3.org/2000/svg" width="1200" height="384" viewBox="0 0 1200 384" role="img" font-family="Arial, sans-serif">
-<title>MateOne · Many agents. One workspace.</title>
-<rect width="1200" height="384" rx="28" fill="#121314"/>
-<g transform="translate(56 50)">
-  <rect x="0.5" y="0.5" width="63" height="63" rx="17" fill="#f5f5f2" stroke="#141413" stroke-opacity=".14"/>
-  <path fill="#141413" transform="translate(6 0) skewX(-10)" d="M10 50V29a13 13 0 0 1 22-9.38A13 13 0 0 1 54 29v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5Z"/>
-</g>
-<text x="140" y="99" font-size="52" font-weight="700" fill="#f5f5f2">MateOne</text>
-<text x="56" y="211" font-size="56" font-weight="700" fill="#f5f5f2">Many agents. One workspace.</text>
-<g transform="translate(56 267)">
-<rect width="346" height="70" rx="16" stroke="#3a3c40" fill="#191b1c"/>
-<text x="22" y="45" font-size="26" font-weight="700" fill="#89e4ca">01</text>
-<text x="77" y="45" font-size="26" fill="#f5f5f2">Compare models</text>
-</g>
-<g transform="translate(427 267)">
-<rect width="346" height="70" rx="16" stroke="#3a3c40" fill="#191b1c"/>
-<text x="22" y="45" font-size="26" font-weight="700" fill="#abc9ff">02</text>
-<text x="77" y="45" font-size="26" fill="#f5f5f2">Review changes</text>
-</g>
-<g transform="translate(798 267)">
-<rect width="346" height="70" rx="16" stroke="#3a3c40" fill="#191b1c"/>
-<text x="22" y="45" font-size="26" font-weight="700" fill="#ffca86">03</text>
-<text x="77" y="45" font-size="26" fill="#f5f5f2">Approve a run</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" lang="en" role="img" aria-label="MateOne — Many agents. One workspace.">
+  <defs>
+    <radialGradient id="cv-softbox" cx="50%" cy="-8%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.085"/>
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#0A0A0C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cv-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="cv-rust-top" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#34D399" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cv-java-top" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cv-gate-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="cv-filament-l" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="cv-filament-r" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+    </linearGradient>
+    <clipPath id="cv-outer-clip">
+      <rect x="0.5" y="0.5" width="1599" height="899" rx="28"/>
+    </clipPath>
+    <filter id="cv-shadow" x="-12%" y="-12%" width="124%" height="132%">
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#cv-outer-clip)">
+    <rect width="1600" height="900" fill="#0A0A0C"/>
+    <rect width="1600" height="900" fill="url(#cv-softbox)"/>
+    <g transform="translate(768, 86)">
+      <rect width="64" height="64" rx="18" fill="#F5F5F2" stroke="#FFFFFF" stroke-opacity="0.28"/>
+      <path fill="#111113" transform="translate(6, 0) skewX(-10)" d="M10 50V29a13 13 0 0 1 22-9.38A13 13 0 0 1 54 29v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5V29a4.25 4.25 0 0 0-8.5 0v16l-9 5Z"/>
+    </g>
+    <text x="800" y="198" text-anchor="middle" fill="#6E6E73" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="14" font-weight="600" letter-spacing="3.2">MATEONE  ·  OPEN SOURCE  ·  RUST + JAVA</text>
+    <text x="800" y="284" text-anchor="middle" fill="#F5F5F7" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="68" font-weight="700" letter-spacing="-1.8">Many agents. One workspace.</text>
+    <text x="800" y="336" text-anchor="middle" fill="#A1A1A6" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="22" font-weight="400">30 local CLIs. Parallel worktrees. Zero telemetry.</text>
+    <path d="M 310 458 C 430 458, 445 588, 520 588" fill="none" stroke="url(#cv-filament-l)" stroke-width="1.4"/>    <rect x="92" y="434" width="218" height="48" rx="24" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11"/>    <circle cx="122" cy="458" r="4.5" fill="#F59E0B"/>    <text x="140" y="463.5" fill="#E5E5EA" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="16" font-weight="500">Claude Code</text>
+    <path d="M 310 568 C 430 568, 445 588, 520 588" fill="none" stroke="url(#cv-filament-l)" stroke-width="1.4"/>    <rect x="92" y="544" width="218" height="48" rx="24" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11"/>    <circle cx="122" cy="568" r="4.5" fill="#34D399"/>    <text x="140" y="573.5" fill="#E5E5EA" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="16" font-weight="500">Codex CLI</text>
+    <path d="M 310 678 C 430 678, 445 588, 520 588" fill="none" stroke="url(#cv-filament-l)" stroke-width="1.4"/>    <rect x="92" y="654" width="218" height="48" rx="24" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11"/>    <circle cx="122" cy="678" r="4.5" fill="#3B82F6"/>    <text x="140" y="683.5" fill="#E5E5EA" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="16" font-weight="500">Gemini CLI</text>
+    <path d="M 1290 458 C 1170 458, 1155 588, 1080 588" fill="none" stroke="url(#cv-filament-r)" stroke-width="1.4"/>    <rect x="1290" y="434" width="218" height="48" rx="24" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11"/>    <circle cx="1320" cy="458" r="4.5" fill="#E5E7EB"/>    <text x="1338" y="463.5" fill="#E5E5EA" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="16" font-weight="500">Kimi Code</text>
+    <path d="M 1290 568 C 1170 568, 1155 588, 1080 588" fill="none" stroke="url(#cv-filament-r)" stroke-width="1.4"/>    <rect x="1290" y="544" width="218" height="48" rx="24" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11"/>    <circle cx="1320" cy="568" r="4.5" fill="#34D399"/>    <text x="1338" y="573.5" fill="#E5E5EA" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="16" font-weight="500">Ollama</text>
+    <path d="M 1290 678 C 1170 678, 1155 588, 1080 588" fill="none" stroke="url(#cv-filament-r)" stroke-width="1.4"/>    <rect x="1290" y="654" width="218" height="48" rx="24" fill="#131316" stroke="#FFFFFF" stroke-opacity="0.11"/>    <circle cx="1320" cy="678" r="4.5" fill="#A1A1A6"/>    <text x="1338" y="683.5" fill="#E5E5EA" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Helvetica Neue", sans-serif' font-size="16" font-weight="500">Aider</text>
+    <g filter="url(#cv-shadow)">
+      <rect x="520" y="408" width="560" height="390" rx="20" fill="#131316" stroke="url(#cv-rim)" stroke-width="1.4"/>
+      <rect x="520" y="408" width="560" height="44" rx="20" fill="#1A1A1F"/>
+      <rect x="520" y="432" width="560" height="20" fill="#1A1A1F"/>
+      <line x1="520" y1="452" x2="1080" y2="452" stroke="#FFFFFF" stroke-opacity="0.08"/>
+      <circle cx="546" cy="430" r="5" fill="#FF5F57" fill-opacity="0.8"/>
+      <circle cx="564" cy="430" r="5" fill="#FEBC2E" fill-opacity="0.8"/>
+      <circle cx="582" cy="430" r="5" fill="#28C840" fill-opacity="0.8"/>
+      <rect x="544" y="476" width="124" height="296" rx="12" fill="#0E0E11" stroke="#FFFFFF" stroke-opacity="0.06"/>
+      <rect x="560" y="498" width="88" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.16"/>
+      <rect x="560" y="524" width="68" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.08"/>
+      <rect x="560" y="546" width="76" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.08"/>
+      <rect x="560" y="568" width="58" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.06"/>
+      <rect x="688" y="476" width="368" height="196" rx="12" fill="#18181D" stroke="#FFFFFF" stroke-opacity="0.08"/>
+      <rect x="708" y="498" width="160" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.22"/>
+      <rect x="708" y="526" width="300" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.09"/>
+      <rect x="708" y="546" width="268" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.07"/>
+      <rect x="708" y="582" width="152" height="66" rx="10" fill="#10211B" stroke="#34D399" stroke-opacity="0.32"/>
+      <rect x="876" y="582" width="156" height="66" rx="10" fill="#131B29" stroke="#3B82F6" stroke-opacity="0.32"/>
+      <rect x="688" y="694" width="368" height="78" rx="14" fill="#1D1D22" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <circle cx="1028" cy="733" r="16" fill="#F5F5F7"/>
+    </g>
+  </g>
+  <rect x="0.75" y="0.75" width="1598.5" height="898.5" rx="28" fill="none" stroke="url(#cv-rim)" stroke-width="1.5"/>
 </svg>

@@ -61,6 +61,7 @@ MateOne 帮你把本机已经装好的 **30 个编程 CLI**（其中 **16 款支
 - **16 款 ACP 暖连接池 + Codex App Server**：对于 `kimi-code`、`opencode`、`gemini-cli`、`qoder`、`qwen-code`、`codebuddy`、`workbuddy`、`iflow`、`deepseek-harness`、`github-copilot`、`goose`、`kiro`、`auggie`、`kilo`、`vibe`、`rovo-dev` 及 `codex`，第一次提问完成启动与目录握手后，同一目录下追问直接复用会话进程，通常几十毫秒内开始流式输出。
 - **闲置自动回收**：同一套参数最多保留 2 个常驻进程，闲置 3 分钟后自动释放；随时可在顶部 **Monitor** 手动清理。
 - **损坏 Shim 自动过滤**：扫描版本输出时自动识别跨架构缺失二进制等损坏 shim（如部分平台下残留的全局 npm wrapper），避免把不可用命令误标为已就绪。
+- **原生系统指令路由与 `taiyi --no-cwd`**：支持原生系统指令参数直传的 CLI（避免在用户提示词前拼接包裹标签污染上下文）会自动走对应原生通道；无工作目录会话调用太一工作 CLI 时自动附加 `--no-cwd`。
 - **多格式自动模型探测**：自动读取 TOML（`codex`、`kimi-code`、`vibe`、`openhands`）、JSON（`claude-code`、`gemini-cli`、`opencode` 等）与 YAML（`aider`、`goose`、`rovo-dev`）配置文件，直接在卡片头部展示当前默认模型标签。
 - **单个快速测试与批量测试**：可点击任意已就绪 CLI 的「测试」验证端到端连通性与耗时，或在顶部一键「批量测试」按 `plan` 只读模式顺序检活并显示 `通过/总数`。
 - **只读安装识别与自动更新检查**：区分 `homebrew`、`npm`、`volta`、`mise`、`app-bundle`、`standalone` 等安装来源；只读目录给出清晰升级命令，可写目录支持一键更新。

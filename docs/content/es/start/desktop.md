@@ -4,7 +4,7 @@ Para los modelos del equipo basta el navegador. La aplicación de escritorio per
 
 ## Dónde descargar
 
-[GitHub · Código fuente](https://github.com/mateaix/mateone) · [GitHub Releases · Versiones](https://github.com/mateaix/mateone/releases)
+[GitHub · Código fuente](https://github.com/mateaix/mateone) · [GitHub Releases · Versiones](https://github.com/mateaix/mateone/releases) · [Gitee Releases · Espejo](https://gitee.com/mateos/mateone/releases)
 
 Descarga el paquete que corresponda a tu sistema y procesador, y verifica el hash con `SHA256SUMS.txt`:
 
@@ -16,6 +16,8 @@ Descarga el paquete que corresponda a tu sistema y procesador, y verifica el has
 | Linux (64 bits) | `.deb` / `.rpm` (`x86_64`) | Instala `.deb` con `apt` en Debian/Ubuntu o `.rpm` con `dnf` en Fedora/RHEL. |
 
 **¿Falta el instalador o no reconoces al editor?** Detén la instalación y revisa la versión y la arquitectura. Prueba la [versión web desde el código fuente](install.md) o compila la aplicación de escritorio como se indica abajo.
+
+Desde `v0.2.0`, **Ajustes → General y apariencia → Actualizaciones de escritorio** ofrece actualizaciones automáticas firmadas con Ed25519 desde GitHub Releases con respaldo en Gitee. Si vienes de `v0.1.0`, instala `v0.2.0` encima una vez; la configuración y `~/.mateone/` se conservan.
 
 ## Primer inicio
 

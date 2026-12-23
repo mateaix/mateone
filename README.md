@@ -20,6 +20,7 @@
 | **Parallel Agent Teams & Worktrees** | Run teammates in isolated Git worktrees, review **Split / Unified** diffs with file filter & post-turn auto-refresh, inspect smart collapsible code blocks (wrap + terminal prefill), track per-turn ChangeSets with rich rewind preview, and confirm high-risk actions via flattened tool-call & approval cards. |
 | **Daily workflow** | Folder popover (Extra Dirs + Worktrees), pinned Plan/Todo bar, interactive clarification cards, voice dictation, visual Cron builder with global run timeline, **8 IM platforms** with official brand icons, and 12-week heatmap. Customize the sidebar and use `⌘F` / `⌘/` / `⌘±`. |
 | **Solo laptop → Enterprise server** | Run solo in SQLite mode with no Java required. Switch to Hybrid or Docker Compose for multi-tenant RBAC, Flyway V6/V7 persistence, org FinOps/DLP Governance console, live SSE sync, IM approval dispatch, real SSH / cloud sandbox compute offload, and Executive ROI—all in this repo. |
+| **Signed Desktop Auto-Updates** | Starting from `v0.2.0`, macOS and Windows desktop builds include Ed25519-verified in-app auto-updates via GitHub Releases with Gitee fallback (`docs/releases/latest-gitee.json`). |
 
 ## Quick start
 

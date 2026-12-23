@@ -20,6 +20,7 @@
 | **并行智能体团队与 Git Worktree** | 多成员在各自独立的 Git 工作树里并行改代码，支持 **Split / Unified 双模式 Diff**、文件过滤与轮次后自动刷新，智能代码块（换行 / 折叠 / 一键预填终端）、富信息回滚预览、扁平化工具调用卡片与审批确认。 |
 | **日常顺手功能** | 工作区目录浮层（Extra Dirs / Worktree）、顶部固定 Plan/Todo 条、单选/多选追问卡、语音听写、可视化 Cron 调度与全局执行时间线、**8 大 IM 平台**官方图标、12 周活跃热力图、自定义侧栏与 `⌘F` / `⌘/` / `⌘±`。 |
 | **个人单机 → 企业级控制平面** | 个人本机走免 Java 的 SQLite 模式，启动就能用；团队/企业可切换混合模式或 Docker Compose，开启多租户 RBAC、Flyway V6/V7 持久化、策略治理控制台、实时 SSE 事件流、IM 审批卡派发、真实 SSH/云沙箱算力卸载与高管 ROI 账本。 |
+| **桌面端签名自动更新** | 自 `v0.2.0` 起内置 Tauri v2 Ed25519 签名校验应用内自动更新（GitHub Releases 主源 + Gitee `docs/releases/latest-gitee.json` 回退）。 |
 
 ## 快速开始
 

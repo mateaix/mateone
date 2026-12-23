@@ -114,7 +114,7 @@ xcrun notarytool store-credentials "mateone-notarize" \
 export APPLE_NOTARY_PROFILE="mateone-notarize"
 bash scripts/desktop-release.sh --mac --notarize
 # 或对已生成的签名 DMG 单独公证：
-bash scripts/desktop-notarize-macos.sh release-artifacts/MateOne_0.1.0_aarch64.dmg release-artifacts/MateOne_0.1.0_x64.dmg
+bash scripts/desktop-notarize-macos.sh release-artifacts/MateOne_0.2.0_aarch64.dmg release-artifacts/MateOne_0.2.0_x64.dmg
 ```
 
 ### 模式 2：App Store Connect API Key（CI 推荐）
@@ -139,20 +139,20 @@ bash scripts/desktop-notarize-macos.sh
 
 ```bash
 # 验证 DMG 签名与镜像完整性
-codesign --verify --strict --verbose=2 release-artifacts/MateOne_0.1.0_aarch64.dmg
-codesign -dvv release-artifacts/MateOne_0.1.0_aarch64.dmg
-hdiutil verify release-artifacts/MateOne_0.1.0_aarch64.dmg
+codesign --verify --strict --verbose=2 release-artifacts/MateOne_0.2.0_aarch64.dmg
+codesign -dvv release-artifacts/MateOne_0.2.0_aarch64.dmg
+hdiutil verify release-artifacts/MateOne_0.2.0_aarch64.dmg
 
 # 挂载后验证 .app 与内嵌 sidecar
-hdiutil attach release-artifacts/MateOne_0.1.0_aarch64.dmg -nobrowse -readonly -mountpoint /tmp/mateone-verify
+hdiutil attach release-artifacts/MateOne_0.2.0_aarch64.dmg -nobrowse -readonly -mountpoint /tmp/mateone-verify
 file /tmp/mateone-verify/MateOne.app/Contents/MacOS/*
 codesign --verify --deep --strict --verbose=2 /tmp/mateone-verify/MateOne.app
 codesign -dvv /tmp/mateone-verify/MateOne.app/Contents/MacOS/mateone
 hdiutil detach /tmp/mateone-verify
 
 # 完成公证后验证装订票据与 Gatekeeper
-xcrun stapler validate release-artifacts/MateOne_0.1.0_aarch64.dmg
-spctl --assess --type open --context context:primary-signature --verbose=4 release-artifacts/MateOne_0.1.0_aarch64.dmg
+xcrun stapler validate release-artifacts/MateOne_0.2.0_aarch64.dmg
+spctl --assess --type open --context context:primary-signature --verbose=4 release-artifacts/MateOne_0.2.0_aarch64.dmg
 ```
 
 ## 7. GitHub Actions Secrets（可选）
@@ -165,6 +165,8 @@ spctl --assess --type open --context context:primary-signature --verbose=4 relea
 | `APPLE_ID` | Apple ID 邮箱 |
 | `APPLE_PASSWORD` | App 专用密码 |
 | `APPLE_TEAM_ID` | 10 位 Team ID |
+| `TAURI_SIGNING_PRIVATE_KEY` | Tauri v2 自动更新 Ed25519 私钥内容（独立于 Apple Developer ID 代码签名证书，对应 `tauri.conf.json` 中的 `pubkey`） |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 可选；Ed25519 私钥口令 |
 
 ## 8. 常见问题排查
 

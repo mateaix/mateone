@@ -4,7 +4,7 @@
 
 ## インストーラーの入手
 
-[GitHub · ソースコード](https://github.com/mateaix/mateone) · [GitHub Releases · リリース](https://github.com/mateaix/mateone/releases)
+[GitHub · ソースコード](https://github.com/mateaix/mateone) · [GitHub Releases · リリース](https://github.com/mateaix/mateone/releases) · [Gitee Releases · ミラー](https://gitee.com/mateos/mateone/releases)
 
 お使いの OS・CPU に合うパッケージを選び、配布ページの `SHA256SUMS.txt` で整合性を確認してください。
 
@@ -16,6 +16,8 @@
 | Linux (64-bit) | `.deb` / `.rpm` (`x86_64`) | Debian/Ubuntu は `.deb`（`apt`）、Fedora/RHEL 系は `.rpm`（`dnf`）を使用します。 |
 
 **対応する配布物がない、または発行元が違う場合**はインストールを中止してバージョンと CPU を確認します。[ソース版](install.md)でウェブ画面を試すか、以下の手順でデスクトップ版をビルドします。
+
+`v0.2.0` 以降、「設定 → 一般と外観 → デスクトップ更新」から Ed25519 署名検証付きのアプリ内自動更新（GitHub Releases 主系 + Gitee フォールバック）を利用できます。`v0.1.0` から移行する場合は `v0.2.0` を一度上書きインストールしてください（設定と `~/.mateone/` データは保持されます）。
 
 ## 初回起動
 

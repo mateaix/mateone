@@ -4,7 +4,7 @@
 
 ## 在哪里下载安装包
 
-[GitHub · 开源项目](https://github.com/mateaix/mateone) · [GitHub Releases · 发行版本](https://github.com/mateaix/mateone/releases)
+[GitHub · 开源项目](https://github.com/mateaix/mateone) · [GitHub Releases · 发行版本](https://github.com/mateaix/mateone/releases) · [Gitee Releases · 国内镜像](https://gitee.com/mateos/mateone/releases)
 
 按你的电脑系统与处理器架构选择对应安装包，并对照发布页里的 `SHA256SUMS.txt` 校验文件：
 
@@ -16,6 +16,8 @@
 | Linux (64 位) | `.deb` / `.rpm` (`x86_64`) | Debian/Ubuntu 执行 `sudo apt install ./MateOne*.deb`，Fedora/RHEL 执行 `sudo dnf install ./MateOne*.rpm`。 |
 
 **没有匹配的安装包，或发布者与预期不符？** 暂停安装，核对版本和处理器架构。可按[源码启动指南](install.md)试用网页版，或按下文构建桌面端。
+
+自 `v0.2.0` 起，桌面端在「设置 → 通用与外观 → 桌面端更新」中内置 Ed25519 签名校验的应用内自动更新（GitHub Releases 主源 + Gitee 回退）。若当前版本为 `v0.1.0`，请先直接覆盖安装一次 `v0.2.0`，原有配置与 `~/.mateone/` 数据会自动保留。
 
 ## 第一次打开
 

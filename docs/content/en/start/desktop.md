@@ -4,7 +4,7 @@ A browser is enough for team models. Use the desktop app for local files, Git an
 
 ## Find an installer
 
-[GitHub · Source code](https://github.com/mateaix/mateone) · [GitHub Releases · Desktop releases](https://github.com/mateaix/mateone/releases)
+[GitHub · Source code](https://github.com/mateaix/mateone) · [GitHub Releases · Desktop releases](https://github.com/mateaix/mateone/releases) · [Gitee Releases · Mirror](https://gitee.com/mateos/mateone/releases)
 
 Pick the package matching your OS and CPU architecture and verify against `SHA256SUMS.txt` from Releases:
 
@@ -16,6 +16,8 @@ Pick the package matching your OS and CPU architecture and verify against `SHA25
 | Linux (64-bit) | `.deb` / `.rpm` (`x86_64`) | Install `.deb` via `apt` on Debian/Ubuntu, or `.rpm` via `dnf` on Fedora/RHEL. |
 
 **No matching installer or an unexpected publisher?** Stop and check the release and CPU architecture. Use the [source build](install.md) to try the web workspace, or build the desktop window below.
+
+Starting from `v0.2.0`, **Settings → General and Appearance → Desktop Updates** provides Ed25519-signed in-app auto-updates via GitHub Releases with Gitee fallback. Users on `v0.1.0` should install `v0.2.0` directly over it once; settings and `~/.mateone/` data are preserved.
 
 ## First launch
 

@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Redesigned automation display with a visual schedule builder, script-mode shell command execution, preserved run history after schedule deletion, and a global execution history timeline.
 - **Personalization & Local Usage Analytics**:
   - Added customizable sidebar navigation (`SidebarNavCustomizeModal`), 12-week Usage Activity Heatmap with active streak counter and 7-day cadence bars, reading appearance popover (`90%–125%` text scale, `⌘-` / `⌘+` / `⌘0`, bubble styles), and searchable keyboard shortcuts cheat sheet (`⌘/` / `Ctrl+/`).
+- **Signed Desktop Auto-Updater (`tauri-plugin-updater`)**:
+  - Integrated Tauri v2 signed auto-updates with Ed25519 signature verification (`pubkey` pinned in `apps/desktop/src-tauri/tauri.conf.json`), dual-source manifest resolution (GitHub Releases primary `latest.json` with Gitee mirror `docs/releases/latest-gitee.json` fallback), signed macOS `.app.tar.gz`/`.sig` and Windows NSIS `.sig` artifacts, and the **Settings → Desktop Updates** panel (`SettingsDesktopUpdateSection`) localized across all 5 languages.
+  - Note: Because `v0.1.0` shipped without an embedded updater, `v0.1.0 → v0.2.0` requires a one-time direct installer install (preserving `vip.mate.mateone.desktop` and `~/.mateone/` data); starting from **`v0.2.0`**, in-app one-click upgrades are supported.
 - **Curated Documentation & Release Notes**:
   - Added `docs/releases/en/0.2.0.md` and `docs/releases/zh-CN/0.2.0.md`, and refreshed the 5-language READMEs, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/USER_GUIDE.md`, and `apps/desktop/` packaging guides for `v0.2.0`.
 

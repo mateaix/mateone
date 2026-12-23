@@ -20,6 +20,7 @@
 | **Equipos de agentes y Worktrees** | Trabaja en árboles Git aislados con visor **Split / Unified** (filtro y actualización automática), bloques de código con ajuste/envío a terminal, vista previa de reversión, tarjetas planas de herramientas y aprobaciones. |
 | **Flujo diario** | Popover de carpetas (Extra Dirs y Worktrees), barra fija Plan/Todo, tarjetas de aclaración, dictado por voz, programador Cron visual con línea de tiempo global, **8 plataformas IM** con iconos oficiales, mapa de calor de 12 semanas y `⌘F` / `⌘/` / `⌘±`. |
 | **Equipo personal → Servidor empresarial** | Empieza en SQLite local sin Java. Cambia a modo híbrido o Docker Compose para RBAC multi-tenant, persistencia Flyway V6/V7, consola de Gobernanza, flujo SSE en vivo, envío real de aprobaciones IM, descarga SSH/sandbox y ROI agregado. |
+| **Actualización automática firmada** | Desde `v0.2.0`, la app de escritorio incluye actualizaciones integradas verificadas con Ed25519 vía GitHub Releases y respaldo en Gitee (`docs/releases/latest-gitee.json`). |
 
 ## Inicio rápido
 

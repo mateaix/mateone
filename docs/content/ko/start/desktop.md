@@ -4,7 +4,7 @@
 
 ## 설치 파일 찾기
 
-[GitHub · 소스 코드](https://github.com/mateaix/mateone) · [GitHub Releases · 릴리스](https://github.com/mateaix/mateone/releases)
+[GitHub · 소스 코드](https://github.com/mateaix/mateone) · [GitHub Releases · 릴리스](https://github.com/mateaix/mateone/releases) · [Gitee Releases · 미러](https://gitee.com/mateos/mateone/releases)
 
 운영체제와 CPU에 맞는 설치 파일을 받고 릴리스의 `SHA256SUMS.txt`로 무결성을 확인하세요.
 
@@ -16,6 +16,8 @@
 | Linux (64비트) | `.deb` / `.rpm` (`x86_64`) | Debian/Ubuntu는 `apt`로 `.deb`, Fedora/RHEL은 `dnf`로 `.rpm`을 설치하세요. |
 
 **설치 파일이 없거나 게시자가 다른가요?** 설치를 멈추고 버전과 CPU 아키텍처를 확인하세요. [소스로 웹 버전 실행](install.md)을 시도하거나 아래 절차로 데스크톱 앱을 빌드하세요.
+
+`v0.2.0`부터 **설정 → 일반 및 모양 → 데스크톱 업데이트**에서 Ed25519 서명 검증을 거치는 앱 내 자동 업데이트(GitHub Releases 기본 + Gitee 폴백)를 제공합니다. `v0.1.0` 사용자는 `v0.2.0`을 한 번 덮어씌워 설치하면 기존 설정과 `~/.mateone/` 데이터가 유지됩니다.
 
 ## 처음 실행
 

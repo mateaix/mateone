@@ -5,6 +5,7 @@ Native multi-platform desktop wrapper for MateOne (macOS / Windows / Linux).
 ## What It Bundles
 - Loads the prebuilt React 19 workbench (`apps/web/dist` in release builds, `http://127.0.0.1:5173` in dev).
 - Supervises the bundled `mateone` 4-service Rust sidecar (`:8081` LLM Bridge, `:8082` Agent Runtime, `:8083` Relay, `:8084` MCP Gateway) automatically when not already running externally.
+- Includes signed Ed25519 in-app auto-updates (`tauri-plugin-updater`) via GitHub Releases (`latest.json`) with Gitee fallback (`docs/releases/latest-gitee.json`). Note: `v0.1.0 → v0.2.0` requires a one-time direct installer install; starting from `v0.2.0`, automatic in-app upgrades are supported.
 - Supports both **Zero-Java Personal Mode** (files, Git diffs, 30 local CLIs, Ollama/Magpie, local memory, and persistent background Cron schedules) and **Hybrid Team Mode** connected to a Java control plane (such as `http://127.0.0.1:18080` or `https://your-team-host.example.com`).
 
 ## Run and Package

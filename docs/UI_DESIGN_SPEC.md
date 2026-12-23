@@ -47,7 +47,7 @@
 | `--mo-send-bg` / `--mo-send-fg` | `#171717` / `#ffffff` | `#ffffff` / `#0d0d0d` | 激活发送按钮 |
 | `--mo-send-disabled-bg` / `-fg` | `#e5e5e3` / `#a3a3a3` | `#323230` / `#757570` | 空输入禁用态发送按钮 |
 
-此外保留 `MateOne Midnight OLED`（纯黑 `#000000` 画布）与 `MateOne High Contrast Dark`（高对比边框 `#6e7681`）两套可选暗色预设。
+此外保留 `MateOne Midnight OLED`（纯黑 `#000000` 画布）与 `MateOne High Contrast Dark`（高对比边框 `#6e7681`）两套可选暗色预设。Git Diff 增删行、行号与高亮背景同样使用亮/暗语义化色板令牌，确保 Split / Unified 双模式下文本对比度达标。
 
 ---
 
@@ -91,7 +91,7 @@
    - 右下方：语音听写按钮（`VoiceInputButton` + 动态均衡器指示条 `ComposerRecordingBars`，行内编辑亦复用）与正圆发送按钮（`rounded-full`）；输入非空瞬间切换为高对比实色（Light `#171717` / Dark `#ffffff`），过渡时长 `100ms`，拒绝半灰慢过渡。
 2. **消息气泡、交互卡片与操作栏**
    - **用户消息**：`rounded-3xl` 可切换样式气泡（`tinted` / `outlined` / `minimal`）；附件显示在气泡顶部为可点击代码/图片/长粘贴芯片；超长消息自动折叠，支持行内编辑重发；操作栏（`复制 / 引用 / 重新编辑` + 时间）采用 `revealOnHover` 静默悬停显隐。
-   - **AI 回答**：左侧头像图标 + 无边框 Markdown 正文；工具调用支持按工作组折叠与详情灯箱预览；正文内 `path:line` 文件链接可点击跳转检查器或桌面文件管理器；顶部提供实时固定 Plan/Todo 进度条（`PinnedPlanTodoBar`），底部按需呈现单选/多选澄清追问卡片（`AskUserQuestionCard`）与中断恢复横幅；支持多选导出 Markdown 或 2× HiDPI PNG 分享卡。
+   - **AI 回答**：左侧头像图标 + 无边框 Markdown 正文；工具调用采用扁平单行卡片（执行中展示简洁状态，成功后自动折叠为一行摘要，失败保留完整错误详情，展开仅展示格式化命令与结果，折叠工具前过程说明）；代码块由智能 `CodeBlockCard` 渲染（支持自动换行切换、超过 28 行自动折叠、Shell 命令一键预填至终端）；右侧 Diff 面板支持 **Split / Unified** 双模式切换与文件过滤；正文内 `path:line` 文件链接可点击跳转检查器或桌面文件管理器；顶部提供实时固定 Plan/Todo 进度条（`PinnedPlanTodoBar`），底部按需呈现单选/多选澄清追问卡片（`AskUserQuestionCard`）与中断恢复横幅；支持多选导出 Markdown 或 2× HiDPI PNG 分享卡。
    - **导航与回到底部**：支持 `↑` 跳转上一条用户提问与会话内查找（`⌘F`）；距底部超过 `120px` 时浮现居中 `↓` 回到底部胶囊（流式生成时带新内容脉动提示）。
    - **Monitor 活跃热力图**：在 `ResourceMonitorPanel` 内嵌 12 周活跃热力图与近 7 天柱状节奏条（按会话水位增量同步）。
 3. **全局命令面板 (`⌘K`)**
@@ -101,6 +101,7 @@
 5. **基础 UI 原语组件库 (`apps/web/src/components/ui/`)**
    - **`UiSelect` (`toolbar | outline-pill | pill | field`)**：所有下拉选择器统一采用基于 `createPortal` + 自动上下翻转防裁切浮层（`.mo-popover-panel` + `--mo-popover-shadow`）的 `UiSelect` 原语；触发器强制 `inline-flex items-center leading-none`（`toolbar` / `outline-pill` / `pill` 严格对齐 `h-7 = 28px`，表单 `field` 严格对齐 `h-9 = 36px`），彻底消除浏览器原生 `<select>` 的基线偏下、黑边弹窗与箭头文字裁切问题。
    - **`UiButton` / `UiInput` / `UiTextarea`**：统一 `h-7` 顶栏控件与 `h-9` 表单行高基准，同一水平栅格内的输入框、下拉框与主按钮严格等高。
+   - **设置与治理扩展面板**：桌面端在「通用与外观」内嵌 `SettingsDesktopUpdateSection`（Ed25519 签名校验更新检查、进度与一键重启升级）；管理后台「企业治理」使用 `AdminGovernanceTab`（FinOps/DLP 策略发布、Rust Bridge 同步与组织共享记忆管理），两者均沿用相同的语义表面与按钮高度规范。
 
 ---
 
@@ -128,5 +129,5 @@
 2. **禁止过度框线噪音**：输入框内部禁止添加多余分割线，toolbar 小图标按钮禁止套独立矩形外框。
 3. **禁止半透明模糊蓝色禁用按钮**：禁用态必须使用明确的中性实色 Token（`--mo-send-disabled-bg`）。
 4. **禁止浅色模式弱对比类名**：所有页面状态提示与标签必须通过语义 Token 或 `500/600` 色阶保障 `>= 4.5:1` 文本对比度。
-5. **禁止硬编码未本地化文案**：页脚状态、时间分组与弹窗操作必须完整覆盖 `zh-CN` / `en` / `ja` / `es`。
+5. **禁止硬编码未本地化文案**：页脚状态、时间分组与弹窗操作必须完整覆盖 `zh-CN` / `en` / `ja` / `es` / `ko`。
 6. **禁止使用原生 `<select>`**：所有下拉选单必须通过 `UiSelect` 组件渲染，保证像素级垂直居中对齐与统一圆角浮层动效。

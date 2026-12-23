@@ -18,6 +18,9 @@
 | Windows (x64) | `x86_64-pc-windows-msvc` | `MateOne_0.2.0_x64-setup.exe` | NSIS 安装程序 |
 | Linux (x64) | `x86_64-unknown-linux-gnu` | `MateOne_0.2.0_amd64.deb`、`MateOne-0.2.0-1.x86_64.rpm`、`MateOne_0.2.0_amd64.AppImage` | Debian / RPM / AppImage |
 | 校验清单 | — | `SHA256SUMS.txt` | 全部发布包的 SHA-256 校验值 |
+| 自动更新产物（macOS） | `aarch64` / `x86_64-apple-darwin` | `MateOne_0.2.0_aarch64.app.tar.gz`（+`.sig`）、`MateOne_0.2.0_x64.app.tar.gz`（+`.sig`） | Tauri v2 Ed25519 签名更新包 |
+| 自动更新签名（Windows） | `x86_64-pc-windows-msvc` | `MateOne_0.2.0_x64-setup.exe.sig` | 对应 NSIS 安装包的 Ed25519 更新签名 |
+| 更新清单 | — | `latest.json`、`docs/releases/latest-gitee.json` | GitHub Releases 主源与 Gitee 回退清单 |
 
 > 说明：在原生 Linux 主机或 GitHub Actions 上默认构建 `deb,rpm,appimage`；在 macOS 上通过 Docker `linux/amd64` 模拟构建时，`linuxdeploy`（AppImage）可能因模拟环境限制失败，因此脚本在非 Linux 主机下默认构建 `deb,rpm`（如需尝试 AppImage，可显式传入 `--linux-bundles deb,rpm,appimage`）。
 
@@ -27,6 +30,7 @@
 
 - **通用工具**：Node.js 22.12+、npm、Python 3、Rust 稳定版（已安装 `aarch64-apple-darwin`、`x86_64-apple-darwin`、`x86_64-pc-windows-msvc`、`x86_64-unknown-linux-gnu` 目标）。
 - **macOS 签名**：Xcode Command Line Tools、`login` 钥匙串中的 `Developer ID Application` 证书及私钥（详见 [CODESIGNING.md](CODESIGNING.md)）。
+- **Tauri v2 自动更新签名密钥**：`~/.tauri/mateone.key`（建议 `chmod 600`，绝不提交到仓库），通过 `TAURI_SIGNING_PRIVATE_KEY` 与可选 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 传入；对应公钥已固定在 `apps/desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey` 中。
 - **Windows 交叉打包**：`cargo-xwin`、LLVM（`/opt/homebrew/opt/llvm/bin/{clang-cl,llvm-rc}`、`/opt/homebrew/bin/lld-link`）、`makensis`（NSIS）。
 - **Linux x64 交叉打包**：支持 `linux/amd64` 的 Docker 上下文（脚本自动探测 `desktop-linux`、`default` 或当前上下文，使用 [docker/Dockerfile.linux-builder](docker/Dockerfile.linux-builder) 在 Debian 12 容器内隔离构建，不污染宿主 `node_modules` 和 `target`）。
 
@@ -76,7 +80,7 @@ bash scripts/desktop-release.sh --linux --linux-bundles deb,rpm,appimage
    - 若配置了公证凭据，调用 `scripts/desktop-notarize-macos.sh` 提交公证、装订票据并通过 `spctl`。
 4. **Stage 3 — Windows x64 NSIS 打包**：通过 `cargo-xwin`（macOS/Linux 主机）或原生 `cargo`（Windows 主机）编译 `mateone-cli` 与 `mateone-desktop` 并打包 NSIS `.exe`，校验文件类型后复制到 `release-artifacts/MateOne_0.2.0_x64-setup.exe`。
 5. **Stage 4 — Linux x64 打包**：在 macOS 上使用 `mateone-linux-desktop-builder:latest`（`linux/amd64`，Debian 12 / glibc 2.36）容器隔离复制源码至容器内 `/work`，编译 sidecar 与 Tauri 包并导出 `.deb` / `.rpm` / `.AppImage` 到 `release-artifacts/`；容器采用 `--rm`，退出时自动销毁全部 Linux 编译缓存。
-6. **Stage 5 & 6 — 校验清单与自动清理**：生成 `release-artifacts/SHA256SUMS.txt`，随后自动调用 `scripts/desktop-clean.sh` 清理所有临时文件与编译缓存并打印前后磁盘空间对比。
+6. **Stage 5 & 6 — 更新清单、校验清单与自动清理**：配置了 `TAURI_SIGNING_PRIVATE_KEY` 时，脚本自动生成 `.app.tar.gz`/`.sig`、Windows `.exe.sig` 与 `latest.json`（调用 `tauri signer sign` 时通过 `env -u TAURI_SIGNING_PRIVATE_KEY_PATH` 避免环境变量冲突），并同步维护仓库内的 `docs/releases/latest-gitee.json` 作为 Gitee 回退源；随后生成 `release-artifacts/SHA256SUMS.txt`，自动调用 `scripts/desktop-clean.sh` 清理所有临时文件与编译缓存并打印前后磁盘空间对比。
 
 ## 5. 打包后清理策略
 
@@ -104,6 +108,7 @@ bash scripts/desktop-clean.sh --purge-xwin   # 额外清除 Windows xwin SDK 缓
 ## 6. 发布前验收清单
 
 - [ ] `release-artifacts/SHA256SUMS.txt` 与实际文件一一对应（`cd release-artifacts && shasum -a 256 -c SHA256SUMS.txt` 全部 `OK`）
+- [ ] 已生成并核对 `.sig` 签名文件、`release-artifacts/latest.json` 及仓库内 `docs/releases/latest-gitee.json`（下载地址、版本 `0.2.0` 与签名字段完整；`v0.1.0 → v0.2.0` 需一次性覆盖安装，自 `v0.2.0` 起支持应用内自动更新）
 - [ ] macOS `.dmg` 与挂载后的 `MateOne.app`、`Contents/MacOS/mateone-desktop`、`Contents/MacOS/mateone` 均通过 `codesign --verify --deep --strict` 且含 `Developer ID Application`、`runtime` 与时间戳
 - [ ] 如需面向公网免警告分发，已完成 `bash scripts/desktop-notarize-macos.sh` 且 `spctl --assess` 输出 `accepted`
 - [ ] Windows `.exe` 经 `file` 校验为 PE/NSIS 可执行安装程序，并在干净 Windows 机器测试安装、四项本机服务与退出清理

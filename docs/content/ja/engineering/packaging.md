@@ -100,7 +100,7 @@ sidecar が見つからない場合はファイル名と CARGO_TARGET_DIR、画�
 
 ## 自動リリース、署名、クリーンアップ
 
-macOS（Developer ID 署名済み arm64/x64）、Windows（x64 NSIS）、Linux（x64）の `0.1.0` 正式パッケージを固定手順で作成するには、統合スクリプトを実行します。バージョン整合性の検証、sidecar・`.app`・`.dmg` の署名、`release-artifacts/SHA256SUMS.txt` の生成、一時ファイルとビルドキャッシュの自動削除までを一貫して行います。詳細は `apps/desktop/PACKAGING.md` と `apps/desktop/CODESIGNING.md` を参照してください。
+macOS（Developer ID 署名済み arm64/x64）、Windows（x64 NSIS）、Linux（x64）の `0.2.0` 正式パッケージを固定手順で作成するには、統合スクリプトを実行します。バージョン整合性の検証、sidecar・`.app`・`.dmg` の署名、Ed25519 署名済み更新マニフェスト `latest.json` と `release-artifacts/SHA256SUMS.txt` の生成、一時ファイルとビルドキャッシュの自動削除までを一貫して行います。詳細は `apps/desktop/PACKAGING.md` と `apps/desktop/CODESIGNING.md` を参照してください。
 
 ```bash
 bash scripts/desktop-release.sh --all

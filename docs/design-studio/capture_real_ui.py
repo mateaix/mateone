@@ -106,6 +106,12 @@ LOCALE_TEXT: dict[str, dict[str, Any]] = {
         ),
         "team_title": "Undo Race Fix Squad",
         "team_synthesis": "All three worktree checks passed. Isolated timer map fixes the race with zero regressions and 100% deterministic fake-timer coverage.",
+        "w_tasks": [
+            "Trace undo timer lifecycle",
+            "Implement per-note timer map",
+            "Add regression test suite",
+        ],
+        "plan_msg": "Split into 3 isolated worktrees: audit, fix, verify.",
         "w_reports": [
             "Traced `undoManager.ts:21` — singleton `activeTimer` is overwritten on consecutive deletions.",
             "Implemented `Map<string, Timeout>` with `cancelUndo(noteId)` in `worktree/fix` (+18/-6).",
@@ -144,6 +150,12 @@ LOCALE_TEXT: dict[str, dict[str, Any]] = {
         ),
         "team_title": "撤销竞争修复小队",
         "team_synthesis": "三条隔离工作树全部通过校验。独立 Timer Map 彻底修复竞争问题，回归测试全绿，可进入审批合并。",
+        "w_tasks": [
+            "追踪撤销计时器生命周期",
+            "实现按笔记独立 Timer Map",
+            "补齐并发回归测试套件",
+        ],
+        "plan_msg": "拆分为 3 条隔离工作树并行执行：审计、修复、验证。",
         "w_reports": [
             "已定位 `undoManager.ts:21`：单例 `activeTimer` 会在连续删除时互相覆盖。",
             "已在 `worktree/fix` 实现按笔记隔离的 `Map` 与 `cancelUndo(noteId)`（+18/-6）。",
@@ -179,6 +191,12 @@ LOCALE_TEXT: dict[str, dict[str, Any]] = {
         ),
         "team_title": "Undo 競合修正チーム",
         "team_synthesis": "3 つの独立 Worktree がすべて完了。メモ別 Timer Map により競合は解消され、回帰テストも成功しています。",
+        "w_tasks": [
+            "タイマーの寿命と競合箇所を追跡",
+            "メモ別 Timer Map を実装",
+            "回帰テストスイートを追加",
+        ],
+        "plan_msg": "3 つの独立 Worktree に分割：監査・修正・検証。",
         "w_reports": [
             "`undoManager.ts:21` の単一タイマー上書きを確認。",
             "`worktree/fix` で `Map` 化と `cancelUndo` を実装 (+18/-6)。",
@@ -214,6 +232,12 @@ LOCALE_TEXT: dict[str, dict[str, Any]] = {
         ),
         "team_title": "Equipo Fix Undo",
         "team_synthesis": "Los 3 worktrees finalizaron sin errores. El mapa por nota resuelve la carrera con cobertura determinista.",
+        "w_tasks": [
+            "Trazar ciclo de vida del timer",
+            "Implementar mapa de timers por nota",
+            "Añadir pruebas de regresión",
+        ],
+        "plan_msg": "Dividido en 3 worktrees aislados: auditoría, corrección y verificación.",
         "w_reports": [
             "Localizado en `undoManager.ts:21`: el handle único se sobrescribe.",
             "Implementado `Map` y `cancelUndo` en `worktree/fix` (+18/-6).",
@@ -249,6 +273,12 @@ LOCALE_TEXT: dict[str, dict[str, Any]] = {
         ),
         "team_title": "Undo 경쟁 수정 팀",
         "team_synthesis": "3개 격리 워크트리 모두 통과했습니다. 독립 Timer Map으로 경쟁 조건이 해소되고 테스트가 모두 성공했습니다.",
+        "w_tasks": [
+            "타이머 수명 주기 및 경쟁 추적",
+            "메모별 Timer Map 구현",
+            "회귀 테스트 스위트 추가",
+        ],
+        "plan_msg": "3개 격리 워크트리로 분할: 감사·수정·검증.",
         "w_reports": [
             "`undoManager.ts:21` 단일 타이머 덮어쓰기 확인.",
             "`worktree/fix`에서 `Map` 분리 및 `cancelUndo` 구현 (+18/-6).",
@@ -347,7 +377,14 @@ def build_local_fixtures(lang: str) -> dict[str, Any]:
                     "senderName": "Claude Code",
                     "contentText": tx["assistant_a"],
                     "toolCallsJson": json.dumps(tool_calls),
-                    "usageJson": json.dumps({"inputTokens": 4820, "outputTokens": 612, "model": "claude-sonnet-4-5"}),
+                    "usageJson": json.dumps({
+                        "live": True,
+                        "engine": "claude-code",
+                        "model": "claude-sonnet-4-5",
+                        "inputTokens": 4820,
+                        "outputTokens": 612,
+                        "costUsdMicros": 18400,
+                    }),
                     "createdAt": now - 45_000,
                 },
             ]
@@ -436,7 +473,7 @@ def build_local_fixtures(lang: str) -> dict[str, Any]:
                 "hostDeviceId": None,
                 "permissionMode": "plan",
                 "status": "done",
-                "assignedTask": "Trace undo timer lifecycle",
+                "assignedTask": tx["w_tasks"][0],
                 "attentionAckAt": None,
                 "lastReportText": tx["w_reports"][0],
                 "needsAttention": False,
@@ -455,7 +492,7 @@ def build_local_fixtures(lang: str) -> dict[str, Any]:
                 "hostDeviceId": None,
                 "permissionMode": "acceptEdits",
                 "status": "done",
-                "assignedTask": "Implement per-note timer map",
+                "assignedTask": tx["w_tasks"][1],
                 "attentionAckAt": None,
                 "lastReportText": tx["w_reports"][1],
                 "needsAttention": False,
@@ -474,7 +511,7 @@ def build_local_fixtures(lang: str) -> dict[str, Any]:
                 "hostDeviceId": None,
                 "permissionMode": "plan",
                 "status": "done",
-                "assignedTask": "Add regression test suite",
+                "assignedTask": tx["w_tasks"][2],
                 "attentionAckAt": None,
                 "lastReportText": tx["w_reports"][2],
                 "needsAttention": False,
@@ -488,7 +525,7 @@ def build_local_fixtures(lang: str) -> dict[str, Any]:
                 "teamId": t_id,
                 "senderName": "Lead · Claude Code",
                 "kind": "plan",
-                "content": "Split into 3 isolated worktrees: audit, fix, verify.",
+                "content": tx["plan_msg"],
                 "createdAtMs": now - 200_000,
             },
             {
@@ -607,9 +644,11 @@ def install_routes(page: Page, lang: str, state: dict[str, Any]) -> None:
             idx = stream_seq[0]
             stream_seq[0] += 1
             if idx % 2 == 1:
-                sse = make_sse_body(tx["arena_right"], "codex", 1840, 148)
+                time.sleep(0.55)
+                sse = make_sse_body(tx["arena_right"], "codex", 1600, 148)
             else:
-                sse = make_sse_body(tx["arena_left"], hk, 1120, 162)
+                time.sleep(1.05)
+                sse = make_sse_body(tx["arena_left"], hk, 1050, 162)
             route.fulfill(
                 status=200,
                 headers={
@@ -707,16 +746,20 @@ def open_diff_panel(page: Page, lang: str) -> None:
     tools_btn = page.locator("header button").filter(has_text=tools_label).first
     if tools_btn.count() > 0:
         tools_btn.click()
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(550)
     else:
         pr = page.locator("header button svg.lucide-panel-right").first
         if pr.count() > 0:
             pr.locator("..").click()
-            page.wait_for_timeout(500)
-    diff_tab = page.locator("button").filter(has_text=re.compile(r"^Diff$|差异|差分|차이")).first
+            page.wait_for_timeout(550)
+    # Deterministically click the Diff tab (always index 1 of [Files, Diff, Terminal, Monitor] inside the right inspector aside)
+    inspector = page.locator("aside").last
+    diff_tab = inspector.locator("button").filter(has_text=re.compile(r"Diff|变更|差异|差分|차이")).first
     if diff_tab.count() > 0:
         diff_tab.click()
-        page.wait_for_timeout(1000)
+    else:
+        inspector.locator("button").nth(1).click()
+    page.wait_for_timeout(1100)
 
 
 def wait_settled(page: Page, ms: int = 800) -> None:
@@ -757,7 +800,7 @@ def capture_locale(browser: Any, lang: str) -> None:
         ta.fill(tx["arena_q"])
         page.wait_for_timeout(200)
         ta.press("Enter")
-        page.wait_for_timeout(2400)
+        page.wait_for_timeout(2900)
     except Exception as exc:
         print(f"[{lang}] Arena interact warn: {exc}", file=sys.stderr)
     page.screenshot(path=str(out_dir / "arena.png"))

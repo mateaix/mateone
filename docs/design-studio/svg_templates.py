@@ -142,7 +142,7 @@ def build_orchestration_svg(lang: str) -> str:
         offset_x = 0 if idx == 1 else (12 if idx == 0 else 24)
         lx = 472 + offset_x
         buses_svg.append(
-            f'    <path d="M 356 478 C 414 478, 414 {cy}, {lx} {cy}" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.6"/>'
+            f'    <path d="M 362 478 C 416 478, 416 {cy}, {lx} {cy}" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.6"/>'
             f'    <circle cx="{lx}" cy="{cy}" r="3.5" fill="{col}"/>'
             f'    <path d="M {lx + 420} {cy} C 974 {cy}, 974 478, 1028 478" fill="none" stroke="url(#or-gate-line)" stroke-opacity="0.55" stroke-width="1.6"/>'
         )
@@ -159,6 +159,7 @@ def build_orchestration_svg(lang: str) -> str:
             f'    </g>'
         )
 
+    goal_font_size = "21.5" if len(c["orch_goal_main"]) > 18 else "25"
     body = f"""    <!-- Subtle Swiss guide dots -->
     <g fill="#FFFFFF" fill-opacity="0.045">
       <circle cx="104" cy="212" r="1.5"/><circle cx="472" cy="212" r="1.5"/><circle cx="1028" cy="212" r="1.5"/><circle cx="1312" cy="212" r="1.5"/>
@@ -167,11 +168,11 @@ def build_orchestration_svg(lang: str) -> str:
 {chr(10).join(buses_svg)}
     <!-- Goal Monolith -->
     <g filter="url(#or-shadow)">
-      <rect x="88" y="388" width="268" height="180" rx="18" fill="#151519" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.3"/>
-      <text x="116" y="426" fill="{COLORS['text_muted']}" font-family='{FONT_SANS}' font-size="11.5" font-weight="650" letter-spacing="2.2">{escape(c['orch_goal'])}</text>
-      <text x="116" y="472" fill="{COLORS['text_primary']}" font-family='{FONT_SANS}' font-size="25" font-weight="650" letter-spacing="-0.5">{escape(c['orch_goal_main'])}</text>
-      <line x1="116" y1="502" x2="328" y2="502" stroke="#FFFFFF" stroke-opacity="0.08"/>
-      <text x="116" y="534" fill="{COLORS['text_secondary']}" font-family='{FONT_SANS}' font-size="14">{escape(c['orch_goal_sub'])}</text>
+      <rect x="76" y="388" width="286" height="180" rx="18" fill="#151519" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.3"/>
+      <text x="104" y="426" fill="{COLORS['text_muted']}" font-family='{FONT_SANS}' font-size="11.5" font-weight="650" letter-spacing="2.2">{escape(c['orch_goal'])}</text>
+      <text x="104" y="472" fill="{COLORS['text_primary']}" font-family='{FONT_SANS}' font-size="{goal_font_size}" font-weight="650" letter-spacing="-0.5">{escape(c['orch_goal_main'])}</text>
+      <line x1="104" y1="502" x2="334" y2="502" stroke="#FFFFFF" stroke-opacity="0.08"/>
+      <text x="104" y="534" fill="{COLORS['text_secondary']}" font-family='{FONT_SANS}' font-size="14">{escape(c['orch_goal_sub'])}</text>
     </g>
     <!-- Parallel Worktree Lanes -->
 {chr(10).join(lanes_svg)}

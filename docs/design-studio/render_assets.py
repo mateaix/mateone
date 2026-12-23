@@ -188,7 +188,7 @@ h1 {{
 CLOSEUP_CROPS: dict[str, tuple[float, float, float, str]] = {
     "arena": (21.6, 7.6, 122.4, COLORS["rust"]),
     "team": (21.8, 7.0, 122.8, COLORS["java"]),
-    "diff": (22.0, 6.2, 123.0, COLORS["rust"]),
+    "diff": (22.0, 0.2, 123.0, COLORS["rust"]),
     "approval": (21.8, 7.0, 122.8, COLORS["gate"]),
 }
 

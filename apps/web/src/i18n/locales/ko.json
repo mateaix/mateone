@@ -428,7 +428,7 @@
   "bots.groups.liveToolsDone": "{count}개 도구",
   "bots.groups.membersCount": "멤버 ({count})",
   "bots.groups.mentionTitle": "클릭하여 @멘션 입력",
-  "bots.groups.mentionsOnlyNotice": "멘션 시에만 응답 모드입니다. @파트너명 또는 @all 로 호출하세요.",
+  "bots.groups.mentionsOnlyNotice": "「@멘션만 응답」 모드입니다. @파트너명 또는 @all 로 호출하세요.",
   "bots.groups.messagePlaceholder": "메시지 입력 (@이름 또는 @all 로 호출)...",
   "bots.groups.newGroup": "새 그룹",
   "bots.groups.newPlan": "새 계획",

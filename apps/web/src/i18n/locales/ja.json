@@ -428,7 +428,7 @@
   "bots.groups.liveToolsDone": "{count} ツール",
   "bots.groups.membersCount": "メンバー ({count})",
   "bots.groups.mentionTitle": "クリックで @メンション入力",
-  "bots.groups.mentionsOnlyNotice": "メンション時のみ応答モードです。@パートナー名 または @all で呼び出してください。",
+  "bots.groups.mentionsOnlyNotice": "「@のみ応答」モードです。@パートナー名 または @all で呼び出してください。",
   "bots.groups.messagePlaceholder": "メッセージを入力 (@名前 または @all で呼出)...",
   "bots.groups.newGroup": "新規グループ",
   "bots.groups.newPlan": "新規計画",

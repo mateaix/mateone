@@ -428,7 +428,7 @@
   "bots.groups.liveToolsDone": "{count} tools",
   "bots.groups.membersCount": "Members ({count})",
   "bots.groups.mentionTitle": "Click to @mention",
-  "bots.groups.mentionsOnlyNotice": "Mentions-only mode is active — use @companion or @all to trigger a reply.",
+  "bots.groups.mentionsOnlyNotice": "@Mentions Only mode is active — use @companion or @all to trigger a reply.",
   "bots.groups.messagePlaceholder": "Message group (@Name or @all)...",
   "bots.groups.newGroup": "New Group",
   "bots.groups.newPlan": "New Plan",

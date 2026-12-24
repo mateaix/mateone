@@ -428,7 +428,7 @@
   "bots.groups.liveToolsDone": "{count} 步工具",
   "bots.groups.membersCount": "群成员 ({count})",
   "bots.groups.mentionTitle": "点击在输入框 @提及",
-  "bots.groups.mentionsOnlyNotice": "当前群为「仅 @ 触发」模式，使用 @伙伴名 或 @all 召唤回复",
+  "bots.groups.mentionsOnlyNotice": "当前群为「仅 @ 回复」模式，使用 @伙伴名 或 @all 召唤回复",
   "bots.groups.messagePlaceholder": "输入消息，使用 @伙伴名 或 @all 召唤回复...",
   "bots.groups.newGroup": "新建协作群",
   "bots.groups.newPlan": "新建计划",

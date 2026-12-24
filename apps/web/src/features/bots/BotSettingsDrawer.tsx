@@ -40,6 +40,7 @@ import {
   availableBotName,
   buildBotModelOptions,
   isDuplicateBotName,
+  sortAndFoldCapabilities,
 } from './botCreationDraft';
 import { UiInput, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
 import {
@@ -57,6 +58,12 @@ interface SkillOption {
   slug: string;
   name: string;
   summary?: string;
+}
+
+interface InstalledPluginOption {
+  pluginId: string;
+  name: string;
+  enabled?: boolean;
 }
 
 const QUICK_EMOJIS = ['🤖', '🧠', '⚡', '🛡️', '🎯', '🔍', '📐', '🧪'];
@@ -113,11 +120,16 @@ export function BotSettingsDrawer({
   const [memoryEnabled, setMemoryEnabled] = useState(true);
   const [fallbackModels, setFallbackModels] = useState<string[]>([]);
   const [allowedTools, setAllowedTools] = useState<string[]>(['shell', 'files', 'git', 'search']);
+  const [allowedMcpServers, setAllowedMcpServers] = useState<string[]>([]);
   const [inputHandoffEnabled, setInputHandoffEnabled] = useState(true);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [starterPrompts, setStarterPrompts] = useState<string[]>([]);
   const [newStarter, setNewStarter] = useState('');
   const [availableSkills, setAvailableSkills] = useState<SkillOption[]>([]);
+  const [installedPlugins, setInstalledPlugins] = useState<InstalledPluginOption[]>([]);
+  const [skillFilterQuery, setSkillFilterQuery] = useState('');
+  const [skillsExpanded, setSkillsExpanded] = useState(false);
+  const [pluginsExpanded, setPluginsExpanded] = useState(false);
   const [knownModels, setKnownModels] = useState<string[] | null>(null);
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
@@ -133,6 +145,15 @@ export function BotSettingsDrawer({
     apiRequest<SkillOption[]>('/api/v1/skills')
       .then((list) => setAvailableSkills(Array.isArray(list) ? list : []))
       .catch(() => setAvailableSkills([]));
+    apiRequest<InstalledPluginOption[]>('/api/v1/plugins')
+      .then((list) =>
+        setInstalledPlugins(
+          Array.isArray(list)
+            ? list.filter((p) => Boolean(p?.pluginId) && p.enabled !== false)
+            : [],
+        ),
+      )
+      .catch(() => setInstalledPlugins([]));
     Promise.all([
       apiRequest<{ customProviders?: CustomProviderOption[] }>(
         '/api/v1/models/catalog',
@@ -199,6 +220,7 @@ export function BotSettingsDrawer({
       setMemoryEnabled(norm.capabilities.memoryEnabled);
       setFallbackModels(norm.capabilities.fallbackModels ?? []);
       setAllowedTools(norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search']);
+      setAllowedMcpServers(norm.capabilities.allowedMcpServers ?? []);
       setInputHandoffEnabled(norm.capabilities.inputHandoffEnabled !== false);
       setSelectedSkills(norm.skills);
       setStarterPrompts(norm.avatar.starterPrompts);
@@ -207,7 +229,7 @@ export function BotSettingsDrawer({
           name: norm.name,
           rolePrompt: norm.rolePrompt ?? '',
           systemInstructions: norm.systemInstructions ?? '',
-          defaultHarness: norm.defaultHarness || 'claude-code',
+          defaultHarness: norm.defaultHarness || 'codex',
           defaultModel: norm.defaultModel ?? '',
           emoji: norm.avatar.emoji ?? null,
           color: norm.avatar.color || 'slate',
@@ -220,6 +242,7 @@ export function BotSettingsDrawer({
           memoryEnabled: norm.capabilities.memoryEnabled,
           fallbackModels: norm.capabilities.fallbackModels ?? [],
           allowedTools: norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search'],
+          allowedMcpServers: norm.capabilities.allowedMcpServers ?? [],
           inputHandoffEnabled: norm.capabilities.inputHandoffEnabled !== false,
           pinned: norm.avatar.pinned,
           hidden: norm.avatar.hidden,
@@ -245,11 +268,15 @@ export function BotSettingsDrawer({
       setMemoryEnabled(true);
       setFallbackModels([]);
       setAllowedTools(['shell', 'files', 'git', 'search']);
+      setAllowedMcpServers([]);
       setInputHandoffEnabled(true);
       setSelectedSkills([]);
       setStarterPrompts(initialDraft?.starterPrompts ?? []);
       lastSavedJsonRef.current = null;
     }
+    setSkillFilterQuery('');
+    setSkillsExpanded(false);
+    setPluginsExpanded(false);
     setNewStarter('');
   }, [open, bot, initialDraft]);
 
@@ -302,6 +329,7 @@ export function BotSettingsDrawer({
         memoryEnabled,
         fallbackModels,
         allowedTools,
+        allowedMcpServers,
         inputHandoffEnabled,
         pinned: norm.avatar.pinned,
         hidden: norm.avatar.hidden,
@@ -324,6 +352,7 @@ export function BotSettingsDrawer({
     memoryEnabled,
     fallbackModels,
     allowedTools,
+    allowedMcpServers,
     inputHandoffEnabled,
   ]);
 
@@ -388,6 +417,7 @@ export function BotSettingsDrawer({
       memoryEnabled,
       fallbackModels,
       allowedTools,
+      allowedMcpServers,
       inputHandoffEnabled,
       pinned: bot ? normalizeBotProfile(bot).avatar.pinned : false,
       hidden: bot ? normalizeBotProfile(bot).avatar.hidden : false,
@@ -825,6 +855,7 @@ export function BotSettingsDrawer({
             <CompanionFallbackChainEditor
               primaryModel={defaultModel}
               fallbackModels={fallbackModels}
+              availableModels={modelOptions}
               onChangePrimary={setDefaultModel}
               onChangeFallbacks={setFallbackModels}
             />
@@ -961,94 +992,196 @@ export function BotSettingsDrawer({
               </div>
             </div>
 
-            {availableSkills.length > 0 && (
-              <div className="space-y-1.5">
-                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                  {t('bots.drawer.skillsLabel')}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {availableSkills.map((sk) => {
-                    const active = selectedSkills.includes(sk.id) || selectedSkills.includes(sk.slug);
-                    return (
+            {installedPlugins.length > 0 && (() => {
+              const pluginItems = installedPlugins.map((pl) => ({
+                id: pl.pluginId,
+                label: pl.name || pl.pluginId,
+                checked: allowedMcpServers.includes(pl.pluginId),
+              }));
+              const folded = sortAndFoldCapabilities(pluginItems, {
+                expanded: pluginsExpanded,
+                foldLimit: 6,
+              });
+              return (
+                <div data-testid="bot-drawer-plugins-section" className="space-y-1.5">
+                  <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                    {t('bots.drawer.pluginsLabel')}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {folded.shown.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={item.id}
+                        onClick={() =>
+                          setAllowedMcpServers((prev) =>
+                            item.checked
+                              ? prev.filter((x) => x !== item.id)
+                              : [...prev, item.id],
+                          )
+                        }
+                        className="cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors"
+                        style={{
+                          backgroundColor: item.checked ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
+                          color: item.checked ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                          borderColor: item.checked ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                        }}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  {(folded.hiddenCount > 0 || pluginsExpanded) && (
+                    <button
+                      type="button"
+                      onClick={() => setPluginsExpanded((v) => !v)}
+                      className="cursor-pointer text-[11px] font-medium hover:underline"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                    >
+                      {pluginsExpanded
+                        ? t('bots.drawer.collapseLess')
+                        : t('bots.drawer.expandMore', { count: folded.hiddenCount })}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
+            {availableSkills.length > 0 && (() => {
+              const skillItems = availableSkills.map((sk) => ({
+                id: sk.id,
+                slug: sk.slug,
+                label: sk.name,
+                checked: selectedSkills.includes(sk.id) || selectedSkills.includes(sk.slug),
+              }));
+              const folded = sortAndFoldCapabilities(skillItems, {
+                query: skillFilterQuery,
+                expanded: skillsExpanded,
+                foldLimit: 6,
+              });
+              return (
+                <div data-testid="bot-drawer-skills-section" className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                      {t('bots.drawer.skillsLabel')}
+                    </span>
+                    {availableSkills.length > 6 && (
+                      <div className="w-40">
+                        <UiInput
+                          value={skillFilterQuery}
+                          onChange={(e) => setSkillFilterQuery(e.target.value)}
+                          placeholder={t('bots.drawer.skillsFilterPlaceholder')}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {folded.shown.map((sk) => (
                       <button
                         key={sk.id}
                         type="button"
                         onClick={() =>
                           setSelectedSkills((prev) =>
-                            active
+                            sk.checked
                               ? prev.filter((x) => x !== sk.id && x !== sk.slug)
                               : [...prev, sk.id],
                           )
                         }
                         className="cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors"
                         style={{
-                          backgroundColor: active ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
-                          color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
-                          borderColor: active ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                          backgroundColor: sk.checked ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
+                          color: sk.checked ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                          borderColor: sk.checked ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
                         }}
                       >
-                        {sk.name}
+                        {sk.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  {!skillFilterQuery.trim() && (folded.hiddenCount > 0 || skillsExpanded) && (
+                    <button
+                      type="button"
+                      onClick={() => setSkillsExpanded((v) => !v)}
+                      className="cursor-pointer text-[11px] font-medium hover:underline"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                    >
+                      {skillsExpanded
+                        ? t('bots.drawer.collapseLess')
+                        : t('bots.drawer.expandMore', { count: folded.hiddenCount })}
+                    </button>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {bot && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setStatus((s) => (s === 'paused' ? 'active' : 'paused'))}
-                  className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px]"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  {status === 'paused' ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-                  <span>
-                    {status === 'paused'
-                      ? t('bots.drawer.statusPaused')
-                      : t('bots.drawer.statusActive')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDuplicate()}
-                  className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px]"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  <CopyPlus className="h-3 w-3" />
-                  <span>{t('bots.drawer.duplicate')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportMd}
-                  className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px]"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                >
-                  {copiedMd ? <Check className="h-3 w-3" /> : <Download className="h-3 w-3" />}
-                  <span>
-                    {copiedMd ? t('bots.drawer.copiedMd') : t('bots.drawer.exportMd')}
-                  </span>
-                </button>
-                {!confirmDelete ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-red-500/30 px-3 text-[11px] text-red-500 hover:bg-red-500/10"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    <span>{t('bots.drawer.delete')}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete()}
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-red-500 px-3 text-[11px] text-white"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    <span>{t('bots.drawer.confirmDelete')}</span>
-                  </button>
-                )}
+              <div
+                data-testid="bot-drawer-lifecycle-card"
+                className="space-y-2.5 rounded-xl border p-3"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-surface)',
+                }}
+              >
+                <div className="text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                  {t('bots.drawer.lifecycleTitle')}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setStatus((s) => (s === 'paused' ? 'active' : 'paused'))}
+                      className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px]"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+                    >
+                      {status === 'paused' ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+                      <span>
+                        {status === 'paused'
+                          ? t('bots.drawer.statusPaused')
+                          : t('bots.drawer.statusActive')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDuplicate()}
+                      className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px]"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+                    >
+                      <CopyPlus className="h-3 w-3" />
+                      <span>{t('bots.drawer.duplicate')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportMd}
+                      className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px]"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' }}
+                    >
+                      {copiedMd ? <Check className="h-3 w-3" /> : <Download className="h-3 w-3" />}
+                      <span>
+                        {copiedMd ? t('bots.drawer.copiedMd') : t('bots.drawer.exportMd')}
+                      </span>
+                    </button>
+                  </div>
+                  {!confirmDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-red-500/30 px-3 text-[11px] text-red-500 hover:bg-red-500/10"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>{t('bots.drawer.delete')}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete()}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-red-500 px-3 text-[11px] text-white"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>{t('bots.drawer.confirmDelete')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </section>

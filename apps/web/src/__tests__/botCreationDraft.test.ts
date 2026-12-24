@@ -6,6 +6,7 @@ import {
   isDuplicateBotName,
   normalizeBotName,
   parseMarkdownCompanionPreview,
+  sortAndFoldCapabilities,
 } from '../features/bots/botCreationDraft';
 import { COMPANION_TEMPLATES } from '../features/bots/companionTypes';
 
@@ -87,5 +88,30 @@ describe('botCreationDraft', () => {
       { value: 'provider/model-a', label: 'provider/model-a' },
       { value: '__custom__', label: 'Custom...' },
     ]);
+  });
+
+  it('sorts checked capabilities first and folds beyond threshold unless searching or expanded', () => {
+    const items = Array.from({ length: 9 }, (_, i) => ({
+      id: `item-${i}`,
+      label: `Skill ${i}`,
+      checked: i === 7 || i === 8,
+    }));
+
+    const folded = sortAndFoldCapabilities(items, { foldLimit: 6 });
+    expect(folded.shown.slice(0, 2).map((x) => x.id)).toEqual(['item-7', 'item-8']);
+    expect(folded.shown).toHaveLength(6);
+    expect(folded.hiddenCount).toBe(3);
+
+    const expanded = sortAndFoldCapabilities(items, { expanded: true, foldLimit: 6 });
+    expect(expanded.shown).toHaveLength(9);
+    expect(expanded.hiddenCount).toBe(0);
+
+    const searched = sortAndFoldCapabilities(items, { query: 'skill 3', foldLimit: 6 });
+    expect(searched.shown.map((x) => x.id)).toEqual(['item-3']);
+    expect(searched.hiddenCount).toBe(0);
+
+    const small = sortAndFoldCapabilities(items.slice(0, 7), { foldLimit: 6 });
+    expect(small.shown).toHaveLength(7);
+    expect(small.hiddenCount).toBe(0);
   });
 });

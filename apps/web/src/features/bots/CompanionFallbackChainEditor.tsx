@@ -1,30 +1,38 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, RotateCcw, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiInput } from '../../components/ui';
 
-const PRESET_CANDIDATES = [
-  'claude-opus-5-5',
-  'claude-sonnet-5-5',
-  'gpt-6.3-astra',
-  'deepseek-v4-flash',
-  'kimi-code/k3',
-];
-
 export function CompanionFallbackChainEditor({
   primaryModel,
   fallbackModels,
+  availableModels = [],
   onChangePrimary,
   onChangeFallbacks,
 }: {
   isZh?: boolean;
   primaryModel: string;
   fallbackModels: string[];
+  availableModels?: ReadonlyArray<{ value: string; label: string }>;
   onChangePrimary: (next: string) => void;
   onChangeFallbacks: (next: string[]) => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState('');
+
+  const candidateChips = useMemo(
+    () =>
+      availableModels
+        .filter(
+          (opt) =>
+            opt.value &&
+            opt.value !== '__custom__' &&
+            opt.value !== primaryModel.trim() &&
+            !fallbackModels.includes(opt.value),
+        )
+        .slice(0, 6),
+    [availableModels, primaryModel, fallbackModels],
+  );
 
   const addFallback = (val: string) => {
     const clean = val.trim();
@@ -103,26 +111,28 @@ export function CompanionFallbackChainEditor({
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-1">
-        {PRESET_CANDIDATES.filter(
-          (m) => m !== primaryModel.trim() && !fallbackModels.includes(m),
-        ).map((m) => (
-          <button
-            key={m}
-            type="button"
-            disabled={fallbackModels.length >= 5}
-            onClick={() => addFallback(m)}
-            className="mo-hover cursor-pointer rounded-full border px-2 py-0.5 font-mono text-[10px] disabled:opacity-40"
-            style={{
-              borderColor: 'var(--mo-border-default)',
-              backgroundColor: 'var(--mo-bg-canvas)',
-              color: 'var(--mo-fg-secondary)',
-            }}
-          >
-            + {m}
-          </button>
-        ))}
-      </div>
+      {candidateChips.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {candidateChips.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              data-testid="fallback-candidate-chip"
+              title={opt.label}
+              disabled={fallbackModels.length >= 5}
+              onClick={() => addFallback(opt.value)}
+              className="mo-hover cursor-pointer rounded-full border px-2 py-0.5 font-mono text-[10px] disabled:opacity-40"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                backgroundColor: 'var(--mo-bg-canvas)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              + {opt.value}
+            </button>
+          ))}
+        </div>
+      )}
 
       {fallbackModels.length > 0 && (
         <div className="space-y-1">

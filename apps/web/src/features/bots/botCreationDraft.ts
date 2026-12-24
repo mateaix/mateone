@@ -500,3 +500,29 @@ export function buildBotModelOptions(input: {
   options.push({ value: '__custom__', label: input.labels.customOption });
   return options;
 }
+
+export function sortAndFoldCapabilities<
+  T extends { id: string; label: string; checked: boolean },
+>(
+  items: readonly T[],
+  opts: { query?: string; expanded?: boolean; foldLimit?: number } = {},
+): { shown: T[]; hiddenCount: number } {
+  const q = opts.query?.trim().toLowerCase() ?? '';
+  const foldLimit = opts.foldLimit ?? 6;
+  const filtered = q
+    ? items.filter(
+        (item) =>
+          item.label.toLowerCase().includes(q) || item.id.toLowerCase().includes(q),
+      )
+    : [...items];
+
+  filtered.sort((a, b) => Number(b.checked) - Number(a.checked));
+
+  if (opts.expanded || q || filtered.length <= foldLimit + 1) {
+    return { shown: filtered, hiddenCount: 0 };
+  }
+  return {
+    shown: filtered.slice(0, foldLimit),
+    hiddenCount: filtered.length - foldLimit,
+  };
+}

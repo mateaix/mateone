@@ -23,6 +23,8 @@ import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
+import { isCliHarnessReady } from '../models/cliReadiness';
+import { readLocalCliPrefs } from '../models/modelPrefs';
 import {
   discoverLocalModelsDualPlane,
   probeLocalServices,
@@ -230,17 +232,19 @@ export function BotsView({
 
   const filteredBots = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return normalizedBots.filter((b) => {
-      if (b.avatar.status === 'archived') return false;
-      if (statusFilter !== 'all' && b.avatar.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        b.name.toLowerCase().includes(q) ||
-        (b.rolePrompt ?? '').toLowerCase().includes(q) ||
-        b.defaultHarness.toLowerCase().includes(q) ||
-        (b.defaultModel ?? '').toLowerCase().includes(q)
-      );
-    });
+    return normalizedBots
+      .filter((b) => {
+        if (b.avatar.status === 'archived') return false;
+        if (statusFilter !== 'all' && b.avatar.status !== statusFilter) return false;
+        if (!q) return true;
+        return (
+          b.name.toLowerCase().includes(q) ||
+          (b.rolePrompt ?? '').toLowerCase().includes(q) ||
+          b.defaultHarness.toLowerCase().includes(q) ||
+          (b.defaultModel ?? '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(Boolean(b.avatar.pinned)) - Number(Boolean(a.avatar.pinned)));
   }, [normalizedBots, searchQuery, statusFilter]);
 
   const openCreateDrawer = (tpl?: CompanionTemplatePreset) => {
@@ -601,9 +605,26 @@ export function BotsView({
                                 v{bot.version}
                               </span>
                             </div>
-                            <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                              {bot.defaultHarness}
-                              {bot.defaultModel ? ` · ${bot.defaultModel}` : ''}
+                            <div className="flex items-center gap-1.5 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                              {(() => {
+                                const hInfo = cliHarnesses.find((h) => h.kind === bot.defaultHarness);
+                                const hReady = hInfo ? isCliHarnessReady(hInfo, readLocalCliPrefs()) : false;
+                                const hLabel = hInfo?.displayName || bot.defaultHarness;
+                                return (
+                                  <>
+                                    {hReady && (
+                                      <span
+                                        className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span className="truncate">
+                                      {hLabel}
+                                      {bot.defaultModel ? ` · ${bot.defaultModel}` : ''}
+                                    </span>
+                                  </>
+                                );
+                              })()}
                             </div>
                           </div>
                         </div>
@@ -661,7 +682,20 @@ export function BotsView({
                             className="rounded-full px-2 py-0.5 text-[10px]"
                             style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
                           >
-                            {bot.capabilities.permissionPolicy}
+                            {bot.capabilities.permissionPolicy === 'plan'
+                              ? t('bots.drawer.policyPlan')
+                              : t('bots.drawer.policyAutoEdit')}
+                          </span>
+                        )}
+                        {(bot.capabilities.allowedMcpServers?.length ?? 0) > 0 && (
+                          <span
+                            data-testid="bot-card-plugins-pill"
+                            className="rounded-full px-2 py-0.5 text-[10px]"
+                            style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}
+                          >
+                            {t('bots.pluginsCount', {
+                              count: bot.capabilities.allowedMcpServers?.length ?? 0,
+                            })}
                           </span>
                         )}
                         {bot.skills.length > 0 && (

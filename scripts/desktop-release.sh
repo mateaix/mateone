@@ -711,13 +711,17 @@ if [[ "$BUILD_LINUX" == true ]]; then
     shopt -u nullglob
   else
     BUILDER_IMAGE="mateone-linux-desktop-builder:latest"
-    echo "  → Building Docker image $BUILDER_IMAGE (context=$DOCKER_CTX, platform=linux/amd64)..."
-    docker --context "$DOCKER_CTX" build \
-      --platform linux/amd64 \
-      --build-arg DEBIAN_MIRROR="${DEBIAN_MIRROR:-https://deb.debian.org}" \
-      -f "$DESKTOP_DIR/docker/Dockerfile.linux-builder" \
-      -t "$BUILDER_IMAGE" \
-      "$DESKTOP_DIR/docker"
+    if docker --context "$DOCKER_CTX" image inspect "$BUILDER_IMAGE" >/dev/null 2>&1; then
+      echo "  → Reusing cached Docker image $BUILDER_IMAGE (context=$DOCKER_CTX)..."
+    else
+      echo "  → Building Docker image $BUILDER_IMAGE (context=$DOCKER_CTX, platform=linux/amd64)..."
+      docker --context "$DOCKER_CTX" build \
+        --platform linux/amd64 \
+        --build-arg DEBIAN_MIRROR="${DEBIAN_MIRROR:-https://deb.debian.org}" \
+        -f "$DESKTOP_DIR/docker/Dockerfile.linux-builder" \
+        -t "$BUILDER_IMAGE" \
+        "$DESKTOP_DIR/docker"
+    fi
 
     echo "  → Running isolated Linux x64 build container (auto-removed on exit)..."
     docker --context "$DOCKER_CTX" run --rm \

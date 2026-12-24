@@ -815,7 +815,7 @@ export function WorkspaceIdeView({
       const cleanExecPrompt = singleCompanionExec
         ? stripCompanionXmlTags(composedPrompt) || displayPrompt
         : composedPrompt;
-      const skillMcpPrompt = buildSkillAndMcpSystemPrompt(activeChips, skillMcp.liveMcpBaseUrl);
+      const skillMcpPrompt = buildSkillAndMcpSystemPrompt(activeChips, skillMcp.liveMcpBaseUrl, skills);
       const baseSysPrompt = singleCompanionExec ? singleCompanionExec.systemPrompt : priorMessages.length === 0 ? buildScopedMemoryContextBlock(memories, effectiveCwd) ?? undefined : undefined;
       const cliSystemPrompt = mergeSystemPrompts(baseSysPrompt, skillMcpPrompt);
       const companionMeta = singleCompanionExec
@@ -1195,6 +1195,7 @@ export function WorkspaceIdeView({
       modelSelection={modelSelection}
       onModelSelectionChange={handleModelSelectionChange}
       modelSourceOptions={modelSourceOptions}
+      skills={skills} mcpServers={skillMcp.mcpServers} liveMcpTools={skillMcp.liveMcpTools}
       onOpenModelsSettings={onNavigateSection ? () => onNavigateSection('models') : undefined}
       onQuickCompareWith={(targetVal) => {
         if (targetVal && targetVal !== modelSelection) {

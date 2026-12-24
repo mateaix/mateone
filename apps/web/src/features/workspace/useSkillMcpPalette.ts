@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
 import type { AttachedContextChip, SkillSummary } from './composerPalette';
+import { mergeCatalogWithBuiltinSkills } from './proactiveCapabilities';
 import {
   buildMcpServerChip,
   buildMcpToolChip,
@@ -15,6 +16,7 @@ export const ATTACH_CONTEXT_EVENT = 'mateone:attach-context';
 
 export interface AttachContextEventDetail {
   skillSlug?: string;
+  skill?: SkillSummary;
   mcpTool?: string;
   mcpServerId?: string;
 }
@@ -68,8 +70,13 @@ export function useSkillMcpPalette(params: {
       if (!detail) return;
       const baseUrl = getConnectionConfig().localMcpUrl;
       const additions: AttachedContextChip[] = [];
-      if (detail.skillSlug) {
-        const s = skills.find((it) => it.slug === detail.skillSlug || it.id === detail.skillSlug);
+      if (detail.skill) {
+        additions.push(buildSkillChip(detail.skill));
+      } else if (detail.skillSlug) {
+        const mergedSkills = mergeCatalogWithBuiltinSkills(skills);
+        const s = mergedSkills.find(
+          (it) => it.slug === detail.skillSlug || it.id === detail.skillSlug,
+        );
         if (s) additions.push(buildSkillChip(s));
       }
       if (detail.mcpTool) {

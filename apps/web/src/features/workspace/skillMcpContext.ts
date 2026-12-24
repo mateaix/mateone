@@ -1,4 +1,5 @@
 import type { AttachedContextChip, SkillSummary } from './composerPalette';
+import { mergeCatalogWithBuiltinSkills, readAlwaysOnSkillSlugs } from './proactiveCapabilities';
 
 export interface McpServerSummary {
   id: string;
@@ -78,8 +79,28 @@ export function buildMcpServerChip(server: McpServerSummary): AttachedContextChi
 export function buildSkillAndMcpSystemPrompt(
   chips: readonly AttachedContextChip[],
   liveMcpBaseUrl: string,
+  allSkills?: readonly SkillSummary[],
 ): string | undefined {
-  const skillChips = chips.filter((c) => c.type === 'skill');
+  const explicitSkills = chips.filter((c) => c.type === 'skill');
+  const seenSkillSlugs = new Set(
+    explicitSkills.map((c) => c.label.replace(/^\/+/, '').trim().toLowerCase()),
+  );
+  const alwaysOnSlugs = readAlwaysOnSkillSlugs();
+  const alwaysOnChips: AttachedContextChip[] = [];
+  if (alwaysOnSlugs.length > 0) {
+    const catalog = mergeCatalogWithBuiltinSkills(allSkills ?? []);
+    for (const slug of alwaysOnSlugs) {
+      if (seenSkillSlugs.has(slug)) continue;
+      const found = catalog.find(
+        (s) => (s.slug || s.name).trim().toLowerCase() === slug,
+      );
+      if (found) {
+        seenSkillSlugs.add(slug);
+        alwaysOnChips.push(buildSkillChip(found));
+      }
+    }
+  }
+  const skillChips = [...explicitSkills, ...alwaysOnChips];
   const mcpChips = chips.filter((c) => c.type === 'mcp');
   const sections: string[] = [];
 

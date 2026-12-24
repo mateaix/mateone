@@ -7,10 +7,13 @@ import {
   Folder,
   MessageSquare,
   Paperclip,
+  Pin,
   Scale,
   Slash,
+  Sparkles,
   Square,
   X,
+  Zap,
 } from 'lucide-react';
 import { cancelLocalCliTurn } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
@@ -21,8 +24,20 @@ import {
   type AtResourceItem,
   type AttachedContextChip,
   type ComposerTrigger,
+  type SkillSummary,
   type SlashCommandItem,
 } from './composerPalette';
+import { ComposerCapabilitiesPopover } from './ComposerCapabilitiesPopover';
+import {
+  ALWAYS_ON_SKILLS_EVENT,
+  detectCliTakeoverSuggestion,
+  matchProactiveSkills,
+  mergeCatalogWithBuiltinSkills,
+  readAlwaysOnSkillSlugs,
+  toggleAlwaysOnSkill,
+} from './proactiveCapabilities';
+import type { LiveMcpToolSummary, McpServerSummary } from './skillMcpContext';
+import { ATTACH_CONTEXT_EVENT } from './useSkillMcpPalette';
 import { AtMentionPopover, SlashCommandPopover } from './ComposerPalettes';
 import { extractClipboardFiles } from './composerImages';
 import { isLongPasteText } from './composerLongPaste';
@@ -115,6 +130,9 @@ export interface WorkspaceComposerProps {
   modelSourceOptions: UiSelectOption[];
   onOpenModelsSettings?: () => void;
   onQuickCompareWith?: (targetValue: string) => void;
+  skills?: SkillSummary[];
+  mcpServers?: McpServerSummary[];
+  liveMcpTools?: LiveMcpToolSummary[];
   reasoningEffort?: ReasoningEffortLevel;
   availableEfforts?: ReasoningEffortLevel[];
   onReasoningEffortChange?: (next: ReasoningEffortLevel) => void;
@@ -181,6 +199,9 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     modelSourceOptions,
     onOpenModelsSettings,
     onQuickCompareWith,
+    skills = [],
+    mcpServers = [],
+    liveMcpTools = [],
     reasoningEffort = 'auto',
     availableEfforts = ['auto', 'low', 'medium', 'high', 'xhigh'],
     onReasoningEffortChange,
@@ -244,6 +265,67 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
     projectedPct: number;
     targetLabel: string;
   } | null>(null);
+  const [alwaysOnSlugs, setAlwaysOnSlugs] = useState<string[]>(() => readAlwaysOnSkillSlugs());
+  const [dismissedCliTakeover, setDismissedCliTakeover] = useState(false);
+  const [showAdvancedCred, setShowAdvancedCred] = useState(false);
+  useEffect(() => {
+    const syncAlwaysOn = () => setAlwaysOnSlugs(readAlwaysOnSkillSlugs());
+    window.addEventListener(ALWAYS_ON_SKILLS_EVENT, syncAlwaysOn);
+    window.addEventListener('storage', syncAlwaysOn);
+    return () => {
+      window.removeEventListener(ALWAYS_ON_SKILLS_EVENT, syncAlwaysOn);
+      window.removeEventListener('storage', syncAlwaysOn);
+    };
+  }, []);
+  useEffect(() => {
+    if (!draft.trim()) setDismissedCliTakeover(false);
+  }, [draft]);
+  useEffect(() => {
+    setDismissedCliTakeover(false);
+  }, [modelSelection]);
+  const isZhLocale = Boolean(props.isZh);
+  const attachedKeysSet = useMemo(
+    () => new Set(attachedChips.map((c) => c.key)),
+    [attachedChips],
+  );
+  const alwaysOnSet = useMemo(() => new Set(alwaysOnSlugs), [alwaysOnSlugs]);
+  const alwaysOnSkills = useMemo(() => {
+    if (alwaysOnSlugs.length === 0) return [];
+    const merged = mergeCatalogWithBuiltinSkills(skills, isZhLocale);
+    return alwaysOnSlugs
+      .map((slug) => merged.find((s) => (s.slug || s.name).trim().toLowerCase() === slug))
+      .filter((s): s is SkillSummary => Boolean(s));
+  }, [alwaysOnSlugs, skills, isZhLocale]);
+  const matchedProactiveSkills = useMemo(
+    () =>
+      matchProactiveSkills({
+        draft,
+        skills,
+        attachedKeys: attachedKeysSet,
+        alwaysOnSlugs: alwaysOnSet,
+        isZh: isZhLocale,
+      }),
+    [draft, skills, attachedKeysSet, alwaysOnSet, isZhLocale],
+  );
+  const cliTakeover = useMemo(
+    () =>
+      dismissedCliTakeover
+        ? null
+        : detectCliTakeoverSuggestion({
+            draft,
+            modelSelection,
+            compareMode,
+            modelSourceOptions,
+          }),
+    [dismissedCliTakeover, draft, modelSelection, compareMode, modelSourceOptions],
+  );
+  const dispatchAttachContext = (detail: {
+    skill?: SkillSummary;
+    mcpTool?: string;
+    mcpServerId?: string;
+  }) => {
+    window.dispatchEvent(new CustomEvent(ATTACH_CONTEXT_EVENT, { detail }));
+  };
   const handleSelectModel = (nextVal: string) => {
     recordRecentModel(nextVal);
     const nextOpt = modelSourceOptions.find((o) => o.value === nextVal);
@@ -477,6 +559,89 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           }}
           onPreviewPastedText={(chip) => setPreviewPastedChip(chip)}
         />
+
+        {(alwaysOnSkills.length > 0 || matchedProactiveSkills.length > 0 || cliTakeover) && (
+          <div
+            data-testid="composer-proactive-bar"
+            className="mb-1.5 flex flex-wrap items-center gap-1.5"
+          >
+            {alwaysOnSkills.map((s) => {
+              const slug = (s.slug || s.name).trim().toLowerCase();
+              return (
+                <span
+                  key={`pin:${slug}`}
+                  data-testid={`composer-always-on-${slug}`}
+                  className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                  title={t('proactive.alwaysOnActive')}
+                >
+                  <Pin className="h-2.5 w-2.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                  <span>{s.name}</span>
+                  <button
+                    type="button"
+                    aria-label={t('proactive.alwaysOn')}
+                    onClick={() => setAlwaysOnSlugs(toggleAlwaysOnSkill(slug))}
+                    className="ml-0.5 inline-flex cursor-pointer items-center opacity-60 hover:opacity-100"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              );
+            })}
+            {matchedProactiveSkills.map((s) => {
+              const slug = (s.slug || s.name).trim().toLowerCase();
+              return (
+                <button
+                  key={`sug:${slug}`}
+                  type="button"
+                  data-testid={`composer-suggest-skill-${slug}`}
+                  onClick={() => dispatchAttachContext({ skill: s })}
+                  className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10.5px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: 'var(--mo-pill-bg)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                  <span>{t('proactive.suggestSkill').replace('{name}', s.name)}</span>
+                </button>
+              );
+            })}
+            {cliTakeover && (
+              <div
+                data-testid="composer-suggest-cli-takeover"
+                className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor: 'var(--mo-composer-border-focus)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <Zap className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+                <button
+                  type="button"
+                  onClick={() => handleSelectModel(cliTakeover.cliValue)}
+                  className="cursor-pointer hover:underline"
+                >
+                  {t('proactive.suggestCli').replace('{cli}', cliTakeover.cliLabel)}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss"
+                  onClick={() => setDismissedCliTakeover(true)}
+                  className="ml-0.5 inline-flex cursor-pointer items-center opacity-55 hover:opacity-100"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <textarea
           ref={textareaRef}
@@ -878,6 +1043,18 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               >
                 <Paperclip className="h-3.5 w-3.5" />
               </button>
+              <ComposerCapabilitiesPopover
+                skills={skills}
+                mcpServers={mcpServers}
+                liveMcpTools={liveMcpTools}
+                attachedKeys={attachedKeysSet}
+                alwaysOnSlugs={alwaysOnSlugs}
+                popoverPlacement={popoverPlacement}
+                onToggleAlwaysOn={(slug) => setAlwaysOnSlugs(toggleAlwaysOnSkill(slug))}
+                onAttachSkill={(skill) => dispatchAttachContext({ skill })}
+                onAttachMcpTool={(mcpTool) => dispatchAttachContext({ mcpTool })}
+                onAttachMcpServer={(mcpServerId) => dispatchAttachContext({ mcpServerId })}
+              />
             </div>
 
             <div className="relative shrink-0">
@@ -1181,46 +1358,54 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                {t('composer.credentialLabel')}
-              </span>
-              <div
-                className="inline-flex items-center rounded-lg border p-0.5"
-                style={{
-                  borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-bg-canvas)',
-                }}
+              <button
+                type="button"
+                data-testid="cli-advanced-cred-toggle"
+                onClick={() => setShowAdvancedCred((v) => !v)}
+                className="mo-hover cursor-pointer rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
+                style={{ color: 'var(--mo-fg-muted)' }}
               >
-                {(
-                  [
-                    { id: 'native', label: t('composer.credNative') },
-                    { id: 'bridge', label: t('composer.credBridge') },
-                  ] as const
-                ).map((opt) => {
-                  const active = cliCredentialMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        onSetCliCredentialMode(opt.id);
-                        if (activeCliKind) {
-                          onSetCliPrefsMap(
-                            saveLocalCliPref(activeCliKind, { credentialMode: opt.id }),
-                          );
-                        }
-                      }}
-                      className="cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors"
-                      style={{
-                        backgroundColor: active ? 'var(--mo-send-bg)' : 'transparent',
-                        color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+                {t('proactive.advancedCredToggle')}
+              </button>
+              {showAdvancedCred && (
+                <div
+                  className="inline-flex items-center rounded-lg border p-0.5"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-bg-canvas)',
+                  }}
+                >
+                  {(
+                    [
+                      { id: 'native', label: t('composer.credNative') },
+                      { id: 'bridge', label: t('composer.credBridge') },
+                    ] as const
+                  ).map((opt) => {
+                    const active = cliCredentialMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          onSetCliCredentialMode(opt.id);
+                          if (activeCliKind) {
+                            onSetCliPrefsMap(
+                              saveLocalCliPref(activeCliKind, { credentialMode: opt.id }),
+                            );
+                          }
+                        }}
+                        className="cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors"
+                        style={{
+                          backgroundColor: active ? 'var(--mo-send-bg)' : 'transparent',
+                          color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}

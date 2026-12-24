@@ -7,6 +7,7 @@ import {
   Gauge,
   Scale,
   SlidersHorizontal,
+  Users,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
@@ -20,6 +21,8 @@ export interface ComposerModesPopoverProps {
   debateMode: boolean;
   onTogglePkMode: () => void;
   onToggleDebateMode: () => void;
+  squadActive?: boolean;
+  onToggleSquadMode?: () => void;
   reasoningEffort: ReasoningEffortLevel;
   availableEfforts: ReasoningEffortLevel[];
   onReasoningEffortChange?: (effort: ReasoningEffortLevel) => void;
@@ -50,6 +53,8 @@ export function ComposerModesPopover({
   debateMode,
   onTogglePkMode,
   onToggleDebateMode,
+  squadActive = false,
+  onToggleSquadMode,
   reasoningEffort,
   availableEfforts,
   onReasoningEffortChange,
@@ -83,6 +88,7 @@ export function ComposerModesPopover({
   const hasCustomSetting =
     compareMode ||
     debateMode ||
+    squadActive ||
     (!hideEffortSection && reasoningEffort !== 'auto') ||
     hasCustomCliPermission ||
     showCliOptions ||
@@ -241,6 +247,32 @@ export function ComposerModesPopover({
                 </span>
                 {debateMode && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />}
               </button>
+
+              {onToggleSquadMode && (
+                <button
+                  type="button"
+                  data-testid="composer-squad-toggle"
+                  onClick={() => {
+                    onToggleSquadMode();
+                    setOpen(false);
+                  }}
+                  className="mo-hover flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left"
+                  style={{
+                    backgroundColor: squadActive ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-canvas)',
+                    borderColor: squadActive ? 'var(--mo-composer-border-focus)' : 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  <Users className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11.5px] font-medium">{t('squad.modeTitle')}</span>
+                    <span className="block text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('squad.modeDesc')}
+                    </span>
+                  </span>
+                  {squadActive && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />}
+                </button>
+              )}
             </div>
 
             {/* Reasoning depth */}

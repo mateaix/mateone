@@ -28,6 +28,8 @@ import {
   type SlashCommandItem,
 } from './composerPalette';
 import { ComposerCapabilitiesPopover } from './ComposerCapabilitiesPopover';
+import { ComposerSquadBar } from './InlineSquadCard';
+import { INLINE_SQUAD_LAUNCH_EVENT, type InlineSquadPresetId } from './inlineSquadPresets';
 import {
   ALWAYS_ON_SKILLS_EVENT,
   detectCliTakeoverSuggestion,
@@ -238,8 +240,15 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
   const cwdBtnRef = useRef<HTMLButtonElement | null>(null);
   const suppressBareNewlineUntilRef = useRef(0);
   const { recordPrompt, resetNavigation, navigateHistory } = useComposerPromptHistory();
+  const [squadPreset, setSquadPreset] = useState<InlineSquadPresetId | null>(null);
   const handleSendWithHistory = () => {
     if (draft.trim()) recordPrompt(draft);
+    if (squadPreset && draft.trim()) {
+      window.dispatchEvent(new CustomEvent(INLINE_SQUAD_LAUNCH_EVENT, { detail: { presetId: squadPreset, goal: draft.trim() } }));
+      onDraftChange('', 0);
+      setSquadPreset(null);
+      return;
+    }
     onSend();
   };
   useEffect(() => {
@@ -1010,6 +1019,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
           </div>
         )}
 
+        {squadPreset && <ComposerSquadBar preset={squadPreset} onSelectPreset={setSquadPreset} onClose={() => setSquadPreset(null)} />}
         <div className="mt-2 flex min-w-0 flex-nowrap items-center justify-between gap-1.5">
           <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
             <div className="flex shrink-0 items-center gap-0.5">
@@ -1134,6 +1144,8 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               debateMode={debateMode}
               onTogglePkMode={onTogglePkMode}
               onToggleDebateMode={onToggleDebateMode}
+              squadActive={Boolean(squadPreset)}
+              onToggleSquadMode={() => { setSquadPreset((c) => (c ? null : 'engineering')); if (compareMode) onCompareModeChange(false); }}
               reasoningEffort={reasoningEffort}
               availableEfforts={availableEfforts}
               onReasoningEffortChange={onReasoningEffortChange}
@@ -1154,6 +1166,11 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             />
 
             {/* Progressive-disclosure active mode chips */}
+            {squadPreset && (
+              <button type="button" data-testid="composer-active-squad-chip" onClick={() => setSquadPreset(null)} className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none whitespace-nowrap transition-opacity hover:opacity-85" style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }} title={t('squad.modeTitle')}>
+                <span>{t('squad.shortChip')}</span><X className="h-2.5 w-2.5 shrink-0" />
+              </button>
+            )}
             {compareMode && !debateMode && (
               <button
                 type="button"

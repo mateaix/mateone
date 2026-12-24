@@ -44,6 +44,8 @@ import { useReasoningEffort } from './ComposerEffortControl';
 import { PendingQueuePanel } from './PendingQueuePanel';
 import { TurnPermissionCard } from './TurnPermissionCard';
 import { useInlineSetupCards } from './useInlineSetupCards';
+import { InlineSquadCard } from './InlineSquadCard';
+import { useInlineSquad } from './useInlineSquad';
 import { useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
 import { useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
@@ -231,6 +233,7 @@ export function WorkspaceIdeView({
   const [paletteFiles, setPaletteFiles] = useState<FileEntry[]>([]);
   const focusComposerNow = useCallback(() => { setTimeout(() => textareaRef.current?.focus(), 0); }, []);
   const skillMcp = useSkillMcpPalette({ skills, setAttachedChips, focusComposer: focusComposerNow });
+  const inlineSquad = useInlineSquad({ cliHarnesses, cliPrefsMap, localModels, workspaceRoot, isZh, locale });
   const [copiedLoginCmd, setCopiedLoginCmd] = useState(false);
 
   const {
@@ -1144,7 +1147,7 @@ export function WorkspaceIdeView({
       ),
     [persistedMessages, streaming, eng.liveUsage, streamElapsedSec, modelSelection],
   );
-  const showWelcome = persistedMessages.length === 0 && !optimisticUserText && !streaming && !arenaState && inlineSetupCards.length === 0;
+  const showWelcome = persistedMessages.length === 0 && !optimisticUserText && !streaming && !arenaState && !inlineSquad.run && inlineSetupCards.length === 0;
   const companionRouteLabels = useMemo(
     () => buildCompanionRouteLabelsMap({ attachedChips, bots, modelSelection, cliHarnesses, cliPrefsMap, resolveRoute: resolveRouteForSelection, describeSelectionLabel }),
     [attachedChips, bots, modelSelection, cliHarnesses, cliPrefsMap, resolveRouteForSelection, describeSelectionLabel],
@@ -1333,6 +1336,7 @@ export function WorkspaceIdeView({
             setShowScrollBottom={setShowScrollBottom}
             persistedMessages={persistedMessages}
             arenaState={arenaState}
+            inlineSquadNode={inlineSquad.run ? <InlineSquadCard run={inlineSquad.run} onCancel={inlineSquad.cancel} onDismiss={inlineSquad.dismiss} onOpenOrca={() => onOpenOrcaTeam?.({ newTitle: inlineSquad.run?.goal.slice(0, 48), sessionId: selectedId })} onFollowUp={(p) => { setDraft(p); focusComposerAtEnd(p); }} /> : null}
             inlineSetupCards={inlineSetupCards}
             optimisticUserText={optimisticUserText}
             streaming={streaming}

@@ -91,6 +91,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   setShowScrollBottom: (v: boolean) => void;
   persistedMessages: SessionMessage[];
   arenaState: ArenaState<TTool> | null;
+  inlineSquadNode?: ReactNode;
   inlineSetupCards: InlineSetupCardItem[];
   optimisticUserText: string | null;
   streaming: boolean;
@@ -159,6 +160,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     setShowScrollBottom,
     persistedMessages,
     arenaState,
+    inlineSquadNode,
     inlineSetupCards,
     optimisticUserText,
     streaming,
@@ -1124,6 +1126,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 renderSlotTools={renderArenaToolTimeline}
               />
             )}
+            {inlineSquadNode}
 
             {inlineSetupCards.map((card) => (
               <WorkspaceInlineSetupCard

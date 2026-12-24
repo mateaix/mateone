@@ -3297,5 +3297,7 @@
   "deliverable.archiveFailed": "Failed",
   "wsQuick.mergeSandbox": "Merge",
   "wsQuick.mergeSuccess": "Safely merged back into the main project.",
-  "wsQuick.mergeConflict": "Conflict detected — auto-aborted so both versions stay safe."
+  "wsQuick.mergeConflict": "Conflict detected — auto-aborted so both versions stay safe.",
+  "hero.allApps": "All apps",
+  "hero.manageProjects": "Projects"
 }

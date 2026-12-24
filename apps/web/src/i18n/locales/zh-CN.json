@@ -3297,5 +3297,7 @@
   "deliverable.archiveFailed": "归档失败",
   "wsQuick.mergeSandbox": "合入主项目",
   "wsQuick.mergeSuccess": "已安全合入主项目并清理临时沙箱。",
-  "wsQuick.mergeConflict": "检测到内容冲突，已自动取消并保留双方现场。"
+  "wsQuick.mergeConflict": "检测到内容冲突，已自动取消并保留双方现场。",
+  "hero.allApps": "全部应用",
+  "hero.manageProjects": "项目管理"
 }

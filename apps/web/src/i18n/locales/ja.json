@@ -3297,5 +3297,7 @@
   "deliverable.archiveFailed": "失敗",
   "wsQuick.mergeSandbox": "統合",
   "wsQuick.mergeSuccess": "メインプロジェクトへ安全に統合しました。",
-  "wsQuick.mergeConflict": "競合を検出したため自動中断し、両方の状態を保護しました。"
+  "wsQuick.mergeConflict": "競合を検出したため自動中断し、両方の状態を保護しました。",
+  "hero.allApps": "すべてのアプリ",
+  "hero.manageProjects": "プロジェクト"
 }

@@ -541,6 +541,18 @@ function buildEquippedAppsMarkerBlock(
   return `${EQUIPPED_APPS_START}\n## ${isZh ? '已装配场景应用' : 'Equipped Scenario Apps'}\n${playbook.markdown}\n${EQUIPPED_APPS_END}`;
 }
 
+export function stripEquippedAppsBlock(raw: string | null | undefined): string {
+  const base = (raw ?? '').trim();
+  const startIdx = base.indexOf(EQUIPPED_APPS_START);
+  const endIdx = base.indexOf(EQUIPPED_APPS_END);
+  if (startIdx >= 0 && endIdx > startIdx) {
+    const before = base.slice(0, startIdx).trimEnd();
+    const after = base.slice(endIdx + EQUIPPED_APPS_END.length).trimStart();
+    return [before, after].filter(Boolean).join('\n\n').trim();
+  }
+  return base;
+}
+
 export function upsertEquippedAppsBlock(
   existingInstructions: string | null | undefined,
   apps: readonly ScenarioAppDef[],

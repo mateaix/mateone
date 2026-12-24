@@ -3297,5 +3297,7 @@
   "deliverable.archiveFailed": "Error",
   "wsQuick.mergeSandbox": "Combinar",
   "wsQuick.mergeSuccess": "Combinado de forma segura en el proyecto principal.",
-  "wsQuick.mergeConflict": "Conflicto detectado: cancelado para mantener ambas versiones seguras."
+  "wsQuick.mergeConflict": "Conflicto detectado: cancelado para mantener ambas versiones seguras.",
+  "hero.allApps": "Todas las apps",
+  "hero.manageProjects": "Proyectos"
 }

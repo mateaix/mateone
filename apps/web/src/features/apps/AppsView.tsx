@@ -190,7 +190,7 @@ export function AppsView({
       )}
 
       {/* Search + Category Pills */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           {APP_CATEGORY_ORDER.map((cat) => {
             const active = category === cat;
@@ -199,7 +199,7 @@ export function AppsView({
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className="mo-hover h-8 cursor-pointer rounded-full border px-3 text-xs font-medium transition-colors"
+                className="mo-hover h-7 shrink-0 cursor-pointer rounded-full border px-2.5 text-[11.5px] font-medium whitespace-nowrap transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
                   borderColor: active ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
@@ -212,7 +212,7 @@ export function AppsView({
           })}
         </div>
 
-        <div className="relative w-full lg:w-64">
+        <div className="relative w-full shrink-0 lg:w-52">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
             style={{ color: 'var(--mo-fg-muted)' }}
@@ -271,7 +271,7 @@ export function AppsView({
                 <div
                   key={combo.id}
                   data-testid={`saved-combo-${combo.id}`}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
+                  className="flex h-full flex-col justify-between gap-3 rounded-2xl border p-4"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
@@ -335,7 +335,7 @@ export function AppsView({
                 <div
                   key={combo.id}
                   data-testid={`curated-combo-${combo.id}`}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
+                  className="flex h-full flex-col justify-between gap-3 rounded-2xl border p-4"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
@@ -544,48 +544,60 @@ export function AppsView({
       {selectedApps.length > 0 && (
         <div
           data-testid="apps-combo-tray"
-          className="fixed bottom-4 left-4 right-4 z-30 mx-auto max-w-4xl rounded-2xl border p-3.5 shadow-xl lg:left-72"
+          className="fixed bottom-4 left-4 right-4 z-30 mx-auto max-w-3xl rounded-2xl border px-3.5 py-2.5 shadow-xl lg:left-72"
           style={{
             backgroundColor: 'var(--mo-bg-surface)',
             borderColor: 'var(--mo-border-default)',
           }}
         >
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                {t('apps.combo.selectedCount', { count: selectedApps.length })}
-              </span>
-              {selectedApps.map((app) => (
-                <span
-                  key={app.id}
-                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-canvas)',
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                >
-                  <span>{app.emoji}</span>
-                  <span>{getAppDisplayName(app, isZh)}</span>
-                  <button
-                    type="button"
-                    onClick={() => toggleSelect(app.id)}
-                    className="mo-hover ml-0.5 cursor-pointer rounded-full"
-                    style={{ color: 'var(--mo-fg-muted)' }}
-                    aria-label={t('common.remove')}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                <span className="shrink-0 text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--mo-fg-primary)' }}>
+                  {t('apps.combo.selectedCount', { count: selectedApps.length })}
                 </span>
-              ))}
+                {selectedApps.map((app) => (
+                  <span
+                    key={app.id}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] whitespace-nowrap"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    <span>{app.emoji}</span>
+                    <span>{getAppDisplayName(app, isZh)}</span>
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(app.id)}
+                      className="mo-hover ml-0.5 cursor-pointer rounded-full"
+                      style={{ color: 'var(--mo-fg-muted)' }}
+                      aria-label={t('common.remove')}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                style={{ color: 'var(--mo-fg-muted)' }}
+                title={t('common.clear')}
+                aria-label={t('common.clear')}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <input
                 value={comboName}
                 onChange={(e) => setComboName(e.target.value)}
                 placeholder={t('apps.combo.namePlaceholder')}
-                className="h-8 w-36 rounded-full border bg-transparent px-3 text-xs outline-none"
+                className="h-7 min-w-0 flex-1 rounded-full border bg-transparent px-3 text-xs outline-none sm:max-w-[200px]"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   color: 'var(--mo-fg-primary)',
@@ -594,7 +606,7 @@ export function AppsView({
               <button
                 type="button"
                 onClick={handleSaveCombo}
-                className="mo-hover h-8 cursor-pointer rounded-full border px-3 text-xs font-medium"
+                className="mo-hover h-7 shrink-0 cursor-pointer rounded-full border px-3 text-[11.5px] font-medium whitespace-nowrap"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   color: 'var(--mo-fg-primary)',
@@ -605,19 +617,19 @@ export function AppsView({
               <button
                 type="button"
                 onClick={() => setEquipState({ open: true, apps: selectedApps, mode: 'create' })}
-                className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium"
+                className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-3 text-[11.5px] font-medium whitespace-nowrap"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   color: 'var(--mo-fg-primary)',
                 }}
               >
-                <Bot className="h-3.5 w-3.5" />
+                <Bot className="h-3 w-3" />
                 <span>{t('apps.action.equipShort')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => launchApps(selectedApps.map((a) => a.id))}
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3.5 text-xs font-semibold"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3.5 text-[11.5px] font-semibold whitespace-nowrap"
                 style={{
                   backgroundColor: 'var(--mo-send-bg)',
                   color: 'var(--mo-send-fg)',
@@ -625,16 +637,6 @@ export function AppsView({
               >
                 <Play className="h-3 w-3" />
                 <span>{t('apps.combo.launch')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedIds([])}
-                className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
-                style={{ color: 'var(--mo-fg-muted)' }}
-                title={t('common.clear')}
-                aria-label={t('common.clear')}
-              >
-                <X className="h-4 w-4" />
               </button>
             </div>
           </div>

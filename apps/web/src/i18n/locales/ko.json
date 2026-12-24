@@ -3297,5 +3297,7 @@
   "deliverable.archiveFailed": "실패",
   "wsQuick.mergeSandbox": "병합",
   "wsQuick.mergeSuccess": "메인 프로젝트에 안전하게 병합되었습니다.",
-  "wsQuick.mergeConflict": "충돌이 감지되어 자동 중단하고 양쪽 버전을 안전하게 유지했습니다."
+  "wsQuick.mergeConflict": "충돌이 감지되어 자동 중단하고 양쪽 버전을 안전하게 유지했습니다.",
+  "hero.allApps": "전체 앱",
+  "hero.manageProjects": "프로젝트"
 }

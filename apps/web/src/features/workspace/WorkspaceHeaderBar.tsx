@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
+import { FolderKanban, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import { getAppDisplayName, resolveScenarioApps } from '../apps/appsCatalog';
 import { WorkspaceProjectPill } from '../projects/WorkspaceProjectPill';
 import { type SessionTelemetrySummary } from './sessionTelemetry';
 import { WorkspaceHeaderMoreMenu } from './WorkspaceHeaderMoreMenu';
@@ -144,7 +145,19 @@ export function WorkspaceWelcomeHero({
   onFocusConnectCommand,
   onShuffleSuggestions,
 }: WorkspaceWelcomeHeroProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale.startsWith('zh');
+  const heroApps = resolveScenarioApps([
+    'short-video',
+    'product-manager',
+    'full-stack-dev',
+    'excel-studio',
+    'ppt-studio',
+  ]);
+  const navigateToSection = (path: string) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10 pt-6">
       <div className="flex w-full max-w-[740px] flex-col items-center">
@@ -218,6 +231,51 @@ export function WorkspaceWelcomeHero({
               >
                 <Shuffle className="h-3 w-3" />
                 <span>{t('newChat.shuffle')}</span>
+              </button>
+            </div>
+
+            <div
+              data-testid="hero-quick-apps-strip"
+              className="mt-3 flex flex-wrap items-center justify-center gap-1.5 border-t pt-3"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+            >
+              {heroApps.map((app) => (
+                <button
+                  key={app.id}
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent('mateone:attach-context', { detail: { appIds: [app.id] } }),
+                    )
+                  }
+                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium whitespace-nowrap"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <span>{app.emoji}</span>
+                  <span>{getAppDisplayName(app, isZh)}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => navigateToSection('/apps')}
+                className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium whitespace-nowrap"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <LayoutGrid className="h-3 w-3" />
+                <span>{t('hero.allApps')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSection('/projects')}
+                className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium whitespace-nowrap"
+                style={{ color: 'var(--mo-fg-muted)' }}
+              >
+                <FolderKanban className="h-3 w-3" />
+                <span>{t('hero.manageProjects')}</span>
               </button>
             </div>
           </div>

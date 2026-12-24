@@ -83,7 +83,10 @@ export function AppDetailModal({
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {workflow.map((step, idx) => (
-              <div key={step} className="flex items-center gap-1.5">
+              <div key={step} className="inline-flex items-center gap-1 whitespace-nowrap">
+                {idx > 0 && (
+                  <ArrowRight className="h-3 w-3 shrink-0 opacity-40" aria-hidden="true" />
+                )}
                 <span
                   className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]"
                   style={{
@@ -103,9 +106,6 @@ export function AppDetailModal({
                   </span>
                   <span>{step}</span>
                 </span>
-                {idx < workflow.length - 1 && (
-                  <ArrowRight className="h-3 w-3 opacity-40" aria-hidden="true" />
-                )}
               </div>
             ))}
           </div>

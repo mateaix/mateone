@@ -20,6 +20,66 @@ import {
   type VersionHistoryEntryDto,
 } from './projectsApi';
 
+const FRIENDLY_DOC_LABELS: Record<string, { zh: string; en: string }> = {
+  'REQUIREMENTS.md': { zh: '需求说明', en: 'Requirements' },
+  'ARCHITECTURE.md': { zh: '架构设计', en: 'Architecture' },
+  'CONVENTIONS.md': { zh: '开发规范', en: 'Conventions' },
+  'BRIEF.md': { zh: '项目简报', en: 'Project Brief' },
+  'PLAN.md': { zh: '执行计划', en: 'Action Plan' },
+  'ACCEPTANCE.md': { zh: '验收标准', en: 'Acceptance Criteria' },
+};
+
+function friendlyFileLabel(relPath: string, isZh: boolean): string {
+  const base = relPath.split('/').pop() ?? relPath;
+  const mapped = FRIENDLY_DOC_LABELS[base];
+  if (mapped) return isZh ? mapped.zh : mapped.en;
+  if (relPath === '.mateone/project/manifest.json') return isZh ? '项目配置' : 'Project settings';
+  if (relPath === 'deliverables/.gitkeep') return isZh ? '成果目录' : 'Deliverables folder';
+  if (relPath.startsWith('deliverables/')) return `${isZh ? '成果' : 'Deliverable'} · ${base}`;
+  return base;
+}
+
+function friendlyVersionTitle(title: string, isZh: boolean): string {
+  let out = title.replace(/\s*\([0-9a-f]{6,12}\)\s*$/i, '').trim();
+  for (const [file, labels] of Object.entries(FRIENDLY_DOC_LABELS)) {
+    out = out.replaceAll(file, isZh ? labels.zh : labels.en);
+  }
+  return out;
+}
+
+interface CleanDiffLine {
+  kind: 'file' | 'add' | 'remove' | 'context';
+  text: string;
+}
+
+function parseCleanDiffLines(diffText: string, isZh: boolean): CleanDiffLine[] {
+  const out: CleanDiffLine[] = [];
+  for (const rawLine of diffText.split('\n')) {
+    if (
+      rawLine.startsWith('index ') ||
+      rawLine.startsWith('new file mode') ||
+      rawLine.startsWith('deleted file mode') ||
+      rawLine.startsWith('@@ ') ||
+      rawLine.startsWith('--- ') ||
+      rawLine.startsWith('+++ ')
+    ) {
+      continue;
+    }
+    if (rawLine.startsWith('diff --git ')) {
+      const m = rawLine.match(/b\/(.+)$/);
+      const label = m ? friendlyFileLabel(m[1], isZh) : rawLine.slice(11);
+      out.push({ kind: 'file', text: label });
+    } else if (rawLine.startsWith('+')) {
+      out.push({ kind: 'add', text: rawLine.slice(1) });
+    } else if (rawLine.startsWith('-')) {
+      out.push({ kind: 'remove', text: rawLine.slice(1) });
+    } else if (rawLine.startsWith(' ')) {
+      out.push({ kind: 'context', text: rawLine.slice(1) });
+    }
+  }
+  return out.slice(0, 120);
+}
+
 function formatRelativeTime(tsMs: number, isZh: boolean): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
   if (diffSec < 60) return isZh ? '刚刚' : 'just now';
@@ -65,8 +125,14 @@ export function ProjectVersionPanel({
   }, [rootPath]);
 
   useEffect(() => {
+    setHistory([]);
+    setNotice(null);
+    setError(null);
+    setExpandedHash(null);
+    setDiffMap({});
+    setConfirmRollbackHash(null);
     void loadHistory();
-  }, [loadHistory]);
+  }, [loadHistory, rootPath]);
 
   const handleSaveSnapshot = async () => {
     if (busy) return;
@@ -144,7 +210,7 @@ export function ProjectVersionPanel({
         <button
           type="button"
           onClick={() => void loadHistory()}
-          className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px]"
+          className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] whitespace-nowrap"
           style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
         >
           <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
@@ -219,7 +285,7 @@ export function ProjectVersionPanel({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                        {entry.title}
+                        {friendlyVersionTitle(entry.title, isZh)}
                       </span>
                       {isLatest && (
                         <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
@@ -299,29 +365,67 @@ export function ProjectVersionPanel({
                   >
                     {entry.changedFiles.length > 0 && (
                       <div className="flex flex-wrap gap-1">
-                        {entry.changedFiles.map((file) => (
-                          <span
-                            key={file}
-                            className="rounded-md px-1.5 py-0.5 font-mono text-[10px]"
-                            style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
-                          >
-                            {file}
-                          </span>
-                        ))}
+                        {entry.changedFiles
+                          .filter((f) => f !== '.gitignore' && f !== '.mateone/project/manifest.json')
+                          .map((file) => (
+                            <span
+                              key={file}
+                              className="rounded-md px-1.5 py-0.5 text-[10px]"
+                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                            >
+                              {friendlyFileLabel(file, isZh)}
+                            </span>
+                          ))}
                       </div>
                     )}
-                    {diff ? (
-                      <pre
-                        className="max-h-60 overflow-auto rounded-xl border p-3 font-mono text-[11px] leading-relaxed"
-                        style={{
-                          backgroundColor: 'var(--mo-bg-canvas)',
-                          borderColor: 'var(--mo-border-default)',
-                          color: 'var(--mo-fg-secondary)',
-                        }}
-                      >
-                        {diff.diffText || t('projects.version.emptyDiff')}
-                      </pre>
-                    ) : (
+                    {diff ? (() => {
+                      const lines = parseCleanDiffLines(diff.diffText || '', isZh);
+                      if (lines.length === 0) {
+                        return (
+                          <div className="rounded-xl border px-3 py-2 text-[11px]" style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}>
+                            {t('projects.version.emptyDiff')}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div
+                          className="max-h-60 space-y-0.5 overflow-auto rounded-xl border p-2.5 text-[11px] leading-relaxed"
+                          style={{
+                            backgroundColor: 'var(--mo-bg-canvas)',
+                            borderColor: 'var(--mo-border-default)',
+                          }}
+                        >
+                          {lines.map((ln, i) => {
+                            if (ln.kind === 'file') {
+                              return (
+                                <div key={i} className="mt-1.5 first:mt-0 text-[10.5px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                                  {ln.text}
+                                </div>
+                              );
+                            }
+                            if (ln.kind === 'add') {
+                              return (
+                                <div key={i} className="rounded bg-emerald-500/10 px-1.5 font-mono text-emerald-700 dark:text-emerald-300">
+                                  + {ln.text}
+                                </div>
+                              );
+                            }
+                            if (ln.kind === 'remove') {
+                              return (
+                                <div key={i} className="rounded bg-red-500/10 px-1.5 font-mono text-red-700 dark:text-red-300">
+                                  − {ln.text}
+                                </div>
+                              );
+                            }
+                            return (
+                              <div key={i} className="px-1.5 font-mono opacity-65" style={{ color: 'var(--mo-fg-secondary)' }}>
+                                {ln.text}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })() : (
                       <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                         <Loader2 className="h-3 w-3 animate-spin" />
                         <span>{t('common.loading')}</span>

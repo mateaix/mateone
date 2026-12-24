@@ -44,7 +44,13 @@ import {
   sortAndFoldCapabilities,
 } from './botCreationDraft';
 import { UiInput, UiModal, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
-import { getAppDisplayName, getScenarioAppById } from '../apps/appsCatalog';
+import {
+  getAppDisplayName,
+  getScenarioAppById,
+  resolveScenarioApps,
+  stripEquippedAppsBlock,
+  upsertEquippedAppsBlock,
+} from '../apps/appsCatalog';
 import {
   COMPANION_TEMPLATES,
   buildBotUpsertPayload,
@@ -214,7 +220,7 @@ export function BotSettingsDrawer({
       const norm = normalizeBotProfile(bot);
       setName(norm.name);
       setRolePrompt(norm.rolePrompt ?? '');
-      setSystemInstructions(norm.systemInstructions ?? '');
+      setSystemInstructions(stripEquippedAppsBlock(norm.systemInstructions));
       setDefaultHarness(norm.defaultHarness || 'claude-code');
       setDefaultModel(norm.defaultModel ?? '');
       setCustomModelMode(false);
@@ -261,7 +267,7 @@ export function BotSettingsDrawer({
       const randColor = QUICK_COLORS[Math.floor(Math.random() * QUICK_COLORS.length)];
       setName(initialDraft?.name ?? '');
       setRolePrompt(initialDraft?.rolePrompt ?? '');
-      setSystemInstructions(initialDraft?.systemInstructions ?? '');
+      setSystemInstructions(stripEquippedAppsBlock(initialDraft?.systemInstructions));
       setDefaultHarness(
         initialDraft?.defaultHarness ??
           pickDefaultReadyHarness(cliHarnesses, readLocalCliPrefs(), 'codex'),
@@ -324,7 +330,10 @@ export function BotSettingsDrawer({
       buildBotUpsertPayload({
         name,
         rolePrompt,
-        systemInstructions,
+        systemInstructions:
+          equippedAppIds.length > 0
+            ? upsertEquippedAppsBlock(systemInstructions, resolveScenarioApps(equippedAppIds), isZh)
+            : systemInstructions,
         defaultHarness,
         defaultModel,
         emoji: emoji || null,
@@ -415,7 +424,10 @@ export function BotSettingsDrawer({
     buildBotUpsertPayload({
       name: overrideName ?? name,
       rolePrompt,
-      systemInstructions,
+      systemInstructions:
+        equippedAppIds.length > 0
+          ? upsertEquippedAppsBlock(systemInstructions, resolveScenarioApps(equippedAppIds), isZh)
+          : systemInstructions,
       defaultHarness,
       defaultModel,
       emoji: emoji || null,

@@ -22,6 +22,7 @@ import {
   recordCompanionProbe,
   type CompanionStatsEntry,
 } from './companionStatsStore';
+import { formatProbeErrorMessage } from './botCreationDraft';
 import { normalizeBotProfile, type RawBotProfile } from './companionTypes';
 
 export function CompanionQuickTestButton({
@@ -88,7 +89,7 @@ export function CompanionQuickTestButton({
     });
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 18_000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
     let engineLabel = exec.routeBadge || norm.defaultHarness;
     let outText = '';
 
@@ -152,7 +153,7 @@ export function CompanionQuickTestButton({
       setStats(next);
     } catch (err) {
       const latencyMs = Date.now() - started;
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatProbeErrorMessage(err, t('companionProbe.timeoutError'));
       const next = recordCompanionProbe(bot.id, {
         status: 'error',
         latencyMs,

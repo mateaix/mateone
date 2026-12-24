@@ -526,3 +526,14 @@ export function sortAndFoldCapabilities<
     hiddenCount: filtered.length - foldLimit,
   };
 }
+
+export function formatProbeErrorMessage(err: unknown, timeoutText: string): string {
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return timeoutText;
+  }
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (/aborted|timeout|timed out/i.test(msg)) {
+    return timeoutText;
+  }
+  return msg || 'Probe failed';
+}

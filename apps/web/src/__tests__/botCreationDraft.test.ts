@@ -3,6 +3,7 @@ import {
   availableBotName,
   buildBotModelOptions,
   buildDeterministicCompanionDraft,
+  formatProbeErrorMessage,
   isDuplicateBotName,
   normalizeBotName,
   parseMarkdownCompanionPreview,
@@ -113,5 +114,17 @@ describe('botCreationDraft', () => {
     const small = sortAndFoldCapabilities(items.slice(0, 7), { foldLimit: 6 });
     expect(small.shown).toHaveLength(7);
     expect(small.hiddenCount).toBe(0);
+  });
+
+  it('normalizes abort and timeout probe errors cleanly', () => {
+    expect(formatProbeErrorMessage(new DOMException('aborted', 'AbortError'), 'Timed out')).toBe(
+      'Timed out',
+    );
+    expect(formatProbeErrorMessage(new Error('BodyStreamBuffer was aborted'), 'Timed out')).toBe(
+      'Timed out',
+    );
+    expect(formatProbeErrorMessage(new Error('HTTP 502 Bad Gateway'), 'Timed out')).toBe(
+      'HTTP 502 Bad Gateway',
+    );
   });
 });

@@ -42,7 +42,7 @@ import {
   isDuplicateBotName,
   sortAndFoldCapabilities,
 } from './botCreationDraft';
-import { UiInput, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
+import { UiInput, UiModal, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
 import {
   COMPANION_TEMPLATES,
   buildBotUpsertPayload,
@@ -388,13 +388,14 @@ export function BotSettingsDrawer({
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (confirmDelete) return;
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, confirmDelete, onClose]);
 
   if (!open) return null;
 
@@ -512,13 +513,17 @@ export function BotSettingsDrawer({
   };
 
   const handleDelete = async () => {
-    if (!bot) return;
+    if (!bot || saving) return;
     setSaving(true);
+    setError(null);
     try {
       await apiRequest(`/api/v1/bots/${encodeURIComponent(bot.id)}`, { method: 'DELETE' });
       window.dispatchEvent(new Event('mateone:bots-updated'));
+      setConfirmDelete(false);
       await onDeleted();
       onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('bots.drawer.deleteFailed'));
     } finally {
       setSaving(false);
     }
@@ -1162,25 +1167,18 @@ export function BotSettingsDrawer({
                       </span>
                     </button>
                   </div>
-                  {!confirmDelete ? (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(true)}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-red-500/30 px-3 text-[11px] text-red-500 hover:bg-red-500/10"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      <span>{t('bots.drawer.delete')}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete()}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-red-500 px-3 text-[11px] text-white"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      <span>{t('bots.drawer.confirmDelete')}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    data-testid="bot-drawer-delete-trigger"
+                    onClick={() => {
+                      setError(null);
+                      setConfirmDelete(true);
+                    }}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-red-500/30 px-3 text-[11px] text-red-500 hover:bg-red-500/10"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>{t('bots.drawer.delete')}</span>
+                  </button>
                 </div>
               </div>
             )}
@@ -1259,6 +1257,50 @@ export function BotSettingsDrawer({
           </div>
         </footer>
       </aside>
+      {bot && (
+        <UiModal
+          open={confirmDelete}
+          onClose={() => {
+            if (!saving) setConfirmDelete(false);
+          }}
+          title={t('bots.drawer.deleteDialogTitle', { name: name || bot.name })}
+          size="md"
+          footer={
+            <>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setConfirmDelete(false)}
+                className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium disabled:opacity-45"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+              >
+                {t('bots.cancel')}
+              </button>
+              <button
+                type="button"
+                data-testid="bot-drawer-delete-confirm"
+                disabled={saving}
+                onClick={() => void handleDelete()}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-red-500 px-4 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{t('bots.drawer.confirmDelete')}</span>
+              </button>
+            </>
+          }
+        >
+          <div data-testid="bot-delete-confirm-modal" className="space-y-3 text-xs leading-relaxed">
+            <p style={{ color: 'var(--mo-fg-secondary)' }}>
+              {t('bots.drawer.deleteDialogDesc', { name: name || bot.name })}
+            </p>
+            {error && (
+              <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-500">
+                {error}
+              </div>
+            )}
+          </div>
+        </UiModal>
+      )}
     </div>,
     document.body,
   );

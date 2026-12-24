@@ -11,6 +11,7 @@ import {
   MessageSquare,
   MessagesSquare,
   Pause,
+  Pin,
   Play,
   Plus,
   RefreshCw,
@@ -273,6 +274,38 @@ export function BotsView({
     setEditingBot(raw);
     setDraftTemplate(null);
     setDrawerOpen(true);
+  };
+
+  const handleTogglePin = async (raw: RawBotProfile) => {
+    const norm = normalizeBotProfile(raw);
+    const payload = buildBotUpsertPayload({
+      name: norm.name,
+      rolePrompt: norm.rolePrompt,
+      systemInstructions: norm.systemInstructions,
+      defaultHarness: norm.defaultHarness,
+      defaultModel: norm.defaultModel,
+      emoji: norm.avatar.emoji,
+      color: norm.avatar.color,
+      status: norm.avatar.status,
+      canonicalSessionId: norm.avatar.canonicalSessionId,
+      linkedWorkspace: norm.avatar.linkedWorkspace,
+      starterPrompts: norm.avatar.starterPrompts,
+      skills: norm.skills,
+      permissionPolicy: norm.capabilities.permissionPolicy,
+      memoryEnabled: norm.capabilities.memoryEnabled,
+      fallbackModels: norm.capabilities.fallbackModels ?? [],
+      allowedTools: norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search'],
+      allowedMcpServers: norm.capabilities.allowedMcpServers ?? [],
+      inputHandoffEnabled: norm.capabilities.inputHandoffEnabled !== false,
+      pinned: !norm.avatar.pinned,
+      hidden: Boolean(norm.avatar.hidden),
+    });
+    await apiRequest(`/api/v1/bots/${encodeURIComponent(raw.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    window.dispatchEvent(new Event('mateone:bots-updated'));
+    await refresh();
   };
 
   const handleTogglePause = async (raw: RawBotProfile) => {
@@ -607,9 +640,20 @@ export function BotsView({
                             </div>
                             <div className="flex items-center gap-1.5 truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                               {(() => {
+                                const isAuto = bot.defaultHarness.trim().toLowerCase() === 'auto';
                                 const hInfo = cliHarnesses.find((h) => h.kind === bot.defaultHarness);
-                                const hReady = hInfo ? isCliHarnessReady(hInfo, readLocalCliPrefs()) : false;
-                                const hLabel = hInfo?.displayName || bot.defaultHarness;
+                                const anyReady =
+                                  cliHarnesses.some((h) => isCliHarnessReady(h, readLocalCliPrefs())) ||
+                                  localModels.length > 0 ||
+                                  providers.length > 0;
+                                const hReady = isAuto
+                                  ? anyReady
+                                  : hInfo
+                                    ? isCliHarnessReady(hInfo, readLocalCliPrefs())
+                                    : false;
+                                const hLabel = isAuto
+                                  ? t('bots.engineAutoLabel')
+                                  : hInfo?.displayName || bot.defaultHarness;
                                 return (
                                   <>
                                     {hReady && (
@@ -628,6 +672,24 @@ export function BotsView({
                             </div>
                           </div>
                         </div>
+                        <button
+                          type="button"
+                          data-testid={`bot-card-pin-${bot.id}`}
+                          aria-pressed={Boolean(bot.avatar.pinned)}
+                          title={bot.avatar.pinned ? t('bots.unpinAction') : t('bots.pinAction')}
+                          aria-label={bot.avatar.pinned ? t('bots.unpinAction') : t('bots.pinAction')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleTogglePin(bot.raw);
+                          }}
+                          className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors"
+                          style={{
+                            backgroundColor: bot.avatar.pinned ? 'var(--mo-pill-bg)' : 'transparent',
+                            color: bot.avatar.pinned ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                          }}
+                        >
+                          <Pin className={`h-3 w-3 ${bot.avatar.pinned ? 'fill-current' : ''}`} />
+                        </button>
                       </div>
 
                       {(bot.rolePrompt || bot.systemInstructions) && (

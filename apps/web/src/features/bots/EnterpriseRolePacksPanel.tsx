@@ -147,7 +147,7 @@ export function EnterpriseRolePacksPanel({
         body: JSON.stringify(
           buildBotUpsertPayload({
             name: displayName,
-            rolePrompt: pack.rolePrompt,
+            rolePrompt: preferZh ? t(`rolePacks.item.${pack.id}.desc`) : pack.rolePrompt,
             systemInstructions:
               preferZh && pack.systemInstructionsZh
                 ? pack.systemInstructionsZh

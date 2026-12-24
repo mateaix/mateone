@@ -14,6 +14,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { CompanionAvatar } from '../features/bots/CompanionAvatar';
+import { CompanionCreateModal } from '../features/bots/CompanionCreateModal';
 import {
   buildBotUpsertPayload,
   normalizeBotProfile,
@@ -79,6 +80,7 @@ export function SidebarCompanionsSection({
   const [expandedAll, setExpandedAll] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [createModalMode, setCreateModalMode] = useState<'create' | 'import' | null>(null);
   const [groupMetaTick, setGroupMetaTick] = useState(0);
 
   useEffect(() => {
@@ -278,10 +280,10 @@ export function SidebarCompanionsSection({
           <div className="mo-popover-panel absolute right-2 top-6 z-30 w-40 rounded-xl p-1 text-xs">
             <button
               type="button"
+              data-testid="sidebar-new-buddy-btn"
               onClick={() => {
                 setPlusOpen(false);
-                onNavigateBots('new=1');
-                onCloseMobile?.();
+                setCreateModalMode('create');
               }}
               className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
             >
@@ -647,6 +649,21 @@ export function SidebarCompanionsSection({
           )}
         </div>
       )}
+
+      <CompanionCreateModal
+        open={createModalMode !== null}
+        initialMode={createModalMode ?? 'create'}
+        existingBotNames={bots.map((b) => b.name)}
+        onClose={() => setCreateModalMode(null)}
+        onCreated={(created, openChat) => {
+          setCreateModalMode(null);
+          onMutated();
+          if (openChat) {
+            onStartCompanionChat(created as SidebarBotSummary);
+            onCloseMobile?.();
+          }
+        }}
+      />
     </div>
   );
 }

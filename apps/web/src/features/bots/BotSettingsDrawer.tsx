@@ -31,10 +31,12 @@ import {
 } from '../../lib/localRuntime';
 import { parseModelsJsonArray } from '../models/types';
 import {
-  HARNESS_OPTIONS,
   type CustomProviderOption,
   type DiscoveredLocalModel,
 } from '../workspace/workspaceTypes';
+import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
+import { readLocalCliPrefs } from '../models/modelPrefs';
+import { availableBotName, isDuplicateBotName } from './botCreationDraft';
 import { UiInput, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
 import {
   COMPANION_TEMPLATES,
@@ -97,7 +99,7 @@ export function BotSettingsDrawer({
   const [name, setName] = useState('');
   const [rolePrompt, setRolePrompt] = useState('');
   const [systemInstructions, setSystemInstructions] = useState('');
-  const [defaultHarness, setDefaultHarness] = useState('claude-code');
+  const [defaultHarness, setDefaultHarness] = useState('codex');
   const [defaultModel, setDefaultModel] = useState('');
   const [emoji, setEmoji] = useState<string>('');
   const [color, setColor] = useState('slate');
@@ -137,7 +139,13 @@ export function BotSettingsDrawer({
       probeLocalServices().catch(() => ({ harnesses: [] as LocalCliHarnessInfo[] })),
     ])
       .then(([cat, cloud, locals, probe]) => {
-        setCliHarnesses(probe.harnesses ?? []);
+        const harnessesList = probe.harnesses ?? [];
+        setCliHarnesses(harnessesList);
+        if (!bot && harnessesList.length > 0) {
+          setDefaultHarness(
+            pickDefaultReadyHarness(harnessesList, readLocalCliPrefs(), initialDraft?.defaultHarness),
+          );
+        }
         setLocalModels(locals);
         setEnabledProviders((cat.customProviders ?? []).filter((p) => p.enabled));
         const ids = new Set<string>();
@@ -217,7 +225,10 @@ export function BotSettingsDrawer({
       setName(initialDraft?.name ?? '');
       setRolePrompt(initialDraft?.rolePrompt ?? '');
       setSystemInstructions(initialDraft?.systemInstructions ?? '');
-      setDefaultHarness(initialDraft?.defaultHarness ?? 'claude-code');
+      setDefaultHarness(
+        initialDraft?.defaultHarness ??
+          pickDefaultReadyHarness(cliHarnesses, readLocalCliPrefs(), 'codex'),
+      );
       setDefaultModel('');
       setEmoji(initialDraft?.emoji ?? randEmoji);
       setColor(initialDraft?.color ?? randColor);
@@ -235,15 +246,10 @@ export function BotSettingsDrawer({
     setNewStarter('');
   }, [open, bot, initialDraft]);
 
-  const duplicateName = useMemo(() => {
-    const clean = name.trim().toLowerCase();
-    if (!clean) return false;
-    return existingBotNames.some(
-      (n) =>
-        n.trim().toLowerCase() === clean &&
-        (!bot || n.trim().toLowerCase() !== bot.name.trim().toLowerCase()),
-    );
-  }, [name, existingBotNames, bot]);
+  const duplicateName = useMemo(
+    () => isDuplicateBotName(name, existingBotNames, bot?.name ?? null),
+    [name, existingBotNames, bot],
+  );
 
   const currentPayloadJson = useMemo(() => {
     if (!bot) return null;
@@ -400,9 +406,10 @@ export function BotSettingsDrawer({
     if (!bot) return;
     setSaving(true);
     try {
+      const nextName = availableBotName(name.trim(), existingBotNames);
       const created = await apiRequest<RawBotProfile>('/api/v1/bots', {
         method: 'POST',
-        body: JSON.stringify(buildPayload('active', `${name.trim()} Copy`)),
+        body: JSON.stringify(buildPayload('active', nextName)),
       });
       window.dispatchEvent(new Event('mateone:bots-updated'));
       await onSaved();
@@ -689,17 +696,14 @@ export function BotSettingsDrawer({
                   ariaLabel={t('bots.drawer.harnessLabel')}
                   value={defaultHarness}
                   onChange={setDefaultHarness}
-                  options={HARNESS_OPTIONS.map((opt) => {
-                    const info = cliHarnesses.find((h) => h.kind === opt.id);
-                    const tags: string[] = [];
-                    if (info?.available) tags.push('✓');
-                    if (info?.protocol?.includes('acp')) tags.push('ACP');
-                    if (info?.defaultModels?.[0]) tags.push(info.defaultModels[0]);
-                    return {
-                      value: opt.id,
-                      label: tags.length > 0 ? `${opt.label} (${tags.join(' · ')})` : opt.label,
-                    };
-                  })}
+                  options={buildReadyHarnessOptions(cliHarnesses, readLocalCliPrefs(), {
+                    ready: t('cli.status.ready'),
+                    authNeeded: t('cli.status.authNeeded'),
+                    notInstalled: t('cli.status.notInstalled'),
+                  }).map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
                 />
               </label>
               <label className="space-y-1">

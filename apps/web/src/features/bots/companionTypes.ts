@@ -313,10 +313,13 @@ export function exportBotToMarkdown(bot: NormalizedBotProfile): string {
   return fmLines.join('\n').trim() + '\n';
 }
 
-export function parseBotMarkdownImport(markdown: string): Record<string, unknown> {
+export function parseBotMarkdownImport(
+  markdown: string,
+  fallbackHarness = 'codex',
+): Record<string, unknown> {
   const raw = markdown.trim();
   let name = '';
-  let harness = 'claude-code';
+  let harness = fallbackHarness;
   let model: string | null = null;
   let rolePrompt: string | null = null;
   let emoji: string | null = null;
@@ -389,7 +392,7 @@ export interface CompanionTemplatePreset {
 export const COMPANION_TEMPLATES: CompanionTemplatePreset[] = [
   {
     id: 'arch',
-    harness: 'claude-code',
+    harness: 'codex',
     emoji: '🏗️',
     color: 'indigo',
     permissionPolicy: 'plan',
@@ -416,7 +419,7 @@ export const COMPANION_TEMPLATES: CompanionTemplatePreset[] = [
   },
   {
     id: 'proto',
-    harness: 'claude-code',
+    harness: 'codex',
     emoji: '🎨',
     color: 'rose',
     permissionPolicy: 'default',

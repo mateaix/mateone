@@ -36,13 +36,12 @@ import {
 import {
   UiEmptyState,
   UiInput,
-  UiModal,
   UiPageHeader,
   UiSegmentedControl,
-  UiTextarea,
 } from '../../components/ui';
 import { BotGroupsPanel } from './BotGroupsPanel';
 import { BotSettingsDrawer } from './BotSettingsDrawer';
+import { CompanionCreateModal } from './CompanionCreateModal';
 import { CompanionModelRecoveryBanner } from './CompanionModelRecoveryBanner';
 import { CompanionQuickTestButton } from './CompanionQuickTestButton';
 import { CompanionPkPickerPopover } from './CompanionPkPickerPopover';
@@ -60,7 +59,6 @@ import {
   COMPANION_TEMPLATES,
   buildBotUpsertPayload,
   normalizeBotProfile,
-  parseBotMarkdownImport,
   type CompanionTemplatePreset,
   type RawBotProfile,
 } from './companionTypes';
@@ -107,8 +105,7 @@ export function BotsView({
     starterPrompts: string[];
   }> | null>(null);
 
-  const [importOpen, setImportOpen] = useState(false);
-  const [importMd, setImportMd] = useState('');
+  const [createModalMode, setCreateModalMode] = useState<'create' | 'import' | null>(null);
   const [showDiscovery, setShowDiscovery] = useState(false);
   const [streamingIds, setStreamingIds] = useState<string[]>(() => getActiveStreamingSessionIds());
   const [imBindingsByBot, setImBindingsByBot] = useState<Record<string, string[]>>({});
@@ -207,9 +204,7 @@ export function BotsView({
         setActiveTab('groups');
       } else if (params.get('new') === '1') {
         setActiveTab('roster');
-        setEditingBot(null);
-        setDraftTemplate(null);
-        setDrawerOpen(true);
+        setCreateModalMode('create');
         params.delete('new');
         dirty = true;
       }
@@ -249,24 +244,24 @@ export function BotsView({
   }, [normalizedBots, searchQuery, statusFilter]);
 
   const openCreateDrawer = (tpl?: CompanionTemplatePreset) => {
+    if (!tpl) {
+      setCreateModalMode('create');
+      return;
+    }
     setEditingBot(null);
-    setDraftTemplate(
-      tpl
-        ? {
-            name: t(`bots.tpl.${tpl.id}.name`),
-            rolePrompt: t(`bots.tpl.${tpl.id}.role`),
-            systemInstructions: tpl.instructions,
-            defaultHarness: tpl.harness,
-            emoji: tpl.emoji,
-            color: tpl.color,
-            permissionPolicy: tpl.permissionPolicy,
-            starterPrompts: [
-              t(`bots.tpl.${tpl.id}.starter1`),
-              t(`bots.tpl.${tpl.id}.starter2`),
-            ],
-          }
-        : null,
-    );
+    setDraftTemplate({
+      name: t(`bots.tpl.${tpl.id}.name`),
+      rolePrompt: t(`bots.tpl.${tpl.id}.role`),
+      systemInstructions: tpl.instructions,
+      defaultHarness: tpl.harness,
+      emoji: tpl.emoji,
+      color: tpl.color,
+      permissionPolicy: tpl.permissionPolicy,
+      starterPrompts: [
+        t(`bots.tpl.${tpl.id}.starter1`),
+        t(`bots.tpl.${tpl.id}.starter2`),
+      ],
+    });
     setDrawerOpen(true);
   };
 
@@ -303,19 +298,6 @@ export function BotsView({
     await refresh();
   };
 
-  const handleImportMarkdown = async () => {
-    if (!importMd.trim()) return;
-    const parsedPayload = parseBotMarkdownImport(importMd);
-    await apiRequest<RawBotProfile>('/api/v1/bots', {
-      method: 'POST',
-      body: JSON.stringify(parsedPayload),
-    });
-    setImportMd('');
-    setImportOpen(false);
-    window.dispatchEvent(new Event('mateone:bots-updated'));
-    await refresh();
-  };
-
   const switchTab = (next: 'roster' | 'groups') => {
     setActiveTab(next);
     const url = next === 'groups' ? '/bots?tab=groups' : '/bots';
@@ -344,7 +326,7 @@ export function BotsView({
               <>
                 <button
                   type="button"
-                  onClick={() => setImportOpen(true)}
+                  onClick={() => setCreateModalMode('import')}
                   className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium leading-none"
                   style={{
                     backgroundColor: 'var(--mo-composer-bg)',
@@ -792,41 +774,18 @@ export function BotsView({
         onCreatedAndChat={(created) => onStartCompanionChat?.(created as SidebarBotSummary)}
       />
 
-      <UiModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        title={t('bots.importModalTitle')}
-        size="md"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="mo-hover h-8 cursor-pointer rounded-full border px-3.5 text-xs font-medium"
-              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-            >
-              {t('bots.cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={!importMd.trim()}
-              onClick={() => void handleImportMarkdown()}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium disabled:opacity-45"
-              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-            >
-              {t('bots.confirmImport')}
-            </button>
-          </>
-        }
-      >
-        <UiTextarea
-          rows={7}
-          value={importMd}
-          onChange={(e) => setImportMd(e.target.value)}
-          placeholder={'---\nname: Release Guardian\nharness: claude-code\nmodel: claude-sonnet-5-5\nemoji: 🛡️\ncolor: emerald\npermission: plan\n---\nEnforce changelog and test checks.'}
-          className="font-mono"
-        />
-      </UiModal>
+      <CompanionCreateModal
+        open={createModalMode !== null}
+        initialMode={createModalMode ?? 'create'}
+        existingBotNames={bots.map((b) => b.name)}
+        cliHarnesses={cliHarnesses}
+        onClose={() => setCreateModalMode(null)}
+        onCreated={(created, openChat) => {
+          setCreateModalMode(null);
+          void refresh();
+          if (openChat) onStartCompanionChat?.(created as SidebarBotSummary);
+        }}
+      />
     </div>
   );
 }

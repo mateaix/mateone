@@ -1,4 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { getAppIconTheme } from '../features/apps/AppIconBadge';
+import {
+  ICON_LIBRARY_3D,
+  JEWEL_COLOR_ORDER,
+  JEWEL_COLOR_THEMES,
+} from '../features/apps/iconLibrary3d';
 import {
   buildDeterministicAppDraft,
   draftToScenarioAppInput,
@@ -60,7 +66,7 @@ describe('Custom Apps & Conversational Builder', () => {
       prompt: '帮我做一个法务合同风险审查应用',
       isZh: true,
     });
-    expect(first.draft.icon).toBe('shield');
+    expect(first.draft.icon).toBe('scale');
     expect(first.draft.deliverables.length).toBeGreaterThanOrEqual(3);
     expect(first.draft.workflow.length).toBeGreaterThanOrEqual(3);
     expect(first.assistantReply.length).toBeGreaterThan(10);
@@ -71,9 +77,39 @@ describe('Custom Apps & Conversational Builder', () => {
       isZh: true,
     });
     expect(refined.draft.name).toBe('合同卫士');
-    expect(refined.draft.icon).toBe('compass');
+    expect(refined.draft.icon).toBe('scale');
+    expect(refined.draft.color).toBe('cobalt');
     expect(refined.draft.playbook).toContain('结论先行');
     expect(refined.draft.workflow).toContain('按清单完成验收自检');
+  });
+
+  it('provides a 32-icon 3D preset library with 10 jewel colors and preserves custom overrides', () => {
+    expect(ICON_LIBRARY_3D).toHaveLength(32);
+    expect(new Set(ICON_LIBRARY_3D.map((d) => d.key)).size).toBe(32);
+    expect(JEWEL_COLOR_ORDER).toHaveLength(10);
+    for (const def of ICON_LIBRARY_3D) {
+      expect(def.labelZh.length).toBeGreaterThan(0);
+      expect(def.labelEn.length).toBeGreaterThan(0);
+      expect(def.emoji.length).toBeGreaterThan(0);
+      expect(JEWEL_COLOR_THEMES[def.defaultColor]).toBeDefined();
+    }
+
+    expect(getAppIconTheme('table').mid).toBe(JEWEL_COLOR_THEMES.green.mid);
+    expect(getAppIconTheme('table', 'cobalt').mid).toBe(JEWEL_COLOR_THEMES.cobalt.mid);
+
+    expect(buildDeterministicAppDraft({ prompt: '英文商务邮件润色', isZh: true }).draft.icon).toBe('mail');
+    expect(buildDeterministicAppDraft({ prompt: '小红书爆款封面图文', isZh: true }).draft.icon).toBe('camera');
+    expect(buildDeterministicAppDraft({ prompt: 'SQL 数据库查询优化', isZh: true }).draft.icon).toBe('database');
+    expect(buildDeterministicAppDraft({ prompt: '新品发布上线清单', isZh: true }).draft.icon).toBe('rocket');
+
+    const saved = saveCustomApp(
+      draftToScenarioAppInput({
+        ...buildDeterministicAppDraft({ prompt: '新品发布上线清单', isZh: true }).draft,
+        color: 'sky',
+      }),
+    );
+    expect(readCustomApps().find((a) => a.id === saved.id)?.color).toBe('sky');
+    deleteCustomApp(saved.id);
   });
 
   it('persists custom apps and seamlessly resolves them in catalog, combos, and companion bridge', () => {

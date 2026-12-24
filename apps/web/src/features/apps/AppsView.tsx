@@ -462,7 +462,7 @@ export function AppsView({
                 color: 'var(--mo-fg-primary)',
               }}
             >
-              <AppIconBadge icon={app.icon} size="xs" />
+              <AppIconBadge icon={app.icon} color={app.color} size="xs" />
               <span>{getAppDisplayName(app, isZh)}</span>
             </button>
           ))}
@@ -531,7 +531,7 @@ export function AppsView({
                           className="inline-flex items-center gap-1 rounded-full py-0.5 pl-1 pr-2 text-[10px]"
                           style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                         >
-                          <AppIconBadge icon={app.icon} size="xs" />
+                          <AppIconBadge icon={app.icon} color={app.color} size="xs" />
                           <span>{getAppDisplayName(app, isZh)}</span>
                         </span>
                       ))}
@@ -603,7 +603,7 @@ export function AppsView({
                           className="inline-flex items-center gap-1 rounded-full py-0.5 pl-1 pr-2 text-[10px]"
                           style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                         >
-                          <AppIconBadge icon={app.icon} size="xs" />
+                          <AppIconBadge icon={app.icon} color={app.color} size="xs" />
                           <span>{getAppDisplayName(app, isZh)}</span>
                         </span>
                       ))}
@@ -660,7 +660,7 @@ export function AppsView({
               const tagline = getAppTagline(app, isZh);
               const deliverables = isZh ? app.deliverablesZh : app.deliverablesEn;
               const selected = selectedIds.includes(app.id);
-              const iconTheme = getAppIconTheme(app.icon);
+              const iconTheme = getAppIconTheme(app.icon, app.color);
               return (
                 <article
                   key={app.id}
@@ -872,7 +872,7 @@ export function AppsView({
                       color: 'var(--mo-fg-primary)',
                     }}
                   >
-                    <AppIconBadge icon={app.icon} size="xs" />
+                    <AppIconBadge icon={app.icon} color={app.color} size="xs" />
                     <span>{getAppDisplayName(app, isZh)}</span>
                     <button
                       type="button"

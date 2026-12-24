@@ -3329,5 +3329,15 @@
   "apps.builder.fieldPlaybook": "動作指針",
   "apps.builder.saveOnly": "アプリ保存",
   "apps.builder.saveAndEquip": "保存してパートナー化",
-  "apps.builder.saveAndUse": "保存してすぐ使う"
+  "apps.builder.saveAndUse": "保存してすぐ使う",
+  "apps.iconLib.searchPlaceholder": "アイコンを検索…",
+  "apps.iconLib.colorLabel": "カラー",
+  "apps.iconLib.empty": "一致する 3D アイコンがありません",
+  "apps.iconLib.showcaseHint": "32 種類の 3D アイコン × 10 色のジュエルカラーを収録",
+  "apps.iconLib.group.all": "すべて",
+  "apps.iconLib.group.office": "オフィス",
+  "apps.iconLib.group.creative": "制作",
+  "apps.iconLib.group.tech": "技術",
+  "apps.iconLib.group.business": "ビジネス",
+  "apps.iconLib.group.life": "戦略"
 }

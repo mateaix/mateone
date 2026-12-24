@@ -3329,5 +3329,15 @@
   "apps.builder.fieldPlaybook": "핵심 작업 기준",
   "apps.builder.saveOnly": "앱 저장",
   "apps.builder.saveAndEquip": "저장 후 파트너 생성",
-  "apps.builder.saveAndUse": "저장 후 바로 사용"
+  "apps.builder.saveAndUse": "저장 후 바로 사용",
+  "apps.iconLib.searchPlaceholder": "아이콘 검색...",
+  "apps.iconLib.colorLabel": "색상",
+  "apps.iconLib.empty": "일치하는 3D 아이콘이 없습니다",
+  "apps.iconLib.showcaseHint": "32종 3D 입체 아이콘 × 10종 보석 컬러 기본 제공",
+  "apps.iconLib.group.all": "전체",
+  "apps.iconLib.group.office": "오피스",
+  "apps.iconLib.group.creative": "크리에이티브",
+  "apps.iconLib.group.tech": "기술",
+  "apps.iconLib.group.business": "비즈니스",
+  "apps.iconLib.group.life": "전략"
 }

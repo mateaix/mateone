@@ -3329,5 +3329,15 @@
   "apps.builder.fieldPlaybook": "Working Standards",
   "apps.builder.saveOnly": "Save App",
   "apps.builder.saveAndEquip": "Save & Companion",
-  "apps.builder.saveAndUse": "Save & Use Now"
+  "apps.builder.saveAndUse": "Save & Use Now",
+  "apps.iconLib.searchPlaceholder": "Search icons...",
+  "apps.iconLib.colorLabel": "Color",
+  "apps.iconLib.empty": "No matching 3D icons",
+  "apps.iconLib.showcaseHint": "32 sculpted 3D icons × 10 jewel colors included",
+  "apps.iconLib.group.all": "All",
+  "apps.iconLib.group.office": "Office",
+  "apps.iconLib.group.creative": "Creative",
+  "apps.iconLib.group.tech": "Tech",
+  "apps.iconLib.group.business": "Business",
+  "apps.iconLib.group.life": "Strategy"
 }

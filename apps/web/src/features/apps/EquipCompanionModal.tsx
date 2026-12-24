@@ -198,7 +198,7 @@ export function EquipCompanionModal({
                 color: 'var(--mo-fg-primary)',
               }}
             >
-              <AppIconBadge icon={app.icon} size="xs" />
+              <AppIconBadge icon={app.icon} color={app.color} size="xs" />
               <span>{getAppDisplayName(app, isZh)}</span>
             </span>
           ))}
@@ -396,7 +396,7 @@ export function EquipCompanionModal({
                                       color: 'var(--mo-fg-secondary)',
                                     }}
                                   >
-                                    <AppIconBadge icon={ea.icon} size="xs" />
+                                    <AppIconBadge icon={ea.icon} color={ea.color} size="xs" />
                                     <span>{getAppDisplayName(ea, isZh)}</span>
                                   </span>
                                 ))}

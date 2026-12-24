@@ -13,19 +13,16 @@ export type AppCategoryId =
   | 'business'
   | 'office';
 
-export type ProjectKind = 'code' | 'content' | 'product' | 'business' | 'data';
+import {
+  ALL_APP_ICONS,
+  APP_COLOR_BY_ICON,
+  type AppIconKey,
+} from './iconLibrary3d';
 
-export type AppIconKey =
-  | 'clapperboard'
-  | 'compass'
-  | 'kanban'
-  | 'code'
-  | 'shield'
-  | 'trending'
-  | 'calculator'
-  | 'fileText'
-  | 'table'
-  | 'presentation';
+export type { AppIconKey };
+export { ALL_APP_ICONS, APP_COLOR_BY_ICON };
+
+export type ProjectKind = 'code' | 'content' | 'product' | 'business' | 'data';
 
 export interface ScenarioAppDef {
   id: string;
@@ -56,32 +53,6 @@ export interface ScenarioAppDef {
   updatedAt?: number;
 }
 
-export const ALL_APP_ICONS: readonly AppIconKey[] = [
-  'clapperboard',
-  'compass',
-  'kanban',
-  'code',
-  'shield',
-  'trending',
-  'calculator',
-  'fileText',
-  'table',
-  'presentation',
-];
-
-export const APP_COLOR_BY_ICON: Record<AppIconKey, string> = {
-  clapperboard: 'rose',
-  compass: 'indigo',
-  kanban: 'amber',
-  code: 'emerald',
-  shield: 'violet',
-  trending: 'copper',
-  calculator: 'emerald',
-  fileText: 'indigo',
-  table: 'emerald',
-  presentation: 'rose',
-};
-
 export interface PresetAppCombo {
   id: string;
   nameZh: string;
@@ -105,7 +76,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
     id: 'short-video',
     category: 'creation',
     icon: 'clapperboard',
-    color: 'rose',
+    color: 'crimson',
     emoji: '🎬',
     nameZh: '短视频创作',
     nameEn: 'Short Video Studio',
@@ -138,7 +109,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
     id: 'product-manager',
     category: 'product',
     icon: 'compass',
-    color: 'indigo',
+    color: 'cobalt',
     emoji: '🧭',
     nameZh: '产品经理',
     nameEn: 'Product Manager',
@@ -270,7 +241,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
     id: 'sales-growth',
     category: 'business',
     icon: 'trending',
-    color: 'copper',
+    color: 'orange',
     emoji: '📈',
     nameZh: '销售增长',
     nameEn: 'Sales & Growth',
@@ -303,7 +274,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
     id: 'finance-analyst',
     category: 'business',
     icon: 'calculator',
-    color: 'olive',
+    color: 'teal',
     emoji: '📊',
     nameZh: '财务分析',
     nameEn: 'Finance Analyst',
@@ -336,7 +307,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
     id: 'doc-studio',
     category: 'office',
     icon: 'fileText',
-    color: 'slate',
+    color: 'indigo',
     emoji: '📝',
     nameZh: '专业文档',
     nameEn: 'Document Studio',
@@ -369,7 +340,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
     id: 'excel-studio',
     category: 'office',
     icon: 'table',
-    color: 'emerald',
+    color: 'green',
     emoji: '📑',
     nameZh: 'Excel 表格分析',
     nameEn: 'Excel & Data Studio',
@@ -402,7 +373,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
     id: 'ppt-studio',
     category: 'office',
     icon: 'presentation',
-    color: 'rose',
+    color: 'magenta',
     emoji: '🎯',
     nameZh: 'PPT 演示设计',
     nameEn: 'PPT & Deck Studio',

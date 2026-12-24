@@ -256,7 +256,7 @@ export function WorkspaceWelcomeHero({
                     color: 'var(--mo-fg-secondary)',
                   }}
                 >
-                  <AppIconBadge icon={app.icon} size="xs" />
+                  <AppIconBadge icon={app.icon} color={app.color} size="xs" />
                   <span>{getAppDisplayName(app, isZh)}</span>
                 </button>
               ))}

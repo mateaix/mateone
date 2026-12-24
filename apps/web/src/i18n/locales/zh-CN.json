@@ -3329,5 +3329,15 @@
   "apps.builder.fieldPlaybook": "核心工作规范",
   "apps.builder.saveOnly": "保存应用",
   "apps.builder.saveAndEquip": "保存并生成伙伴",
-  "apps.builder.saveAndUse": "保存并一键使用"
+  "apps.builder.saveAndUse": "保存并一键使用",
+  "apps.iconLib.searchPlaceholder": "搜索图标…",
+  "apps.iconLib.colorLabel": "配色",
+  "apps.iconLib.empty": "没有匹配的 3D 图标",
+  "apps.iconLib.showcaseHint": "内置 32 款 3D 立体图标 × 10 种宝石配色",
+  "apps.iconLib.group.all": "全部",
+  "apps.iconLib.group.office": "办公",
+  "apps.iconLib.group.creative": "创作",
+  "apps.iconLib.group.tech": "技术",
+  "apps.iconLib.group.business": "商业",
+  "apps.iconLib.group.life": "战略"
 }

@@ -19,9 +19,9 @@ import {
   type AppBuilderTurn,
   type CustomAppDraft,
 } from './appBuilderDraft';
-import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
+import { AppIconBadge, getAppIconTheme, type JewelColorId } from './AppIconBadge';
+import { AppIconLibraryPicker } from './AppIconLibraryPicker';
 import {
-  ALL_APP_ICONS,
   APP_CATEGORY_ORDER,
   APP_COLOR_BY_ICON,
   type AppCategoryId,
@@ -70,6 +70,7 @@ export function AppBuilderModal({
   const [generating, setGenerating] = useState(false);
   const [sourceBadge, setSourceBadge] = useState<'ai' | 'fallback' | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [hasCustomColor, setHasCustomColor] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -139,6 +140,7 @@ export function AppBuilderModal({
     setError(null);
     setSourceBadge(null);
     setManualOpen(false);
+    setHasCustomColor(Boolean(editingApp || forkFromApp));
     setInput('');
 
     if (editingApp) {
@@ -195,13 +197,18 @@ export function AppBuilderModal({
         ? {
             ...prev,
             icon,
-            color: APP_COLOR_BY_ICON[icon],
+            color: hasCustomColor ? prev.color : APP_COLOR_BY_ICON[icon],
           }
         : prev,
     );
   };
 
-  const theme = draft ? getAppIconTheme(draft.icon) : getAppIconTheme('compass');
+  const handlePickColor = (color: JewelColorId) => {
+    setHasCustomColor(true);
+    setDraft((prev) => (prev ? { ...prev, color } : prev));
+  };
+
+  const theme = draft ? getAppIconTheme(draft.icon, draft.color) : getAppIconTheme('compass');
   const editableCategories = APP_CATEGORY_ORDER.filter(
     (c): c is Exclude<AppCategoryId, 'all'> => c !== 'all',
   );
@@ -399,19 +406,40 @@ export function AppBuilderModal({
           <div className="space-y-3">
             {!draft ? (
               <div
-                className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-6 text-center"
+                className="flex min-h-[260px] flex-col items-center justify-center gap-4 rounded-2xl border border-dashed p-6 text-center"
                 style={{
                   backgroundColor: 'var(--mo-bg-canvas)',
                   borderColor: 'var(--mo-border-default)',
                 }}
               >
-                <AppIconBadge icon="compass" size="lg" />
+                <div
+                  data-testid="icon-library-showcase"
+                  className="grid grid-cols-4 gap-2.5"
+                >
+                  {(
+                    [
+                      'table',
+                      'scale',
+                      'camera',
+                      'mail',
+                      'database',
+                      'rocket',
+                      'palette',
+                      'sparkles',
+                    ] as const
+                  ).map((showcaseIcon) => (
+                    <AppIconBadge key={showcaseIcon} icon={showcaseIcon} size="md" />
+                  ))}
+                </div>
                 <div className="space-y-1">
                   <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                     {t('apps.builder.previewEmptyTitle')}
                   </div>
                   <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                     {t('apps.builder.previewEmptyDesc')}
+                  </p>
+                  <p className="text-[10.5px] font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                    {t('apps.iconLib.showcaseHint')}
                   </p>
                 </div>
               </div>
@@ -426,7 +454,7 @@ export function AppBuilderModal({
                   }}
                 >
                   <div className="flex items-start gap-3.5">
-                    <AppIconBadge key={draft.icon} icon={draft.icon} size="lg" live />
+                    <AppIconBadge key={`${draft.icon}-${draft.color}`} icon={draft.icon} color={draft.color} size="lg" live />
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
@@ -472,39 +500,13 @@ export function AppBuilderModal({
                   </div>
                 </div>
 
-                {/* 10-Icon 3D Sculpted Picker */}
-                <div
-                  className="space-y-2 rounded-2xl border p-3"
-                  style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-                >
-                  <div className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-                    {t('apps.builder.iconPickerLabel')}
-                  </div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {ALL_APP_ICONS.map((iconKey) => {
-                      const active = draft.icon === iconKey;
-                      const iconTheme = getAppIconTheme(iconKey);
-                      return (
-                        <button
-                          key={iconKey}
-                          type="button"
-                          data-testid={`builder-icon-${iconKey}`}
-                          onClick={() => handlePickIcon(iconKey)}
-                          className="mo-hover flex h-11 cursor-pointer items-center justify-center rounded-xl border transition-all"
-                          style={{
-                            backgroundColor: active ? 'var(--mo-bg-elevated)' : 'var(--mo-bg-surface)',
-                            borderColor: active ? iconTheme.accent : 'var(--mo-border-default)',
-                            boxShadow: active ? `0 0 0 1px ${iconTheme.accent}` : undefined,
-                          }}
-                          aria-label={iconKey}
-                          aria-pressed={active}
-                        >
-                          <AppIconBadge icon={iconKey} size="sm" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                {/* 32-Icon × 10-Jewel-Color 3D Library Picker */}
+                <AppIconLibraryPicker
+                  selectedIcon={draft.icon}
+                  selectedColor={draft.color}
+                  onSelectIcon={handlePickIcon}
+                  onSelectColor={handlePickColor}
+                />
 
                 {/* Collapsible Manual Fine-Tune */}
                 <div

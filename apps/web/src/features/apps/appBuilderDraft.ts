@@ -7,6 +7,12 @@ import {
   type ProjectKind,
   type ScenarioAppDef,
 } from './appsCatalog';
+import {
+  ICON_EMOJI_MAP,
+  JEWEL_COLOR_ORDER,
+  resolveJewelColor,
+  type JewelColorId,
+} from './iconLibrary3d';
 
 export interface AppBuilderTurn {
   id: string;
@@ -58,19 +64,6 @@ const VALID_PROJECT_KINDS = new Set<ProjectKind>([
   'data',
 ]);
 
-const ICON_EMOJI_MAP: Record<AppIconKey, string> = {
-  clapperboard: '🎬',
-  compass: '🧭',
-  kanban: '📋',
-  code: '💻',
-  shield: '🛡️',
-  trending: '📈',
-  calculator: '📊',
-  fileText: '📝',
-  table: '📑',
-  presentation: '🎯',
-};
-
 function inferDomain(lower: string): {
   category: Exclude<AppCategoryId, 'all'>;
   icon: AppIconKey;
@@ -80,7 +73,18 @@ function inferDomain(lower: string): {
   workflowZh: string[];
   workflowEn: string[];
 } {
-  if (/合同|法务|合规|隐私|安全|审查|审计|qa|测试|漏洞|legal|contract|audit|security|test/.test(lower)) {
+  if (/合同|法务|律师|协议|legal|contract/.test(lower)) {
+    return {
+      category: 'business',
+      icon: 'scale',
+      projectKind: 'business',
+      deliverablesZh: ['风险清单', '修改建议', '审查结论'],
+      deliverablesEn: ['Risk List', 'Redlines', 'Summary'],
+      workflowZh: ['提取关键条款', '识别风险与缺漏', '给出修改建议', '输出放行结论'],
+      workflowEn: ['Extract clauses', 'Spot risks', 'Draft fixes', 'Sign off'],
+    };
+  }
+  if (/安全|隐私|审查|审计|合规|qa|测试|漏洞|audit|security|test/.test(lower)) {
     return {
       category: /测试|qa|漏洞|安全|test|security/.test(lower) ? 'engineering' : 'business',
       icon: 'shield',
@@ -91,7 +95,62 @@ function inferDomain(lower: string): {
       workflowEn: ['Extract clauses', 'Spot risks', 'Draft fixes', 'Sign off'],
     };
   }
-  if (/视频|小红书|抖音|公众号|图文|剧本|播客|海报|video|script|social|copy|content/.test(lower)) {
+  if (/邮件|信件|mail|email|outreach/.test(lower)) {
+    return {
+      category: 'office',
+      icon: 'mail',
+      projectKind: 'business',
+      deliverablesZh: ['邮件主题', '正文成稿', '跟进要点'],
+      deliverablesEn: ['Subject Lines', 'Email Draft', 'Follow-up'],
+      workflowZh: ['确认沟通对象', '提炼核心诉求', '撰写得体正文', '附带行动引导'],
+      workflowEn: ['Confirm audience', 'Frame goal', 'Draft email', 'Add CTA'],
+    };
+  }
+  if (/翻译|英语|多语|双语|translate|language|bilingual/.test(lower)) {
+    return {
+      category: 'office',
+      icon: 'languages',
+      projectKind: 'content',
+      deliverablesZh: ['信达雅译文', '术语对照', '润色说明'],
+      deliverablesEn: ['Translation', 'Glossary', 'Notes'],
+      workflowZh: ['对齐语境语气', '统一核心术语', '输出自然译文', '校对表达细节'],
+      workflowEn: ['Set tone', 'Align terms', 'Translate', 'Proofread'],
+    };
+  }
+  if (/小红书|摄影|封面|配图|photo|camera|instagram/.test(lower)) {
+    return {
+      category: 'creation',
+      icon: 'camera',
+      projectKind: 'content',
+      deliverablesZh: ['爆款选题', '图文文案', '封面建议'],
+      deliverablesEn: ['Topics', 'Post Copy', 'Cover Cues'],
+      workflowZh: ['锁定种草人群', '打磨封面标题', '撰写分段图文', '补充互动标签'],
+      workflowEn: ['Pick audience', 'Craft cover', 'Write copy', 'Add tags'],
+    };
+  }
+  if (/播客|语音|口播|音频|podcast|audio|voice|mic/.test(lower)) {
+    return {
+      category: 'creation',
+      icon: 'mic',
+      projectKind: 'content',
+      deliverablesZh: ['提纲脉络', '口语逐字稿', '金句摘要'],
+      deliverablesEn: ['Outline', 'Transcript', 'Highlights'],
+      workflowZh: ['确定话题切口', '编排对话节奏', '输出口语稿件', '提炼传播金句'],
+      workflowEn: ['Pick angle', 'Structure flow', 'Draft script', 'Pull quotes'],
+    };
+  }
+  if (/设计|海报|品牌|配色|ui|design|poster|brand/.test(lower)) {
+    return {
+      category: 'creation',
+      icon: 'palette',
+      projectKind: 'content',
+      deliverablesZh: ['视觉方向', '配色板', '版式建议'],
+      deliverablesEn: ['Direction', 'Palette', 'Layout Spec'],
+      workflowZh: ['明确品牌调性', '选定主辅色系', '规划信息层级', '输出设计说明'],
+      workflowEn: ['Define tone', 'Pick palette', 'Set hierarchy', 'Write spec'],
+    };
+  }
+  if (/视频|抖音|公众号|剧本|video|script|social|copy|content/.test(lower)) {
     return {
       category: 'creation',
       icon: 'clapperboard',
@@ -100,6 +159,149 @@ function inferDomain(lower: string): {
       deliverablesEn: ['Topics', 'Draft Copy', 'Headlines'],
       workflowZh: ['锁定目标受众', '设计吸引开头', '输出结构成稿', '优化标题与标签'],
       workflowEn: ['Set audience', 'Hook reader', 'Draft script', 'Polish titles'],
+    };
+  }
+  if (/数据库|sql|数仓|埋点|database|warehouse|query/.test(lower)) {
+    return {
+      category: 'engineering',
+      icon: 'database',
+      projectKind: 'data',
+      deliverablesZh: ['查询 SQL', '字段口径', '性能建议'],
+      deliverablesEn: ['SQL Query', 'Schema Notes', 'Tuning Tips'],
+      workflowZh: ['确认表结构', '编写清晰 SQL', '校验边界空值', '给出索引建议'],
+      workflowEn: ['Map tables', 'Write SQL', 'Check nulls', 'Suggest index'],
+    };
+  }
+  if (/命令行|终端|运维|devops|shell|terminal|cli|自动化/.test(lower)) {
+    return {
+      category: 'engineering',
+      icon: 'terminal',
+      projectKind: 'code',
+      deliverablesZh: ['执行命令', '安全提示', '回滚方案'],
+      deliverablesEn: ['Commands', 'Safety Notes', 'Rollback'],
+      workflowZh: ['核实环境上下文', '生成最小命令', '预检风险操作', '提供回滚步骤'],
+      workflowEn: ['Check env', 'Craft commands', 'Verify safety', 'Add rollback'],
+    };
+  }
+  if (/bug|报错|排障|调试|debug|troubleshoot/.test(lower)) {
+    return {
+      category: 'engineering',
+      icon: 'bug',
+      projectKind: 'code',
+      deliverablesZh: ['根因定位', '修复方案', '回归验证'],
+      deliverablesEn: ['Root Cause', 'Fix Plan', 'Verification'],
+      workflowZh: ['复现错误现象', '排查关键日志', '定位最小修复', '补充回归用例'],
+      workflowEn: ['Reproduce', 'Inspect logs', 'Fix root cause', 'Verify fix'],
+    };
+  }
+  if (/出海|海外|跨境|网页|调研|global|overseas|web|research/.test(lower)) {
+    return {
+      category: 'business',
+      icon: 'globe',
+      projectKind: 'business',
+      deliverablesZh: ['市场洞察', '竞品对比', '行动建议'],
+      deliverablesEn: ['Market Brief', 'Comparison', 'Action Plan'],
+      workflowZh: ['界定目标区域', '梳理竞品格局', '分析进入壁垒', '制定落地节奏'],
+      workflowEn: ['Set region', 'Map rivals', 'Check risks', 'Plan entry'],
+    };
+  }
+  if (/电商|选品|商品|详情页|shop|ecommerce|store/.test(lower)) {
+    return {
+      category: 'business',
+      icon: 'shoppingBag',
+      projectKind: 'business',
+      deliverablesZh: ['卖点提炼', '详情页框架', '转化文案'],
+      deliverablesEn: ['Value Props', 'Page Layout', 'Copy'],
+      workflowZh: ['洞察核心人群', '提炼差异卖点', '编排详情页结构', '优化促单话术'],
+      workflowEn: ['Know buyer', 'Find edge', 'Outline page', 'Boost conversion'],
+    };
+  }
+  if (/营销|投放|推广|广告|社媒|marketing|campaign|ads/.test(lower)) {
+    return {
+      category: 'business',
+      icon: 'megaphone',
+      projectKind: 'content',
+      deliverablesZh: ['活动策划', '推广文案', '渠道矩阵'],
+      deliverablesEn: ['Campaign Plan', 'Ad Copy', 'Channels'],
+      workflowZh: ['设定转化目标', '规划核心创意', '匹配投放渠道', '制定复盘指标'],
+      workflowEn: ['Set goal', 'Craft hook', 'Pick channels', 'Track metrics'],
+    };
+  }
+  if (/招聘|面试|hr|简历|咨询|recruit|resume|hiring/.test(lower)) {
+    return {
+      category: 'business',
+      icon: 'briefcase',
+      projectKind: 'business',
+      deliverablesZh: ['岗位画像', '面试题单', '评估结论'],
+      deliverablesEn: ['Role Profile', 'Questions', 'Scorecard'],
+      workflowZh: ['拆解岗位胜任力', '设计结构化问题', '记录关键证据', '给出录用建议'],
+      workflowEn: ['Map skills', 'List questions', 'Score signals', 'Recommend'],
+    };
+  }
+  if (/复盘|经营|bi|指标|仪表盘|dashboard|analytics|report/.test(lower)) {
+    return {
+      category: 'business',
+      icon: 'pieChart',
+      projectKind: 'data',
+      deliverablesZh: ['指标摘要', '异常拆解', '下期行动'],
+      deliverablesEn: ['KPI Summary', 'Variance', 'Next Actions'],
+      workflowZh: ['汇总核心指标', '对比目标偏差', '定位关键归因', '落实改进计划'],
+      workflowEn: ['Gather KPIs', 'Compare plan', 'Find drivers', 'Set actions'],
+    };
+  }
+  if (/社群|客服|团队|协作|community|support|team/.test(lower)) {
+    return {
+      category: 'product',
+      icon: 'users',
+      projectKind: 'business',
+      deliverablesZh: ['标准话术', '协同流程', 'FAQ 清单'],
+      deliverablesEn: ['Playbook', 'Workflow', 'FAQ'],
+      workflowZh: ['归类高频问题', '设计安抚与解答', '明确升级路径', '沉淀知识条目'],
+      workflowEn: ['Group issues', 'Draft replies', 'Set escalation', 'Save FAQ'],
+    };
+  }
+  if (/创业|发布|上线|增长|startup|launch|growth/.test(lower)) {
+    return {
+      category: 'product',
+      icon: 'rocket',
+      projectKind: 'product',
+      deliverablesZh: ['发布清单', '宣发节奏', '里程碑'],
+      deliverablesEn: ['Launch List', 'Rollout Plan', 'Milestones'],
+      workflowZh: ['对齐上线目标', '核查准备度', '安排宣发节奏', '监控首批反馈'],
+      workflowEn: ['Set goal', 'Check ready', 'Plan launch', 'Track feedback'],
+    };
+  }
+  if (/教学|培训|课程|学习|辅导|tutor|course|study|exam/.test(lower)) {
+    return {
+      category: 'office',
+      icon: 'graduationCap',
+      projectKind: 'content',
+      deliverablesZh: ['学习路径', '核心讲义', '练习题单'],
+      deliverablesEn: ['Roadmap', 'Lesson Notes', 'Practice'],
+      workflowZh: ['评估当前基础', '拆分知识模块', '结合案例讲解', '配套自测练习'],
+      workflowEn: ['Check level', 'Break modules', 'Give examples', 'Quiz'],
+    };
+  }
+  if (/读书|知识库|手册|百科|sop|book|wiki|handbook/.test(lower)) {
+    return {
+      category: 'office',
+      icon: 'book',
+      projectKind: 'content',
+      deliverablesZh: ['目录结构', '核心摘要', '操作规范'],
+      deliverablesEn: ['TOC', 'Key Summary', 'SOP Guide'],
+      workflowZh: ['归拢分散材料', '搭建章节索引', '提炼关键要点', '输出可检索手册'],
+      workflowEn: ['Collect notes', 'Build index', 'Summarize', 'Publish guide'],
+    };
+  }
+  if (/周报|日报|日程|会议|排期|calendar|schedule|meeting/.test(lower)) {
+    return {
+      category: 'office',
+      icon: 'calendar',
+      projectKind: 'product',
+      deliverablesZh: ['结构化摘要', '待办清单', '下周计划'],
+      deliverablesEn: ['Digest', 'Action Items', 'Next Week'],
+      workflowZh: ['梳理关键进展', '归拢卡点与风险', '明确负责人截止日', '输出精炼周报'],
+      workflowEn: ['Collect updates', 'Flag blockers', 'Assign owners', 'Send digest'],
     };
   }
   if (/ppt|路演|演示|幻灯片|汇报|课件|deck|slide|pitch|keynote/.test(lower)) {
@@ -135,7 +337,7 @@ function inferDomain(lower: string): {
       workflowEn: ['Set assumptions', 'Break down costs', 'Flag variance', 'Advise'],
     };
   }
-  if (/销售|客户|话术|报价|商务|邮件|跟进|获客|sales|outreach|crm|email/.test(lower)) {
+  if (/销售|客户|话术|报价|商务|跟进|获客|sales|crm/.test(lower)) {
     return {
       category: 'business',
       icon: 'trending',
@@ -146,7 +348,7 @@ function inferDomain(lower: string): {
       workflowEn: ['Profile context', 'Match need', 'Write message', 'Set CTA'],
     };
   }
-  if (/代码|开发|编程|前端|后端|接口|sql|脚本|重构|code|dev|api|rust|python|react/.test(lower)) {
+  if (/代码|开发|编程|前端|后端|接口|脚本|重构|code|dev|api|rust|python|react/.test(lower)) {
     return {
       category: 'engineering',
       icon: 'code',
@@ -157,7 +359,7 @@ function inferDomain(lower: string): {
       workflowEn: ['Read context', 'Plan patch', 'Implement', 'Verify'],
     };
   }
-  if (/周报|日报|计划|排期|会议|项目|里程碑|看板|okr|kpi|project|plan|retro|meeting/.test(lower)) {
+  if (/计划|项目|里程碑|看板|okr|kpi|project|plan|retro/.test(lower)) {
     return {
       category: 'product',
       icon: 'kanban',
@@ -211,16 +413,18 @@ function extractAppTitle(prompt: string, isZh: boolean): string {
   return isZh ? '我的专属应用' : 'Custom App';
 }
 
-function pickIconFromColorCue(lower: string): AppIconKey | null {
-  if (/红|粉|珊瑚|crimson|rose|pink|red/.test(lower)) return 'clapperboard';
-  if (/蓝|钴蓝|cobalt|blue/.test(lower) && !/靛/.test(lower)) return 'compass';
-  if (/琥珀|金|黄|amber|gold|yellow/.test(lower)) return 'kanban';
-  if (/橘|橙|orange|tangerine/.test(lower)) return 'trending';
-  if (/翡翠|绿|emerald|green/.test(lower)) return /表格|excel|sheet/.test(lower) ? 'table' : 'code';
-  if (/紫|violet|purple/.test(lower)) return 'shield';
-  if (/品红|兰花|magenta|orchid/.test(lower)) return 'presentation';
-  if (/青|teal|cyan/.test(lower)) return 'calculator';
-  if (/靛|indigo|sapphire/.test(lower)) return 'fileText';
+function pickColorFromCue(lower: string): JewelColorId | null {
+  if (/天蓝|湖蓝|sky/.test(lower)) return 'sky';
+  if (/靛|indigo|sapphire/.test(lower)) return 'indigo';
+  if (/蓝|钴蓝|cobalt|blue/.test(lower)) return 'cobalt';
+  if (/翡翠|emerald/.test(lower)) return 'emerald';
+  if (/青|teal|cyan/.test(lower)) return 'teal';
+  if (/绿|green/.test(lower)) return 'green';
+  if (/琥珀|金|黄|amber|gold|yellow/.test(lower)) return 'amber';
+  if (/橘|橙|orange|tangerine/.test(lower)) return 'orange';
+  if (/品红|兰花|magenta|orchid|pink/.test(lower)) return 'magenta';
+  if (/紫|violet|purple/.test(lower)) return 'violet';
+  if (/红|粉|珊瑚|crimson|rose|red/.test(lower)) return 'crimson';
   return null;
 }
 
@@ -258,12 +462,10 @@ export function buildDeterministicAppDraft(params: {
       changes.push(isZh ? `名称更新为「${next.name}」` : `renamed to "${next.name}"`);
     }
 
-    const colorIcon = pickIconFromColorCue(lower);
-    if (colorIcon) {
-      next.icon = colorIcon;
-      next.color = APP_COLOR_BY_ICON[colorIcon];
-      next.emoji = ICON_EMOJI_MAP[colorIcon];
-      changes.push(isZh ? '已切换 3D 图标与配色' : 'updated 3D icon & color');
+    const cuedColor = pickColorFromCue(lower);
+    if (cuedColor) {
+      next.color = cuedColor;
+      changes.push(isZh ? '已切换图标宝石配色' : 'updated icon jewel color');
     }
 
     if (/精炼|简短|简洁|去\s*ai|口语|concise|brief|human/.test(lower)) {
@@ -307,9 +509,9 @@ export function buildDeterministicAppDraft(params: {
 
   const name = extractAppTitle(raw, isZh);
   const domain = inferDomain(lower);
-  const colorIcon = pickIconFromColorCue(lower) ?? domain.icon;
-  const color = APP_COLOR_BY_ICON[colorIcon];
-  const emoji = ICON_EMOJI_MAP[colorIcon];
+  const icon = domain.icon;
+  const color = pickColorFromCue(lower) ?? APP_COLOR_BY_ICON[icon];
+  const emoji = ICON_EMOJI_MAP[icon];
 
   const tagline = isZh
     ? raw.length <= 36
@@ -350,7 +552,7 @@ export function buildDeterministicAppDraft(params: {
   const draft: CustomAppDraft = {
     name,
     category: domain.category,
-    icon: colorIcon,
+    icon,
     color,
     emoji,
     tagline,
@@ -413,7 +615,7 @@ export async function generateAppDraftConversationally(params: {
     const sysPrompt = [
       'You help non-technical users design custom scenario apps through conversation.',
       'Return ONLY a single strict JSON object matching:',
-      '{"assistantReply":"friendly 1-2 sentence reply explaining what was created or updated","name":"short app name","category":"creation|product|engineering|business|office","icon":"clapperboard|compass|kanban|code|shield|trending|calculator|fileText|table|presentation","tagline":"one crisp line","description":"2-sentence overview","deliverables":["item1","item2","item3"],"workflow":["step1","step2","step3","step4"],"starterPrompts":["prompt1","prompt2","prompt3"],"defaultProjectKind":"code|content|product|business|data","playbook":"actionable delivery standard"}',
+      `{"assistantReply":"friendly 1-2 sentence reply explaining what was created or updated","name":"short app name","category":"creation|product|engineering|business|office","icon":"${ALL_APP_ICONS.join('|')}","color":"${JEWEL_COLOR_ORDER.join('|')}","tagline":"one crisp line","description":"2-sentence overview","deliverables":["item1","item2","item3"],"workflow":["step1","step2","step3","step4"],"starterPrompts":["prompt1","prompt2","prompt3"],"defaultProjectKind":"code|content|product|business|data","playbook":"actionable delivery standard"}`,
       params.isZh
         ? 'Write all text fields in natural Simplified Chinese, avoiding technical jargon.'
         : 'Write all text fields in crisp, plain English.',
@@ -464,13 +666,16 @@ export async function generateAppDraftConversationally(params: {
       ? (kindRaw as ProjectKind)
       : fallback.draft.defaultProjectKind;
 
+    const colorRaw = resolveJewelColor(typeof parsed.color === 'string' ? parsed.color : null);
+    const nextColor = colorRaw ?? fallback.draft.color ?? APP_COLOR_BY_ICON[icon];
+
     const nextDraft: CustomAppDraft = {
       ...fallback.draft,
       id: params.currentDraft?.id,
       name: pickString('name', fallback.draft.name, 28),
       category,
       icon,
-      color: APP_COLOR_BY_ICON[icon],
+      color: nextColor,
       emoji: ICON_EMOJI_MAP[icon],
       tagline: pickString('tagline', fallback.draft.tagline, 90),
       description: pickString('description', fallback.draft.description, 260),
@@ -505,7 +710,7 @@ export function scenarioAppToDraft(
         : app.nameEn,
     category: app.category,
     icon: app.icon,
-    color: APP_COLOR_BY_ICON[app.icon],
+    color: resolveJewelColor(app.color) ?? APP_COLOR_BY_ICON[app.icon],
     emoji: app.emoji,
     tagline: isZh ? app.taglineZh : app.taglineEn,
     description: isZh ? app.descriptionZh : app.descriptionEn,
@@ -527,7 +732,7 @@ export function draftToScenarioAppInput(
   const cleanDeliverables = draft.deliverables.map((x) => x.trim()).filter(Boolean);
   const cleanWorkflow = draft.workflow.map((x) => x.trim()).filter(Boolean);
   const cleanStarters = draft.starterPrompts.map((x) => x.trim()).filter(Boolean);
-  const color = APP_COLOR_BY_ICON[draft.icon] ?? draft.color;
+  const color = resolveJewelColor(draft.color) ?? APP_COLOR_BY_ICON[draft.icon];
   return {
     id: draft.id,
     category: draft.category,

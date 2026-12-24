@@ -39,7 +39,7 @@ export function AppDetailModal({
   const deliverables = isZh ? app.deliverablesZh : app.deliverablesEn;
   const workflow = isZh ? app.workflowZh : app.workflowEn;
   const starters = isZh ? app.starterPromptsZh : app.starterPromptsEn;
-  const iconTheme = getAppIconTheme(app.icon);
+  const iconTheme = getAppIconTheme(app.icon, app.color);
 
   return (
     <UiModal

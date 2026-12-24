@@ -148,10 +148,12 @@ export interface LaunchAppsRequest {
 
 export function AppsView({
   onLaunchAppsInChat,
+  onCreateCustomAppInChat,
   onStartCompanionChat,
   onOpenAdvancedSkills,
 }: {
   onLaunchAppsInChat: (req: LaunchAppsRequest) => void;
+  onCreateCustomAppInChat?: (opts?: { forkFromApp?: ScenarioAppDef }) => void;
   onStartCompanionChat?: (bot: SidebarBotSummary, initialPrompt?: string) => void;
   onOpenAdvancedSkills?: () => void;
 }) {
@@ -171,7 +173,6 @@ export function AppsView({
   const [customApps, setCustomApps] = useState<ScenarioAppDef[]>(() => readCustomApps());
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentAppIds());
   const [detailApp, setDetailApp] = useState<ScenarioAppDef | null>(null);
-  const [builderPrompt, setBuilderPrompt] = useState('');
   const [builderState, setBuilderState] = useState<{
     open: boolean;
     initialPrompt: string;
@@ -277,9 +278,13 @@ export function AppsView({
             <button
               type="button"
               data-testid="apps-new-custom-btn"
-              onClick={() =>
-                setBuilderState({ open: true, initialPrompt: '', editingApp: null, forkFromApp: null })
-              }
+              onClick={() => {
+                if (onCreateCustomAppInChat) {
+                  onCreateCustomAppInChat();
+                } else {
+                  setBuilderState({ open: true, initialPrompt: '', editingApp: null, forkFromApp: null });
+                }
+              }}
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: 'var(--mo-send-bg)',
@@ -335,77 +340,6 @@ export function AppsView({
           {notice}
         </div>
       )}
-
-      {/* Conversational App Creator Strip */}
-      <div
-        className="rounded-2xl border p-3.5"
-        style={{
-          backgroundColor: 'var(--mo-bg-surface)',
-          borderColor: 'var(--mo-border-default)',
-        }}
-      >
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Sparkles className="h-4 w-4 shrink-0 text-indigo-500" />
-            <input
-              data-testid="apps-quick-builder-input"
-              value={builderPrompt}
-              onChange={(e) => setBuilderPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && builderPrompt.trim()) {
-                  e.preventDefault();
-                  const p = builderPrompt.trim();
-                  setBuilderPrompt('');
-                  setBuilderState({ open: true, initialPrompt: p, editingApp: null, forkFromApp: null });
-                }
-              }}
-              placeholder={t('apps.custom.barPlaceholder')}
-              className="w-full min-w-0 bg-transparent text-xs outline-none"
-              style={{ color: 'var(--mo-fg-primary)' }}
-            />
-          </div>
-          <button
-            type="button"
-            data-testid="apps-quick-builder-submit"
-            onClick={() => {
-              const p = builderPrompt.trim();
-              setBuilderPrompt('');
-              setBuilderState({ open: true, initialPrompt: p, editingApp: null, forkFromApp: null });
-            }}
-            className="mo-hover inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-medium whitespace-nowrap"
-            style={{
-              backgroundColor: 'var(--mo-bg-canvas)',
-              borderColor: 'var(--mo-border-default)',
-              color: 'var(--mo-fg-primary)',
-            }}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-            <span>{t('apps.custom.barSubmit')}</span>
-          </button>
-        </div>
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          {(isZh
-            ? ['法务合同风险审查', '小红书爆款图文', '每周工作周报整理']
-            : ['Contract risk review', 'Social carousel planner', 'Weekly digest writer']
-          ).map((sample) => (
-            <button
-              key={sample}
-              type="button"
-              onClick={() =>
-                setBuilderState({ open: true, initialPrompt: sample, editingApp: null, forkFromApp: null })
-              }
-              className="mo-hover h-6 cursor-pointer rounded-full border px-2.5 text-[10.5px]"
-              style={{
-                backgroundColor: 'var(--mo-bg-canvas)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-            >
-              {sample}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {/* Search + Category Pills */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -955,9 +889,13 @@ export function AppsView({
         onClose={() => setDetailApp(null)}
         onLaunch={(app, prompt) => launchApps([app.id], prompt)}
         onEquip={(app, mode) => setEquipState({ open: true, apps: [app], mode })}
-        onForkCustomize={(app) =>
-          setBuilderState({ open: true, initialPrompt: '', editingApp: null, forkFromApp: app })
-        }
+        onForkCustomize={(app) => {
+          if (onCreateCustomAppInChat) {
+            onCreateCustomAppInChat({ forkFromApp: app });
+          } else {
+            setBuilderState({ open: true, initialPrompt: '', editingApp: null, forkFromApp: app });
+          }
+        }}
       />
 
       <AppBuilderModal

@@ -2233,6 +2233,7 @@
   "palette.cmd.files.desc": "在右侧打开工作区文件浏览器",
   "palette.cmd.handoff.desc": "切换当前会话的 Agent Harness 引擎",
   "palette.cmd.hire.desc": "用一句话创建智能体伙伴 / 数字员工并绑定引擎",
+  "palette.cmd.app.desc": "在真实对话中创建自定义场景应用（搭配 32 款 3D 图标）",
   "palette.cmd.new.desc": "开启一个新对话",
   "palette.cmd.plan.desc": "插入分步实施与验证规划提示词",
   "palette.cmd.plan.tpl": "请先调研并制定一份分步骤的实施与验证计划（含风险点与关键文件路径）：",
@@ -3339,5 +3340,12 @@
   "apps.iconLib.group.creative": "创作",
   "apps.iconLib.group.tech": "技术",
   "apps.iconLib.group.business": "商业",
-  "apps.iconLib.group.life": "战略"
+  "apps.iconLib.group.life": "战略",
+  "apps.chatCard.generating": "正在生成 3D 应用卡片…",
+  "apps.chatCard.customizeIcon": "更换 3D 图标与配色",
+  "apps.chatCard.hideIconPicker": "收起图标库",
+  "apps.chatCard.saveToApps": "保存到应用频道",
+  "apps.chatCard.updateSaved": "更新已保存应用",
+  "apps.chatCard.savedBadge": "已保存",
+  "apps.chatCard.openAppsChannel": "查看应用频道"
 }

@@ -1,4 +1,5 @@
 import type { UiSelectOption } from '../../components/ui';
+import { ALL_APP_ICONS, JEWEL_COLOR_ORDER } from '../apps/iconLibrary3d';
 import type { SkillSummary } from './composerPalette';
 
 export interface BuiltinProactiveSkillDef {
@@ -118,6 +119,41 @@ export const BUILTIN_PROACTIVE_SKILLS: ReadonlyArray<BuiltinProactiveSkillDef> =
       'Build a polished, minimal single-file HTML prototype in one ```html fenced block:',
       '- Include complete `<!doctype html>`, clean responsive CSS (system font stack, generous whitespace, high contrast), and real working JS interactions.',
       '- Keep it concise, self-contained, and zero external CDN dependencies.',
+    ].join('\n'),
+  },
+  {
+    id: 'builtin:app-creator',
+    slug: 'app-creator',
+    labelZh: '创建自定义应用',
+    labelEn: 'Create Custom App',
+    summaryZh: '在真实对话中规划并生成可一键保存的 3D 场景应用',
+    summaryEn: 'Design and generate a saveable 3D scenario app in conversation',
+    keywords: [
+      '创建应用',
+      '新建应用',
+      '自定义应用',
+      '做个应用',
+      '做一个应用',
+      '定制应用',
+      'create app',
+      'custom app',
+      'build app',
+    ],
+    contentMarkdown: [
+      'You are helping the user design a custom scenario app inside a real conversation (supporting multi-turn refinement, uploaded files/images, and domain nuance).',
+      'Whenever proposing or updating the app, emit ONE fenced code block tagged `mateone-app` containing a strict JSON object with these fields:',
+      '- `name`: short clear app name',
+      '- `category`: one of `creation | product | engineering | business | office`',
+      `- \`icon\`: one of ${ALL_APP_ICONS.map((k) => `\`${k}\``).join(' | ')}`,
+      `- \`color\`: one of ${JEWEL_COLOR_ORDER.map((c) => `\`${c}\``).join(' | ')}`,
+      '- `tagline`: one crisp sentence describing what the app does',
+      '- `description`: 1-2 sentences explaining deliverables and audience',
+      '- `deliverables`: array of 3-4 short outcome labels',
+      '- `workflow`: array of 3-5 short ordered steps',
+      '- `starterPrompts`: array of 3 ready-to-use example prompts',
+      '- `defaultProjectKind`: one of `code | content | product | business | data`',
+      '- `playbook`: clear, actionable execution standard (no technical jargon)',
+      'Outside the `mateone-app` block, give a brief natural explanation (1-3 sentences) so the user can click Save on the live 3D card or reply to keep refining.',
     ].join('\n'),
   },
 ];

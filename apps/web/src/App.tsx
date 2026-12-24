@@ -324,6 +324,36 @@ function WorkspaceRoot() {
             window.dispatchEvent(new CustomEvent('mateone:attach-context', { detail: { appIds } }));
           }, 60);
         }}
+        onCreateCustomAppInChat={(opts) => {
+          setSelectedCompanion(null);
+          setNewChatNonce((n) => n + 1);
+          const isZh = (localStorage.getItem('mateone.locale') || navigator.language || '').toLowerCase().startsWith('zh');
+          const fork = opts?.forkFromApp;
+          if (fork) {
+            setPrefillDraft({
+              text: isZh
+                ? `请基于「${fork.nameZh}」帮我定制一个专属应用，我想调整为：`
+                : `Help me customize a new app based on "${fork.nameEn}". I want to tailor it for: `,
+              nonce: Date.now(),
+            });
+          } else {
+            setPrefillDraft(null);
+          }
+          setSection('chat');
+          setLastMainSection('chat');
+          setActiveSessionId(null);
+          window.history.pushState({ section: 'chat', sessionId: null }, '', '/chat');
+          setTimeout(() => {
+            window.dispatchEvent(
+              new CustomEvent('mateone:attach-context', {
+                detail: {
+                  skillSlug: 'app-creator',
+                  appIds: fork ? [fork.id] : undefined,
+                },
+              }),
+            );
+          }, 60);
+        }}
         onStartCompanionChat={handleStartCompanionChat}
         onOpenAdvancedSkills={() => navigateSection('skills')}
       />

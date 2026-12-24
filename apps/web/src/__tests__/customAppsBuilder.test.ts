@@ -1,10 +1,13 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getAppIconTheme } from '../features/apps/AppIconBadge';
+import { parseAppDraftFromFence } from '../features/apps/AppDraftChatCard';
 import {
   ICON_LIBRARY_3D,
   JEWEL_COLOR_ORDER,
   JEWEL_COLOR_THEMES,
 } from '../features/apps/iconLibrary3d';
+import { BUILTIN_SLASH_COMMANDS } from '../features/workspace/composerPalette';
+import { BUILTIN_PROACTIVE_SKILLS } from '../features/workspace/proactiveCapabilities';
 import {
   buildDeterministicAppDraft,
   draftToScenarioAppInput,
@@ -162,5 +165,36 @@ describe('Custom Apps & Conversational Builder', () => {
     const afterSaved = setComboColor(combo!.id, 'amber');
     expect(afterSaved[combo!.id]).toBe('amber');
     expect(readSavedAppCombos().find((c) => c.id === combo!.id)?.color).toBe('amber');
+  });
+
+  it('registers /app command and app-creator skill and parses mateone-app chat fences', () => {
+    expect(BUILTIN_SLASH_COMMANDS.some((c) => c.name === 'app')).toBe(true);
+    const skill = BUILTIN_PROACTIVE_SKILLS.find((s) => s.slug === 'app-creator');
+    expect(skill?.contentMarkdown).toContain('mateone-app');
+
+    const valid = parseAppDraftFromFence(
+      JSON.stringify({
+        name: '周报助手',
+        category: 'office',
+        icon: 'calendar',
+        color: 'sky',
+        tagline: '自动汇总每周工作重点与下周计划',
+        deliverables: ['周报摘要', '风险清单', '下周待办'],
+        workflow: ['汇总进展', '提炼亮点', '整理待办'],
+        playbook: '结论先行，语言简洁。',
+      }),
+      true,
+    );
+    expect(valid?.name).toBe('周报助手');
+    expect(valid?.icon).toBe('calendar');
+    expect(valid?.color).toBe('sky');
+    expect(valid?.deliverables).toEqual(['周报摘要', '风险清单', '下周待办']);
+
+    const fallbackIcon = parseAppDraftFromFence(
+      JSON.stringify({ name: '法务审查器', icon: 'nonexistent-icon', color: 'bad-color' }),
+      true,
+    );
+    expect(fallbackIcon?.icon).toBe('scale');
+    expect(parseAppDraftFromFence('{"name":', true)).toBeNull();
   });
 });

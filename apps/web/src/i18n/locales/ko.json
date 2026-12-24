@@ -2233,6 +2233,7 @@
   "palette.cmd.files.desc": "오른쪽에 작업 영역 파일 탐색기 열기",
   "palette.cmd.handoff.desc": "현재 세션의 Agent Harness 엔진 전환",
   "palette.cmd.hire.desc": "한 문장으로 AI 동반자 / 디지털 직원 생성 및 엔진 연결",
+  "palette.cmd.app.desc": "이 대화에서 3D 시나리오 앱을 만들고 조정",
   "palette.cmd.new.desc": "새 대화 시작하기",
   "palette.cmd.plan.desc": "단계별 구현 및 검증 계획 프롬프트 삽입",
   "palette.cmd.plan.tpl": "먼저 코드베이스를 분석하고 단계별 구현 및 검증 계획(위험 요소 및 주요 파일 경로 포함)을 작성해 주세요:",
@@ -3339,5 +3340,12 @@
   "apps.iconLib.group.creative": "크리에이티브",
   "apps.iconLib.group.tech": "기술",
   "apps.iconLib.group.business": "비즈니스",
-  "apps.iconLib.group.life": "전략"
+  "apps.iconLib.group.life": "전략",
+  "apps.chatCard.generating": "3D 앱 카드를 생성하는 중…",
+  "apps.chatCard.customizeIcon": "3D 아이콘 및 색상",
+  "apps.chatCard.hideIconPicker": "선택기 닫기",
+  "apps.chatCard.saveToApps": "앱 채널에 저장",
+  "apps.chatCard.updateSaved": "저장된 앱 업데이트",
+  "apps.chatCard.savedBadge": "저장됨",
+  "apps.chatCard.openAppsChannel": "앱 보기"
 }

@@ -2233,6 +2233,7 @@
   "palette.cmd.files.desc": "Abrir explorador de archivos a la derecha",
   "palette.cmd.handoff.desc": "Alternar motor Agent Harness de la sesión",
   "palette.cmd.hire.desc": "Crea un Compañero de IA / Empleado Digital en una frase",
+  "palette.cmd.app.desc": "Crea o personaliza una app 3D en este chat",
   "palette.cmd.new.desc": "Iniciar una nueva conversación",
   "palette.cmd.plan.desc": "Insertar plantilla de plan de implementación y verificación",
   "palette.cmd.plan.tpl": "Inspecciona primero el código y redacta un plan paso a paso de implementación y verificación (incluidos riesgos y archivos clave):",
@@ -3339,5 +3340,12 @@
   "apps.iconLib.group.creative": "Creativo",
   "apps.iconLib.group.tech": "Tech",
   "apps.iconLib.group.business": "Negocio",
-  "apps.iconLib.group.life": "Estrategia"
+  "apps.iconLib.group.life": "Estrategia",
+  "apps.chatCard.generating": "Diseñando tu tarjeta de app 3D...",
+  "apps.chatCard.customizeIcon": "Icono 3D y color",
+  "apps.chatCard.hideIconPicker": "Ocultar selector",
+  "apps.chatCard.saveToApps": "Guardar en Apps",
+  "apps.chatCard.updateSaved": "Actualizar app guardada",
+  "apps.chatCard.savedBadge": "Guardada",
+  "apps.chatCard.openAppsChannel": "Abrir Apps"
 }

@@ -2233,6 +2233,7 @@
   "palette.cmd.files.desc": "右側にワークスペースファイルブラウザを開く",
   "palette.cmd.handoff.desc": "現在のセッションの Agent Harness エンジンを切り替え",
   "palette.cmd.hire.desc": "ひと言で AI コンパニオン / デジタル社員を作成しエンジンを接続",
+  "palette.cmd.app.desc": "このチャットで 3D シナリオアプリを作成・調整",
   "palette.cmd.new.desc": "新しい会話を開始",
   "palette.cmd.plan.desc": "段階的な実装・検証計画プロンプトを挿入",
   "palette.cmd.plan.tpl": "まず調査を行い、段階的な実装および検証計画（リスクと主要ファイルパスを含む）を作成してください：",
@@ -3339,5 +3340,12 @@
   "apps.iconLib.group.creative": "制作",
   "apps.iconLib.group.tech": "技術",
   "apps.iconLib.group.business": "ビジネス",
-  "apps.iconLib.group.life": "戦略"
+  "apps.iconLib.group.life": "戦略",
+  "apps.chatCard.generating": "3D アプリカードを作成中…",
+  "apps.chatCard.customizeIcon": "3D アイコンと色",
+  "apps.chatCard.hideIconPicker": "ピッカーを閉じる",
+  "apps.chatCard.saveToApps": "アプリに保存",
+  "apps.chatCard.updateSaved": "保存済みアプリを更新",
+  "apps.chatCard.savedBadge": "保存済み",
+  "apps.chatCard.openAppsChannel": "アプリを見る"
 }

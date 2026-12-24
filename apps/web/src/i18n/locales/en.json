@@ -2233,6 +2233,7 @@
   "palette.cmd.files.desc": "Open workspace Files browser on the right",
   "palette.cmd.handoff.desc": "Cycle Agent Harness (Claude Code / Codex / Pi / ACP / AgentScope)",
   "palette.cmd.hire.desc": "Create an AI Companion / Digital Employee via conversation",
+  "palette.cmd.app.desc": "Create or customize a 3D scenario app in this chat",
   "palette.cmd.new.desc": "Start a fresh conversation",
   "palette.cmd.plan.desc": "Draft a step-by-step implementation & verification plan",
   "palette.cmd.plan.tpl": "Please inspect the codebase first and draft a step-by-step implementation and verification plan (including risks and key file paths):",
@@ -3339,5 +3340,12 @@
   "apps.iconLib.group.creative": "Creative",
   "apps.iconLib.group.tech": "Tech",
   "apps.iconLib.group.business": "Business",
-  "apps.iconLib.group.life": "Strategy"
+  "apps.iconLib.group.life": "Strategy",
+  "apps.chatCard.generating": "Designing your 3D app card...",
+  "apps.chatCard.customizeIcon": "3D Icon & Color",
+  "apps.chatCard.hideIconPicker": "Hide Picker",
+  "apps.chatCard.saveToApps": "Save to Apps",
+  "apps.chatCard.updateSaved": "Update Saved App",
+  "apps.chatCard.savedBadge": "Saved",
+  "apps.chatCard.openAppsChannel": "Open Apps"
 }

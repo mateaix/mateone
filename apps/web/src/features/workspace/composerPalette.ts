@@ -100,6 +100,15 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [
     template: '/hire ',
   },
   {
+    id: 'builtin-app',
+    name: 'app',
+    description: 'Create or customize a 3D scenario app in this chat',
+    descriptionZh: '在真实对话中创建自定义场景应用（搭配 32 款 3D 图标）',
+    descKey: 'palette.cmd.app.desc',
+    category: 'builtin',
+    actionKind: 'action',
+  },
+  {
     id: 'builtin-task',
     name: 'task',
     description: 'Create a tracked Task, Goal, or Schedule via conversation',

@@ -49,6 +49,7 @@ import { LocalFileLinkChip } from './LocalFileLinkChip';
 import { MarkdownHtmlPreviewBlock } from './MarkdownHtmlPreviewBlock';
 import { MarkdownSvgBlock } from './MarkdownSvgBlock';
 import { MermaidLightboxModal } from './MermaidLightboxModal';
+import { AppDraftChatCard } from '../features/apps/AppDraftChatCard';
 import {
   isPreviewableHtmlSnippet,
   sanitizeMermaidNodeLabels,
@@ -581,6 +582,16 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
             }
             if ((lang === 'html' || lang === 'htm') && isPreviewableHtmlSnippet(rawText)) {
               return <MarkdownHtmlPreviewBlock code={rawText} isStreaming={isTailStreaming} />;
+            }
+            if (
+              lang === 'mateone-app' ||
+              lang === 'mateone-app-json' ||
+              (lang === 'json' &&
+                rawText.includes('"deliverables"') &&
+                rawText.includes('"playbook"') &&
+                rawText.includes('"workflow"'))
+            ) {
+              return <AppDraftChatCard code={rawText} isStreaming={isTailStreaming} />;
             }
             if (lang === 'ask-user' || lang === 'questions') {
               return (

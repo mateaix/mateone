@@ -1,0 +1,242 @@
+import { useState } from 'react';
+import {
+  ArrowRight,
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  Play,
+  Sparkles,
+} from 'lucide-react';
+import { UiModal } from '../../components/ui';
+import { useI18n } from '../../i18n';
+import { getAppDisplayName, getAppTagline, type ScenarioAppDef } from './appsCatalog';
+import { AppIconBadge } from './AppIconBadge';
+
+export function AppDetailModal({
+  app,
+  open,
+  onClose,
+  onLaunch,
+  onEquip,
+}: {
+  app: ScenarioAppDef | null;
+  open: boolean;
+  onClose: () => void;
+  onLaunch: (app: ScenarioAppDef, starterPrompt?: string) => void;
+  onEquip: (app: ScenarioAppDef, mode: 'create' | 'equip') => void;
+}) {
+  const { t, locale } = useI18n();
+  const isZh = locale.startsWith('zh');
+  const [techExpanded, setTechExpanded] = useState(false);
+
+  if (!app) return null;
+  const name = getAppDisplayName(app, isZh);
+  const tagline = getAppTagline(app, isZh);
+  const description = isZh ? app.descriptionZh : app.descriptionEn;
+  const deliverables = isZh ? app.deliverablesZh : app.deliverablesEn;
+  const workflow = isZh ? app.workflowZh : app.workflowEn;
+  const starters = isZh ? app.starterPromptsZh : app.starterPromptsEn;
+
+  return (
+    <UiModal
+      open={open}
+      onClose={onClose}
+      title={name}
+      subtitle={tagline}
+      size="lg"
+    >
+      <div className="space-y-5">
+        {/* Hero strip */}
+        <div
+          className="flex flex-wrap items-start gap-3.5 rounded-2xl border p-4"
+          style={{
+            backgroundColor: 'var(--mo-bg-canvas)',
+            borderColor: 'var(--mo-border-default)',
+          }}
+        >
+          <AppIconBadge icon={app.icon} color={app.color} size="lg" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
+              {description}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {deliverables.map((item) => (
+                <span
+                  key={item}
+                  className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--mo-pill-bg)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Visual workflow steps */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+            {t('apps.detail.workflowTitle')}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {workflow.map((step, idx) => (
+              <div key={step} className="flex items-center gap-1.5">
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                >
+                  <span
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--mo-pill-bg)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span>{step}</span>
+                </span>
+                {idx < workflow.length - 1 && (
+                  <ArrowRight className="h-3 w-3 opacity-40" aria-hidden="true" />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Starter templates */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+            <Sparkles className="h-3.5 w-3.5 opacity-75" />
+            <span>{t('apps.detail.startersTitle')}</span>
+          </div>
+          <div className="space-y-1.5">
+            {starters.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onLaunch(app, prompt);
+                }}
+                className="mo-hover flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-xs transition-colors"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <span className="leading-relaxed">{prompt}</span>
+                <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-50" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Advanced capability summary (collapsed by default for beginners) */}
+        <div
+          className="rounded-xl border"
+          style={{
+            backgroundColor: 'var(--mo-bg-canvas)',
+            borderColor: 'var(--mo-border-default)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setTechExpanded((v) => !v)}
+            className="mo-hover flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[11px] font-medium"
+            style={{ color: 'var(--mo-fg-muted)' }}
+          >
+            <span>{t('apps.detail.advancedToggle')}</span>
+            {techExpanded ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+          </button>
+          {techExpanded && (
+            <div
+              className="space-y-1.5 border-t px-3 py-2.5 text-[11px]"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <div>
+                <span className="font-medium">{t('apps.detail.bundledSkills')}:</span>{' '}
+                <span className="font-mono">{app.skillSlugs.join(', ') || '—'}</span>
+              </div>
+              <div>
+                <span className="font-medium">{t('apps.detail.bundledPlugins')}:</span>{' '}
+                <span className="font-mono">{app.pluginIds.join(', ') || '—'}</span>
+              </div>
+              <div>
+                <span className="font-medium">{t('apps.detail.bundledTools')}:</span>{' '}
+                <span className="font-mono">{app.mcpTools.join(', ') || '—'}</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer CTAs */}
+        <div
+          className="flex flex-wrap items-center justify-end gap-2 border-t pt-4"
+          style={{ borderColor: 'var(--mo-border-default)' }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onEquip(app, 'equip');
+            }}
+            className="mo-hover inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium"
+            style={{
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            <Bot className="h-3.5 w-3.5" />
+            <span>{t('apps.action.equipExisting')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onEquip(app, 'create');
+            }}
+            className="mo-hover inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium"
+            style={{
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{t('apps.action.createCompanion')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onLaunch(app);
+            }}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--mo-send-bg)',
+              color: 'var(--mo-send-fg)',
+            }}
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span>{t('apps.action.useNow')}</span>
+          </button>
+        </div>
+      </div>
+    </UiModal>
+  );
+}

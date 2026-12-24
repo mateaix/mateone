@@ -47,6 +47,7 @@ import {
   GitPullRequest,
   Inbox,
   Laptop,
+  LayoutGrid,
   LayoutList,
   Link2,
   Loader2,
@@ -602,6 +603,7 @@ export function UnifiedSidebar({
 
   const navIcons: Record<CustomizableNavId, typeof Inbox> = useMemo(
     () => ({
+      apps: LayoutGrid,
       scheduler: Timer,
       skills: Plug,
       inbox: Inbox,
@@ -615,6 +617,7 @@ export function UnifiedSidebar({
 
   const navLabels: Record<CustomizableNavId, string> = useMemo(
     () => ({
+      apps: t('nav.apps'),
       scheduler: t('nav.automations'),
       skills: t('nav.plugins'),
       inbox: t('nav.inbox'),

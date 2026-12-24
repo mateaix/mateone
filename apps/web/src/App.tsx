@@ -27,6 +27,9 @@ import { resolveCompanionResumeSessionId } from './features/bots/companionHistor
 const AdminConsoleView = lazy(() =>
   import('./features/admin/AdminConsoleView').then((m) => ({ default: m.AdminConsoleView })),
 );
+const AppsView = lazy(() =>
+  import('./features/apps/AppsView').then((m) => ({ default: m.AppsView })),
+);
 const BotsView = lazy(() =>
   import('./features/bots/BotsView').then((m) => ({ default: m.BotsView })),
 );
@@ -297,7 +300,31 @@ function WorkspaceRoot() {
   }
 
   const activeView =
-    section === 'models' ? (
+    section === 'apps' ? (
+      <AppsView
+        onLaunchAppsInChat={({ appIds, starterPrompt }) => {
+          setSelectedCompanion(null);
+          setNewChatNonce((n) => n + 1);
+          if (starterPrompt?.trim()) {
+            setPrefillDraft({ text: starterPrompt.trim(), nonce: Date.now() });
+          } else {
+            setPrefillDraft(null);
+          }
+          setSection('chat');
+          setLastMainSection('chat');
+          setActiveSessionId(null);
+          const qs = new URLSearchParams();
+          if (appIds.length > 0) qs.set('apps', appIds.join(','));
+          const nextUrl = qs.toString() ? `/chat?${qs.toString()}` : '/chat';
+          window.history.pushState({ section: 'chat', sessionId: null }, '', nextUrl);
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('mateone:attach-context', { detail: { appIds } }));
+          }, 60);
+        }}
+        onStartCompanionChat={handleStartCompanionChat}
+        onOpenAdvancedSkills={() => navigateSection('skills')}
+      />
+    ) : section === 'models' ? (
       <ModelsView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'bots' ? (
       <BotsView

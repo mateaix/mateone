@@ -1,6 +1,7 @@
 export const NAV_SECTIONS = [
   'inbox',
   'chat',
+  'apps',
   'bots',
   'models',
   'devices',

@@ -1,6 +1,7 @@
 export const SIDEBAR_NAV_PREFS_KEY = 'mateone.sidebar.navPrefs.v1';
 
 export type CustomizableNavId =
+  | 'apps'
   | 'scheduler'
   | 'skills'
   | 'inbox'
@@ -10,6 +11,7 @@ export type CustomizableNavId =
   | 'workflows';
 
 export const DEFAULT_NAV_ORDER: readonly CustomizableNavId[] = [
+  'apps',
   'scheduler',
   'skills',
   'inbox',
@@ -19,7 +21,7 @@ export const DEFAULT_NAV_ORDER: readonly CustomizableNavId[] = [
   'workflows',
 ];
 
-export const DEFAULT_PINNED_NAV_IDS: readonly CustomizableNavId[] = ['scheduler', 'skills'];
+export const DEFAULT_PINNED_NAV_IDS: readonly CustomizableNavId[] = ['apps', 'scheduler'];
 
 const VALID_NAV_ID_SET = new Set<string>(DEFAULT_NAV_ORDER);
 

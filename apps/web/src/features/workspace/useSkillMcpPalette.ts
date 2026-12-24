@@ -4,6 +4,7 @@ import { getConnectionConfig } from '../../lib/connection';
 import type { AttachedContextChip, SkillSummary } from './composerPalette';
 import { mergeCatalogWithBuiltinSkills } from './proactiveCapabilities';
 import {
+  buildAppPlaybookChip,
   buildMcpServerChip,
   buildMcpToolChip,
   buildSkillChip,
@@ -19,6 +20,7 @@ export interface AttachContextEventDetail {
   skill?: SkillSummary;
   mcpTool?: string;
   mcpServerId?: string;
+  appIds?: string[];
 }
 
 export function useSkillMcpPalette(params: {
@@ -86,6 +88,17 @@ export function useSkillMcpPalette(params: {
       if (detail.mcpServerId) {
         const sv = mcpServers.find((it) => it.id === detail.mcpServerId);
         if (sv) additions.push(buildMcpServerChip(sv));
+      }
+      if (detail.appIds && detail.appIds.length > 0) {
+        let isZh = false;
+        try {
+          const saved = localStorage.getItem('mateone.locale');
+          isZh = saved ? saved.toLowerCase().startsWith('zh') : (navigator.language || '').toLowerCase().startsWith('zh');
+        } catch {
+          // ignore
+        }
+        const appChip = buildAppPlaybookChip(detail.appIds, isZh);
+        if (appChip) additions.push(appChip);
       }
       if (additions.length === 0) return;
       setAttachedChips((prev) => {

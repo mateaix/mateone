@@ -170,7 +170,7 @@ describe('P2-11 sidebarNavPrefs', () => {
   it('reorders, pins/hides mutually exclusively, and resets cleanly', () => {
     const base = getDefaultSidebarNavPrefs();
     const moved = reorderSidebarNavIds(base.order, 0, 2);
-    expect(moved[2]).toBe('scheduler');
+    expect(moved[2]).toBe(base.order[0]);
 
     const hidden = toggleHiddenNavId(base, 'scheduler');
     expect(hidden.hiddenIds).toContain('scheduler');

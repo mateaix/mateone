@@ -19,6 +19,7 @@ export interface BotCapabilitiesMeta {
   fallbackModels?: string[];
   allowedTools?: string[];
   allowedMcpServers?: string[];
+  equippedAppIds?: string[];
   inputHandoffEnabled?: boolean;
 }
 
@@ -220,6 +221,16 @@ export function normalizeBotProfile(raw: RawBotProfile): NormalizedBotProfile {
       allowedMcpServers: Array.isArray(toolsObj.allowedMcpServers)
         ? toolsObj.allowedMcpServers.filter((s): s is string => typeof s === 'string')
         : [],
+      equippedAppIds: Array.isArray(toolsObj.equippedAppIds)
+        ? Array.from(
+            new Set(
+              toolsObj.equippedAppIds
+                .filter((id): id is string => typeof id === 'string')
+                .map((id) => id.trim())
+                .filter(Boolean),
+            ),
+          ).slice(0, 12)
+        : [],
       inputHandoffEnabled: toolsObj.inputHandoffEnabled !== false,
     },
     skills,
@@ -248,6 +259,7 @@ export function buildBotUpsertPayload(input: {
   fallbackModels?: string[];
   allowedTools?: string[];
   allowedMcpServers?: string[];
+  equippedAppIds?: string[];
   inputHandoffEnabled?: boolean;
   isCloud?: boolean;
 }): Record<string, unknown> {
@@ -270,6 +282,11 @@ export function buildBotUpsertPayload(input: {
     fallbackModels: (input.fallbackModels ?? []).map((m) => m.trim()).filter(Boolean).slice(0, 5),
     allowedTools: input.allowedTools ?? ['shell', 'files', 'git', 'search'],
     allowedMcpServers: input.allowedMcpServers ?? [],
+    equippedAppIds: Array.from(
+      new Set(
+        (input.equippedAppIds ?? []).map((id) => id.trim()).filter(Boolean),
+      ),
+    ).slice(0, 12),
     inputHandoffEnabled: input.inputHandoffEnabled !== false,
   };
   return {

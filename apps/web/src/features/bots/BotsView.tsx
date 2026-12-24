@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
+import { getAppDisplayName, resolveScenarioApps } from '../apps/appsCatalog';
 import { SetupConciergeCard } from '../../components/SetupConciergeCard';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { isCliHarnessReady } from '../models/cliReadiness';
@@ -87,7 +88,8 @@ export function BotsView({
   onStartCompanionChat?: (bot: SidebarBotSummary, initialPrompt?: string) => void;
   onOpenSession?: (sessionId: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale.startsWith('zh');
 
   const [bots, setBots] = useState<RawBotProfile[]>([]);
   const [activeTab, setActiveTab] = useState<'roster' | 'groups'>(() => {
@@ -298,6 +300,7 @@ export function BotsView({
       fallbackModels: norm.capabilities.fallbackModels ?? [],
       allowedTools: norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search'],
       allowedMcpServers: norm.capabilities.allowedMcpServers ?? [],
+      equippedAppIds: norm.capabilities.equippedAppIds ?? [],
       inputHandoffEnabled: norm.capabilities.inputHandoffEnabled !== false,
       pinned: !norm.avatar.pinned,
       hidden: Boolean(norm.avatar.hidden),
@@ -328,6 +331,13 @@ export function BotsView({
       skills: norm.skills,
       permissionPolicy: norm.capabilities.permissionPolicy,
       memoryEnabled: norm.capabilities.memoryEnabled,
+      fallbackModels: norm.capabilities.fallbackModels ?? [],
+      allowedTools: norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search'],
+      allowedMcpServers: norm.capabilities.allowedMcpServers ?? [],
+      equippedAppIds: norm.capabilities.equippedAppIds ?? [],
+      inputHandoffEnabled: norm.capabilities.inputHandoffEnabled !== false,
+      pinned: Boolean(norm.avatar.pinned),
+      hidden: Boolean(norm.avatar.hidden),
     });
     await apiRequest(`/api/v1/bots/${encodeURIComponent(raw.id)}`, {
       method: 'PUT',
@@ -751,6 +761,33 @@ export function BotsView({
                               : t('bots.drawer.policyAutoEdit')}
                           </span>
                         )}
+                        {(bot.capabilities.equippedAppIds?.length ?? 0) > 0 && (() => {
+                          const equipped = resolveScenarioApps(bot.capabilities.equippedAppIds ?? []);
+                          if (equipped.length === 0) return null;
+                          const shown = equipped.slice(0, 2);
+                          const extra = equipped.length - shown.length;
+                          return (
+                            <>
+                              {shown.map((app) => (
+                                <span
+                                  key={app.id}
+                                  data-testid="bot-card-app-pill"
+                                  className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-400"
+                                >
+                                  <span>{app.emoji}</span>
+                                  <span>{getAppDisplayName(app, isZh)}</span>
+                                </span>
+                              ))}
+                              {extra > 0 && (
+                                <span
+                                  className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-400"
+                                >
+                                  +{extra}
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
                         {(bot.capabilities.allowedMcpServers?.length ?? 0) > 0 && (
                           <span
                             data-testid="bot-card-plugins-pill"

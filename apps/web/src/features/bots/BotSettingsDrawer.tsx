@@ -44,6 +44,7 @@ import {
   sortAndFoldCapabilities,
 } from './botCreationDraft';
 import { UiInput, UiModal, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
+import { getAppDisplayName, getScenarioAppById } from '../apps/appsCatalog';
 import {
   COMPANION_TEMPLATES,
   buildBotUpsertPayload,
@@ -103,7 +104,8 @@ export function BotSettingsDrawer({
   onCreatedAndChat?: (created: RawBotProfile) => void;
   onOpenSession?: (sessionId: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale.startsWith('zh');
   const [activeTab, setActiveTab] = useState<'profile' | 'engine' | 'workspace' | 'memory'>('profile');
   const [showAdvancedCreate, setShowAdvancedCreate] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -124,6 +126,7 @@ export function BotSettingsDrawer({
   const [fallbackModels, setFallbackModels] = useState<string[]>([]);
   const [allowedTools, setAllowedTools] = useState<string[]>(['shell', 'files', 'git', 'search']);
   const [allowedMcpServers, setAllowedMcpServers] = useState<string[]>([]);
+  const [equippedAppIds, setEquippedAppIds] = useState<string[]>([]);
   const [inputHandoffEnabled, setInputHandoffEnabled] = useState(true);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [starterPrompts, setStarterPrompts] = useState<string[]>([]);
@@ -224,6 +227,7 @@ export function BotSettingsDrawer({
       setFallbackModels(norm.capabilities.fallbackModels ?? []);
       setAllowedTools(norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search']);
       setAllowedMcpServers(norm.capabilities.allowedMcpServers ?? []);
+      setEquippedAppIds(norm.capabilities.equippedAppIds ?? []);
       setInputHandoffEnabled(norm.capabilities.inputHandoffEnabled !== false);
       setSelectedSkills(norm.skills);
       setStarterPrompts(norm.avatar.starterPrompts);
@@ -246,6 +250,7 @@ export function BotSettingsDrawer({
           fallbackModels: norm.capabilities.fallbackModels ?? [],
           allowedTools: norm.capabilities.allowedTools ?? ['shell', 'files', 'git', 'search'],
           allowedMcpServers: norm.capabilities.allowedMcpServers ?? [],
+          equippedAppIds: norm.capabilities.equippedAppIds ?? [],
           inputHandoffEnabled: norm.capabilities.inputHandoffEnabled !== false,
           pinned: norm.avatar.pinned,
           hidden: norm.avatar.hidden,
@@ -272,6 +277,7 @@ export function BotSettingsDrawer({
       setFallbackModels([]);
       setAllowedTools(['shell', 'files', 'git', 'search']);
       setAllowedMcpServers([]);
+      setEquippedAppIds([]);
       setInputHandoffEnabled(true);
       setSelectedSkills([]);
       setStarterPrompts(initialDraft?.starterPrompts ?? []);
@@ -333,6 +339,7 @@ export function BotSettingsDrawer({
         fallbackModels,
         allowedTools,
         allowedMcpServers,
+        equippedAppIds,
         inputHandoffEnabled,
         pinned: norm.avatar.pinned,
         hidden: norm.avatar.hidden,
@@ -356,6 +363,7 @@ export function BotSettingsDrawer({
     fallbackModels,
     allowedTools,
     allowedMcpServers,
+    equippedAppIds,
     inputHandoffEnabled,
   ]);
 
@@ -422,6 +430,7 @@ export function BotSettingsDrawer({
       fallbackModels,
       allowedTools,
       allowedMcpServers,
+      equippedAppIds,
       inputHandoffEnabled,
       pinned: bot ? normalizeBotProfile(bot).avatar.pinned : false,
       hidden: bot ? normalizeBotProfile(bot).avatar.hidden : false,
@@ -499,7 +508,7 @@ export function BotSettingsDrawer({
         starterPrompts,
       }),
       skillsJson: JSON.stringify(selectedSkills),
-      toolsJson: JSON.stringify({ permissionPolicy, memoryEnabled }),
+      toolsJson: JSON.stringify({ permissionPolicy, memoryEnabled, equippedAppIds }),
     });
     const md = exportBotToMarkdown(norm);
     void copyTextToClipboard(md);
@@ -969,6 +978,45 @@ export function BotSettingsDrawer({
                 className="h-3.5 w-3.5 accent-current"
               />
             </label>
+
+            {equippedAppIds.length > 0 && (
+              <div data-testid="bot-drawer-equipped-apps" className="space-y-1.5">
+                <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                  {t('bots.equippedApps')}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {equippedAppIds.map((appId) => {
+                    const app = getScenarioAppById(appId);
+                    const label = app ? getAppDisplayName(app, isZh) : appId;
+                    return (
+                      <span
+                        key={appId}
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-surface)',
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-primary)',
+                        }}
+                      >
+                        {app && <span>{app.emoji}</span>}
+                        <span>{label}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEquippedAppIds((prev) => prev.filter((id) => id !== appId))
+                          }
+                          className="mo-hover ml-0.5 inline-flex h-3.5 w-3.5 cursor-pointer items-center justify-center rounded-full"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                          aria-label={t('apps.unequip')}
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>

@@ -8,6 +8,7 @@ import {
   GitPullRequest,
   Inbox,
   Laptop,
+  LayoutGrid,
   Menu,
   MessageSquare,
   PanelLeft,
@@ -142,6 +143,7 @@ export function AppShell({
 
   const navItems: { id: NavSection; label: string; icon: typeof Inbox }[] = [
     { id: 'chat', label: t('nav.newTask'), icon: MessageSquare },
+    { id: 'apps', label: t('nav.apps'), icon: LayoutGrid },
     { id: 'scheduler', label: t('nav.automations'), icon: CalendarClock },
     { id: 'skills', label: t('nav.plugins'), icon: Puzzle },
     { id: 'bots', label: t('sidebar.companions'), icon: Bot },

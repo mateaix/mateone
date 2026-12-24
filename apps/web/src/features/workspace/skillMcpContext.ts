@@ -1,3 +1,4 @@
+import { buildCombinedAppPlaybook, resolveScenarioApps } from '../apps/appsCatalog';
 import type { AttachedContextChip, SkillSummary } from './composerPalette';
 import { mergeCatalogWithBuiltinSkills, readAlwaysOnSkillSlugs } from './proactiveCapabilities';
 
@@ -144,6 +145,38 @@ export function mergeSystemPrompts(
   return cleaned.length > 0 ? cleaned.join('\n\n') : undefined;
 }
 
+export function buildAppPlaybookChip(
+  appIds: readonly string[],
+  isZh: boolean,
+): AttachedContextChip | null {
+  const apps = resolveScenarioApps(appIds);
+  if (apps.length === 0) return null;
+  const playbook = buildCombinedAppPlaybook(apps, isZh);
+  const label = `${apps[0].emoji} ${playbook.title}`;
+  return {
+    key: `app:${apps.map((a) => a.id).sort().join('+')}`,
+    type: 'skill',
+    label,
+    path: playbook.summary,
+    content: playbook.markdown,
+  };
+}
+
+function detectStoredIsZh(): boolean {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem('mateone.locale');
+      if (saved) return saved.toLowerCase().startsWith('zh');
+    }
+    if (typeof navigator !== 'undefined' && navigator.language) {
+      return navigator.language.toLowerCase().startsWith('zh');
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return false;
+}
+
 export function consumeLaunchContextFromUrl(
   skills: readonly SkillSummary[],
   mcpServers: readonly McpServerSummary[],
@@ -154,10 +187,24 @@ export function consumeLaunchContextFromUrl(
   const params = new URLSearchParams(window.location.search);
   const skillSlug = params.get('skill')?.trim();
   const mcpTarget = params.get('mcp')?.trim();
-  if (!skillSlug && !mcpTarget) return [];
+  const appsParam = params.get('apps')?.trim();
+  if (!skillSlug && !mcpTarget && !appsParam) return [];
 
   const matched: AttachedContextChip[] = [];
   let resolvedAny = false;
+
+  if (appsParam) {
+    const appIds = appsParam
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
+    const appChip = buildAppPlaybookChip(appIds, detectStoredIsZh());
+    if (appChip) {
+      matched.push(appChip);
+      params.delete('apps');
+      resolvedAny = true;
+    }
+  }
 
   if (skillSlug) {
     const found = skills.find(

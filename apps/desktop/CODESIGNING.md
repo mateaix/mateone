@@ -114,7 +114,7 @@ xcrun notarytool store-credentials "mateone-notarize" \
 export APPLE_NOTARY_PROFILE="mateone-notarize"
 bash scripts/desktop-release.sh --mac --notarize
 # 或对已生成的签名 DMG 单独公证：
-bash scripts/desktop-notarize-macos.sh release-artifacts/MateOne_0.2.0_aarch64.dmg release-artifacts/MateOne_0.2.0_x64.dmg
+bash scripts/desktop-notarize-macos.sh release-artifacts/MateOne_0.2.1_aarch64.dmg release-artifacts/MateOne_0.2.1_x64.dmg
 ```
 
 ### 模式 2：App Store Connect API Key（CI 推荐）
@@ -126,7 +126,7 @@ export APPLE_API_KEY_PATH="/path/to/AuthKey_YOUR_KEY_ID.p8"
 bash scripts/desktop-notarize-macos.sh
 ```
 
-### 模式 3：Apple ID + App 专用密码（兼容 MateClaw 命名）
+### 模式 3：Apple ID + App 专用密码（环境变量）
 
 ```bash
 export APPLE_ID="your@apple.id"
@@ -139,20 +139,20 @@ bash scripts/desktop-notarize-macos.sh
 
 ```bash
 # 验证 DMG 签名与镜像完整性
-codesign --verify --strict --verbose=2 release-artifacts/MateOne_0.2.0_aarch64.dmg
-codesign -dvv release-artifacts/MateOne_0.2.0_aarch64.dmg
-hdiutil verify release-artifacts/MateOne_0.2.0_aarch64.dmg
+codesign --verify --strict --verbose=2 release-artifacts/MateOne_0.2.1_aarch64.dmg
+codesign -dvv release-artifacts/MateOne_0.2.1_aarch64.dmg
+hdiutil verify release-artifacts/MateOne_0.2.1_aarch64.dmg
 
 # 挂载后验证 .app 与内嵌 sidecar
-hdiutil attach release-artifacts/MateOne_0.2.0_aarch64.dmg -nobrowse -readonly -mountpoint /tmp/mateone-verify
+hdiutil attach release-artifacts/MateOne_0.2.1_aarch64.dmg -nobrowse -readonly -mountpoint /tmp/mateone-verify
 file /tmp/mateone-verify/MateOne.app/Contents/MacOS/*
 codesign --verify --deep --strict --verbose=2 /tmp/mateone-verify/MateOne.app
 codesign -dvv /tmp/mateone-verify/MateOne.app/Contents/MacOS/mateone
 hdiutil detach /tmp/mateone-verify
 
 # 完成公证后验证装订票据与 Gatekeeper
-xcrun stapler validate release-artifacts/MateOne_0.2.0_aarch64.dmg
-spctl --assess --type open --context context:primary-signature --verbose=4 release-artifacts/MateOne_0.2.0_aarch64.dmg
+xcrun stapler validate release-artifacts/MateOne_0.2.1_aarch64.dmg
+spctl --assess --type open --context context:primary-signature --verbose=4 release-artifacts/MateOne_0.2.1_aarch64.dmg
 ```
 
 ## 7. GitHub Actions Secrets（可选）

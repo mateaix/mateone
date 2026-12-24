@@ -17,7 +17,7 @@ Descarga el paquete que corresponda a tu sistema y procesador, y verifica el has
 
 **¿Falta el instalador o no reconoces al editor?** Detén la instalación y revisa la versión y la arquitectura. Prueba la [versión web desde el código fuente](install.md) o compila la aplicación de escritorio como se indica abajo.
 
-Desde `v0.2.0`, **Ajustes → General y apariencia → Actualizaciones de escritorio** ofrece actualizaciones automáticas firmadas con Ed25519 desde GitHub Releases con respaldo en Gitee. Si vienes de `v0.1.0`, instala `v0.2.0` encima una vez; la configuración y `~/.mateone/` se conservan.
+Desde `v0.2.0`, **Ajustes → General y apariencia → Actualizaciones de escritorio** ofrece actualizaciones automáticas firmadas con Ed25519 desde GitHub Releases con respaldo en Gitee. Si vienes de `v0.1.0`, instala la última versión `v0.2.x` encima una vez; la configuración y `~/.mateone/` se conservan.
 
 ## Primer inicio
 

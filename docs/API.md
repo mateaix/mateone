@@ -42,7 +42,7 @@ All authenticated APIs require `Authorization: Bearer <jwt>` (or `/api/v1/auth/l
 - `/api/v1/im/**`: 8-platform IM hub (`feishu`, `dingtalk`, `wecom`, `wechat`, `slack`, `telegram`, `discord`, `imessage`) with official brand icons and outbound approval notification dispatch (`dispatchNotificationForChannel`)
 - `/api/v1/skills/**`, `/api/v1/plugins/**`, `/api/v1/mcp/servers/**`, `/api/v1/ghost-cards/**`, `/api/v1/mcp/view-states`, `/api/v1/media/**`, `/api/v1/voice/**`
 
-### Enterprise Control Plane & Live Sync (`v0.2.0`, Flyway V1–V7)
+### Enterprise Control Plane & Live Sync (`v0.2.0+`, Flyway V1–V7)
 All enterprise endpoints enforce workspace membership and RBAC via `EnterpriseTenantAccessGuard` using `X-Tenant-Id` header or `tenantId` query parameter (falling back cleanly to `org-default` for standalone dev). Auth refresh uses `POST /api/v1/auth/refresh`; server-side `local-skip` login is gated by `MATEONE_LOCAL_SKIP_ENABLED`.
 
 - **Governance & Shared Org Brain**: `GET/PUT /api/v1/enterprise/governance-policy`, `GET/POST /api/v1/enterprise/shared-memories`, `DELETE /api/v1/enterprise/shared-memories/{id}` (persisted in Flyway V6; broadcasts `enterprise.governance.updated`)
@@ -68,7 +68,7 @@ All enterprise endpoints enforce workspace membership and RBAC via `EnterpriseTe
   - `POST /v1/git/worktrees/isolate`: Provision or reuse an isolated Git worktree branch for a session under `.mateone-worktrees/`.
 - **30 Local CLI Discovery, Streaming & Updates**
   - `GET /v1/harnesses/local-cli`: Probe all 30 CLI peers (version, resolved path, install source, writability, login status, configured model, broken-shim filtering).
-  - `POST /v1/cli-turns/stream` & `POST /v1/cli-turns/{turn_id}/cancel`: Stream SSE turns via ACP warm pools, Codex App Server, or headless CLIs with structured `images[]`, permission mode, and credential routing (`native` / `bridge` / `custom`).
+  - `POST /v1/cli/turns/stream` & `POST /v1/cli/turns/{turn_id}/cancel`: Stream SSE turns via ACP warm pools, Codex App Server, or headless CLIs with structured `images[]`, permission mode, and credential routing (`native` / `bridge` / `custom`).
   - `GET /v1/cli-updates/check` & `POST /v1/cli-updates/run`: Check and run package-manager-aware updates (`npm` / `homebrew`).
 - **Zero-Java Local Workspace Store**
   - `/v1/local-store/sessions/**`, `/v1/local-store/bots/**`, `/v1/local-store/providers/**`, `/v1/local-store/schedules/**`: Local SQLite persistence with FTS5 full-text search for Zero-Java personal mode.

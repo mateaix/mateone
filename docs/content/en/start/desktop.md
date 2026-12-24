@@ -17,7 +17,7 @@ Pick the package matching your OS and CPU architecture and verify against `SHA25
 
 **No matching installer or an unexpected publisher?** Stop and check the release and CPU architecture. Use the [source build](install.md) to try the web workspace, or build the desktop window below.
 
-Starting from `v0.2.0`, **Settings → General and Appearance → Desktop Updates** provides Ed25519-signed in-app auto-updates via GitHub Releases with Gitee fallback. Users on `v0.1.0` should install `v0.2.0` directly over it once; settings and `~/.mateone/` data are preserved.
+Starting from `v0.2.0`, **Settings → General and Appearance → Desktop Updates** provides Ed25519-signed in-app auto-updates via GitHub Releases with Gitee fallback. Users on `v0.1.0` should install the latest `v0.2.x` release directly over it once; settings and `~/.mateone/` data are preserved.
 
 ## First launch
 

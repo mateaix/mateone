@@ -102,7 +102,7 @@ For a missing sidecar, check the suffix and `CARGO_TARGET_DIR`. If beforeBuildCo
 
 ## Automated release, signing, and cleanup
 
-For repeatable `0.2.0` releases across macOS (Developer ID signed arm64/x64), Windows (x64 NSIS), and Linux (x64), use the fixed release script. It validates matching versions across manifests, builds and signs the macOS sidecar, `.app`, and `.dmg`, generates the Ed25519-signed updater manifest `latest.json` and `SHA256SUMS.txt` into `release-artifacts/`, and automatically removes temporary files and build caches afterward. See `apps/desktop/PACKAGING.md` and `apps/desktop/CODESIGNING.md` for certificate setup and cleanup options.
+For repeatable formal `v0.2.x` releases across macOS (Developer ID signed arm64/x64), Windows (x64 NSIS), and Linux (x64), use the fixed release script. It validates matching versions across manifests, builds and signs the macOS sidecar, `.app`, and `.dmg`, generates the Ed25519-signed updater manifest `latest.json` and `SHA256SUMS.txt` into `release-artifacts/`, and automatically removes temporary files and build caches afterward. See `apps/desktop/PACKAGING.md` and `apps/desktop/CODESIGNING.md` for certificate setup and cleanup options.
 
 ```bash
 bash scripts/desktop-release.sh --all

@@ -123,12 +123,12 @@ export const homeContent = {
     ecoLabel: '原生协同主流编程 CLI、模型供应商、本地引擎与开放工具链',
     ecosystems,
     video: {
-      badge: 'v0.2.0 实机录制 · 0:23',
+      badge: '实机录制 · 0:23',
       title: '23 秒看懂真实桌面端工作流。',
       subtitle: '真实桌面客户端录制，零概念稿拼接——完整呈现 Arena、团队分工、Git Diff 与审批闸门。',
       playLabel: '播放实机演示视频',
       duration: '0:23',
-      posterAlt: 'MateOne v0.2.0 桌面端实机演示：Arena 并排对比',
+      posterAlt: 'MateOne 桌面端实机演示：Arena 并排对比',
       gifLabel: '查看 GIF 原版',
       chapters: [
         { time: 2.2, stamp: '0:02', label: '01 Arena 对比' },
@@ -312,12 +312,12 @@ export const homeContent = {
     ecoLabel: 'Built to work with leading coding CLIs, model providers, local engines and open tools',
     ecosystems,
     video: {
-      badge: 'v0.2.0 Real Desktop Capture · 0:23',
+      badge: 'Real Desktop Capture · 0:23',
       title: 'See the real desktop app in 23 seconds.',
       subtitle: 'Zero mockups—captured directly from the MateOne desktop app across Arena, Agent Teams, Git Diff review, and human workflow gates.',
       playLabel: 'Play real product demo',
       duration: '0:23',
-      posterAlt: 'MateOne v0.2.0 real desktop demo showing Arena side-by-side comparison',
+      posterAlt: 'MateOne real desktop demo showing Arena side-by-side comparison',
       gifLabel: 'Open GIF',
       chapters: [
         { time: 2.2, stamp: '0:02', label: '01 Arena' },
@@ -501,12 +501,12 @@ export const homeContent = {
     ecoLabel: '主要なコーディング CLI・モデル・ローカルエンジン・MCP に対応',
     ecosystems,
     video: {
-      badge: 'v0.2.0 実機収録 · 0:23',
+      badge: '実機収録 · 0:23',
       title: '実際のデスクトップアプリを 23 秒で確認。',
       subtitle: 'モックなしの実機録画です。Arena 比較、チーム連携、Git Diff レビュー、人の承認ゲートまで一連の流れを収録しています。',
       playLabel: '実機デモ動画を再生',
       duration: '0:23',
-      posterAlt: 'MateOne v0.2.0 実機デモ：Arena 並列比較',
+      posterAlt: 'MateOne 実機デモ：Arena 並列比較',
       gifLabel: 'GIF 版を開く',
       chapters: [
         { time: 2.2, stamp: '0:02', label: '01 Arena 比較' },
@@ -690,12 +690,12 @@ export const homeContent = {
     ecoLabel: 'Compatible con los principales CLI de código, proveedores, motores locales y MCP',
     ecosystems,
     video: {
-      badge: 'v0.2.0 Captura real · 0:23',
+      badge: 'Captura real · 0:23',
       title: 'Mira la app de escritorio real en 23 segundos.',
       subtitle: 'Sin maquetas: grabado directamente en MateOne mostrando Arena, equipos de agentes, revisión Git Diff y aprobación humana.',
       playLabel: 'Reproducir demo real',
       duration: '0:23',
-      posterAlt: 'Demo real de MateOne v0.2.0 mostrando la comparación Arena',
+      posterAlt: 'Demo real de MateOne mostrando la comparación Arena',
       gifLabel: 'Ver GIF',
       chapters: [
         { time: 2.2, stamp: '0:02', label: '01 Arena' },
@@ -879,12 +879,12 @@ export const homeContent = {
     ecoLabel: '주요 코딩 CLI, 모델 제공사, 로컬 엔진, MCP와 함께 동작',
     ecosystems,
     video: {
-      badge: 'v0.2.0 실제 데스크톱 녹화 · 0:23',
+      badge: '실제 데스크톱 녹화 · 0:23',
       title: '23초 만에 실제 데스크톱 워크플로우를 확인하세요.',
       subtitle: '모형 화면 없이 실제 앱에서 녹화했습니다. Arena 비교, 에이전트 팀 협업, Git Diff 리뷰, 승인 게이트를 한눈에 볼 수 있습니다.',
       playLabel: '실제 데모 영상 재생',
       duration: '0:23',
-      posterAlt: 'MateOne v0.2.0 실제 데스크톱 데모: Arena 나란히 비교',
+      posterAlt: 'MateOne 실제 데스크톱 데모: Arena 나란히 비교',
       gifLabel: 'GIF 보기',
       chapters: [
         { time: 2.2, stamp: '0:02', label: '01 Arena' },

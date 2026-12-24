@@ -1,0 +1,231 @@
+import type { ProjectKind } from '../apps/appsCatalog';
+import { setExplicitPureChatMode } from '../workspace/directoryBrowseAdapter';
+import { normalizeExtraDirPath } from '../workspace/extraDirsStore';
+import {
+  isFavoriteWorkspaceRoot,
+  toggleFavoriteWorkspaceRoot,
+} from '../workspace/workspaceProjectsStore';
+import { WORKSPACE_ROOT_STORAGE_KEY } from '../workspace/workspaceTypes';
+
+export const MANAGED_PROJECTS_KEY = 'mateone.projects.v1';
+export const PROJECTS_UPDATED_EVENT = 'mateone:projects-updated';
+
+export interface ProjectTaskItem {
+  id: string;
+  title: string;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface ManagedProject {
+  id: string;
+  name: string;
+  rootPath: string;
+  kind: ProjectKind;
+  summary: string;
+  appIds: string[];
+  companionIds: string[];
+  tasks: ProjectTaskItem[];
+  createdAt: number;
+  updatedAt: number;
+  lastActiveAt: number;
+}
+
+function getSafeStorage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
+      return (globalThis as { localStorage?: Storage }).localStorage ?? null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function emitProjectsUpdated(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(PROJECTS_UPDATED_EVENT));
+  }
+}
+
+function writeAll(next: ManagedProject[]): ManagedProject[] {
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.setItem(MANAGED_PROJECTS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  emitProjectsUpdated();
+  return next;
+}
+
+export function readManagedProjects(): ManagedProject[] {
+  const storage = getSafeStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(MANAGED_PROJECTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is ManagedProject => {
+        if (!item || typeof item !== 'object') return false;
+        const row = item as Partial<ManagedProject>;
+        return (
+          typeof row.id === 'string' &&
+          typeof row.name === 'string' &&
+          typeof row.rootPath === 'string' &&
+          row.rootPath.trim().length > 0
+        );
+      })
+      .map((item) => ({
+        ...item,
+        appIds: Array.isArray(item.appIds) ? item.appIds : [],
+        companionIds: Array.isArray(item.companionIds) ? item.companionIds : [],
+        tasks: Array.isArray(item.tasks) ? item.tasks : [],
+        summary: typeof item.summary === 'string' ? item.summary : '',
+        createdAt: Number(item.createdAt) || Date.now(),
+        updatedAt: Number(item.updatedAt) || Date.now(),
+        lastActiveAt: Number(item.lastActiveAt) || Number(item.updatedAt) || Date.now(),
+      }))
+      .sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+  } catch {
+    return [];
+  }
+}
+
+export function findProjectByRootPath(rootPath: string | null | undefined): ManagedProject | null {
+  const target = normalizeExtraDirPath(rootPath ?? '');
+  if (!target || target === '.') return null;
+  return (
+    readManagedProjects().find((p) => normalizeExtraDirPath(p.rootPath) === target) ?? null
+  );
+}
+
+export function upsertManagedProject(
+  input: Omit<ManagedProject, 'createdAt' | 'updatedAt' | 'lastActiveAt'> &
+    Partial<Pick<ManagedProject, 'createdAt' | 'updatedAt' | 'lastActiveAt'>>,
+): ManagedProject {
+  const now = Date.now();
+  const current = readManagedProjects();
+  const normRoot = normalizeExtraDirPath(input.rootPath);
+  const existing = current.find(
+    (p) => p.id === input.id || normalizeExtraDirPath(p.rootPath) === normRoot,
+  );
+  const nextItem: ManagedProject = {
+    id: existing?.id ?? input.id,
+    name: input.name.trim(),
+    rootPath: input.rootPath.trim(),
+    kind: input.kind,
+    summary: input.summary.trim(),
+    appIds: Array.from(new Set(input.appIds)).slice(0, 8),
+    companionIds: Array.from(new Set(input.companionIds)).slice(0, 12),
+    tasks: input.tasks ?? existing?.tasks ?? [],
+    createdAt: existing?.createdAt ?? input.createdAt ?? now,
+    updatedAt: now,
+    lastActiveAt: input.lastActiveAt ?? now,
+  };
+  const next = [
+    nextItem,
+    ...current.filter((p) => p.id !== nextItem.id && normalizeExtraDirPath(p.rootPath) !== normRoot),
+  ];
+  writeAll(next);
+  return nextItem;
+}
+
+export function deleteManagedProject(projectId: string): ManagedProject[] {
+  return writeAll(readManagedProjects().filter((p) => p.id !== projectId));
+}
+
+export function touchProjectActivity(projectId: string): void {
+  const current = readManagedProjects();
+  const now = Date.now();
+  const next = current.map((p) =>
+    p.id === projectId ? { ...p, lastActiveAt: now, updatedAt: now } : p,
+  );
+  writeAll(next);
+}
+
+export function addProjectTask(projectId: string, title: string): ManagedProject[] {
+  const clean = title.trim();
+  if (!clean) return readManagedProjects();
+  const now = Date.now();
+  const task: ProjectTaskItem = {
+    id: `tsk_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    title: clean.slice(0, 120),
+    done: false,
+    createdAt: now,
+  };
+  return writeAll(
+    readManagedProjects().map((p) =>
+      p.id === projectId
+        ? { ...p, tasks: [task, ...p.tasks], updatedAt: now, lastActiveAt: now }
+        : p,
+    ),
+  );
+}
+
+export function toggleProjectTask(projectId: string, taskId: string): ManagedProject[] {
+  const now = Date.now();
+  return writeAll(
+    readManagedProjects().map((p) =>
+      p.id === projectId
+        ? {
+            ...p,
+            tasks: p.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
+            updatedAt: now,
+            lastActiveAt: now,
+          }
+        : p,
+    ),
+  );
+}
+
+export function deleteProjectTask(projectId: string, taskId: string): ManagedProject[] {
+  const now = Date.now();
+  return writeAll(
+    readManagedProjects().map((p) =>
+      p.id === projectId
+        ? {
+            ...p,
+            tasks: p.tasks.filter((t) => t.id !== taskId),
+            updatedAt: now,
+          }
+        : p,
+    ),
+  );
+}
+
+export function setActiveProjectRoot(rootPath: string): void {
+  const clean = rootPath.trim();
+  if (!clean || clean === '.') return;
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.setItem(WORKSPACE_ROOT_STORAGE_KEY, clean);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  setExplicitPureChatMode(false);
+  if (!isFavoriteWorkspaceRoot(clean)) {
+    toggleFavoriteWorkspaceRoot(clean);
+  }
+  const project = findProjectByRootPath(clean);
+  if (project) {
+    touchProjectActivity(project.id);
+  }
+}
+
+export const PROJECT_KIND_DEFAULT_APPS: Record<ProjectKind, string[]> = {
+  code: ['full-stack-dev', 'qa-testing'],
+  product: ['product-manager', 'project-manager'],
+  content: ['short-video', 'doc-studio'],
+  business: ['sales-growth', 'project-manager'],
+  data: ['excel-studio', 'finance-analyst'],
+};

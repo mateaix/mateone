@@ -1,0 +1,218 @@
+import { getConnectionConfig } from '../../lib/connection';
+import type { ProjectKind } from '../apps/appsCatalog';
+
+export interface ProjectManifestDto {
+  id: string;
+  name: string;
+  kind: ProjectKind;
+  summary: string;
+  rootPath: string;
+  appIds: string[];
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface EnsureGitResultDto {
+  repoRoot: string;
+  initializedNow: boolean;
+  branch: string;
+  headCommit: string;
+  hasChanges: boolean;
+  changedFilesCount: number;
+}
+
+export interface ScaffoldProjectResultDto {
+  manifest: ProjectManifestDto;
+  git: EnsureGitResultDto;
+  createdFiles: string[];
+}
+
+export interface VersionCheckpointResultDto {
+  committed: boolean;
+  commitHash: string;
+  shortHash: string;
+  message: string;
+  changedFilesCount: number;
+  timestampMs: number;
+}
+
+export interface VersionHistoryEntryDto {
+  commitHash: string;
+  shortHash: string;
+  title: string;
+  timestampMs: number;
+  changedFiles: string[];
+  filesCount: number;
+  isRollback: boolean;
+}
+
+export interface VersionDiffResultDto {
+  commitHash: string;
+  title: string;
+  diffText: string;
+  changedFiles: string[];
+}
+
+export interface VersionRollbackResultDto {
+  safetySnapshotHash: string | null;
+  restoredFromHash: string;
+  newCommitHash: string;
+  summary: string;
+}
+
+export interface ProjectDocItemDto {
+  relPath: string;
+  title: string;
+  content: string;
+  exists: boolean;
+}
+
+export interface SafeWorktreeMergeDto {
+  merged: boolean;
+  conflict: boolean;
+  branch: string;
+  targetBranch: string;
+  cleanedUp: boolean;
+  summary: string;
+}
+
+async function projectsFetch<T>(
+  path: string,
+  options: RequestInit = {},
+  timeoutMs = 10000,
+): Promise<T> {
+  const base = getConnectionConfig().localRuntimeUrl.replace(/\/+$/, '');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${base}${path}`, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.headers || {}),
+      },
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const body = (await res.json()) as { error?: string; message?: string };
+        msg = body.error || body.message || msg;
+      } catch {
+        // ignore non-json error body
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function fetchDefaultProjectsRoot(): Promise<{ defaultRoot: string }> {
+  return projectsFetch<{ defaultRoot: string }>('/v1/projects/default-root');
+}
+
+export function ensureProjectGit(
+  root: string,
+  initialMessage?: string,
+): Promise<EnsureGitResultDto> {
+  return projectsFetch<EnsureGitResultDto>('/v1/projects/ensure-git', {
+    method: 'POST',
+    body: JSON.stringify({ root, initialMessage }),
+  });
+}
+
+export function scaffoldProject(input: {
+  name: string;
+  kind: ProjectKind;
+  parentDir?: string;
+  slug?: string;
+  summary?: string;
+  appIds?: string[];
+  locale?: string;
+}): Promise<ScaffoldProjectResultDto> {
+  return projectsFetch<ScaffoldProjectResultDto>('/v1/projects/scaffold', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function createProjectCheckpoint(
+  root: string,
+  message?: string,
+): Promise<VersionCheckpointResultDto> {
+  return projectsFetch<VersionCheckpointResultDto>('/v1/projects/version/checkpoint', {
+    method: 'POST',
+    body: JSON.stringify({ root, message }),
+  });
+}
+
+export function listProjectVersionHistory(
+  root: string,
+  limit = 30,
+): Promise<VersionHistoryEntryDto[]> {
+  const qs = new URLSearchParams({ root, limit: String(limit) });
+  return projectsFetch<VersionHistoryEntryDto[]>(`/v1/projects/version/history?${qs.toString()}`);
+}
+
+export function inspectProjectVersionDiff(
+  root: string,
+  commitHash?: string,
+): Promise<VersionDiffResultDto> {
+  return projectsFetch<VersionDiffResultDto>('/v1/projects/version/diff', {
+    method: 'POST',
+    body: JSON.stringify({ root, commitHash }),
+  });
+}
+
+export function rollbackProjectToVersion(
+  root: string,
+  targetHash: string,
+): Promise<VersionRollbackResultDto> {
+  return projectsFetch<VersionRollbackResultDto>('/v1/projects/version/rollback', {
+    method: 'POST',
+    body: JSON.stringify({ root, targetHash }),
+  });
+}
+
+export function listProjectDocs(root: string): Promise<ProjectDocItemDto[]> {
+  return projectsFetch<ProjectDocItemDto[]>('/v1/projects/docs/list', {
+    method: 'POST',
+    body: JSON.stringify({ root }),
+  });
+}
+
+export function writeProjectDoc(input: {
+  root: string;
+  relPath: string;
+  content: string;
+  autoCheckpoint?: boolean;
+}): Promise<ProjectDocItemDto> {
+  return projectsFetch<ProjectDocItemDto>('/v1/projects/docs/write', {
+    method: 'POST',
+    body: JSON.stringify({
+      root: input.root,
+      relPath: input.relPath,
+      content: input.content,
+      autoCheckpoint: input.autoCheckpoint !== false,
+    }),
+  });
+}
+
+export function mergeProjectWorktreeSafe(input: {
+  repoDir: string;
+  worktreePath: string;
+  summary?: string;
+  cleanup?: boolean;
+}): Promise<SafeWorktreeMergeDto> {
+  return projectsFetch<SafeWorktreeMergeDto>('/v1/projects/worktree/merge-safe', {
+    method: 'POST',
+    body: JSON.stringify({
+      repoDir: input.repoDir,
+      worktreePath: input.worktreePath,
+      summary: input.summary,
+      cleanup: input.cleanup !== false,
+    }),
+  });
+}

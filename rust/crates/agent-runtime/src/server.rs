@@ -316,6 +316,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/git/worktrees/create", post(git_worktree_create))
         .route("/v1/git/worktrees/remove", post(git_worktree_remove))
         .merge(crate::server_orca::orca_routes())
+        .merge(crate::server_projects::projects_routes())
         .merge(crate::server_collab::collab_routes())
         .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))
         .route("/v1/project-context/sync-commit", post(sync_context_commit))

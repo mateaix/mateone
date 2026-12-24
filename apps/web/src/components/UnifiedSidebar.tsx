@@ -42,6 +42,7 @@ import {
   Cpu,
   Ellipsis,
   EllipsisVertical,
+  FolderKanban,
   FolderTree,
   GitFork,
   GitPullRequest,
@@ -604,6 +605,7 @@ export function UnifiedSidebar({
   const navIcons: Record<CustomizableNavId, typeof Inbox> = useMemo(
     () => ({
       apps: LayoutGrid,
+      projects: FolderKanban,
       scheduler: Timer,
       skills: Plug,
       inbox: Inbox,
@@ -618,6 +620,7 @@ export function UnifiedSidebar({
   const navLabels: Record<CustomizableNavId, string> = useMemo(
     () => ({
       apps: t('nav.apps'),
+      projects: t('nav.projects'),
       scheduler: t('nav.automations'),
       skills: t('nav.plugins'),
       inbox: t('nav.inbox'),

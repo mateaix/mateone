@@ -1,0 +1,153 @@
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  DEFAULT_NAV_ORDER,
+  DEFAULT_PINNED_NAV_IDS,
+  normalizeSidebarNavPrefs,
+} from '../components/sidebarNavPrefs';
+import { detectCrossProjectDrift } from '../features/projects/crossProjectDrift';
+import {
+  addProjectTask,
+  deleteManagedProject,
+  deleteProjectTask,
+  findProjectByRootPath,
+  readManagedProjects,
+  setActiveProjectRoot,
+  toggleProjectTask,
+  upsertManagedProject,
+} from '../features/projects/projectsStore';
+import { WORKSPACE_ROOT_STORAGE_KEY } from '../features/workspace/workspaceTypes';
+import { parseSectionFromPath, sectionToPath } from '../lib/router';
+
+const memoryStorage = new Map<string, string>();
+const localStorageShim = {
+  getItem: (k: string) => memoryStorage.get(k) ?? null,
+  setItem: (k: string, v: string) => {
+    memoryStorage.set(k, String(v));
+  },
+  removeItem: (k: string) => {
+    memoryStorage.delete(k);
+  },
+  clear: () => {
+    memoryStorage.clear();
+  },
+};
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: localStorageShim,
+      dispatchEvent: () => true,
+    },
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: localStorageShim,
+  });
+});
+
+describe('Batch 2: Projects channel & cross-project drift detector', () => {
+  beforeEach(() => {
+    localStorageShim.clear();
+  });
+
+  it('persists managed projects, tasks, and active workspace root', () => {
+    const project = upsertManagedProject({
+      id: 'prj_demo',
+      name: '电商官网重构',
+      rootPath: '/tmp/MateOneProjects/shop-v2',
+      kind: 'code',
+      summary: '升级首页与结算流程',
+      appIds: ['full-stack-dev', 'qa-testing'],
+      companionIds: [],
+      tasks: [],
+    });
+    expect(readManagedProjects()).toHaveLength(1);
+    expect(findProjectByRootPath('/tmp/MateOneProjects/shop-v2/')?.id).toBe(project.id);
+
+    addProjectTask(project.id, '完成首页重构');
+    const withTask = readManagedProjects()[0];
+    expect(withTask.tasks).toHaveLength(1);
+    expect(withTask.tasks[0].done).toBe(false);
+
+    toggleProjectTask(project.id, withTask.tasks[0].id);
+    expect(readManagedProjects()[0].tasks[0].done).toBe(true);
+
+    deleteProjectTask(project.id, withTask.tasks[0].id);
+    expect(readManagedProjects()[0].tasks).toHaveLength(0);
+
+    setActiveProjectRoot(project.rootPath);
+    expect(localStorageShim.getItem(WORKSPACE_ROOT_STORAGE_KEY)).toBe(project.rootPath);
+
+    deleteManagedProject(project.id);
+    expect(readManagedProjects()).toHaveLength(0);
+  });
+
+  it('detects cross-project drift without false positives on short or on-topic prompts', () => {
+    const shop = upsertManagedProject({
+      id: 'prj_shop',
+      name: '电商官网',
+      rootPath: '/tmp/shop',
+      kind: 'code',
+      summary: '官网开发',
+      appIds: ['full-stack-dev'],
+      companionIds: [],
+      tasks: [],
+    });
+    const video = upsertManagedProject({
+      id: 'prj_video',
+      name: '春季短视频',
+      rootPath: '/tmp/video',
+      kind: 'content',
+      summary: '抖音种草',
+      appIds: ['short-video'],
+      companionIds: [],
+      tasks: [],
+    });
+    const all = [shop, video];
+
+    // Short follow-up should never trigger
+    expect(
+      detectCrossProjectDrift({ prompt: '继续优化', activeProject: shop, allProjects: all, isZh: true }),
+    ).toBeNull();
+
+    // Same-domain coding prompt should never trigger
+    expect(
+      detectCrossProjectDrift({
+        prompt: '帮我修复结账接口里的并发 bug 并补充单元测试',
+        activeProject: shop,
+        allProjects: all,
+        isZh: true,
+      }),
+    ).toBeNull();
+
+    // Explicit mention of another managed project -> suggest switching
+    const switchHint = detectCrossProjectDrift({
+      prompt: '顺便把春季短视频的第一条分镜脚本改一下节奏',
+      activeProject: shop,
+      allProjects: all,
+      isZh: true,
+    });
+    expect(switchHint?.reason).toBe('existing-project');
+    expect(switchHint?.targetProject?.id).toBe(video.id);
+
+    // Strong domain conflict -> suggest creating a new dedicated project
+    const newHint = detectCrossProjectDrift({
+      prompt: '帮我写一份季度财务报表分析并搭建现金流预测模板',
+      activeProject: shop,
+      allProjects: all,
+      isZh: true,
+    });
+    expect(newHint?.reason).toBe('new-project');
+    expect(newHint?.suggestedKind).toBe('data');
+    expect(newHint?.suggestedAppIds).toContain('excel-studio');
+  });
+
+  it('wires /projects into router and default sidebar navigation', () => {
+    expect(sectionToPath('projects')).toBe('/projects');
+    expect(parseSectionFromPath('/projects')).toBe('projects');
+    expect(DEFAULT_NAV_ORDER).toContain('projects');
+    expect(DEFAULT_PINNED_NAV_IDS).toContain('projects');
+    expect(normalizeSidebarNavPrefs({ order: ['apps'] }).order).toContain('projects');
+  });
+});

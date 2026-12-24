@@ -515,6 +515,14 @@ export function MessageActionBar({
               )}
             </span>
           )}
+          {badge?.stopped && (
+            <span
+              data-testid="msg-stopped-badge"
+              className="ml-1.5 inline-flex h-4 items-center rounded-full border border-amber-500/35 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+            >
+              {t('stream.stoppedBadge')}
+            </span>
+          )}
         </>
       )}
     </div>

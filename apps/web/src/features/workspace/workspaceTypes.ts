@@ -493,6 +493,7 @@ export function parseUsageBadge(usageJson: string | null): {
   changeSet?: TurnChangeSetItem | null;
   companionName?: string;
   processNotes?: string[];
+  stopped?: boolean;
 } | null {
   if (!usageJson) return null;
   try {
@@ -510,6 +511,7 @@ export function parseUsageBadge(usageJson: string | null): {
       changeSet?: TurnChangeSetItem | null;
       companionName?: string;
       processNotes?: unknown;
+      stopped?: boolean;
     };
     const baseEngine = typeof parsed.engine === 'string' ? parsed.engine : 'harness';
     const model =
@@ -547,6 +549,7 @@ export function parseUsageBadge(usageJson: string | null): {
         const notes = parseProcessNotes(parsed.processNotes);
         return notes.length > 0 ? notes : undefined;
       })(),
+      stopped: parsed.stopped === true ? true : undefined,
     };
   } catch {
     return null;

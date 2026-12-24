@@ -13,6 +13,7 @@ export interface UsageBadgeDetails {
   costUsdMicros?: number;
   companionName?: string;
   processNotes?: string[];
+  stopped?: boolean;
 }
 
 const CLI_LABEL_MAP: Record<string, string> = {

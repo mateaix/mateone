@@ -1333,45 +1333,86 @@ export async function executeCustomBridgeTurnAndPersist(params: {
   resetStreamingState: () => void;
   onSessionsMutated?: () => void;
 }): Promise<boolean> {
-  const customRes = await runCustomProviderViaLocalBridgePure({
-    providerId: params.providerId,
-    providers: params.providers,
-    explicitModelId: params.explicitModelId,
-    priorMessages: params.priorMessages,
-    composedPrompt: params.executionPromptOverride ?? params.composedPrompt,
-    systemPrompt: params.systemPrompt,
-    signal: params.signal,
-    callbacks: {
-      onThinking: params.onThinking,
-      onDelta: params.onDelta,
-    },
-  });
-  params.flushPendingStream();
-  if (!customRes.content.trim()) {
-    throw new Error(
-      translate(activeUiLocale(), 'ws.turn.emptyCustomResp', { model: customRes.modelId }),
-    );
+  let streamedCustomText = '';
+  try {
+    const customRes = await runCustomProviderViaLocalBridgePure({
+      providerId: params.providerId,
+      providers: params.providers,
+      explicitModelId: params.explicitModelId,
+      priorMessages: params.priorMessages,
+      composedPrompt: params.executionPromptOverride ?? params.composedPrompt,
+      systemPrompt: params.systemPrompt,
+      signal: params.signal,
+      callbacks: {
+        onThinking: params.onThinking,
+        onDelta: (delta) => {
+          streamedCustomText += delta;
+          params.onDelta(delta);
+        },
+      },
+    });
+    params.flushPendingStream();
+    if (!customRes.content.trim()) {
+      throw new Error(
+        translate(activeUiLocale(), 'ws.turn.emptyCustomResp', { model: customRes.modelId }),
+      );
+    }
+    await persistUserAndAssistantTurn({
+      targetSessionId: params.targetSessionId,
+      harnessKind: params.activeHarness,
+      senderName: params.companionMeta?.name ?? customRes.modelId,
+      composedPrompt: params.composedPrompt,
+      skipUserPersistence: params.skipUserPersistence,
+      assistantContent: mergeThinkingIntoContent(params.cliThinkingRef.current, customRes.content),
+      usageJson: JSON.stringify({
+        inputTokens: customRes.inputTokens,
+        outputTokens: customRes.outputTokens,
+        engine: customRes.engine,
+        model: customRes.modelId,
+        companionName: params.companionMeta?.name,
+        companionHarness: params.companionMeta?.harness,
+        live: true,
+      }),
+      fetchSessionDetail: params.fetchSessionDetail,
+      applySessionDetail: params.applySessionDetail,
+      resetStreamingState: params.resetStreamingState,
+      onSessionsMutated: params.onSessionsMutated,
+    });
+    return true;
+  } catch (err) {
+    const isAborted = (err as Error)?.name === 'AbortError' || params.signal.aborted;
+    if (isAborted) {
+      params.flushPendingStream();
+      const partialAssistant = mergeThinkingIntoContent(
+        params.cliThinkingRef.current,
+        streamedCustomText,
+      );
+      if (partialAssistant.trim()) {
+        const providerLabel =
+          params.providers.find((p) => p.id === params.providerId)?.name ?? params.providerId;
+        await persistUserAndAssistantTurn({
+          targetSessionId: params.targetSessionId,
+          harnessKind: params.activeHarness,
+          senderName: params.companionMeta?.name ?? params.explicitModelId ?? providerLabel,
+          composedPrompt: params.composedPrompt,
+          skipUserPersistence: params.skipUserPersistence,
+          assistantContent: partialAssistant,
+          usageJson: JSON.stringify({
+            engine: `custom/${params.providerId}`,
+            model: params.explicitModelId,
+            companionName: params.companionMeta?.name,
+            companionHarness: params.companionMeta?.harness,
+            live: true,
+            stopped: true,
+          }),
+          fetchSessionDetail: params.fetchSessionDetail,
+          applySessionDetail: params.applySessionDetail,
+          resetStreamingState: params.resetStreamingState,
+          onSessionsMutated: params.onSessionsMutated,
+        }).catch(() => null);
+        return true;
+      }
+    }
+    throw err;
   }
-  await persistUserAndAssistantTurn({
-    targetSessionId: params.targetSessionId,
-    harnessKind: params.activeHarness,
-    senderName: params.companionMeta?.name ?? customRes.modelId,
-    composedPrompt: params.composedPrompt,
-    skipUserPersistence: params.skipUserPersistence,
-    assistantContent: mergeThinkingIntoContent(params.cliThinkingRef.current, customRes.content),
-    usageJson: JSON.stringify({
-      inputTokens: customRes.inputTokens,
-      outputTokens: customRes.outputTokens,
-      engine: customRes.engine,
-      model: customRes.modelId,
-      companionName: params.companionMeta?.name,
-      companionHarness: params.companionMeta?.harness,
-      live: true,
-    }),
-    fetchSessionDetail: params.fetchSessionDetail,
-    applySessionDetail: params.applySessionDetail,
-    resetStreamingState: params.resetStreamingState,
-    onSessionsMutated: params.onSessionsMutated,
-  });
-  return true;
 }

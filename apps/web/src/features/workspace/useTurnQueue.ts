@@ -33,7 +33,8 @@ function sanitizeStoredEntries(raw: unknown): QueuedTurnEntry[] {
     const obj = item as Record<string, unknown>;
     const text = typeof obj.text === 'string' ? obj.text : '';
     const chips = Array.isArray(obj.chips) ? (obj.chips as AttachedContextChip[]) : [];
-    if (!text.trim() && chips.length === 0) continue;
+    const quotedText = typeof obj.quotedText === 'string' ? obj.quotedText : null;
+    if (!text.trim() && chips.length === 0 && !quotedText?.trim()) continue;
     out.push({
       id:
         typeof obj.id === 'string' && obj.id.trim()
@@ -41,7 +42,7 @@ function sanitizeStoredEntries(raw: unknown): QueuedTurnEntry[] {
           : `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
       text,
       chips,
-      quotedText: typeof obj.quotedText === 'string' ? obj.quotedText : null,
+      quotedText,
       createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : Date.now(),
     });
     if (out.length >= MAX_ENTRIES_PER_SESSION) break;
@@ -121,6 +122,30 @@ export function clearSessionQueueBucket(sessionId: string | null | undefined): v
   }
 }
 
+export function migrateSessionQueueBucket(
+  fromSessionId: string | null | undefined,
+  toSessionId: string,
+): void {
+  const fromKey = resolveQueueBucketKey(fromSessionId);
+  const toKey = resolveQueueBucketKey(toSessionId);
+  if (fromKey === toKey || !toSessionId.trim()) return;
+  const map = readAllQueueBuckets();
+  const source = map[fromKey];
+  if (!source || (source.entries.length === 0 && !source.held)) return;
+  const existing = map[toKey];
+  const mergedEntries = [...source.entries, ...(existing?.entries ?? [])].slice(
+    0,
+    MAX_ENTRIES_PER_SESSION,
+  );
+  map[toKey] = {
+    entries: mergedEntries,
+    held: Boolean(source.held || existing?.held),
+    updatedAt: Date.now(),
+  };
+  delete map[fromKey];
+  persistAllQueueBuckets(map);
+}
+
 function combineQueuedTurns(a: QueuedTurnEntry, b: QueuedTurnEntry): QueuedTurnEntry {
   const seenChipKeys = new Set(a.chips.map((c) => c.key));
   const mergedChips = [...a.chips, ...b.chips.filter((c) => !seenChipKeys.has(c.key))];
@@ -174,7 +199,7 @@ export function useTurnQueue(params: {
   const enqueueTurn = useCallback(
     (entry: Omit<QueuedTurnEntry, 'id' | 'createdAt'>) => {
       const cleanText = entry.text.trim();
-      if (!cleanText && entry.chips.length === 0) return;
+      if (!cleanText && entry.chips.length === 0 && !entry.quotedText?.trim()) return;
       const item: QueuedTurnEntry = {
         id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         text: cleanText,
@@ -240,7 +265,7 @@ export function useTurnQueue(params: {
   const enqueueAndSteerTurn = useCallback(
     (entry: Omit<QueuedTurnEntry, 'id' | 'createdAt'>) => {
       const cleanText = entry.text.trim();
-      if (!cleanText && entry.chips.length === 0) return;
+      if (!cleanText && entry.chips.length === 0 && !entry.quotedText?.trim()) return;
       const item: QueuedTurnEntry = {
         id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         text: cleanText,

@@ -48,7 +48,7 @@ import { useInlineSetupCards } from './useInlineSetupCards';
 import { InlineSquadCard } from './InlineSquadCard';
 import { useInlineSquad } from './useInlineSquad';
 import { useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
-import { useTurnQueue } from './useTurnQueue';
+import { migrateSessionQueueBucket, useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
 import { useWorkspaceInspector } from './useWorkspaceInspector';
 import { useWorkspaceArena } from './useWorkspaceArena';
@@ -849,6 +849,7 @@ export function WorkspaceIdeView({
         });
         targetSessionId = created.session.id;
         activeTargetSessionId = targetSessionId;
+        migrateSessionQueueBucket(null, targetSessionId);
         handle.rebindSession(targetSessionId);
         writeModelSelectionStorage(
           singleCompanionExec?.effectiveSelection ?? activeSelection,
@@ -1029,6 +1030,7 @@ export function WorkspaceIdeView({
         return;
       }
       if ((e as Error).name !== 'AbortError') {
+        if (!activeTargetSessionId && !promptOverride) { setDraft(rawInput); setAttachedChips(activeChips); setQuotedText(activeQuote); }
         turnFailed = true;
         turnErrorMsg = e instanceof Error ? e.message : 'Streaming failed';
         handle.setError(turnErrorMsg);
@@ -1130,7 +1132,7 @@ export function WorkspaceIdeView({
   });
 
   const handleQueueWhileStreaming = useCallback(() => {
-    if (!draft.trim() && attachedChips.length === 0) return;
+    if (!draft.trim() && attachedChips.length === 0 && !quotedText?.trim()) return;
     turnQueue.enqueueTurn({ text: draft, chips: attachedChips, quotedText });
     setDraft('');
     writeDraftStorage(selectedId, '');

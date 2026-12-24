@@ -1276,7 +1276,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
             {streaming && (
               <SendDeliveryControls
                 streaming={streaming}
-                hasPayload={Boolean(draft.trim() || attachedChips.length > 0)}
+                hasPayload={Boolean(draft.trim() || attachedChips.length > 0 || quotedText?.trim())}
                 prefs={deliveryPrefs}
                 onPrefsChange={setDeliveryPrefs}
                 onQueue={triggerQueueNow}

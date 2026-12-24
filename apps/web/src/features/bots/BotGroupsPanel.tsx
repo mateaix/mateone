@@ -27,14 +27,16 @@ import { collabHubApi, type BotGroupGovernance } from '../../lib/collabHubApi';
 import { getConnectionConfig } from '../../lib/connection';
 import { isolateSessionWorktree } from '../../lib/engineeringApi';
 import {
+  cancelLocalCliTurn,
   discoverLocalModelsDualPlane,
   probeLocalServices,
   streamLocalCliTurn,
   streamLocalModelChat,
   type LocalCliHarnessInfo,
 } from '../../lib/localRuntime';
-import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiEmptyState, UiInput, UiSelect } from '../../components/ui';
+import { formatToolCallDisplay } from '../workspace/toolCallDisplay';
+import { BotGroupLiveSpeakerCard, type LiveGroupSpeaker } from './BotGroupLiveSpeakerCard';
 import { BotGroupExecutionDrawer } from './BotGroupExecutionDrawer';
 import { BotGroupMessageItem } from './BotGroupMessageItem';
 import { BotGroupThreadDrawer } from './BotGroupThreadDrawer';
@@ -79,15 +81,6 @@ import {
   type NormalizedBotProfile,
   type RawBotProfile,
 } from './companionTypes';
-
-interface LiveGroupSpeaker {
-  botId: string;
-  name: string;
-  emoji: string | null;
-  color: string;
-  buffer: string;
-  engine: string;
-}
 
 interface FailedGroupReply {
   id: string;
@@ -141,6 +134,8 @@ export function BotGroupsPanel({
   const selectedGroupIdRef = useRef<string | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const activeCliTurnIdsRef = useRef<Set<string>>(new Set());
+  const [mentionsHint, setMentionsHint] = useState(false);
 
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
@@ -223,6 +218,7 @@ export function BotGroupsPanel({
       return;
     }
     setNotifyMode(getGroupNotificationMode(selectedGroupId));
+    setMentionsHint(false);
     markGroupRead(selectedGroupId);
     void loadGroupDetail(selectedGroupId);
     void collabHubApi
@@ -329,24 +325,25 @@ export function BotGroupsPanel({
       baseSelection,
       cliHarnesses,
       cliPrefsMap,
-      workspaceRoot: getStoredWorkspaceRoot(),
+      workspaceRoot: governance?.projectDir?.trim() || getStoredWorkspaceRoot(),
       skills,
       memories,
       resolveRoute,
       describeSelectionLabel: describeSel,
       locale,
     });
+    const effectiveGroupCwd = governance?.projectDir?.trim() || exec.workspaceOverride || getStoredWorkspaceRoot();
+    const startedAt = Date.now();
+    let finalOutput = '';
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let toolCount = 0;
+    let cliTurnId: string | null = null;
+    let engineName = exec.routeBadge;
 
     setRunningSpeakers((prev) => ({
       ...prev,
-      [targetBot.id]: {
-        botId: targetBot.id,
-        name: targetBot.name,
-        emoji: targetBot.avatar.emoji,
-        color: targetBot.avatar.color,
-        buffer: '',
-        engine: exec.routeBadge,
-      },
+      [targetBot.id]: { botId: targetBot.id, name: targetBot.name, emoji: targetBot.avatar.emoji, color: targetBot.avatar.color, buffer: '', thinking: '', engine: exec.routeBadge, startedAt, activeTool: null, toolCount: 0 },
     }));
 
     const priorMsgs: SessionMessage[] = historyMsgs.slice(-10).map((gm, idx) => ({
@@ -367,11 +364,26 @@ export function BotGroupsPanel({
     });
 
     const fullSysPrompt = `${exec.systemPrompt}${groupRule}`;
-    const startedAt = Date.now();
-    let finalOutput = '';
-    let inputTokens = 0;
-    let outputTokens = 0;
-    let engineName = exec.routeBadge;
+    const persistBotMessage = async (stopped: boolean) => {
+      if (!finalOutput.trim()) return;
+      const savedBotMsg = await apiRequest<BotGroupMessage>(
+        `/api/v1/bot-groups/${encodeURIComponent(gid)}/messages`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            threadRootId: threadRootId || undefined,
+            senderType: 'bot',
+            senderId: targetBot.id,
+            contentText: finalOutput.trim(),
+            metadataJson: JSON.stringify({ companionName: targetBot.name, engine: engineName, inputTokens, outputTokens, durationMs: Date.now() - startedAt, promptPreview: userPrompt.slice(0, 240), ...(stopped ? { stopped: true } : {}), ...(toolCount > 0 ? { toolCount } : {}) }),
+          }),
+        },
+      );
+      if (selectedGroupIdRef.current === gid) setMessages((prev) => [...prev, savedBotMsg]);
+      if (selectedGroupIdRef.current !== gid || (typeof document !== 'undefined' && document.hidden)) {
+        recordGroupIncomingMessage(gid, { mentionsMe: hasSelfMention(finalOutput) });
+      }
+    };
 
     try {
       if (exec.effectiveRoute.route === 'cli' && exec.effectiveRoute.cliHarnessKind) {
@@ -388,7 +400,7 @@ export function BotGroupsPanel({
         const cliSummary = await streamLocalCliTurn(
           {
             harnessKind: cliKind,
-            cwd: exec.workspaceOverride || getStoredWorkspaceRoot(),
+            cwd: effectiveGroupCwd,
             prompt: body,
             systemPrompt: fullSysPrompt,
             interactivePermissions: false,
@@ -400,13 +412,17 @@ export function BotGroupsPanel({
             signal,
           },
           {
+            onStart: (meta) => { cliTurnId = meta.turnId; activeCliTurnIdsRef.current.add(meta.turnId); },
+            onThinking: (delta) => setRunningSpeakers((prev) => (prev[targetBot.id] ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], thinking: prev[targetBot.id].thinking + delta } } : prev)),
+            onToolCall: (ev) => {
+              toolCount += 1;
+              const label = formatToolCallDisplay({ name: ev.toolName, input: ev.inputPreview }).primary;
+              setRunningSpeakers((prev) => (prev[targetBot.id] ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], activeTool: label, toolCount } } : prev));
+            },
+            onToolResult: () => setRunningSpeakers((prev) => (prev[targetBot.id] ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], activeTool: null } } : prev)),
             onDelta: (delta) => {
               finalOutput += delta;
-              setRunningSpeakers((prev) =>
-                prev[targetBot.id]
-                  ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], buffer: prev[targetBot.id].buffer + delta } }
-                  : prev,
-              );
+              setRunningSpeakers((prev) => (prev[targetBot.id] ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], buffer: prev[targetBot.id].buffer + delta } } : prev));
             },
           },
         );
@@ -427,13 +443,10 @@ export function BotGroupsPanel({
             { role: 'user', content: userPrompt ?? '' },
           ],
           signal,
+          onThinking: (delta) => setRunningSpeakers((prev) => (prev[targetBot.id] ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], thinking: prev[targetBot.id].thinking + delta } } : prev)),
           onDelta: (delta) => {
             finalOutput += delta;
-            setRunningSpeakers((prev) =>
-              prev[targetBot.id]
-                ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], buffer: prev[targetBot.id].buffer + delta } }
-                : prev,
-            );
+            setRunningSpeakers((prev) => (prev[targetBot.id] ? { ...prev, [targetBot.id]: { ...prev[targetBot.id], buffer: prev[targetBot.id].buffer + delta } } : prev));
           },
         });
         finalOutput = finalOutput || res.content;
@@ -445,44 +458,18 @@ export function BotGroupsPanel({
       }
 
       if (finalOutput.trim()) {
-        const savedBotMsg = await apiRequest<BotGroupMessage>(
-          `/api/v1/bot-groups/${encodeURIComponent(gid)}/messages`,
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              threadRootId: threadRootId || undefined,
-              senderType: 'bot',
-              senderId: targetBot.id,
-              contentText: finalOutput.trim(),
-              metadataJson: JSON.stringify({
-                companionName: targetBot.name,
-                engine: engineName,
-                inputTokens,
-                outputTokens,
-                durationMs: Date.now() - startedAt,
-                promptPreview: userPrompt.slice(0, 240),
-              }),
-            }),
-          },
-        );
-        if (selectedGroupIdRef.current === gid) {
-          setMessages((prev) => [...prev, savedBotMsg]);
-        }
-        const isBackground =
-          selectedGroupIdRef.current !== gid ||
-          (typeof document !== 'undefined' && document.hidden);
-        if (isBackground) {
-          recordGroupIncomingMessage(gid, {
-            mentionsMe: hasSelfMention(finalOutput),
-          });
-        }
-        void collabHubApi
-          .recordGroupTurn(gid, false)
-          .then(setGovernance)
-          .catch(() => {});
+        await persistBotMessage(false);
+        void collabHubApi.recordGroupTurn(gid, false).then(setGovernance).catch(() => {});
       }
       return finalOutput.trim();
+    } catch (err) {
+      if (((err as Error)?.name === 'AbortError' || signal.aborted) && finalOutput.trim()) {
+        await persistBotMessage(true).catch(() => null);
+        return finalOutput.trim();
+      }
+      throw err;
     } finally {
+      if (cliTurnId) activeCliTurnIdsRef.current.delete(cliTurnId);
       setRunningSpeakers((prev) => {
         const copy = { ...prev };
         delete copy[targetBot.id];
@@ -533,6 +520,12 @@ export function BotGroupsPanel({
     }
   };
 
+  const stopActiveGroupTurns = () => {
+    for (const tid of activeCliTurnIdsRef.current) void cancelLocalCliTurn(tid);
+    activeCliTurnIdsRef.current.clear();
+    abortRef.current?.abort();
+  };
+
   const handleSendGroupMessage = async () => {
     if (!selectedGroupId || !draft.trim() || Object.keys(runningSpeakers).length > 0) return;
     if (governance?.pausedForContinue) {
@@ -544,6 +537,7 @@ export function BotGroupsPanel({
     setDraft('');
     setReplyQuote(null);
     setError(null);
+    setMentionsHint(false);
     const savedUser = await apiRequest<BotGroupMessage>(
       `/api/v1/bot-groups/${encodeURIComponent(selectedGroupId)}/messages`,
       {
@@ -560,7 +554,10 @@ export function BotGroupsPanel({
     setMessages(nextHistory);
 
     const targets = resolveMentionTargets(text, currentQuote);
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      if (governance?.unmentionedPolicy === 'mentions_only') setMentionsHint(true);
+      return;
+    }
 
     void collabHubApi
       .recordGroupTurn(selectedGroupId, true)
@@ -1130,6 +1127,16 @@ export function BotGroupsPanel({
               />
             )}
 
+            {mentionsHint && (
+              <div data-testid="group-mentions-only-hint" className="mx-4 mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-[11px]" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-secondary)' }}>
+                <span>{t('bots.groups.mentionsOnlyNotice')}</span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" onClick={() => { setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@all `); setMentionsHint(false); window.setTimeout(() => composerInputRef.current?.focus(), 20); }} className="mo-hover cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-medium" style={{ borderColor: 'var(--mo-border-default)' }}>@all</button>
+                  <button type="button" onClick={() => setMentionsHint(false)} className="cursor-pointer opacity-60 hover:opacity-100" aria-label={t('common.cancel')}><X className="h-3 w-3" /></button>
+                </div>
+              </div>
+            )}
+
             {error && (
               <div className="mx-4 mt-2 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-500">
                 {error}
@@ -1231,26 +1238,9 @@ export function BotGroupsPanel({
                 </div>
               ))}
 
-              {activeSpeakersList.map((sp) => {
-                return (
-                  <div key={sp.botId} className="flex items-start gap-2.5">
-                    <div
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-                    >
-                      <CompanionAvatar emoji={sp.emoji} color={sp.color} name={sp.name} />
-                    </div>
-                    <div className="min-w-0 flex-1 text-xs">
-                      <div className="mb-1 flex items-center gap-1.5 text-[11px]">
-                        <span className="font-semibold">{sp.name}</span>
-                        <span className="animate-pulse text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {sp.engine} · {t('bots.groups.thinking')}
-                        </span>
-                      </div>
-                      {sp.buffer ? <RichAnswerCard content={sp.buffer} isStreaming /> : null}
-                    </div>
-                  </div>
-                );
-              })}
+              {activeSpeakersList.map((sp) => (
+                <BotGroupLiveSpeakerCard key={sp.botId} speaker={sp} />
+              ))}
               <div ref={messagesEndRef} />
             </div>
 
@@ -1266,7 +1256,7 @@ export function BotGroupsPanel({
               onToggleRoundtable={() => setRoundtableMode((v) => !v)}
               onInsertMention={insertMentionInComposer}
               onSend={() => void handleSendGroupMessage()}
-              onStop={() => abortRef.current?.abort()}
+              onStop={stopActiveGroupTurns}
             />
           </div>
 

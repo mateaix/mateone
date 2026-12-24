@@ -35,6 +35,8 @@ export interface GroupMessageMeta {
   durationMs?: number;
   promptPreview?: string;
   quote?: GroupQuoteMeta | null;
+  stopped?: boolean;
+  toolCount?: number;
 }
 
 export type GroupReactionsMap = Record<string, string[]>;
@@ -213,6 +215,8 @@ export function parseGroupMessageMeta(metadataJson: string | null | undefined): 
       durationMs: typeof parsed.durationMs === 'number' ? parsed.durationMs : undefined,
       promptPreview: typeof parsed.promptPreview === 'string' ? parsed.promptPreview : undefined,
       quote,
+      stopped: parsed.stopped === true ? true : undefined,
+      toolCount: typeof parsed.toolCount === 'number' && parsed.toolCount > 0 ? parsed.toolCount : undefined,
     };
   } catch {
     return {};

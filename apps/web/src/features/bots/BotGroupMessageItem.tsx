@@ -149,6 +149,22 @@ export function BotGroupMessageItem({
                   {meta.durationMs >= 1000 ? `${(meta.durationMs / 1000).toFixed(1)}s` : `${meta.durationMs}ms`}
                 </span>
               )}
+              {typeof meta.toolCount === 'number' && meta.toolCount > 0 && (
+                <span
+                  className="rounded-full border px-1.5 py-px font-mono text-[9.5px]"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                >
+                  {t('bots.groups.liveToolsDone', { count: meta.toolCount })}
+                </span>
+              )}
+              {meta.stopped && (
+                <span
+                  data-testid="group-msg-stopped-badge"
+                  className="rounded-full border border-amber-500/35 bg-amber-500/10 px-1.5 py-px text-[9.5px] font-medium text-amber-600 dark:text-amber-400"
+                >
+                  {t('stream.stoppedBadge')}
+                </span>
+              )}
             </div>
           )}
 

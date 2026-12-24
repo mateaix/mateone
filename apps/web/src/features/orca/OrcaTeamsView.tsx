@@ -790,7 +790,7 @@ export function OrcaTeamsView({
                       />
                     </div>
                     <p className="mt-0.5 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
-                      Lead: {detail.team.leadHarness} · Workers: {detail.workers.length} · MCP: 5 orca_* tools
+                      Lead: {detail.team.leadHarness} · Workers: {detail.workers.length} · MCP: 5 team_* tools
                     </p>
                   </div>
 

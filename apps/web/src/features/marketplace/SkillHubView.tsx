@@ -22,6 +22,7 @@ import { getConnectionConfig } from '../../lib/connection';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { McpToolPlaygroundModal, type PlaygroundMcpTool } from './McpToolPlaygroundModal';
+import { PluginDetailModal, type PluginDetailData } from './PluginDetailModal';
 import { SkillHubCreateModal } from './SkillHubCreateModal';
 import { normalizeMcpDisplayEndpoint, parseSkillMarkdownFile } from './skillMarkdownParser';
 import {
@@ -130,6 +131,7 @@ function parseManifestMeta(raw: string): {
   license?: string;
   sourceModule?: string;
   tools?: string[];
+  permissions?: string[];
 } {
   try {
     const obj = JSON.parse(raw) as Record<string, unknown>;
@@ -139,6 +141,7 @@ function parseManifestMeta(raw: string): {
       license: typeof obj.license === 'string' ? obj.license : undefined,
       sourceModule: typeof obj.sourceModule === 'string' ? obj.sourceModule : undefined,
       tools: Array.isArray(obj.tools) ? obj.tools.map(String) : undefined,
+      permissions: Array.isArray(obj.permissions) ? obj.permissions.map(String) : undefined,
     };
   } catch {
     return {};
@@ -172,6 +175,7 @@ export function SkillHubView({
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [detailPlugin, setDetailPlugin] = useState<PluginDetailData | null>(null);
 
   // Markdown preview modal
   const [previewSkill, setPreviewSkill] = useState<{
@@ -851,14 +855,17 @@ export function SkillHubView({
 
                       <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                         <span className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                          {sourceTag ? `Builtin · ${sourceTag}` : `Ghost v${p.schemaVersion}`}
+                          {sourceTag ? `Builtin · ${sourceTag.replace(/^builtin\//, '')}` : `Manifest v${p.schemaVersion}`}
                         </span>
-                        <UiStatusToggle
-                          enabled={p.enabled}
-                          label={p.enabled ? t('marketplace.enabled') : t('marketplace.disabled')}
-                          onClick={() => void togglePlugin(p)}
-                          testId={`plugin-toggle-${p.pluginId}`}
-                        />
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button type="button" data-testid={`plugin-detail-${p.pluginId}`} onClick={() => setDetailPlugin({ pluginId: p.pluginId, name: title, version: p.version, schemaVersion: p.schemaVersion, category: catItem?.category ?? meta.category, license: catItem?.license ?? meta.license, sourceModule: sourceTag, description: desc, tools, permissions: catItem?.permissions ?? meta.permissions ?? [], installedId: p.id, enabled: p.enabled })} className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-[10.5px] font-medium" style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}><Eye className="h-3 w-3" /><span>{t('marketplace.detailBtn')}</span></button>
+                          <UiStatusToggle
+                            enabled={p.enabled}
+                            label={p.enabled ? t('marketplace.enabled') : t('marketplace.disabled')}
+                            onClick={() => void togglePlugin(p)}
+                            testId={`plugin-toggle-${p.pluginId}`}
+                          />
+                        </div>
                       </div>
                     </div>
                   );
@@ -922,18 +929,21 @@ export function SkillHubView({
 
                     <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                       <span className="truncate text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {item.sourceModule}
+                        {item.sourceModule.replace(/^builtin\//, '')}
                       </span>
-                      <button
-                        type="button"
-                        disabled={busyKey === `plugin:${item.pluginId}`}
-                        onClick={() => void installCatalogPlugin(item)}
-                        className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-                      >
-                        <Download className="h-3 w-3" />
-                        <span>{t('marketplace.install')}</span>
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button type="button" data-testid={`plugin-detail-${item.pluginId}`} onClick={() => setDetailPlugin({ pluginId: item.pluginId, name: preferZh ? item.nameZh : item.name, version: item.version, schemaVersion: item.schemaVersion, category: item.category, license: item.license, sourceModule: item.sourceModule, description: preferZh ? item.descriptionZh : item.description, tools: item.tools, permissions: item.permissions, canInstallCatalog: true })} className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium" style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}><Eye className="h-3 w-3" /><span>{t('marketplace.detailBtn')}</span></button>
+                        <button
+                          type="button"
+                          disabled={busyKey === `plugin:${item.pluginId}`}
+                          onClick={() => void installCatalogPlugin(item)}
+                          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>{t('marketplace.install')}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -1432,6 +1442,17 @@ export function SkillHubView({
         onSelectToolName={setPlaygroundToolName}
         mcpBaseUrl={getConnectionConfig().localMcpUrl}
         onUseInChat={onLaunchInChat ? (tl) => onLaunchInChat({ mcpTool: tl.name }) : undefined}
+      />
+      <PluginDetailModal
+        plugin={detailPlugin}
+        rustMcpTools={rustMcpTools}
+        busy={Boolean(detailPlugin && busyKey === `plugin:${detailPlugin.pluginId}`)}
+        onClose={() => setDetailPlugin(null)}
+        onInstall={detailPlugin?.canInstallCatalog ? () => { const cat = catalogByPluginId.get(detailPlugin.pluginId); if (cat) void installCatalogPlugin(cat); } : undefined}
+        onToggleEnabled={detailPlugin?.installedId ? () => { const rec = plugins.find((x) => x.id === detailPlugin.installedId); if (rec) void togglePlugin(rec); } : undefined}
+        onUninstall={detailPlugin?.installedId ? () => { void uninstallPlugin(detailPlugin.installedId!); } : undefined}
+        onOpenPlayground={(tl) => { setDetailPlugin(null); setPlaygroundToolName(tl.name); setPlaygroundOpen(true); }}
+        onLaunchToolInChat={onLaunchInChat ? (toolName) => onLaunchInChat({ mcpTool: toolName }) : undefined}
       />
     </div>
   );

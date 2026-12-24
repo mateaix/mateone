@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { Check, Pin, Plug, Sparkles, Wrench } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { getConnectionConfig } from '../../lib/connection';
+import { normalizeMcpDisplayEndpoint } from '../marketplace/skillMarkdownParser';
 import type { SkillSummary } from './composerPalette';
 import { isBuiltinSkillSlug, mergeCatalogWithBuiltinSkills } from './proactiveCapabilities';
 import type { LiveMcpToolSummary, McpServerSummary } from './skillMcpContext';
@@ -334,7 +336,7 @@ export function ComposerCapabilitiesPopover({
                           className="block truncate font-mono text-[10px]"
                           style={{ color: 'var(--mo-fg-muted)' }}
                         >
-                          {server.transport} · {server.endpointOrCommand}
+                          {server.transport} · {normalizeMcpDisplayEndpoint(server, getConnectionConfig().localMcpUrl)}
                         </span>
                       </span>
                     </button>

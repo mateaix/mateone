@@ -3,9 +3,12 @@ import { ENTERPRISE_ROLE_PACKS, isRolePackAlreadyHired } from '../lib/enterprise
 import { buildBotUpsertPayload } from '../features/bots/companionTypes';
 
 describe('Enterprise P2 role packs', () => {
-  it('defines 5 cross-role digital employee packs covering product, engineering, and business', () => {
-    expect(ENTERPRISE_ROLE_PACKS).toHaveLength(5);
+  it('defines 8 cross-role digital employee packs covering product, engineering, and business', () => {
+    expect(ENTERPRISE_ROLE_PACKS).toHaveLength(8);
     expect(ENTERPRISE_ROLE_PACKS.map((p) => p.id)).toEqual([
+      'fullstack-engineer',
+      'arch-lead',
+      'ui-designer',
       'pm-prd',
       'qa-lead',
       'sre-aiops',

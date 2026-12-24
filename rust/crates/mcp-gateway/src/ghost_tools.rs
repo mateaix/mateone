@@ -123,15 +123,15 @@ impl GhostPluginRegistry {
         let reg_list = Arc::clone(self);
         host.register_tool(
             McpToolDefinition {
-                name: "ghost_list".to_string(),
-                description: "List registered Ghost plugins in the switchboard".to_string(),
+                name: "plugin_list".to_string(),
+                description: "List registered MateOne plugins in the local host".to_string(),
                 input_schema: serde_json::json!({
                     "type": "object",
                     "properties": {
                         "enabledOnly": { "type": "boolean" }
                     }
                 }),
-                server_id: Some("ghost-switchboard".to_string()),
+                server_id: Some("mateone-plugins".to_string()),
             },
             Arc::new(move |args| {
                 let enabled_only = args
@@ -154,7 +154,7 @@ impl GhostPluginRegistry {
                     .collect();
                 let count = items.len();
                 McpToolCallResult::text(
-                    format!("Found {} ghost plugins", count),
+                    format!("Found {} plugins", count),
                     Some(serde_json::json!({ "plugins": items, "count": count })),
                 )
             }),
@@ -163,15 +163,15 @@ impl GhostPluginRegistry {
         let reg_info = Arc::clone(self);
         host.register_tool(
             McpToolDefinition {
-                name: "ghost_info".to_string(),
-                description: "Inspect Ghost plugin manifest v3 metadata and declared tools"
+                name: "plugin_info".to_string(),
+                description: "Inspect MateOne plugin Manifest v3 metadata and declared tools"
                     .to_string(),
                 input_schema: serde_json::json!({
                     "type": "object",
                     "properties": { "pluginId": { "type": "string" } },
                     "required": ["pluginId"]
                 }),
-                server_id: Some("ghost-switchboard".to_string()),
+                server_id: Some("mateone-plugins".to_string()),
             },
             Arc::new(move |args| {
                 let Some(id) = args.get("pluginId").and_then(|v| v.as_str()) else {
@@ -182,7 +182,7 @@ impl GhostPluginRegistry {
                         format!("{} ({})", entry.manifest.name, entry.manifest.version),
                         serde_json::to_value(entry).ok(),
                     ),
-                    None => McpToolCallResult::error(format!("Ghost plugin '{}' not found", id)),
+                    None => McpToolCallResult::error(format!("Plugin '{}' not found", id)),
                 }
             }),
         );
@@ -190,21 +190,21 @@ impl GhostPluginRegistry {
         let reg_manual = Arc::clone(self);
         host.register_tool(
             McpToolDefinition {
-                name: "ghost_manual".to_string(),
-                description: "Read the Markdown manual for a registered Ghost plugin".to_string(),
+                name: "plugin_manual".to_string(),
+                description: "Read the Markdown manual for a registered MateOne plugin".to_string(),
                 input_schema: serde_json::json!({
                     "type": "object",
                     "properties": { "pluginId": { "type": "string" } },
                     "required": ["pluginId"]
                 }),
-                server_id: Some("ghost-switchboard".to_string()),
+                server_id: Some("mateone-plugins".to_string()),
             },
             Arc::new(move |args| {
                 let Some(id) = args.get("pluginId").and_then(|v| v.as_str()) else {
                     return McpToolCallResult::error("pluginId is required");
                 };
                 let Some(entry) = reg_manual.get_plugin(id) else {
-                    return McpToolCallResult::error(format!("Ghost plugin '{}' not found", id));
+                    return McpToolCallResult::error(format!("Plugin '{}' not found", id));
                 };
                 let manual = entry.manual_markdown.unwrap_or_else(|| {
                     let mut md = format!(
@@ -232,8 +232,8 @@ impl GhostPluginRegistry {
         let reg_call = Arc::clone(self);
         host.register_tool(
             McpToolDefinition {
-                name: "ghost_call".to_string(),
-                description: "Invoke a declared tool on an enabled Ghost plugin".to_string(),
+                name: "plugin_call".to_string(),
+                description: "Invoke a declared tool on an enabled MateOne plugin".to_string(),
                 input_schema: serde_json::json!({
                     "type": "object",
                     "properties": {
@@ -243,7 +243,7 @@ impl GhostPluginRegistry {
                     },
                     "required": ["pluginId", "toolName"]
                 }),
-                server_id: Some("ghost-switchboard".to_string()),
+                server_id: Some("mateone-plugins".to_string()),
             },
             Arc::new(move |args| {
                 let Some(plugin_id) = args.get("pluginId").and_then(|v| v.as_str()) else {
@@ -301,31 +301,31 @@ mod tests {
             .expect("valid manifest");
 
         let list = host
-            .call_tool("ghost_list", serde_json::json!({}))
-            .expect("ghost_list");
+            .call_tool("plugin_list", serde_json::json!({}))
+            .expect("plugin_list");
         assert!(!list.is_error);
         assert_eq!(list.structured_content.unwrap()["count"], 1);
 
         let info = host
-            .call_tool("ghost_info", serde_json::json!({ "pluginId": "notes-sync" }))
-            .expect("ghost_info");
+            .call_tool("plugin_info", serde_json::json!({ "pluginId": "notes-sync" }))
+            .expect("plugin_info");
         assert!(!info.is_error);
 
         let manual = host
-            .call_tool("ghost_manual", serde_json::json!({ "pluginId": "notes-sync" }))
-            .expect("ghost_manual");
+            .call_tool("plugin_manual", serde_json::json!({ "pluginId": "notes-sync" }))
+            .expect("plugin_manual");
         assert!(manual.content[0].text.contains("Notes Sync Manual"));
 
         let call = host
             .call_tool(
-                "ghost_call",
+                "plugin_call",
                 serde_json::json!({
                     "pluginId": "notes-sync",
                     "toolName": "sync_now",
                     "arguments": { "force": true }
                 }),
             )
-            .expect("ghost_call");
+            .expect("plugin_call");
         assert!(!call.is_error);
         assert_eq!(call.structured_content.unwrap()["status"], "dispatched");
     }

@@ -84,15 +84,72 @@ export interface EnterpriseRolePack {
   rolePrompt: string;
   systemInstructions: string;
   starterPrompts: string[];
+  recommendedSkills?: string[];
+  recommendedTools?: string[];
+  remembers?: string[];
 }
 
 export const ENTERPRISE_ROLE_PACKS: EnterpriseRolePack[] = [
+  {
+    id: 'fullstack-engineer',
+    department: 'engineering',
+    emoji: '💻',
+    color: 'blue',
+    defaultHarness: 'codex',
+    permissionPolicy: 'default',
+    rolePrompt: 'Senior Full-Stack Engineer delivering minimal, tested changes across frontend and backend.',
+    systemInstructions:
+      'Read relevant files before editing, keep changes tightly scoped to the task, follow repository conventions, and verify with targeted tests and builds.',
+    starterPrompts: [
+      'Implement this feature end-to-end with unit tests',
+      'Trace and fix the failing test with minimal changes',
+    ],
+    recommendedSkills: ['code-review'],
+    recommendedTools: ['mateone-lsp', 'mateone-teams'],
+    remembers: ['Architecture boundaries', 'Test commands', 'Code conventions'],
+  },
+  {
+    id: 'arch-lead',
+    department: 'engineering',
+    emoji: '🏛️',
+    color: 'indigo',
+    defaultHarness: 'codex',
+    permissionPolicy: 'plan',
+    rolePrompt: 'Principal Systems Architect focused on clean boundaries, reliability, and staged migrations.',
+    systemInstructions:
+      'Evaluate trade-offs concisely with Mermaid diagrams where helpful, flag operational risks and bottlenecks, and propose incremental rollout plans.',
+    starterPrompts: [
+      'Draft an RFC comparing two architectural approaches',
+      'Audit module coupling and propose a clean refactor plan',
+    ],
+    recommendedSkills: ['arch-rfc', 'code-review'],
+    recommendedTools: ['mateone-docs', 'mateone-teams'],
+    remembers: ['System invariants', 'SLAs & scale limits', 'Approved ADRs'],
+  },
+  {
+    id: 'ui-designer',
+    department: 'product',
+    emoji: '🎨',
+    color: 'violet',
+    defaultHarness: 'codex',
+    permissionPolicy: 'default',
+    rolePrompt: 'Product & UI Prototype Designer crafting minimal, accessible, interactive HTML prototypes.',
+    systemInstructions:
+      'Prioritize visual restraint, clear hierarchy, responsive states, and Light/Dark contrast. Deliver working self-contained HTML prototypes when asked.',
+    starterPrompts: [
+      'Design a clean interactive HTML prototype for this flow',
+      'Critique this screen and cut unnecessary friction',
+    ],
+    recommendedSkills: ['ui-prototype', 'product-prd'],
+    recommendedTools: ['mateone-browser', 'mateone-docs'],
+    remembers: ['Design tokens', 'Brand tone', 'Interaction principles'],
+  },
   {
     id: 'pm-prd',
     department: 'product',
     emoji: '📋',
     color: 'indigo',
-    defaultHarness: 'claude-code',
+    defaultHarness: 'codex',
     permissionPolicy: 'plan',
     rolePrompt: 'Senior Product Manager for PRD review, acceptance criteria, and roadmap trade-offs.',
     systemInstructions:
@@ -101,6 +158,9 @@ export const ENTERPRISE_ROLE_PACKS: EnterpriseRolePack[] = [
       'Review this PRD for missing edge cases and acceptance criteria',
       'Draft a phased MVP vs v2 rollout plan',
     ],
+    recommendedSkills: ['product-prd'],
+    recommendedTools: ['mateone-docs', 'mateone-memory'],
+    remembers: ['Product goals', 'Target personas', 'Non-goals'],
   },
   {
     id: 'qa-lead',
@@ -116,13 +176,16 @@ export const ENTERPRISE_ROLE_PACKS: EnterpriseRolePack[] = [
       'Generate a 10-case regression matrix for this PR',
       'Identify boundary and failure-mode tests we are missing',
     ],
+    recommendedSkills: ['code-review'],
+    recommendedTools: ['mateone-browser', 'mateone-lsp'],
+    remembers: ['Known regressions', 'Critical user flows', 'Release gates'],
   },
   {
     id: 'sre-aiops',
     department: 'engineering',
     emoji: '🚨',
     color: 'amber',
-    defaultHarness: 'claude-code',
+    defaultHarness: 'codex',
     permissionPolicy: 'plan',
     rolePrompt: 'SRE / AIOps On-Call Specialist for alert triage, root-cause analysis, and safe runbooks.',
     systemInstructions:
@@ -131,6 +194,9 @@ export const ENTERPRISE_ROLE_PACKS: EnterpriseRolePack[] = [
       'Triage elevated HTTP 502 errors after deploy',
       'Draft a blameless postmortem template for this outage',
     ],
+    recommendedSkills: ['arch-rfc'],
+    recommendedTools: ['mateone-ssh', 'mateone-scheduler'],
+    remembers: ['Service topology', 'Runbooks', 'Incident history'],
   },
   {
     id: 'legal-compliance',
@@ -146,13 +212,16 @@ export const ENTERPRISE_ROLE_PACKS: EnterpriseRolePack[] = [
       'Audit this vendor DPA for data-residency risks',
       'Summarize indemnity and termination clauses in plain language',
     ],
+    recommendedSkills: ['product-prd'],
+    recommendedTools: ['mateone-docs', 'mateone-memory'],
+    remembers: ['DLP policy', 'Approved clauses', 'Jurisdiction rules'],
   },
   {
     id: 'finance-ops',
     department: 'business',
     emoji: '📊',
     color: 'copper',
-    defaultHarness: 'claude-code',
+    defaultHarness: 'codex',
     permissionPolicy: 'plan',
     rolePrompt: 'Finance & FinOps Analyst reconciling AI token budgets, seat utilization, and ROI.',
     systemInstructions:

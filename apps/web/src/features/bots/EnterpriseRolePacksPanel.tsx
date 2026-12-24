@@ -1,11 +1,16 @@
-import { useState } from 'react';
-import { Briefcase, Check, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Briefcase, Eye, MessageSquare, Plus } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
 import {
   ENTERPRISE_ROLE_PACKS,
   isRolePackAlreadyHired,
   type EnterpriseRolePack,
 } from '../../lib/enterpriseP2';
+import { pickDefaultReadyHarness } from '../models/cliReadiness';
+import { readLocalCliPrefs } from '../models/modelPrefs';
+import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
+import { AgentMarketDetailModal } from './AgentMarketDetailModal';
 import { buildBotUpsertPayload } from './companionTypes';
 import { useI18n } from '../../i18n';
 
@@ -13,26 +18,61 @@ export function EnterpriseRolePacksPanel({
   onHired,
   existingBotNames = [],
   existingRolePrompts = [],
+  existingBots = [],
+  cliHarnesses = [],
+  onStartChat,
 }: {
   onHired: () => Promise<void> | void;
   existingBotNames?: string[];
   existingRolePrompts?: string[];
+  existingBots?: SidebarBotSummary[];
+  cliHarnesses?: LocalCliHarnessInfo[];
+  onStartChat?: (bot: SidebarBotSummary) => void;
 }) {
   const { t } = useI18n();
   const [deptFilter, setDeptFilter] = useState<'all' | 'product' | 'engineering' | 'business'>('all');
   const [hiringId, setHiringId] = useState<string | null>(null);
   const [hiredIds, setHiredIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [detailPack, setDetailPack] = useState<EnterpriseRolePack | null>(null);
+  const [installedPluginIds, setInstalledPluginIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!detailPack) return;
+    let active = true;
+    void apiRequest<Array<{ pluginId?: string }>>('/api/v1/plugins')
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        setInstalledPluginIds(new Set(list.map((p) => String(p.pluginId ?? '')).filter(Boolean)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [detailPack]);
 
   const visiblePacks = ENTERPRISE_ROLE_PACKS.filter(
     (p) => deptFilter === 'all' || p.department === deptFilter,
   );
 
+  const findMatchedBot = (pack: EnterpriseRolePack): SidebarBotSummary | undefined => {
+    const localizedName = t(`rolePacks.item.${pack.id}.name`);
+    return existingBots.find(
+      (b) => b.name === localizedName || (Boolean(b.rolePrompt) && b.rolePrompt === pack.rolePrompt),
+    );
+  };
+
   const isHired = (pack: EnterpriseRolePack) =>
     hiredIds.includes(pack.id) ||
     isRolePackAlreadyHired(pack, t(`rolePacks.item.${pack.id}.name`), existingBotNames, existingRolePrompts);
 
-  const handleHire = async (pack: EnterpriseRolePack) => {
+  const handleHire = async (pack: EnterpriseRolePack, openChatAfter = false) => {
+    const existing = findMatchedBot(pack);
+    if (existing && openChatAfter && onStartChat) {
+      setDetailPack(null);
+      onStartChat(existing);
+      return;
+    }
     if (isHired(pack) || hiringId === pack.id) {
       return;
     }
@@ -40,14 +80,18 @@ export function EnterpriseRolePacksPanel({
     setNotice(null);
     try {
       const displayName = t(`rolePacks.item.${pack.id}.name`);
-      await apiRequest('/api/v1/bots', {
+      const resolvedHarness =
+        cliHarnesses.length > 0
+          ? pickDefaultReadyHarness(cliHarnesses, readLocalCliPrefs(), pack.defaultHarness)
+          : pack.defaultHarness;
+      const created = await apiRequest<SidebarBotSummary>('/api/v1/bots', {
         method: 'POST',
         body: JSON.stringify(
           buildBotUpsertPayload({
             name: displayName,
             rolePrompt: pack.rolePrompt,
             systemInstructions: pack.systemInstructions,
-            defaultHarness: pack.defaultHarness,
+            defaultHarness: resolvedHarness,
             emoji: pack.emoji,
             color: pack.color,
             permissionPolicy: pack.permissionPolicy,
@@ -58,6 +102,10 @@ export function EnterpriseRolePacksPanel({
       setHiredIds((prev) => Array.from(new Set([...prev, pack.id])));
       setNotice(t('rolePacks.hiredNotice', { name: displayName }));
       await onHired();
+      if (openChatAfter && created?.id && onStartChat) {
+        setDetailPack(null);
+        onStartChat(created);
+      }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Hire failed');
     } finally {
@@ -118,9 +166,10 @@ export function EnterpriseRolePacksPanel({
         </div>
       )}
 
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         {visiblePacks.map((pack) => {
           const hired = isHired(pack);
+          const matchedBot = findMatchedBot(pack);
           return (
             <div
               key={pack.id}
@@ -140,30 +189,84 @@ export function EnterpriseRolePacksPanel({
                 <div className="text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                   {t(`rolePacks.item.${pack.id}.name`)}
                 </div>
-                <div className="line-clamp-2 text-[10px] leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
+                <div className="line-clamp-2 text-[10.5px] leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
                   {t(`rolePacks.item.${pack.id}.desc`)}
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid={`hire-role-${pack.id}`}
-                disabled={hired || hiringId === pack.id}
-                onClick={() => void handleHire(pack)}
-                className="mo-hover inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-50"
-                style={{
-                  backgroundColor: hired ? 'rgba(16,185,129,0.12)' : 'var(--mo-bg-surface)',
-                  borderColor: hired ? 'rgba(16,185,129,0.4)' : 'var(--mo-border-default)',
-                  color: hired ? '#059669' : 'var(--mo-fg-primary)',
-                }}
-              >
-                {hired ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-                <span>{hired ? t('rolePacks.hiredBtn') : t('rolePacks.hireBtn')}</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid={`role-pack-detail-${pack.id}`}
+                  onClick={() => setDetailPack(pack)}
+                  className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border px-2 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-secondary)',
+                  }}
+                  title={t('rolePacks.detailBtn')}
+                  aria-label={t('rolePacks.detailBtn')}
+                >
+                  <Eye className="h-3 w-3" />
+                </button>
+                {hired && matchedBot && onStartChat ? (
+                  <button
+                    type="button"
+                    data-testid={`chat-role-${pack.id}`}
+                    onClick={() => onStartChat(matchedBot)}
+                    className="mo-hover inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--mo-send-bg)',
+                      color: 'var(--mo-send-fg)',
+                    }}
+                  >
+                    <MessageSquare className="h-3 w-3" />
+                    <span>{t('rolePacks.chatNowBtn')}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`hire-role-${pack.id}`}
+                    disabled={hired || hiringId === pack.id}
+                    onClick={() => void handleHire(pack, false)}
+                    className="mo-hover inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold disabled:opacity-50"
+                    style={{
+                      backgroundColor: hired ? 'rgba(16,185,129,0.12)' : 'var(--mo-bg-surface)',
+                      borderColor: hired ? 'rgba(16,185,129,0.4)' : 'var(--mo-border-default)',
+                      color: hired ? '#059669' : 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>{hired ? t('rolePacks.hiredBtn') : t('rolePacks.hireBtn')}</span>
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
+
+      <AgentMarketDetailModal
+        pack={detailPack}
+        displayName={detailPack ? t(`rolePacks.item.${detailPack.id}.name`) : ''}
+        displayDesc={detailPack ? t(`rolePacks.item.${detailPack.id}.desc`) : ''}
+        hired={detailPack ? isHired(detailPack) : false}
+        busy={Boolean(detailPack && hiringId === detailPack.id)}
+        installedPluginIds={installedPluginIds}
+        onClose={() => setDetailPack(null)}
+        onHireAndChat={() => {
+          if (detailPack) void handleHire(detailPack, true);
+        }}
+        onChatNow={
+          detailPack && findMatchedBot(detailPack) && onStartChat
+            ? () => {
+                const matched = findMatchedBot(detailPack);
+                if (matched) onStartChat(matched);
+              }
+            : undefined
+        }
+      />
     </section>
   );
 }

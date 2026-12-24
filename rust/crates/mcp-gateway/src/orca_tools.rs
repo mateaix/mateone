@@ -141,13 +141,13 @@ pub fn install_orca_tools_with_path<F>(host: &Arc<McpGatewayHost>, resolve_path:
 where
     F: Fn() -> PathBuf + Send + Sync + 'static,
 {
-    let server_id = Some("orca-orchestration".to_string());
+    let server_id = Some("mateone-teams".to_string());
 
     let p1 = Arc::clone(&resolve_path);
     host.register_tool(
         McpToolDefinition {
-            name: "orca_list_teams".to_string(),
-            description: "List active Orca multi-agent teams, their workers, and pending gates"
+            name: "team_list".to_string(),
+            description: "List active MateOne multi-agent teams, their workers, and pending approval gates"
                 .to_string(),
             input_schema: json!({
                 "type": "object",
@@ -171,7 +171,7 @@ where
                 })
                 .collect();
             McpToolCallResult::text(
-                format!("Found {} Orca team(s)", summary.len()),
+                format!("Found {} team(s)", summary.len()),
                 Some(json!({ "teams": summary })),
             )
         }),
@@ -180,8 +180,8 @@ where
     let p2 = Arc::clone(&resolve_path);
     host.register_tool(
         McpToolDefinition {
-            name: "orca_create_team".to_string(),
-            description: "Create a new persistent Orca multi-agent team".to_string(),
+            name: "team_create".to_string(),
+            description: "Create a new persistent MateOne multi-agent team".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -194,14 +194,14 @@ where
             server_id: server_id.clone(),
         },
         Arc::new(move |args| {
-            let title = args.get("title").and_then(Value::as_str).unwrap_or("Orca Team").trim();
+            let title = args.get("title").and_then(Value::as_str).unwrap_or("MateOne Team").trim();
             if title.is_empty() {
                 return McpToolCallResult::error("title is required");
             }
             let lead = args
                 .get("leadHarness")
                 .and_then(Value::as_str)
-                .unwrap_or("claude-code")
+                .unwrap_or("codex")
                 .trim();
             let now = Utc::now().timestamp_millis();
             let sid = args
@@ -210,11 +210,11 @@ where
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string())
-                .unwrap_or_else(|| format!("sess_orca_{}", &Uuid::new_v4().simple().to_string()[..8]));
+                .unwrap_or_else(|| format!("sess_team_{}", &Uuid::new_v4().simple().to_string()[..8]));
             let path = p2();
             let mut doc = load_orca_doc(&path);
             let team = McpOrcaTeam {
-                id: format!("orca_{}", &Uuid::new_v4().simple().to_string()[..12]),
+                id: format!("team_{}", &Uuid::new_v4().simple().to_string()[..12]),
                 session_id: sid,
                 title: title.to_string(),
                 lead_harness: lead.to_string(),
@@ -231,15 +231,15 @@ where
             if let Err(e) = save_orca_doc(&path, &doc) {
                 return McpToolCallResult::error(e);
             }
-            McpToolCallResult::text(format!("Created Orca team {}", out["id"]), Some(out))
+            McpToolCallResult::text(format!("Created team {}", out["id"]), Some(out))
         }),
     );
 
     let p3 = Arc::clone(&resolve_path);
     host.register_tool(
         McpToolDefinition {
-            name: "orca_spawn_worker".to_string(),
-            description: "Spawn a specialized worker inside an Orca team".to_string(),
+            name: "team_spawn_worker".to_string(),
+            description: "Spawn a specialized worker inside a MateOne team".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -335,9 +335,9 @@ where
     let p4 = Arc::clone(&resolve_path);
     host.register_tool(
         McpToolDefinition {
-            name: "orca_post_message".to_string(),
+            name: "team_post_message".to_string(),
             description:
-                "Post a coordination message, question, synthesis, or human approval gate on an Orca team"
+                "Post a coordination message, question, synthesis, or approval gate to a MateOne team"
                     .to_string(),
             input_schema: json!({
                 "type": "object",
@@ -410,8 +410,8 @@ where
     let p5 = Arc::clone(&resolve_path);
     host.register_tool(
         McpToolDefinition {
-            name: "orca_resolve_gate".to_string(),
-            description: "Approve or reject a pending Orca human gate".to_string(),
+            name: "team_resolve_gate".to_string(),
+            description: "Approve or reject a pending MateOne team approval gate".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -476,16 +476,16 @@ mod tests {
         install_orca_tools_with_path(&host, Arc::new(move || p_clone.clone()));
 
         let tools = host.list_tools();
-        assert!(tools.iter().any(|t| t.name == "orca_list_teams"));
-        assert!(tools.iter().any(|t| t.name == "orca_create_team"));
-        assert!(tools.iter().any(|t| t.name == "orca_spawn_worker"));
-        assert!(tools.iter().any(|t| t.name == "orca_post_message"));
-        assert!(tools.iter().any(|t| t.name == "orca_resolve_gate"));
+        assert!(tools.iter().any(|t| t.name == "team_list"));
+        assert!(tools.iter().any(|t| t.name == "team_create"));
+        assert!(tools.iter().any(|t| t.name == "team_spawn_worker"));
+        assert!(tools.iter().any(|t| t.name == "team_post_message"));
+        assert!(tools.iter().any(|t| t.name == "team_resolve_gate"));
 
         let created = host
             .call_tool(
-                "orca_create_team",
-                json!({ "title": "MCP Native Squad", "leadHarness": "claude-code" }),
+                "team_create",
+                json!({ "title": "MCP Native Squad", "leadHarness": "codex" }),
             )
             .unwrap();
         assert!(!created.is_error);
@@ -496,7 +496,7 @@ mod tests {
 
         let spawned = host
             .call_tool(
-                "orca_spawn_worker",
+                "team_spawn_worker",
                 json!({
                     "teamId": team_id,
                     "name": "sec-auditor",
@@ -513,7 +513,7 @@ mod tests {
 
         let gated = host
             .call_tool(
-                "orca_post_message",
+                "team_post_message",
                 json!({
                     "teamId": team_id,
                     "workerId": worker_id,
@@ -530,7 +530,7 @@ mod tests {
 
         let resolved = host
             .call_tool(
-                "orca_resolve_gate",
+                "team_resolve_gate",
                 json!({
                     "teamId": team_id,
                     "messageId": msg_id,
@@ -545,7 +545,7 @@ mod tests {
             Some("approved")
         );
 
-        let listed = host.call_tool("orca_list_teams", json!({})).unwrap();
+        let listed = host.call_tool("team_list", json!({})).unwrap();
         assert_eq!(listed.structured_content.unwrap()["teams"].as_array().unwrap().len(), 1);
         let _ = fs::remove_dir_all(&dir);
     }

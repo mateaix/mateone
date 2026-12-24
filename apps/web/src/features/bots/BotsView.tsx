@@ -409,6 +409,9 @@ export function BotsView({
                 onHired={refresh}
                 existingBotNames={bots.map((b) => b.name)}
                 existingRolePrompts={bots.map((b) => b.rolePrompt ?? '')}
+                existingBots={bots as unknown as SidebarBotSummary[]}
+                cliHarnesses={cliHarnesses}
+                onStartChat={onStartCompanionChat}
               />
             </>
           ) : (
@@ -465,6 +468,9 @@ export function BotsView({
                     onHired={refresh}
                     existingBotNames={bots.map((b) => b.name)}
                     existingRolePrompts={bots.map((b) => b.rolePrompt ?? '')}
+                    existingBots={bots as unknown as SidebarBotSummary[]}
+                    cliHarnesses={cliHarnesses}
+                    onStartChat={onStartCompanionChat}
                   />
                 </div>
               )}

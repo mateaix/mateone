@@ -16,7 +16,7 @@ import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiEmptyState, UiInput, UiPageHeader } from '../../components/ui';
 import { AppDetailModal } from './AppDetailModal';
-import { AppIconBadge } from './AppIconBadge';
+import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
 import {
   APP_CATEGORY_ORDER,
   CURATED_APP_COMBOS,
@@ -263,7 +263,7 @@ export function AppsView({
               {t('apps.combo.sectionHint')}
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
             {savedCombos.map((combo) => {
               const apps = resolveScenarioApps(combo.appIds);
               if (apps.length === 0) return null;
@@ -406,12 +406,13 @@ export function AppsView({
             description={t('apps.emptyDesc')}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 2xl:grid-cols-3">
             {filteredApps.map((app) => {
               const name = getAppDisplayName(app, isZh);
               const tagline = getAppTagline(app, isZh);
               const deliverables = isZh ? app.deliverablesZh : app.deliverablesEn;
               const selected = selectedIds.includes(app.id);
+              const iconTheme = getAppIconTheme(app.icon);
               return (
                 <article
                   key={app.id}
@@ -424,8 +425,8 @@ export function AppsView({
                   }`}
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
-                    borderColor: selected ? 'var(--mo-fg-primary)' : 'var(--mo-border-default)',
-                    boxShadow: selected ? '0 0 0 1px var(--mo-fg-primary)' : undefined,
+                    borderColor: selected ? iconTheme.accent : 'var(--mo-border-default)',
+                    boxShadow: selected ? `0 0 0 1px ${iconTheme.accent}` : undefined,
                   }}
                 >
                   <div className="space-y-3">
@@ -436,7 +437,7 @@ export function AppsView({
                           <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                             {name}
                           </h3>
-                          <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          <span className="text-[11px] font-medium" style={{ color: iconTheme.accent }}>
                             {categoryLabel(app.category)}
                           </span>
                         </div>

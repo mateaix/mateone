@@ -10,7 +10,7 @@ import {
 import { UiModal } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { getAppDisplayName, getAppTagline, type ScenarioAppDef } from './appsCatalog';
-import { AppIconBadge } from './AppIconBadge';
+import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
 
 export function AppDetailModal({
   app,
@@ -36,6 +36,7 @@ export function AppDetailModal({
   const deliverables = isZh ? app.deliverablesZh : app.deliverablesEn;
   const workflow = isZh ? app.workflowZh : app.workflowEn;
   const starters = isZh ? app.starterPromptsZh : app.starterPromptsEn;
+  const iconTheme = getAppIconTheme(app.icon);
 
   return (
     <UiModal
@@ -50,11 +51,11 @@ export function AppDetailModal({
         <div
           className="flex flex-wrap items-start gap-3.5 rounded-2xl border p-4"
           style={{
-            backgroundColor: 'var(--mo-bg-canvas)',
+            background: `linear-gradient(115deg, ${iconTheme.glow.replace('0.28', '0.14')}, var(--mo-bg-canvas))`,
             borderColor: 'var(--mo-border-default)',
           }}
         >
-          <AppIconBadge icon={app.icon} color={app.color} size="lg" />
+          <AppIconBadge icon={app.icon} color={app.color} size="lg" live />
           <div className="min-w-0 flex-1 space-y-2">
             <p className="text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
               {description}

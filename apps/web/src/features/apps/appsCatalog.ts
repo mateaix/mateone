@@ -570,6 +570,19 @@ export function upsertEquippedAppsBlock(
   return [base, block].filter(Boolean).join('\n\n').trim();
 }
 
+const COMPANION_ICON_BY_APP: Record<string, string> = {
+  'short-video': '🎨',
+  'product-manager': '🧭',
+  'project-manager': '🏗️',
+  'full-stack-dev': '🤖',
+  'qa-testing': '🛡️',
+  'sales-growth': '🚀',
+  'finance-analyst': '📐',
+  'doc-studio': '⭐',
+  'excel-studio': '🔬',
+  'ppt-studio': '⚡',
+};
+
 export function buildCompanionPayloadFromApps(params: {
   apps: readonly ScenarioAppDef[];
   name?: string;
@@ -609,7 +622,7 @@ export function buildCompanionPayloadFromApps(params: {
     systemInstructions: baseInstructions,
     defaultHarness: params.defaultHarness,
     defaultModel: params.defaultModel ?? '',
-    emoji: primary.emoji,
+    emoji: COMPANION_ICON_BY_APP[primary.id] ?? primary.emoji,
     color: primary.color,
     status: 'active',
     starterPrompts: playbook.starterPrompts,

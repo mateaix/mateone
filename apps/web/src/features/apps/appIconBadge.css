@@ -1,0 +1,58 @@
+.mo-app-emblem {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  transform-style: preserve-3d;
+  transform: perspective(260px) rotateX(5deg) rotateY(-8deg);
+  will-change: transform;
+  filter: drop-shadow(0 6px 12px var(--mo-app-glow, rgba(15, 23, 42, 0.16)));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease;
+}
+
+.mo-app-emblem svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.mo-app-emblem .mo-app-glyph {
+  transform: translateZ(2px);
+}
+
+article:hover .mo-app-emblem,
+button:hover .mo-app-emblem,
+.mo-app-emblem:hover {
+  filter: drop-shadow(0 10px 18px var(--mo-app-glow, rgba(15, 23, 42, 0.24)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mo-app-emblem:is(:hover, [data-live='true']),
+  article:hover .mo-app-emblem,
+  button:is(:hover, :focus-visible) .mo-app-emblem {
+    animation: mo-app-float 3.8s ease-in-out infinite;
+  }
+
+  :is(.mo-app-emblem[data-live='true'], article:hover .mo-app-emblem, button:hover .mo-app-emblem) .mo-app-needle {
+    transform-origin: 50px 47px;
+    animation: mo-app-compass 4s ease-in-out infinite;
+  }
+}
+
+@keyframes mo-app-float {
+  0%,
+  100% {
+    transform: perspective(260px) translateY(0) rotateX(5deg) rotateY(-8deg) rotateZ(0);
+  }
+  50% {
+    transform: perspective(260px) translateY(-5%) rotateX(-10deg) rotateY(18deg) rotateZ(3deg);
+  }
+}
+
+@keyframes mo-app-compass {
+  50% {
+    transform: rotate(95deg);
+  }
+}

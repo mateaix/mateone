@@ -22,6 +22,7 @@ import { AppShell } from './components/AppShell';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
 import { findCompanionIdForDmSession } from './features/bots/companionUxStore';
+import { resolveCompanionResumeSessionId } from './features/bots/companionHistory';
 
 const AdminConsoleView = lazy(() =>
   import('./features/admin/AdminConsoleView').then((m) => ({ default: m.AdminConsoleView })),
@@ -190,19 +191,23 @@ function WorkspaceRoot() {
     }
   }, [activeSessionId]);
 
-  const handleStartCompanionChat = useCallback((bot: SidebarBotSummary, initialPrompt?: string) => {
-    setSelectedCompanion(bot);
-    if (initialPrompt?.trim()) {
-      setPrefillDraft({ text: initialPrompt.trim(), nonce: Date.now() });
-    }
-    setSection('chat');
-    setLastMainSection('chat');
-    setActiveSessionId(null);
-    const nextPath = sectionToPath('chat', null);
-    if (window.location.pathname + window.location.search !== nextPath) {
-      window.history.pushState({ section: 'chat', sessionId: null }, '', nextPath);
-    }
-  }, []);
+  const handleStartCompanionChat = useCallback(
+    (bot: SidebarBotSummary, initialPrompt?: string, opts?: { forceNew?: boolean }) => {
+      setSelectedCompanion(bot);
+      if (initialPrompt?.trim()) {
+        setPrefillDraft({ text: initialPrompt.trim(), nonce: Date.now() });
+      }
+      const resumeSessionId = opts?.forceNew ? null : resolveCompanionResumeSessionId(bot);
+      setSection('chat');
+      setLastMainSection('chat');
+      setActiveSessionId(resumeSessionId);
+      const nextPath = sectionToPath('chat', resumeSessionId);
+      if (window.location.pathname + window.location.search !== nextPath) {
+        window.history.pushState({ section: 'chat', sessionId: resumeSessionId }, '', nextPath);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const cfg = getConnectionConfig();
@@ -295,7 +300,10 @@ function WorkspaceRoot() {
     section === 'models' ? (
       <ModelsView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'bots' ? (
-      <BotsView onStartCompanionChat={handleStartCompanionChat} />
+      <BotsView
+        onStartCompanionChat={handleStartCompanionChat}
+        onOpenSession={(sid) => navigateSection('chat', sid)}
+      />
     ) : section === 'devices' ? (
       <DevicesView />
     ) : section === 'orca' ? (

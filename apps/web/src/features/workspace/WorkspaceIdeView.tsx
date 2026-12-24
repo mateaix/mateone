@@ -13,6 +13,7 @@ import { CLI_PREFS_EVENT, MODELS_PREFS_EVENT, PREF_HIDDEN_KEY, readJsonMap, read
 import { parseModelsJsonArray, type AccountWalletView, type ManagedCloudModelView } from '../models/types';
 import { type AttachedContextChip, type BotSummary, type MemorySummary, type SkillSummary } from './composerPalette';
 import { normalizeBotProfile } from '../bots/companionTypes';
+import { bindCompanionTurnSession } from '../bots/companionHistory';
 import { buildSkillAndMcpSystemPrompt, mergeSystemPrompts } from './skillMcpContext';
 import { useSkillMcpPalette } from './useSkillMcpPalette';
 import { handleContextResetCommand, sliceMessagesAfterReset } from '../bots/companionUxStore';
@@ -863,6 +864,7 @@ export function WorkspaceIdeView({
         }
         onSessionsMutated?.();
       }
+      if (singleCompanionExec && targetSessionId) void bindCompanionTurnSession({ bot: singleCompanionExec.companion, sessionId: targetSessionId, title: deriveSessionTitle(displayPrompt) });
 
       // Multi-Companion @A @B or Arena PK Concurrent Dual-Route Execution
       if (companionRes.companions.length >= 2 || (compareMode && compareSelection !== activeSelection)) {

@@ -38,6 +38,7 @@ export function CompanionChatBanner({
   resolvedRouteLabel?: string | null;
   activeSessionId?: string | null;
   onSelectSession?: (sessionId: string | null) => void;
+  onStartNewChat?: () => void;
   onSessionsMutated?: () => void;
   onPickStarter: (prompt: string) => void;
   onOpenSettings?: (botId: string) => void;
@@ -309,6 +310,7 @@ export function CompanionChatBanner({
           bot={bot}
           activeSessionId={activeSessionId ?? null}
           onSelectSession={onSelectSession}
+          onStartNewChat={() => onSelectSession(null)}
           onSessionsMutated={onSessionsMutated}
         />
       )}

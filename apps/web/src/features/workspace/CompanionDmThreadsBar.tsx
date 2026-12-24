@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Hash, MessageSquare, Plus, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { apiRequest } from '../../lib/api';
+import { CompanionHistoryPopover } from '../bots/CompanionHistoryPopover';
+import { resolveCompanionResumeSessionId } from '../bots/companionHistory';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   listCompanionDmThreads,
@@ -15,11 +17,13 @@ export function CompanionDmThreadsBar({
   bot,
   activeSessionId,
   onSelectSession,
+  onStartNewChat,
   onSessionsMutated,
 }: {
   bot: BotSummary;
   activeSessionId: string | null;
   onSelectSession: (sessionId: string | null) => void;
+  onStartNewChat?: () => void;
   onSessionsMutated?: () => void;
 }) {
   const { t } = useI18n();
@@ -35,7 +39,7 @@ export function CompanionDmThreadsBar({
     setTopicDraft('');
   }, [norm.id]);
 
-  const canonicalId = norm.avatar.canonicalSessionId ?? null;
+  const canonicalId = resolveCompanionResumeSessionId(bot);
   const isOnSubThread = Boolean(activeSessionId && threads.some((th) => th.sessionId === activeSessionId));
   const isMainActive = !isOnSubThread;
 
@@ -48,7 +52,7 @@ export function CompanionDmThreadsBar({
         method: 'POST',
         body: JSON.stringify({
           title: `[${norm.name}] ${clean}`,
-          harnessKind: norm.defaultHarness || 'claude-code',
+          harnessKind: norm.defaultHarness || 'codex',
           workingDir: norm.avatar.linkedWorkspace || '.',
           imInboxBound: false,
         }),
@@ -190,6 +194,12 @@ export function CompanionDmThreadsBar({
           <span>{t('companionUx.dm.newTopicBtn')}</span>
         </button>
       )}
+      <CompanionHistoryPopover
+        bot={bot}
+        activeSessionId={activeSessionId}
+        onSelectSession={(sid) => onSelectSession(sid)}
+        onStartNewChat={() => (onStartNewChat ? onStartNewChat() : onSelectSession(null))}
+      />
     </div>
   );
 }

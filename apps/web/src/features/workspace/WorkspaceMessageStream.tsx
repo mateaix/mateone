@@ -648,6 +648,13 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       onStartCompanionChat?.(activeDmCompanion);
                     }
                   }}
+                  onStartNewChat={() =>
+                    (onStartCompanionChat as ((bot: SidebarBotSummary, prompt?: string, opts?: { forceNew?: boolean }) => void) | undefined)?.(
+                      activeDmCompanion,
+                      undefined,
+                      { forceNew: true },
+                    )
+                  }
                   onSessionsMutated={onSessionsMutated}
                 />
               </div>

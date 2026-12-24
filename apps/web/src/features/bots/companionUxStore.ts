@@ -136,6 +136,15 @@ export function findCompanionIdForDmSession(sessionId: string | null | undefined
       return botId;
     }
   }
+  const hist = readStorageJson<Record<string, Array<{ sessionId: string }>>>(
+    'mateone.companion.history.v1',
+    {},
+  );
+  for (const [botId, entries] of Object.entries(hist)) {
+    if (Array.isArray(entries) && entries.some((entry) => entry.sessionId === sessionId)) {
+      return botId;
+    }
+  }
   return null;
 }
 

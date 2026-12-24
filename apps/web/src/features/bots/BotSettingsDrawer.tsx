@@ -1,5 +1,6 @@
 import { CompanionFallbackChainEditor } from './CompanionFallbackChainEditor';
 import { CompanionImBindingPanel } from './CompanionImBindingPanel';
+import { CompanionHistoryList } from './CompanionHistoryPopover';
 import { CompanionMemoryPanel } from './CompanionMemoryPanel';
 import { CompanionQuickTestButton } from './CompanionQuickTestButton';
 import { AvatarPicker, CompanionAvatar, findIcon } from './CompanionAvatar';
@@ -79,6 +80,7 @@ export function BotSettingsDrawer({
   onDeleted,
   onDuplicated,
   onCreatedAndChat,
+  onOpenSession,
 }: {
   open: boolean;
   bot: RawBotProfile | null;
@@ -99,6 +101,7 @@ export function BotSettingsDrawer({
   onDeleted: () => Promise<void> | void;
   onDuplicated: (created: RawBotProfile) => void;
   onCreatedAndChat?: (created: RawBotProfile) => void;
+  onOpenSession?: (sessionId: string) => void;
 }) {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<'profile' | 'engine' | 'workspace' | 'memory'>('profile');
@@ -1194,6 +1197,25 @@ export function BotSettingsDrawer({
               rolePrompt={rolePrompt}
               systemInstructions={systemInstructions}
             />
+            <div
+              data-testid="bot-drawer-history-card"
+              className="space-y-2 rounded-xl border p-3"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                backgroundColor: 'var(--mo-bg-surface)',
+              }}
+            >
+              <div className="text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                {t('companionHistory.title', { name: name || bot.name })}
+              </div>
+              <CompanionHistoryList
+                bot={bot}
+                onSelectSession={(sid) => {
+                  onClose();
+                  onOpenSession?.(sid);
+                }}
+              />
+            </div>
             <CompanionImBindingPanel botId={bot.id} />
           </section>
           )}

@@ -82,8 +82,10 @@ interface ImBindingSummary {
 
 export function BotsView({
   onStartCompanionChat,
+  onOpenSession,
 }: {
   onStartCompanionChat?: (bot: SidebarBotSummary, initialPrompt?: string) => void;
+  onOpenSession?: (sessionId: string) => void;
 }) {
   const { t } = useI18n();
 
@@ -868,6 +870,7 @@ export function BotsView({
           setDrawerOpen(true);
         }}
         onCreatedAndChat={(created) => onStartCompanionChat?.(created as SidebarBotSummary)}
+        onOpenSession={onOpenSession}
       />
 
       <CompanionCreateModal

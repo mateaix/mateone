@@ -14,6 +14,15 @@ import { AgentMarketDetailModal } from './AgentMarketDetailModal';
 import { buildBotUpsertPayload } from './companionTypes';
 import { useI18n } from '../../i18n';
 
+interface CatalogPluginEntry {
+  pluginId: string;
+  name: string;
+  nameZh?: string;
+  version: string;
+  schemaVersion: number;
+  manifestJson: string;
+}
+
 export function EnterpriseRolePacksPanel({
   onHired,
   existingBotNames = [],
@@ -27,29 +36,74 @@ export function EnterpriseRolePacksPanel({
   existingRolePrompts?: string[];
   existingBots?: SidebarBotSummary[];
   cliHarnesses?: LocalCliHarnessInfo[];
-  onStartChat?: (bot: SidebarBotSummary) => void;
+  onStartChat?: (bot: SidebarBotSummary, initialPrompt?: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const preferZh = locale === 'zh-CN';
   const [deptFilter, setDeptFilter] = useState<'all' | 'product' | 'engineering' | 'business'>('all');
   const [hiringId, setHiringId] = useState<string | null>(null);
   const [hiredIds, setHiredIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [detailPack, setDetailPack] = useState<EnterpriseRolePack | null>(null);
   const [installedPluginIds, setInstalledPluginIds] = useState<Set<string>>(() => new Set());
+  const [catalogPlugins, setCatalogPlugins] = useState<Map<string, CatalogPluginEntry>>(
+    () => new Map(),
+  );
+  const [installingToolId, setInstallingToolId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!detailPack) return;
     let active = true;
-    void apiRequest<Array<{ pluginId?: string }>>('/api/v1/plugins')
-      .then((list) => {
-        if (!active || !Array.isArray(list)) return;
-        setInstalledPluginIds(new Set(list.map((p) => String(p.pluginId ?? '')).filter(Boolean)));
-      })
-      .catch(() => {});
+    void Promise.all([
+      apiRequest<Array<{ pluginId?: string }>>('/api/v1/plugins').catch(() => null),
+      apiRequest<{ plugins?: CatalogPluginEntry[] }>('/api/v1/marketplace/catalog').catch(
+        () => null,
+      ),
+    ]).then(([installedList, catalog]) => {
+      if (!active) return;
+      if (Array.isArray(installedList)) {
+        setInstalledPluginIds(
+          new Set(installedList.map((p) => String(p.pluginId ?? '')).filter(Boolean)),
+        );
+      }
+      if (catalog && Array.isArray(catalog.plugins)) {
+        const nextMap = new Map<string, CatalogPluginEntry>();
+        for (const entry of catalog.plugins) {
+          if (entry?.pluginId) nextMap.set(entry.pluginId, entry);
+        }
+        setCatalogPlugins(nextMap);
+      }
+    });
     return () => {
       active = false;
     };
   }, [detailPack]);
+
+  const handleInstallTool = async (pluginId: string) => {
+    const entry = catalogPlugins.get(pluginId);
+    if (!entry || installingToolId) return;
+    setInstallingToolId(pluginId);
+    setNotice(null);
+    try {
+      await apiRequest('/api/v1/plugins', {
+        method: 'POST',
+        body: JSON.stringify({
+          pluginId: entry.pluginId,
+          name: preferZh && entry.nameZh ? entry.nameZh : entry.name,
+          version: entry.version,
+          schemaVersion: entry.schemaVersion,
+          manifestJson: entry.manifestJson,
+          enabled: true,
+        }),
+      });
+      setInstalledPluginIds((prev) => new Set([...prev, entry.pluginId]));
+      setNotice(t('rolePacks.toolInstalledNotice', { id: entry.pluginId }));
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Install failed');
+    } finally {
+      setInstallingToolId(null);
+    }
+  };
 
   const visiblePacks = ENTERPRISE_ROLE_PACKS.filter(
     (p) => deptFilter === 'all' || p.department === deptFilter,
@@ -66,11 +120,15 @@ export function EnterpriseRolePacksPanel({
     hiredIds.includes(pack.id) ||
     isRolePackAlreadyHired(pack, t(`rolePacks.item.${pack.id}.name`), existingBotNames, existingRolePrompts);
 
-  const handleHire = async (pack: EnterpriseRolePack, openChatAfter = false) => {
+  const handleHire = async (
+    pack: EnterpriseRolePack,
+    openChatAfter = false,
+    initialPrompt?: string,
+  ) => {
     const existing = findMatchedBot(pack);
     if (existing && openChatAfter && onStartChat) {
       setDetailPack(null);
-      onStartChat(existing);
+      onStartChat(existing, initialPrompt);
       return;
     }
     if (isHired(pack) || hiringId === pack.id) {
@@ -90,12 +148,18 @@ export function EnterpriseRolePacksPanel({
           buildBotUpsertPayload({
             name: displayName,
             rolePrompt: pack.rolePrompt,
-            systemInstructions: pack.systemInstructions,
+            systemInstructions:
+              preferZh && pack.systemInstructionsZh
+                ? pack.systemInstructionsZh
+                : pack.systemInstructions,
             defaultHarness: resolvedHarness,
             emoji: pack.emoji,
             color: pack.color,
             permissionPolicy: pack.permissionPolicy,
-            starterPrompts: pack.starterPrompts,
+            starterPrompts:
+              preferZh && pack.starterPromptsZh?.length
+                ? pack.starterPromptsZh
+                : pack.starterPrompts,
           }),
         ),
       });
@@ -104,7 +168,7 @@ export function EnterpriseRolePacksPanel({
       await onHired();
       if (openChatAfter && created?.id && onStartChat) {
         setDetailPack(null);
-        onStartChat(created);
+        onStartChat(created, initialPrompt);
       }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Hire failed');
@@ -254,6 +318,12 @@ export function EnterpriseRolePacksPanel({
         hired={detailPack ? isHired(detailPack) : false}
         busy={Boolean(detailPack && hiringId === detailPack.id)}
         installedPluginIds={installedPluginIds}
+        installableToolIds={new Set(catalogPlugins.keys())}
+        installingToolId={installingToolId}
+        onInstallTool={(pluginId) => void handleInstallTool(pluginId)}
+        onSelectStarterPrompt={(prompt) => {
+          if (detailPack) void handleHire(detailPack, true, prompt);
+        }}
         onClose={() => setDetailPack(null)}
         onHireAndChat={() => {
           if (detailPack) void handleHire(detailPack, true);

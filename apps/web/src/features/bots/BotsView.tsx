@@ -82,7 +82,7 @@ interface ImBindingSummary {
 export function BotsView({
   onStartCompanionChat,
 }: {
-  onStartCompanionChat?: (bot: SidebarBotSummary) => void;
+  onStartCompanionChat?: (bot: SidebarBotSummary, initialPrompt?: string) => void;
 }) {
   const { t } = useI18n();
 

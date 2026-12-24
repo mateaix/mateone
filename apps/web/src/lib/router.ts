@@ -36,7 +36,7 @@ export function isSettingsSection(section: NavSection): boolean {
 const NAV_SECTION_SET = new Set<string>(NAV_SECTIONS);
 
 export function sectionToPath(section: NavSection, sessionId?: string | null): string {
-  const base = `/${section}`;
+  const base = section === 'orca' ? '/teams' : `/${section}`;
   if (sessionId && section === 'chat') {
     return `${base}?session=${encodeURIComponent(sessionId)}`;
   }
@@ -50,6 +50,9 @@ export function parseSectionFromPath(pathname: string): NavSection {
   }
   if (firstSegment === 'automations') {
     return 'scheduler';
+  }
+  if (firstSegment === 'teams') {
+    return 'orca';
   }
   if (NAV_SECTION_SET.has(firstSegment)) {
     return firstSegment as NavSection;

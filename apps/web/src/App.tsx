@@ -190,8 +190,11 @@ function WorkspaceRoot() {
     }
   }, [activeSessionId]);
 
-  const handleStartCompanionChat = useCallback((bot: SidebarBotSummary) => {
+  const handleStartCompanionChat = useCallback((bot: SidebarBotSummary, initialPrompt?: string) => {
     setSelectedCompanion(bot);
+    if (initialPrompt?.trim()) {
+      setPrefillDraft({ text: initialPrompt.trim(), nonce: Date.now() });
+    }
     setSection('chat');
     setLastMainSection('chat');
     setActiveSessionId(null);

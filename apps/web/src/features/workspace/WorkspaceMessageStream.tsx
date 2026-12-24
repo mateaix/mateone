@@ -38,6 +38,7 @@ import { formatToolCallDisplay } from './toolCallDisplay';
 import { PersistedToolCallsFold } from './PersistedToolCallsFold';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
 import { CompanionLearningFooter } from './CompanionLearningFooter';
+import { NextStepSuggestionsBar } from './NextStepSuggestionsBar';
 import {
   CONTEXT_RESET_UPDATED_EVENT,
   clearSessionContextReset,
@@ -725,7 +726,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
             </div>
           )}
           <div className="mo-chat-text-scale space-y-6 pb-10">
-            {persistedMessages.map((m, msgIdx) => {
+            {(() => {
+              const lastAssistantId = [...persistedMessages].reverse().find((pm) => pm.role === 'assistant')?.id ?? null;
+              return persistedMessages.map((m, msgIdx) => {
               if (m.role === 'user') {
                 const parsedUser = parseUserDisplayParts(m.contentText ?? '');
                 const isEditingThis = editingMsgId === m.id && Boolean(onCommitInlineEdit);
@@ -1100,13 +1103,21 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                         />
                       );
                     })()}
+                    {m.id === lastAssistantId && !streaming && !chatError && !clarificationCard && !trailingUnansweredBody && onQuickSendPrompt && (
+                      <NextStepSuggestionsBar
+                        content={m.contentText ?? ''}
+                        hasChangeSet={Boolean(badge?.changeSet?.files?.length || (badge?.turnId && turnChangeSets.some((cs) => cs.turnId === badge.turnId && cs.files.length > 0)))}
+                        onSelectPrompt={onQuickSendPrompt}
+                      />
+                    )}
                   </div>
                 </div>
                 {compaction?.afterMessageId === m.id && renderCompactionCard()}
                 {contextReset?.afterMessageId === m.id && renderContextResetDivider()}
                 </div>
               );
-            })}
+            });
+            })()}
             {compaction &&
               !persistedMessages.some((pm) => pm.id === compaction.afterMessageId) &&
               renderCompactionCard()}

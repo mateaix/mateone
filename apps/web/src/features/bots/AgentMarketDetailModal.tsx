@@ -1,4 +1,15 @@
-import { Brain, Check, MessageSquare, Plug, Plus, Sparkles, Wrench } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Brain,
+  Check,
+  Download,
+  Loader2,
+  MessageSquare,
+  Plug,
+  Plus,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiModal } from '../../components/ui';
 import type { EnterpriseRolePack } from '../../lib/enterpriseP2';
@@ -10,6 +21,10 @@ export function AgentMarketDetailModal({
   hired,
   busy = false,
   installedPluginIds,
+  installableToolIds,
+  installingToolId = null,
+  onInstallTool,
+  onSelectStarterPrompt,
   onClose,
   onHireAndChat,
   onChatNow,
@@ -20,16 +35,24 @@ export function AgentMarketDetailModal({
   hired: boolean;
   busy?: boolean;
   installedPluginIds: ReadonlySet<string>;
+  installableToolIds?: ReadonlySet<string>;
+  installingToolId?: string | null;
+  onInstallTool?: (pluginId: string) => void;
+  onSelectStarterPrompt?: (prompt: string) => void;
   onClose: () => void;
   onHireAndChat: () => void;
   onChatNow?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   if (!pack) return null;
 
+  const isZh = locale === 'zh-CN';
+  const instructionsText = isZh && pack.systemInstructionsZh ? pack.systemInstructionsZh : pack.systemInstructions;
   const skills = pack.recommendedSkills ?? [];
   const tools = pack.recommendedTools ?? [];
-  const remembers = pack.remembers ?? [];
+  const remembers = isZh && pack.remembersZh?.length ? pack.remembersZh : (pack.remembers ?? []);
+  const starters =
+    isZh && pack.starterPromptsZh?.length ? pack.starterPromptsZh : pack.starterPrompts;
 
   return (
     <UiModal
@@ -90,7 +113,7 @@ export function AgentMarketDetailModal({
               color: 'var(--mo-fg-secondary)',
             }}
           >
-            {pack.systemInstructions}
+            {instructionsText}
           </div>
         </div>
 
@@ -137,6 +160,8 @@ export function AgentMarketDetailModal({
             >
               {tools.map((toolId) => {
                 const isInstalled = installedPluginIds.has(toolId);
+                const canInstall = !isInstalled && Boolean(installableToolIds?.has(toolId) && onInstallTool);
+                const isInstalling = installingToolId === toolId;
                 return (
                   <li
                     key={toolId}
@@ -146,18 +171,52 @@ export function AgentMarketDetailModal({
                     <span className="truncate font-mono text-[11.5px]" style={{ color: 'var(--mo-fg-primary)' }}>
                       {toolId}
                     </span>
-                    <span
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
-                      style={{
-                        backgroundColor: isInstalled ? 'rgba(16,185,129,0.12)' : 'var(--mo-pill-bg)',
-                        color: isInstalled ? '#059669' : 'var(--mo-fg-muted)',
-                      }}
-                    >
-                      {isInstalled && <Check className="h-2.5 w-2.5" />}
-                      <span>
-                        {isInstalled ? t('rolePacks.toolInstalled') : t('rolePacks.toolNotInstalled')}
+                    {isInstalled ? (
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: 'rgba(16,185,129,0.12)',
+                          color: '#059669',
+                        }}
+                      >
+                        <Check className="h-2.5 w-2.5" />
+                        <span>{t('rolePacks.toolInstalled')}</span>
                       </span>
-                    </span>
+                    ) : canInstall ? (
+                      <button
+                        type="button"
+                        data-testid={`agent-market-install-tool-${toolId}`}
+                        disabled={Boolean(installingToolId)}
+                        onClick={() => onInstallTool?.(toolId)}
+                        className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium transition-colors disabled:opacity-50"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-canvas)',
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-primary)',
+                        }}
+                      >
+                        {isInstalling ? (
+                          <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                        ) : (
+                          <Download className="h-2.5 w-2.5" />
+                        )}
+                        <span>
+                          {isInstalling
+                            ? t('rolePacks.installingToolBtn')
+                            : t('rolePacks.installToolBtn')}
+                        </span>
+                      </button>
+                    ) : (
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--mo-pill-bg)',
+                          color: 'var(--mo-fg-muted)',
+                        }}
+                      >
+                        <span>{t('rolePacks.toolNotInstalled')}</span>
+                      </span>
+                    )}
                   </li>
                 );
               })}
@@ -190,24 +249,38 @@ export function AgentMarketDetailModal({
         )}
 
         {/* Starter Prompts */}
-        {pack.starterPrompts.length > 0 && (
+        {starters.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-              {t('rolePacks.sectionStarters')}
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                {t('rolePacks.sectionStarters')}
+              </div>
+              {onSelectStarterPrompt && (
+                <span className="text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {t('rolePacks.starterClickHint')}
+                </span>
+              )}
             </div>
             <div className="space-y-1">
-              {pack.starterPrompts.map((prompt) => (
-                <div
+              {starters.map((prompt, idx) => (
+                <button
                   key={prompt}
-                  className="rounded-lg border px-2.5 py-1.5 text-[11.5px]"
+                  type="button"
+                  data-testid={`agent-market-starter-${idx}`}
+                  disabled={busy}
+                  onClick={() => onSelectStarterPrompt?.(prompt)}
+                  className="mo-hover flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] transition-colors disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--mo-bg-canvas)',
                     borderColor: 'var(--mo-border-default)',
                     color: 'var(--mo-fg-secondary)',
                   }}
                 >
-                  {prompt}
-                </div>
+                  <span className="min-w-0 flex-1">{prompt}</span>
+                  {onSelectStarterPrompt && (
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                  )}
+                </button>
               ))}
             </div>
           </div>

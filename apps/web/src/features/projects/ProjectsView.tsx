@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3,
-  Briefcase,
   CheckSquare,
-  Clapperboard,
-  Code2,
-  Compass,
   FileText,
   FolderKanban,
   FolderOpen,
@@ -22,7 +17,8 @@ import {
 import { useI18n } from '../../i18n';
 import { fetchWorkspaceTree, readWorkspaceFile, type WorkspaceFileEntry } from '../../lib/localRuntime';
 import { UiEmptyState, UiInput, UiPageHeader, UiSegmentedControl, UiTextarea } from '../../components/ui';
-import { getAppDisplayName, resolveScenarioApps, type ProjectKind } from '../apps/appsCatalog';
+import { AppIconBadge } from '../apps/AppIconBadge';
+import { getAppDisplayName, resolveScenarioApps, type AppIconKey, type ProjectKind } from '../apps/appsCatalog';
 import { CreateProjectModal } from './CreateProjectModal';
 import { listProjectDocs, writeProjectDoc, type ProjectDocItemDto } from './projectsApi';
 import {
@@ -37,12 +33,12 @@ import {
 } from './projectsStore';
 import { ProjectVersionPanel } from './ProjectVersionPanel';
 
-const KIND_ICON: Record<ProjectKind, typeof Code2> = {
-  code: Code2,
-  product: Compass,
-  content: Clapperboard,
-  business: Briefcase,
-  data: BarChart3,
+const KIND_APP_ICON: Record<ProjectKind, AppIconKey> = {
+  code: 'code',
+  product: 'compass',
+  content: 'clapperboard',
+  business: 'briefcase',
+  data: 'pieChart',
 };
 
 type DetailTab = 'overview' | 'docs' | 'files' | 'versions';
@@ -65,6 +61,13 @@ export function ProjectsView({
   const [createOpen, setCreateOpen] = useState(false);
 
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => setConfirmDeleteId(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
 
   // Docs tab
   const [docs, setDocs] = useState<ProjectDocItemDto[]>([]);
@@ -258,7 +261,6 @@ export function ProjectsView({
 
             <div className="space-y-1">
               {filteredProjects.map((project) => {
-                const Icon = KIND_ICON[project.kind] ?? FolderKanban;
                 const active = activeProject?.id === project.id;
                 const doneCount = project.tasks.filter((tk) => tk.done).length;
                 return (
@@ -269,14 +271,15 @@ export function ProjectsView({
                     onClick={() => {
                       setSelectedId(project.id);
                       setTab('overview');
+                      setConfirmDeleteId(null);
                     }}
-                    className="mo-hover flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors"
+                    className="mo-hover flex w-full cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors"
                     style={{
                       backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
                       borderColor: active ? 'var(--mo-border-default)' : 'transparent',
                     }}
                   >
-                    <Icon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--mo-fg-secondary)' }} />
+                    <AppIconBadge icon={KIND_APP_ICON[project.kind] ?? 'compass'} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                         {project.name}
@@ -306,37 +309,54 @@ export function ProjectsView({
               style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="truncate text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                      {activeProject.name}
-                    </h2>
-                    <span
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-emerald-600 dark:text-emerald-400"
-                    >
-                      <ShieldCheck className="h-3 w-3" />
-                      <span>{t('projects.protectedBadge')}</span>
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                    <FolderOpen className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{activeProject.rootPath}</span>
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <AppIconBadge icon={KIND_APP_ICON[activeProject.kind] ?? 'compass'} size="md" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-lg font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {activeProject.name}
+                      </h2>
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-emerald-600 dark:text-emerald-400"
+                      >
+                        <ShieldCheck className="h-3 w-3" />
+                        <span>{t('projects.protectedBadge')}</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      <FolderOpen className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{activeProject.rootPath}</span>
+                    </div>
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      deleteManagedProject(activeProject.id);
-                    }}
-                    className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
-                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
-                    title={t('projects.action.removeProject')}
-                    aria-label={t('projects.action.removeProject')}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {confirmDeleteId === activeProject.id ? (
+                    <button
+                      type="button"
+                      data-testid="project-confirm-delete-btn"
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        deleteManagedProject(activeProject.id);
+                      }}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-red-500/45 bg-red-500/10 px-3 text-xs font-semibold text-red-600 dark:text-red-400"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>{t('projects.action.confirmRemove')}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="project-delete-btn"
+                      onClick={() => setConfirmDeleteId(activeProject.id)}
+                      className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
+                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                      title={t('projects.action.removeProject')}
+                      aria-label={t('projects.action.removeProject')}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     data-testid="project-enter-workspace-btn"
@@ -389,14 +409,14 @@ export function ProjectsView({
                               setActiveProjectRoot(activeProject.rootPath);
                               onOpenProjectInWorkspace(activeProject, { appIds: [app.id] });
                             }}
-                            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
+                            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border pl-2 pr-3 text-xs font-medium"
                             style={{
                               backgroundColor: 'var(--mo-bg-canvas)',
                               borderColor: 'var(--mo-border-default)',
                               color: 'var(--mo-fg-primary)',
                             }}
                           >
-                            <span>{app.emoji}</span>
+                            <AppIconBadge icon={app.icon} color={app.color} size="xs" />
                             <span>{getAppDisplayName(app, isZh)}</span>
                           </button>
                         ))}

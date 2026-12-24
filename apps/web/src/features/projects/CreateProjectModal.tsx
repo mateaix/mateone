@@ -1,21 +1,18 @@
 import { useEffect, useState } from 'react';
 import {
-  BarChart3,
-  Briefcase,
   ChevronDown,
   ChevronRight,
-  Clapperboard,
-  Code2,
-  Compass,
   FolderPlus,
   Loader2,
   ShieldCheck,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiInput, UiModal, UiSegmentedControl, UiTextarea } from '../../components/ui';
+import { AppIconBadge } from '../apps/AppIconBadge';
 import {
-  SCENARIO_APPS,
+  getAllScenarioApps,
   getAppDisplayName,
+  type AppIconKey,
   type ProjectKind,
 } from '../apps/appsCatalog';
 import {
@@ -32,13 +29,13 @@ import {
 
 const KIND_OPTIONS: ReadonlyArray<{
   kind: ProjectKind;
-  icon: typeof Code2;
+  icon: AppIconKey;
 }> = [
-  { kind: 'code', icon: Code2 },
-  { kind: 'product', icon: Compass },
-  { kind: 'content', icon: Clapperboard },
-  { kind: 'business', icon: Briefcase },
-  { kind: 'data', icon: BarChart3 },
+  { kind: 'code', icon: 'code' },
+  { kind: 'product', icon: 'compass' },
+  { kind: 'content', icon: 'clapperboard' },
+  { kind: 'business', icon: 'briefcase' },
+  { kind: 'data', icon: 'pieChart' },
 ];
 
 export function CreateProjectModal({
@@ -68,7 +65,7 @@ export function CreateProjectModal({
   const [appIds, setAppIds] = useState<string[]>(PROJECT_KIND_DEFAULT_APPS[initialKind]);
   const [parentDir, setParentDir] = useState('');
   const [importPath, setImportPath] = useState('');
-  const [showLocation, setShowLocation] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,7 +77,7 @@ export function CreateProjectModal({
     setSummary('');
     setAppIds(initialAppIds?.length ? initialAppIds : PROJECT_KIND_DEFAULT_APPS[initialKind]);
     setImportPath('');
-    setShowLocation(false);
+    setShowOptions(false);
     setError(null);
     void fetchDefaultProjectsRoot()
       .then((res) => setParentDir(res.defaultRoot))
@@ -157,6 +154,8 @@ export function CreateProjectModal({
     }
   };
 
+  const availableApps = getAllScenarioApps();
+
   return (
     <UiModal
       open={open}
@@ -164,6 +163,36 @@ export function CreateProjectModal({
       title={t('projects.create.title')}
       subtitle={t('projects.create.subtitle')}
       size="lg"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            <span>{t('projects.create.autoProtectNote')}</span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSubmit(false)}
+              className="mo-hover h-9 cursor-pointer rounded-full border px-4 text-xs font-medium disabled:opacity-50"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+            >
+              {t('projects.create.createOnly')}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              data-testid="project-create-submit-btn"
+              onClick={() => void handleSubmit(true)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold disabled:opacity-50"
+              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+            >
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}
+              <span>{t('projects.create.createAndOpen')}</span>
+            </button>
+          </div>
+        </div>
+      }
     >
       <div className="space-y-4">
         <UiSegmentedControl
@@ -214,7 +243,6 @@ export function CreateProjectModal({
           </label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
             {KIND_OPTIONS.map((opt) => {
-              const Icon = opt.icon;
               const active = kind === opt.kind;
               return (
                 <button
@@ -228,7 +256,7 @@ export function CreateProjectModal({
                     color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
                   }}
                 >
-                  <Icon className="h-4 w-4" />
+                  <AppIconBadge icon={opt.icon} size="sm" />
                   <span className="text-[11px] font-medium">{t(`projects.kind.${opt.kind}`)}</span>
                 </button>
               );
@@ -248,89 +276,63 @@ export function CreateProjectModal({
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
-            {t('projects.create.appsLabel')}
-          </label>
-          <div className="flex flex-wrap gap-1.5">
-            {SCENARIO_APPS.map((app) => {
-              const active = appIds.includes(app.id);
-              return (
-                <button
-                  key={app.id}
-                  type="button"
-                  onClick={() => toggleApp(app.id)}
-                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors"
-                  style={{
-                    backgroundColor: active ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
-                    borderColor: active ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
-                    color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
-                  }}
-                >
-                  <span>{app.emoji}</span>
-                  <span>{getAppDisplayName(app, isZh)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {mode === 'create' && (
-          <div
-            className="rounded-xl border"
-            style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
-          >
-            <button
-              type="button"
-              onClick={() => setShowLocation((v) => !v)}
-              className="mo-hover flex w-full cursor-pointer items-center justify-between px-3 py-2 text-[11px] font-medium"
-              style={{ color: 'var(--mo-fg-muted)' }}
-            >
-              <span>{t('projects.create.locationToggle')}</span>
-              {showLocation ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            </button>
-            {showLocation && (
-              <div className="border-t p-3" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <UiInput
-                  value={parentDir}
-                  onChange={(e) => setParentDir(e.target.value)}
-                  placeholder="~/MateOneProjects"
-                />
-              </div>
-            )}
-          </div>
-        )}
-
+        {/* Collapsible Linked Apps & Folder Options */}
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t pt-4"
-          style={{ borderColor: 'var(--mo-border-default)' }}
+          className="rounded-xl border"
+          style={{ backgroundColor: 'var(--mo-bg-canvas)', borderColor: 'var(--mo-border-default)' }}
         >
-          <span className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            <span>{t('projects.create.autoProtectNote')}</span>
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSubmit(false)}
-              className="mo-hover h-9 cursor-pointer rounded-full border px-4 text-xs font-medium disabled:opacity-50"
-              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-            >
-              {t('projects.create.createOnly')}
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              data-testid="project-create-submit-btn"
-              onClick={() => void handleSubmit(true)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold disabled:opacity-50"
-              style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-            >
-              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}
-              <span>{t('projects.create.createAndOpen')}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="project-create-options-toggle"
+            onClick={() => setShowOptions((v) => !v)}
+            className="mo-hover flex w-full cursor-pointer items-center justify-between px-3 py-2.5 text-[11.5px] font-medium"
+            style={{ color: 'var(--mo-fg-secondary)' }}
+          >
+            <span>{t('projects.create.optionsToggle', { count: appIds.length })}</span>
+            {showOptions ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </button>
+          {showOptions && (
+            <div className="space-y-3 border-t p-3" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
+                  {t('projects.create.appsLabel')}
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableApps.map((app) => {
+                    const active = appIds.includes(app.id);
+                    return (
+                      <button
+                        key={app.id}
+                        type="button"
+                        onClick={() => toggleApp(app.id)}
+                        className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border pl-1.5 pr-2.5 text-[11px] transition-colors"
+                        style={{
+                          backgroundColor: active ? 'var(--mo-send-bg)' : 'var(--mo-bg-surface)',
+                          borderColor: active ? 'var(--mo-send-bg)' : 'var(--mo-border-default)',
+                          color: active ? 'var(--mo-send-fg)' : 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        <AppIconBadge icon={app.icon} color={app.color} size="xs" />
+                        <span>{getAppDisplayName(app, isZh)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {mode === 'create' && (
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
+                    {t('projects.create.locationToggle')}
+                  </label>
+                  <UiInput
+                    value={parentDir}
+                    onChange={(e) => setParentDir(e.target.value)}
+                    placeholder="~/MateOneProjects"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </UiModal>

@@ -7,7 +7,7 @@ export interface UiModalProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
-  size?: 'md' | 'lg' | 'xl';
+  size?: 'md' | 'lg' | 'xl' | '2xl';
   mobileSheet?: boolean;
   footer?: ReactNode;
   children: ReactNode;
@@ -38,7 +38,13 @@ export function UiModal({
   if (!open) return null;
 
   const maxWClass =
-    size === 'xl' ? 'max-w-2xl' : size === 'lg' ? 'max-w-xl' : 'max-w-lg';
+    size === '2xl'
+      ? 'max-w-4xl'
+      : size === 'xl'
+        ? 'max-w-2xl'
+        : size === 'lg'
+          ? 'max-w-xl'
+          : 'max-w-lg';
 
   return createPortal(
     <div

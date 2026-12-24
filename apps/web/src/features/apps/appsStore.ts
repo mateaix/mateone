@@ -1,7 +1,11 @@
+import type { ScenarioAppDef } from './appsCatalog';
+
+export const CUSTOM_APPS_KEY = 'mateone.apps.custom.v1';
 export const SAVED_APP_COMBOS_KEY = 'mateone.apps.combos.v1';
 export const RECENT_APPS_KEY = 'mateone.apps.recent.v1';
 export const APPS_UPDATED_EVENT = 'mateone:apps-updated';
 
+const MAX_CUSTOM_APPS = 48;
 const MAX_SAVED_COMBOS = 24;
 const MAX_RECENT_APPS = 8;
 
@@ -120,6 +124,74 @@ export function deleteAppCombo(comboId: string): SavedAppCombo[] {
   if (storage) {
     try {
       storage.setItem(SAVED_APP_COMBOS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  emitAppsUpdated();
+  return next;
+}
+
+export function readCustomApps(): ScenarioAppDef[] {
+  const storage = getSafeStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(CUSTOM_APPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is ScenarioAppDef => {
+        if (!item || typeof item !== 'object') return false;
+        const row = item as Partial<ScenarioAppDef>;
+        return (
+          typeof row.id === 'string' &&
+          row.id.trim().length > 0 &&
+          (typeof row.nameZh === 'string' || typeof row.nameEn === 'string')
+        );
+      })
+      .map((item) => ({ ...item, isCustom: true }))
+      .slice(0, MAX_CUSTOM_APPS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomApp(
+  input: Omit<ScenarioAppDef, 'id' | 'isCustom'> & { id?: string },
+): ScenarioAppDef {
+  const now = Date.now();
+  const current = readCustomApps();
+  const cleanId =
+    input.id?.trim() ||
+    `custom-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const existing = current.find((a) => a.id === cleanId);
+  const record: ScenarioAppDef = {
+    ...input,
+    id: cleanId,
+    isCustom: true,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+  const next = [record, ...current.filter((a) => a.id !== cleanId)].slice(0, MAX_CUSTOM_APPS);
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.setItem(CUSTOM_APPS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  emitAppsUpdated();
+  return record;
+}
+
+export function deleteCustomApp(appId: string): ScenarioAppDef[] {
+  const storage = getSafeStorage();
+  const next = readCustomApps().filter((a) => a.id !== appId);
+  if (storage) {
+    try {
+      storage.setItem(CUSTOM_APPS_KEY, JSON.stringify(next));
     } catch {
       // ignore storage errors
     }

@@ -4,6 +4,7 @@ import {
   Check,
   Layers,
   LayoutGrid,
+  Pencil,
   Play,
   Plus,
   Puzzle,
@@ -15,6 +16,7 @@ import {
 import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiEmptyState, UiInput, UiPageHeader } from '../../components/ui';
+import { AppBuilderModal } from './AppBuilderModal';
 import { AppDetailModal } from './AppDetailModal';
 import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
 import {
@@ -30,6 +32,8 @@ import {
 import {
   APPS_UPDATED_EVENT,
   deleteAppCombo,
+  deleteCustomApp,
+  readCustomApps,
   readRecentAppIds,
   readSavedAppCombos,
   recordRecentAppUse,
@@ -61,8 +65,16 @@ export function AppsView({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [comboName, setComboName] = useState('');
   const [savedCombos, setSavedCombos] = useState<SavedAppCombo[]>(() => readSavedAppCombos());
+  const [customApps, setCustomApps] = useState<ScenarioAppDef[]>(() => readCustomApps());
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentAppIds());
   const [detailApp, setDetailApp] = useState<ScenarioAppDef | null>(null);
+  const [builderPrompt, setBuilderPrompt] = useState('');
+  const [builderState, setBuilderState] = useState<{
+    open: boolean;
+    initialPrompt: string;
+    editingApp: ScenarioAppDef | null;
+    forkFromApp: ScenarioAppDef | null;
+  }>({ open: false, initialPrompt: '', editingApp: null, forkFromApp: null });
   const [equipState, setEquipState] = useState<{
     open: boolean;
     apps: ScenarioAppDef[];
@@ -73,6 +85,7 @@ export function AppsView({
   useEffect(() => {
     const sync = () => {
       setSavedCombos(readSavedAppCombos());
+      setCustomApps(readCustomApps());
       setRecentIds(readRecentAppIds());
     };
     window.addEventListener(APPS_UPDATED_EVENT, sync);
@@ -91,7 +104,7 @@ export function AppsView({
 
   const filteredApps = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return SCENARIO_APPS.filter((app) => {
+    return [...customApps, ...SCENARIO_APPS].filter((app) => {
       if (category !== 'all' && app.category !== category) return false;
       if (!q) return true;
       return (
@@ -103,7 +116,7 @@ export function AppsView({
         app.deliverablesEn.some((d) => d.toLowerCase().includes(q))
       );
     });
-  }, [category, query]);
+  }, [category, query, customApps]);
 
   const selectedApps = useMemo(() => resolveScenarioApps(selectedIds), [selectedIds]);
   const recentApps = useMemo(() => resolveScenarioApps(recentIds).slice(0, 4), [recentIds]);
@@ -142,6 +155,21 @@ export function AppsView({
         subtitle={t('apps.subtitle')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="apps-new-custom-btn"
+              onClick={() =>
+                setBuilderState({ open: true, initialPrompt: '', editingApp: null, forkFromApp: null })
+              }
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--mo-send-bg)',
+                color: 'var(--mo-send-fg)',
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{t('apps.custom.newBtn')}</span>
+            </button>
             <button
               type="button"
               data-testid="apps-combo-mode-toggle"
@@ -188,6 +216,77 @@ export function AppsView({
           {notice}
         </div>
       )}
+
+      {/* Conversational App Creator Strip */}
+      <div
+        className="rounded-2xl border p-3.5"
+        style={{
+          backgroundColor: 'var(--mo-bg-surface)',
+          borderColor: 'var(--mo-border-default)',
+        }}
+      >
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Sparkles className="h-4 w-4 shrink-0 text-indigo-500" />
+            <input
+              data-testid="apps-quick-builder-input"
+              value={builderPrompt}
+              onChange={(e) => setBuilderPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && builderPrompt.trim()) {
+                  e.preventDefault();
+                  const p = builderPrompt.trim();
+                  setBuilderPrompt('');
+                  setBuilderState({ open: true, initialPrompt: p, editingApp: null, forkFromApp: null });
+                }
+              }}
+              placeholder={t('apps.custom.barPlaceholder')}
+              className="w-full min-w-0 bg-transparent text-xs outline-none"
+              style={{ color: 'var(--mo-fg-primary)' }}
+            />
+          </div>
+          <button
+            type="button"
+            data-testid="apps-quick-builder-submit"
+            onClick={() => {
+              const p = builderPrompt.trim();
+              setBuilderPrompt('');
+              setBuilderState({ open: true, initialPrompt: p, editingApp: null, forkFromApp: null });
+            }}
+            className="mo-hover inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-medium whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+            <span>{t('apps.custom.barSubmit')}</span>
+          </button>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {(isZh
+            ? ['法务合同风险审查', '小红书爆款图文', '每周工作周报整理']
+            : ['Contract risk review', 'Social carousel planner', 'Weekly digest writer']
+          ).map((sample) => (
+            <button
+              key={sample}
+              type="button"
+              onClick={() =>
+                setBuilderState({ open: true, initialPrompt: sample, editingApp: null, forkFromApp: null })
+              }
+              className="mo-hover h-6 cursor-pointer rounded-full border px-2.5 text-[10.5px]"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              {sample}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Search + Category Pills */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -434,9 +533,23 @@ export function AppsView({
                       <div className="flex min-w-0 items-center gap-3">
                         <AppIconBadge icon={app.icon} color={app.color} size="md" />
                         <div className="min-w-0">
-                          <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                            {name}
-                          </h3>
+                          <div className="flex items-center gap-1.5">
+                            <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                              {name}
+                            </h3>
+                            {app.isCustom && (
+                              <span
+                                data-testid={`app-custom-badge-${app.id}`}
+                                className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium"
+                                style={{
+                                  backgroundColor: iconTheme.glow.replace('0.28', '0.16'),
+                                  color: iconTheme.accent,
+                                }}
+                              >
+                                {t('apps.custom.badge')}
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[11px] font-medium" style={{ color: iconTheme.accent }}>
                             {categoryLabel(app.category)}
                           </span>
@@ -516,6 +629,49 @@ export function AppsView({
                     >
                       {t('apps.action.details')}
                     </button>
+                    {app.isCustom && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBuilderState({
+                              open: true,
+                              initialPrompt: '',
+                              editingApp: app,
+                              forkFromApp: null,
+                            });
+                          }}
+                          className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-fg-secondary)',
+                          }}
+                          title={t('apps.custom.edit')}
+                          aria-label={t('apps.custom.edit')}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`app-delete-${app.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteCustomApp(app.id);
+                            setSelectedIds((prev) => prev.filter((id) => id !== app.id));
+                          }}
+                          className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-fg-muted)',
+                          }}
+                          title={t('common.delete')}
+                          aria-label={t('common.delete')}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       data-testid={`app-equip-${app.id}`}
@@ -650,6 +806,26 @@ export function AppsView({
         onClose={() => setDetailApp(null)}
         onLaunch={(app, prompt) => launchApps([app.id], prompt)}
         onEquip={(app, mode) => setEquipState({ open: true, apps: [app], mode })}
+        onForkCustomize={(app) =>
+          setBuilderState({ open: true, initialPrompt: '', editingApp: null, forkFromApp: app })
+        }
+      />
+
+      <AppBuilderModal
+        open={builderState.open}
+        initialPrompt={builderState.initialPrompt}
+        editingApp={builderState.editingApp}
+        forkFromApp={builderState.forkFromApp}
+        onClose={() => setBuilderState((prev) => ({ ...prev, open: false }))}
+        onSaved={(saved, action) => {
+          if (action === 'use') {
+            launchApps([saved.id]);
+          } else if (action === 'equip') {
+            setEquipState({ open: true, apps: [saved], mode: 'create' });
+          } else {
+            setNotice(t('apps.custom.savedNotice', { name: getAppDisplayName(saved, isZh) }));
+          }
+        }}
       />
 
       <EquipCompanionModal

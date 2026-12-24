@@ -51,7 +51,36 @@ export interface ScenarioAppDef {
   defaultProjectKind: ProjectKind;
   playbookZh: string;
   playbookEn: string;
+  isCustom?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
 }
+
+export const ALL_APP_ICONS: readonly AppIconKey[] = [
+  'clapperboard',
+  'compass',
+  'kanban',
+  'code',
+  'shield',
+  'trending',
+  'calculator',
+  'fileText',
+  'table',
+  'presentation',
+];
+
+export const APP_COLOR_BY_ICON: Record<AppIconKey, string> = {
+  clapperboard: 'rose',
+  compass: 'indigo',
+  kanban: 'amber',
+  code: 'emerald',
+  shield: 'violet',
+  trending: 'copper',
+  calculator: 'emerald',
+  fileText: 'indigo',
+  table: 'emerald',
+  presentation: 'rose',
+};
 
 export interface PresetAppCombo {
   id: string;
@@ -434,9 +463,36 @@ export const CURATED_APP_COMBOS: readonly PresetAppCombo[] = [
 const EQUIPPED_APPS_START = '<!-- mateone:equipped-apps:start -->';
 const EQUIPPED_APPS_END = '<!-- mateone:equipped-apps:end -->';
 
+function readStoredCustomAppsSafe(): ScenarioAppDef[] {
+  try {
+    const storage =
+      typeof window !== 'undefined' && window.localStorage
+        ? window.localStorage
+        : typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+          ? (globalThis as { localStorage?: Storage }).localStorage
+          : null;
+    if (!storage) return [];
+    const raw = storage.getItem('mateone.apps.custom.v1');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ScenarioAppDef =>
+        Boolean(item) && typeof item === 'object' && typeof (item as ScenarioAppDef).id === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function getAllScenarioApps(): ScenarioAppDef[] {
+  const custom = readStoredCustomAppsSafe();
+  return [...custom, ...SCENARIO_APPS];
+}
+
 export function getScenarioAppById(id: string): ScenarioAppDef | undefined {
   const clean = id.trim().toLowerCase();
-  return SCENARIO_APPS.find((app) => app.id === clean);
+  return getAllScenarioApps().find((app) => app.id.toLowerCase() === clean);
 }
 
 export function resolveScenarioApps(ids: readonly string[]): ScenarioAppDef[] {

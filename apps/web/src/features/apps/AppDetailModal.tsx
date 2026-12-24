@@ -4,6 +4,7 @@ import {
   Bot,
   ChevronDown,
   ChevronRight,
+  CopyPlus,
   Play,
   Sparkles,
 } from 'lucide-react';
@@ -18,12 +19,14 @@ export function AppDetailModal({
   onClose,
   onLaunch,
   onEquip,
+  onForkCustomize,
 }: {
   app: ScenarioAppDef | null;
   open: boolean;
   onClose: () => void;
   onLaunch: (app: ScenarioAppDef, starterPrompt?: string) => void;
   onEquip: (app: ScenarioAppDef, mode: 'create' | 'equip') => void;
+  onForkCustomize?: (app: ScenarioAppDef) => void;
 }) {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
@@ -191,6 +194,23 @@ export function AppDetailModal({
           className="flex flex-wrap items-center justify-end gap-2 border-t pt-4"
           style={{ borderColor: 'var(--mo-border-default)' }}
         >
+          {onForkCustomize && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onForkCustomize(app);
+              }}
+              className="mo-hover mr-auto inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <CopyPlus className="h-3.5 w-3.5" />
+              <span>{t('apps.custom.forkCustomize')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

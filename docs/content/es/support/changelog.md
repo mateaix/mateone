@@ -2,6 +2,15 @@
 
 Consulta las novedades y notas de actualización de cada versión oficial de MateOne. Para el historial completo e instaladores, visita [GitHub Releases](https://github.com/mateaix/mateone/releases), [Gitee Releases](https://gitee.com/mateos/mateone/releases) o el archivo [CHANGELOG.md](https://github.com/mateaix/mateone/blob/main/CHANGELOG.md) del repositorio.
 
+## v0.2.1 — 2026-12-24
+
+- **Selector de modelo de doble panel, esfuerzo y entregables**: Se añadió un selector buscable con prioridad para CLI listos, control directo de esfuerzo de razonamiento, vista previa HTML en sandbox, tarjetas de entregables (Markdown / HTML / PDF), resúmenes en la barra lateral y sugerencias de siguiente paso.
+- **Habilidades proactivas, playground MCP y mercado**: Nuevo popover de capacidades activas, importación/edición de `SKILL.md` y playground MCP en vivo; detalles mejorados en el mercado de plugins y agentes con 8 paquetes de rol, instalación en un clic y prompts iniciales.
+- **Squad paralelo en chat y nomenclatura limpia**: Ejecuta equipos paralelos de 2 roles con síntesis automática dentro del chat; herramientas MCP renombradas a `team_*` y `plugin_*` y ruta principal `/teams` (con compatibilidad `/orca`).
+- **Estudio de compañeros e historial persistente**: Modales integrados para crear compañeros y grupos (borrador IA local, detección NFKC, vista previa Markdown), reanudación automática de la sesión principal, popover de historial, modelos de respaldo dinámicos, vinculación de plugins, confirmación de borrado con nombre y fijado de tarjetas.
+- **Progreso en vivo en grupos y ejecución reforzada**: Tarjeta de participante en vivo (temporizador, estado de herramientas/razonamiento) y aviso `Solo @menciones` alineado; contexto preservado en temas vacíos, corrección del tab principal, avatares reales en menciones `@`, autoscroll en grupos, migración de cola en tareas nuevas, guardado parcial al detener, insignia `Detenido` y cancelación real de CLI.
+- **Diseño adaptable en baja resolución**: Se corrigió la compresión y el recorte en `1024px–1279px` (barra lateral abierta) en grupos, 7 vistas maestro-detalle, cuadrículas de tarjetas y pestañas compactas.
+
 ## v0.2.0 — 2026-12-22
 
 - **30 CLI locales y puente multimodal de 4 protocolos**: Se amplió la detección a 30 CLI de programación (16 con pools ACP), filtrado de shims dañados, enrutamiento nativo de instrucciones del sistema y pruebas rápidas en lote. Rust `llm-bridge` convierte imágenes entre OpenAI Chat, OpenAI Responses, Anthropic y Gemini.
@@ -21,7 +30,8 @@ Consulta las novedades y notas de actualización de cada versión oficial de Mat
 
 ## Actualización y descargas
 
-- **De `v0.1.0` a `v0.2.0`**: Como `v0.1.0` no incluía actualizador integrado, instala `v0.2.0` directamente encima una sola vez. Tu identificador y los datos en `~/.mateone/` se conservan intactos. A partir de **`v0.2.0`**, podrás actualizar con un clic desde **Ajustes → Actualizaciones de escritorio**.
+- **De `v0.2.0` a `v0.2.1`**: Actualiza con un clic desde **Ajustes → Actualizaciones de escritorio** con verificación Ed25519 (GitHub principal y espejo Gitee).
+- **De `v0.1.0` a `v0.2.x`**: Como `v0.1.0` no incluía actualizador integrado, instala la última versión directamente encima una sola vez. Tu identificador y los datos en `~/.mateone/` se conservan intactos.
 - **Instaladores y sumas de verificación**: Consulta la [guía de escritorio](../start/desktop.md) para requisitos, verificación y espejos.
 - **Código fuente y modo equipo**: Sigue la [guía de instalación](../start/install.md) para iniciar en local sin Java o con Docker Compose.
 - **Empaquetado y publicación**: Revisa [Empaquetado de escritorio](../engineering/packaging.md) para firmas, notarización y publicación dual.

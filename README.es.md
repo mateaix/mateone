@@ -28,7 +28,7 @@ Un objetivo se divide en tres árboles Git aislados, converge en una revisión h
 | **Arena comparativa y debate** | Preajustes `Local vs Nube`, `Modelo vs CLI` y `CLI vs CLI` con intercambio A ⇄ B. El **modo ciego** oculta nombres en críticas y juez; incluye vista Diff, barra de velocidad/tokens/coste, **clasificación W-L-T** y copia/descarga `.md` (`Alt+B` / `Alt+D`). |
 | **Multimodal de 4 protocolos** | Pegar o arrastrar imágenes con anotación en visor. El puente Rust traduce entre **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** y entrega imágenes nativas a `codex`, `opencode`, `aider` y pares ACP. |
 | **Equipos de agentes y Worktrees** | Trabaja en árboles Git aislados con visor **Split / Unified** (filtro y actualización automática), bloques de código con ajuste/envío a terminal, vista previa de reversión, tarjetas planas de herramientas y aprobaciones. |
-| **Flujo diario** | Popover de carpetas (Extra Dirs y Worktrees), barra fija Plan/Todo, tarjetas de aclaración, dictado por voz, programador Cron visual con línea de tiempo global, **8 plataformas IM** con iconos oficiales, mapa de calor de 12 semanas y `⌘F` / `⌘/` / `⌘±`. |
+| **Flujo diario** | Selector de modelo de doble panel y barra de esfuerzo, vista previa HTML en sandbox y tarjetas de entregables (Markdown/HTML/PDF), Squad paralelo en chat, compañeros y grupos en vivo (historial, temporizador y herramientas), habilidades proactivas y playground MCP (`team_*` / `plugin_*`), Cron visual, **8 plataformas IM** y mapa de calor de 12 semanas. |
 | **Equipo personal → Servidor empresarial** | Empieza en SQLite local sin Java. Cambia a modo híbrido o Docker Compose para RBAC multi-tenant, persistencia Flyway V6/V7, consola de Gobernanza, flujo SSE en vivo, envío real de aprobaciones IM, descarga SSH/sandbox y ROI agregado. |
 | **Actualización automática firmada** | Desde `v0.2.0`, la app de escritorio incluye actualizaciones integradas verificadas con Ed25519 vía GitHub Releases y respaldo en Gitee (`docs/releases/latest-gitee.json`). |
 
@@ -167,7 +167,7 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 - **Uso diario** · [Guía en español](docs/content/es/start/home.md) · [30 CLI locales y puente](docs/CLI_AND_BRIDGE.md)
 - **Despliegue y API** · [Instalación e inicio](docs/content/es/start/install.md) · [Referencia API](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **Contribuir** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.0 Release Notes](docs/releases/en/0.2.0.md) · [Security](SECURITY.md) · [Toda la documentación](docs/README.md)
+- **Contribuir** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Security](SECURITY.md) · [Toda la documentación](docs/README.md)
 
 ## Ayuda y contribuciones
 

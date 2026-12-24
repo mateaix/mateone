@@ -85,7 +85,7 @@ docker compose -f docker-compose.backend.yml --profile cloud-rust up --build -d
 > **上线前提醒（v0.2.0）**：
 > - Java 控制平面在生产/后端模式下启用了启动校验，使用默认弱密钥或未配置合规 `MATEONE_CORS_ALLOWED_ORIGINS` 会直接拒绝启动（Tauri 桌面端源 `tauri://localhost`、`http://tauri.localhost`、`https://tauri.localhost` 已自动放行）。
 > - 公网或企业团队环境请设置 `MATEONE_LOCAL_SKIP_ENABLED=false`，禁用免登录 `local-skip` 接口；升级时 Java 控制平面会自动执行 **Flyway V1..V7 迁移**（含企业策略治理、共享记忆、流水线、审批卡、算力卸载与 V7 服务端聚合 ROI 遥测表）。
-> - 完整版本变更与升级说明请见 [v0.2.0 发布说明](releases/zh-CN/0.2.0.md) 与 [CHANGELOG](../CHANGELOG.md)。
+> - 完整版本变更与升级说明请见 [v0.2.1 发布说明](releases/zh-CN/0.2.1.md) 与 [CHANGELOG](../CHANGELOG.md)。
 
 ---
 

@@ -28,7 +28,7 @@
 | **模型对比（Arena）与共识辩论** | 内置 `本地 vs 云端`、`模型 vs CLI`、`CLI vs CLI` 预设和 A ⇄ B 互换。开启**盲测**后，互审与裁判阶段也会隐藏模型名；支持行级 Diff（仅看差异 + 折叠展开）、速度/相似度/费用汇总、**W-L-T 榜**、复制或下载 `.md` 报告，快捷键 `Alt+B` / `Alt+D`。 |
 | **四协议原生图片多模态** | 剪贴板粘贴或拖拽图片，支持灯箱内画笔批注。Rust `llm-bridge` 在 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 之间实时转换图片格式，并直传 `codex`、`opencode`、`aider` 和 ACP 对端。 |
 | **并行智能体团队与 Git Worktree** | 多成员在各自独立的 Git 工作树里并行改代码，支持 **Split / Unified 双模式 Diff**、文件过滤与轮次后自动刷新，智能代码块（换行 / 折叠 / 一键预填终端）、富信息回滚预览、扁平化工具调用卡片与审批确认。 |
-| **日常顺手功能** | 工作区目录浮层（Extra Dirs / Worktree）、顶部固定 Plan/Todo 条、单选/多选追问卡、语音听写、可视化 Cron 调度与全局执行时间线、**8 大 IM 平台**官方图标、12 周活跃热力图、自定义侧栏与 `⌘F` / `⌘/` / `⌘±`。 |
+| **日常顺手功能** | 双栏模型选择器与直达推理强度条、沙箱 HTML 实时预览与 Markdown/HTML/PDF 交付物卡片、会话内双角色并行小队、伙伴与群聊实时工作室（历史记录、实时计时与工具状态）、主动式技能与 MCP 演练场（`team_*` / `plugin_*`）、可视化 Cron 构建器、**8 大 IM 平台**与 12 周活跃热力图。 |
 | **个人单机 → 企业级控制平面** | 个人本机走免 Java 的 SQLite 模式，启动就能用；团队/企业可切换混合模式或 Docker Compose，开启多租户 RBAC、Flyway V6/V7 持久化、策略治理控制台、实时 SSE 事件流、IM 审批卡派发、真实 SSH/云沙箱算力卸载与高管 ROI 账本。 |
 | **桌面端签名自动更新** | 自 `v0.2.0` 起内置 Tauri v2 Ed25519 签名校验应用内自动更新（GitHub Releases 主源 + Gitee `docs/releases/latest-gitee.json` 回退）。 |
 
@@ -182,7 +182,7 @@ docker compose ps
 
 - **使用工作台** · [用户手册](docs/USER_GUIDE.md) · [30 款本地 CLI 与模型桥接](docs/CLI_AND_BRIDGE.md)
 - **部署与集成** · [本地开发、桌面端与团队部署](docs/DEPLOYMENT.md) · [API 参考](docs/API.md) · [架构说明](ARCHITECTURE.md)
-- **参与项目** · [贡献指南](CONTRIBUTING.md) · [治理模型](GOVERNANCE.md) · [行为准则](CODE_OF_CONDUCT.md) · [支持与求助](SUPPORT.md) · [更新日志](CHANGELOG.md) · [v0.2.0 发布说明](docs/releases/zh-CN/0.2.0.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
+- **参与项目** · [贡献指南](CONTRIBUTING.md) · [治理模型](GOVERNANCE.md) · [行为准则](CODE_OF_CONDUCT.md) · [支持与求助](SUPPORT.md) · [更新日志](CHANGELOG.md) · [v0.2.1 发布说明](docs/releases/zh-CN/0.2.1.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
 
 ## 求助与参与贡献
 

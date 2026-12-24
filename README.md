@@ -28,7 +28,7 @@ One goal splits into three isolated Git worktrees, converges on a human review g
 | **Side-by-Side Arena & Debate** | Includes `Local vs Cloud`, `Model vs CLI`, and `CLI vs CLI` presets plus A ⇄ B swap. **Blind Mode** hides names through critiques and the judge; compare with inline Line-Diff, speed/similarity/cost summary, **W-L-T Leaderboard**, and Copy/Save `.md` (`Alt+B` / `Alt+D`). |
 | **4-Way Multimodal Images** | Paste or drag images with inline lightbox annotation. The Rust `llm-bridge` converts image payloads across **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** and forwards native attachments to `codex`, `opencode`, `aider`, and ACP peers. |
 | **Parallel Agent Teams & Worktrees** | Run teammates in isolated Git worktrees, review **Split / Unified** diffs with file filter & post-turn auto-refresh, inspect smart collapsible code blocks (wrap + terminal prefill), track per-turn ChangeSets with rich rewind preview, and confirm high-risk actions via flattened tool-call & approval cards. |
-| **Daily workflow** | Folder popover (Extra Dirs + Worktrees), pinned Plan/Todo bar, interactive clarification cards, voice dictation, visual Cron builder with global run timeline, **8 IM platforms** with official brand icons, and 12-week heatmap. Customize the sidebar and use `⌘F` / `⌘/` / `⌘±`. |
+| **Daily workflow** | Dual-pane model picker & reasoning effort bar, sandboxed HTML live preview & Markdown/HTML/PDF deliverable cards, in-chat 2-role parallel Squad, Companions & live Group Collaboration Studio (history, timers, tool status), proactive skills & live MCP playground (`team_*` / `plugin_*`), visual Cron builder, **8 IM platforms**, and 12-week heatmap. |
 | **Solo laptop → Enterprise server** | Run solo in SQLite mode with no Java required. Switch to Hybrid or Docker Compose for multi-tenant RBAC, Flyway V6/V7 persistence, org FinOps/DLP Governance console, live SSE sync, IM approval dispatch, real SSH / cloud sandbox compute offload, and Executive ROI—all in this repo. |
 | **Signed Desktop Auto-Updates** | Starting from `v0.2.0`, macOS and Windows desktop builds include Ed25519-verified in-app auto-updates via GitHub Releases with Gitee fallback (`docs/releases/latest-gitee.json`). |
 
@@ -182,7 +182,7 @@ Already using Magpie? [Connect its gateway](docs/content/en/models/local.md#conn
 
 - **Use the workspace** · [Documentation home](docs/content/en/start/home.md) · [30 Local CLIs & bridge reference](docs/CLI_AND_BRIDGE.md) · [Complete Chinese reference](docs/USER_GUIDE.md)
 - **Deploy and integrate** · [Install and quick start](docs/content/en/start/install.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.0 Release Notes](docs/releases/en/0.2.0.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
+- **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
 
 ## Get help or contribute
 

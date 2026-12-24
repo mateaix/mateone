@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+### Added
+- **Unified Model Picker, Effort Control & Deliverables**:
+  - Dual-pane searchable **Model Picker Popover** with ready-first CLI ordering and a direct **Reasoning Effort** bar inside the composer.
+  - Sandboxed **HTML Live Preview**, **Deliverable Artifact Card** (Markdown / HTML / PDF export, copy, Mermaid auto-quoting), Inspector preview pane, sidebar outcome snippets, and post-turn **Next-Step Suggestions Bar**.
+- **Proactive Skills, Live MCP Playground & Market Loops**:
+  - Proactive built-in skills, **Always-On Capabilities Popover**, `SKILL.md` import/editing, and a live **MCP Tool Playground**.
+  - Upgraded **Plugin & Agent Market** detail modals with 8 curated role packs, 1-click plugin install, localized starter prompts, and closed hire-to-chat flows.
+- **In-Chat Parallel Squad & Team Escalation**:
+  - In-chat 2-role parallel **Squad** collaboration with automatic synthesis, 1-click chat-to-team escalation, visual team preset builder, and explicit `/handoff` & `/team` shortcuts.
+- **Companions Studio, Persistent History & Group Collaboration**:
+  - Centered in-place **Companion Creation Modal** (1-sentence local AI draft with deterministic fallback, NFKC duplicate detection, ready-engine default, Markdown live preview & `.md` import) and in-place **Group Creation Modal** with quick presets.
+  - Persistent companion `canonicalSessionId` auto-bind & auto-resume, dedicated **Companion History Popover** (merging main, topics, and standalone chats), live-catalog fallback model chips, installed MCP plugin binding (`allowedMcpServers`), capability folding, named delete confirmation modal, and 1-click Pin toggle on companion cards.
+  - Group chat **Live Speaker Process Card** (`BotGroupLiveSpeakerCard`: pulsing avatar, 250ms ticking elapsed timer, live tool-call & reasoning status, tool count badge), mentions-only inline notice with quick `@all` button, and persisted **Stopped** (`已停止`) badges on aborted single-task and group turns.
+
+### Changed
+- **Clean Tooling & Route Naming**:
+  - Renamed MCP gateway tools to **`team_*`** and **`plugin_*`**, and promoted **`/teams`** as the primary Agent Teams route (keeping `/orca` backward-compatible).
+- **CLI Readiness & Low-Resolution Responsive Layouts**:
+  - Unified 30-CLI readiness probing across Chat, Inbox, Scheduler, and Collab drawers; simplified CLI takeover options; localized auto-routing labels; increased companion probe timeout to `30s` with friendly error formatting.
+  - Fixed low-resolution desktop layouts (`1024px–1279px` with the 256px sidebar expanded) across group chat (2-column + full-width plans at `lg`, 3-column at `xl`/`2xl`), 7 master-detail workspaces (`minmax(0,1fr)` + balanced rails), 3–4 column card grids shifted to `xl:`, and full-width `compact` `UiSegmentedControl` tabs in Inbox and Scheduler.
+
+### Fixed
+- **Companion Topic Context, Avatars & Group Scrolling**:
+  - Preserved companion identity, banner, and routing on newly created empty DM sub-topics; fixed `主线` main-tab active highlight on standalone chats; added persistent companion identity pill on multi-turn chats; rendered real `CompanionAvatar` icons in the `@` mention palette; added group chat auto-scroll and crisp governance divider padding.
+- **Single-Task & Group Execution Hardening**:
+  - Migrated queued follow-up turns from `__new__` to the created `sessionId` on turn 1 of a brand-new task (`新建`), preserved quote-only queued entries, and restored unsent drafts on pre-session creation errors.
+  - Added `AbortError` partial-output persistence (`stopped: true`) for custom API providers in single tasks and for companions in group chat; wired real Rust CLI cancellation (`cancelLocalCliTurn`) in group chat; honored `governance.projectDir` as the effective working directory; aligned 5-locale wording between the mentions-only toggle and notice.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

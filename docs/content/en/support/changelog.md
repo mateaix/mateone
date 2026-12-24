@@ -2,6 +2,15 @@
 
 Track formal MateOne releases, highlights, and upgrade notes. For complete commit-level history and downloadable installers, visit [GitHub Releases](https://github.com/mateaix/mateone/releases), [Gitee Releases](https://gitee.com/mateos/mateone/releases), or the repository [CHANGELOG.md](https://github.com/mateaix/mateone/blob/main/CHANGELOG.md).
 
+## v0.2.1 — 2026-12-24
+
+- **Dual-pane model picker, effort bar, and deliverables**: Added a searchable dual-pane model picker with ready-first CLI ordering and direct reasoning effort control, plus sandboxed HTML live preview, Markdown/HTML/PDF deliverable cards, sidebar outcome snippets, and post-turn next-step suggestions.
+- **Proactive skills, MCP playground, and market loops**: Added the always-on capabilities popover, `SKILL.md` import/editing, and live MCP tool playground; upgraded Plugin and Agent Market details with 8 role packs, 1-click plugin install, and localized starter prompts.
+- **In-chat parallel Squad and clean tool naming**: Launch a 2-role parallel Squad inside chat with automatic synthesis; renamed MCP tools to `team_*` and `plugin_*` and promoted `/teams` as the primary route (keeping `/orca` compatible).
+- **Companions studio and persistent history**: Added in-place companion and group creation modals (1-sentence local AI draft, NFKC duplicate detection, Markdown preview/import), persistent canonical session auto-resume, dedicated companion history popover, live fallback model chips, plugin binding, named delete confirmation, and card pin toggle.
+- **Group live process and execution hardening**: Added the live group speaker card (pulsing avatar, ticking timer, tool/reasoning status) and unified `@Mentions Only` notice; preserved companion identity on empty topics, fixed main-tab highlight, rendered real avatars in `@` mentions, added group auto-scroll, queue migration for new tasks, abort partial persistence, `Stopped` badges, and real CLI cancellation.
+- **Low-resolution responsive layouts**: Optimized `1024px–1279px` layouts (sidebar expanded) across group chat, 7 master-detail views, card grids, and compact segmented tabs to eliminate squishing and clipping.
+
 ## v0.2.0 — 2026-12-22
 
 - **30 local CLIs and 4-way multimodal bridge**: Expanded local peer support to 30 coding CLIs (16 with ACP warm pools), added broken cross-architecture shim filtering, native system-instruction routing, and batch read-only quick tests. Rust `llm-bridge` now converts image payloads across OpenAI Chat, OpenAI Responses, Anthropic, and Gemini.
@@ -21,7 +30,8 @@ Track formal MateOne releases, highlights, and upgrade notes. For complete commi
 
 ## Upgrade & Downloads
 
-- **Upgrading from `v0.1.0` to `v0.2.0`**: Because `v0.1.0` shipped without an embedded updater, run the `v0.2.0` installer directly over your existing installation once. Your app identifier and `~/.mateone/` data stay intact. Starting from **`v0.2.0`**, one-click in-app updates work from **Settings → Desktop Updates**.
+- **Upgrading from `v0.2.0` to `v0.2.1`**: Use **Settings → Desktop Updates** for one-click Ed25519-verified in-app updates (GitHub primary, Gitee mirror fallback).
+- **Upgrading from `v0.1.0` to `v0.2.x`**: Because `v0.1.0` shipped without an embedded updater, run the latest installer directly over your existing installation once. Your app identifier and `~/.mateone/` data stay intact.
 - **Desktop installers and checksums**: See the [Desktop app guide](../start/desktop.md) for platform requirements, Gatekeeper verification, and updater mirrors.
 - **Source and team setup**: Follow the [Installation guide](../start/install.md) for local zero-Java startup or Docker Compose team deployment.
 - **Building release artifacts**: Review [Desktop packaging](../engineering/packaging.md) for signing, notarization, and dual-remote release publishing workflows.

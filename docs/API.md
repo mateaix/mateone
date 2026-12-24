@@ -13,7 +13,7 @@ Binary crate: `rust/crates/cli` (`mateone-cli`)
 | `mateone bridge [--port 8081]` | `8081` | Start `mateone-llm-bridge` (4-way multimodal translation across OpenAI Chat / Responses / Anthropic / Gemini, smart router, semantic cache, `/metrics`) |
 | `mateone runtime [--port 8082]` | `8082` | Start `mateone-agent-runtime` (Harnesses, Rope diff, File browser, Worktree, Agent Teams, local Cron scheduler, Sandbox Policy, Audit trace) |
 | `mateone relay [--port 8083]` | `8083` | Start `mateone-relay` (Device Link WebSocket/HTTP, AgentNet tunnels, SSH relay, remote desktop gate) |
-| `mateone mcp [--port 8084]` | `8084` | Start `mateone-mcp-gateway` (JSON-RPC 2.0 `/mcp`, Ghost Switchboard, Browser/Docs runtime, CSP validator, Voice pricing, `/metrics`) |
+| `mateone mcp [--port 8084]` | `8084` | Start `mateone-mcp-gateway` (JSON-RPC 2.0 `/mcp`, `team_*` & `plugin_*` tools, Browser/Docs runtime, CSP validator, Voice pricing, `/metrics`) |
 | `mateone daemon` | `8081-8084` | Run all four Rust services concurrently in one supervisor process |
 | `mateone start [--web-port 5173]` | `8081-8084`, `5173` | Run the 4-in-1 Rust daemon plus static SPA Web UI (`/__mateone_ports.json`, HTML port injection) for Zero-Java personal mode |
 
@@ -31,7 +31,8 @@ All authenticated APIs require `Authorization: Bearer <jwt>` (or `/api/v1/auth/l
 ### Models, Sessions, Orca, PR Follow-up
 - `/api/v1/models/**`: custom providers (`AES-256-GCM` secret vault), subscription pools, quota tracking, local Ollama/LM Studio discovery
 - `/api/v1/sessions/**`: inbox sections (`inbox`/`working`/`snoozed`/`archived`), priority ranking, cross-harness handoff, tags, public shares, subagent transcripts
-- `/api/v1/orca/**`: Agent Teams collaboration, saved topology presets, attention reports
+- `/api/v1/bots/**` & `/api/v1/bot-groups/**`: AI Companions studio profiles (with `canonicalSessionId` auto-resume, fallback chains, MCP plugin bindings), group chats, threads, plans, and governance policies
+- `/api/v1/orca/**`: Agent Teams collaboration (primary UI route `/teams`, `/orca` kept compatible), saved topology presets, attention reports
 - `/api/v1/prs/**`: GitHub/GitLab PR tracking, action evaluator, auto-review orchestration
 
 ### Scheduler, Goals, Graph Memory, IM & Marketplace

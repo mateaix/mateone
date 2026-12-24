@@ -10,15 +10,17 @@ export function UiSegmentedControl<T extends string = string>({
   onChange,
   options,
   className = '',
+  compact = false,
 }: {
   value: T;
   onChange: (value: T) => void;
   options: UiSegmentOption<T>[];
   className?: string;
+  compact?: boolean;
 }) {
   return (
     <div
-      className={`inline-flex items-center rounded-full border p-0.5 ${className}`}
+      className={`${compact ? 'flex w-full' : 'inline-flex'} items-center rounded-full border p-0.5 ${className}`}
       style={{
         backgroundColor: 'var(--mo-bg-surface)',
         borderColor: 'var(--mo-border-default)',
@@ -32,7 +34,9 @@ export function UiSegmentedControl<T extends string = string>({
             type="button"
             data-testid={opt.testId}
             onClick={() => onChange(opt.id)}
-            className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs leading-none whitespace-nowrap transition-colors ${
+            className={`inline-flex h-7 cursor-pointer items-center justify-center rounded-full leading-none whitespace-nowrap transition-colors ${
+              compact ? 'min-w-0 flex-1 gap-1 px-1.5 text-[11px]' : 'shrink-0 gap-1.5 px-3 text-xs'
+            } ${
               active ? 'font-medium shadow-2xs' : 'mo-hover'
             }`}
             style={{

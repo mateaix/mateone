@@ -127,7 +127,7 @@ export function ImDefaultsCard({
             </UiButton>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label className="block space-y-1 text-xs">
               <span style={{ color: 'var(--mo-fg-secondary)' }}>
                 {t('im.defaultCompanion')}

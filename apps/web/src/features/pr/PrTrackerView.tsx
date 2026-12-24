@@ -323,7 +323,7 @@ export function PrTrackerView() {
         />
       ) : (
         <div
-          className="grid min-h-[480px] overflow-hidden rounded-2xl border lg:grid-cols-[290px_1fr]"
+          className="grid min-h-[480px] overflow-hidden rounded-2xl border lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[288px_minmax(0,1fr)]"
           style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
         >
           <aside
@@ -367,7 +367,7 @@ export function PrTrackerView() {
             })}
           </aside>
 
-          <section className="p-6 space-y-4">
+          <section className="min-w-0 space-y-4 p-4 sm:p-6">
             {detail && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -490,7 +490,7 @@ export function ImHubView() {
 
       {/* Connected-First: Bound Channels Master-Detail View */}
       {bindings.length > 0 && (
-      <div className="grid gap-4 lg:grid-cols-[310px_1fr]" data-testid="im-bound-section">
+      <div className="grid gap-4 lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[304px_minmax(0,1fr)]" data-testid="im-bound-section">
         <div
           className="rounded-2xl border p-3"
           style={{
@@ -552,7 +552,7 @@ export function ImHubView() {
 
         {/* Right Detail Panel */}
         <div
-          className="rounded-2xl border p-5"
+          className="min-w-0 rounded-2xl border p-4 sm:p-5"
           style={{
             backgroundColor: 'var(--mo-bg-elevated)',
             borderColor: 'var(--mo-border-default)',

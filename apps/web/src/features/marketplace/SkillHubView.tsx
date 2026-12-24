@@ -783,7 +783,7 @@ export function SkillHubView({
               <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
                 {t('marketplace.installedPluginsCount', { count: filteredPlugins.length })}
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                 {filteredPlugins.map((p) => {
                   const catItem = catalogByPluginId.get(p.pluginId);
                   const meta = parseManifestMeta(p.manifestJson);
@@ -882,7 +882,7 @@ export function SkillHubView({
                   {t('marketplace.catalogPluginsCount', { count: availableCatalogPlugins.length })}
                 </span>
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                 {availableCatalogPlugins.map((item) => (
                   <div
                     key={item.pluginId}
@@ -969,7 +969,7 @@ export function SkillHubView({
               <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
                 {t('marketplace.activeSkillsCount', { count: skills.length })}
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                 {skills.map((skill) => {
                   const catSkill = catalogBySkillSlug.get(skill.slug.toLowerCase());
                   const skillTitle = preferZh && catSkill?.nameZh ? catSkill.nameZh : skill.name;
@@ -1073,7 +1073,7 @@ export function SkillHubView({
                   {t('marketplace.catalogSkillsCount', { count: availableCatalogSkills.length })}
                 </span>
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                 {availableCatalogSkills.map((item) => (
                   <div
                     key={item.slug}
@@ -1198,7 +1198,7 @@ export function SkillHubView({
               <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
                 {t('marketplace.connectedMcpCount', { count: filteredServers.length })}
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                 {filteredServers.map((s) => (
                   <div
                     key={s.id}
@@ -1297,7 +1297,7 @@ export function SkillHubView({
                   {t('marketplace.catalogMcpCount', { count: availableMcpTemplates.length })}
                 </span>
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                 {availableMcpTemplates.map((item) => (
                   <div
                     key={item.id}

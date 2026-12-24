@@ -667,7 +667,7 @@ export function WorkflowDagView() {
         />
       ) : (
         <div
-          className="grid min-h-[520px] overflow-hidden rounded-2xl border lg:grid-cols-[250px_1fr]"
+          className="grid min-h-[520px] overflow-hidden rounded-2xl border lg:grid-cols-[224px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)]"
           style={{
             backgroundColor: 'var(--mo-composer-bg)',
             borderColor: 'var(--mo-border-default)',

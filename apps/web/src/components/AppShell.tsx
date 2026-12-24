@@ -292,7 +292,7 @@ export function AppShell({
           </header>
         )}
 
-        <main className={fullBleed ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1 overflow-y-auto p-6'}>
+        <main className={fullBleed ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1 overflow-y-auto p-4 xl:p-6'}>
           {children ?? (
             <div className="mx-auto max-w-4xl space-y-6">
               <div

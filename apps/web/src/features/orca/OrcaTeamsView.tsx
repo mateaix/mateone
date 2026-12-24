@@ -711,7 +711,7 @@ export function OrcaTeamsView({
           </div>
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[228px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)]">
           {/* Left Teams Rail */}
           <div
             className="space-y-1.5 rounded-2xl border p-3"

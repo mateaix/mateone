@@ -230,7 +230,7 @@ export function EnterpriseRolePacksPanel({
         </div>
       )}
 
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         {visiblePacks.map((pack) => {
           const hired = isHired(pack);
           const matchedBot = findMatchedBot(pack);

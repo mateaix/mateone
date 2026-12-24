@@ -220,7 +220,7 @@ export function EnterprisePipelinesPanel() {
       )}
 
       {/* 3 Headless Pipeline Cards */}
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {pipelines.map((tpl) => (
           <div
             key={tpl.id}

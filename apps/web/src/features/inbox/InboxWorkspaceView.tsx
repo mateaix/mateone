@@ -543,7 +543,7 @@ export function InboxWorkspaceView({
       <div className="flex min-h-[560px] flex-1 flex-col gap-3.5 lg:flex-row">
         {/* Left List Card */}
         <aside
-          className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border p-3.5 lg:w-[356px]"
+          className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border p-3.5 lg:w-[280px] xl:w-[348px]"
           style={{
             backgroundColor: 'var(--mo-composer-bg)',
             borderColor: 'var(--mo-composer-border)',
@@ -576,6 +576,7 @@ export function InboxWorkspaceView({
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 overflow-x-auto">
               <UiSegmentedControl
+                compact
                 value={activeTab}
                 onChange={(next) => {
                   const nextTab = next as 'inbox' | 'working' | 'snoozed' | 'archived';

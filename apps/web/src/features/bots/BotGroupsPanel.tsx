@@ -875,9 +875,9 @@ export function BotGroupsPanel({
           }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)_290px]">
+        <div className="grid gap-4 lg:grid-cols-[204px_minmax(0,1fr)] xl:grid-cols-[204px_minmax(0,1fr)_264px] 2xl:grid-cols-[220px_minmax(0,1fr)_290px]">
           {/* Left: Groups & Members */}
-          <div className="space-y-4 rounded-2xl border p-3" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}>
+          <div className="min-w-0 space-y-4 rounded-2xl border p-3" style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}>
             <div className="space-y-1">
               <div className="px-1 text-[11px] font-semibold uppercase" style={{ color: 'var(--mo-fg-muted)' }}>
                 {t('bots.groups.listHeader')}
@@ -1004,19 +1004,19 @@ export function BotGroupsPanel({
 
           {/* Center: Group Chat Timeline & Composer */}
           <div
-            className="flex h-[560px] flex-col rounded-2xl border"
+            className="flex h-[560px] min-w-0 flex-col overflow-hidden rounded-2xl border"
             style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
           >
-            <div className="flex items-center justify-between border-b px-4 py-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <div>
-                <div className="text-xs font-semibold">{currentGroup?.name}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold">{currentGroup?.name}</div>
                 {currentGroup?.description && (
-                  <div className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  <div className="truncate text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                     {currentGroup.description}
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                 {selectedGroupId && (
                   <button
                     type="button"
@@ -1025,7 +1025,7 @@ export function BotGroupsPanel({
                     title={t('companionUx2.notify.cycleTooltip', {
                       mode: t(`companionUx2.notify.${notifyMode}`),
                     })}
-                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+                    className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px]"
                     style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                   >
                     {notifyMode === 'all' ? (
@@ -1041,7 +1041,7 @@ export function BotGroupsPanel({
                 <button
                   type="button"
                   onClick={() => setDraft((d) => `${d}${d && !d.endsWith(' ') ? ' ' : ''}@all `)}
-                  className="mo-hover cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px]"
+                  className="mo-hover shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px]"
                   style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                 >
                   @all
@@ -1051,7 +1051,7 @@ export function BotGroupsPanel({
                   data-testid="group-export-minutes-btn"
                   onClick={handleExportMinutes}
                   title={t('groupComposer.exportMinutesTitle')}
-                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+                  className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px]"
                   style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                 >
                   {exportedMinutes ? <Check className="h-3 w-3 text-emerald-500" /> : <Download className="h-3 w-3" />}
@@ -1272,7 +1272,7 @@ export function BotGroupsPanel({
 
           {/* Right: Group Collaborative Plans */}
           <div
-            className="space-y-3 rounded-2xl border p-3"
+            className="min-w-0 space-y-3 rounded-2xl border p-3 lg:col-span-2 xl:col-span-1"
             style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-composer-bg)' }}
           >
             <div className="flex items-center justify-between">

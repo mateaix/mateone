@@ -270,7 +270,7 @@ export function BotGroupComposer({
               ? t('groupComposer.roundtablePlaceholder')
               : t('bots.groups.messagePlaceholder')
           }
-          className="max-h-32 min-h-[36px] flex-1 resize-none rounded-xl border bg-transparent px-3 py-2 text-xs leading-relaxed outline-none"
+          className="max-h-32 min-h-[36px] min-w-0 flex-1 resize-none rounded-xl border bg-transparent px-3 py-2 text-xs leading-relaxed outline-none"
           style={{
             borderColor: 'var(--mo-border-default)',
             backgroundColor: 'var(--mo-bg-canvas)',

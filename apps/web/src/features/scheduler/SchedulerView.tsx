@@ -649,7 +649,7 @@ export function SchedulerView({
       ) : (
         <div
           data-testid="scheduler-master-detail"
-          className="grid min-h-[520px] flex-1 overflow-hidden rounded-2xl border lg:grid-cols-[312px_1fr]"
+          className="grid min-h-[520px] flex-1 overflow-hidden rounded-2xl border lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[304px_minmax(0,1fr)]"
           style={{
             backgroundColor: 'var(--mo-composer-bg)',
             borderColor: 'var(--mo-border-default)',
@@ -682,6 +682,7 @@ export function SchedulerView({
               </div>
 
               <UiSegmentedControl
+                compact
                 value={statusFilter}
                 onChange={setStatusFilter}
                 options={[
@@ -797,7 +798,7 @@ export function SchedulerView({
           </aside>
 
           {/* Right Detail & Run History Pane */}
-          <section className="flex min-h-0 flex-col overflow-y-auto p-6">
+          <section className="flex min-h-0 min-w-0 flex-col overflow-y-auto p-4 sm:p-6">
             {selected ? (
               <div className="space-y-5">
                 {(() => {

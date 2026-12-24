@@ -333,7 +333,7 @@ export function SettingsView() {
           <div className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
             {t('settings.themePresetLabel')}
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
             {presets.map((preset) => {
               const selected = themeId === preset.id;
               return (
@@ -658,7 +658,7 @@ export function SettingsView() {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <label className="space-y-1 text-xs">
                   <span style={{ color: 'var(--mo-fg-muted)' }}>Bridge (:8081)</span>
                   <UiInput value={bridgeDraft} onChange={(e) => setBridgeDraft(e.target.value)} className="font-mono" />

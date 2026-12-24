@@ -118,7 +118,7 @@ export function BotGroupGovernanceBar({
                   governance.unmentionedPolicy === 'mentions_only' ? 'anyone' : 'mentions_only',
               })
             }
-            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5"
+            className="mo-hover inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2.5"
             style={{
               borderColor: 'var(--mo-border-default)',
               backgroundColor: 'var(--mo-pill-bg)',
@@ -137,7 +137,7 @@ export function BotGroupGovernanceBar({
           {/* Round Circuit Breaker Status */}
           <span
             data-testid="group-round-counter"
-            className="inline-flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[10px]"
+            className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 font-mono text-[10px]"
             style={{
               borderColor: governance.pausedForContinue
                 ? 'rgba(245, 158, 11, 0.55)'
@@ -158,7 +158,7 @@ export function BotGroupGovernanceBar({
               type="button"
               data-testid="group-continue-round"
               onClick={() => void onContinueRound()}
-              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 font-medium"
+              className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2.5 font-medium"
               style={{
                 backgroundColor: 'var(--mo-accent-primary)',
                 color: 'var(--mo-accent-fg, #fff)',

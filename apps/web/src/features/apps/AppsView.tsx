@@ -75,7 +75,7 @@ function ComboBadgeWithPicker({
   label: string;
 }) {
   return (
-    <div className="relative shrink-0">
+    <div className="relative shrink-0" data-combo-picker-root="1">
       <button
         type="button"
         data-testid={`combo-color-toggle-${comboId}`}
@@ -207,6 +207,27 @@ export function AppsView({
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (!openColorComboId) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target?.closest('[data-combo-picker-root]')) {
+        setOpenColorComboId(null);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setOpenColorComboId(null);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openColorComboId]);
+
   const filteredApps = useMemo(() => {
     const q = query.trim().toLowerCase();
     return [...customApps, ...SCENARIO_APPS].filter((app) => {
@@ -318,10 +339,9 @@ export function AppsView({
                 type="button"
                 data-testid="apps-advanced-skills-btn"
                 onClick={onOpenAdvancedSkills}
-                className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
+                className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-medium"
                 style={{
-                  borderColor: 'var(--mo-border-default)',
-                  color: 'var(--mo-fg-secondary)',
+                  color: 'var(--mo-fg-muted)',
                 }}
               >
                 <Puzzle className="h-3.5 w-3.5" />
@@ -600,11 +620,13 @@ export function AppsView({
                   key={app.id}
                   data-testid={`app-card-${app.id}`}
                   onClick={() => {
-                    if (comboMode) toggleSelect(app.id);
+                    if (comboMode) {
+                      toggleSelect(app.id);
+                    } else {
+                      setDetailApp(app);
+                    }
                   }}
-                  className={`flex flex-col justify-between gap-4 rounded-2xl border p-4 transition-all ${
-                    comboMode ? 'cursor-pointer' : ''
-                  }`}
+                  className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border p-4 transition-all"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: selected ? iconTheme.accent : 'var(--mo-border-default)',
@@ -697,20 +719,6 @@ export function AppsView({
                     >
                       <Play className="h-3 w-3" />
                       <span>{t('apps.action.useNow')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDetailApp(app);
-                      }}
-                      className="mo-hover h-8 cursor-pointer rounded-full border px-3 text-xs font-medium"
-                      style={{
-                        borderColor: 'var(--mo-border-default)',
-                        color: 'var(--mo-fg-secondary)',
-                      }}
-                    >
-                      {t('apps.action.details')}
                     </button>
                     {app.isCustom && (
                       <>

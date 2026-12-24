@@ -23,6 +23,7 @@ import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
 import { findCompanionIdForDmSession } from './features/bots/companionUxStore';
 import { resolveCompanionResumeSessionId } from './features/bots/companionHistory';
+import { clearActiveWorkspaceToPureChat } from './features/projects/projectsStore';
 
 const AdminConsoleView = lazy(() =>
   import('./features/admin/AdminConsoleView').then((m) => ({ default: m.AdminConsoleView })),
@@ -325,6 +326,7 @@ function WorkspaceRoot() {
           }, 60);
         }}
         onCreateCustomAppInChat={(opts) => {
+          clearActiveWorkspaceToPureChat();
           setSelectedCompanion(null);
           setNewChatNonce((n) => n + 1);
           const isZh = (localStorage.getItem('mateone.locale') || navigator.language || '').toLowerCase().startsWith('zh');

@@ -138,8 +138,39 @@ export function upsertManagedProject(
   return nextItem;
 }
 
+export function clearActiveWorkspaceToPureChat(): void {
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.removeItem(WORKSPACE_ROOT_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  setExplicitPureChatMode(true);
+}
+
 export function deleteManagedProject(projectId: string): ManagedProject[] {
-  return writeAll(readManagedProjects().filter((p) => p.id !== projectId));
+  const current = readManagedProjects();
+  const doomed = current.find((p) => p.id === projectId);
+  if (doomed) {
+    const doomedNorm = normalizeExtraDirPath(doomed.rootPath);
+    if (isFavoriteWorkspaceRoot(doomed.rootPath)) {
+      toggleFavoriteWorkspaceRoot(doomed.rootPath);
+    }
+    const storage = getSafeStorage();
+    if (storage) {
+      try {
+        const activeRoot = storage.getItem(WORKSPACE_ROOT_STORAGE_KEY) ?? '';
+        if (activeRoot && normalizeExtraDirPath(activeRoot) === doomedNorm) {
+          clearActiveWorkspaceToPureChat();
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+  return writeAll(current.filter((p) => p.id !== projectId));
 }
 
 export function touchProjectActivity(projectId: string): void {

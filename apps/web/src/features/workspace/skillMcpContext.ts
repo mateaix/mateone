@@ -169,11 +169,10 @@ export function buildAppPlaybookChip(
   const apps = resolveScenarioApps(appIds);
   if (apps.length === 0) return null;
   const playbook = buildCombinedAppPlaybook(apps, isZh);
-  const label = `${apps[0].emoji} ${playbook.title}`;
   return {
     key: `app:${apps.map((a) => a.id).sort().join('+')}`,
     type: 'skill',
-    label,
+    label: playbook.title,
     path: playbook.summary,
     content: playbook.markdown,
   };

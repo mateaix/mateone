@@ -81,6 +81,8 @@ describe('Batch 2: Projects channel & cross-project drift detector', () => {
 
     deleteManagedProject(project.id);
     expect(readManagedProjects()).toHaveLength(0);
+    expect(localStorageShim.getItem(WORKSPACE_ROOT_STORAGE_KEY)).toBeNull();
+    expect(localStorageShim.getItem('mateone.workspace.pureChat')).toBe('1');
   });
 
   it('detects cross-project drift without false positives on short or on-topic prompts', () => {

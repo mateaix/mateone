@@ -548,10 +548,17 @@ export function buildCombinedAppPlaybook(
         ? `已组合启用 ${dedupApps.length} 个场景应用（${names.join(' + ')}），请协同融合各应用的方法与验收标准，为用户提供简洁、直接可交付的成果。`
         : `Combined scenario apps (${names.join(' + ')}) are active. Blend their workflows and quality standards into one cohesive, ready-to-deliver outcome.`;
 
+  const isAllNonCode = dedupApps.every((a) => a.defaultProjectKind !== 'code');
+  const directHint = isAllNonCode
+    ? isZh
+      ? '\n直接回答用户问题并输出可交付成果；除非用户主动附加或提及本地文件，否则无需扫描工作区目录。'
+      : '\nAnswer directly with ready-to-deliver output. Do not scan workspace files unless the user attaches or mentions local files.'
+    : '';
+
   return {
     title,
     summary,
-    markdown: [header, ...sections].join('\n\n'),
+    markdown: [header, ...sections].join('\n\n') + directHint,
     skillSlugs,
     pluginIds,
     mcpTools,

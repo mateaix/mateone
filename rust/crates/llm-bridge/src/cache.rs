@@ -24,10 +24,22 @@ pub struct CacheStats {
     pub evictions: u64,
 }
 
+fn split_prefix_and_user(norm: &str) -> (&str, &str) {
+    if let Some(pos) = norm.rfind("user:") {
+        let prefix = norm[..pos].trim_end();
+        let user = norm[pos..].trim_start();
+        if !prefix.is_empty() && !user.is_empty() {
+            return (prefix, user);
+        }
+    }
+    ("", norm)
+}
+
 #[derive(Debug, Clone)]
 struct CacheEntry {
     key: String,
     model: String,
+    prefix: String,
     normalized_prompt: String,
     trigrams: HashSet<String>,
     response: Value,
@@ -128,10 +140,12 @@ impl SemanticResponseCache {
         let norm = normalize_prompt(prompt);
         let temp_bucket = (temperature * 100.0).round() as i32;
         let key = canonical_key(model, &norm, temp_bucket);
+        let (prefix, user_part) = split_prefix_and_user(&norm);
         let entry = CacheEntry {
             key: key.clone(),
             model: model.to_string(),
-            trigrams: char_trigrams(&norm),
+            prefix: prefix.to_string(),
+            trigrams: char_trigrams(user_part),
             normalized_prompt: norm,
             response,
             expires_at_ms: now_ms + self.ttl_ms,
@@ -167,10 +181,12 @@ impl SemanticResponseCache {
                 return true;
             }
         }
-        let query_trigrams = char_trigrams(&norm);
+        let (query_prefix, query_user) = split_prefix_and_user(&norm);
+        let query_trigrams = char_trigrams(query_user);
         inner.map.values().any(|entry| {
             entry.expires_at_ms > now_ms
                 && entry.model == model
+                && entry.prefix == query_prefix
                 && !entry.normalized_prompt.is_empty()
                 && jaccard(&query_trigrams, &entry.trigrams) >= self.semantic_threshold
         })
@@ -209,10 +225,14 @@ impl SemanticResponseCache {
             });
         }
 
-        let query_trigrams = char_trigrams(&norm);
+        let (query_prefix, query_user) = split_prefix_and_user(&norm);
+        let query_trigrams = char_trigrams(query_user);
         let mut best_match: Option<(String, f64, Value)> = None;
         for entry in inner.map.values() {
-            if entry.model != model || entry.normalized_prompt.is_empty() {
+            if entry.model != model
+                || entry.prefix != query_prefix
+                || entry.normalized_prompt.is_empty()
+            {
                 continue;
             }
             let sim = jaccard(&query_trigrams, &entry.trigrams);
@@ -335,6 +355,27 @@ mod tests {
 
         // TTL expiration
         assert!(cache.get("gpt-5", "Prompt Beta", 0.0, 20_000).is_none());
+    }
+
+    #[test]
+    fn shared_long_system_prompt_never_causes_cross_task_semantic_collision() {
+        let cache = SemanticResponseCache::new(16, 60_000, 0.92);
+        let shared_sys = "system: You are a helpful scenario app designer emitting strict JSON schemas and guidelines. ".repeat(12);
+        let email_prompt = format!("{shared_sys} user: 帮我做一个英文商务邮件润色应用");
+        let sql_prompt = format!("{shared_sys} user: 做一个 SQL 数据库查询优化和慢日志排查应用");
+        let contract_prompt = format!("{shared_sys} user: 帮我定制一个法务合同风险审查应用");
+
+        cache.put("codex/gpt-6.2-sol", &email_prompt, 0.0, serde_json::json!({"app": "email"}), 1_000);
+
+        // Completely different user tasks sharing the same long system prompt MUST miss
+        assert!(cache.get("codex/gpt-6.2-sol", &sql_prompt, 0.0, 2_000).is_none());
+        assert!(cache.get("codex/gpt-6.2-sol", &contract_prompt, 0.0, 2_100).is_none());
+        // Exact repeat MUST still hit
+        let exact = cache
+            .get("codex/gpt-6.2-sol", &email_prompt, 0.0, 2_200)
+            .expect("exact hit must still work");
+        assert_eq!(exact.match_kind, "exact");
+        assert_eq!(exact.response["app"], "email");
     }
 
     #[test]

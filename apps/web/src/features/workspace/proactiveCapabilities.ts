@@ -153,7 +153,7 @@ export const BUILTIN_PROACTIVE_SKILLS: ReadonlyArray<BuiltinProactiveSkillDef> =
       '- `starterPrompts`: array of 3 ready-to-use example prompts',
       '- `defaultProjectKind`: one of `code | content | product | business | data`',
       '- `playbook`: clear, actionable execution standard (no technical jargon)',
-      'Outside the `mateone-app` block, give a brief natural explanation (1-3 sentences) so the user can click Save on the live 3D card or reply to keep refining.',
+      'Outside the `mateone-app` block, give a brief natural explanation (1-3 sentences) telling the user they can click "保存到应用频道" (Save to Apps) on the live 3D card or reply to keep refining. Do NOT mention internal skill slugs or technical configuration.',
     ].join('\n'),
   },
 ];

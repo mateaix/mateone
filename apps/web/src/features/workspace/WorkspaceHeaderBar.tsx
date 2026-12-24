@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
-import { FolderKanban, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowRight, FolderKanban, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { AppIconBadge } from '../apps/AppIconBadge';
-import { getAppDisplayName, resolveScenarioApps } from '../apps/appsCatalog';
+import { getAppDisplayName, getAppTagline, resolveScenarioApps } from '../apps/appsCatalog';
 import { WorkspaceProjectPill } from '../projects/WorkspaceProjectPill';
 import { type SessionTelemetrySummary } from './sessionTelemetry';
 import { WorkspaceHeaderMoreMenu } from './WorkspaceHeaderMoreMenu';
@@ -148,6 +148,35 @@ export function WorkspaceWelcomeHero({
 }: WorkspaceWelcomeHeroProps) {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
+  const [launchedAppIds, setLaunchedAppIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    const raw = new URLSearchParams(window.location.search).get('apps');
+    return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  });
+
+  useEffect(() => {
+    const onAttach = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ appIds?: string[] }>).detail;
+      if (detail?.appIds && detail.appIds.length > 0) {
+        setLaunchedAppIds(detail.appIds);
+      }
+    };
+    const onPop = () => {
+      const raw = new URLSearchParams(window.location.search).get('apps');
+      setLaunchedAppIds(raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : []);
+    };
+    window.addEventListener('mateone:attach-context', onAttach);
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('mateone:attach-context', onAttach);
+      window.removeEventListener('popstate', onPop);
+    };
+  }, []);
+
+  const activeLaunchedApp = resolveScenarioApps(launchedAppIds)[0] ?? null;
+  const activeStarters = activeLaunchedApp
+    ? (isZh ? activeLaunchedApp.starterPromptsZh : activeLaunchedApp.starterPromptsEn).slice(0, 3)
+    : [];
   const heroApps = resolveScenarioApps([
     'short-video',
     'product-manager',
@@ -177,6 +206,47 @@ export function WorkspaceWelcomeHero({
 
         {!companionBannerNode && (
           <div className="mt-5 w-full">
+            {activeLaunchedApp && activeStarters.length > 0 ? (
+              <div data-testid="hero-active-app-starters" className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <AppIconBadge icon={activeLaunchedApp.icon} color={activeLaunchedApp.color} size="xs" />
+                    <span className="truncate text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                      {getAppDisplayName(activeLaunchedApp, isZh)}
+                    </span>
+                    <span className="hidden truncate text-[11px] sm:inline" style={{ color: 'var(--mo-fg-muted)' }}>
+                      · {getAppTagline(activeLaunchedApp, isZh)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLaunchedAppIds([])}
+                    className="mo-hover shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[11px]"
+                    style={{ color: 'var(--mo-fg-muted)' }}
+                  >
+                    {t('common.clear')}
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {activeStarters.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => onPickSuggestion(prompt)}
+                      className="mo-hover flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-surface)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <span className="line-clamp-2 leading-relaxed">{prompt}</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
             <div className="grid gap-2 sm:grid-cols-2">
               {visibleSuggestions.map((item) => {
                 const Icon = item.icon;
@@ -213,6 +283,7 @@ export function WorkspaceWelcomeHero({
                 );
               })}
             </div>
+            )}
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <button

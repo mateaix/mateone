@@ -36,7 +36,11 @@ import {
 } from '../workspace/workspaceTypes';
 import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
 import { readLocalCliPrefs } from '../models/modelPrefs';
-import { availableBotName, isDuplicateBotName } from './botCreationDraft';
+import {
+  availableBotName,
+  buildBotModelOptions,
+  isDuplicateBotName,
+} from './botCreationDraft';
 import { UiInput, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
 import {
   COMPANION_TEMPLATES,
@@ -118,6 +122,7 @@ export function BotSettingsDrawer({
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
   const [enabledProviders, setEnabledProviders] = useState<CustomProviderOption[]>([]);
+  const [customModelMode, setCustomModelMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -185,6 +190,7 @@ export function BotSettingsDrawer({
       setSystemInstructions(norm.systemInstructions ?? '');
       setDefaultHarness(norm.defaultHarness || 'claude-code');
       setDefaultModel(norm.defaultModel ?? '');
+      setCustomModelMode(false);
       setEmoji(norm.avatar.emoji ?? '');
       setColor(norm.avatar.color || 'slate');
       setStatus(norm.avatar.status);
@@ -230,6 +236,7 @@ export function BotSettingsDrawer({
           pickDefaultReadyHarness(cliHarnesses, readLocalCliPrefs(), 'codex'),
       );
       setDefaultModel('');
+      setCustomModelMode(false);
       setEmoji(initialDraft?.emoji ?? randEmoji);
       setColor(initialDraft?.color ?? randColor);
       setStatus('active');
@@ -245,6 +252,29 @@ export function BotSettingsDrawer({
     }
     setNewStarter('');
   }, [open, bot, initialDraft]);
+
+  const modelOptions = useMemo(
+    () =>
+      buildBotModelOptions({
+        localModels,
+        knownModels,
+        labels: {
+          followDefault: t('bots.drawer.modelFollowDefault'),
+          localTag: t('bots.drawer.modelLocalTag'),
+          customOption: t('bots.drawer.modelCustomOption'),
+        },
+      }),
+    [localModels, knownModels, t],
+  );
+
+  const selectedModelOption = useMemo(() => {
+    if (customModelMode) return '__custom__';
+    if (!defaultModel.trim()) return '';
+    const match = modelOptions.find(
+      (opt) => opt.value !== '__custom__' && opt.value.toLowerCase() === defaultModel.trim().toLowerCase(),
+    );
+    return match ? match.value : '__custom__';
+  }, [customModelMode, defaultModel, modelOptions]);
 
   const duplicateName = useMemo(
     () => isDuplicateBotName(name, existingBotNames, bot?.name ?? null),
@@ -706,15 +736,36 @@ export function BotSettingsDrawer({
                   }))}
                 />
               </label>
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                   {t('bots.drawer.modelLabel')}
                 </span>
-                <UiInput
-                  value={defaultModel}
-                  onChange={(e) => setDefaultModel(e.target.value)}
-                  placeholder="gpt-6.3-astra / claude-opus-5-5"
-                />
+                <div data-testid="bot-drawer-model-select">
+                  <UiSelect
+                    variant="field"
+                    ariaLabel={t('bots.drawer.modelLabel')}
+                    value={selectedModelOption}
+                    onChange={(val) => {
+                      if (val === '__custom__') {
+                        setCustomModelMode(true);
+                      } else {
+                        setCustomModelMode(false);
+                        setDefaultModel(val);
+                      }
+                    }}
+                    options={modelOptions.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                  />
+                </div>
+                {selectedModelOption === '__custom__' && (
+                  <UiInput
+                    value={defaultModel}
+                    onChange={(e) => setDefaultModel(e.target.value)}
+                    placeholder={t('bots.drawer.modelCustomPlaceholder')}
+                  />
+                )}
                 {defaultModel.trim() &&
                   knownModels !== null &&
                   knownModels.length > 0 &&
@@ -726,7 +777,7 @@ export function BotSettingsDrawer({
                       <span>{t('bots.modelUnavailableWarning')}</span>
                     </div>
                   )}
-              </label>
+              </div>
             </div>
 
             <div className="space-y-1.5">

@@ -459,3 +459,44 @@ export async function generateCompanionDraft(input: {
     return fallback;
   }
 }
+
+export interface BotModelOption {
+  value: string;
+  label: string;
+  isLocal?: boolean;
+}
+
+export function buildBotModelOptions(input: {
+  localModels: ReadonlyArray<{ id: string; displayName?: string | null }>;
+  knownModels: readonly string[] | null | undefined;
+  labels: { followDefault: string; localTag: string; customOption: string };
+}): BotModelOption[] {
+  const seen = new Set<string>();
+  const options: BotModelOption[] = [{ value: '', label: input.labels.followDefault }];
+
+  for (const lm of input.localModels) {
+    const id = lm.id?.trim();
+    if (!id) continue;
+    const key = id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const display = lm.displayName?.trim() || id;
+    options.push({
+      value: id,
+      label: `${display} · ${input.labels.localTag}`,
+      isLocal: true,
+    });
+  }
+
+  for (const rawId of input.knownModels ?? []) {
+    const id = rawId?.trim();
+    if (!id) continue;
+    const key = id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({ value: id, label: id });
+  }
+
+  options.push({ value: '__custom__', label: input.labels.customOption });
+  return options;
+}

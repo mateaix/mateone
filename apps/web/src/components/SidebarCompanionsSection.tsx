@@ -14,6 +14,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { CompanionAvatar } from '../features/bots/CompanionAvatar';
+import { BotGroupCreateModal } from '../features/bots/BotGroupCreateModal';
 import { CompanionCreateModal } from '../features/bots/CompanionCreateModal';
 import {
   buildBotUpsertPayload,
@@ -81,6 +82,7 @@ export function SidebarCompanionsSection({
   const [showHidden, setShowHidden] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [createModalMode, setCreateModalMode] = useState<'create' | 'import' | null>(null);
+  const [groupCreateOpen, setGroupCreateOpen] = useState(false);
   const [groupMetaTick, setGroupMetaTick] = useState(0);
 
   useEffect(() => {
@@ -292,10 +294,10 @@ export function SidebarCompanionsSection({
             </button>
             <button
               type="button"
+              data-testid="sidebar-new-group-btn"
               onClick={() => {
                 setPlusOpen(false);
-                onNavigateBots('tab=groups&newGroup=1');
-                onCloseMobile?.();
+                setGroupCreateOpen(true);
               }}
               className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
             >
@@ -662,6 +664,18 @@ export function SidebarCompanionsSection({
             onStartCompanionChat(created as SidebarBotSummary);
             onCloseMobile?.();
           }
+        }}
+      />
+      <BotGroupCreateModal
+        open={groupCreateOpen}
+        bots={bots as unknown as RawBotProfile[]}
+        existingGroupNames={groups.map((g) => g.name)}
+        onClose={() => setGroupCreateOpen(false)}
+        onCreated={(grp) => {
+          setGroupCreateOpen(false);
+          onMutated();
+          onOpenGroup(grp.id);
+          onCloseMobile?.();
         }}
       />
     </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   availableBotName,
+  buildBotModelOptions,
   buildDeterministicCompanionDraft,
   isDuplicateBotName,
   normalizeBotName,
@@ -69,5 +70,22 @@ describe('botCreationDraft', () => {
 
   it('defaults companion templates away from hardcoded claude-code', () => {
     expect(COMPANION_TEMPLATES.some((t) => t.harness === 'claude-code')).toBe(false);
+  });
+
+  it('builds deduplicated local-first companion model options', () => {
+    const opts = buildBotModelOptions({
+      localModels: [
+        { id: 'gemma4:e4b', displayName: 'Gemma 4' },
+        { id: 'gemma4:e4b', displayName: 'Duplicate Gemma' },
+      ],
+      knownModels: ['gemma4:e4b', 'provider/model-a', '  '],
+      labels: { followDefault: 'Auto', localTag: 'Local', customOption: 'Custom...' },
+    });
+    expect(opts).toEqual([
+      { value: '', label: 'Auto' },
+      { value: 'gemma4:e4b', label: 'Gemma 4 · Local', isLocal: true },
+      { value: 'provider/model-a', label: 'provider/model-a' },
+      { value: '__custom__', label: 'Custom...' },
+    ]);
   });
 });

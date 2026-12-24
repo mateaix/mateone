@@ -1451,6 +1451,7 @@ export function BotGroupsPanel({
       <BotGroupCreateModal
         open={createOpen}
         bots={bots}
+        existingGroupNames={groups.map((g) => g.name)}
         onClose={() => setCreateOpen(false)}
         onCreated={async (grp) => {
           window.dispatchEvent(new Event('mateone:bots-updated'));

@@ -23,6 +23,10 @@ import {
 } from './sidebarTaskGrouping';
 import { CompanionAvatar } from '../features/bots/CompanionAvatar';
 import type { BotGroup } from '../features/bots/companionTypes';
+import {
+  SESSION_OUTCOME_SNIPPETS_EVENT,
+  readSessionOutcomeSnippets,
+} from '../features/workspace/deliverableArtifacts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignJustify,
@@ -196,6 +200,18 @@ export function UnifiedSidebar({
   const [walletBalanceMicros, setWalletBalanceMicros] = useState<number | null>(null);
   const [walletPlanTier, setWalletPlanTier] = useState<string>('starter');
   const [sidebarDensity, setSidebarDensity] = useState<SidebarDensity>(() => readSidebarDensity());
+  const [outcomeSnippets, setOutcomeSnippets] = useState<Record<string, string>>(() =>
+    readSessionOutcomeSnippets(),
+  );
+  useEffect(() => {
+    const syncSnippets = () => setOutcomeSnippets(readSessionOutcomeSnippets());
+    window.addEventListener(SESSION_OUTCOME_SNIPPETS_EVENT, syncSnippets);
+    window.addEventListener('storage', syncSnippets);
+    return () => {
+      window.removeEventListener(SESSION_OUTCOME_SNIPPETS_EVENT, syncSnippets);
+      window.removeEventListener('storage', syncSnippets);
+    };
+  }, []);
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => readPinnedSessionIds());
   const [unreadMap, setUnreadMap] = useState<Record<string, SessionUnreadMeta>>(() =>
     readUnreadSessionMap(),
@@ -750,6 +766,8 @@ export function UnifiedSidebar({
         : null) ||
       item.session.harnessKind;
     const isCompact = sidebarDensity === 'compact';
+    const outcomeSnippet = outcomeSnippets[sid];
+    const showOutcomeLine = Boolean(outcomeSnippet) || !isCompact;
 
     return (
       <div
@@ -761,13 +779,13 @@ export function UnifiedSidebar({
           setTaskMenu({ item, x: e.clientX, y: e.clientY });
         }}
         className={`group relative flex items-center transition-colors ${
-          isCompact ? 'h-8 rounded-full pl-2.5 pr-1.5' : 'rounded-xl px-2.5 py-1.5'
+          showOutcomeLine ? 'rounded-xl px-2.5 py-1.5' : 'h-8 rounded-full pl-2.5 pr-1.5'
         } ${active || isMenuOpen ? 'shadow-2xs' : 'mo-hover'}`}
         style={{
           backgroundColor: active || isMenuOpen ? 'var(--mo-composer-bg)' : 'transparent',
           boxShadow: active ? 'inset 0 0 0 1px var(--mo-border-default)' : undefined,
         }}
-        title={`${item.session.title} · ${subLabel}`}
+        title={`${item.session.title} · ${outcomeSnippet || subLabel}`}
       >
         {isEditing ? (
           <input
@@ -823,9 +841,13 @@ export function UnifiedSidebar({
                 >
                   {item.session.title}
                 </div>
-                {!isCompact && (
-                  <div className="truncate text-[11px] leading-snug" style={{ color: 'var(--mo-fg-muted)' }}>
-                    {subLabel}
+                {showOutcomeLine && (
+                  <div
+                    data-testid={`sidebar-outcome-${sid}`}
+                    className="truncate text-[11px] leading-snug"
+                    style={{ color: 'var(--mo-fg-muted)' }}
+                  >
+                    {outcomeSnippet || subLabel}
                   </div>
                 )}
               </div>

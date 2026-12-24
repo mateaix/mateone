@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Code2,
+  Eye,
   FileCode2,
   FolderOpen,
   GitBranch,
@@ -16,6 +18,9 @@ import {
 import type { GitWorktreeItem, RuntimeResourceSnapshot } from '../../lib/engineeringApi';
 import type { ExecutionPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
+import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { sanitizeSvgMarkup } from '../../lib/svgSanitizer';
+import { wrapHtmlForSandboxPreview } from './deliverableArtifacts';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
 import { ProjectFolderDialog } from './ProjectFolderDialog';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
@@ -66,6 +71,15 @@ function writeInspectorWidths(widths: Record<InspectorTabId, number>): void {
   } catch {
     // ignore storage errors
   }
+}
+
+function getFilePreviewKind(relPath?: string): 'html' | 'md' | 'svg' | null {
+  if (!relPath) return null;
+  const lower = relPath.toLowerCase();
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
+  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'md';
+  if (lower.endsWith('.svg')) return 'svg';
+  return null;
 }
 
 export interface WorkspaceInspectorDrawerProps {
@@ -174,12 +188,24 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
     },
   );
   const fileViewerRef = useRef<HTMLDivElement | null>(null);
+  const selectedPreviewKind = getFilePreviewKind(selectedFile?.relativePath);
+  const [fileViewMode, setFileViewMode] = useState<'preview' | 'source'>('source');
+
+  useEffect(() => {
+    if (!selectedFile) return;
+    const isHighlighted =
+      Boolean(highlightedLine?.line) &&
+      (selectedFile.relativePath === highlightedLine?.path ||
+        selectedFile.relativePath.endsWith(`/${highlightedLine?.path}`));
+    setFileViewMode(selectedPreviewKind && !isHighlighted ? 'preview' : 'source');
+  }, [selectedFile?.relativePath, selectedPreviewKind, highlightedLine]);
 
   useEffect(() => {
     const onHighlight = (ev: Event) => {
       const detail = (ev as CustomEvent<{ path: string; line: number | null }>).detail;
       if (detail?.path) {
         setHighlightedLine({ path: detail.path, line: detail.line ?? null });
+        if (detail.line) setFileViewMode('source');
       }
     };
     window.addEventListener('mateone:highlight-file-line', onHighlight);
@@ -432,50 +458,101 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
               {selectedFile ? (
                 <>
                   <div
-                    className="mb-2 flex items-center justify-between border-b pb-1 text-[10px]"
+                    className="mb-2 flex items-center justify-between gap-2 border-b pb-1.5 text-[10px]"
                     style={{
                       borderColor: 'var(--mo-border-default)',
                       color: 'var(--mo-fg-muted)',
                     }}
                   >
                     <span className="truncate">{selectedFile.relativePath}</span>
-                    <span className="shrink-0">
-                      {selectedFile.sizeBytes} bytes{' '}
-                      {selectedFile.truncated ? '(truncated)' : ''}
-                    </span>
-                  </div>
-                  <div className="leading-5">
-                    {selectedFile.content.split(/\r?\n/).map((lineText, idx) => {
-                      const lineNum = idx + 1;
-                      const isTarget =
-                        highlightedLine?.line === lineNum &&
-                        (selectedFile.relativePath === highlightedLine.path ||
-                          selectedFile.relativePath.endsWith(`/${highlightedLine.path}`));
-                      return (
-                        <div
-                          key={lineNum}
-                          data-file-line={lineNum}
-                          className="flex gap-2 rounded-sm px-1 whitespace-pre-wrap break-words"
-                          style={
-                            isTarget
-                              ? {
-                                  backgroundColor: 'rgba(245, 158, 11, 0.22)',
-                                  boxShadow: 'inset 2px 0 0 #f59e0b',
-                                }
-                              : undefined
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {selectedPreviewKind && (
+                        <button
+                          type="button"
+                          data-testid="inspector-file-preview-toggle"
+                          onClick={() =>
+                            setFileViewMode((m) => (m === 'preview' ? 'source' : 'preview'))
                           }
+                          className="mo-hover inline-flex h-5 cursor-pointer items-center gap-1 rounded border px-1.5 font-sans text-[10px] font-medium"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-fg-primary)',
+                            backgroundColor: 'var(--mo-bg-surface)',
+                          }}
                         >
-                          <span
-                            className="w-8 shrink-0 select-none text-right tabular-nums opacity-45"
-                            style={isTarget ? { opacity: 1, color: '#f59e0b' } : undefined}
-                          >
-                            {lineNum}
-                          </span>
-                          <span className="min-w-0 flex-1">{lineText || ' '}</span>
-                        </div>
-                      );
-                    })}
+                          {fileViewMode === 'preview' ? (
+                            <>
+                              <Code2 className="h-3 w-3" />
+                              <span>{t('inspector.fileSource')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3 w-3" />
+                              <span>{t('inspector.filePreview')}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                      <span className="shrink-0">
+                        {selectedFile.sizeBytes} bytes{' '}
+                        {selectedFile.truncated ? '(truncated)' : ''}
+                      </span>
+                    </div>
                   </div>
+                  {selectedPreviewKind && fileViewMode === 'preview' ? (
+                    selectedPreviewKind === 'html' ? (
+                      <iframe
+                        title={selectedFile.relativePath}
+                        sandbox="allow-scripts allow-forms"
+                        srcDoc={wrapHtmlForSandboxPreview(selectedFile.content)}
+                        className="h-full min-h-[360px] w-full rounded-md border-0 bg-white"
+                      />
+                    ) : selectedPreviewKind === 'svg' ? (
+                      <div
+                        className="overflow-auto p-3 [&_svg]:mx-auto [&_svg]:max-h-[420px] [&_svg]:max-w-full"
+                        dangerouslySetInnerHTML={{
+                          __html: sanitizeSvgMarkup(selectedFile.content) ?? '',
+                        }}
+                      />
+                    ) : (
+                      <div className="p-1 font-sans text-xs">
+                        <RichAnswerCard content={selectedFile.content} />
+                      </div>
+                    )
+                  ) : (
+                    <div className="leading-5">
+                      {selectedFile.content.split(/\r?\n/).map((lineText, idx) => {
+                        const lineNum = idx + 1;
+                        const isTarget =
+                          highlightedLine?.line === lineNum &&
+                          (selectedFile.relativePath === highlightedLine.path ||
+                            selectedFile.relativePath.endsWith(`/${highlightedLine.path}`));
+                        return (
+                          <div
+                            key={lineNum}
+                            data-file-line={lineNum}
+                            className="flex gap-2 rounded-sm px-1 whitespace-pre-wrap break-words"
+                            style={
+                              isTarget
+                                ? {
+                                    backgroundColor: 'rgba(245, 158, 11, 0.22)',
+                                    boxShadow: 'inset 2px 0 0 #f59e0b',
+                                  }
+                                : undefined
+                            }
+                          >
+                            <span
+                              className="w-8 shrink-0 select-none text-right tabular-nums opacity-45"
+                              style={isTarget ? { opacity: 1, color: '#f59e0b' } : undefined}
+                            >
+                              {lineNum}
+                            </span>
+                            <span className="min-w-0 flex-1">{lineText || ' '}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </>
               ) : (
                 <div

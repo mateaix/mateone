@@ -46,8 +46,13 @@ import { getDiffLineTone } from '../features/workspace/diffTheme';
 import { parseMarkdownDiffLines } from '../features/workspace/diffViewHelpers';
 import { CodeBlockCard } from './CodeBlockCard';
 import { LocalFileLinkChip } from './LocalFileLinkChip';
+import { MarkdownHtmlPreviewBlock } from './MarkdownHtmlPreviewBlock';
 import { MarkdownSvgBlock } from './MarkdownSvgBlock';
 import { MermaidLightboxModal } from './MermaidLightboxModal';
+import {
+  isPreviewableHtmlSnippet,
+  sanitizeMermaidNodeLabels,
+} from '../features/workspace/deliverableArtifacts';
 
 const FencedCodeContext = createContext(false);
 
@@ -207,7 +212,14 @@ function MermaidDiagramBlock({ code, isStreaming }: { code: string; isStreaming:
           securityLevel: 'strict',
           theme: theme === 'light' ? 'default' : 'dark',
         });
-        const out = await mermaid.render(renderId, code);
+        let out: { svg: string };
+        try {
+          out = await mermaid.render(renderId, code);
+        } catch {
+          const sanitized = sanitizeMermaidNodeLabels(code);
+          if (sanitized === code) throw new Error('mermaid parse failed');
+          out = await mermaid.render(`${renderId}_sanitized`, sanitized);
+        }
         if (!cancelled) {
           setSvg(out.svg);
           setRenderFailed(false);
@@ -566,6 +578,9 @@ const MarkdownChunkView = memo(function MarkdownChunkView({
             }
             if (lang === 'svg' || lang === 'xml+svg') {
               return <MarkdownSvgBlock code={rawText} isStreaming={isTailStreaming} />;
+            }
+            if ((lang === 'html' || lang === 'htm') && isPreviewableHtmlSnippet(rawText)) {
+              return <MarkdownHtmlPreviewBlock code={rawText} isStreaming={isTailStreaming} />;
             }
             if (lang === 'ask-user' || lang === 'questions') {
               return (

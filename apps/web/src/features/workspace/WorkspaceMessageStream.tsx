@@ -32,6 +32,8 @@ import { SelectionQuotePopover } from './SelectionQuotePopover';
 import { formatCompactTokens, resolveContextLimit } from './sessionTelemetry';
 import { syncSessionActivitySnapshot } from './usageActivityStore';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
+import { DeliverableArtifactCard } from './DeliverableArtifactCard';
+import { recordSessionOutcomeSnippet } from './deliverableArtifacts';
 import { formatToolCallDisplay } from './toolCallDisplay';
 import { PersistedToolCallsFold } from './PersistedToolCallsFold';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
@@ -276,7 +278,16 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       }
     }
     syncSessionActivitySnapshot(selectedId, { turns, tokens, costUsd });
-  }, [selectedId, persistedMessages, t]);
+    if (!streaming) {
+      for (let i = persistedMessages.length - 1; i >= 0; i -= 1) {
+        const pm = persistedMessages[i];
+        if (pm.role === 'assistant' && pm.contentText?.trim()) {
+          recordSessionOutcomeSnippet(selectedId, pm.contentText, locale.startsWith('zh'));
+          break;
+        }
+      }
+    }
+  }, [selectedId, persistedMessages, streaming, locale, t]);
 
   useEffect(() => {
     setSelectMode(false);
@@ -965,6 +976,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                     {(hasBodyText || persistedTools.length === 0) && (
                       <RichAnswerCard content={m.contentText ?? ''} />
                     )}
+                    {hasBodyText && <DeliverableArtifactCard content={m.contentText ?? ''} />}
                     {(() => {
                       const fromLive = badge?.turnId
                         ? turnChangeSets.find((cs) => cs.turnId === badge.turnId)

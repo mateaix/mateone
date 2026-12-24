@@ -8,11 +8,81 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import {
+  AppIconBadge,
+  COMBO_COLOR_THEMES,
+  ComboGroupBadge,
+  JEWEL_COLOR_THEMES,
+  getAppIconTheme,
+  normalizeComboColor,
+  type ComboColorId,
+} from '../apps/AppIconBadge';
+import { CURATED_APP_COMBOS, getAppDisplayName, resolveScenarioApps } from '../apps/appsCatalog';
+import { readComboColorOverrides, readSavedAppCombos } from '../apps/appsStore';
 import { useI18n } from '../../i18n';
 import { formatImageBytes } from './composerImages';
 import { countPasteLines } from './composerLongPaste';
 import { formatQuotePreviewText } from './quoteFormatting';
 import type { AttachedContextChip } from './composerPalette';
+
+export const DETACH_CONTEXT_EVENT = 'mateone:detach-context';
+
+export interface DetachContextEventDetail {
+  key?: string;
+  clearScenario?: boolean;
+}
+
+const CURATED_COMBO_DEFAULT_COLORS: Record<string, ComboColorId> = {
+  'combo-product-ship': 'cobalt',
+  'combo-pitch-deck': 'magenta',
+  'combo-biz-review': 'teal',
+};
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) {
+    return `rgba(139, 92, 246, ${alpha})`;
+  }
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function resolveComboMetaForAppIds(appIds: readonly string[]): {
+  color: ComboColorId;
+  matchedName?: string;
+} {
+  const sig = [...new Set(appIds.map((id) => id.trim()).filter(Boolean))].sort().join('+');
+  const overrides = readComboColorOverrides();
+  const saved = readSavedAppCombos().find(
+    (c) => [...new Set(c.appIds)].sort().join('+') === sig,
+  );
+  if (saved) {
+    return {
+      color: normalizeComboColor(overrides[saved.id] ?? saved.color ?? 'violet'),
+      matchedName: saved.name,
+    };
+  }
+  const curated = CURATED_APP_COMBOS.find(
+    (c) => [...new Set(c.appIds)].sort().join('+') === sig,
+  );
+  if (curated) {
+    const rawColor = overrides[curated.id] ?? CURATED_COMBO_DEFAULT_COLORS[curated.id] ?? 'violet';
+    return {
+      color: normalizeComboColor(rawColor),
+      matchedName: undefined,
+    };
+  }
+  return { color: 'violet' };
+}
 
 export interface ComposerAttachmentTrayProps {
   quotedText: string | null;
@@ -68,7 +138,8 @@ export function ComposerAttachmentTray({
   onPreviewImage,
   onPreviewPastedText,
 }: ComposerAttachmentTrayProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale.startsWith('zh');
 
   return (
     <>
@@ -233,39 +304,90 @@ export function ComposerAttachmentTray({
         <div className="mb-2 flex flex-wrap gap-1.5">
           {contextChips.map((chip) => {
             const routeLabel = chip.type === 'bot' ? companionRouteLabels?.[chip.key] : undefined;
+            const isAppChip = chip.type === 'skill' && chip.key.startsWith('app:');
+            const isAppCreatorChip = chip.type === 'skill' && chip.key === 'skill:app-creator';
             const isSkill = chip.type === 'skill';
             const isMcp = chip.type === 'mcp';
-            const chipText = isSkill || isMcp ? chip.label : `@${chip.label}`;
-            const chipTitle = isSkill
-              ? t('composer.skillAttachedTip', { name: chip.path || chip.label })
-              : isMcp
-                ? t('composer.mcpAttachedTip', { name: chip.path || chip.label })
-                : routeLabel
-                  ? t('composer.companionRouteTip', { route: routeLabel })
+
+            const appIds = isAppChip ? chip.key.slice(4).split('+').filter(Boolean) : [];
+            const resolvedApps = isAppChip ? resolveScenarioApps(appIds) : [];
+            const singleApp = resolvedApps.length === 1 ? resolvedApps[0] : null;
+            const isComboApp = resolvedApps.length > 1;
+            const comboMeta = isComboApp ? resolveComboMetaForAppIds(appIds) : null;
+
+            const accentHex = singleApp
+              ? getAppIconTheme(singleApp.icon, singleApp.color).mid
+              : comboMeta
+                ? COMBO_COLOR_THEMES[comboMeta.color].mid
+                : isAppCreatorChip
+                  ? JEWEL_COLOR_THEMES.amber.mid
+                  : null;
+
+            const has3dBadge = Boolean(singleApp || isComboApp || isAppCreatorChip);
+            const chipText = isAppCreatorChip
+              ? t('hero.appCreatorChip')
+              : singleApp
+                ? getAppDisplayName(singleApp, isZh)
+                : isSkill || isMcp
+                  ? chip.label
+                  : `@${chip.label}`;
+            const chipTitle = isAppCreatorChip
+              ? t('hero.appCreatorTitle')
+              : isAppChip
+                ? chip.path || chip.label
+                : isSkill
+                  ? t('composer.skillAttachedTip', { name: chip.path || chip.label })
+                  : isMcp
+                    ? t('composer.mcpAttachedTip', { name: chip.path || chip.label })
+                    : routeLabel
+                      ? t('composer.companionRouteTip', { route: routeLabel })
+                      : undefined;
+            const chipTestId = isAppCreatorChip
+              ? 'skill-chip-/app-creator'
+              : isSkill
+                ? `skill-chip-${chip.label}`
+                : isMcp
+                  ? `mcp-chip-${chip.label}`
                   : undefined;
+
             return (
               <span
                 key={chip.key}
-                data-testid={isSkill ? `skill-chip-${chip.label}` : isMcp ? `mcp-chip-${chip.label}` : undefined}
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                data-testid={chipTestId}
+                className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 text-[11px] ${
+                  has3dBadge ? 'pl-1 pr-2' : 'px-2'
+                }`}
                 style={{
-                  backgroundColor: isSkill
-                    ? 'rgba(139, 92, 246, 0.12)'
-                    : isMcp
-                      ? 'rgba(14, 165, 233, 0.12)'
-                      : 'var(--mo-bg-elevated)',
-                  borderColor: isSkill
-                    ? 'rgba(139, 92, 246, 0.32)'
-                    : isMcp
-                      ? 'rgba(14, 165, 233, 0.32)'
-                      : 'var(--mo-border-default)',
+                  backgroundColor: accentHex
+                    ? hexToRgba(accentHex, 0.11)
+                    : isSkill
+                      ? 'rgba(139, 92, 246, 0.12)'
+                      : isMcp
+                        ? 'rgba(14, 165, 233, 0.12)'
+                        : 'var(--mo-bg-elevated)',
+                  borderColor: accentHex
+                    ? hexToRgba(accentHex, 0.32)
+                    : isSkill
+                      ? 'rgba(139, 92, 246, 0.32)'
+                      : isMcp
+                        ? 'rgba(14, 165, 233, 0.32)'
+                        : 'var(--mo-border-default)',
                   color: 'var(--mo-fg-primary)',
                 }}
                 title={chipTitle}
               >
-                {isSkill && <Puzzle className="h-3 w-3 shrink-0 text-violet-400" />}
-                {isMcp && <Wrench className="h-3 w-3 shrink-0 text-sky-400" />}
-                <span className="font-mono">{chipText}</span>
+                {singleApp ? (
+                  <AppIconBadge icon={singleApp.icon} color={singleApp.color} size="xs" />
+                ) : comboMeta ? (
+                  <ComboGroupBadge color={comboMeta.color} size="xs" />
+                ) : isAppCreatorChip ? (
+                  <AppIconBadge icon="sparkles" color="amber" size="xs" />
+                ) : isSkill ? (
+                  <Puzzle className="h-3 w-3 shrink-0 text-violet-400" />
+                ) : isMcp ? (
+                  <Wrench className="h-3 w-3 shrink-0 text-sky-400" />
+                ) : null}
+                <span className={has3dBadge ? 'font-medium' : 'font-mono'}>{chipText}</span>
                 {routeLabel && (
                   <span
                     className="rounded px-1 py-px text-[10px] font-medium"
@@ -279,10 +401,19 @@ export function ComposerAttachmentTray({
                 )}
                 <button
                   type="button"
-                  onClick={() => onRemoveChip(chip.key)}
+                  onClick={() => {
+                    onRemoveChip(chip.key);
+                    if (isAppChip || isAppCreatorChip) {
+                      window.dispatchEvent(
+                        new CustomEvent<DetachContextEventDetail>(DETACH_CONTEXT_EVENT, {
+                          detail: { key: chip.key },
+                        }),
+                      );
+                    }
+                  }}
                   className="mo-hover cursor-pointer rounded-full p-0.5"
                   style={{ color: 'var(--mo-fg-muted)' }}
-                  aria-label={`${t('common.remove')} ${chip.label}`}
+                  aria-label={`${t('common.remove')} ${chipText}`}
                 >
                   <X className="h-2.5 w-2.5" />
                 </button>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
 import type { AttachedContextChip, SkillSummary } from './composerPalette';
+import { DETACH_CONTEXT_EVENT, type DetachContextEventDetail } from './ComposerAttachmentTray';
 import { mergeCatalogWithBuiltinSkills } from './proactiveCapabilities';
 import {
   buildAppPlaybookChip,
@@ -126,7 +127,18 @@ export function useSkillMcpPalette(params: {
       focusComposer();
     };
     window.addEventListener(ATTACH_CONTEXT_EVENT, onAttach);
-    return () => window.removeEventListener(ATTACH_CONTEXT_EVENT, onAttach);
+    const onDetach = (ev: Event) => {
+      const detail = (ev as CustomEvent<DetachContextEventDetail>).detail;
+      if (!detail?.clearScenario) return;
+      setAttachedChips((prev) =>
+        prev.filter((c) => !c.key.startsWith('app:') && c.key !== 'skill:app-creator'),
+      );
+    };
+    window.addEventListener(DETACH_CONTEXT_EVENT, onDetach);
+    return () => {
+      window.removeEventListener(ATTACH_CONTEXT_EVENT, onAttach);
+      window.removeEventListener(DETACH_CONTEXT_EVENT, onDetach);
+    };
   }, [skills, mcpServers, liveMcpTools, setAttachedChips, focusComposer]);
 
   return {

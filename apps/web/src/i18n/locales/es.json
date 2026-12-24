@@ -3305,6 +3305,7 @@
   "wsQuick.mergeConflict": "Conflicto detectado: cancelado para mantener ambas versiones seguras.",
   "hero.allApps": "Todas las apps",
   "hero.manageProjects": "Proyectos",
+  "hero.appCreatorChip": "Crear app",
   "hero.appCreatorTitle": "Crea una app 3D personalizada",
   "hero.appCreatorHint": "Describe tu flujo para generar una tarjeta 3D guardable",
   "apps.custom.newBtn": "Crear app",

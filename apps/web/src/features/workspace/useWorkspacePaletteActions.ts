@@ -24,7 +24,6 @@ import {
   type SlashCommandItem,
 } from './composerPalette';
 import { normalizeMcpDisplayEndpoint } from '../marketplace/skillMarkdownParser';
-import { mergeCatalogWithBuiltinSkills } from './proactiveCapabilities';
 import {
   buildMcpServerChip,
   buildMcpToolChip,
@@ -354,14 +353,11 @@ export function useWorkspacePaletteActions(params: {
         return;
       }
       if (cmd.name === 'app') {
-        const merged = mergeCatalogWithBuiltinSkills(skills);
-        const appSkill = merged.find((s) => s.slug.toLowerCase() === 'app-creator');
-        if (appSkill) {
-          const chip = buildSkillChip(appSkill);
-          setAttachedChips((prev) => (prev.some((c) => c.key === chip.key) ? prev : [...prev, chip]));
-        }
         setDraft(nextText);
         setCaretPos(nextCaret);
+        window.dispatchEvent(
+          new CustomEvent('mateone:attach-context', { detail: { skillSlug: 'app-creator' } }),
+        );
         focusComposerAt(nextCaret);
         return;
       }

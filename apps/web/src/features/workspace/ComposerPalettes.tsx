@@ -1,4 +1,5 @@
 import { Brain, FileCode2, GitCompare, Puzzle, Terminal, Wrench } from 'lucide-react';
+import { AppIconBadge } from '../apps/AppIconBadge';
 import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { useI18n } from '../../i18n';
 import type { AtResourceItem, SlashCommandItem } from './composerPalette';
@@ -71,7 +72,9 @@ export function SlashCommandPopover({
                 }}
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  {item.category === 'skill' ? (
+                  {item.name === 'app' || item.name === 'app-creator' ? (
+                    <AppIconBadge icon="sparkles" color="amber" size="xs" />
+                  ) : item.category === 'skill' ? (
                     <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />
                   ) : (
                     <Terminal className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />

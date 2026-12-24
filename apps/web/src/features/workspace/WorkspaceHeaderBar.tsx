@@ -2,9 +2,26 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, FolderKanban, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
-import { AppIconBadge } from '../apps/AppIconBadge';
-import { getAppDisplayName, getAppTagline, resolveScenarioApps } from '../apps/appsCatalog';
+import {
+  AppIconBadge,
+  COMBO_COLOR_THEMES,
+  ComboGroupBadge,
+  getAppIconTheme,
+} from '../apps/AppIconBadge';
+import {
+  CURATED_APP_COMBOS,
+  buildCombinedAppPlaybook,
+  getAppDisplayName,
+  getAppTagline,
+  resolveScenarioApps,
+} from '../apps/appsCatalog';
 import { WorkspaceProjectPill } from '../projects/WorkspaceProjectPill';
+import {
+  DETACH_CONTEXT_EVENT,
+  hexToRgba,
+  resolveComboMetaForAppIds,
+  type DetachContextEventDetail,
+} from './ComposerAttachmentTray';
 import { type SessionTelemetrySummary } from './sessionTelemetry';
 import { WorkspaceHeaderMoreMenu } from './WorkspaceHeaderMoreMenu';
 import { buildSuggestionSets } from './workspaceTypes';
@@ -168,23 +185,87 @@ export function WorkspaceWelcomeHero({
         setLaunchedAppIds(detail.appIds);
       }
     };
+    const onDetach = (ev: Event) => {
+      const detail = (ev as CustomEvent<DetachContextEventDetail>).detail;
+      if (!detail) return;
+      if (detail.clearScenario) {
+        setCreatorMode(false);
+        setLaunchedAppIds([]);
+        return;
+      }
+      if (detail.key?.startsWith('app:')) {
+        setLaunchedAppIds([]);
+      }
+      if (detail.key === 'skill:app-creator') {
+        setCreatorMode(false);
+      }
+    };
     const onPop = () => {
       const raw = new URLSearchParams(window.location.search).get('apps');
       setLaunchedAppIds(raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : []);
       if (!raw) setCreatorMode(false);
     };
     window.addEventListener('mateone:attach-context', onAttach);
+    window.addEventListener(DETACH_CONTEXT_EVENT, onDetach);
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('mateone:attach-context', onAttach);
+      window.removeEventListener(DETACH_CONTEXT_EVENT, onDetach);
       window.removeEventListener('popstate', onPop);
     };
   }, []);
 
-  const activeLaunchedApp = resolveScenarioApps(launchedAppIds)[0] ?? null;
+  const clearScenarioContext = () => {
+    setCreatorMode(false);
+    setLaunchedAppIds([]);
+    if (typeof window !== 'undefined') {
+      if (window.location.search.includes('apps=')) {
+        const u = new URL(window.location.href);
+        u.searchParams.delete('apps');
+        window.history.replaceState({}, '', u.pathname + u.search + u.hash);
+      }
+      window.dispatchEvent(
+        new CustomEvent<DetachContextEventDetail>(DETACH_CONTEXT_EVENT, {
+          detail: { clearScenario: true },
+        }),
+      );
+    }
+  };
+
+  const resolvedLaunchedApps = resolveScenarioApps(launchedAppIds);
+  const activeLaunchedApp = resolvedLaunchedApps.length === 1 ? resolvedLaunchedApps[0] : null;
+  const isComboLaunched = resolvedLaunchedApps.length > 1;
+  const comboMeta = isComboLaunched
+    ? resolveComboMetaForAppIds(resolvedLaunchedApps.map((a) => a.id))
+    : null;
+  const comboPlaybook = isComboLaunched
+    ? buildCombinedAppPlaybook(resolvedLaunchedApps, isZh)
+    : null;
+  const matchedCuratedCombo = isComboLaunched
+    ? CURATED_APP_COMBOS.find(
+        (c) =>
+          [...new Set(c.appIds)].sort().join('+') ===
+          [...new Set(resolvedLaunchedApps.map((a) => a.id))].sort().join('+'),
+      )
+    : undefined;
+  const comboTitle = comboMeta?.matchedName
+    ?? (matchedCuratedCombo
+      ? (isZh ? matchedCuratedCombo.nameZh : matchedCuratedCombo.nameEn)
+      : comboPlaybook?.title ?? '');
+  const comboSubtitle = matchedCuratedCombo
+    ? (isZh ? matchedCuratedCombo.summaryZh : matchedCuratedCombo.summaryEn)
+    : comboPlaybook?.summary ?? '';
   const activeStarters = activeLaunchedApp
     ? (isZh ? activeLaunchedApp.starterPromptsZh : activeLaunchedApp.starterPromptsEn).slice(0, 3)
-    : [];
+    : isComboLaunched
+      ? Array.from(
+          new Set(
+            resolvedLaunchedApps
+              .map((a) => (isZh ? a.starterPromptsZh[0] : a.starterPromptsEn[0]))
+              .filter(Boolean),
+          ),
+        ).slice(0, 3)
+      : [];
   const creatorStarters = isZh
     ? [
         '帮我做一个法务合同风险审查应用',
@@ -196,7 +277,9 @@ export function WorkspaceWelcomeHero({
         'Build an executive email polisher app',
         'Build a social post & cover headline app',
       ];
-  const hasContextualStarters = Boolean(creatorMode || (activeLaunchedApp && activeStarters.length > 0));
+  const hasContextualStarters = Boolean(
+    creatorMode || ((activeLaunchedApp || isComboLaunched) && activeStarters.length > 0),
+  );
   const heroApps = resolveScenarioApps([
     'short-video',
     'product-manager',
@@ -240,7 +323,7 @@ export function WorkspaceWelcomeHero({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setCreatorMode(false)}
+                    onClick={clearScenarioContext}
                     className="mo-hover shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[11px]"
                     style={{ color: 'var(--mo-fg-muted)' }}
                   >
@@ -266,21 +349,25 @@ export function WorkspaceWelcomeHero({
                   ))}
                 </div>
               </div>
-            ) : activeLaunchedApp && activeStarters.length > 0 ? (
+            ) : (activeLaunchedApp || isComboLaunched) && activeStarters.length > 0 ? (
               <div data-testid="hero-active-app-starters" className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 px-1">
                   <div className="flex min-w-0 items-center gap-2">
-                    <AppIconBadge icon={activeLaunchedApp.icon} color={activeLaunchedApp.color} size="xs" />
+                    {activeLaunchedApp ? (
+                      <AppIconBadge icon={activeLaunchedApp.icon} color={activeLaunchedApp.color} size="xs" />
+                    ) : (
+                      <ComboGroupBadge color={comboMeta?.color ?? 'violet'} size="xs" />
+                    )}
                     <span className="truncate text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                      {getAppDisplayName(activeLaunchedApp, isZh)}
+                      {activeLaunchedApp ? getAppDisplayName(activeLaunchedApp, isZh) : comboTitle}
                     </span>
                     <span className="hidden truncate text-[11px] sm:inline" style={{ color: 'var(--mo-fg-muted)' }}>
-                      · {getAppTagline(activeLaunchedApp, isZh)}
+                      · {activeLaunchedApp ? getAppTagline(activeLaunchedApp, isZh) : comboSubtitle}
                     </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setLaunchedAppIds([])}
+                    onClick={clearScenarioContext}
                     className="mo-hover shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[11px]"
                     style={{ color: 'var(--mo-fg-muted)' }}
                   >
@@ -373,26 +460,35 @@ export function WorkspaceWelcomeHero({
               className="mt-3 flex flex-wrap items-center justify-center gap-1.5 border-t pt-3"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              {heroApps.map((app) => (
-                <button
-                  key={app.id}
-                  type="button"
-                  onClick={() =>
-                    window.dispatchEvent(
-                      new CustomEvent('mateone:attach-context', { detail: { appIds: [app.id] } }),
-                    )
-                  }
-                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border pl-1.5 pr-2.5 text-[11px] font-medium whitespace-nowrap"
-                  style={{
-                    backgroundColor: 'var(--mo-bg-surface)',
-                    borderColor: 'var(--mo-border-default)',
-                    color: 'var(--mo-fg-secondary)',
-                  }}
-                >
-                  <AppIconBadge icon={app.icon} color={app.color} size="xs" />
-                  <span>{getAppDisplayName(app, isZh)}</span>
-                </button>
-              ))}
+              {heroApps.map((app) => {
+                const isActive = launchedAppIds.includes(app.id);
+                const appAccent = getAppIconTheme(app.icon, app.color).mid;
+                const comboAccent = comboMeta ? COMBO_COLOR_THEMES[comboMeta.color].mid : appAccent;
+                const pillAccent = isComboLaunched ? comboAccent : appAccent;
+                return (
+                  <button
+                    key={app.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent('mateone:attach-context', { detail: { appIds: [app.id] } }),
+                      )
+                    }
+                    className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border pl-1.5 pr-2.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                      isActive ? '' : 'mo-hover'
+                    }`}
+                    style={{
+                      backgroundColor: isActive ? hexToRgba(pillAccent, 0.12) : 'var(--mo-bg-surface)',
+                      borderColor: isActive ? hexToRgba(pillAccent, 0.42) : 'var(--mo-border-default)',
+                      color: isActive ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    <AppIconBadge icon={app.icon} color={app.color} size="xs" />
+                    <span>{getAppDisplayName(app, isZh)}</span>
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={() => navigateToSection('/apps')}

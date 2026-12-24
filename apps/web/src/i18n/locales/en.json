@@ -3305,6 +3305,7 @@
   "wsQuick.mergeConflict": "Conflict detected — auto-aborted so both versions stay safe.",
   "hero.allApps": "All apps",
   "hero.manageProjects": "Projects",
+  "hero.appCreatorChip": "Create App",
   "hero.appCreatorTitle": "Create a Custom 3D App",
   "hero.appCreatorHint": "Describe your workflow to generate a saveable 3D app card",
   "apps.custom.newBtn": "Create App",

@@ -3305,6 +3305,7 @@
   "wsQuick.mergeConflict": "충돌이 감지되어 자동 중단하고 양쪽 버전을 안전하게 유지했습니다.",
   "hero.allApps": "전체 앱",
   "hero.manageProjects": "프로젝트",
+  "hero.appCreatorChip": "맞춤 앱 만들기",
   "hero.appCreatorTitle": "대화로 나만의 3D 앱 만들기",
   "hero.appCreatorHint": "원하는 작업을 말하면 3D 아이콘이 포함된 앱 카드를 생성합니다",
   "apps.custom.newBtn": "앱 만들기",

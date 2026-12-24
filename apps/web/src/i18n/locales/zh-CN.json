@@ -3305,6 +3305,7 @@
   "wsQuick.mergeConflict": "检测到内容冲突，已自动取消并保留双方现场。",
   "hero.allApps": "全部应用",
   "hero.manageProjects": "项目管理",
+  "hero.appCreatorChip": "创建自定义应用",
   "hero.appCreatorTitle": "对话创建专属 3D 应用",
   "hero.appCreatorHint": "说出你想完成的场景，AI 会生成带 3D 图标的可保存应用卡片",
   "apps.custom.newBtn": "自定义应用",

@@ -3305,6 +3305,7 @@
   "wsQuick.mergeConflict": "競合を検出したため自動中断し、両方の状態を保護しました。",
   "hero.allApps": "すべてのアプリ",
   "hero.manageProjects": "プロジェクト",
+  "hero.appCreatorChip": "カスタムアプリ作成",
   "hero.appCreatorTitle": "チャットで専用 3D アプリを作成",
   "hero.appCreatorHint": "やりたいことを伝えるだけで 3D アイコン付きアプリカードを生成",
   "apps.custom.newBtn": "アプリ作成",

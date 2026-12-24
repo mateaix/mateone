@@ -167,7 +167,7 @@ export function ComposerAttachmentTray({
                 type="button"
                 onClick={() => onRemoveChip(chip.key)}
                 className="absolute right-1 top-1 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-black/65 text-white opacity-90 transition-opacity hover:bg-black/85"
-                aria-label={`Remove ${chip.label}`}
+                aria-label={`${t('common.remove')} ${chip.label}`}
               >
                 <X className="h-2.5 w-2.5" />
               </button>
@@ -219,7 +219,7 @@ export function ComposerAttachmentTray({
                   onClick={() => onRemoveChip(chip.key)}
                   className="mo-hover ml-0.5 cursor-pointer rounded-full p-0.5"
                   style={{ color: 'var(--mo-fg-muted)' }}
-                  aria-label={`Remove ${chip.label}`}
+                  aria-label={`${t('common.remove')} ${chip.label}`}
                 >
                   <X className="h-2.5 w-2.5" />
                 </button>
@@ -282,7 +282,7 @@ export function ComposerAttachmentTray({
                   onClick={() => onRemoveChip(chip.key)}
                   className="mo-hover cursor-pointer rounded-full p-0.5"
                   style={{ color: 'var(--mo-fg-muted)' }}
-                  aria-label={`Remove ${chip.label}`}
+                  aria-label={`${t('common.remove')} ${chip.label}`}
                 >
                   <X className="h-2.5 w-2.5" />
                 </button>

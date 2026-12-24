@@ -122,7 +122,7 @@ export function PastedTextPreviewModal({
                   borderColor: 'rgba(239, 68, 68, 0.3)',
                   color: 'var(--mo-status-error)',
                 }}
-                aria-label={`Remove ${title}`}
+                aria-label={`${t('common.remove')} ${title}`}
               >
                 <Trash2 className="h-3 w-3" />
               </button>
@@ -130,7 +130,7 @@ export function PastedTextPreviewModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('common.close')}
               className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
               style={{ color: 'var(--mo-fg-muted)' }}
             >

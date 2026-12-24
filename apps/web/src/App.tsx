@@ -24,6 +24,8 @@ import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
 import { findCompanionIdForDmSession } from './features/bots/companionUxStore';
 import { resolveCompanionResumeSessionId } from './features/bots/companionHistory';
 import { clearActiveWorkspaceToPureChat } from './features/projects/projectsStore';
+import { LAUNCH_APPS_IN_CHAT_EVENT } from './features/apps/AppDraftChatCard';
+import { writeDraftStorage } from './features/workspace/workspaceTypes';
 
 const AdminConsoleView = lazy(() =>
   import('./features/admin/AdminConsoleView').then((m) => ({ default: m.AdminConsoleView })),
@@ -272,6 +274,37 @@ function WorkspaceRoot() {
     };
   }, []);
 
+  const launchAppsInFreshChat = useCallback((req: { appIds: string[]; starterPrompt?: string }) => {
+    setSelectedCompanion(null);
+    if (req.starterPrompt?.trim()) {
+      setPrefillDraft({ text: req.starterPrompt.trim(), nonce: Date.now() });
+    } else {
+      writeDraftStorage(null, '');
+      setPrefillDraft(null);
+    }
+    setNewChatNonce((n) => n + 1);
+    setSection('chat');
+    setLastMainSection('chat');
+    setActiveSessionId(null);
+    const qs = new URLSearchParams();
+    if (req.appIds.length > 0) qs.set('apps', req.appIds.join(','));
+    const nextUrl = qs.toString() ? `/chat?${qs.toString()}` : '/chat';
+    window.history.pushState({ section: 'chat', sessionId: null }, '', nextUrl);
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('mateone:attach-context', { detail: { appIds: req.appIds } }));
+    }, 60);
+  }, []);
+
+  useEffect(() => {
+    const onLaunch = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ appIds?: string[]; starterPrompt?: string }>).detail;
+      if (!detail?.appIds?.length) return;
+      launchAppsInFreshChat({ appIds: detail.appIds, starterPrompt: detail.starterPrompt });
+    };
+    window.addEventListener(LAUNCH_APPS_IN_CHAT_EVENT, onLaunch);
+    return () => window.removeEventListener(LAUNCH_APPS_IN_CHAT_EVENT, onLaunch);
+  }, [launchAppsInFreshChat]);
+
   useEffect(() => {
     if (!profile || shouldUseLocalWorkspaceStore() || !getStoredToken()) {
       return;
@@ -306,29 +339,10 @@ function WorkspaceRoot() {
   const activeView =
     section === 'apps' ? (
       <AppsView
-        onLaunchAppsInChat={({ appIds, starterPrompt }) => {
-          setSelectedCompanion(null);
-          setNewChatNonce((n) => n + 1);
-          if (starterPrompt?.trim()) {
-            setPrefillDraft({ text: starterPrompt.trim(), nonce: Date.now() });
-          } else {
-            setPrefillDraft(null);
-          }
-          setSection('chat');
-          setLastMainSection('chat');
-          setActiveSessionId(null);
-          const qs = new URLSearchParams();
-          if (appIds.length > 0) qs.set('apps', appIds.join(','));
-          const nextUrl = qs.toString() ? `/chat?${qs.toString()}` : '/chat';
-          window.history.pushState({ section: 'chat', sessionId: null }, '', nextUrl);
-          setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('mateone:attach-context', { detail: { appIds } }));
-          }, 60);
-        }}
+        onLaunchAppsInChat={launchAppsInFreshChat}
         onCreateCustomAppInChat={(opts) => {
           clearActiveWorkspaceToPureChat();
           setSelectedCompanion(null);
-          setNewChatNonce((n) => n + 1);
           const isZh = (localStorage.getItem('mateone.locale') || navigator.language || '').toLowerCase().startsWith('zh');
           const fork = opts?.forkFromApp;
           if (fork) {
@@ -339,8 +353,10 @@ function WorkspaceRoot() {
               nonce: Date.now(),
             });
           } else {
+            writeDraftStorage(null, '');
             setPrefillDraft(null);
           }
+          setNewChatNonce((n) => n + 1);
           setSection('chat');
           setLastMainSection('chat');
           setActiveSessionId(null);

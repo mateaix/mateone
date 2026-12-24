@@ -3,6 +3,13 @@ import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { useI18n } from '../../i18n';
 import type { AtResourceItem, SlashCommandItem } from './composerPalette';
 
+const BUILTIN_DISK_SKILL_DESC_ZH: Record<string, string> = {
+  'plugin-creator': '通过对话创建并打包可复用的扩展插件',
+  'skill-creator': '设计并生成可一键调用的专属能力说明',
+  'theme-creator': '定制 MateOne 浅色/深色主题配色方案',
+  learn: '沉淀你的偏好与工作习惯，让助手越用越顺手',
+};
+
 export function SlashCommandPopover({
   items,
   focusedIndex,
@@ -74,7 +81,7 @@ export function SlashCommandPopover({
                     {item.descKey
                       ? t(item.descKey)
                       : locale.startsWith('zh')
-                        ? item.descriptionZh
+                        ? BUILTIN_DISK_SKILL_DESC_ZH[item.name.toLowerCase()] || item.descriptionZh
                         : item.description}
                   </span>
                 </div>

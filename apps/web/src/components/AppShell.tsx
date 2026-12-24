@@ -260,7 +260,7 @@ export function AppShell({
                 onClick={() => setMobileMenuOpen(true)}
                 className="mo-hover rounded-lg border p-1.5 lg:hidden"
                 style={{ borderColor: 'var(--mo-border-default)' }}
-                aria-label="Open navigation"
+                aria-label={t('headerBar.openNav')}
               >
                 <Menu className="h-4 w-4" />
               </button>

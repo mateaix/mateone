@@ -6,12 +6,15 @@ import {
   fetchRuntimeDefaultCwd,
   fetchWorkspaceTree,
   readWorkspaceFile,
+  statLocalPath,
   type ExecutionPlane,
 } from '../../lib/localRuntime';
 import {
   isExplicitPureChatMode,
+  isPureChatRoot,
   setExplicitPureChatMode,
 } from './directoryBrowseAdapter';
+import { WORKSPACE_PURE_CHAT_RESET_EVENT } from '../projects/projectsStore';
 import {
   WORKSPACE_ROOT_STORAGE_KEY,
   type FileEntry,
@@ -54,6 +57,11 @@ export function useWorkspaceInspector(
   const [termError, setTermError] = useState<string | null>(null);
 
   const loadFiles = useCallback(async () => {
+    if (isPureChatRoot(workspaceRoot)) {
+      setFilesError(null);
+      setFileEntries([]);
+      return;
+    }
     setFilesError(null);
     try {
       const { entries, plane } = await fetchWorkspaceTree(workspaceRoot, 4, 250);
@@ -131,6 +139,38 @@ export function useWorkspaceInspector(
         onWorkspaceRootResolvedRef.current?.(cwd);
       }
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceRoot]);
+
+  useEffect(() => {
+    const onResetPureChat = () => {
+      setExplicitPureChatMode(true);
+      onWorkspaceRootResolvedRef.current?.('.');
+    };
+    window.addEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, onResetPureChat);
+    return () => window.removeEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, onResetPureChat);
+  }, []);
+
+  useEffect(() => {
+    const trimmed = workspaceRoot.trim();
+    if (isPureChatRoot(trimmed)) return;
+    let cancelled = false;
+    void statLocalPath(trimmed)
+      .then((stat) => {
+        if (cancelled) return;
+        if (!stat.exists || !stat.is_dir) {
+          setExplicitPureChatMode(true);
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, '.');
+          }
+          onWorkspaceRootResolvedRef.current?.('.');
+        }
+      })
+      .catch(() => {
+        // ignore transient offline runtime errors
+      });
     return () => {
       cancelled = true;
     };

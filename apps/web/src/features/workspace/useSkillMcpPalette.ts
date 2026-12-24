@@ -101,9 +101,20 @@ export function useSkillMcpPalette(params: {
         if (appChip) additions.push(appChip);
       }
       if (additions.length === 0) return;
+      const isAppCreatorAttach = detail.skillSlug === 'app-creator';
+      const isAppLaunchAttach = Boolean(detail.appIds && detail.appIds.length > 0);
       setAttachedChips((prev) => {
-        const seen = new Set(prev.map((c) => c.key));
-        const next = [...prev];
+        const base = prev.filter((c) => {
+          if (isAppLaunchAttach && (c.key.startsWith('app:') || c.key === 'skill:app-creator')) {
+            return false;
+          }
+          if (isAppCreatorAttach && c.key.startsWith('app:')) {
+            return false;
+          }
+          return true;
+        });
+        const seen = new Set(base.map((c) => c.key));
+        const next = [...base];
         for (const item of additions) {
           if (!seen.has(item.key)) {
             seen.add(item.key);

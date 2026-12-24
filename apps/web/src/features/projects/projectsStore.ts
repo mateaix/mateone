@@ -9,6 +9,7 @@ import { WORKSPACE_ROOT_STORAGE_KEY } from '../workspace/workspaceTypes';
 
 export const MANAGED_PROJECTS_KEY = 'mateone.projects.v1';
 export const PROJECTS_UPDATED_EVENT = 'mateone:projects-updated';
+export const WORKSPACE_PURE_CHAT_RESET_EVENT = 'mateone:workspace-reset-pure-chat';
 
 export interface ProjectTaskItem {
   id: string;
@@ -142,12 +143,15 @@ export function clearActiveWorkspaceToPureChat(): void {
   const storage = getSafeStorage();
   if (storage) {
     try {
-      storage.removeItem(WORKSPACE_ROOT_STORAGE_KEY);
+      storage.setItem(WORKSPACE_ROOT_STORAGE_KEY, '.');
     } catch {
       // ignore storage errors
     }
   }
   setExplicitPureChatMode(true);
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(WORKSPACE_PURE_CHAT_RESET_EVENT));
+  }
 }
 
 export function deleteManagedProject(projectId: string): ManagedProject[] {

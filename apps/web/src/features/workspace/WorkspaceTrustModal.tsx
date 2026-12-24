@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FolderCheck, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
@@ -31,7 +32,7 @@ export function WorkspaceTrustModal({
 
   if (!open) return null;
 
-  return (
+  const modalNode = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
@@ -124,4 +125,6 @@ export function WorkspaceTrustModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

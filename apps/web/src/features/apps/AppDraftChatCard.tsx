@@ -23,6 +23,8 @@ import {
 import { recordRecentAppUse, saveCustomApp } from './appsStore';
 import { ICON_EMOJI_MAP, resolveJewelColor } from './iconLibrary3d';
 
+export const LAUNCH_APPS_IN_CHAT_EVENT = 'mateone:launch-apps-in-chat';
+
 const VALID_CATEGORIES = new Set<Exclude<AppCategoryId, 'all'>>([
   'creation',
   'product',
@@ -192,7 +194,7 @@ export function AppDraftChatCard({
     const record = isSavedAndClean && savedApp ? savedApp : persistCurrent();
     recordRecentAppUse([record.id]);
     window.dispatchEvent(
-      new CustomEvent('mateone:attach-context', { detail: { appIds: [record.id] } }),
+      new CustomEvent(LAUNCH_APPS_IN_CHAT_EVENT, { detail: { appIds: [record.id] } }),
     );
   };
 

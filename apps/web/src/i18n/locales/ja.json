@@ -3283,5 +3283,19 @@
   "projects.create.createOnly": "作成のみ",
   "projects.create.createAndOpen": "作成して開始",
   "projects.create.nameRequired": "プロジェクト名を入力してください。",
-  "projects.create.pathRequired": "既存フォルダのパスを入力してください。"
+  "projects.create.pathRequired": "既存フォルダのパスを入力してください。",
+  "projects.workspace.pillTitle": "ローカル履歴とスナップショットを表示",
+  "projects.workspace.qualityOn": "品質ループ",
+  "projects.workspace.protectedShort": "保護中",
+  "projects.workspace.autoSavedFlash": "自動保存 ({count})",
+  "projects.workspace.versionModalSubtitle": "端末内のみに保存され、いつでも確認・安全復元できます。",
+  "projects.drift.switchTo": "「{name}」へ切替",
+  "projects.drift.createNew": "新規プロジェクト",
+  "projects.drift.stayHere": "ここに留まる",
+  "deliverable.archiveToProject": "プロジェクトに保存",
+  "deliverable.archived": "保存済み",
+  "deliverable.archiveFailed": "失敗",
+  "wsQuick.mergeSandbox": "統合",
+  "wsQuick.mergeSuccess": "メインプロジェクトへ安全に統合しました。",
+  "wsQuick.mergeConflict": "競合を検出したため自動中断し、両方の状態を保護しました。"
 }

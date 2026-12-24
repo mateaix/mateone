@@ -14,6 +14,12 @@ import {
   type RuntimeResourceSnapshot,
   type TurnChangeSetItem,
 } from '../../lib/engineeringApi';
+import { createProjectCheckpoint } from '../projects/projectsApi';
+import {
+  AUTO_CHECKPOINT_EVENT,
+  refreshProjectDocsCache,
+} from '../projects/projectQualityLoop';
+import { findProjectByRootPath } from '../projects/projectsStore';
 import { cancelLocalCliTurn } from '../../lib/localRuntime';
 import {
   clearSessionUnread,
@@ -86,6 +92,7 @@ export function useWorkspaceEngineering(params: {
   const [resourceError, setResourceError] = useState<string | null>(null);
   const [evictNotice, setEvictNotice] = useState<string | null>(null);
   const prevStreamingRef = useRef(false);
+  const checkpointInFlightRef = useRef(false);
   const inspectorDiffRef = useRef({ inspectorOpen, inspectorTab, onRefreshDiff });
   inspectorDiffRef.current = { inspectorOpen, inspectorTab, onRefreshDiff };
   const lastAutoDiffRefreshAtRef = useRef(0);
@@ -108,23 +115,59 @@ export function useWorkspaceEngineering(params: {
   }, []);
 
   useEffect(() => {
+    const project = findProjectByRootPath(workspaceRoot);
+    if (!project) return;
+    void refreshProjectDocsCache(project.rootPath);
+  }, [workspaceRoot]);
+
+  useEffect(() => {
     const isStreaming = Boolean(streaming);
     const wasStreaming = prevStreamingRef.current;
     if (isStreaming && !wasStreaming) {
       setPermissionCards([]);
       setLiveUsage({ inputTokens: 0, outputTokens: 0 });
-    } else if (
-      shouldAutoRefreshDiffOnStreamingChange({
-        wasStreaming,
-        isStreaming,
-        inspectorOpen: inspectorDiffRef.current.inspectorOpen,
-        inspectorTab: inspectorDiffRef.current.inspectorTab,
-      })
-    ) {
-      triggerOpenDiffRefresh();
+    } else if (wasStreaming && !isStreaming) {
+      if (
+        shouldAutoRefreshDiffOnStreamingChange({
+          wasStreaming,
+          isStreaming,
+          inspectorOpen: inspectorDiffRef.current.inspectorOpen,
+          inspectorTab: inspectorDiffRef.current.inspectorTab,
+        })
+      ) {
+        triggerOpenDiffRefresh();
+      }
+      const activeProject = findProjectByRootPath(workspaceRoot);
+      if (activeProject && !checkpointInFlightRef.current) {
+        checkpointInFlightRef.current = true;
+        void createProjectCheckpoint(activeProject.rootPath)
+          .then((res) => {
+            if (res.committed) {
+              window.dispatchEvent(
+                new CustomEvent(AUTO_CHECKPOINT_EVENT, {
+                  detail: {
+                    projectId: activeProject.id,
+                    projectName: activeProject.name,
+                    rootPath: activeProject.rootPath,
+                    shortHash: res.shortHash,
+                    changedFilesCount: res.changedFilesCount,
+                    timestampMs: res.timestampMs,
+                  },
+                }),
+              );
+              void refreshProjectDocsCache(activeProject.rootPath);
+            }
+          })
+          .catch(() => {
+            // Silent fail — never interrupt the user for invisible background backup
+          })
+          .finally(() => {
+            checkpointInFlightRef.current = false;
+          });
+      }
     }
     prevStreamingRef.current = isStreaming;
-  }, [streaming, triggerOpenDiffRefresh]);
+  }, [streaming, triggerOpenDiffRefresh, workspaceRoot]);
 
   useEffect(() => {
     setPermissionCards([]);

@@ -13,7 +13,8 @@ use serde_json::json;
 use crate::project_engine::{
     create_version_checkpoint, default_projects_base_dir, ensure_local_git_repo,
     inspect_version_diff, list_project_docs, list_version_history, merge_project_worktree_safe,
-    rollback_to_version_safe, scaffold_project, write_project_doc, ScaffoldProjectRequest,
+    rollback_to_version_safe, save_project_deliverable, scaffold_project, write_project_doc,
+    ScaffoldProjectRequest,
 };
 use crate::server::RuntimeAppState;
 
@@ -89,6 +90,16 @@ struct SafeMergeBody {
     cleanup: bool,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveDeliverableBody {
+    root: String,
+    filename: String,
+    content: String,
+    #[serde(default = "default_true")]
+    auto_checkpoint: bool,
+}
+
 pub fn projects_routes() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/projects/default-root", get(get_default_root))
@@ -100,6 +111,7 @@ pub fn projects_routes() -> Router<RuntimeAppState> {
         .route("/v1/projects/version/rollback", post(post_rollback))
         .route("/v1/projects/docs/list", post(post_docs_list))
         .route("/v1/projects/docs/write", post(post_docs_write))
+        .route("/v1/projects/deliverables/save", post(post_save_deliverable))
         .route("/v1/projects/worktree/merge-safe", post(post_safe_merge))
 }
 
@@ -178,6 +190,14 @@ async fn post_docs_list(Json(body): Json<DocsListBody>) -> impl IntoResponse {
 async fn post_docs_write(Json(body): Json<DocsWriteBody>) -> impl IntoResponse {
     let root = PathBuf::from(body.root.trim());
     match write_project_doc(&root, &body.rel_path, &body.content, body.auto_checkpoint) {
+        Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
+        Err(err) => (StatusCode::BAD_REQUEST, Json(json!({ "error": err }))),
+    }
+}
+
+async fn post_save_deliverable(Json(body): Json<SaveDeliverableBody>) -> impl IntoResponse {
+    let root = PathBuf::from(body.root.trim());
+    match save_project_deliverable(&root, &body.filename, &body.content, body.auto_checkpoint) {
         Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
         Err(err) => (StatusCode::BAD_REQUEST, Json(json!({ "error": err }))),
     }

@@ -3283,5 +3283,19 @@
   "projects.create.createOnly": "仅创建",
   "projects.create.createAndOpen": "创建并开始工作",
   "projects.create.nameRequired": "请输入项目名称。",
-  "projects.create.pathRequired": "请输入要纳管的本地目录路径。"
+  "projects.create.pathRequired": "请输入要纳管的本地目录路径。",
+  "projects.workspace.pillTitle": "查看项目本地版本历史与安全快照",
+  "projects.workspace.qualityOn": "工程规范闭环",
+  "projects.workspace.protectedShort": "本地保护",
+  "projects.workspace.autoSavedFlash": "已自动保存快照 ({count})",
+  "projects.workspace.versionModalSubtitle": "仅保存在本机，可随时查看改动或安全恢复到历史版本。",
+  "projects.drift.switchTo": "切换到「{name}」",
+  "projects.drift.createNew": "新建独立项目",
+  "projects.drift.stayHere": "留在这里",
+  "deliverable.archiveToProject": "归档到项目",
+  "deliverable.archived": "已归档",
+  "deliverable.archiveFailed": "归档失败",
+  "wsQuick.mergeSandbox": "合入主项目",
+  "wsQuick.mergeSuccess": "已安全合入主项目并清理临时沙箱。",
+  "wsQuick.mergeConflict": "检测到内容冲突，已自动取消并保留双方现场。"
 }

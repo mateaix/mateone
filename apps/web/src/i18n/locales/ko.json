@@ -3283,5 +3283,19 @@
   "projects.create.createOnly": "생성만",
   "projects.create.createAndOpen": "생성 후 시작",
   "projects.create.nameRequired": "프로젝트 이름을 입력하세요.",
-  "projects.create.pathRequired": "기존 폴더 경로를 입력하세요."
+  "projects.create.pathRequired": "기존 폴더 경로를 입력하세요.",
+  "projects.workspace.pillTitle": "로컬 버전 이력 및 스냅샷 보기",
+  "projects.workspace.qualityOn": "품질 루프",
+  "projects.workspace.protectedShort": "보호됨",
+  "projects.workspace.autoSavedFlash": "스냅샷 자동 저장 ({count})",
+  "projects.workspace.versionModalSubtitle": "기기에만 저장되며 언제든 변경 확인 및 안전 복원이 가능합니다.",
+  "projects.drift.switchTo": "\"{name}\"로 전환",
+  "projects.drift.createNew": "새 프로젝트",
+  "projects.drift.stayHere": "여기에 유지",
+  "deliverable.archiveToProject": "프로젝트에 저장",
+  "deliverable.archived": "저장됨",
+  "deliverable.archiveFailed": "실패",
+  "wsQuick.mergeSandbox": "병합",
+  "wsQuick.mergeSuccess": "메인 프로젝트에 안전하게 병합되었습니다.",
+  "wsQuick.mergeConflict": "충돌이 감지되어 자동 중단하고 양쪽 버전을 안전하게 유지했습니다."
 }

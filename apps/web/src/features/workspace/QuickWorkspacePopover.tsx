@@ -20,6 +20,7 @@ import {
   listGitWorktrees,
   type GitWorktreeItem,
 } from '../../lib/engineeringApi';
+import { mergeProjectWorktreeSafe } from '../projects/projectsApi';
 import { statLocalPath } from '../../lib/localRuntime';
 import { AddExtraDirSubpanel } from './AddExtraDirSubpanel';
 import {
@@ -82,6 +83,8 @@ export function QuickWorkspacePopover({
   const [showNewWt, setShowNewWt] = useState(false);
   const [newWtSlug, setNewWtSlug] = useState('');
   const [creatingWt, setCreatingWt] = useState(false);
+  const [mergingWtPath, setMergingWtPath] = useState<string | null>(null);
+  const [mergeNotice, setMergeNotice] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
   const [newWtError, setNewWtError] = useState<string | null>(null);
   const newWtInputRef = useRef<HTMLInputElement | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number; width: number }>({
@@ -246,6 +249,33 @@ export function QuickWorkspacePopover({
 
   const handleTogglePin = (dirPath: string) => {
     setFavorites(toggleFavoriteWorkspaceRoot(dirPath));
+  };
+
+  const handleMergeSandbox = async (wtPath: string) => {
+    const mainWt = worktrees.find((w) => !w.path.includes('.mateone-worktrees') && !w.bare);
+    if (!mainWt || mergingWtPath) return;
+    setMergingWtPath(wtPath);
+    setMergeNotice(null);
+    try {
+      const res = await mergeProjectWorktreeSafe({
+        repoDir: mainWt.path,
+        worktreePath: wtPath,
+        cleanup: true,
+      });
+      if (res.merged) {
+        setMergeNotice({ kind: 'ok', text: t('wsQuick.mergeSuccess') });
+        setExplicitPureChatMode(false);
+        onSelectWorkspace(mainWt.path);
+        const items = await listGitWorktrees(mainWt.path).catch(() => [] as GitWorktreeItem[]);
+        setWorktrees(Array.isArray(items) ? items.filter((w) => !w.bare) : []);
+      } else {
+        setMergeNotice({ kind: 'warn', text: res.summary || t('wsQuick.mergeConflict') });
+      }
+    } catch (err) {
+      setMergeNotice({ kind: 'warn', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setMergingWtPath(null);
+    }
   };
 
   const handleCreateQuickWorktree = async () => {
@@ -518,6 +548,17 @@ export function QuickWorkspacePopover({
                   )}
                 </div>
               )}
+              {mergeNotice && (
+                <div
+                  className={`mb-1.5 rounded-lg border px-2 py-1 text-[10px] ${
+                    mergeNotice.kind === 'ok'
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                      : 'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {mergeNotice.text}
+                </div>
+              )}
               {loadingWt && worktrees.length === 0 ? (
                 <div className="py-1 text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                   {t('common.loading')}
@@ -526,34 +567,55 @@ export function QuickWorkspacePopover({
                 <div className="max-h-[120px] space-y-0.5 overflow-y-auto overscroll-contain">
                   {worktrees.map((wt) => {
                     const active = normalizeExtraDirPath(wt.path) === normalizedRoot;
+                    const isSandbox = wt.path.includes('.mateone-worktrees');
                     const branchLabel = wt.branch
                       ? wt.branch.replace(/^refs\/heads\//, '')
                       : wt.head.slice(0, 7);
                     return (
-                      <button
-                        key={wt.path}
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setExplicitPureChatMode(false);
-                          onSelectWorkspace(wt.path);
-                          onClose();
-                        }}
-                        className="mo-hover flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-left"
-                        style={{
-                          backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                          color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
-                        }}
-                        title={wt.path}
-                      >
-                        <span className="min-w-0 truncate">
-                          <span className="font-medium">{branchLabel}</span>
-                          <span className="ml-1.5 font-mono text-[10px] opacity-70">
-                            {basenameOfDir(wt.path)}
+                      <div key={wt.path} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setExplicitPureChatMode(false);
+                            onSelectWorkspace(wt.path);
+                            onClose();
+                          }}
+                          className="mo-hover flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-left"
+                          style={{
+                            backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
+                            color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                          }}
+                          title={wt.path}
+                        >
+                          <span className="min-w-0 truncate">
+                            <span className="font-medium">{branchLabel}</span>
+                            <span className="ml-1.5 font-mono text-[10px] opacity-70">
+                              {basenameOfDir(wt.path)}
+                            </span>
                           </span>
-                        </span>
-                        {active && <Check className="h-3 w-3 shrink-0" />}
-                      </button>
+                          {active && <Check className="h-3 w-3 shrink-0" />}
+                        </button>
+                        {isSandbox && (
+                          <button
+                            type="button"
+                            disabled={mergingWtPath === wt.path}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => void handleMergeSandbox(wt.path)}
+                            className="mo-hover inline-flex h-5 shrink-0 cursor-pointer items-center rounded-md border px-1.5 text-[9.5px] font-medium disabled:opacity-50"
+                            style={{
+                              borderColor: 'var(--mo-border-default)',
+                              color: 'var(--mo-fg-primary)',
+                            }}
+                          >
+                            {mergingWtPath === wt.path ? (
+                              <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                            ) : (
+                              t('wsQuick.mergeSandbox')
+                            )}
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>

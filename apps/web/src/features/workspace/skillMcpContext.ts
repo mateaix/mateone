@@ -1,6 +1,12 @@
 import { buildCombinedAppPlaybook, resolveScenarioApps } from '../apps/appsCatalog';
+import {
+  buildProjectQualitySystemPrompt,
+  getCachedProjectDocsSummary,
+} from '../projects/projectQualityLoop';
+import { findProjectByRootPath } from '../projects/projectsStore';
 import type { AttachedContextChip, SkillSummary } from './composerPalette';
 import { mergeCatalogWithBuiltinSkills, readAlwaysOnSkillSlugs } from './proactiveCapabilities';
+import { getStoredWorkspaceRoot } from './workspaceTypes';
 
 export interface McpServerSummary {
   id: string;
@@ -126,6 +132,17 @@ export function buildSkillAndMcpSystemPrompt(
     });
     sections.push(
       `[ATTACHED MCP CONTEXT]\nThe user attached these MCP tool/server references (local gateway: ${base}/mcp, direct HTTP call: POST ${base}/v1/tools/call):\n\n${blocks.join('\n\n')}`,
+    );
+  }
+
+  const activeProject = findProjectByRootPath(getStoredWorkspaceRoot());
+  if (activeProject) {
+    sections.push(
+      buildProjectQualitySystemPrompt({
+        project: activeProject,
+        docsSummary: getCachedProjectDocsSummary(activeProject.rootPath),
+        isZh: detectStoredIsZh(),
+      }),
     );
   }
 

@@ -3283,5 +3283,19 @@
   "projects.create.createOnly": "Solo crear",
   "projects.create.createAndOpen": "Crear y empezar",
   "projects.create.nameRequired": "Introduce un nombre para el proyecto.",
-  "projects.create.pathRequired": "Introduce la ruta de una carpeta existente."
+  "projects.create.pathRequired": "Introduce la ruta de una carpeta existente.",
+  "projects.workspace.pillTitle": "Ver historial local y snapshots",
+  "projects.workspace.qualityOn": "Ciclo de calidad",
+  "projects.workspace.protectedShort": "Protegido",
+  "projects.workspace.autoSavedFlash": "Snapshot guardado ({count})",
+  "projects.workspace.versionModalSubtitle": "Guardado solo localmente: revisa cambios o restaura con seguridad.",
+  "projects.drift.switchTo": "Cambiar a \"{name}\"",
+  "projects.drift.createNew": "Nuevo proyecto",
+  "projects.drift.stayHere": "Seguir aquí",
+  "deliverable.archiveToProject": "Guardar en proyecto",
+  "deliverable.archived": "Guardado",
+  "deliverable.archiveFailed": "Error",
+  "wsQuick.mergeSandbox": "Combinar",
+  "wsQuick.mergeSuccess": "Combinado de forma segura en el proyecto principal.",
+  "wsQuick.mergeConflict": "Conflicto detectado: cancelado para mantener ambas versiones seguras."
 }

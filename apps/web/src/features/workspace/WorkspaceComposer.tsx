@@ -28,6 +28,7 @@ import {
   type SlashCommandItem,
 } from './composerPalette';
 import { ComposerCapabilitiesPopover } from './ComposerCapabilitiesPopover';
+import { ComposerProjectDriftBar } from '../projects/ComposerProjectDriftBar';
 import { ComposerSquadBar } from './InlineSquadCard';
 import { INLINE_SQUAD_LAUNCH_EVENT, type InlineSquadPresetId } from './inlineSquadPresets';
 import {
@@ -517,6 +518,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
         />
       )}
 
+      <ComposerProjectDriftBar draft={draft} workspaceRoot={workspaceRoot} onSwitchWorkspaceRoot={onWorkspaceRootChange} />
       {queueBannerNode}
 
       <div

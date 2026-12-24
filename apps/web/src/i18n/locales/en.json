@@ -3283,5 +3283,19 @@
   "projects.create.createOnly": "Create Only",
   "projects.create.createAndOpen": "Create & Start",
   "projects.create.nameRequired": "Please enter a project name.",
-  "projects.create.pathRequired": "Please enter an existing folder path."
+  "projects.create.pathRequired": "Please enter an existing folder path.",
+  "projects.workspace.pillTitle": "View local version history and save snapshots",
+  "projects.workspace.qualityOn": "Quality loop",
+  "projects.workspace.protectedShort": "Protected",
+  "projects.workspace.autoSavedFlash": "Snapshot saved ({count})",
+  "projects.workspace.versionModalSubtitle": "Stored locally only — inspect changes or safely restore anytime.",
+  "projects.drift.switchTo": "Switch to \"{name}\"",
+  "projects.drift.createNew": "New Project",
+  "projects.drift.stayHere": "Stay here",
+  "deliverable.archiveToProject": "Save to Project",
+  "deliverable.archived": "Saved",
+  "deliverable.archiveFailed": "Failed",
+  "wsQuick.mergeSandbox": "Merge",
+  "wsQuick.mergeSuccess": "Safely merged back into the main project.",
+  "wsQuick.mergeConflict": "Conflict detected — auto-aborted so both versions stay safe."
 }

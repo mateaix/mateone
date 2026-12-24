@@ -200,6 +200,30 @@ export function writeProjectDoc(input: {
   });
 }
 
+export interface SavedDeliverableDto {
+  relPath: string;
+  fullPath: string;
+  bytesWritten: number;
+  checkpoint: VersionCheckpointResultDto | null;
+}
+
+export function saveProjectDeliverable(input: {
+  root: string;
+  filename: string;
+  content: string;
+  autoCheckpoint?: boolean;
+}): Promise<SavedDeliverableDto> {
+  return projectsFetch<SavedDeliverableDto>('/v1/projects/deliverables/save', {
+    method: 'POST',
+    body: JSON.stringify({
+      root: input.root,
+      filename: input.filename,
+      content: input.content,
+      autoCheckpoint: input.autoCheckpoint !== false,
+    }),
+  });
+}
+
 export function mergeProjectWorktreeSafe(input: {
   repoDir: string;
   worktreePath: string;

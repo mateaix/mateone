@@ -757,6 +757,72 @@ pub fn merge_project_worktree_safe(
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedDeliverableResult {
+    pub rel_path: String,
+    pub full_path: String,
+    pub bytes_written: usize,
+    pub checkpoint: Option<VersionCheckpointResult>,
+}
+
+fn sanitize_deliverable_filename(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok("deliverable.md".to_string());
+    }
+    if trimmed.contains("..") {
+        return Err("invalid deliverable filename".to_string());
+    }
+    let base = trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(trimmed)
+        .trim();
+    let cleaned: String = base
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            c if c.is_control() => '-',
+            c => c,
+        })
+        .collect();
+    let safe = cleaned.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    if safe.is_empty() || safe == "." || safe == ".." {
+        return Ok("deliverable.md".to_string());
+    }
+    let limited: String = safe.chars().take(80).collect();
+    Ok(limited)
+}
+
+pub fn save_project_deliverable(
+    root: &Path,
+    filename: &str,
+    content: &str,
+    auto_checkpoint: bool,
+) -> Result<SavedDeliverableResult, String> {
+    if !root.exists() {
+        return Err("project root directory does not exist".to_string());
+    }
+    let safe_name = sanitize_deliverable_filename(filename)?;
+    let dir = root.join("deliverables");
+    fs::create_dir_all(&dir).map_err(|e| format!("create deliverables dir failed: {e}"))?;
+    let full = dir.join(&safe_name);
+    fs::write(&full, content).map_err(|e| format!("write deliverable failed: {e}"))?;
+    let rel_path = format!("deliverables/{safe_name}");
+    let checkpoint = if auto_checkpoint {
+        create_version_checkpoint(root, Some(&format!("归档成果：{safe_name}"))).ok()
+    } else {
+        None
+    };
+    Ok(SavedDeliverableResult {
+        rel_path,
+        full_path: full.display().to_string(),
+        bytes_written: content.len(),
+        checkpoint,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -868,6 +934,19 @@ mod tests {
         )
         .unwrap();
         assert!(updated.content.contains("Updated Brief"));
+
+        // Deliverable archival sanitizes traversal and auto-checkpoints
+        assert!(save_project_deliverable(&root, "../evil.md", "nope", false).is_err());
+        let archived = save_project_deliverable(
+            &root,
+            "final-report.md",
+            "# Final Deliverable\nContent ready.\n",
+            true,
+        )
+        .expect("archive deliverable");
+        assert_eq!(archived.rel_path, "deliverables/final-report.md");
+        assert!(root.join("deliverables/final-report.md").exists());
+        assert!(archived.checkpoint.as_ref().map(|c| c.committed).unwrap_or(false));
 
         let _ = fs::remove_dir_all(&base);
     }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import { WorkspaceProjectPill } from '../projects/WorkspaceProjectPill';
 import { type SessionTelemetrySummary } from './sessionTelemetry';
 import { WorkspaceHeaderMoreMenu } from './WorkspaceHeaderMoreMenu';
 import { buildSuggestionSets } from './workspaceTypes';
@@ -85,6 +86,7 @@ export function WorkspaceHeaderBar({
         <span className="truncate text-sm font-medium">
           {sessionTitle || t('nav.newTask')}
         </span>
+        <WorkspaceProjectPill />
       </div>
 
       <div className="flex shrink-0 items-center gap-1">

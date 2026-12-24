@@ -6,12 +6,16 @@ import {
   ExternalLink,
   FileCode2,
   FileText,
+  FolderCheck,
   Globe,
   Printer,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { HtmlPreviewLightboxModal } from '../../components/MarkdownHtmlPreviewBlock';
+import { saveProjectDeliverable } from '../projects/projectsApi';
+import { findProjectByRootPath } from '../projects/projectsStore';
+import { getStoredWorkspaceRoot } from './workspaceTypes';
 import {
   buildStandaloneDocumentHtml,
   downloadTextFile,
@@ -27,6 +31,34 @@ export function DeliverableArtifactCard({ content }: { content: string }) {
   const { t } = useI18n();
   const [previewItem, setPreviewItem] = useState<HtmlDeliverable | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [archivedMap, setArchivedMap] = useState<Record<string, 'saving' | 'saved' | 'error'>>({});
+  const activeProject = useMemo(
+    () => findProjectByRootPath(getStoredWorkspaceRoot()),
+    [content],
+  );
+
+  const handleArchive = async (id: string, filename: string, body: string) => {
+    if (!activeProject) return;
+    setArchivedMap((prev) => ({ ...prev, [id]: 'saving' }));
+    try {
+      await saveProjectDeliverable({
+        root: activeProject.rootPath,
+        filename,
+        content: body,
+        autoCheckpoint: true,
+      });
+      setArchivedMap((prev) => ({ ...prev, [id]: 'saved' }));
+    } catch {
+      setArchivedMap((prev) => ({ ...prev, [id]: 'error' }));
+      window.setTimeout(() => {
+        setArchivedMap((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }, 2500);
+    }
+  };
 
   const items = useMemo(
     () =>
@@ -113,6 +145,34 @@ export function DeliverableArtifactCard({ content }: { content: string }) {
                     <Download className="h-3 w-3" />
                     <span>{t('deliverable.downloadHtml')}</span>
                   </button>
+                  {activeProject && (
+                    <button
+                      type="button"
+                      disabled={archivedMap[item.id] === 'saving'}
+                      onClick={() =>
+                        void handleArchive(
+                          item.id,
+                          slugifyDeliverableFilename(item.title, 'html'),
+                          wrapHtmlForSandboxPreview(item.code),
+                        )
+                      }
+                      className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-60"
+                      style={{
+                        backgroundColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.12)' : 'var(--mo-bg-canvas)',
+                        borderColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.35)' : 'var(--mo-border-default)',
+                        color: archivedMap[item.id] === 'saved' ? '#10b981' : archivedMap[item.id] === 'error' ? '#ef4444' : 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <FolderCheck className="h-3 w-3" />
+                      <span>
+                        {archivedMap[item.id] === 'saved'
+                          ? t('deliverable.archived')
+                          : archivedMap[item.id] === 'error'
+                            ? t('deliverable.archiveFailed')
+                            : t('deliverable.archiveToProject')}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -229,6 +289,34 @@ export function DeliverableArtifactCard({ content }: { content: string }) {
                   {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   <span>{isCopied ? t('chat.copied') : t('deliverable.copyDoc')}</span>
                 </button>
+                {activeProject && (
+                  <button
+                    type="button"
+                    disabled={archivedMap[item.id] === 'saving'}
+                    onClick={() =>
+                      void handleArchive(
+                        item.id,
+                        slugifyDeliverableFilename(item.title, 'md'),
+                        item.markdown,
+                      )
+                    }
+                    className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium disabled:opacity-60"
+                    style={{
+                      backgroundColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.12)' : 'var(--mo-bg-canvas)',
+                      borderColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.35)' : 'var(--mo-border-default)',
+                      color: archivedMap[item.id] === 'saved' ? '#10b981' : archivedMap[item.id] === 'error' ? '#ef4444' : 'var(--mo-fg-primary)',
+                    }}
+                  >
+                    <FolderCheck className="h-3 w-3" />
+                    <span>
+                      {archivedMap[item.id] === 'saved'
+                        ? t('deliverable.archived')
+                        : archivedMap[item.id] === 'error'
+                          ? t('deliverable.archiveFailed')
+                          : t('deliverable.archiveToProject')}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           );

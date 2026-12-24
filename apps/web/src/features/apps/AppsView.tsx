@@ -4,6 +4,7 @@ import {
   Check,
   Layers,
   LayoutGrid,
+  Palette,
   Pencil,
   Play,
   Plus,
@@ -18,7 +19,15 @@ import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
 import { UiEmptyState, UiInput, UiPageHeader } from '../../components/ui';
 import { AppBuilderModal } from './AppBuilderModal';
 import { AppDetailModal } from './AppDetailModal';
-import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
+import {
+  AppIconBadge,
+  COMBO_COLOR_ORDER,
+  COMBO_COLOR_THEMES,
+  ComboGroupBadge,
+  getAppIconTheme,
+  normalizeComboColor,
+  type ComboColorId,
+} from './AppIconBadge';
 import {
   APP_CATEGORY_ORDER,
   CURATED_APP_COMBOS,
@@ -33,14 +42,104 @@ import {
   APPS_UPDATED_EVENT,
   deleteAppCombo,
   deleteCustomApp,
+  readComboColorOverrides,
   readCustomApps,
   readRecentAppIds,
   readSavedAppCombos,
   recordRecentAppUse,
   saveAppCombo,
+  setComboColor,
   type SavedAppCombo,
 } from './appsStore';
 import { EquipCompanionModal } from './EquipCompanionModal';
+
+const CURATED_COMBO_DEFAULT_COLORS: Record<string, ComboColorId> = {
+  'combo-product-ship': 'cobalt',
+  'combo-pitch-deck': 'magenta',
+  'combo-biz-review': 'teal',
+};
+
+function ComboBadgeWithPicker({
+  comboId,
+  color,
+  open,
+  onToggleOpen,
+  onSelectColor,
+  label,
+}: {
+  comboId: string;
+  color: ComboColorId;
+  open: boolean;
+  onToggleOpen: () => void;
+  onSelectColor: (next: ComboColorId) => void;
+  label: string;
+}) {
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        data-testid={`combo-color-toggle-${comboId}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleOpen();
+        }}
+        className="group relative cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+        title={label}
+        aria-label={label}
+        aria-expanded={open}
+      >
+        <ComboGroupBadge color={color} size="md" live={open} />
+        <span
+          className="absolute -bottom-0.5 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full border shadow-sm transition-transform group-hover:scale-110"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+            color: COMBO_COLOR_THEMES[color].accent,
+          }}
+        >
+          <Palette className="h-2.5 w-2.5" />
+        </span>
+      </button>
+      {open && (
+        <div
+          data-testid={`combo-color-picker-${comboId}`}
+          className="absolute left-0 top-full z-20 mt-2 flex items-center gap-1.5 rounded-full border px-2 py-1.5 shadow-lg"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+          }}
+        >
+          {COMBO_COLOR_ORDER.map((cid) => {
+            const swatchTheme = COMBO_COLOR_THEMES[cid];
+            const active = cid === color;
+            return (
+              <button
+                key={cid}
+                type="button"
+                data-testid={`combo-swatch-${comboId}-${cid}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectColor(cid);
+                }}
+                aria-label={cid}
+                aria-pressed={active}
+                className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110"
+                style={{
+                  background: `linear-gradient(135deg, ${swatchTheme.light}, ${swatchTheme.mid})`,
+                  boxShadow: active
+                    ? `0 0 0 2px var(--mo-bg-surface), 0 0 0 3.5px ${swatchTheme.accent}, 0 2px 6px ${swatchTheme.glow}`
+                    : `0 2px 5px ${swatchTheme.glow}`,
+                }}
+              >
+                {active && <Check className="h-3 w-3 text-white" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export interface LaunchAppsRequest {
   appIds: string[];
@@ -65,6 +164,10 @@ export function AppsView({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [comboName, setComboName] = useState('');
   const [savedCombos, setSavedCombos] = useState<SavedAppCombo[]>(() => readSavedAppCombos());
+  const [comboColors, setComboColors] = useState<Record<string, string>>(() =>
+    readComboColorOverrides(),
+  );
+  const [openColorComboId, setOpenColorComboId] = useState<string | null>(null);
   const [customApps, setCustomApps] = useState<ScenarioAppDef[]>(() => readCustomApps());
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentAppIds());
   const [detailApp, setDetailApp] = useState<ScenarioAppDef | null>(null);
@@ -85,6 +188,7 @@ export function AppsView({
   useEffect(() => {
     const sync = () => {
       setSavedCombos(readSavedAppCombos());
+      setComboColors(readComboColorOverrides());
       setCustomApps(readCustomApps());
       setRecentIds(readRecentAppIds());
     };
@@ -132,12 +236,27 @@ export function AppsView({
     onLaunchAppsInChat({ appIds, starterPrompt });
   };
 
+  const resolveComboColor = (comboId: string, savedColor?: string): ComboColorId => {
+    const override = comboColors[comboId];
+    if (override) return normalizeComboColor(override);
+    if (savedColor) return normalizeComboColor(savedColor);
+    if (CURATED_COMBO_DEFAULT_COLORS[comboId]) return CURATED_COMBO_DEFAULT_COLORS[comboId];
+    return 'violet';
+  };
+
+  const handleSelectComboColor = (comboId: string, next: ComboColorId) => {
+    setComboColors(setComboColor(comboId, next));
+    setOpenColorComboId(null);
+  };
+
   const handleSaveCombo = () => {
     if (selectedApps.length === 0) return;
     const fallbackName = selectedApps.map((a) => getAppDisplayName(a, isZh)).join(' + ');
+    const nextColor = COMBO_COLOR_ORDER[savedCombos.length % COMBO_COLOR_ORDER.length];
     const created = saveAppCombo({
       name: comboName.trim() || fallbackName.slice(0, 32),
       appIds: selectedApps.map((a) => a.id),
+      color: nextColor,
     });
     if (created) {
       setComboName('');
@@ -336,14 +455,14 @@ export function AppsView({
               key={app.id}
               type="button"
               onClick={() => launchApps([app.id])}
-              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium"
+              className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border pl-1.5 pr-2.5 text-[11px] font-medium"
               style={{
                 backgroundColor: 'var(--mo-bg-surface)',
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-primary)',
               }}
             >
-              <span>{app.emoji}</span>
+              <AppIconBadge icon={app.icon} size="xs" />
               <span>{getAppDisplayName(app, isZh)}</span>
             </button>
           ))}
@@ -366,6 +485,8 @@ export function AppsView({
             {savedCombos.map((combo) => {
               const apps = resolveScenarioApps(combo.appIds);
               if (apps.length === 0) return null;
+              const comboColor = resolveComboColor(combo.id, combo.color);
+              const pickerOpen = openColorComboId === combo.id;
               return (
                 <div
                   key={combo.id}
@@ -376,29 +497,41 @@ export function AppsView({
                     borderColor: 'var(--mo-border-default)',
                   }}
                 >
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                        {combo.name}
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ComboBadgeWithPicker
+                          comboId={combo.id}
+                          color={comboColor}
+                          open={pickerOpen}
+                          onToggleOpen={() =>
+                            setOpenColorComboId((prev) => (prev === combo.id ? null : combo.id))
+                          }
+                          onSelectColor={(next) => handleSelectComboColor(combo.id, next)}
+                          label={t('apps.combo.changeColor')}
+                        />
+                        <div className="min-w-0 truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                          {combo.name}
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => deleteAppCombo(combo.id)}
-                        className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
+                        className="mo-hover inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
                         style={{ color: 'var(--mo-fg-muted)' }}
                         aria-label={t('common.delete')}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {apps.map((app) => (
                         <span
                           key={app.id}
-                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]"
+                          className="inline-flex items-center gap-1 rounded-full py-0.5 pl-1 pr-2 text-[10px]"
                           style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                         >
-                          <span>{app.emoji}</span>
+                          <AppIconBadge icon={app.icon} size="xs" />
                           <span>{getAppDisplayName(app, isZh)}</span>
                         </span>
                       ))}
@@ -430,6 +563,8 @@ export function AppsView({
 
             {CURATED_APP_COMBOS.map((combo) => {
               const apps = resolveScenarioApps(combo.appIds);
+              const comboColor = resolveComboColor(combo.id);
+              const pickerOpen = openColorComboId === combo.id;
               return (
                 <div
                   key={combo.id}
@@ -440,21 +575,35 @@ export function AppsView({
                     borderColor: 'var(--mo-border-default)',
                   }}
                 >
-                  <div className="space-y-1.5">
-                    <div className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                      {isZh ? combo.nameZh : combo.nameEn}
+                  <div className="space-y-2.5">
+                    <div className="flex items-start gap-3">
+                      <ComboBadgeWithPicker
+                        comboId={combo.id}
+                        color={comboColor}
+                        open={pickerOpen}
+                        onToggleOpen={() =>
+                          setOpenColorComboId((prev) => (prev === combo.id ? null : combo.id))
+                        }
+                        onSelectColor={(next) => handleSelectComboColor(combo.id, next)}
+                        label={t('apps.combo.changeColor')}
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                          {isZh ? combo.nameZh : combo.nameEn}
+                        </div>
+                        <p className="text-[11px] leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
+                          {isZh ? combo.summaryZh : combo.summaryEn}
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-                      {isZh ? combo.summaryZh : combo.summaryEn}
-                    </p>
-                    <div className="flex flex-wrap gap-1 pt-0.5">
+                    <div className="flex flex-wrap gap-1.5">
                       {apps.map((app) => (
                         <span
                           key={app.id}
-                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]"
+                          className="inline-flex items-center gap-1 rounded-full py-0.5 pl-1 pr-2 text-[10px]"
                           style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
                         >
-                          <span>{app.emoji}</span>
+                          <AppIconBadge icon={app.icon} size="xs" />
                           <span>{getAppDisplayName(app, isZh)}</span>
                         </span>
                       ))}
@@ -716,14 +865,14 @@ export function AppsView({
                 {selectedApps.map((app) => (
                   <span
                     key={app.id}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] whitespace-nowrap"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[11px] whitespace-nowrap"
                     style={{
                       backgroundColor: 'var(--mo-bg-canvas)',
                       borderColor: 'var(--mo-border-default)',
                       color: 'var(--mo-fg-primary)',
                     }}
                   >
-                    <span>{app.emoji}</span>
+                    <AppIconBadge icon={app.icon} size="xs" />
                     <span>{getAppDisplayName(app, isZh)}</span>
                     <button
                       type="button"

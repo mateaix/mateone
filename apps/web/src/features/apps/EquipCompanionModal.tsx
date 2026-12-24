@@ -17,6 +17,7 @@ import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { normalizeBotProfile, type RawBotProfile } from '../bots/companionTypes';
 import { pickDefaultReadyHarness } from '../models/cliReadiness';
 import { readLocalCliPrefs } from '../models/modelPrefs';
+import { AppIconBadge } from './AppIconBadge';
 import {
   buildCompanionPayloadFromApps,
   getAppDisplayName,
@@ -190,14 +191,14 @@ export function EquipCompanionModal({
           {apps.map((app) => (
             <span
               key={app.id}
-              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
+              className="inline-flex items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-2.5 text-xs font-medium"
               style={{
                 backgroundColor: 'var(--mo-bg-canvas)',
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-primary)',
               }}
             >
-              <span>{app.emoji}</span>
+              <AppIconBadge icon={app.icon} size="xs" />
               <span>{getAppDisplayName(app, isZh)}</span>
             </span>
           ))}
@@ -389,13 +390,14 @@ export function EquipCompanionModal({
                                 {equipped.slice(0, 3).map((ea) => (
                                   <span
                                     key={ea.id}
-                                    className="rounded-full px-1.5 py-0.5 text-[10px]"
+                                    className="inline-flex items-center gap-1 rounded-full py-0.5 pl-1 pr-1.5 text-[10px]"
                                     style={{
                                       backgroundColor: 'var(--mo-pill-bg)',
                                       color: 'var(--mo-fg-secondary)',
                                     }}
                                   >
-                                    {ea.emoji} {getAppDisplayName(ea, isZh)}
+                                    <AppIconBadge icon={ea.icon} size="xs" />
+                                    <span>{getAppDisplayName(ea, isZh)}</span>
                                   </span>
                                 ))}
                               </div>

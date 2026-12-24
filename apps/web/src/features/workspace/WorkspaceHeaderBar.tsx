@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { FolderKanban, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import { AppIconBadge } from '../apps/AppIconBadge';
 import { getAppDisplayName, resolveScenarioApps } from '../apps/appsCatalog';
 import { WorkspaceProjectPill } from '../projects/WorkspaceProjectPill';
 import { type SessionTelemetrySummary } from './sessionTelemetry';
@@ -248,14 +249,14 @@ export function WorkspaceWelcomeHero({
                       new CustomEvent('mateone:attach-context', { detail: { appIds: [app.id] } }),
                     )
                   }
-                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium whitespace-nowrap"
+                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border pl-1.5 pr-2.5 text-[11px] font-medium whitespace-nowrap"
                   style={{
                     backgroundColor: 'var(--mo-bg-surface)',
                     borderColor: 'var(--mo-border-default)',
                     color: 'var(--mo-fg-secondary)',
                   }}
                 >
-                  <span>{app.emoji}</span>
+                  <AppIconBadge icon={app.icon} size="xs" />
                   <span>{getAppDisplayName(app, isZh)}</span>
                 </button>
               ))}

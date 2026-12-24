@@ -3195,6 +3195,7 @@
   "apps.combo.save": "Guardar combo",
   "apps.combo.launch": "Usar combo",
   "apps.combo.savedNotice": "Combo \"{name}\" guardado",
+  "apps.combo.changeColor": "Cambiar color del grupo",
   "apps.detail.workflowTitle": "Cómo funciona",
   "apps.detail.startersTitle": "Empieza con un clic",
   "apps.detail.advancedToggle": "Capacidades subyacentes (avanzado)",

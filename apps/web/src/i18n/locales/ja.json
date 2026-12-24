@@ -3195,6 +3195,7 @@
   "apps.combo.save": "組合せ保存",
   "apps.combo.launch": "組合せで使う",
   "apps.combo.savedNotice": "組合せ「{name}」を保存しました",
+  "apps.combo.changeColor": "グループの色を変更",
   "apps.detail.workflowTitle": "ワークフロー",
   "apps.detail.startersTitle": "ワンクリックで開始",
   "apps.detail.advancedToggle": "内部構成（上級者向け）",

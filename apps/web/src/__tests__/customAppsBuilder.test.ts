@@ -14,8 +14,12 @@ import {
 } from '../features/apps/appsCatalog';
 import {
   deleteCustomApp,
+  readComboColorOverrides,
   readCustomApps,
+  readSavedAppCombos,
+  saveAppCombo,
   saveCustomApp,
+  setComboColor,
 } from '../features/apps/appsStore';
 
 const memoryStorage = new Map<string, string>();
@@ -104,5 +108,23 @@ describe('Custom Apps & Conversational Builder', () => {
     deleteCustomApp(saved.id);
     expect(readCustomApps()).toHaveLength(0);
     expect(getAllScenarioApps()).toHaveLength(SCENARIO_APPS.length);
+  });
+
+  it('persists combo group color overrides and syncs saved combo colors', () => {
+    const combo = saveAppCombo({
+      name: 'Release Squad',
+      appIds: ['product-manager', 'full-stack-dev'],
+      color: 'emerald',
+    });
+    expect(combo).not.toBeNull();
+    expect(combo?.color).toBe('emerald');
+
+    const afterCurated = setComboColor('combo-product-ship', 'crimson');
+    expect(afterCurated['combo-product-ship']).toBe('crimson');
+    expect(readComboColorOverrides()['combo-product-ship']).toBe('crimson');
+
+    const afterSaved = setComboColor(combo!.id, 'amber');
+    expect(afterSaved[combo!.id]).toBe('amber');
+    expect(readSavedAppCombos().find((c) => c.id === combo!.id)?.color).toBe('amber');
   });
 });

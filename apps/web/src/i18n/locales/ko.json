@@ -3195,6 +3195,7 @@
   "apps.combo.save": "조합 저장",
   "apps.combo.launch": "조합 사용",
   "apps.combo.savedNotice": "\"{name}\" 조합을 저장했습니다",
+  "apps.combo.changeColor": "그룹 색상 변경",
   "apps.detail.workflowTitle": "진행 흐름",
   "apps.detail.startersTitle": "한 번의 클릭으로 시작",
   "apps.detail.advancedToggle": "기반 구성 요소 (고급)",

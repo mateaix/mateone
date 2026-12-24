@@ -2,6 +2,7 @@ import type { ScenarioAppDef } from './appsCatalog';
 
 export const CUSTOM_APPS_KEY = 'mateone.apps.custom.v1';
 export const SAVED_APP_COMBOS_KEY = 'mateone.apps.combos.v1';
+export const COMBO_COLORS_KEY = 'mateone.apps.comboColors.v1';
 export const RECENT_APPS_KEY = 'mateone.apps.recent.v1';
 export const APPS_UPDATED_EVENT = 'mateone:apps-updated';
 
@@ -13,6 +14,7 @@ export interface SavedAppCombo {
   id: string;
   name: string;
   appIds: string[];
+  color?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -73,6 +75,7 @@ export function readSavedAppCombos(): SavedAppCombo[] {
         id: item.id,
         name: item.name.trim(),
         appIds: normalizeIds(item.appIds),
+        color: typeof item.color === 'string' && item.color.trim() ? item.color.trim() : undefined,
         createdAt: Number(item.createdAt) || Date.now(),
         updatedAt: Number(item.updatedAt) || Date.now(),
       }))
@@ -86,6 +89,7 @@ export function saveAppCombo(input: {
   id?: string;
   name: string;
   appIds: readonly string[];
+  color?: string;
 }): SavedAppCombo | null {
   const name = input.name.trim();
   const appIds = normalizeIds([...input.appIds]);
@@ -100,6 +104,7 @@ export function saveAppCombo(input: {
     id,
     name: name.slice(0, 48),
     appIds,
+    color: input.color?.trim() || (existingIdx >= 0 ? current[existingIdx].color : undefined),
     createdAt: existingIdx >= 0 ? current[existingIdx].createdAt : now,
     updatedAt: now,
   };
@@ -126,6 +131,57 @@ export function deleteAppCombo(comboId: string): SavedAppCombo[] {
       storage.setItem(SAVED_APP_COMBOS_KEY, JSON.stringify(next));
     } catch {
       // ignore storage errors
+    }
+  }
+  emitAppsUpdated();
+  return next;
+}
+
+export function readComboColorOverrides(): Record<string, string> {
+  const storage = getSafeStorage();
+  if (!storage) return {};
+  try {
+    const raw = storage.getItem(COMBO_COLORS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (typeof key === 'string' && typeof val === 'string' && val.trim()) {
+        out[key] = val.trim();
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function setComboColor(comboId: string, color: string): Record<string, string> {
+  const cleanId = comboId.trim();
+  const cleanColor = color.trim();
+  const current = readComboColorOverrides();
+  if (!cleanId || !cleanColor) return current;
+  const next = { ...current, [cleanId]: cleanColor };
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.setItem(COMBO_COLORS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  const saved = readSavedAppCombos();
+  if (saved.some((c) => c.id === cleanId)) {
+    const updated = saved.map((c) =>
+      c.id === cleanId ? { ...c, color: cleanColor, updatedAt: Date.now() } : c,
+    );
+    if (storage) {
+      try {
+        storage.setItem(SAVED_APP_COMBOS_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
     }
   }
   emitAppsUpdated();

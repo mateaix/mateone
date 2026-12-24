@@ -269,7 +269,7 @@ export function AppIconBadge({
 }: {
   icon: AppIconKey;
   color?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   live?: boolean;
 }) {
   const uid = useId();
@@ -280,16 +280,19 @@ export function AppIconBadge({
   const sheenId = `${uid}-sheen`;
 
   const sizeCls =
-    size === 'sm'
-      ? 'h-[30px] w-[30px]'
-      : size === 'lg'
-        ? 'h-[58px] w-[58px]'
-        : 'h-[46px] w-[46px]';
+    size === 'xs'
+      ? 'h-[18px] w-[18px]'
+      : size === 'sm'
+        ? 'h-[30px] w-[30px]'
+        : size === 'lg'
+          ? 'h-[58px] w-[58px]'
+          : 'h-[46px] w-[46px]';
 
   return (
     <span
       className={`mo-app-emblem ${sizeCls}`}
       data-live={live}
+      data-size={size}
       data-app-icon={icon}
       style={{ '--mo-app-glow': theme.glow } as React.CSSProperties}
       aria-hidden="true"
@@ -354,6 +357,146 @@ export function AppIconBadge({
           {renderGlyph(icon, theme, theme.dark)}
         </g>
         {renderGlyph(icon, theme, '#ffffff')}
+      </svg>
+    </span>
+  );
+}
+
+export type ComboColorId =
+  | 'cobalt'
+  | 'violet'
+  | 'emerald'
+  | 'amber'
+  | 'crimson'
+  | 'teal'
+  | 'magenta';
+
+export const COMBO_COLOR_ORDER: readonly ComboColorId[] = [
+  'cobalt',
+  'violet',
+  'emerald',
+  'amber',
+  'crimson',
+  'teal',
+  'magenta',
+] as const;
+
+export const COMBO_COLOR_THEMES: Record<ComboColorId, AppIconTheme> = {
+  cobalt: APP_ICON_THEMES.compass,
+  violet: APP_ICON_THEMES.shield,
+  emerald: APP_ICON_THEMES.code,
+  amber: APP_ICON_THEMES.kanban,
+  crimson: APP_ICON_THEMES.clapperboard,
+  teal: APP_ICON_THEMES.calculator,
+  magenta: APP_ICON_THEMES.presentation,
+};
+
+export function normalizeComboColor(value?: string | null): ComboColorId {
+  if (value && value in COMBO_COLOR_THEMES) {
+    return value as ComboColorId;
+  }
+  return 'cobalt';
+}
+
+function renderGroupGlyph(fill: string) {
+  return (
+    <g fill={fill}>
+      {/* Left flanking member */}
+      <circle cx="29" cy="40" r="8.2" opacity="0.8" />
+      <path d="M16 63.5C16 55.2 21.8 50.5 29 50.5C33.4 50.5 37.2 52.3 39.4 55.4L34 67H19.5Q16 67 16 63.5Z" opacity="0.78" />
+      {/* Right flanking member */}
+      <circle cx="71" cy="40" r="8.2" opacity="0.8" />
+      <path d="M84 63.5C84 55.2 78.2 50.5 71 50.5C66.6 50.5 62.8 52.3 60.6 55.4L66 67H80.5Q84 67 84 63.5Z" opacity="0.78" />
+      {/* Center lead member */}
+      <circle cx="50" cy="34" r="10.8" />
+      <path d="M31.5 65.5C31.5 54.6 39.5 47.5 50 47.5C60.5 47.5 68.5 54.6 68.5 65.5Q68.5 70 64 70H36Q31.5 70 31.5 65.5Z" />
+    </g>
+  );
+}
+
+export function ComboGroupBadge({
+  color = 'cobalt',
+  size = 'md',
+  live = false,
+}: {
+  color?: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  live?: boolean;
+}) {
+  const uid = useId();
+  const colorId = normalizeComboColor(color);
+  const theme = COMBO_COLOR_THEMES[colorId];
+  const faceId = `${uid}-cface`;
+  const edgeId = `${uid}-cedge`;
+  const sheenId = `${uid}-csheen`;
+
+  const sizeCls =
+    size === 'xs'
+      ? 'h-[18px] w-[18px]'
+      : size === 'sm'
+        ? 'h-[30px] w-[30px]'
+        : size === 'lg'
+          ? 'h-[58px] w-[58px]'
+          : 'h-[40px] w-[40px]';
+
+  return (
+    <span
+      className={`mo-app-emblem ${sizeCls}`}
+      data-live={live}
+      data-size={size}
+      data-combo-color={colorId}
+      style={{ '--mo-app-glow': theme.glow } as React.CSSProperties}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 100 100" width="100%" height="100%">
+        <defs>
+          <linearGradient id={faceId} x1="12%" y1="0%" x2="88%" y2="100%">
+            <stop offset="0%" stopColor={theme.highlight} stopOpacity="0.95" />
+            <stop offset="22%" stopColor={theme.light} />
+            <stop offset="68%" stopColor={theme.mid} />
+            <stop offset="100%" stopColor={theme.deep} />
+          </linearGradient>
+          <linearGradient id={edgeId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={theme.mid} />
+            <stop offset="30%" stopColor={theme.dark} />
+            <stop offset="78%" stopColor={theme.dark} />
+            <stop offset="100%" stopColor={theme.deep} />
+          </linearGradient>
+          <linearGradient id={sheenId} x1="50%" y1="0%" x2="50%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.46" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        <path
+          d={SQUIRCLE}
+          transform="translate(0 5.5)"
+          fill={`url(#${edgeId})`}
+          stroke={theme.dark}
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d={SQUIRCLE}
+          fill={`url(#${faceId})`}
+          stroke={theme.highlight}
+          strokeOpacity="0.65"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path
+          d={SQUIRCLE}
+          fill={`url(#${sheenId})`}
+          transform="translate(0 1.5) scale(0.92)"
+          style={{ transformOrigin: '50px 16px' }}
+        />
+      </svg>
+
+      <svg viewBox="0 0 100 100" width="100%" height="100%" className="mo-app-glyph">
+        <g transform="translate(0 2.5)" opacity="0.28">
+          {renderGroupGlyph(theme.dark)}
+        </g>
+        {renderGroupGlyph('#ffffff')}
       </svg>
     </span>
   );

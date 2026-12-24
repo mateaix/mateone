@@ -3195,6 +3195,7 @@
   "apps.combo.save": "保存组合",
   "apps.combo.launch": "组合使用",
   "apps.combo.savedNotice": "已保存组合“{name}”",
+  "apps.combo.changeColor": "更换群组颜色",
   "apps.detail.workflowTitle": "工作流程",
   "apps.detail.startersTitle": "点一下直接开始",
   "apps.detail.advancedToggle": "底层能力构成（高级）",

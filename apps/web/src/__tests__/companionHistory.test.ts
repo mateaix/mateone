@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  findCompanionForSession,
   findCompanionIdBySessionHistory,
+  isCompanionMainTabActive,
   listCompanionHistoryEntries,
   mergeCompanionHistoryWithSessions,
   recordCompanionHistoryEntry,
@@ -123,5 +125,80 @@ describe('companionHistory', () => {
     expect(merged.map((m) => m.sessionId)).toEqual(['loc_main', 'loc_legacy']);
     expect(merged[0]?.title).toBe('架构设计目标');
     expect(merged[0]?.kind).toBe('main');
+  });
+
+  it('resolves owning companion for topic, history, and canonical sessions', () => {
+    const bots: RawBotProfile[] = [
+      {
+        id: 'bot_arch',
+        name: '系统架构师',
+        defaultHarness: 'codex',
+        avatarJson: JSON.stringify({ canonicalSessionId: 'sess_main' }),
+      },
+      {
+        id: 'bot_qa',
+        name: '测试专家',
+        defaultHarness: 'auto',
+      },
+    ];
+    saveCompanionDmThread({
+      id: 'th_cache',
+      botId: 'bot_arch',
+      sessionId: 'sess_topic_cache',
+      title: '缓存一致性',
+      createdAtMs: 100,
+      updatedAtMs: 100,
+    });
+    recordCompanionHistoryEntry({
+      sessionId: 'sess_standalone',
+      botId: 'bot_qa',
+      title: '单测策略',
+      updatedAtMs: 200,
+      kind: 'chat',
+    });
+
+    expect(findCompanionForSession('sess_topic_cache', bots)?.id).toBe('bot_arch');
+    expect(findCompanionForSession('sess_standalone', bots)?.id).toBe('bot_qa');
+    expect(findCompanionForSession('sess_main', bots)?.id).toBe('bot_arch');
+    expect(findCompanionForSession('sess_unrelated', bots)).toBeNull();
+    expect(findCompanionForSession(null, bots)).toBeNull();
+  });
+
+  it('highlights main tab only on welcome screen or canonical main session', () => {
+    expect(
+      isCompanionMainTabActive({
+        canonicalId: 'sess_main',
+        activeSessionId: null,
+        isOnSubThread: false,
+      }),
+    ).toBe(true);
+    expect(
+      isCompanionMainTabActive({
+        canonicalId: 'sess_main',
+        activeSessionId: 'sess_main',
+        isOnSubThread: false,
+      }),
+    ).toBe(true);
+    expect(
+      isCompanionMainTabActive({
+        canonicalId: 'sess_main',
+        activeSessionId: 'sess_topic_1',
+        isOnSubThread: true,
+      }),
+    ).toBe(false);
+    expect(
+      isCompanionMainTabActive({
+        canonicalId: 'sess_main',
+        activeSessionId: 'sess_standalone_chat',
+        isOnSubThread: false,
+      }),
+    ).toBe(false);
+    expect(
+      isCompanionMainTabActive({
+        canonicalId: null,
+        activeSessionId: 'sess_standalone_chat',
+        isOnSubThread: false,
+      }),
+    ).toBe(false);
   });
 });

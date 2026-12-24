@@ -42,11 +42,10 @@ import { NextStepSuggestionsBar } from './NextStepSuggestionsBar';
 import {
   CONTEXT_RESET_UPDATED_EVENT,
   clearSessionContextReset,
-  findCompanionIdForDmSession,
   getSessionContextReset,
   handleContextResetCommand,
 } from '../bots/companionUxStore';
-import { normalizeBotProfile } from '../bots/companionTypes';
+import { findCompanionForSession } from '../bots/companionHistory';
 import { WorkspaceArenaCard } from './WorkspaceArenaCard';
 import { AskUserQuestionCard } from './AskUserQuestionCard';
 import { extractLatestClarificationCard } from './askUserQuestionParser';
@@ -217,19 +216,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
     onStartThreadFromMessage,
   } = props;
 
-  const activeDmCompanion = useMemo<SidebarBotSummary | null>(() => {
-    if (selectedCompanion) return selectedCompanion;
-    const ownerId = findCompanionIdForDmSession(selectedId);
-    if (ownerId) {
-      const found = bots.find((b) => b.id === ownerId);
-      if (found) return found as SidebarBotSummary;
-    }
-    if (selectedId) {
-      const canonical = bots.find((b) => normalizeBotProfile(b).avatar.canonicalSessionId === selectedId);
-      if (canonical) return canonical as SidebarBotSummary;
-    }
-    return null;
-  }, [selectedCompanion, selectedId, bots]);
+  const activeDmCompanion = useMemo<SidebarBotSummary | null>(
+    () => selectedCompanion ?? (findCompanionForSession(selectedId, bots) as SidebarBotSummary | null),
+    [selectedCompanion, selectedId, bots],
+  );
 
   const { t, locale } = useI18n();
   const { resolvedAppearance } = useTheme();
@@ -641,6 +631,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                 <CompanionDmThreadsBar
                   bot={activeDmCompanion}
                   activeSessionId={selectedId}
+                  showIdentityPill
                   onSelectSession={(sid) => {
                     if (sid) {
                       onOpenSession(sid);

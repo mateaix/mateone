@@ -99,7 +99,7 @@ export function BotGroupGovernanceBar({
   return (
     <div
       data-testid="bot-group-governance-bar"
-      className="border-b px-4 py-2 text-[11px]"
+      className="shrink-0 border-b px-4 py-2 text-[11px]"
       style={{
         borderColor: 'var(--mo-border-default)',
         backgroundColor: 'var(--mo-bg-canvas)',

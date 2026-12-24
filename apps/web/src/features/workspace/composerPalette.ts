@@ -53,6 +53,8 @@ export interface AtResourceItem {
   relPath: string;
   subtitle?: string;
   content?: string;
+  avatarEmoji?: string | null;
+  avatarColor?: string;
 }
 
 export interface AttachedContextChip {

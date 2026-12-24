@@ -256,8 +256,10 @@ export function useWorkspacePaletteActions(params: {
         type: 'bot',
         name: b.name,
         relPath: `bot/${b.name}`,
-        subtitle: `${norm.avatar.emoji ? `${norm.avatar.emoji} ` : ''}${b.defaultHarness}${b.defaultModel ? ` · ${b.defaultModel}` : ''}`,
+        subtitle: `${b.defaultHarness === 'auto' ? t('bots.engineAutoLabel') : b.defaultHarness}${b.defaultModel ? ` · ${b.defaultModel}` : ''}`,
         content: b.rolePrompt ?? undefined,
+        avatarEmoji: norm.avatar.emoji,
+        avatarColor: norm.avatar.color,
       }));
     const memItems: AtResourceItem[] = memories.map((m) => ({
       key: `memory:${m.id}`,
@@ -309,7 +311,7 @@ export function useWorkspacePaletteActions(params: {
         }),
     ];
     return [...fixed, ...fileItems, ...botItems, ...skillItems, ...mcpItems, ...memItems];
-  }, [paletteFiles, fuzzyFiles, bots, skills, mcpServers, liveMcpTools, liveMcpBaseUrl, memories]);
+  }, [paletteFiles, fuzzyFiles, bots, skills, mcpServers, liveMcpTools, liveMcpBaseUrl, memories, t]);
 
   const atItems = useMemo(() => {
     if (trigger.kind !== 'at') return [];

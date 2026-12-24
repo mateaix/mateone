@@ -1,4 +1,5 @@
-import { Bot, Brain, FileCode2, GitCompare, Puzzle, Terminal, Wrench } from 'lucide-react';
+import { Brain, FileCode2, GitCompare, Puzzle, Terminal, Wrench } from 'lucide-react';
+import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { useI18n } from '../../i18n';
 import type { AtResourceItem, SlashCommandItem } from './composerPalette';
 
@@ -99,12 +100,18 @@ export function SlashCommandPopover({
   );
 }
 
-function ResourceTypeIcon({ type }: { type: AtResourceItem['type'] }) {
-  if (type === 'git-diff') return <GitCompare className="h-3.5 w-3.5 shrink-0 text-amber-400" />;
-  if (type === 'bot') return <Bot className="h-3.5 w-3.5 shrink-0 text-emerald-400" />;
-  if (type === 'skill') return <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
-  if (type === 'mcp') return <Wrench className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
-  if (type === 'memory') return <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
+function ResourceTypeIcon({ item }: { item: AtResourceItem }) {
+  if (item.type === 'git-diff') return <GitCompare className="h-3.5 w-3.5 shrink-0 text-amber-400" />;
+  if (item.type === 'bot') {
+    return (
+      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+        <CompanionAvatar emoji={item.avatarEmoji ?? null} color={item.avatarColor ?? 'indigo'} name={item.name} />
+      </span>
+    );
+  }
+  if (item.type === 'skill') return <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
+  if (item.type === 'mcp') return <Wrench className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
+  if (item.type === 'memory') return <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
   return <FileCode2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />;
 }
 
@@ -178,7 +185,7 @@ export function AtMentionPopover({
                 }}
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <ResourceTypeIcon type={item.type} />
+                  <ResourceTypeIcon item={item} />
                   <span className="shrink-0 font-medium">{item.name}</span>
                   <span className="truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                     {item.subtitle ?? item.relPath}

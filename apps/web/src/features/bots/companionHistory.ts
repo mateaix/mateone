@@ -4,7 +4,7 @@ import {
   normalizeBotProfile,
   type RawBotProfile,
 } from './companionTypes';
-import { listCompanionDmThreads } from './companionUxStore';
+import { findCompanionIdForDmSession, listCompanionDmThreads } from './companionUxStore';
 
 export const COMPANION_HISTORY_KEY = 'mateone.companion.history.v1';
 export const COMPANION_HISTORY_UPDATED_EVENT = 'mateone:companion-history-updated';
@@ -116,6 +116,38 @@ export function findCompanionIdBySessionHistory(sessionId: string | null | undef
     }
   }
   return null;
+}
+
+export function findCompanionForSession<
+  T extends Pick<RawBotProfile, 'id' | 'avatarJson' | 'avatarEmoji' | 'defaultHarness' | 'name'>,
+>(sessionId: string | null | undefined, bots: readonly T[]): T | null {
+  if (!sessionId) return null;
+  const dmOwnerId = findCompanionIdForDmSession(sessionId);
+  if (dmOwnerId) {
+    const match = bots.find((b) => b.id === dmOwnerId);
+    if (match) return match;
+  }
+  const historyOwnerId = findCompanionIdBySessionHistory(sessionId);
+  if (historyOwnerId) {
+    const match = bots.find((b) => b.id === historyOwnerId);
+    if (match) return match;
+  }
+  return (
+    bots.find((b) => normalizeBotProfile(b as RawBotProfile).avatar.canonicalSessionId === sessionId) ??
+    null
+  );
+}
+
+export function isCompanionMainTabActive(params: {
+  canonicalId: string | null;
+  activeSessionId: string | null;
+  isOnSubThread: boolean;
+}): boolean {
+  if (params.isOnSubThread) return false;
+  if (params.activeSessionId) {
+    return Boolean(params.canonicalId && params.activeSessionId === params.canonicalId);
+  }
+  return true;
 }
 
 export function resolveCompanionResumeSessionId(

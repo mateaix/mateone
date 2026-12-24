@@ -13,7 +13,7 @@ import { CLI_PREFS_EVENT, MODELS_PREFS_EVENT, PREF_HIDDEN_KEY, readJsonMap, read
 import { parseModelsJsonArray, type AccountWalletView, type ManagedCloudModelView } from '../models/types';
 import { type AttachedContextChip, type BotSummary, type MemorySummary, type SkillSummary } from './composerPalette';
 import { normalizeBotProfile } from '../bots/companionTypes';
-import { bindCompanionTurnSession } from '../bots/companionHistory';
+import { bindCompanionTurnSession, findCompanionForSession } from '../bots/companionHistory';
 import { buildSkillAndMcpSystemPrompt, mergeSystemPrompts } from './skillMcpContext';
 import { useSkillMcpPalette } from './useSkillMcpPalette';
 import { handleContextResetCommand, sliceMessagesAfterReset } from '../bots/companionUxStore';
@@ -793,7 +793,7 @@ export function WorkspaceIdeView({
       const companionRes = resolveActiveCompanions({
         activeChips,
         bots,
-        selectedCompanion,
+        selectedCompanion: selectedCompanion ?? findCompanionForSession(selectedId, bots),
         priorMessages,
       });
       const singleCompanionExec =
@@ -1157,10 +1157,12 @@ export function WorkspaceIdeView({
 
   const activeBannerBot = useMemo(() => {
     const botChip = attachedChips.find((c) => c.type === 'bot');
-    if (!botChip) return null;
-    const bid = botChip.key.startsWith('bot:') ? botChip.key.slice(4) : botChip.key;
-    return bots.find((b) => b.id === bid || b.name === botChip.label) ?? null;
-  }, [attachedChips, bots]);
+    if (botChip) {
+      const bid = botChip.key.startsWith('bot:') ? botChip.key.slice(4) : botChip.key;
+      return bots.find((b) => b.id === bid || b.name === botChip.label) ?? null;
+    }
+    return findCompanionForSession(selectedId, bots);
+  }, [attachedChips, bots, selectedId]);
 
   const suggestionSets = useMemo(() => buildSuggestionSets(t), [t]);
   const visibleSuggestions = suggestionSets[suggestionBatch % suggestionSets.length];

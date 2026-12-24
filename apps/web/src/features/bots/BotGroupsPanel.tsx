@@ -140,6 +140,7 @@ export function BotGroupsPanel({
   const [runningPlanId, setRunningPlanId] = useState<string | null>(null);
   const selectedGroupIdRef = useRef<string | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const [cliHarnesses, setCliHarnesses] = useState<LocalCliHarnessInfo[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
@@ -294,13 +295,12 @@ export function BotGroupsPanel({
       }),
     [partitioned, searchQuery, senderFilter, threadedOnly],
   );
-  const activeThreadRoot = useMemo(
-    () =>
-      activeThreadRootId
-        ? (messages.find((m) => m.id === activeThreadRootId) ?? null)
-        : null,
-    [activeThreadRootId, messages],
-  );
+  const speakerLen = Object.values(runningSpeakers).reduce((n, s) => n + s.buffer.length, 0);
+  useEffect(() => {
+    if (!selectedGroupId || searchQuery.trim()) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+  }, [selectedGroupId, filteredRoots.length, failedReplies.length, speakerLen, searchQuery]);
+  const activeThreadRoot = useMemo(() => (activeThreadRootId ? (messages.find((m) => m.id === activeThreadRootId) ?? null) : null), [activeThreadRootId, messages]);
   const activeThreadReplies = activeThreadRootId
     ? (partitioned.repliesByRootId[activeThreadRootId] ?? [])
     : [];
@@ -1136,7 +1136,7 @@ export function BotGroupsPanel({
               </div>
             )}
 
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+            <div data-testid="group-messages-scroll" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-3">
               {filteredRoots.length === 0 && activeSpeakersList.length === 0 && (
                 <div className="py-12 text-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
                   {messages.length > 0 ? t('groupComposer.noMatches') : t('bots.groups.emptyChat')}
@@ -1251,6 +1251,7 @@ export function BotGroupsPanel({
                   </div>
                 );
               })}
+              <div ref={messagesEndRef} />
             </div>
 
             <BotGroupComposer

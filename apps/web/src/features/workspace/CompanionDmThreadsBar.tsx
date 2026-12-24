@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import { Hash, MessageSquare, Plus, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { apiRequest } from '../../lib/api';
+import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { CompanionHistoryPopover } from '../bots/CompanionHistoryPopover';
-import { resolveCompanionResumeSessionId } from '../bots/companionHistory';
+import {
+  isCompanionMainTabActive,
+  recordCompanionHistoryEntry,
+  resolveCompanionResumeSessionId,
+} from '../bots/companionHistory';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
   listCompanionDmThreads,
@@ -19,12 +24,14 @@ export function CompanionDmThreadsBar({
   onSelectSession,
   onStartNewChat,
   onSessionsMutated,
+  showIdentityPill = false,
 }: {
   bot: BotSummary;
   activeSessionId: string | null;
   onSelectSession: (sessionId: string | null) => void;
   onStartNewChat?: () => void;
   onSessionsMutated?: () => void;
+  showIdentityPill?: boolean;
 }) {
   const { t } = useI18n();
   const norm = normalizeBotProfile(bot);
@@ -41,7 +48,7 @@ export function CompanionDmThreadsBar({
 
   const canonicalId = resolveCompanionResumeSessionId(bot);
   const isOnSubThread = Boolean(activeSessionId && threads.some((th) => th.sessionId === activeSessionId));
-  const isMainActive = !isOnSubThread;
+  const isMainActive = isCompanionMainTabActive({ canonicalId, activeSessionId, isOnSubThread });
 
   const handleCreateTopic = async () => {
     const clean = topicDraft.trim();
@@ -66,6 +73,13 @@ export function CompanionDmThreadsBar({
         createdAtMs: now,
         updatedAtMs: now,
       });
+      recordCompanionHistoryEntry({
+        sessionId: created.session.id,
+        botId: norm.id,
+        title: clean,
+        updatedAtMs: now,
+        kind: 'topic',
+      });
       setThreads(next);
       setTopicDraft('');
       setCreating(false);
@@ -89,6 +103,22 @@ export function CompanionDmThreadsBar({
       data-testid="companion-dm-threads-bar"
       className="flex flex-wrap items-center gap-1.5 pt-2.5 text-[11px]"
     >
+      {showIdentityPill && (
+        <span
+          data-testid="companion-dm-identity-pill"
+          className="inline-flex h-6 max-w-[160px] shrink-0 items-center gap-1.5 rounded-full border pl-1 pr-2.5 font-medium"
+          style={{
+            backgroundColor: 'var(--mo-bg-surface)',
+            borderColor: 'var(--mo-border-default)',
+            color: 'var(--mo-fg-primary)',
+          }}
+        >
+          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+            <CompanionAvatar emoji={norm.avatar.emoji} color={norm.avatar.color} name={norm.name} />
+          </span>
+          <span className="truncate">{norm.name}</span>
+        </span>
+      )}
       <button
         type="button"
         data-testid="companion-dm-main-tab"

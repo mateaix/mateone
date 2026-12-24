@@ -86,7 +86,7 @@ export function SlashCommandPopover({
                   }}
                 >
                   {item.category === 'skill'
-                    ? 'SkillHub'
+                    ? t('palette.badge.skill')
                     : item.actionKind === 'action'
                       ? t('palette.kindAction')
                       : t('palette.kindTemplate')}

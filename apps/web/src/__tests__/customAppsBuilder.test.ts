@@ -196,5 +196,10 @@ describe('Custom Apps & Conversational Builder', () => {
     );
     expect(fallbackIcon?.icon).toBe('scale');
     expect(parseAppDraftFromFence('{"name":', true)).toBeNull();
+
+    // Custom apps also appear in getAllScenarioApps() for project linking
+    const custom = saveCustomApp(draftToScenarioAppInput(valid!));
+    expect(getAllScenarioApps().some((a) => a.id === custom.id)).toBe(true);
+    deleteCustomApp(custom.id);
   });
 });

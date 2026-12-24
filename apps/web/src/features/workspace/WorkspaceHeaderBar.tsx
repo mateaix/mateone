@@ -153,17 +153,25 @@ export function WorkspaceWelcomeHero({
     const raw = new URLSearchParams(window.location.search).get('apps');
     return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
   });
+  const [creatorMode, setCreatorMode] = useState(false);
 
   useEffect(() => {
     const onAttach = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ appIds?: string[] }>).detail;
+      const detail = (ev as CustomEvent<{ appIds?: string[]; skillSlug?: string }>).detail;
+      if (detail?.skillSlug === 'app-creator') {
+        setCreatorMode(true);
+        setLaunchedAppIds([]);
+        return;
+      }
       if (detail?.appIds && detail.appIds.length > 0) {
+        setCreatorMode(false);
         setLaunchedAppIds(detail.appIds);
       }
     };
     const onPop = () => {
       const raw = new URLSearchParams(window.location.search).get('apps');
       setLaunchedAppIds(raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : []);
+      if (!raw) setCreatorMode(false);
     };
     window.addEventListener('mateone:attach-context', onAttach);
     window.addEventListener('popstate', onPop);
@@ -177,6 +185,18 @@ export function WorkspaceWelcomeHero({
   const activeStarters = activeLaunchedApp
     ? (isZh ? activeLaunchedApp.starterPromptsZh : activeLaunchedApp.starterPromptsEn).slice(0, 3)
     : [];
+  const creatorStarters = isZh
+    ? [
+        '帮我做一个法务合同风险审查应用',
+        '帮我做一个英文商务邮件润色应用',
+        '帮我做一个小红书爆款封面与图文应用',
+      ]
+    : [
+        'Build a contract risk review app',
+        'Build an executive email polisher app',
+        'Build a social post & cover headline app',
+      ];
+  const hasContextualStarters = Boolean(creatorMode || (activeLaunchedApp && activeStarters.length > 0));
   const heroApps = resolveScenarioApps([
     'short-video',
     'product-manager',
@@ -206,7 +226,47 @@ export function WorkspaceWelcomeHero({
 
         {!companionBannerNode && (
           <div className="mt-5 w-full">
-            {activeLaunchedApp && activeStarters.length > 0 ? (
+            {creatorMode ? (
+              <div data-testid="hero-app-creator-starters" className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <AppIconBadge icon="sparkles" color="amber" size="xs" />
+                    <span className="truncate text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                      {t('hero.appCreatorTitle')}
+                    </span>
+                    <span className="hidden truncate text-[11px] sm:inline" style={{ color: 'var(--mo-fg-muted)' }}>
+                      · {t('hero.appCreatorHint')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCreatorMode(false)}
+                    className="mo-hover shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[11px]"
+                    style={{ color: 'var(--mo-fg-muted)' }}
+                  >
+                    {t('common.clear')}
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {creatorStarters.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => onPickSuggestion(prompt)}
+                      className="mo-hover flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-surface)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <span className="line-clamp-2 leading-relaxed">{prompt}</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : activeLaunchedApp && activeStarters.length > 0 ? (
               <div data-testid="hero-active-app-starters" className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 px-1">
                   <div className="flex min-w-0 items-center gap-2">
@@ -295,15 +355,17 @@ export function WorkspaceWelcomeHero({
                 <Sparkles className="h-3 w-3 shrink-0" />
                 <span>{t('headerBar.heroShortcutHint')}</span>
               </button>
-              <button
-                type="button"
-                onClick={onShuffleSuggestions}
-                className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]"
-                style={{ color: 'var(--mo-fg-muted)' }}
-              >
-                <Shuffle className="h-3 w-3" />
-                <span>{t('newChat.shuffle')}</span>
-              </button>
+              {!hasContextualStarters && (
+                <button
+                  type="button"
+                  onClick={onShuffleSuggestions}
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]"
+                  style={{ color: 'var(--mo-fg-muted)' }}
+                >
+                  <Shuffle className="h-3 w-3" />
+                  <span>{t('newChat.shuffle')}</span>
+                </button>
+              )}
             </div>
 
             <div

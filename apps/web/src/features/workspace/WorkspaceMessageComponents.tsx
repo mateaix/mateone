@@ -182,7 +182,7 @@ export function LiveToolTimeline({
             ))}
           </span>
         )}
-        {activeEntry && (
+        {collapsed && activeEntry && (
           <>
             <span className="min-w-0 truncate font-mono text-[11px] opacity-80" style={{ color: 'var(--mo-fg-primary)' }}>
               {activeEntry.display.isCommand ? `$ ${activeEntry.display.primary}` : activeEntry.display.primary}
@@ -198,24 +198,6 @@ export function LiveToolTimeline({
           <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" />
         )}
       </button>
-
-      {collapsed && activeEntry && (
-        <div
-          data-testid="live-tool-collapsed-banner"
-          className="ml-1.5 mt-1 flex items-center gap-1.5 border-l pl-3 text-[11px]"
-          style={{
-            borderColor: 'var(--mo-border-default)',
-            color: 'var(--mo-fg-muted)',
-          }}
-        >
-          <span className="min-w-0 truncate font-mono">
-            {activeEntry.display.isCommand ? `$ ${activeEntry.display.primary}` : activeEntry.display.primary}
-          </span>
-          <span className="shrink-0 font-mono text-[10.5px] tabular-nums opacity-70">
-            {activeElapsedSec.toFixed(1)}s
-          </span>
-        </div>
-      )}
 
       {!collapsed && (
         <div

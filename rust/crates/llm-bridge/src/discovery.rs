@@ -611,6 +611,77 @@ pub fn build_local_fallback_embeddings(model: &str, inputs: &[String]) -> Value 
     })
 }
 
+fn is_bridge_placeholder_model(raw: &str) -> bool {
+    let lower = raw.trim().to_ascii_lowercase();
+    lower.is_empty()
+        || matches!(
+            lower.as_str(),
+            "auto" | "bridge-auto" | "default" | "kimi-for-coding" | "__kimi_env_model__"
+        )
+}
+
+pub(crate) fn select_local_chat_model(
+    models: &[DiscoveredModel],
+    requested_model: Option<&str>,
+) -> Option<DiscoveredModel> {
+    if let Some(req_id) = requested_model
+        .map(str::trim)
+        .filter(|s| !is_bridge_placeholder_model(s))
+    {
+        if let Some(exact) = models.iter().find(|m| m.id == req_id) {
+            return Some(exact.clone());
+        }
+        let req_bare = req_id.rsplit('/').next().unwrap_or(req_id);
+        if !req_bare.is_empty() {
+            if let Some(bare_match) = models.iter().find(|m| {
+                let m_bare = m.id.rsplit('/').next().unwrap_or(&m.id);
+                m_bare.eq_ignore_ascii_case(req_bare)
+            }) {
+                return Some(bare_match.clone());
+            }
+        }
+    }
+
+    let chat_candidates: Vec<&DiscoveredModel> = models
+        .iter()
+        .filter(|m| !m.id.to_ascii_lowercase().contains("embed"))
+        .collect();
+
+    // Prefer fast frontier Magpie models over slow local Ollama when both are available
+    let magpie_candidates: Vec<&DiscoveredModel> = chat_candidates
+        .iter()
+        .copied()
+        .filter(|m| m.runtime == LocalRuntimeKind::Magpie)
+        .collect();
+    if !magpie_candidates.is_empty() {
+        return magpie_candidates
+            .iter()
+            .find(|m| {
+                let lower = m.id.to_ascii_lowercase();
+                lower.contains("sol")
+                    || lower.contains("sonnet")
+                    || lower.contains("flash")
+                    || lower.contains("mini")
+                    || lower.contains("terra")
+            })
+            .copied()
+            .or_else(|| magpie_candidates.first().copied())
+            .cloned();
+    }
+
+    // Fallback to local runtimes (Ollama / LM Studio / llama.cpp) when Magpie is absent
+    chat_candidates
+        .iter()
+        .find(|m| {
+            let lower = m.id.to_ascii_lowercase();
+            lower.contains("gemma") || lower.contains("qwen") || lower.contains("llama")
+        })
+        .copied()
+        .or_else(|| chat_candidates.first().copied())
+        .or_else(|| models.first())
+        .cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -789,5 +860,49 @@ mod tests {
         assert!(bind_all_ollama
             .iter()
             .any(|e| e.base_url == "http://ollama:11434"));
+    }
+
+    #[test]
+    fn select_local_chat_model_prefers_magpie_and_honors_exact_match() {
+        let ollama_qwen = DiscoveredModel {
+            id: "qwen3.5:9b".to_string(),
+            display_name: "Qwen 3.5 9B".to_string(),
+            runtime: LocalRuntimeKind::Ollama,
+            base_url: "http://127.0.0.1:11434".to_string(),
+            ..DiscoveredModel::default()
+        };
+        let magpie_astra = DiscoveredModel {
+            id: "codex/gpt-6.3-astra".to_string(),
+            display_name: "GPT-6.3 Astra".to_string(),
+            runtime: LocalRuntimeKind::Magpie,
+            base_url: "http://127.0.0.1:3425".to_string(),
+            ..DiscoveredModel::default()
+        };
+        let magpie_sol = DiscoveredModel {
+            id: "codex/gpt-6.2-sol".to_string(),
+            display_name: "GPT-6.2 Sol".to_string(),
+            runtime: LocalRuntimeKind::Magpie,
+            base_url: "http://127.0.0.1:3425".to_string(),
+            ..DiscoveredModel::default()
+        };
+        let mixed = vec![ollama_qwen.clone(), magpie_astra, magpie_sol];
+
+        // Exact request still wins
+        assert_eq!(
+            select_local_chat_model(&mixed, Some("qwen3.5:9b")).map(|m| m.id),
+            Some("qwen3.5:9b".to_string())
+        );
+        // Unmatched CLI aliases and None prefer balanced fast Magpie model over local Ollama
+        for alias in [Some("kimi-for-coding"), Some("claude-sonnet-4"), Some("auto"), None] {
+            assert_eq!(
+                select_local_chat_model(&mixed, alias).map(|m| m.id),
+                Some("codex/gpt-6.2-sol".to_string())
+            );
+        }
+        // Fallback to local Ollama when Magpie is absent
+        assert_eq!(
+            select_local_chat_model(&[ollama_qwen], Some("kimi-for-coding")).map(|m| m.id),
+            Some("qwen3.5:9b".to_string())
+        );
     }
 }

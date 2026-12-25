@@ -24,8 +24,8 @@ use crate::catalog::{all_builtin_models, builtin_providers, WireProtocol};
 use crate::compat::{sanitize_deepseek_v4_custom_tools, strip_anthropic_only_fields};
 use crate::discovery::{
     build_local_fallback_embeddings, default_local_endpoints, discover_local_models,
-    normalize_embedding_inputs, parse_openai_models, DiscoveredModel, LocalDiscoveryReport,
-    LocalEndpoint, LocalRuntimeKind,
+    normalize_embedding_inputs, parse_openai_models, select_local_chat_model, DiscoveredModel,
+    LocalDiscoveryReport, LocalEndpoint, LocalRuntimeKind,
 };
 use crate::resilience::{
     build_bridge_http_client, send_upstream_with_retry, BridgeResilienceMetrics,
@@ -744,32 +744,6 @@ async fn handle_responses(
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
     }
-}
-
-fn select_local_chat_model(
-    models: &[DiscoveredModel],
-    requested_model: Option<&str>,
-) -> Option<DiscoveredModel> {
-    if let Some(req_id) = requested_model.map(str::trim).filter(|s| !s.is_empty()) {
-        if let Some(exact) = models.iter().find(|m| m.id == req_id) {
-            return Some(exact.clone());
-        }
-    }
-    let chat_candidates: Vec<&DiscoveredModel> = models
-        .iter()
-        .filter(|m| !m.id.to_ascii_lowercase().contains("embed"))
-        .collect();
-    // Prefer fast tool-friendly chat models over reasoning-only models when no exact match is requested
-    chat_candidates
-        .iter()
-        .find(|m| {
-            let lower = m.id.to_ascii_lowercase();
-            lower.contains("gemma") || lower.contains("qwen") || lower.contains("llama")
-        })
-        .copied()
-        .or_else(|| chat_candidates.first().copied())
-        .or_else(|| models.first())
-        .cloned()
 }
 
 async fn handle_chat_completions(

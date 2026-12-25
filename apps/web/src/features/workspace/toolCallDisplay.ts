@@ -68,6 +68,9 @@ export interface CleanToolTarget {
   command?: string;
   path?: string;
   query?: string;
+  description?: string;
+  prompt?: string;
+  subagentType?: string;
   cwd?: string;
   isMetadataBlob: boolean;
 }
@@ -132,12 +135,37 @@ export function extractCleanToolTarget(rawInput?: string | null): CleanToolTarge
                 : undefined;
       const cwd =
         typeof parsed.cwd === 'string' && parsed.cwd.trim() ? parsed.cwd.trim() : undefined;
+      const description =
+        typeof parsed.description === 'string' && parsed.description.trim()
+          ? parsed.description.trim()
+          : typeof parsed.title === 'string' && parsed.title.trim()
+            ? parsed.title.trim()
+            : typeof parsed.task === 'string' && parsed.task.trim()
+              ? parsed.task.trim()
+              : typeof parsed.summary === 'string' && parsed.summary.trim()
+                ? parsed.summary.trim()
+                : undefined;
+      const prompt =
+        typeof parsed.prompt === 'string' && parsed.prompt.trim()
+          ? parsed.prompt.trim()
+          : undefined;
+      const subagentType =
+        typeof parsed.subagent_type === 'string' && parsed.subagent_type.trim()
+          ? parsed.subagent_type.trim()
+          : typeof parsed.subagentType === 'string' && parsed.subagentType.trim()
+            ? parsed.subagentType.trim()
+            : typeof parsed.agent === 'string' && parsed.agent.trim()
+              ? parsed.agent.trim()
+              : undefined;
       return {
         command: command || undefined,
         path,
         query,
+        description,
+        prompt,
+        subagentType,
         cwd,
-        isMetadataBlob: isMeta || Boolean(command || path || query),
+        isMetadataBlob: true,
       };
     }
   } catch {
@@ -148,6 +176,9 @@ export function extractCleanToolTarget(rawInput?: string | null): CleanToolTarge
     command: extractJsonStringField(trimmed, ['command', 'cmd']),
     path: extractJsonStringField(trimmed, ['file_path', 'filePath', 'path']),
     query: extractJsonStringField(trimmed, ['pattern', 'query', 'q', 'url']),
+    description: extractJsonStringField(trimmed, ['description', 'title', 'task', 'summary']),
+    prompt: extractJsonStringField(trimmed, ['prompt']),
+    subagentType: extractJsonStringField(trimmed, ['subagent_type', 'subagentType', 'agent']),
     cwd: extractJsonStringField(trimmed, ['cwd']),
     isMetadataBlob: true,
   };
@@ -183,9 +214,16 @@ export function formatToolCallDisplay(params: {
     primary = `${rawName} ${target.path}`;
   } else if (target.query) {
     primary = `${rawName} ${target.query}`;
+  } else if (target.description) {
+    primary = rawName.toLowerCase().includes(target.description.toLowerCase())
+      ? rawName
+      : `${rawName}: ${target.description}`;
   } else if (rawInput && !target.isMetadataBlob) {
     const inlineInput = rawInput.replace(/\s+/g, ' ').trim();
-    primary = inlineInput === rawName ? rawName : `${rawName} ${inlineInput}`;
+    primary =
+      inlineInput === rawName || rawName.toLowerCase().includes(inlineInput.toLowerCase())
+        ? rawName
+        : `${rawName} ${inlineInput}`;
   } else {
     primary = rawName;
   }
@@ -219,6 +257,14 @@ export function formatToolInputForModal(
   if (target.isMetadataBlob && target.command) {
     const cmd = unwrapShellCommandMultiline(target.command);
     const lines = [cmd];
+    if (target.cwd) lines.push(`cwd: ${target.cwd}`);
+    return { text: lines.join('\n'), isJson: false };
+  }
+  if (target.isMetadataBlob && (target.description || target.prompt || target.subagentType)) {
+    const lines: string[] = [];
+    if (target.subagentType) lines.push(`Agent: ${target.subagentType}`);
+    if (target.description) lines.push(`Task: ${target.description}`);
+    if (target.prompt) lines.push(`Prompt:\n${target.prompt}`);
     if (target.cwd) lines.push(`cwd: ${target.cwd}`);
     return { text: lines.join('\n'), isJson: false };
   }

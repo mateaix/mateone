@@ -1177,7 +1177,7 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
             _ => "对应的 CLI 登录命令",
         };
         return format!(
-            "[CLI_LOGIN_REQUIRED] {canonical} 当前缺少可用登录凭证。请在终端执行 `{login_hint}` 完成登录，或在设置 -> CLI 引擎 中将凭证模式切换为「Bridge 代理转发」。\n原始信息: {trimmed}"
+            "[CLI_LOGIN_REQUIRED] {canonical} 当前缺少可用登录凭证。请在终端执行 `{login_hint}` 完成登录，或点击下方「改用 Bridge 代理模式」（也可在输入框「对话模式与偏好 -> 本机 CLI 权限与凭据 -> 高级凭据」中切换）。\n原始信息: {trimmed}"
         );
     }
 

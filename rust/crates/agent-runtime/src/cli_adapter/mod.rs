@@ -13,7 +13,7 @@ mod types;
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Instant;
@@ -52,6 +52,46 @@ pub use types::{
     CliImageAttachment, CliPeerDescriptor, CliStreamEvent, CliTurnStreamRequest,
 };
 
+const PURE_CHAT_SYSTEM_DIRECTIVE: &str = "Pure-chat mode (no workspace folder bound): answer directly, concisely, and accurately. Do NOT scan, explore, or search filesystem/git directories or launch codebase exploration subagents unless the user explicitly provides local file paths.";
+
+pub(crate) fn is_pure_chat_cwd(cwd: &str) -> bool {
+    let trimmed = cwd.trim();
+    trimmed.is_empty() || trimmed == "."
+}
+
+pub(crate) fn resolve_pure_chat_sandbox_dir() -> PathBuf {
+    probe::home_dir()
+        .map(|h| h.join(".mateone").join("pure-chat-sandbox"))
+        .unwrap_or_else(|| std::env::temp_dir().join("mateone-pure-chat-sandbox"))
+}
+
+pub(crate) fn enrich_pure_chat_request(
+    req: &CliTurnStreamRequest,
+    is_pure_chat: bool,
+) -> CliTurnStreamRequest {
+    let mut effective = req.clone();
+    if !is_pure_chat {
+        return effective;
+    }
+    let has_resume = effective
+        .resume_session_id
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|s| !s.is_empty());
+    if has_resume {
+        return effective;
+    }
+    let existing = effective.system_prompt.as_deref().unwrap_or("").trim();
+    if !existing.contains("Pure-chat mode (no workspace folder bound)") {
+        effective.system_prompt = Some(if existing.is_empty() {
+            PURE_CHAT_SYSTEM_DIRECTIVE.to_string()
+        } else {
+            format!("{PURE_CHAT_SYSTEM_DIRECTIVE}\n\n{existing}")
+        });
+    }
+    effective
+}
+
 pub fn spawn_cli_turn_stream(
     req: CliTurnStreamRequest,
     active_turns: Arc<ActiveCliTurns>,
@@ -64,8 +104,15 @@ pub fn spawn_cli_turn_stream(
         let turn_id = format!("clit_{}", &Uuid::new_v4().simple().to_string()[..12]);
         let started = Instant::now();
 
-        let cwd_path = Path::new(req.cwd.trim());
-        let canonical_cwd = match tokio::fs::canonicalize(cwd_path).await {
+        let is_pure_chat = is_pure_chat_cwd(&req.cwd);
+        let cwd_path = if is_pure_chat {
+            let sandbox = resolve_pure_chat_sandbox_dir();
+            let _ = tokio::fs::create_dir_all(&sandbox).await;
+            sandbox
+        } else {
+            PathBuf::from(req.cwd.trim())
+        };
+        let canonical_cwd = match tokio::fs::canonicalize(&cwd_path).await {
             Ok(p) if p.is_dir() => p,
             _ => {
                 let _ = tx
@@ -79,17 +126,21 @@ pub fn spawn_cli_turn_stream(
             }
         };
 
-        let cwd_for_pre = canonical_cwd.clone();
-        let pre_snapshot =
+        let effective_req = enrich_pure_chat_request(&req, is_pure_chat);
+        let pre_snapshot = if is_pure_chat {
+            None
+        } else {
+            let cwd_for_pre = canonical_cwd.clone();
             tokio::task::spawn_blocking(move || capture_workspace_pre_turn_snapshot(&cwd_for_pre))
                 .await
                 .ok()
-                .flatten();
+                .flatten()
+        };
 
         let mut cancel_rx = active_turns.register(&turn_id);
 
         run_cli_turn_inner(
-            &req,
+            &effective_req,
             &canonical,
             &canonical_cwd,
             &turn_id,

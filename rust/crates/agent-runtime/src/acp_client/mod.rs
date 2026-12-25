@@ -55,6 +55,20 @@ fn clean_non_placeholder_model(opt: Option<String>) -> Option<String> {
         .filter(|s| !is_placeholder_model_id(s))
 }
 
+pub(crate) fn prepend_acp_system_prompt(
+    system_prompt: Option<&str>,
+    prompt_text: String,
+    is_fresh_session: bool,
+) -> String {
+    if !is_fresh_session {
+        return prompt_text;
+    }
+    match system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(sp) => format!("{sp}\n\n---\n\n{prompt_text}"),
+        None => prompt_text,
+    }
+}
+
 async fn start_acp_new_session_with_retry(
     proc: &mut AcpProcess,
     cwd_str: &str,
@@ -152,6 +166,7 @@ pub async fn run_acp_turn(
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
+    let mut resumed_existing = false;
     let session_res = if let Some(sid) = resume {
         let mut methods: Vec<&str> = Vec::new();
         if proc.supports_load_session {
@@ -178,6 +193,7 @@ pub async fn run_acp_turn(
                 .await
             {
                 Ok(v) => {
+                    resumed_existing = true;
                     resolved = Some(Ok(v));
                     break;
                 }
@@ -348,7 +364,11 @@ pub async fn run_acp_turn(
         }
         fallback_images.push(img.clone());
     }
-    let prompt_text = append_image_path_hints(&prepared.clean_prompt, &fallback_images);
+    let prompt_text = prepend_acp_system_prompt(
+        req.system_prompt.as_deref(),
+        append_image_path_hints(&prepared.clean_prompt, &fallback_images),
+        !resumed_existing,
+    );
     acp_prompt_blocks.insert(0, json!({ "type": "text", "text": prompt_text }));
 
     let prompt_req_id = proc.next_id;
@@ -1009,7 +1029,7 @@ mod tests {
             vec![CliStreamEvent::ToolCall {
                 tool_call_id: "0:call_1".into(),
                 tool_name: "Running: ls -A".into(),
-                input_preview: "ls -A".into(),
+                input_preview: "".into(),
             }]
         );
 
@@ -1138,5 +1158,78 @@ mod tests {
         );
         assert_eq!(st.input_tokens, 321);
         assert_eq!(st.output_tokens, 45);
+    }
+
+    #[test]
+    fn prepends_acp_system_prompt_only_for_fresh_sessions() {
+        let fresh = prepend_acp_system_prompt(
+            Some("Follow PM standards."),
+            "Write a PRD".into(),
+            true,
+        );
+        assert_eq!(fresh, "Follow PM standards.\n\n---\n\nWrite a PRD");
+
+        let resumed = prepend_acp_system_prompt(
+            Some("Follow PM standards."),
+            "Make HTML prototype".into(),
+            false,
+        );
+        assert_eq!(resumed, "Make HTML prototype");
+
+        let empty_sys = prepend_acp_system_prompt(Some("   "), "Hello".into(), true);
+        assert_eq!(empty_sys, "Hello");
+    }
+
+    #[test]
+    fn deduplicates_acp_tool_preview_and_extracts_task_description() {
+        let mut st = AcpTurnTrackState::default();
+        let evs = translate_acp_session_update(
+            &json!({
+                "sessionId": "ses_kimi_1",
+                "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "call_exp_1",
+                    "title": "Launching explore agent: 探索周报相关代码",
+                    "rawInput": {
+                        "description": "探索周报相关代码",
+                        "prompt": "我需要为团队周报自动汇总功能写一份 PRD",
+                        "subagent_type": "explore"
+                    }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            evs,
+            vec![CliStreamEvent::ToolCall {
+                tool_call_id: "call_exp_1".into(),
+                tool_name: "Launching explore agent: 探索周报相关代码".into(),
+                input_preview: "".into(),
+            }]
+        );
+
+        let evs2 = translate_acp_session_update(
+            &json!({
+                "sessionId": "ses_kimi_1",
+                "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "call_exp_2",
+                    "title": "Agent",
+                    "rawInput": {
+                        "task": "梳理登录流程边界条件",
+                        "subagent_type": "explore"
+                    }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(
+            evs2,
+            vec![CliStreamEvent::ToolCall {
+                tool_call_id: "call_exp_2".into(),
+                tool_name: "Agent".into(),
+                input_preview: "梳理登录流程边界条件".into(),
+            }]
+        );
     }
 }

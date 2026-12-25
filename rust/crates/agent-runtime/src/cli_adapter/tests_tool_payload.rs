@@ -70,3 +70,47 @@ fn taiyi_uses_no_cwd_for_pure_chat_and_qoder_reports_no_custom_base_url() {
         .expect("qoder peer spec must exist");
     assert!(!qoder.capabilities.custom_base_url);
 }
+
+#[test]
+fn pure_chat_sandbox_enrichment_and_updated_auth_guidance() {
+    use super::{classify_cli_error, enrich_pure_chat_request, is_pure_chat_cwd};
+
+    assert!(is_pure_chat_cwd(""));
+    assert!(is_pure_chat_cwd("."));
+    assert!(is_pure_chat_cwd("  .  "));
+    assert!(!is_pure_chat_cwd("/tmp/repo"));
+
+    let base_req = CliTurnStreamRequest {
+        harness_kind: "kimi-code".into(),
+        cwd: ".".into(),
+        prompt: "Write a PRD".into(),
+        session_id: None,
+        model: None,
+        binary_path: None,
+        permission_mode: None,
+        reasoning_effort: None,
+        resume_session_id: None,
+        credential_mode: CliCredentialMode::Native,
+        base_url: None,
+        api_key: None,
+        system_prompt: Some("PM standards".into()),
+        images: Vec::new(),
+        interactive_permissions: None,
+    };
+    let enriched = enrich_pure_chat_request(&base_req, true);
+    let sp = enriched.system_prompt.expect("system_prompt must be set");
+    assert!(sp.contains("Pure-chat mode (no workspace folder bound)"));
+    assert!(sp.contains("PM standards"));
+    assert_eq!(enriched.cwd, ".");
+
+    let mut resumed_req = base_req.clone();
+    resumed_req.resume_session_id = Some("session_abc".into());
+    let enriched_resumed = enrich_pure_chat_request(&resumed_req, true);
+    assert_eq!(enriched_resumed.system_prompt.as_deref(), Some("PM standards"));
+
+    let auth_msg = classify_cli_error("kimi-code", "Authentication required", 1);
+    assert!(auth_msg.starts_with("[CLI_LOGIN_REQUIRED]"));
+    assert!(!auth_msg.contains("设置 -> CLI 引擎"));
+    assert!(auth_msg.contains("改用 Bridge 代理模式"));
+    assert!(auth_msg.contains("对话模式与偏好 -> 本机 CLI 权限与凭据 -> 高级凭据"));
+}

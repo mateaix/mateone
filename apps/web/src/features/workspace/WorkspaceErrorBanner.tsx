@@ -27,7 +27,7 @@ export interface WorkspaceErrorBannerProps {
   streaming: boolean;
   modelSelection?: string;
   modelSourceOptions?: UiSelectOption[];
-  onRetryPrompt: (prompt: string) => void;
+  onRetryPrompt: (prompt: string, credOverride?: 'native' | 'bridge') => void;
   onRetryWithModel?: (prompt: string, nextSelection: string) => void;
   onEditPrompt?: (prompt: string) => void;
 }
@@ -249,6 +249,9 @@ export function WorkspaceErrorBanner({
                     );
                   }
                   onClearError();
+                  if (lastUserPrompt && !streaming) {
+                    onRetryPrompt(lastUserPrompt, 'bridge');
+                  }
                 }}
                 className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium"
                 style={{

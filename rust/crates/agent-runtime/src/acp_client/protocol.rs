@@ -237,7 +237,7 @@ pub fn extract_acp_current_model(val: &Value) -> Option<String> {
     None
 }
 
-fn format_raw_value_preview(val: &Value) -> String {
+fn format_raw_value_preview(val: &Value, prefer_output: bool) -> String {
     if let Some(obj) = val.as_object() {
         for key in [
             "command",
@@ -246,6 +246,11 @@ fn format_raw_value_preview(val: &Value) -> String {
             "pattern",
             "query",
             "url",
+            "description",
+            "title",
+            "task",
+            "summary",
+            "prompt",
             "output",
             "stdout",
             "stderr",
@@ -269,6 +274,9 @@ fn format_raw_value_preview(val: &Value) -> String {
                 );
             }
         }
+        if !prefer_output {
+            return String::new();
+        }
     }
     if let Some(s) = val.as_str() {
         let trimmed = s.trim();
@@ -277,7 +285,7 @@ fn format_raw_value_preview(val: &Value) -> String {
         }
         if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
             if parsed.is_object() {
-                return format_raw_value_preview(&parsed);
+                return format_raw_value_preview(&parsed, prefer_output);
             }
         }
         return preview_json(
@@ -288,7 +296,7 @@ fn format_raw_value_preview(val: &Value) -> String {
     preview_json(val, TOOL_OUTPUT_PREVIEW_MAX_CHARS)
 }
 
-fn extract_acp_content_array(update: &Value) -> String {
+fn extract_acp_content_array(update: &Value, prefer_output: bool) -> String {
     let Some(items) = update.get("content").and_then(Value::as_array) else {
         return String::new();
     };
@@ -309,7 +317,7 @@ fn extract_acp_content_array(update: &Value) -> String {
     if parts.is_empty() {
         String::new()
     } else {
-        format_raw_value_preview(&Value::String(parts.join("\n")))
+        format_raw_value_preview(&Value::String(parts.join("\n")), prefer_output)
     }
 }
 
@@ -338,13 +346,13 @@ pub(crate) fn extract_acp_content_preview(update: &Value, prefer_output: bool) -
     };
     if let Some(val) = primary {
         if !val.is_null() {
-            let p = format_raw_value_preview(val);
+            let p = format_raw_value_preview(val, prefer_output);
             if !p.is_empty() {
                 return p;
             }
         }
     }
-    let content_preview = extract_acp_content_array(update);
+    let content_preview = extract_acp_content_array(update, prefer_output);
     if !content_preview.is_empty() {
         return content_preview;
     }
@@ -361,6 +369,20 @@ pub struct AcpTurnTrackState {
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub resolved_model: Option<String>,
+}
+
+fn dedupe_tool_input_preview(tool_name: &str, preview: String) -> String {
+    let p_trimmed = preview.trim();
+    if p_trimmed.is_empty() {
+        return String::new();
+    }
+    if tool_name
+        .to_lowercase()
+        .contains(&p_trimmed.to_lowercase())
+    {
+        return String::new();
+    }
+    preview
 }
 
 pub fn translate_acp_session_update(
@@ -424,7 +446,8 @@ pub fn translate_acp_session_update(
                 .unwrap_or("tool")
                 .to_string();
             state.tool_names.insert(id.clone(), title.clone());
-            let input_preview = extract_acp_content_preview(update, false);
+            let input_preview =
+                dedupe_tool_input_preview(&title, extract_acp_content_preview(update, false));
             out.push(CliStreamEvent::ToolCall {
                 tool_call_id: id,
                 tool_name: title,
@@ -465,7 +488,8 @@ pub fn translate_acp_session_update(
                     is_error: status == "failed",
                 });
             } else {
-                let input_preview = extract_acp_content_preview(update, false);
+                let input_preview =
+                    dedupe_tool_input_preview(&tool_name, extract_acp_content_preview(update, false));
                 if raw_title.is_some() || !input_preview.is_empty() {
                     out.push(CliStreamEvent::ToolCall {
                         tool_call_id: id,

@@ -252,11 +252,9 @@ export function WorkspaceIdeView({
     clearPendingNewSessionView,
   } = useStreamBuffer(selectedId);
 
-  const arenaAbortRef = useRef<AbortController | null>(null);
-  const activeCliTurnIdRef = useRef<string | null>(null);
-  const arenaHandleRef = useRef<SessionStreamHandle | null>(null);
-  const externalCliSessionRef = useRef<Record<string, string>>({});
-  const skipNextDetailLoadRef = useRef(false);
+  const arenaAbortRef = useRef<AbortController | null>(null); const activeCliTurnIdRef = useRef<string | null>(null);
+  const arenaHandleRef = useRef<SessionStreamHandle | null>(null); const externalCliSessionRef = useRef<Record<string, string>>({});
+  const lastTurnChipsRef = useRef<AttachedContextChip[]>([]); const skipNextDetailLoadRef = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
   selectedIdRef.current = selectedId;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -715,13 +713,13 @@ export function WorkspaceIdeView({
       quoteOverride?: string | null;
       selectionOverride?: string;
       failoverAttempted?: boolean;
-      sessionIdOverride?: string | null;
-      permissionOverride?: 'default' | 'plan' | 'acceptEdits';
-      trustBypass?: boolean;
+      sessionIdOverride?: string | null; permissionOverride?: 'default' | 'plan' | 'acceptEdits';
+      credentialModeOverride?: 'native' | 'bridge'; trustBypass?: boolean;
     },
   ) => {
     const rawInput = promptOverride ?? draft; const rawUserText = rawInput.trim();
     const activeChips = extraChips ?? attachedChips;
+    if (activeChips.length > 0) lastTurnChipsRef.current = activeChips;
     const activeQuote = options?.quoteOverride !== undefined ? options.quoteOverride : (promptOverride ? null : quotedText);
     const skipUserPersistence = Boolean(options?.skipUserPersistence);
     const activeSelection = options?.selectionOverride ?? modelSelection;
@@ -935,7 +933,7 @@ export function WorkspaceIdeView({
             companionMeta,
             magpieBridge: magpieTarget?.mode === 'cli' ? { baseUrl: magpieTarget.baseUrl, supplier: magpieTarget.supplier, inputCostPerMtok: overrides.localModelMeta?.inputCostPerMtok, outputCostPerMtok: overrides.localModelMeta?.outputCostPerMtok } : undefined,
             priorMessages, skipUserPersistence: effectiveSkipUserPersistence, workspaceRoot: effectiveCwd, cliPermissionMode: options?.permissionOverride ?? cliPermissionMode,
-            effCredentialMode: resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: handle.abortController.signal,
+            effCredentialMode: options?.credentialModeOverride ?? resolveEffectiveCliCredentialMode(activeCliKind), pref: cliPrefsMap[activeCliKind], signal: handle.abortController.signal,
             externalCliSessionRef, activeCliTurnIdRef: handle.activeCliTurnIdRef, cliThinkingRef: handle.cliThinkingRef,
             onThinking: handle.appendThinking,
             onToolCall: handle.upsertTool,
@@ -1067,12 +1065,13 @@ export function WorkspaceIdeView({
     await handleSendStream(prevUser.contentText ?? '', [], { skipUserPersistence: true, priorMessagesOverride: priorBeforePrevUser });
   };
 
-  const handleRetryUnanswered = (prompt: string, nextSelection?: string) => {
+  const handleRetryUnanswered = (prompt: string, nextSelection?: string, credOverride?: 'native' | 'bridge') => {
     if (nextSelection && nextSelection !== modelSelection) handleModelSelectionChange(nextSelection);
     const msgs = detail?.messages ?? [];
     const prior = msgs.length > 0 && msgs[msgs.length - 1].role === 'user' ? msgs.slice(0, -1) : msgs;
+    const retryChips = attachedChips.length > 0 ? attachedChips : lastTurnChipsRef.current;
     setSessionError(selectedId, null);
-    void handleSendStream(prompt, [], { skipUserPersistence: true, priorMessagesOverride: prior, selectionOverride: nextSelection });
+    void handleSendStream(prompt, retryChips, { skipUserPersistence: true, priorMessagesOverride: prior, selectionOverride: nextSelection, credentialModeOverride: credOverride });
   };
 
   const focusComposerAtEnd = useCallback((text: string) => {
@@ -1269,7 +1268,7 @@ export function WorkspaceIdeView({
   );
 
   const renderChatErrorBanner = (errText: string) => (
-    <WorkspaceErrorBanner errText={errText} isZh={isZh} activeHarness={activeHarness} cliHarnesses={cliHarnesses} resolvedCliKind={resolveRouteForSelection(modelSelection).cliHarnessKind} copiedLoginCmd={copiedLoginCmd} onCopiedLoginCmdChange={setCopiedLoginCmd} onSetCliCredentialMode={setCliCredentialMode} onSetCliPrefsMap={setCliPrefsMap} onClearError={() => setSessionError(selectedId, null)} messages={detail?.messages ?? []} streaming={streaming} modelSelection={modelSelection} modelSourceOptions={modelSourceOptions} onRetryPrompt={(prompt) => handleRetryUnanswered(prompt)} onRetryWithModel={(prompt, sel) => handleRetryUnanswered(prompt, sel)} onEditPrompt={handleEditMessage} />
+    <WorkspaceErrorBanner errText={errText} isZh={isZh} activeHarness={activeHarness} cliHarnesses={cliHarnesses} resolvedCliKind={resolveRouteForSelection(modelSelection).cliHarnessKind} copiedLoginCmd={copiedLoginCmd} onCopiedLoginCmdChange={setCopiedLoginCmd} onSetCliCredentialMode={setCliCredentialMode} onSetCliPrefsMap={setCliPrefsMap} onClearError={() => setSessionError(selectedId, null)} messages={detail?.messages ?? []} streaming={streaming} modelSelection={modelSelection} modelSourceOptions={modelSourceOptions} onRetryPrompt={(prompt, credOverride) => handleRetryUnanswered(prompt, undefined, credOverride)} onRetryWithModel={(prompt, sel) => handleRetryUnanswered(prompt, sel)} onEditPrompt={handleEditMessage} />
   );
 
   const sessionTitle =

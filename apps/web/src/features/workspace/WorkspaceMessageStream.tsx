@@ -34,7 +34,6 @@ import { syncSessionActivitySnapshot } from './usageActivityStore';
 import { TurnChangeSetCard } from './TurnChangeSetCard';
 import { DeliverableArtifactCard } from './DeliverableArtifactCard';
 import { recordSessionOutcomeSnippet } from './deliverableArtifacts';
-import { formatToolCallDisplay } from './toolCallDisplay';
 import { PersistedToolCallsFold } from './PersistedToolCallsFold';
 import { CompanionDmThreadsBar } from './CompanionDmThreadsBar';
 import { CompanionLearningFooter } from './CompanionLearningFooter';
@@ -554,11 +553,8 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
   }, [altUnansweredOptions, unansweredAlt]);
 
   const runningTool = [...cliTools].reverse().find((item) => item.status === 'running');
-  const runningToolLabel = runningTool
-    ? formatToolCallDisplay({ name: runningTool.name, input: runningTool.preview }).primary
-    : '';
   const phaseLabel = runningTool
-    ? `${t('stream.phaseRunningTool')} · ${runningToolLabel}`
+    ? t('stream.phaseRunningTool')
     : cliThinking && !streamBuffer
       ? t('stream.phaseReasoning')
       : streamBuffer

@@ -375,6 +375,67 @@ export function protectCurrencyAndShellDollars(markdown: string): string {
 }
 
 /**
+ * Unwraps replies where the model wrapped an entire prose/SOP/outline document
+ * inside a single outer ```markdown or ```md code fence (including unclosed
+ * streaming fences and 4-backtick outer fences containing nested code blocks).
+ * Leaves multi-block replies, trailing prose, non-markdown fences, and tiny
+ * inline Markdown syntax demos untouched.
+ */
+export function unwrapWholeMarkdownDocumentFence(markdown: string): string {
+  if (!markdown || (!markdown.includes('`') && !markdown.includes('~'))) {
+    return markdown;
+  }
+
+  const lines = markdown.split('\n');
+  let firstIdx = -1;
+  let lastIdx = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].trim().length > 0) {
+      if (firstIdx === -1) firstIdx = i;
+      lastIdx = i;
+    }
+  }
+  if (firstIdx === -1) return markdown;
+
+  const firstLine = lines[firstIdx].replace(/\r$/, '');
+  const openMatch = /^[ ]{0,3}(`{3,}|~{3,})[ \t]*(?:markdown|md)[ \t]*$/i.exec(firstLine);
+  if (!openMatch) return markdown;
+
+  const openFence = openMatch[1];
+  const fenceChar = openFence[0];
+  const openLen = openFence.length;
+  const closeRe = new RegExp(`^[ ]{0,3}${fenceChar}{${openLen},}[ \\t]*$`);
+
+  let closeIdx = -1;
+  for (let i = firstIdx + 1; i <= lastIdx; i += 1) {
+    const candidate = lines[i].replace(/\r$/, '');
+    if (closeRe.test(candidate)) {
+      closeIdx = i;
+      break;
+    }
+  }
+
+  if (closeIdx !== -1 && closeIdx < lastIdx) {
+    return markdown;
+  }
+
+  const innerLines =
+    closeIdx === lastIdx
+      ? lines.slice(firstIdx + 1, closeIdx)
+      : lines.slice(firstIdx + 1, lastIdx + 1);
+  if (innerLines.length < 2) return markdown;
+
+  const inner = innerLines.join('\n');
+  const hasDocStructure =
+    /^#{1,6}[ \t]+\S/m.test(inner) ||
+    /^\|.+\|[ \t]*$/m.test(inner) ||
+    /^(?:[-*+]|\d+\.)[ \t]+\S/m.test(inner);
+  if (!hasDocStructure) return markdown;
+
+  return inner;
+}
+
+/**
  * Splits ATX headings glued immediately after sentence-ending punctuation
  * (e.g. "生效。# Title" or "Done.## Summary") outside fenced code blocks,
  * display math blocks, and inline code spans.

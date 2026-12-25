@@ -100,6 +100,8 @@ fn pure_chat_sandbox_enrichment_and_updated_auth_guidance() {
     let enriched = enrich_pure_chat_request(&base_req, true);
     let sp = enriched.system_prompt.expect("system_prompt must be set");
     assert!(sp.contains("Pure-chat mode (no workspace folder bound)"));
+    assert!(sp.contains("do NOT wrap the whole document"));
+    assert!(sp.contains("single-file HTML prototypes in fenced code blocks"));
     assert!(sp.contains("PM standards"));
     assert_eq!(enriched.cwd, ".");
 

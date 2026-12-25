@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getAppIconTheme } from '../features/apps/AppIconBadge';
 import { parseAppDraftFromFence } from '../features/apps/AppDraftChatCard';
+import { resolveComboMetaForAppIds } from '../features/workspace/ComposerAttachmentTray';
 import {
   ICON_LIBRARY_3D,
   JEWEL_COLOR_ORDER,
@@ -165,6 +166,31 @@ describe('Custom Apps & Conversational Builder', () => {
     const afterSaved = setComboColor(combo!.id, 'amber');
     expect(afterSaved[combo!.id]).toBe('amber');
     expect(readSavedAppCombos().find((c) => c.id === combo!.id)?.color).toBe('amber');
+  });
+
+  it('resolves curated, saved, and ad-hoc combo metadata with localized names', () => {
+    const bizZh = resolveComboMetaForAppIds(['excel-studio', 'finance-analyst', 'ppt-studio'], true);
+    expect(bizZh.color).toBe('teal');
+    expect(bizZh.matchedName).toBe('经营复盘分析');
+    expect(bizZh.summary).toBe('表格数据清洗 → 财务盈亏洞察 → 管理层演示');
+
+    const bizEn = resolveComboMetaForAppIds(['ppt-studio', 'excel-studio', 'finance-analyst'], false);
+    expect(bizEn.color).toBe('teal');
+    expect(bizEn.matchedName).toBe('Business Review Suite');
+    expect(bizEn.summary).toBe('Spreadsheet analysis → financial insight → exec deck');
+
+    const saved = saveAppCombo({
+      name: 'QA Audit Trio',
+      appIds: ['qa-testing', 'doc-studio'],
+      color: 'cobalt',
+    });
+    const savedMeta = resolveComboMetaForAppIds(['doc-studio', 'qa-testing'], true);
+    expect(savedMeta.color).toBe('cobalt');
+    expect(savedMeta.matchedName).toBe(saved!.name);
+
+    const adhoc = resolveComboMetaForAppIds(['excel-studio', 'qa-testing'], true);
+    expect(adhoc.color).toBe('violet');
+    expect(adhoc.matchedName).toBeUndefined();
   });
 
   it('registers /app command and app-creator skill and parses mateone-app chat fences', () => {

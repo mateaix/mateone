@@ -28,6 +28,7 @@ import {
   protectCurrencyAndShellDollars,
   repairStreamingMarkdown,
   splitStreamingMarkdownChunks,
+  unwrapWholeMarkdownDocumentFence,
 } from '../lib/streamingMarkdown';
 import {
   BarChart3,
@@ -752,7 +753,7 @@ export const RichAnswerCard = memo(function RichAnswerCard({
 }) {
   const { thinkingBlocks, body } = useMemo(() => extractThinkingBlocks(content), [content]);
   const normalizedBody = useMemo(
-    () => (body ? normalizeInlineMarkdownHeadings(body) : ''),
+    () => (body ? normalizeInlineMarkdownHeadings(unwrapWholeMarkdownDocumentFence(body)) : ''),
     [body],
   );
   const streamedChunks = useMemo(

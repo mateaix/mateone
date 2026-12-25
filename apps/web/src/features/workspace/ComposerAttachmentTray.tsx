@@ -56,9 +56,13 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export function resolveComboMetaForAppIds(appIds: readonly string[]): {
+export function resolveComboMetaForAppIds(
+  appIds: readonly string[],
+  isZh = true,
+): {
   color: ComboColorId;
   matchedName?: string;
+  summary?: string;
 } {
   const sig = [...new Set(appIds.map((id) => id.trim()).filter(Boolean))].sort().join('+');
   const overrides = readComboColorOverrides();
@@ -78,7 +82,8 @@ export function resolveComboMetaForAppIds(appIds: readonly string[]): {
     const rawColor = overrides[curated.id] ?? CURATED_COMBO_DEFAULT_COLORS[curated.id] ?? 'violet';
     return {
       color: normalizeComboColor(rawColor),
-      matchedName: undefined,
+      matchedName: isZh ? curated.nameZh : curated.nameEn,
+      summary: isZh ? curated.summaryZh : curated.summaryEn,
     };
   }
   return { color: 'violet' };
@@ -313,7 +318,7 @@ export function ComposerAttachmentTray({
             const resolvedApps = isAppChip ? resolveScenarioApps(appIds) : [];
             const singleApp = resolvedApps.length === 1 ? resolvedApps[0] : null;
             const isComboApp = resolvedApps.length > 1;
-            const comboMeta = isComboApp ? resolveComboMetaForAppIds(appIds) : null;
+            const comboMeta = isComboApp ? resolveComboMetaForAppIds(appIds, isZh) : null;
 
             const accentHex = singleApp
               ? getAppIconTheme(singleApp.icon, singleApp.color).mid
@@ -328,13 +333,17 @@ export function ComposerAttachmentTray({
               ? t('hero.appCreatorChip')
               : singleApp
                 ? getAppDisplayName(singleApp, isZh)
-                : isSkill || isMcp
-                  ? chip.label
-                  : `@${chip.label}`;
+                : isComboApp && comboMeta?.matchedName
+                  ? comboMeta.matchedName
+                  : isSkill || isMcp
+                    ? chip.label
+                    : `@${chip.label}`;
             const chipTitle = isAppCreatorChip
               ? t('hero.appCreatorTitle')
               : isAppChip
-                ? chip.path || chip.label
+                ? isComboApp && comboMeta?.matchedName
+                  ? `${chip.label}${chip.path ? ` · ${chip.path}` : ''}`
+                  : chip.path || chip.label
                 : isSkill
                   ? t('composer.skillAttachedTip', { name: chip.path || chip.label })
                   : isMcp

@@ -52,7 +52,7 @@ pub use types::{
     CliImageAttachment, CliPeerDescriptor, CliStreamEvent, CliTurnStreamRequest,
 };
 
-const PURE_CHAT_SYSTEM_DIRECTIVE: &str = "Pure-chat mode (no workspace folder bound): answer directly, concisely, and accurately. Do NOT scan, explore, or search filesystem/git directories or launch codebase exploration subagents. Output code, single-file HTML prototypes, and documents inline in fenced Markdown code blocks instead of writing files to disk, unless the user explicitly asks to save or edit local files.";
+const PURE_CHAT_SYSTEM_DIRECTIVE: &str = "Pure-chat mode (no workspace folder bound): answer directly, concisely, and accurately. Do NOT scan, explore, or search filesystem/git directories or launch codebase exploration subagents. Write prose, outlines, reports, and SOPs directly as normal Markdown in your reply (do NOT wrap the whole document in a ```markdown code fence). Put code snippets and single-file HTML prototypes in fenced code blocks instead of writing files to disk, unless the user explicitly asks to save or edit local files.";
 
 pub(crate) fn select_bridge_model_from_discovery(val: &serde_json::Value) -> Option<String> {
     let models = val.get("models")?.as_array()?;

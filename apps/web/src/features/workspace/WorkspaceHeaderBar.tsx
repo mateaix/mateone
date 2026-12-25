@@ -9,7 +9,6 @@ import {
   getAppIconTheme,
 } from '../apps/AppIconBadge';
 import {
-  CURATED_APP_COMBOS,
   buildCombinedAppPlaybook,
   getAppDisplayName,
   getAppTagline,
@@ -236,25 +235,13 @@ export function WorkspaceWelcomeHero({
   const activeLaunchedApp = resolvedLaunchedApps.length === 1 ? resolvedLaunchedApps[0] : null;
   const isComboLaunched = resolvedLaunchedApps.length > 1;
   const comboMeta = isComboLaunched
-    ? resolveComboMetaForAppIds(resolvedLaunchedApps.map((a) => a.id))
+    ? resolveComboMetaForAppIds(resolvedLaunchedApps.map((a) => a.id), isZh)
     : null;
   const comboPlaybook = isComboLaunched
     ? buildCombinedAppPlaybook(resolvedLaunchedApps, isZh)
     : null;
-  const matchedCuratedCombo = isComboLaunched
-    ? CURATED_APP_COMBOS.find(
-        (c) =>
-          [...new Set(c.appIds)].sort().join('+') ===
-          [...new Set(resolvedLaunchedApps.map((a) => a.id))].sort().join('+'),
-      )
-    : undefined;
-  const comboTitle = comboMeta?.matchedName
-    ?? (matchedCuratedCombo
-      ? (isZh ? matchedCuratedCombo.nameZh : matchedCuratedCombo.nameEn)
-      : comboPlaybook?.title ?? '');
-  const comboSubtitle = matchedCuratedCombo
-    ? (isZh ? matchedCuratedCombo.summaryZh : matchedCuratedCombo.summaryEn)
-    : comboPlaybook?.summary ?? '';
+  const comboTitle = comboMeta?.matchedName ?? comboPlaybook?.title ?? '';
+  const comboSubtitle = comboMeta?.summary ?? comboPlaybook?.summary ?? '';
   const activeStarters = activeLaunchedApp
     ? (isZh ? activeLaunchedApp.starterPromptsZh : activeLaunchedApp.starterPromptsEn).slice(0, 3)
     : isComboLaunched

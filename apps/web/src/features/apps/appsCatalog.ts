@@ -551,8 +551,8 @@ export function buildCombinedAppPlaybook(
   const isAllNonCode = dedupApps.every((a) => a.defaultProjectKind !== 'code');
   const directHint = isAllNonCode
     ? isZh
-      ? '\n直接回答用户问题并输出可交付成果；除非用户主动附加或提及本地文件，否则无需扫描工作区目录。'
-      : '\nAnswer directly with ready-to-deliver output. Do not scan workspace files unless the user attaches or mentions local files.'
+      ? '\n直接回答用户问题并输出可交付成果；正文、大纲和文档直接按常规 Markdown 输出（不要把整篇文档包进 ```markdown 代码块），仅代码和 HTML 原型使用代码块；除非用户主动附加或提及本地文件，否则无需扫描工作区目录。'
+      : '\nAnswer directly with ready-to-deliver output. Write prose, outlines, and documents as normal Markdown (do NOT wrap the whole document in a ```markdown fence); use fenced code blocks only for code snippets or HTML prototypes. Do not scan workspace files unless the user attaches or mentions local files.'
     : '';
 
   return {

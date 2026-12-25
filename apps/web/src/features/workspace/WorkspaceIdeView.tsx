@@ -50,7 +50,8 @@ import { useInlineSquad } from './useInlineSquad';
 import { useStreamBuffer, type SessionStreamHandle } from './useStreamBuffer';
 import { migrateSessionQueueBucket, useTurnQueue } from './useTurnQueue';
 import { useWorkspaceEngineering } from './useWorkspaceEngineering';
-import { useWorkspaceInspector } from './useWorkspaceInspector';
+import { resolveLiveWorkspaceRoot, useWorkspaceInspector } from './useWorkspaceInspector';
+import { extractProjectWorktreeInfo } from '../projects/projectsStore';
 import { useWorkspaceArena } from './useWorkspaceArena';
 import { useWorkspacePaletteActions } from './useWorkspacePaletteActions';
 import { useWorkspaceShortcuts } from './useWorkspaceShortcuts';
@@ -416,6 +417,7 @@ export function WorkspaceIdeView({
   }, [skillMcp.loadMcpCatalog]);
 
   useEffect(() => {
+    if (!workspaceRoot.trim() || workspaceRoot.trim() === '.') { setPaletteFiles([]); return; }
     fetchWorkspaceTree(workspaceRoot, 4, 250)
       .then(({ entries, plane }) => {
         setExecPlane(plane);
@@ -429,17 +431,15 @@ export function WorkspaceIdeView({
   }, []);
 
   const applySessionDetail = useCallback((d: SessionDetailView, opts?: { syncWorkspace?: boolean }) => {
-    if (!selectedIdRef.current || d.session.session.id !== selectedIdRef.current) {
-      return;
-    }
+    if (!selectedIdRef.current || d.session.session.id !== selectedIdRef.current) return;
     setDetail(d);
     setActiveHarness(d.session.session.harnessKind);
-    if (opts?.syncWorkspace) {
-      const cwd = d.session.session.workingDir;
-      if (cwd && cwd !== '.' && cwd.trim()) {
-        setWorkspaceRoot(cwd.trim());
-      }
-    }
+    const cwd = opts?.syncWorkspace ? d.session.session.workingDir?.trim() : '';
+    if (!cwd || cwd === '.') return;
+    if (!extractProjectWorktreeInfo(cwd)) { setWorkspaceRoot(cwd); return; }
+    void resolveLiveWorkspaceRoot(cwd).then((live) => {
+      if (selectedIdRef.current === d.session.session.id) setWorkspaceRoot(live);
+    });
   }, []);
 
   const loadDetail = useCallback(

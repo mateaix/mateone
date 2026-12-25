@@ -23,7 +23,8 @@ import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
 import { findCompanionIdForDmSession } from './features/bots/companionUxStore';
 import { resolveCompanionResumeSessionId } from './features/bots/companionHistory';
-import { clearActiveWorkspaceToPureChat } from './features/projects/projectsStore';
+import { clearActiveWorkspaceToPureChat, hydrateDiscoveredProjects } from './features/projects/projectsStore';
+import { hydrateAppsStateFromRuntime } from './features/apps/appsStore';
 import { LAUNCH_APPS_IN_CHAT_EVENT } from './features/apps/AppDraftChatCard';
 import { writeDraftStorage } from './features/workspace/workspaceTypes';
 
@@ -253,6 +254,12 @@ function WorkspaceRoot() {
       })
       .finally(() => setChecking(false));
   }, []);
+
+  useEffect(() => {
+    if (!profile) return;
+    void hydrateDiscoveredProjects();
+    void hydrateAppsStateFromRuntime();
+  }, [profile]);
 
   useEffect(() => {
     const onRefreshed = (ev: Event) => {

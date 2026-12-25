@@ -158,6 +158,54 @@ pub fn default_projects_base_dir() -> PathBuf {
     PathBuf::from(home).join("MateOneProjects")
 }
 
+/// Scans immediate subdirectories of `base_dir` (defaults to `~/MateOneProjects`) for
+/// `.mateone/project/manifest.json` so disk projects are never lost across cache clears or clients.
+pub fn discover_disk_projects(base_dir: Option<&Path>) -> Vec<ProjectManifest> {
+    let root_dir = base_dir
+        .map(PathBuf::from)
+        .unwrap_or_else(default_projects_base_dir);
+    if !root_dir.is_dir() {
+        return Vec::new();
+    }
+    let Ok(entries) = fs::read_dir(&root_dir) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let child = entry.path();
+        if !child.is_dir() {
+            continue;
+        }
+        let Some(folder_name) = child.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if folder_name.starts_with('.') {
+            continue;
+        }
+        let manifest_path = child.join(".mateone").join("project").join("manifest.json");
+        let Ok(raw) = fs::read_to_string(&manifest_path) else {
+            continue;
+        };
+        let Ok(mut manifest) = serde_json::from_str::<ProjectManifest>(&raw) else {
+            continue;
+        };
+        if manifest.id.trim().is_empty() {
+            continue;
+        }
+        if manifest.name.trim().is_empty() {
+            manifest.name = folder_name.to_string();
+        }
+        manifest.root_path = child.display().to_string();
+        found.push(manifest);
+    }
+    found.sort_by(|a, b| {
+        b.updated_at_ms
+            .cmp(&a.updated_at_ms)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    found
+}
+
 pub fn slugify_project_folder(name: &str) -> String {
     let cleaned: String = name
         .trim()
@@ -966,6 +1014,55 @@ mod tests {
         assert_eq!(archived.rel_path, "deliverables/final-report.md");
         assert!(root.join("deliverables/final-report.md").exists());
         assert!(archived.checkpoint.as_ref().map(|c| c.committed).unwrap_or(false));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn discovers_scaffolded_projects_and_ignores_invalid_siblings() {
+        let base = std::env::temp_dir().join(format!(
+            "mateone_discover_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(&base).unwrap();
+
+        let p1 = scaffold_project(ScaffoldProjectRequest {
+            name: "Alpha Project".into(),
+            kind: "code".into(),
+            parent_dir: Some(base.display().to_string()),
+            slug: Some("alpha".into()),
+            summary: Some("First".into()),
+            app_ids: vec!["dev".into()],
+            locale: Some("en".into()),
+        })
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let p2 = scaffold_project(ScaffoldProjectRequest {
+            name: "Beta Project".into(),
+            kind: "content".into(),
+            parent_dir: Some(base.display().to_string()),
+            slug: Some("beta".into()),
+            summary: Some("Second".into()),
+            app_ids: vec!["docs".into()],
+            locale: Some("zh-CN".into()),
+        })
+        .unwrap();
+
+        // Sibling without manifest and sibling with malformed manifest should be skipped.
+        fs::create_dir_all(base.join("plain-folder")).unwrap();
+        fs::create_dir_all(base.join("broken/.mateone/project")).unwrap();
+        fs::write(base.join("broken/.mateone/project/manifest.json"), "{not-json").unwrap();
+        fs::create_dir_all(base.join(".hidden/.mateone/project")).unwrap();
+        fs::write(
+            base.join(".hidden/.mateone/project/manifest.json"),
+            serde_json::to_string(&p1.manifest).unwrap(),
+        )
+        .unwrap();
+
+        let discovered = discover_disk_projects(Some(&base));
+        assert_eq!(discovered.len(), 2);
+        assert_eq!(discovered[0].id, p2.manifest.id);
+        assert_eq!(discovered[1].id, p1.manifest.id);
 
         let _ = fs::remove_dir_all(&base);
     }

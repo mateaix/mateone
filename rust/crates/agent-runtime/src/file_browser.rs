@@ -120,9 +120,19 @@ pub struct ContentSearchHit {
     pub line_preview: String,
 }
 
+fn canonicalize_root(root: &Path) -> Result<PathBuf, FileBrowserError> {
+    fs::canonicalize(root).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            FileBrowserError::NotFound(root.display().to_string())
+        } else {
+            FileBrowserError::Io(err)
+        }
+    })
+}
+
 /// Resolves `rel_path` strictly inside `root`, rejecting `..` escapes and symlink escapes.
 pub fn resolve_confined_path(root: &Path, rel_path: &str) -> Result<PathBuf, FileBrowserError> {
-    let canonical_root = fs::canonicalize(root)?;
+    let canonical_root = canonicalize_root(root)?;
     let rel = Path::new(rel_path);
     if rel.is_absolute() {
         return Err(FileBrowserError::PathTraversal);
@@ -173,7 +183,7 @@ pub fn list_workspace_tree(
     max_depth: usize,
     max_entries: usize,
 ) -> Result<Vec<FileEntry>, FileBrowserError> {
-    let canonical_root = fs::canonicalize(root)?;
+    let canonical_root = canonicalize_root(root)?;
     let extra_ignores = load_gitignore_names(&canonical_root);
     let mut results = Vec::new();
     walk_dir(
@@ -913,5 +923,17 @@ mod tests {
         ));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_workspace_tree_returns_not_found_for_missing_root() {
+        let missing = std::env::temp_dir().join(format!(
+            "mateone-definitely-missing-dir-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        assert!(matches!(
+            list_workspace_tree(&missing, 2, 10),
+            Err(FileBrowserError::NotFound(_))
+        ));
     }
 }

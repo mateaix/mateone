@@ -113,6 +113,11 @@ export function fetchDefaultProjectsRoot(): Promise<{ defaultRoot: string }> {
   return projectsFetch<{ defaultRoot: string }>('/v1/projects/default-root');
 }
 
+export function discoverDiskProjects(baseDir?: string): Promise<ProjectManifestDto[]> {
+  const qs = baseDir?.trim() ? `?${new URLSearchParams({ baseDir: baseDir.trim() }).toString()}` : '';
+  return projectsFetch<ProjectManifestDto[]>(`/v1/projects/discover${qs}`, {}, 4000);
+}
+
 export function ensureProjectGit(
   root: string,
   initialMessage?: string,

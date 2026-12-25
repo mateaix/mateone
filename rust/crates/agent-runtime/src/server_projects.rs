@@ -11,10 +11,10 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::project_engine::{
-    create_version_checkpoint, default_projects_base_dir, ensure_local_git_repo,
-    inspect_version_diff, list_project_docs, list_version_history, merge_project_worktree_safe,
-    rollback_to_version_safe, save_project_deliverable, scaffold_project, write_project_doc,
-    ScaffoldProjectRequest,
+    create_version_checkpoint, default_projects_base_dir, discover_disk_projects,
+    ensure_local_git_repo, inspect_version_diff, list_project_docs, list_version_history,
+    merge_project_worktree_safe, rollback_to_version_safe, save_project_deliverable,
+    scaffold_project, write_project_doc, ScaffoldProjectRequest,
 };
 use crate::server::RuntimeAppState;
 
@@ -100,9 +100,17 @@ struct SaveDeliverableBody {
     auto_checkpoint: bool,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DiscoverQuery {
+    #[serde(default)]
+    base_dir: Option<String>,
+}
+
 pub fn projects_routes() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/projects/default-root", get(get_default_root))
+        .route("/v1/projects/discover", get(get_discover_projects))
         .route("/v1/projects/ensure-git", post(post_ensure_git))
         .route("/v1/projects/scaffold", post(post_scaffold_project))
         .route("/v1/projects/version/checkpoint", post(post_checkpoint))
@@ -118,6 +126,16 @@ pub fn projects_routes() -> Router<RuntimeAppState> {
 async fn get_default_root() -> impl IntoResponse {
     let dir = default_projects_base_dir();
     Json(json!({ "defaultRoot": dir.display().to_string() }))
+}
+
+async fn get_discover_projects(Query(q): Query<DiscoverQuery>) -> impl IntoResponse {
+    let base_path = q
+        .base_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    Json(discover_disk_projects(base_path.as_deref()))
 }
 
 async fn post_ensure_git(Json(body): Json<EnsureGitBody>) -> impl IntoResponse {

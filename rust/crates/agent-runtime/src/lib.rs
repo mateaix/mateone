@@ -1,4 +1,5 @@
 pub mod acp_client;
+pub mod apps_store;
 pub mod audit_trace;
 pub mod change_set;
 pub mod cli_adapter;

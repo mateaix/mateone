@@ -26,6 +26,7 @@ import {
   addProjectTask,
   deleteManagedProject,
   deleteProjectTask,
+  hydrateDiscoveredProjects,
   readManagedProjects,
   setActiveProjectRoot,
   toggleProjectTask,
@@ -92,6 +93,7 @@ export function ProjectsView({
     };
     window.addEventListener(PROJECTS_UPDATED_EVENT, sync);
     window.addEventListener('storage', sync);
+    void hydrateDiscoveredProjects({ force: true });
     return () => {
       window.removeEventListener(PROJECTS_UPDATED_EVENT, sync);
       window.removeEventListener('storage', sync);

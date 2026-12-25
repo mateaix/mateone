@@ -1,4 +1,5 @@
 import type { ProjectKind } from '../apps/appsCatalog';
+import { discoverDiskProjects, type ProjectManifestDto } from './projectsApi';
 import { setExplicitPureChatMode } from '../workspace/directoryBrowseAdapter';
 import { normalizeExtraDirPath } from '../workspace/extraDirsStore';
 import {
@@ -9,9 +10,39 @@ import { trustWorkspace } from '../workspace/workspaceTrust';
 import { WORKSPACE_ROOT_STORAGE_KEY } from '../workspace/workspaceTypes';
 
 export const MANAGED_PROJECTS_KEY = 'mateone.projects.v1';
+export const DISMISSED_PROJECTS_KEY = 'mateone.projects.dismissed.v1';
 export const PROJECTS_UPDATED_EVENT = 'mateone:projects-updated';
 export const WORKSPACE_PURE_CHAT_RESET_EVENT = 'mateone:workspace-reset-pure-chat';
 export const WORKSPACE_SWITCH_ROOT_EVENT = 'mateone:workspace-switch-root';
+
+function readDismissedProjectRoots(): Set<string> {
+  const storage = getSafeStorage();
+  if (!storage) return new Set();
+  try {
+    const raw = storage.getItem(DISMISSED_PROJECTS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed
+        .filter((x): x is string => typeof x === 'string')
+        .map((x) => normalizeExtraDirPath(x))
+        .filter(Boolean),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDismissedProjectRoots(roots: Set<string>): void {
+  const storage = getSafeStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(DISMISSED_PROJECTS_KEY, JSON.stringify(Array.from(roots).slice(-64)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function friendlyIsolatedCopyName(rawBranchOrSlug: string | null | undefined, fallbackPath?: string): string {
   const cleaned = (rawBranchOrSlug ?? '')
@@ -172,8 +203,101 @@ export function upsertManagedProject(
     nextItem,
     ...current.filter((p) => p.id !== nextItem.id && normalizeExtraDirPath(p.rootPath) !== normRoot),
   ];
+  const dismissed = readDismissedProjectRoots();
+  if (dismissed.delete(normRoot)) {
+    writeDismissedProjectRoots(dismissed);
+  }
   writeAll(next);
   return nextItem;
+}
+
+export function mergeDiscoveredProjects(
+  manifests: readonly ProjectManifestDto[],
+): ManagedProject[] {
+  const current = readManagedProjects();
+  if (!Array.isArray(manifests) || manifests.length === 0) return current;
+  const dismissed = readDismissedProjectRoots();
+  const next = [...current];
+  let changed = false;
+
+  for (const m of manifests) {
+    if (!m || typeof m.rootPath !== 'string' || !m.rootPath.trim()) continue;
+    const normRoot = normalizeExtraDirPath(m.rootPath);
+    if (!normRoot || dismissed.has(normRoot)) continue;
+    const idx = next.findIndex(
+      (p) => normalizeExtraDirPath(p.rootPath) === normRoot || (m.id && p.id === m.id),
+    );
+    if (idx >= 0) {
+      const existing = next[idx];
+      const nextSummary = existing.summary.trim() ? existing.summary : (m.summary ?? '').trim();
+      const nextAppIds: string[] =
+        existing.appIds.length > 0
+          ? existing.appIds
+          : Array.isArray(m.appIds)
+            ? Array.from(new Set<string>(m.appIds.filter((x: unknown): x is string => typeof x === 'string'))).slice(0, 8)
+            : [];
+      const nextRootPath = m.rootPath.trim();
+      if (
+        nextSummary !== existing.summary ||
+        nextAppIds.length !== existing.appIds.length ||
+        normalizeExtraDirPath(nextRootPath) !== normalizeExtraDirPath(existing.rootPath)
+      ) {
+        next[idx] = {
+          ...existing,
+          rootPath: nextRootPath,
+          summary: nextSummary,
+          appIds: nextAppIds,
+        };
+        changed = true;
+      }
+      continue;
+    }
+    const createdAt = Number(m.createdAtMs) || Date.now();
+    const updatedAt = Number(m.updatedAtMs) || createdAt;
+    next.push({
+      id: m.id?.trim() || `prj_${Math.random().toString(36).slice(2, 10)}`,
+      name: m.name?.trim() || normRoot.split('/').filter(Boolean).pop() || 'Project',
+      rootPath: m.rootPath.trim(),
+      kind: m.kind || 'content',
+      summary: (m.summary ?? '').trim(),
+      appIds: Array.isArray(m.appIds)
+        ? Array.from(new Set<string>(m.appIds.filter((x: unknown): x is string => typeof x === 'string'))).slice(0, 8)
+        : [],
+      companionIds: [],
+      tasks: [],
+      createdAt,
+      updatedAt,
+      lastActiveAt: updatedAt,
+    });
+    changed = true;
+  }
+
+  if (changed) {
+    next.sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+    return writeAll(next);
+  }
+  return current;
+}
+
+let inFlightDiscoverPromise: Promise<ManagedProject[]> | null = null;
+let lastDiscoverAtMs = 0;
+
+export function hydrateDiscoveredProjects(opts?: { force?: boolean }): Promise<ManagedProject[]> {
+  if (typeof fetch !== 'function') return Promise.resolve(readManagedProjects());
+  if (inFlightDiscoverPromise) return inFlightDiscoverPromise;
+  if (!opts?.force && lastDiscoverAtMs > 0 && Date.now() - lastDiscoverAtMs < 10_000) {
+    return Promise.resolve(readManagedProjects());
+  }
+  inFlightDiscoverPromise = discoverDiskProjects()
+    .then((manifests) => {
+      lastDiscoverAtMs = Date.now();
+      return mergeDiscoveredProjects(manifests);
+    })
+    .catch(() => readManagedProjects())
+    .finally(() => {
+      inFlightDiscoverPromise = null;
+    });
+  return inFlightDiscoverPromise;
 }
 
 export function clearActiveWorkspaceToPureChat(): void {
@@ -196,6 +320,11 @@ export function deleteManagedProject(projectId: string): ManagedProject[] {
   const doomed = current.find((p) => p.id === projectId);
   if (doomed) {
     const doomedNorm = normalizeExtraDirPath(doomed.rootPath);
+    if (doomedNorm) {
+      const dismissed = readDismissedProjectRoots();
+      dismissed.add(doomedNorm);
+      writeDismissedProjectRoots(dismissed);
+    }
     if (isFavoriteWorkspaceRoot(doomed.rootPath)) {
       toggleFavoriteWorkspaceRoot(doomed.rootPath);
     }

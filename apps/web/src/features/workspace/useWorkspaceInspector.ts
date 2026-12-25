@@ -17,7 +17,25 @@ import {
 import {
   WORKSPACE_PURE_CHAT_RESET_EVENT,
   WORKSPACE_SWITCH_ROOT_EVENT,
+  extractProjectWorktreeInfo,
 } from '../projects/projectsStore';
+
+export async function resolveLiveWorkspaceRoot(rawPath: string): Promise<string> {
+  const trimmed = rawPath.trim();
+  if (isPureChatRoot(trimmed)) return '.';
+  try {
+    const stat = await statLocalPath(trimmed);
+    if (stat.exists && stat.is_dir) return trimmed;
+    const wtInfo = extractProjectWorktreeInfo(trimmed);
+    if (wtInfo) {
+      const parentStat = await statLocalPath(wtInfo.projectRoot);
+      if (parentStat.exists && parentStat.is_dir) return wtInfo.projectRoot;
+    }
+    return '.';
+  } catch {
+    return trimmed;
+  }
+}
 import {
   WORKSPACE_ROOT_STORAGE_KEY,
   type FileEntry,
@@ -170,20 +188,15 @@ export function useWorkspaceInspector(
     const trimmed = workspaceRoot.trim();
     if (isPureChatRoot(trimmed)) return;
     let cancelled = false;
-    void statLocalPath(trimmed)
-      .then((stat) => {
-        if (cancelled) return;
-        if (!stat.exists || !stat.is_dir) {
-          setExplicitPureChatMode(true);
-          if (typeof window !== 'undefined') {
-            window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, '.');
-          }
-          onWorkspaceRootResolvedRef.current?.('.');
-        }
-      })
-      .catch(() => {
-        // ignore transient offline runtime errors
-      });
+    void resolveLiveWorkspaceRoot(trimmed).then((resolved) => {
+      if (cancelled || resolved === trimmed) return;
+      const pure = isPureChatRoot(resolved);
+      setExplicitPureChatMode(pure);
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, pure ? '.' : resolved);
+      }
+      onWorkspaceRootResolvedRef.current?.(pure ? '.' : resolved);
+    });
     return () => {
       cancelled = true;
     };

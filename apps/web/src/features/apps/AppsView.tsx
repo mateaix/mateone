@@ -42,6 +42,7 @@ import {
   APPS_UPDATED_EVENT,
   deleteAppCombo,
   deleteCustomApp,
+  hydrateAppsStateFromRuntime,
   readComboColorOverrides,
   readCustomApps,
   readRecentAppIds,
@@ -195,6 +196,7 @@ export function AppsView({
     };
     window.addEventListener(APPS_UPDATED_EVENT, sync);
     window.addEventListener('storage', sync);
+    void hydrateAppsStateFromRuntime({ force: true });
     return () => {
       window.removeEventListener(APPS_UPDATED_EVENT, sync);
       window.removeEventListener('storage', sync);

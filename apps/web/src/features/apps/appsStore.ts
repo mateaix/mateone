@@ -1,3 +1,4 @@
+import { getConnectionConfig } from '../../lib/connection';
 import type { ScenarioAppDef } from './appsCatalog';
 
 export const CUSTOM_APPS_KEY = 'mateone.apps.custom.v1';
@@ -6,9 +7,187 @@ export const COMBO_COLORS_KEY = 'mateone.apps.comboColors.v1';
 export const RECENT_APPS_KEY = 'mateone.apps.recent.v1';
 export const APPS_UPDATED_EVENT = 'mateone:apps-updated';
 
+export interface PersistedAppsStateDto {
+  customApps: ScenarioAppDef[];
+  savedCombos: SavedAppCombo[];
+  comboColors: Record<string, string>;
+  recentAppIds: string[];
+  updatedAtMs: number;
+}
+
 const MAX_CUSTOM_APPS = 48;
 const MAX_SAVED_COMBOS = 24;
 const MAX_RECENT_APPS = 8;
+
+let appsSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let inFlightAppsHydrate: Promise<void> | null = null;
+let lastAppsHydrateAtMs = 0;
+
+function flushAppsStateToRuntime(): void {
+  if (typeof fetch !== 'function') return;
+  try {
+    const base = getConnectionConfig().localRuntimeUrl.replace(/\/+$/, '');
+    const payload: PersistedAppsStateDto = {
+      customApps: readCustomApps(),
+      savedCombos: readSavedAppCombos(),
+      comboColors: readComboColorOverrides(),
+      recentAppIds: readRecentAppIds(),
+      updatedAtMs: Date.now(),
+    };
+    void fetch(`${base}/v1/apps/state`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal:
+        typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+          ? AbortSignal.timeout(4000)
+          : undefined,
+    }).catch(() => {});
+  } catch {
+    // ignore offline/test env errors
+  }
+}
+
+export function syncAppsStateToRuntime(): void {
+  if (typeof fetch !== 'function') return;
+  if (appsSyncTimer) clearTimeout(appsSyncTimer);
+  appsSyncTimer = setTimeout(() => {
+    appsSyncTimer = null;
+    flushAppsStateToRuntime();
+  }, 150);
+}
+
+export function mergePersistedAppsState(
+  remote: Partial<PersistedAppsStateDto>,
+): { changedLocal: boolean; shouldPushRemote: boolean } {
+  const storage = getSafeStorage();
+  const localApps = readCustomApps();
+  const localCombos = readSavedAppCombos();
+  const localColors = readComboColorOverrides();
+  const localRecent = readRecentAppIds();
+
+  const remoteApps = Array.isArray(remote.customApps)
+    ? remote.customApps.filter(
+        (x): x is ScenarioAppDef =>
+          Boolean(x && typeof x === 'object' && typeof x.id === 'string' && x.id.trim()),
+      )
+    : [];
+  const remoteCombos = Array.isArray(remote.savedCombos)
+    ? remote.savedCombos.filter(
+        (x): x is SavedAppCombo =>
+          Boolean(
+            x &&
+              typeof x === 'object' &&
+              typeof x.id === 'string' &&
+              x.id.trim() &&
+              Array.isArray(x.appIds),
+          ),
+      )
+    : [];
+  const remoteColors: Record<string, string> =
+    remote.comboColors && typeof remote.comboColors === 'object' && !Array.isArray(remote.comboColors)
+      ? remote.comboColors
+      : {};
+  const remoteRecent = normalizeIds(remote.recentAppIds);
+
+  const remoteHasData =
+    Boolean(remote.updatedAtMs && remote.updatedAtMs > 0) ||
+    remoteApps.length > 0 ||
+    remoteCombos.length > 0 ||
+    Object.keys(remoteColors).length > 0 ||
+    remoteRecent.length > 0;
+  const localHasData =
+    localApps.length > 0 ||
+    localCombos.length > 0 ||
+    Object.keys(localColors).length > 0 ||
+    localRecent.length > 0;
+
+  if (!remoteHasData && localHasData) {
+    return { changedLocal: false, shouldPushRemote: true };
+  }
+  if (!remoteHasData && !localHasData) {
+    return { changedLocal: false, shouldPushRemote: false };
+  }
+
+  const mergeByUpdatedAt = <T extends { id: string; updatedAt?: number }>(
+    local: T[],
+    incoming: T[],
+  ): T[] => {
+    const map = new Map<string, T>();
+    for (const item of incoming) map.set(item.id, item);
+    for (const item of local) {
+      const prev = map.get(item.id);
+      if (!prev || (Number(item.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
+        map.set(item.id, item);
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  const mergedApps = mergeByUpdatedAt(localApps, remoteApps)
+    .map((item) => ({ ...item, isCustom: true }))
+    .slice(0, MAX_CUSTOM_APPS);
+  const mergedCombos = mergeByUpdatedAt(localCombos, remoteCombos).slice(0, MAX_SAVED_COMBOS);
+  const mergedColors = { ...remoteColors, ...localColors };
+  const mergedRecent = Array.from(new Set([...localRecent, ...remoteRecent])).slice(
+    0,
+    MAX_RECENT_APPS,
+  );
+
+  const changedLocal =
+    JSON.stringify(mergedApps) !== JSON.stringify(localApps) ||
+    JSON.stringify(mergedCombos) !== JSON.stringify(localCombos) ||
+    JSON.stringify(mergedColors) !== JSON.stringify(localColors) ||
+    JSON.stringify(mergedRecent) !== JSON.stringify(localRecent);
+
+  if (changedLocal && storage) {
+    try {
+      storage.setItem(CUSTOM_APPS_KEY, JSON.stringify(mergedApps));
+      storage.setItem(SAVED_APP_COMBOS_KEY, JSON.stringify(mergedCombos));
+      storage.setItem(COMBO_COLORS_KEY, JSON.stringify(mergedColors));
+      storage.setItem(RECENT_APPS_KEY, JSON.stringify(mergedRecent));
+    } catch {
+      // ignore storage quota errors
+    }
+    emitAppsUpdated();
+  }
+
+  const shouldPushRemote =
+    localHasData &&
+    (JSON.stringify(mergedApps) !== JSON.stringify(remoteApps) ||
+      JSON.stringify(mergedCombos) !== JSON.stringify(remoteCombos) ||
+      JSON.stringify(mergedColors) !== JSON.stringify(remoteColors) ||
+      JSON.stringify(mergedRecent) !== JSON.stringify(remoteRecent));
+
+  return { changedLocal, shouldPushRemote };
+}
+
+export function hydrateAppsStateFromRuntime(opts?: { force?: boolean }): Promise<void> {
+  if (typeof fetch !== 'function') return Promise.resolve();
+  if (inFlightAppsHydrate) return inFlightAppsHydrate;
+  if (!opts?.force && lastAppsHydrateAtMs > 0 && Date.now() - lastAppsHydrateAtMs < 10_000) {
+    return Promise.resolve();
+  }
+  const base = getConnectionConfig().localRuntimeUrl.replace(/\/+$/, '');
+  inFlightAppsHydrate = fetch(`${base}/v1/apps/state`, {
+    signal:
+      typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+        ? AbortSignal.timeout(3000)
+        : undefined,
+  })
+    .then(async (res) => {
+      if (!res.ok) return;
+      const remote = (await res.json()) as Partial<PersistedAppsStateDto>;
+      lastAppsHydrateAtMs = Date.now();
+      const { shouldPushRemote } = mergePersistedAppsState(remote);
+      if (shouldPushRemote) syncAppsStateToRuntime();
+    })
+    .catch(() => {})
+    .finally(() => {
+      inFlightAppsHydrate = null;
+    });
+  return inFlightAppsHydrate;
+}
 
 export interface SavedAppCombo {
   id: string;
@@ -120,6 +299,7 @@ export function saveAppCombo(input: {
     }
   }
   emitAppsUpdated();
+  syncAppsStateToRuntime();
   return record;
 }
 
@@ -134,6 +314,7 @@ export function deleteAppCombo(comboId: string): SavedAppCombo[] {
     }
   }
   emitAppsUpdated();
+  syncAppsStateToRuntime();
   return next;
 }
 
@@ -185,6 +366,7 @@ export function setComboColor(comboId: string, color: string): Record<string, st
     }
   }
   emitAppsUpdated();
+  syncAppsStateToRuntime();
   return next;
 }
 
@@ -239,6 +421,7 @@ export function saveCustomApp(
     }
   }
   emitAppsUpdated();
+  syncAppsStateToRuntime();
   return record;
 }
 
@@ -253,6 +436,7 @@ export function deleteCustomApp(appId: string): ScenarioAppDef[] {
     }
   }
   emitAppsUpdated();
+  syncAppsStateToRuntime();
   return next;
 }
 
@@ -281,5 +465,6 @@ export function recordRecentAppUse(appIds: readonly string[]): string[] {
     }
   }
   emitAppsUpdated();
+  syncAppsStateToRuntime();
   return next;
 }

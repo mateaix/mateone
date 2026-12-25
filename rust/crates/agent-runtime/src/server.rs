@@ -59,6 +59,7 @@ pub struct RuntimeAppState {
     pub memory_store: Arc<crate::memory_sqlite::SqliteMemoryStore>,
     pub collab_hub: Arc<crate::collab_hub::CollabHubStore>,
     pub scheduler: Arc<crate::local_scheduler::LocalSchedulerStore>,
+    pub apps_store: Arc<crate::apps_store::AppsStateStore>,
     pub http: reqwest::Client,
 }
 
@@ -72,6 +73,7 @@ impl RuntimeAppState {
         let orca_path = local_store.db_path().with_file_name("orca-teams.json");
         let collab_path = local_store.db_path().with_file_name("collab-hub.json");
         let schedules_path = local_store.db_path().with_file_name("schedules.json");
+        let apps_path = local_store.db_path().with_file_name("apps-state.json");
         let memory_store = crate::memory_sqlite::SqliteMemoryStore::open_at(&mem_db_path)
             .expect("open sqlite memory store");
         let _ = memory_store.migrate_legacy_memories(&local_store.list_memories());
@@ -91,6 +93,7 @@ impl RuntimeAppState {
             memory_store: Arc::new(memory_store),
             collab_hub: Arc::new(crate::collab_hub::CollabHubStore::open_at(collab_path)),
             scheduler: Arc::new(crate::local_scheduler::LocalSchedulerStore::open_at(schedules_path)),
+            apps_store: Arc::new(crate::apps_store::AppsStateStore::open_at(apps_path)),
             http,
         }
     }
@@ -318,6 +321,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .merge(crate::server_orca::orca_routes())
         .merge(crate::server_projects::projects_routes())
         .merge(crate::server_collab::collab_routes())
+        .merge(crate::apps_store::apps_routes())
         .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))
         .route("/v1/project-context/sync-commit", post(sync_context_commit))
         .route("/v1/project-context/search", get(search_context_notes))

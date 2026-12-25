@@ -219,6 +219,7 @@ pub struct AcpProcess {
     pub(super) supports_load_session: bool,
     pub(super) supports_resume_session: bool,
     pub(super) supports_image_prompt: bool,
+    pub(super) supports_http_mcp: bool,
 }
 
 impl AcpProcess {
@@ -286,6 +287,7 @@ impl AcpProcess {
             supports_load_session: false,
             supports_resume_session: false,
             supports_image_prompt: false,
+            supports_http_mcp: false,
         };
 
         let init_params = json!({
@@ -310,6 +312,10 @@ impl AcpProcess {
             .is_some();
         proc.supports_image_prompt = init_res
             .pointer("/agentCapabilities/promptCapabilities/image")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        proc.supports_http_mcp = init_res
+            .pointer("/agentCapabilities/mcpCapabilities/http")
             .and_then(Value::as_bool)
             .unwrap_or(false);
 

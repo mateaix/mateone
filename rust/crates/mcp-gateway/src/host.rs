@@ -229,7 +229,12 @@ mod tests {
             params: None,
         });
         let tools = list.result.unwrap()["tools"].as_array().unwrap().clone();
-        assert!(tools.iter().any(|t| t["name"] == "mateone_echo"));
+        let echo = tools
+            .iter()
+            .find(|t| t["name"] == "mateone_echo")
+            .expect("mateone_echo must be registered");
+        assert!(echo.get("inputSchema").is_some(), "must emit camelCase inputSchema per MCP 2025-03-26");
+        assert!(echo.get("input_schema").is_none());
 
         let call = host.handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".to_string(),

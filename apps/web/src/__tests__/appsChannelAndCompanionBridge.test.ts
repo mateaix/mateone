@@ -16,7 +16,8 @@ import {
   saveAppCombo,
 } from '../features/apps/appsStore';
 import { normalizeBotProfile, type RawBotProfile } from '../features/bots/companionTypes';
-import { buildAppPlaybookChip } from '../features/workspace/skillMcpContext';
+import { buildAppPlaybookChip, buildSkillAndMcpSystemPrompt } from '../features/workspace/skillMcpContext';
+import { BUILTIN_PROACTIVE_SKILLS } from '../features/workspace/proactiveCapabilities';
 import { parseSectionFromPath, sectionToPath } from '../lib/router';
 import {
   DEFAULT_NAV_ORDER,
@@ -168,6 +169,34 @@ describe('Batch 1: Apps channel & companion bridge', () => {
     recordRecentAppUse(['excel-studio', 'finance-analyst']);
     recordRecentAppUse(['short-video', 'excel-studio']);
     expect(readRecentAppIds()).toEqual(['short-video', 'excel-studio', 'finance-analyst']);
+  });
+
+  it('backs every scenario app skillSlug and mcpTool with real definitions and expands them in prompt context', () => {
+    const builtinSlugs = new Set(BUILTIN_PROACTIVE_SKILLS.map((s) => s.slug));
+    const realMcpTools = new Set([
+      'doc_outline',
+      'doc_csv_to_table',
+      'memory_search',
+      'browser_open_tab',
+      'team_list',
+    ]);
+    for (const app of SCENARIO_APPS) {
+      for (const slug of app.skillSlugs) {
+        expect(builtinSlugs.has(slug), `missing built-in skill ${slug} on ${app.id}`).toBe(true);
+      }
+      for (const tool of app.mcpTools) {
+        expect(realMcpTools.has(tool), `unregistered mcp tool ${tool} on ${app.id}`).toBe(true);
+      }
+    }
+
+    const excelChip = buildAppPlaybookChip(['excel-studio'], true);
+    expect(excelChip).not.toBeNull();
+    const expanded = buildSkillAndMcpSystemPrompt([excelChip!], 'http://127.0.0.1:8084', []);
+    expect(expanded).toContain('Excel 表格分析');
+    expect(expanded).toContain('### Skill /excel-analysis');
+    expect(expanded).toContain('doc_csv_to_table');
+    expect(expanded).toContain('### mcp:doc_csv_to_table');
+    expect(expanded).toContain('### mcp:doc_outline');
   });
 
   it('wires /apps into router and default sidebar navigation', () => {

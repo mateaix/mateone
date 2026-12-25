@@ -4,6 +4,7 @@ pub mod ghost_tools;
 pub mod host;
 pub mod jsonrpc;
 pub mod mcp_apps;
+pub mod memory_tools;
 pub mod orca_tools;
 pub mod server;
 pub mod voice;

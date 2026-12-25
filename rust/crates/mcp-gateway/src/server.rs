@@ -51,6 +51,7 @@ impl McpGatewayState {
         let browser = Arc::new(BrowserSessionManager::new());
         browser.install_browser_tools(&host);
         install_doc_tools(&host);
+        crate::memory_tools::install_memory_tools(&host);
         crate::orca_tools::install_orca_tools(&host);
         Self {
             host,
@@ -217,8 +218,11 @@ async fn prometheus_metrics(State(state): State<McpGatewayState>) -> impl IntoRe
 async fn handle_mcp_rpc(
     State(state): State<McpGatewayState>,
     Json(req): Json<JsonRpcRequest>,
-) -> impl IntoResponse {
-    Json(state.host.handle_rpc(req))
+) -> Response {
+    if req.id.is_none() || req.method.starts_with("notifications/") {
+        return (StatusCode::ACCEPTED, Body::empty()).into_response();
+    }
+    (StatusCode::OK, Json(state.host.handle_rpc(req))).into_response()
 }
 
 async fn list_tools(State(state): State<McpGatewayState>) -> impl IntoResponse {
@@ -331,4 +335,27 @@ async fn handle_voice_refine(Json(req): Json<VoiceRefineRequest>) -> impl IntoRe
         &req.raw_transcript,
         &req.refined_transcript,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn mcp_notification_returns_202_and_memory_search_is_registered() {
+        let state = McpGatewayState::new();
+        assert!(state.host.list_tools().iter().any(|t| t.name == "memory_search"));
+
+        let resp = handle_mcp_rpc(
+            State(state),
+            Json(JsonRpcRequest {
+                jsonrpc: "2.0".to_string(),
+                id: None,
+                method: "notifications/initialized".to_string(),
+                params: None,
+            }),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::ACCEPTED);
+    }
 }

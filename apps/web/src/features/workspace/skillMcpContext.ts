@@ -92,10 +92,36 @@ export function buildSkillAndMcpSystemPrompt(
   const seenSkillSlugs = new Set(
     explicitSkills.map((c) => c.label.replace(/^\/+/, '').trim().toLowerCase()),
   );
+  const catalog = mergeCatalogWithBuiltinSkills(allSkills ?? []);
+
+  // Expand App chips so their declared built-in/installed Skills & MCP tools are genuinely injected.
+  const expandedAppSkillChips: AttachedContextChip[] = [];
+  const expandedAppMcpNames = new Set<string>();
+  for (const chip of explicitSkills) {
+    if (!chip.key.startsWith('app:')) continue;
+    const apps = resolveScenarioApps(chip.key.slice(4).split('+').filter(Boolean));
+    for (const app of apps) {
+      for (const rawSlug of app.skillSlugs ?? []) {
+        const slug = rawSlug.trim().toLowerCase();
+        if (!slug || seenSkillSlugs.has(slug)) continue;
+        const found = catalog.find(
+          (s) => (s.slug || s.name).trim().toLowerCase() === slug,
+        );
+        if (found) {
+          seenSkillSlugs.add(slug);
+          expandedAppSkillChips.push(buildSkillChip(found));
+        }
+      }
+      for (const toolName of app.mcpTools ?? []) {
+        const clean = toolName.trim();
+        if (clean) expandedAppMcpNames.add(clean);
+      }
+    }
+  }
+
   const alwaysOnSlugs = readAlwaysOnSkillSlugs();
   const alwaysOnChips: AttachedContextChip[] = [];
   if (alwaysOnSlugs.length > 0) {
-    const catalog = mergeCatalogWithBuiltinSkills(allSkills ?? []);
     for (const slug of alwaysOnSlugs) {
       if (seenSkillSlugs.has(slug)) continue;
       const found = catalog.find(
@@ -107,8 +133,23 @@ export function buildSkillAndMcpSystemPrompt(
       }
     }
   }
-  const skillChips = [...explicitSkills, ...alwaysOnChips];
-  const mcpChips = chips.filter((c) => c.type === 'mcp');
+  const skillChips = [...explicitSkills, ...expandedAppSkillChips, ...alwaysOnChips];
+  const explicitMcpChips = chips.filter((c) => c.type === 'mcp');
+  const explicitMcpNames = new Set(
+    explicitMcpChips.map((c) => c.label.replace(/^mcp:/i, '').trim().toLowerCase()),
+  );
+  const derivedAppMcpChips: AttachedContextChip[] = [];
+  for (const toolName of expandedAppMcpNames) {
+    if (explicitMcpNames.has(toolName.toLowerCase())) continue;
+    derivedAppMcpChips.push({
+      key: `mcp:app-tool:${toolName}`,
+      type: 'mcp',
+      label: `mcp:${toolName}`,
+      path: `${(liveMcpBaseUrl || 'http://127.0.0.1:8084').replace(/\/+$/, '')}/mcp`,
+      content: `Native MCP tool "${toolName}" on local gateway "mateone" (prefer native MCP tool call when connected).`,
+    });
+  }
+  const mcpChips = [...explicitMcpChips, ...derivedAppMcpChips];
   const sections: string[] = [];
 
   if (skillChips.length > 0) {

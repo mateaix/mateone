@@ -98,12 +98,63 @@ pub(crate) fn prepend_acp_system_prompt(
     }
 }
 
+pub(crate) fn build_acp_http_mcp_server(url: &str) -> Value {
+    json!({
+        "type": "http",
+        "name": "mateone",
+        "url": url,
+        "headers": []
+    })
+}
+
+fn parse_tcp_addr_from_url(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))?;
+    let host_port = rest.split('/').next()?.trim();
+    if host_port.is_empty() {
+        return None;
+    }
+    if host_port.contains(':') {
+        Some(host_port.to_string())
+    } else if url.starts_with("https://") {
+        Some(format!("{host_port}:443"))
+    } else {
+        Some(format!("{host_port}:80"))
+    }
+}
+
+async fn resolve_local_mcp_servers_for_acp(supports_http_mcp: bool) -> Vec<Value> {
+    if !supports_http_mcp {
+        return Vec::new();
+    }
+    let url = std::env::var("MATEONE_MCP_GATEWAY_URL")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "http://127.0.0.1:8084/mcp".to_string());
+    let Some(addr) = parse_tcp_addr_from_url(&url) else {
+        return Vec::new();
+    };
+    let reachable = tokio::time::timeout(
+        std::time::Duration::from_millis(150),
+        tokio::net::TcpStream::connect(&addr),
+    )
+    .await
+    .is_ok_and(|res| res.is_ok());
+    if !reachable {
+        return Vec::new();
+    }
+    vec![build_acp_http_mcp_server(&url)]
+}
+
 async fn open_acp_session(
     proc: &mut AcpProcess,
     cwd_str: &str,
     perm: &str,
     resume: Option<&str>,
 ) -> (Result<Value, RpcError>, bool) {
+    let mcp_servers = resolve_local_mcp_servers_for_acp(proc.supports_http_mcp).await;
     if let Some(sid) = resume {
         let mut methods: Vec<&str> = Vec::new();
         if proc.supports_load_session {
@@ -123,7 +174,7 @@ async fn open_acp_session(
                     json!({
                         "sessionId": sid,
                         "cwd": cwd_str,
-                        "mcpServers": []
+                        "mcpServers": mcp_servers
                     }),
                     perm,
                 )
@@ -141,20 +192,36 @@ async fn open_acp_session(
             return (res, false);
         }
     }
-    (start_acp_new_session_with_retry(proc, cwd_str, perm).await, false)
+    (
+        start_acp_new_session_with_retry(proc, cwd_str, perm, &mcp_servers).await,
+        false,
+    )
 }
 
 async fn start_acp_new_session_with_retry(
     proc: &mut AcpProcess,
     cwd_str: &str,
     perm: &str,
+    mcp_servers: &[Value],
 ) -> Result<Value, RpcError> {
     let params = json!({
         "cwd": cwd_str,
-        "mcpServers": []
+        "mcpServers": mcp_servers
     });
     match proc.send_rpc_and_wait("session/new", params.clone(), perm).await {
         Ok(v) => Ok(v),
+        Err(e) if !e.is_auth_required() && !mcp_servers.is_empty() => {
+            // Fallback gracefully if an ACP peer rejects HTTP MCP server descriptors.
+            proc.send_rpc_and_wait(
+                "session/new",
+                json!({
+                    "cwd": cwd_str,
+                    "mcpServers": []
+                }),
+                perm,
+            )
+            .await
+        }
         Err(e) if e.code == Some(-32603) => {
             tokio::time::sleep(std::time::Duration::from_millis(400)).await;
             proc.send_rpc_and_wait("session/new", params, perm).await
@@ -1343,5 +1410,24 @@ mod tests {
         );
         assert_eq!(done.len(), 1);
         assert!(st.tool_last_emitted.is_empty());
+    }
+
+    #[test]
+    fn builds_acp_http_mcp_descriptor_and_parses_addr() {
+        let desc = build_acp_http_mcp_server("http://127.0.0.1:8084/mcp");
+        assert_eq!(desc["type"], "http");
+        assert_eq!(desc["name"], "mateone");
+        assert_eq!(desc["url"], "http://127.0.0.1:8084/mcp");
+        assert_eq!(desc["headers"], json!([]));
+
+        assert_eq!(
+            parse_tcp_addr_from_url("http://127.0.0.1:8084/mcp").as_deref(),
+            Some("127.0.0.1:8084")
+        );
+        assert_eq!(
+            parse_tcp_addr_from_url("https://mcp.example.com/v1").as_deref(),
+            Some("mcp.example.com:443")
+        );
+        assert_eq!(parse_tcp_addr_from_url("stdio://foo"), None);
     }
 }

@@ -63,8 +63,14 @@ impl JsonRpcResponse {
 pub struct McpToolDefinition {
     pub name: String,
     pub description: String,
+    #[serde(rename = "inputSchema", alias = "input_schema")]
     pub input_schema: Value,
-    #[serde(default)]
+    #[serde(
+        rename = "serverId",
+        alias = "server_id",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub server_id: Option<String>,
 }
 
@@ -86,9 +92,13 @@ pub struct McpContentBlock {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct McpToolCallResult {
     pub content: Vec<McpContentBlock>,
-    #[serde(default)]
+    #[serde(rename = "isError", alias = "is_error", default)]
     pub is_error: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "structuredContent",
+        alias = "structured_content",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub structured_content: Option<Value>,
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bot,
@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { UiModal } from '../../components/ui';
 import { useI18n } from '../../i18n';
+import { getConnectionConfig } from '../../lib/connection';
+import { mergeCatalogWithBuiltinSkills } from '../workspace/proactiveCapabilities';
 import { getAppDisplayName, getAppTagline, type ScenarioAppDef } from './appsCatalog';
 import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
 
@@ -31,6 +33,42 @@ export function AppDetailModal({
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
   const [techExpanded, setTechExpanded] = useState(false);
+  const [liveToolNames, setLiveToolNames] = useState<Set<string> | null>(null);
+  const builtinSkillMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of mergeCatalogWithBuiltinSkills([])) {
+      const key = (s.slug || s.name).trim().toLowerCase();
+      map.set(key, s.summary || s.name);
+    }
+    return map;
+  }, []);
+
+  useEffect(() => {
+    if (!open || !techExpanded) return;
+    let cancelled = false;
+    const base = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
+    fetch(`${base}/v1/tools`, { signal: AbortSignal.timeout(1500) })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows) => {
+        if (cancelled) return;
+        if (Array.isArray(rows)) {
+          const names = new Set(
+            rows
+              .map((r) => (r && typeof r === 'object' ? String((r as { name?: unknown }).name ?? '') : ''))
+              .filter(Boolean),
+          );
+          setLiveToolNames(names);
+        } else {
+          setLiveToolNames(new Set());
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLiveToolNames(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, techExpanded]);
 
   if (!app) return null;
   const name = getAppDisplayName(app, isZh);
@@ -167,23 +205,56 @@ export function AppDetailModal({
           </button>
           {techExpanded && (
             <div
-              className="space-y-1.5 border-t px-3 py-2.5 text-[11px]"
+              className="space-y-2 border-t px-3 py-2.5 text-[11px]"
               style={{
                 borderColor: 'var(--mo-border-default)',
                 color: 'var(--mo-fg-secondary)',
               }}
             >
-              <div>
-                <span className="font-medium">{t('apps.detail.bundledSkills')}:</span>{' '}
-                <span className="font-mono">{app.skillSlugs.join(', ') || '—'}</span>
+              <div className="space-y-1">
+                <div className="font-medium">{t('apps.detail.bundledSkills')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {app.skillSlugs.length > 0 ? app.skillSlugs.map((slug) => {
+                    const ready = builtinSkillMap.has(slug.trim().toLowerCase());
+                    return (
+                      <span
+                        key={slug}
+                        title={builtinSkillMap.get(slug.trim().toLowerCase()) ?? slug}
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px]"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-surface)',
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-primary)',
+                        }}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${ready ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        <span>{slug}</span>
+                      </span>
+                    );
+                  }) : <span>—</span>}
+                </div>
               </div>
-              <div>
-                <span className="font-medium">{t('apps.detail.bundledPlugins')}:</span>{' '}
-                <span className="font-mono">{app.pluginIds.join(', ') || '—'}</span>
-              </div>
-              <div>
-                <span className="font-medium">{t('apps.detail.bundledTools')}:</span>{' '}
-                <span className="font-mono">{app.mcpTools.join(', ') || '—'}</span>
+              <div className="space-y-1">
+                <div className="font-medium">{t('apps.detail.bundledTools')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {app.mcpTools.length > 0 ? app.mcpTools.map((toolName) => {
+                    const online = liveToolNames?.has(toolName) ?? false;
+                    return (
+                      <span
+                        key={toolName}
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px]"
+                        style={{
+                          backgroundColor: 'var(--mo-bg-surface)',
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-primary)',
+                        }}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${liveToolNames === null ? 'bg-slate-400' : online ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        <span>{toolName}</span>
+                      </span>
+                    );
+                  }) : <span>—</span>}
+                </div>
               </div>
             </div>
           )}

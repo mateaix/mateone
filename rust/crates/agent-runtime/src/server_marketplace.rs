@@ -15,9 +15,10 @@ use serde_json::{json, Value};
 
 use crate::local_store::marketplace::open_source_catalog_json;
 use crate::local_store::{
-    CachedMcpTool, LocalMcpServerRecord, LocalWorkspaceStore, ToggleEnabledReq,
-    UpsertLocalMcpServerReq, UpsertLocalPluginReq, UpsertLocalSkillReq,
+    CachedMcpTool, LocalMcpServerPublic, LocalMcpServerRecord, LocalWorkspaceStore,
+    ToggleEnabledReq, UpsertLocalMcpServerReq, UpsertLocalPluginReq, UpsertLocalSkillReq,
 };
+use crate::mcp_local_discovery::{discover_local_mcps_full, discover_local_mcps_public};
 use crate::server::RuntimeAppState;
 
 #[derive(Debug, Default, Deserialize)]
@@ -50,6 +51,14 @@ pub fn marketplace_routes() -> Router<RuntimeAppState> {
         .route(
             "/v1/local-store/mcp/servers",
             get(list_mcp_servers).post(register_mcp_server),
+        )
+        .route(
+            "/v1/local-store/mcp/discover-local",
+            get(discover_local_mcps),
+        )
+        .route(
+            "/v1/local-store/mcp/import-local",
+            post(import_local_mcps),
         )
         .route(
             "/v1/local-store/mcp/servers/{id}",
@@ -158,6 +167,58 @@ async fn delete_skill(
 
 async fn list_mcp_servers(State(state): State<RuntimeAppState>) -> impl IntoResponse {
     Json(state.local_store.list_mcp_servers())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportLocalMcpSelector {
+    pub source: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportLocalMcpReq {
+    #[serde(default)]
+    pub items: Vec<ImportLocalMcpSelector>,
+}
+
+async fn discover_local_mcps(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    let existing = state.local_store.list_mcp_servers();
+    Json(discover_local_mcps_public(&existing))
+}
+
+async fn import_local_mcps(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<ImportLocalMcpReq>,
+) -> impl IntoResponse {
+    let existing = state.local_store.list_mcp_servers();
+    let discovered = discover_local_mcps_full(&existing);
+    let mut imported: Vec<LocalMcpServerPublic> = Vec::new();
+    for sel in req.items {
+        let Some(found) = discovered.iter().find(|d| {
+            d.public.source.eq_ignore_ascii_case(sel.source.trim())
+                && d.public.name.eq_ignore_ascii_case(sel.name.trim())
+        }) else {
+            continue;
+        };
+        if let Ok(saved) = state
+            .local_store
+            .register_mcp_server(found.clone().into_upsert_req())
+        {
+            imported.push(saved);
+        }
+    }
+    if !imported.is_empty() {
+        spawn_gateway_sync(Arc::clone(&state.local_store));
+    }
+    (
+        StatusCode::OK,
+        Json(json!({
+            "imported": imported,
+            "count": imported.len(),
+        })),
+    )
 }
 
 #[derive(Debug, Deserialize)]

@@ -42,6 +42,8 @@ export function McpToolPlaygroundModal({
   selectedToolName,
   onSelectToolName,
   mcpBaseUrl,
+  subtitleOverride,
+  onExecuteTool,
   onUseInChat,
 }: {
   open: boolean;
@@ -50,6 +52,11 @@ export function McpToolPlaygroundModal({
   selectedToolName: string;
   onSelectToolName: (name: string) => void;
   mcpBaseUrl: string;
+  subtitleOverride?: string;
+  onExecuteTool?: (
+    toolName: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ ok: boolean; status: number; rawText: string }>;
   onUseInChat?: (tool: PlaygroundMcpTool) => void;
 }) {
   const { t } = useI18n();
@@ -91,26 +98,43 @@ export function McpToolPlaygroundModal({
     setHttpStatus(null);
     const started = performance.now();
     try {
-      const base = mcpBaseUrl.replace(/\/+$/, '');
-      const res = await fetch(`${base}/v1/tools/call`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: activeTool.name, arguments: parsed }),
-        signal: AbortSignal.timeout(10000),
-      });
-      setLatencyMs(Math.round(performance.now() - started));
-      setHttpStatus(res.status);
-      const raw = await res.text();
-      let formatted = raw;
-      try {
-        formatted = JSON.stringify(JSON.parse(raw), null, 2);
-      } catch {
-        // Keep plain text payload if non-JSON
-      }
-      if (!res.ok) {
-        setErrorText(formatted || `HTTP ${res.status}`);
+      if (onExecuteTool) {
+        const res = await onExecuteTool(activeTool.name, parsed);
+        setLatencyMs(Math.round(performance.now() - started));
+        setHttpStatus(res.status);
+        let formatted = res.rawText;
+        try {
+          formatted = JSON.stringify(JSON.parse(res.rawText), null, 2);
+        } catch {
+          // Keep plain text payload if non-JSON
+        }
+        if (!res.ok) {
+          setErrorText(formatted || `HTTP ${res.status}`);
+        } else {
+          setResultText(formatted);
+        }
       } else {
-        setResultText(formatted);
+        const base = mcpBaseUrl.replace(/\/+$/, '');
+        const res = await fetch(`${base}/v1/tools/call`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: activeTool.name, arguments: parsed }),
+          signal: AbortSignal.timeout(10000),
+        });
+        setLatencyMs(Math.round(performance.now() - started));
+        setHttpStatus(res.status);
+        const raw = await res.text();
+        let formatted = raw;
+        try {
+          formatted = JSON.stringify(JSON.parse(raw), null, 2);
+        } catch {
+          // Keep plain text payload if non-JSON
+        }
+        if (!res.ok) {
+          setErrorText(formatted || `HTTP ${res.status}`);
+        } else {
+          setResultText(formatted);
+        }
       }
     } catch (e) {
       setLatencyMs(Math.round(performance.now() - started));
@@ -125,7 +149,7 @@ export function McpToolPlaygroundModal({
       open={open}
       onClose={onClose}
       title={t('marketplace.mcpPlaygroundTitle')}
-      subtitle={`${mcpBaseUrl.replace(/\/+$/, '')}/v1/tools/call`}
+      subtitle={subtitleOverride ?? `${mcpBaseUrl.replace(/\/+$/, '')}/v1/tools/call`}
       size="lg"
       footer={
         <>

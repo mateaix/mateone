@@ -211,6 +211,24 @@ export async function handleLocalMarketplaceApiRequest(
   }
 
   // ---- MCP Servers & App View States / Ghost Cards ----
+  if (path === '/api/v1/mcp/discover-local' && method === 'GET') {
+    const data = await withRuntimeOrBrowserFallback<unknown>(
+      () => runtimeStoreFetch('/v1/local-store/mcp/discover-local'),
+      () => [],
+    );
+    return { handled: true, data };
+  }
+  if (path === '/api/v1/mcp/import-local' && method === 'POST') {
+    const data = await withRuntimeOrBrowserFallback<unknown>(
+      () =>
+        runtimeStoreFetch('/v1/local-store/mcp/import-local', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        }),
+      () => ({ imported: [], count: 0 }),
+    );
+    return { handled: true, data };
+  }
   if (path === '/api/v1/mcp/servers' && method === 'GET') {
     const data = await withRuntimeOrBrowserFallback<unknown>(
       () => runtimeStoreFetch('/v1/local-store/mcp/servers'),
@@ -243,9 +261,54 @@ export async function handleLocalMarketplaceApiRequest(
     );
     return { handled: true, data };
   }
+  const mcpActionMatch = path.match(/^\/api\/v1\/mcp\/servers\/([^/]+)\/(test|call)$/);
+  if (mcpActionMatch && method === 'POST') {
+    const mid = decodeURIComponent(mcpActionMatch[1]);
+    const action = mcpActionMatch[2];
+    const data = await runtimeStoreFetch(
+      `/v1/local-store/mcp/servers/${encodeURIComponent(mid)}/${action}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(action === 'test' ? {} : body),
+      },
+    );
+    return { handled: true, data };
+  }
   const mcpIdMatch = path.match(/^\/api\/v1\/mcp\/servers\/([^/]+)$/);
   if (mcpIdMatch) {
     const mid = decodeURIComponent(mcpIdMatch[1]);
+    if (method === 'PUT') {
+      const data = await withRuntimeOrBrowserFallback<unknown>(
+        () =>
+          runtimeStoreFetch(`/v1/local-store/mcp/servers/${encodeURIComponent(mid)}`, {
+            method: 'PUT',
+            body: JSON.stringify(body),
+          }),
+        () => {
+          const db = readBrowserMarketplace();
+          const idx = db.mcpServers.findIndex((m) => m.id === mid);
+          if (idx >= 0) {
+            db.mcpServers[idx] = {
+              ...db.mcpServers[idx],
+              name: String(body.name || db.mcpServers[idx].name),
+              transport: String(body.transport || db.mcpServers[idx].transport),
+              endpointOrCommand: String(
+                body.endpointOrCommand || db.mcpServers[idx].endpointOrCommand,
+              ),
+              hasEnvSecret: body.clearEnvSecret
+                ? false
+                : Boolean(body.envJson) || db.mcpServers[idx].hasEnvSecret,
+              enabled:
+                typeof body.enabled === 'boolean' ? body.enabled : db.mcpServers[idx].enabled,
+            };
+            writeBrowserMarketplace(db);
+            return db.mcpServers[idx];
+          }
+          return null;
+        },
+      );
+      return { handled: true, data };
+    }
     if (method === 'PATCH') {
       const data = await withRuntimeOrBrowserFallback<unknown>(
         () =>

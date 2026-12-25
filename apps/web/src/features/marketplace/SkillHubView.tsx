@@ -5,36 +5,36 @@ import {
   Eye,
   MessageSquare,
   Pencil,
-  Play,
   Plug,
   Plus,
   Puzzle,
   RefreshCw,
   Search,
-  Server,
   Sparkles,
   Trash2,
   Upload,
-  Wrench,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { McpHubPanel, type McpTemplateCardItem } from './McpHubPanel';
+import { McpServerConfigModal, type McpConfigModalMode } from './McpServerConfigModal';
 import { McpToolPlaygroundModal, type PlaygroundMcpTool } from './McpToolPlaygroundModal';
 import { PluginDetailModal, type PluginDetailData } from './PluginDetailModal';
 import { PluginCardLinkedApps } from './PluginLinkedAppsStrip';
 import { SkillHubCreateModal } from './SkillHubCreateModal';
-import { normalizeMcpDisplayEndpoint, parseSkillMarkdownFile } from './skillMarkdownParser';
+import { parseSkillMarkdownFile } from './skillMarkdownParser';
+import type { McpProbeResponse, McpServerView } from './mcpConfigParser';
 import { findAppsUsingPlugin, normalizeAppPluginId, type ScenarioAppDef } from '../apps/appsCatalog';
 import { APPS_UPDATED_EVENT, readCustomApps } from '../apps/appsStore';
+import { getStoredWorkspaceRoot } from '../workspace/workspaceTypes';
 import {
   UiEmptyState,
   UiInput,
   UiModal,
   UiPageHeader,
   UiSegmentedControl,
-  UiStatusBadge,
   UiStatusToggle,
 } from '../../components/ui';
 
@@ -57,16 +57,6 @@ interface PluginRecord {
   version: string;
   schemaVersion: number;
   manifestJson: string;
-  enabled: boolean;
-  createdAt: number;
-}
-
-interface McpServerView {
-  id: string;
-  name: string;
-  transport: string;
-  endpointOrCommand: string;
-  hasEnvSecret: boolean;
   enabled: boolean;
   createdAt: number;
 }
@@ -199,9 +189,15 @@ export function SkillHubView({
   const [editingSkillSlug, setEditingSkillSlug] = useState<string | null>(null);
   const [playgroundOpen, setPlaygroundOpen] = useState(false);
   const [playgroundToolName, setPlaygroundToolName] = useState('');
+  const [playgroundServer, setPlaygroundServer] = useState<McpServerView | null>(null);
 
   // On-demand create modals
   const [createOpen, setCreateOpen] = useState(false);
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
+  const [mcpModalMode, setMcpModalMode] = useState<McpConfigModalMode>('form');
+  const [editingMcpServer, setEditingMcpServer] = useState<McpServerView | null>(null);
+  const [wizardTemplate, setWizardTemplate] = useState<McpTemplateCardItem | null>(null);
+  const [testingServerId, setTestingServerId] = useState<string | null>(null);
 
   // Skill publish form
   const [skillSlug, setSkillSlug] = useState('');
@@ -445,46 +441,47 @@ export function SkillHubView({
     }
   }
 
-  async function registerMcp() {
-    if (!mcpName.trim() || !mcpEndpoint.trim()) return;
+  const openMcpModal = useCallback(
+    (
+      mode: McpConfigModalMode,
+      opts?: { editing?: McpServerView; template?: McpTemplateCardItem },
+    ) => {
+      setMcpModalMode(mode);
+      setEditingMcpServer(opts?.editing ?? null);
+      setWizardTemplate(opts?.template ?? null);
+      setMcpModalOpen(true);
+    },
+    [],
+  );
+
+  async function testMcpServer(s: McpServerView) {
+    setTestingServerId(s.id);
     setError(null);
     try {
-      const created = await apiRequest<McpServerView>('/api/v1/mcp/servers', {
+      const res = await apiRequest<McpProbeResponse>(`/api/v1/mcp/servers/${s.id}/test`, {
         method: 'POST',
-        body: JSON.stringify({
-          name: mcpName.trim(),
-          transport: mcpTransport,
-          endpointOrCommand: mcpEndpoint.trim(),
-          envJson: mcpEnvJson.trim() || null,
-          enabled: true,
-        }),
+        body: '{}',
       });
-      const synced = await syncServerToRustGateway(created);
-      setNotice(
-        t(synced ? 'marketplace.mcpSyncedGateway' : 'marketplace.mcpSavedLocalOnly', {
-          name: created.name,
-        }),
-      );
-      setMcpName('');
-      setMcpEndpoint('');
-      setMcpEnvJson('');
-      setCreateOpen(false);
+      if (res.ok) {
+        setNotice(
+          t('marketplace.mcpProbeOk', {
+            name: s.name,
+            count: res.tools?.length ?? 0,
+            ms: res.latencyMs ?? 0,
+          }),
+        );
+      } else {
+        setError(`${s.name}: ${res.error || t('marketplace.mcpStatusError')}`);
+      }
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to register MCP server');
+      setError(e instanceof Error ? e.message : 'Failed to test MCP connection');
+    } finally {
+      setTestingServerId(null);
     }
   }
 
-  async function connectCatalogMcp(item: CatalogMcpItem) {
-    if (item.envHint) {
-      setTab('mcp');
-      setMcpName(preferZh ? item.nameZh : item.name);
-      setMcpTransport((item.transport as 'stdio' | 'streamable_http' | 'sse') || 'stdio');
-      setMcpEndpoint(item.endpointOrCommand);
-      setMcpEnvJson(item.envHint);
-      setCreateOpen(true);
-      return;
-    }
+  async function connectCatalogMcp(item: McpTemplateCardItem) {
     setBusyKey(`mcp:${item.id}`);
     setError(null);
     try {
@@ -497,13 +494,8 @@ export function SkillHubView({
           enabled: true,
         }),
       });
-      const synced = await syncServerToRustGateway(created);
-      setNotice(
-        t(synced ? 'marketplace.mcpSyncedGateway' : 'marketplace.mcpSavedLocalOnly', {
-          name: preferZh ? item.nameZh : item.name,
-        }),
-      );
       await loadAll();
+      await testMcpServer(created);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to connect MCP template');
     } finally {
@@ -701,6 +693,10 @@ export function SkillHubView({
             <button
               type="button"
               onClick={() => {
+                if (tab === 'mcp') {
+                  openMcpModal('form');
+                  return;
+                }
                 setEditingSkillSlug(null);
                 setCreateOpen(true);
               }}
@@ -1173,215 +1169,30 @@ export function SkillHubView({
 
       {/* MCP Tab */}
       {tab === 'mcp' && (
-        <div className="space-y-6">
-          {rustMcpOnline && (
-            <div
-              className="rounded-2xl border p-4 text-xs"
-              style={{ backgroundColor: 'var(--mo-composer-bg)', borderColor: 'var(--mo-border-default)' }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                  <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                  >
-                    <Wrench className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-primary)' }} />
-                  </span>
-                  <span>
-                    {t('marketplace.rustMcpBanner', { count: rustMcpTools.length })}
-                  </span>
-                  <UiStatusBadge active label={t('marketplace.online')} />
-                </div>
-                <span className="font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  {getConnectionConfig().localMcpUrl}/mcp
-                </span>
-              </div>
-              {rustMcpTools.length > 0 && (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {rustMcpTools.map((tl) => (
-                    <button
-                      key={tl.name}
-                      type="button"
-                      data-testid={`mcp-tool-pill-${tl.name}`}
-                      onClick={() => {
-                        setPlaygroundToolName(tl.name);
-                        setPlaygroundOpen(true);
-                      }}
-                      className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px]"
-                      style={{
-                        borderColor: 'var(--mo-border-default)',
-                        backgroundColor: 'var(--mo-bg-surface)',
-                        color: 'var(--mo-fg-secondary)',
-                      }}
-                      title={tl.description || t('marketplace.testTool')}
-                    >
-                      <Play className="h-2.5 w-2.5 opacity-70" />
-                      <span>{tl.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {filteredServers.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                {t('marketplace.connectedMcpCount', { count: filteredServers.length })}
-              </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredServers.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
-                    style={{
-                      backgroundColor: 'var(--mo-composer-bg)',
-                      borderColor: 'var(--mo-border-default)',
-                    }}
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
-                            style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
-                          >
-                            <Server className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="truncate text-[13px] font-semibold">{s.name}</div>
-                            <span
-                              className="mt-0.5 inline-block rounded-full px-2 py-0.5 font-mono text-[10px]"
-                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
-                            >
-                              {s.transport}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void deleteMcp(s.id)}
-                          className="cursor-pointer rounded-lg p-1 text-[var(--mo-fg-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500"
-                          aria-label={`Delete ${s.name}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <p className="mt-2.5 truncate font-mono text-[11px]" style={{ color: 'var(--mo-fg-muted)' }} title={normalizeMcpDisplayEndpoint(s, getConnectionConfig().localMcpUrl)}>
-                        {normalizeMcpDisplayEndpoint(s, getConnectionConfig().localMcpUrl)}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-                      <div className="flex items-center gap-1.5">
-                        {/rust mcp gateway/i.test(s.name) && rustMcpTools.length > 0 ? (
-                          <button
-                            type="button"
-                            data-testid="mcp-test-tools-btn"
-                            onClick={() => {
-                              setPlaygroundToolName(
-                                rustMcpTools.find((tl) => tl.name === 'mateone_echo')?.name ??
-                                  rustMcpTools[0].name,
-                              );
-                              setPlaygroundOpen(true);
-                            }}
-                            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium"
-                            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-                          >
-                            <Play className="h-2.5 w-2.5" />
-                            <span>{t('marketplace.testTool')}</span>
-                          </button>
-                        ) : onLaunchInChat && s.enabled ? (
-                          <button
-                            type="button"
-                            onClick={() => onLaunchInChat({ mcpServerId: s.id })}
-                            className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-medium"
-                            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
-                          >
-                            <MessageSquare className="h-2.5 w-2.5" />
-                            <span>{t('marketplace.useInChat')}</span>
-                          </button>
-                        ) : (
-                          <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                            {s.hasEnvSecret ? t('marketplace.encryptedEnv') : t('marketplace.standardEnv')}
-                          </span>
-                        )}
-                      </div>
-                      <UiStatusToggle
-                        enabled={s.enabled}
-                        label={s.enabled ? t('marketplace.enabled') : t('marketplace.disabled')}
-                        onClick={() => void toggleMcp(s)}
-                        testId={`mcp-toggle-${s.id}`}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {availableMcpTemplates.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-                <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--mo-fg-secondary)' }} />
-                <span>
-                  {t('marketplace.catalogMcpCount', { count: availableMcpTemplates.length })}
-                </span>
-              </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-                {availableMcpTemplates.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 rounded-2xl border p-4"
-                    style={{
-                      backgroundColor: 'var(--mo-bg-surface)',
-                      borderColor: 'var(--mo-border-default)',
-                    }}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="truncate text-[13px] font-semibold">
-                            {preferZh ? item.nameZh : item.name}
-                          </div>
-                          <span
-                            className="mt-1 inline-block rounded-full px-2 py-0.5 font-mono text-[10px]"
-                            style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
-                          >
-                            {item.transport} · {item.license}
-                          </span>
-                        </div>
-                      </div>
-                      <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
-                        {preferZh ? item.descriptionZh : item.description}
-                      </p>
-                      <p className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {item.endpointOrCommand}
-                      </p>
-                    </div>
-
-                    <div className="flex justify-end border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
-                      <button
-                        type="button"
-                        disabled={busyKey === `mcp:${item.id}`}
-                        onClick={() => void connectCatalogMcp(item)}
-                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>
-                          {item.envHint
-                            ? t('marketplace.configureAdd')
-                            : t('marketplace.oneClickAdd')}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <McpHubPanel
+          rustMcpOnline={rustMcpOnline}
+          rustMcpTools={rustMcpTools}
+          servers={filteredServers}
+          templates={availableMcpTemplates}
+          testingServerId={testingServerId}
+          busyKey={busyKey}
+          onOpenConfigModal={openMcpModal}
+          onConnectTemplate={(item) => void connectCatalogMcp(item)}
+          onTestServer={(s) => void testMcpServer(s)}
+          onToggleServer={(s) => void toggleMcp(s)}
+          onDeleteServer={(id) => void deleteMcp(id)}
+          onOpenBuiltinPlayground={(toolName) => {
+            setPlaygroundServer(null);
+            setPlaygroundToolName(toolName);
+            setPlaygroundOpen(true);
+          }}
+          onOpenServerPlayground={(server, toolName) => {
+            setPlaygroundServer(server);
+            setPlaygroundToolName(toolName);
+            setPlaygroundOpen(true);
+          }}
+          onLaunchInChat={onLaunchInChat}
+        />
       )}
 
       {/* Markdown Skill Preview Modal */}
@@ -1437,7 +1248,6 @@ export function SkillHubView({
         onSubmit={() => {
           if (tab === 'skills') void publishSkill();
           else if (tab === 'plugins') void installPlugin();
-          else void registerMcp();
         }}
         editingSkillSlug={editingSkillSlug}
         skillSlug={skillSlug}
@@ -1455,24 +1265,93 @@ export function SkillHubView({
         setPluginName={setPluginName}
         pluginVersion={pluginVersion}
         setPluginVersion={setPluginVersion}
-        mcpName={mcpName}
-        setMcpName={setMcpName}
-        mcpTransport={mcpTransport}
-        setMcpTransport={setMcpTransport}
-        mcpEndpoint={mcpEndpoint}
-        setMcpEndpoint={setMcpEndpoint}
-        mcpEnvJson={mcpEnvJson}
-        setMcpEnvJson={setMcpEnvJson}
+        mcpName=""
+        setMcpName={() => {}}
+        mcpTransport="stdio"
+        setMcpTransport={() => {}}
+        mcpEndpoint=""
+        setMcpEndpoint={() => {}}
+        mcpEnvJson=""
+        setMcpEnvJson={() => {}}
+      />
+
+      <McpServerConfigModal
+        open={mcpModalOpen}
+        initialMode={mcpModalMode}
+        editingServer={editingMcpServer}
+        template={wizardTemplate}
+        workspaceRoot={getStoredWorkspaceRoot() || undefined}
+        onClose={() => {
+          setMcpModalOpen(false);
+          setEditingMcpServer(null);
+          setWizardTemplate(null);
+        }}
+        onSaved={(saved, autoTest) => {
+          void loadAll().then(() => {
+            if (autoTest) void testMcpServer(saved);
+          });
+        }}
+        onImportedMany={(count, autoTestIds) => {
+          setNotice(t('marketplace.mcpImportedCount', { count }));
+          void loadAll().then(async () => {
+            if (autoTestIds.length > 0) {
+              const latest = await apiRequest<McpServerView[]>('/api/v1/mcp/servers').catch(() => []);
+              for (const id of autoTestIds) {
+                const match = latest.find((sv) => sv.id === id);
+                if (match) void testMcpServer(match);
+              }
+            }
+          });
+        }}
       />
 
       <McpToolPlaygroundModal
         open={playgroundOpen}
-        onClose={() => setPlaygroundOpen(false)}
-        tools={rustMcpTools}
+        onClose={() => {
+          setPlaygroundOpen(false);
+          setPlaygroundServer(null);
+        }}
+        tools={playgroundServer ? (playgroundServer.cachedTools ?? []) : rustMcpTools}
         selectedToolName={playgroundToolName}
         onSelectToolName={setPlaygroundToolName}
         mcpBaseUrl={getConnectionConfig().localMcpUrl}
-        onUseInChat={onLaunchInChat ? (tl) => onLaunchInChat({ mcpTool: tl.name }) : undefined}
+        subtitleOverride={
+          playgroundServer
+            ? `${playgroundServer.name} · ${playgroundServer.transport}`
+            : undefined
+        }
+        onExecuteTool={
+          playgroundServer
+            ? async (toolName, args) => {
+                try {
+                  const res = await apiRequest<unknown>(
+                    `/api/v1/mcp/servers/${playgroundServer.id}/call`,
+                    {
+                      method: 'POST',
+                      body: JSON.stringify({ name: toolName, arguments: args }),
+                    },
+                  );
+                  return { ok: true, status: 200, rawText: JSON.stringify(res, null, 2) };
+                } catch (e) {
+                  return {
+                    ok: false,
+                    status: 502,
+                    rawText: e instanceof Error ? e.message : 'Call failed',
+                  };
+                }
+              }
+            : undefined
+        }
+        onUseInChat={
+          onLaunchInChat
+            ? (tl) =>
+                onLaunchInChat(
+                  playgroundServer
+                    ? { mcpServerId: playgroundServer.id }
+                    : { mcpTool: tl.name },
+                )
+            : undefined
+        }
       />
       <PluginDetailModal
         plugin={detailPlugin}

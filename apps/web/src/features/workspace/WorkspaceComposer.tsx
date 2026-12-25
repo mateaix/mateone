@@ -1075,11 +1075,9 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 type="button"
                 data-testid="composer-cwd-toggle"
                 onClick={() => {
-                  setQuickWsOpen((v) => {
-                    const next = !v;
-                    if (next) onSetShowCliOptions(false);
-                    return next;
-                  });
+                  const next = !quickWsOpen;
+                  setQuickWsOpen(next);
+                  if (next) onSetShowCliOptions(false);
                 }}
                 aria-expanded={quickWsOpen}
                 className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-transparent px-0 font-mono text-[11px] leading-none whitespace-nowrap transition-colors @[480px]:w-auto @[480px]:max-w-[144px] @[480px]:px-2"
@@ -1156,11 +1154,9 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
               hasCustomCliPermission={hasCliSelection && cliPermissionMode !== 'default'}
               showCliOptions={showCliOptions}
               onToggleCliOptions={() => {
-                onSetShowCliOptions((v) => {
-                  const next = !v;
-                  if (next) onSetShowCwdEditor(false);
-                  return next;
-                });
+                const next = !showCliOptions;
+                onSetShowCliOptions(next);
+                if (next) onSetShowCwdEditor(false);
               }}
               cliSummaryLabel={hasCliSelection ? `${permShort} · ${credShort}` : undefined}
               deliveryPrefs={deliveryPrefs}

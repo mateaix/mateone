@@ -26,6 +26,7 @@ import {
   upsertManagedProject,
   type ManagedProject,
 } from './projectsStore';
+import { trustWorkspace } from '../workspace/workspaceTrust';
 
 const KIND_OPTIONS: ReadonlyArray<{
   kind: ProjectKind;
@@ -144,6 +145,7 @@ export function CreateProjectModal({
           tasks: [],
         });
       }
+      trustWorkspace(project.rootPath);
       setActiveProjectRoot(project.rootPath);
       onClose();
       onCreated(project, enterNow);

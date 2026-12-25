@@ -5,6 +5,7 @@ import {
   isFavoriteWorkspaceRoot,
   toggleFavoriteWorkspaceRoot,
 } from '../workspace/workspaceProjectsStore';
+import { trustWorkspace } from '../workspace/workspaceTrust';
 import { WORKSPACE_ROOT_STORAGE_KEY } from '../workspace/workspaceTypes';
 
 export const MANAGED_PROJECTS_KEY = 'mateone.projects.v1';
@@ -100,12 +101,28 @@ export function readManagedProjects(): ManagedProject[] {
   }
 }
 
+export function extractProjectWorktreeInfo(
+  rootPath: string | null | undefined,
+): { projectRoot: string; worktreeSlug: string } | null {
+  const norm = normalizeExtraDirPath(rootPath ?? '');
+  if (!norm || norm === '.') return null;
+  const match = norm.match(/^(.+?)\/\.mateone-worktrees\/([^/]+)(?:\/.*)?$/);
+  if (!match) return null;
+  return {
+    projectRoot: match[1],
+    worktreeSlug: match[2],
+  };
+}
+
 export function findProjectByRootPath(rootPath: string | null | undefined): ManagedProject | null {
   const target = normalizeExtraDirPath(rootPath ?? '');
   if (!target || target === '.') return null;
-  return (
-    readManagedProjects().find((p) => normalizeExtraDirPath(p.rootPath) === target) ?? null
-  );
+  const projects = readManagedProjects();
+  const exact = projects.find((p) => normalizeExtraDirPath(p.rootPath) === target);
+  if (exact) return exact;
+  const wtInfo = extractProjectWorktreeInfo(target);
+  if (!wtInfo) return null;
+  return projects.find((p) => normalizeExtraDirPath(p.rootPath) === wtInfo.projectRoot) ?? null;
 }
 
 export function upsertManagedProject(
@@ -166,7 +183,9 @@ export function deleteManagedProject(projectId: string): ManagedProject[] {
     if (storage) {
       try {
         const activeRoot = storage.getItem(WORKSPACE_ROOT_STORAGE_KEY) ?? '';
-        if (activeRoot && normalizeExtraDirPath(activeRoot) === doomedNorm) {
+        const activeNorm = activeRoot ? normalizeExtraDirPath(activeRoot) : '';
+        const activeWt = extractProjectWorktreeInfo(activeRoot);
+        if (activeNorm === doomedNorm || activeWt?.projectRoot === doomedNorm) {
           clearActiveWorkspaceToPureChat();
         }
       } catch {
@@ -239,6 +258,7 @@ export function deleteProjectTask(projectId: string, taskId: string): ManagedPro
 export function setActiveProjectRoot(rootPath: string): void {
   const clean = rootPath.trim();
   if (!clean || clean === '.') return;
+  trustWorkspace(clean);
   const storage = getSafeStorage();
   if (storage) {
     try {

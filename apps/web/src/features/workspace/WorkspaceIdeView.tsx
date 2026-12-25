@@ -255,8 +255,10 @@ export function WorkspaceIdeView({
   const arenaAbortRef = useRef<AbortController | null>(null); const activeCliTurnIdRef = useRef<string | null>(null);
   const arenaHandleRef = useRef<SessionStreamHandle | null>(null); const externalCliSessionRef = useRef<Record<string, string>>({});
   const lastTurnChipsRef = useRef<AttachedContextChip[]>([]); const skipNextDetailLoadRef = useRef(false);
-  const selectedIdRef = useRef<string | null>(selectedId);
-  selectedIdRef.current = selectedId;
+  const selectedIdRef = useRef<string | null>(selectedId); selectedIdRef.current = selectedId;
+  const onSessionChangeRef = useRef(onSessionChange); onSessionChangeRef.current = onSessionChange;
+  const setSessionErrorRef = useRef(setSessionError); setSessionErrorRef.current = setSessionError;
+  const lastWsSyncedSidRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const userPinnedBottomRef = useRef(true);
@@ -426,22 +428,24 @@ export function WorkspaceIdeView({
     return apiRequest<SessionDetailView>(`/api/v1/sessions/${id}`);
   }, []);
 
-  const applySessionDetail = useCallback((d: SessionDetailView) => {
+  const applySessionDetail = useCallback((d: SessionDetailView, opts?: { syncWorkspace?: boolean }) => {
     if (!selectedIdRef.current || d.session.session.id !== selectedIdRef.current) {
       return;
     }
     setDetail(d);
     setActiveHarness(d.session.session.harnessKind);
-    const cwd = d.session.session.workingDir;
-    if (cwd && cwd !== '.' && cwd.trim()) {
-      setWorkspaceRoot(cwd.trim());
+    if (opts?.syncWorkspace) {
+      const cwd = d.session.session.workingDir;
+      if (cwd && cwd !== '.' && cwd.trim()) {
+        setWorkspaceRoot(cwd.trim());
+      }
     }
   }, []);
 
   const loadDetail = useCallback(
-    async (id: string) => {
+    async (id: string, opts?: { syncWorkspace?: boolean }) => {
       const d = await fetchSessionDetail(id);
-      applySessionDetail(d);
+      applySessionDetail(d, opts);
     },
     [fetchSessionDetail, applySessionDetail],
   );
@@ -493,21 +497,16 @@ export function WorkspaceIdeView({
   }, [sessionsRefreshKey, selectedId, streaming, loadDetail]);
 
   useEffect(() => {
-    if (!selectedId) {
-      setDetail(null);
-      return;
-    }
-    if (skipNextDetailLoadRef.current) {
-      skipNextDetailLoadRef.current = false;
-      return;
-    }
-    void loadDetail(selectedId).catch(() => {
-      setDetail(null);
-      setSelectedId(null);
-      setSessionError(selectedId, null);
-      onSessionChange?.(null);
+    if (!selectedId) { lastWsSyncedSidRef.current = null; setDetail(null); return; }
+    if (skipNextDetailLoadRef.current) { skipNextDetailLoadRef.current = false; lastWsSyncedSidRef.current = selectedId; return; }
+    const shouldSyncWs = lastWsSyncedSidRef.current !== selectedId;
+    lastWsSyncedSidRef.current = selectedId;
+    void loadDetail(selectedId, { syncWorkspace: shouldSyncWs }).catch(() => {
+      setDetail(null); setSelectedId(null);
+      setSessionErrorRef.current(selectedId, null);
+      onSessionChangeRef.current?.(null);
     });
-  }, [selectedId, loadDetail, onSessionChange, setSessionError]);
+  }, [selectedId, loadDetail]);
 
   useEffect(() => {
     if (!userPinnedBottomRef.current) return;

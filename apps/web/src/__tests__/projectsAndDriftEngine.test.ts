@@ -9,12 +9,14 @@ import {
   addProjectTask,
   deleteManagedProject,
   deleteProjectTask,
+  extractProjectWorktreeInfo,
   findProjectByRootPath,
   readManagedProjects,
   setActiveProjectRoot,
   toggleProjectTask,
   upsertManagedProject,
 } from '../features/projects/projectsStore';
+import { isWorkspaceTrusted } from '../features/workspace/workspaceTrust';
 import { WORKSPACE_ROOT_STORAGE_KEY } from '../features/workspace/workspaceTypes';
 import { parseSectionFromPath, sectionToPath } from '../lib/router';
 
@@ -151,5 +153,38 @@ describe('Batch 2: Projects channel & cross-project drift detector', () => {
     expect(DEFAULT_NAV_ORDER).toContain('projects');
     expect(DEFAULT_PINNED_NAV_IDS).toContain('projects');
     expect(normalizeSidebarNavPrefs({ order: ['apps'] }).order).toContain('projects');
+  });
+
+  it('keeps project lookup, trust, and deletion intact inside isolated worktrees', () => {
+    const project = upsertManagedProject({
+      id: 'prj_wt',
+      name: 'Worktree Project',
+      rootPath: '/tmp/MateOneProjects/wt-proj',
+      kind: 'code',
+      summary: 'Test worktree continuity',
+      appIds: ['full-stack-dev'],
+      companionIds: [],
+      tasks: [],
+    });
+
+    expect(extractProjectWorktreeInfo(project.rootPath)).toBeNull();
+    const wtRoot = `${project.rootPath}/.mateone-worktrees/demo-ab12`;
+    expect(extractProjectWorktreeInfo(wtRoot)).toEqual({
+      projectRoot: project.rootPath,
+      worktreeSlug: 'demo-ab12',
+    });
+    expect(extractProjectWorktreeInfo(`${wtRoot}/src/nested`)).toEqual({
+      projectRoot: project.rootPath,
+      worktreeSlug: 'demo-ab12',
+    });
+    expect(findProjectByRootPath(wtRoot)?.id).toBe(project.id);
+
+    setActiveProjectRoot(project.rootPath);
+    expect(isWorkspaceTrusted(project.rootPath)).toBe(true);
+    expect(isWorkspaceTrusted(wtRoot)).toBe(true);
+
+    localStorageShim.setItem(WORKSPACE_ROOT_STORAGE_KEY, wtRoot);
+    deleteManagedProject(project.id);
+    expect(localStorageShim.getItem(WORKSPACE_ROOT_STORAGE_KEY)).toBe('.');
   });
 });

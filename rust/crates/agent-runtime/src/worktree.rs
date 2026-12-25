@@ -454,11 +454,7 @@ pub fn merge_worktree_into_main(
     let mut committed_changes = false;
     if !wt_status.trim().is_empty() {
         run_git(worktree_path, &["add", "-A"])?;
-        let msg = commit_message
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| format!("chore(orca): worker changes from {wt_branch}"));
+        let msg = format!("保存隔离副本快照 ({wt_branch})");
         run_git(worktree_path, &["commit", "-m", &msg])?;
         committed_changes = true;
     }
@@ -548,6 +544,12 @@ mod tests {
         assert!(merged.committed_changes);
         assert!(merged.cleaned_up);
         assert!(repo.join("WORKER.md").exists());
+        let merge_subject = run_git(&repo, &["show", "--format=%s", "--no-patch", "HEAD"]).unwrap();
+        let wt_commit_subject =
+            run_git(&repo, &["show", "--format=%s", "--no-patch", "HEAD^2"]).unwrap();
+        assert_eq!(merge_subject, "feat: add worker doc");
+        assert!(wt_commit_subject.contains("保存隔离副本快照"));
+        assert_ne!(merge_subject, wt_commit_subject);
         assert_eq!(list_worktrees(&repo).unwrap().len(), 1);
 
         // Safe cleanup preserves dirty worktree when force=false, reclaims clean worktree + branch

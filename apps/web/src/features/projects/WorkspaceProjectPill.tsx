@@ -6,6 +6,7 @@ import { getStoredWorkspaceRoot } from '../workspace/workspaceTypes';
 import { AUTO_CHECKPOINT_EVENT } from './projectQualityLoop';
 import {
   PROJECTS_UPDATED_EVENT,
+  extractProjectWorktreeInfo,
   findProjectByRootPath,
   type ManagedProject,
 } from './projectsStore';
@@ -20,6 +21,7 @@ interface AutoCheckpointDetail {
 
 export function WorkspaceProjectPill() {
   const { t } = useI18n();
+  const [currentRoot, setCurrentRoot] = useState<string>(() => getStoredWorkspaceRoot());
   const [project, setProject] = useState<ManagedProject | null>(() =>
     findProjectByRootPath(getStoredWorkspaceRoot()),
   );
@@ -28,7 +30,9 @@ export function WorkspaceProjectPill() {
 
   useEffect(() => {
     const sync = () => {
-      setProject(findProjectByRootPath(getStoredWorkspaceRoot()));
+      const nextRoot = getStoredWorkspaceRoot();
+      setCurrentRoot(nextRoot);
+      setProject(findProjectByRootPath(nextRoot));
     };
     const onAutoCheckpoint = (ev: Event) => {
       const detail = (ev as CustomEvent<AutoCheckpointDetail>).detail;
@@ -50,6 +54,9 @@ export function WorkspaceProjectPill() {
   }, [t]);
 
   if (!project) return null;
+
+  const wtInfo = extractProjectWorktreeInfo(currentRoot);
+  const effectiveRoot = wtInfo ? currentRoot : project.rootPath;
 
   return (
     <>
@@ -76,11 +83,20 @@ export function WorkspaceProjectPill() {
             <span className="max-w-[120px] truncate" style={{ color: 'var(--mo-fg-primary)' }}>
               {project.name}
             </span>
-            <span className="hidden text-[10px] opacity-70 lg:inline">
-              {project.kind === 'code'
-                ? t('projects.workspace.qualityOn')
-                : t('projects.workspace.protectedShort')}
-            </span>
+            {wtInfo ? (
+              <span
+                data-testid="workspace-project-isolated-badge"
+                className="rounded-full bg-amber-500/12 px-1.5 py-px text-[10px] font-medium text-amber-600 dark:text-amber-400"
+              >
+                {t('projects.workspace.isolatedCopyShort')}
+              </span>
+            ) : (
+              <span className="hidden text-[10px] opacity-70 lg:inline">
+                {project.kind === 'code'
+                  ? t('projects.workspace.qualityOn')
+                  : t('projects.workspace.protectedShort')}
+              </span>
+            )}
           </>
         )}
       </button>
@@ -88,11 +104,11 @@ export function WorkspaceProjectPill() {
       <UiModal
         open={open}
         onClose={() => setOpen(false)}
-        title={project.name}
+        title={wtInfo ? `${project.name} · ${t('projects.workspace.isolatedCopyShort')}` : project.name}
         subtitle={t('projects.workspace.versionModalSubtitle')}
         size="lg"
       >
-        <ProjectVersionPanel rootPath={project.rootPath} />
+        <ProjectVersionPanel rootPath={effectiveRoot} />
       </UiModal>
     </>
   );

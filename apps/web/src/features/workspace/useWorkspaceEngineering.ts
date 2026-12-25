@@ -117,7 +117,8 @@ export function useWorkspaceEngineering(params: {
   useEffect(() => {
     const project = findProjectByRootPath(workspaceRoot);
     if (!project) return;
-    void refreshProjectDocsCache(project.rootPath);
+    const effectiveRoot = workspaceRoot.trim() || project.rootPath;
+    void refreshProjectDocsCache(effectiveRoot);
   }, [workspaceRoot]);
 
   useEffect(() => {
@@ -139,8 +140,9 @@ export function useWorkspaceEngineering(params: {
       }
       const activeProject = findProjectByRootPath(workspaceRoot);
       if (activeProject && !checkpointInFlightRef.current) {
+        const checkpointRoot = workspaceRoot.trim() || activeProject.rootPath;
         checkpointInFlightRef.current = true;
-        void createProjectCheckpoint(activeProject.rootPath)
+        void createProjectCheckpoint(checkpointRoot)
           .then((res) => {
             if (res.committed) {
               window.dispatchEvent(
@@ -148,14 +150,14 @@ export function useWorkspaceEngineering(params: {
                   detail: {
                     projectId: activeProject.id,
                     projectName: activeProject.name,
-                    rootPath: activeProject.rootPath,
+                    rootPath: checkpointRoot,
                     shortHash: res.shortHash,
                     changedFilesCount: res.changedFilesCount,
                     timestampMs: res.timestampMs,
                   },
                 }),
               );
-              void refreshProjectDocsCache(activeProject.rootPath);
+              void refreshProjectDocsCache(checkpointRoot);
             }
           })
           .catch(() => {

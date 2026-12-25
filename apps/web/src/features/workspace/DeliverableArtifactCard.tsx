@@ -14,7 +14,7 @@ import { useI18n } from '../../i18n';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { HtmlPreviewLightboxModal } from '../../components/MarkdownHtmlPreviewBlock';
 import { saveProjectDeliverable } from '../projects/projectsApi';
-import { findProjectByRootPath } from '../projects/projectsStore';
+import { extractProjectWorktreeInfo, findProjectByRootPath } from '../projects/projectsStore';
 import { getStoredWorkspaceRoot } from './workspaceTypes';
 import {
   buildStandaloneDocumentHtml,
@@ -32,17 +32,21 @@ export function DeliverableArtifactCard({ content }: { content: string }) {
   const [previewItem, setPreviewItem] = useState<HtmlDeliverable | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [archivedMap, setArchivedMap] = useState<Record<string, 'saving' | 'saved' | 'error'>>({});
+  const currentRoot = getStoredWorkspaceRoot();
   const activeProject = useMemo(
-    () => findProjectByRootPath(getStoredWorkspaceRoot()),
-    [content],
+    () => findProjectByRootPath(currentRoot),
+    [content, currentRoot],
   );
+  const archiveRoot = activeProject
+    ? (extractProjectWorktreeInfo(currentRoot) ? currentRoot : activeProject.rootPath)
+    : null;
 
   const handleArchive = async (id: string, filename: string, body: string) => {
-    if (!activeProject) return;
+    if (!archiveRoot) return;
     setArchivedMap((prev) => ({ ...prev, [id]: 'saving' }));
     try {
       await saveProjectDeliverable({
-        root: activeProject.rootPath,
+        root: archiveRoot,
         filename,
         content: body,
         autoCheckpoint: true,

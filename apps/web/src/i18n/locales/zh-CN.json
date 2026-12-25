@@ -3297,6 +3297,7 @@
   "projects.create.pathRequired": "请输入要纳管的本地目录路径。",
   "projects.workspace.pillTitle": "查看项目本地版本历史与安全快照",
   "projects.workspace.qualityOn": "工程规范闭环",
+  "projects.workspace.isolatedCopyShort": "隔离副本",
   "projects.workspace.protectedShort": "本地保护",
   "projects.workspace.autoSavedFlash": "已自动保存快照 ({count})",
   "projects.workspace.versionModalSubtitle": "仅保存在本机，可随时查看改动或安全恢复到历史版本。",

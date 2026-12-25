@@ -3297,6 +3297,7 @@
   "projects.create.pathRequired": "既存フォルダのパスを入力してください。",
   "projects.workspace.pillTitle": "ローカル履歴とスナップショットを表示",
   "projects.workspace.qualityOn": "品質ループ",
+  "projects.workspace.isolatedCopyShort": "隔離コピー",
   "projects.workspace.protectedShort": "保護中",
   "projects.workspace.autoSavedFlash": "自動保存 ({count})",
   "projects.workspace.versionModalSubtitle": "端末内のみに保存され、いつでも確認・安全復元できます。",

@@ -101,12 +101,15 @@ impl ToolLoopDetector {
                 ..
             } => {
                 let id_trimmed = tool_call_id.trim();
+                let norm_name = tool_name.trim().to_ascii_lowercase();
+                let norm_input = input_preview.trim().to_string();
+                if !id_trimmed.is_empty() && norm_input.is_empty() {
+                    return None;
+                }
                 if !id_trimmed.is_empty() && !self.seen_tool_call_ids.insert(id_trimmed.to_string())
                 {
                     return None;
                 }
-                let norm_name = tool_name.trim().to_ascii_lowercase();
-                let norm_input = input_preview.trim().to_string();
                 let sig = (norm_name, norm_input);
                 if self.last_signature.as_ref() == Some(&sig) {
                     self.streak += 1;
@@ -242,5 +245,37 @@ mod tests {
             .expect("4th distinct identical Write call should trip circuit");
         assert_eq!(tripped.repeat_count, 4);
         assert_eq!(tripped.tool_name, "Write");
+    }
+
+    #[test]
+    fn ignores_empty_arg_streaming_stubs_and_checks_real_args() {
+        let mut detector = ToolLoopDetector::new(4);
+        let mk_call = |id: &str, name: &str, input: &str| CliStreamEvent::ToolCall {
+            tool_call_id: id.to_string(),
+            tool_name: name.to_string(),
+            input_preview: input.to_string(),
+        };
+
+        // 4 initial ACP stub frames with empty input_preview must never trip.
+        for id in ["r1", "r2", "r3", "r4"] {
+            assert!(detector.observe(&mk_call(id, "Read", "")).is_none());
+        }
+
+        // Follow-up updates revealing 4 distinct paths must never trip.
+        assert!(detector.observe(&mk_call("r1", "Read", "REQUIREMENTS.md")).is_none());
+        assert!(detector.observe(&mk_call("r2", "Read", "ARCHITECTURE.md")).is_none());
+        assert!(detector.observe(&mk_call("r3", "Read", "CONVENTIONS.md")).is_none());
+        assert!(detector.observe(&mk_call("r4", "Read", "ACCEPTANCE.md")).is_none());
+
+        // 4 distinct tool_call_ids with identical non-empty args must still trip.
+        assert!(detector.observe(&mk_call("s1", "Read", "same.md")).is_none());
+        assert!(detector.observe(&mk_call("s2", "Read", "same.md")).is_none());
+        assert!(detector.observe(&mk_call("s3", "Read", "same.md")).is_none());
+        let tripped = detector
+            .observe(&mk_call("s4", "Read", "same.md"))
+            .expect("4th identical non-empty Read should trip");
+        assert_eq!(tripped.repeat_count, 4);
+        assert_eq!(tripped.tool_name, "Read");
+        assert_eq!(tripped.input_preview, "same.md");
     }
 }

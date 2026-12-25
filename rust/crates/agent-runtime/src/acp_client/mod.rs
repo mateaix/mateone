@@ -98,6 +98,52 @@ pub(crate) fn prepend_acp_system_prompt(
     }
 }
 
+async fn open_acp_session(
+    proc: &mut AcpProcess,
+    cwd_str: &str,
+    perm: &str,
+    resume: Option<&str>,
+) -> (Result<Value, RpcError>, bool) {
+    if let Some(sid) = resume {
+        let mut methods: Vec<&str> = Vec::new();
+        if proc.supports_load_session {
+            methods.push("session/load");
+        }
+        if proc.supports_resume_session {
+            methods.push("session/resume");
+        }
+        if methods.is_empty() {
+            methods.push("session/resume");
+        }
+        let mut resolved: Option<Result<Value, RpcError>> = None;
+        for m in methods {
+            match proc
+                .send_rpc_and_wait(
+                    m,
+                    json!({
+                        "sessionId": sid,
+                        "cwd": cwd_str,
+                        "mcpServers": []
+                    }),
+                    perm,
+                )
+                .await
+            {
+                Ok(v) => return (Ok(v), true),
+                Err(e) if e.is_auth_required() => {
+                    resolved = Some(Err(e));
+                    break;
+                }
+                Err(_) => continue,
+            }
+        }
+        if let Some(res) = resolved {
+            return (res, false);
+        }
+    }
+    (start_acp_new_session_with_retry(proc, cwd_str, perm).await, false)
+}
+
 async fn start_acp_new_session_with_retry(
     proc: &mut AcpProcess,
     cwd_str: &str,
@@ -150,10 +196,10 @@ pub async fn run_acp_turn(
     );
     let pool_key = AcpPoolKey::from_req(profile.canonical_kind, canonical_cwd, &resolved_bin, req);
 
-    let mut proc = match active_turns.acp_pool.take_warm(&pool_key) {
-        Some(p) => p,
+    let (mut proc, used_warm) = match active_turns.acp_pool.take_warm(&pool_key) {
+        Some(p) => (p, true),
         None => match AcpProcess::spawn(profile, &resolved_bin, canonical_cwd, &child_env).await {
-            Ok(p) => p,
+            Ok(p) => (p, false),
             Err(reason) => {
                 let lower = reason.to_ascii_lowercase();
                 if lower.contains("no such file or directory")
@@ -195,51 +241,25 @@ pub async fn run_acp_turn(
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    let mut resumed_existing = false;
-    let session_res = if let Some(sid) = resume {
-        let mut methods: Vec<&str> = Vec::new();
-        if proc.supports_load_session {
-            methods.push("session/load");
-        }
-        if proc.supports_resume_session {
-            methods.push("session/resume");
-        }
-        if methods.is_empty() {
-            methods.push("session/resume");
-        }
-        let mut resolved: Option<Result<Value, RpcError>> = None;
-        for m in methods {
-            match proc
-                .send_rpc_and_wait(
-                    m,
-                    json!({
-                        "sessionId": sid,
-                        "cwd": cwd_str,
-                        "mcpServers": []
-                    }),
-                    perm,
-                )
-                .await
-            {
-                Ok(v) => {
-                    resumed_existing = true;
-                    resolved = Some(Ok(v));
-                    break;
+    let (mut session_res, mut resumed_existing) =
+        open_acp_session(&mut proc, &cwd_str, perm, resume).await;
+
+    // Auto-respawn once if a stale warm pooled ACP worker fails non-auth session open.
+    if used_warm {
+        if let Err(ref rpc_err) = session_res {
+            if !rpc_err.is_auth_required() {
+                proc.kill().await;
+                if let Ok(fresh) =
+                    AcpProcess::spawn(profile, &resolved_bin, canonical_cwd, &child_env).await
+                {
+                    proc = fresh;
+                    let retry = open_acp_session(&mut proc, &cwd_str, perm, resume).await;
+                    session_res = retry.0;
+                    resumed_existing = retry.1;
                 }
-                Err(e) if e.is_auth_required() => {
-                    resolved = Some(Err(e));
-                    break;
-                }
-                Err(_) => continue,
             }
         }
-        match resolved {
-            Some(res) => res,
-            None => start_acp_new_session_with_retry(&mut proc, &cwd_str, perm).await,
-        }
-    } else {
-        start_acp_new_session_with_retry(&mut proc, &cwd_str, perm).await
-    };
+    }
 
     let session_val = match session_res {
         Ok(v) => v,
@@ -1270,5 +1290,58 @@ mod tests {
                 input_preview: "梳理登录流程边界条件".into(),
             }]
         );
+    }
+
+    #[test]
+    fn suppresses_redundant_identical_tool_call_updates_and_resets_on_result() {
+        let mut st = AcpTurnTrackState::default();
+        let initial = translate_acp_session_update(
+            &json!({
+                "sessionId": "ses_kimi_w",
+                "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "call_write_1",
+                    "title": "Write",
+                    "rawInput": { "path": "team-weekly.html" }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(initial.len(), 1);
+
+        // Repeated identical streaming progress updates for the same toolCallId emit nothing.
+        for _ in 0..5 {
+            let dup = translate_acp_session_update(
+                &json!({
+                    "sessionId": "ses_kimi_w",
+                    "update": {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "call_write_1",
+                        "title": "Write",
+                        "status": "in_progress",
+                        "rawInput": { "path": "team-weekly.html" }
+                    }
+                }),
+                &mut st,
+            );
+            assert!(dup.is_empty());
+        }
+
+        // Completion clears the cache and emits ToolResult.
+        let done = translate_acp_session_update(
+            &json!({
+                "sessionId": "ses_kimi_w",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "call_write_1",
+                    "title": "Write",
+                    "status": "completed",
+                    "rawOutput": { "output": "ok" }
+                }
+            }),
+            &mut st,
+        );
+        assert_eq!(done.len(), 1);
+        assert!(st.tool_last_emitted.is_empty());
     }
 }

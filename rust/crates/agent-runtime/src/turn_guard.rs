@@ -79,6 +79,7 @@ pub struct ToolLoopDetector {
     threshold: usize,
     last_signature: Option<(String, String)>,
     streak: usize,
+    seen_tool_call_ids: std::collections::HashSet<String>,
 }
 
 impl ToolLoopDetector {
@@ -87,16 +88,23 @@ impl ToolLoopDetector {
             threshold: threshold.max(MIN_TOOL_LOOP_THRESHOLD),
             last_signature: None,
             streak: 0,
+            seen_tool_call_ids: std::collections::HashSet::new(),
         }
     }
 
     pub fn observe(&mut self, ev: &CliStreamEvent) -> Option<ToolLoopTripped> {
         match ev {
             CliStreamEvent::ToolCall {
+                tool_call_id,
                 tool_name,
                 input_preview,
                 ..
             } => {
+                let id_trimmed = tool_call_id.trim();
+                if !id_trimmed.is_empty() && !self.seen_tool_call_ids.insert(id_trimmed.to_string())
+                {
+                    return None;
+                }
                 let norm_name = tool_name.trim().to_ascii_lowercase();
                 let norm_input = input_preview.trim().to_string();
                 let sig = (norm_name, norm_input);
@@ -128,6 +136,7 @@ impl ToolLoopDetector {
     pub fn reset(&mut self) {
         self.last_signature = None;
         self.streak = 0;
+        self.seen_tool_call_ids.clear();
     }
 }
 
@@ -203,5 +212,35 @@ mod tests {
             .expect("4th identical call should trip circuit");
         assert_eq!(tripped.repeat_count, 4);
         assert_eq!(tripped.tool_name, "Bash");
+    }
+
+    #[test]
+    fn ignores_streaming_updates_with_same_tool_call_id() {
+        let mut detector = ToolLoopDetector::new(4);
+        let mk_call = |id: &str, name: &str, input: &str| CliStreamEvent::ToolCall {
+            tool_call_id: id.to_string(),
+            tool_name: name.to_string(),
+            input_preview: input.to_string(),
+        };
+
+        // 10 streaming progress chunks for one long Write call must never trip the guard.
+        for _ in 0..10 {
+            assert!(detector
+                .observe(&mk_call("call_write_1", "Write", "team-weekly.html"))
+                .is_none());
+        }
+
+        // 4 distinct tool_call_ids with identical tool/input must still trip.
+        assert!(detector
+            .observe(&mk_call("call_write_2", "Write", "team-weekly.html"))
+            .is_none());
+        assert!(detector
+            .observe(&mk_call("call_write_3", "Write", "team-weekly.html"))
+            .is_none());
+        let tripped = detector
+            .observe(&mk_call("call_write_4", "Write", "team-weekly.html"))
+            .expect("4th distinct identical Write call should trip circuit");
+        assert_eq!(tripped.repeat_count, 4);
+        assert_eq!(tripped.tool_name, "Write");
     }
 }

@@ -419,11 +419,7 @@ impl AcpProcess {
                 if val.get("id").and_then(Value::as_u64) == Some(req_id) {
                     if let Some(err) = val.get("error") {
                         let code = err.get("code").and_then(Value::as_i64);
-                        let msg = err
-                            .get("message")
-                            .and_then(Value::as_str)
-                            .unwrap_or("JSON-RPC error")
-                            .to_string();
+                        let msg = super::extract_acp_error_text(err);
                         return Err(RpcError { code, message: msg });
                     }
                     return Ok(val.get("result").cloned().unwrap_or(Value::Null));

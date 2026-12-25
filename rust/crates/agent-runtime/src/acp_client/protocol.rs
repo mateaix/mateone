@@ -366,6 +366,7 @@ pub(crate) fn extract_acp_content_preview(update: &Value, prefer_output: bool) -
 pub struct AcpTurnTrackState {
     pub external_session_id: Option<String>,
     pub tool_names: FxHashMap<String, String>,
+    pub tool_last_emitted: FxHashMap<String, (String, String)>,
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub resolved_model: Option<String>,
@@ -448,6 +449,9 @@ pub fn translate_acp_session_update(
             state.tool_names.insert(id.clone(), title.clone());
             let input_preview =
                 dedupe_tool_input_preview(&title, extract_acp_content_preview(update, false));
+            state
+                .tool_last_emitted
+                .insert(id.clone(), (title.clone(), input_preview.clone()));
             out.push(CliStreamEvent::ToolCall {
                 tool_call_id: id,
                 tool_name: title,
@@ -480,6 +484,7 @@ pub fn translate_acp_session_update(
                 .and_then(Value::as_str)
                 .unwrap_or("");
             if status == "completed" || status == "failed" {
+                state.tool_last_emitted.remove(&id);
                 let output_preview = extract_acp_content_preview(update, true);
                 out.push(CliStreamEvent::ToolResult {
                     tool_call_id: id,
@@ -491,11 +496,15 @@ pub fn translate_acp_session_update(
                 let input_preview =
                     dedupe_tool_input_preview(&tool_name, extract_acp_content_preview(update, false));
                 if raw_title.is_some() || !input_preview.is_empty() {
-                    out.push(CliStreamEvent::ToolCall {
-                        tool_call_id: id,
-                        tool_name,
-                        input_preview,
-                    });
+                    let sig = (tool_name.clone(), input_preview.clone());
+                    if state.tool_last_emitted.get(&id) != Some(&sig) {
+                        state.tool_last_emitted.insert(id.clone(), sig);
+                        out.push(CliStreamEvent::ToolCall {
+                            tool_call_id: id,
+                            tool_name,
+                            input_preview,
+                        });
+                    }
                 }
             }
         }

@@ -11,11 +11,13 @@ import {
   deleteProjectTask,
   extractProjectWorktreeInfo,
   findProjectByRootPath,
+  friendlyIsolatedCopyName,
   readManagedProjects,
   setActiveProjectRoot,
   toggleProjectTask,
   upsertManagedProject,
 } from '../features/projects/projectsStore';
+import { deriveNextStepSuggestions } from '../features/workspace/nextStepSuggestions';
 import { isWorkspaceTrusted } from '../features/workspace/workspaceTrust';
 import { WORKSPACE_ROOT_STORAGE_KEY } from '../features/workspace/workspaceTypes';
 import { parseSectionFromPath, sectionToPath } from '../lib/router';
@@ -186,5 +188,19 @@ describe('Batch 2: Projects channel & cross-project drift detector', () => {
     localStorageShim.setItem(WORKSPACE_ROOT_STORAGE_KEY, wtRoot);
     deleteManagedProject(project.id);
     expect(localStorageShim.getItem(WORKSPACE_ROOT_STORAGE_KEY)).toBe('.');
+  });
+
+  it('formats friendly isolated copy names and keeps next-step labels jargon-free', () => {
+    expect(friendlyIsolatedCopyName('refs/heads/mateone/homepage-v2-ab12')).toBe('homepage-v2-ab12');
+    expect(friendlyIsolatedCopyName('mateone/copy-1225-0130')).toBe('copy-1225-0130');
+    expect(friendlyIsolatedCopyName('', '/tmp/proj/.mateone-worktrees/fallback-slug')).toBe('fallback-slug');
+
+    const zhSuggestions = deriveNextStepSuggestions({ content: '已修改 index.html', isZh: true, hasChangeSet: true });
+    expect(zhSuggestions.some((s) => /commit|pr/i.test(s.label))).toBe(false);
+    expect(zhSuggestions.some((s) => s.label.includes('总结本轮改动'))).toBe(true);
+
+    const enSuggestions = deriveNextStepSuggestions({ content: 'Updated index.html', isZh: false, hasChangeSet: true });
+    expect(enSuggestions.some((s) => /commit|pr/i.test(s.label))).toBe(false);
+    expect(enSuggestions.some((s) => s.label.includes('Summarize changes'))).toBe(true);
   });
 });

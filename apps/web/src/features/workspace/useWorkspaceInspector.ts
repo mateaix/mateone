@@ -14,7 +14,10 @@ import {
   isPureChatRoot,
   setExplicitPureChatMode,
 } from './directoryBrowseAdapter';
-import { WORKSPACE_PURE_CHAT_RESET_EVENT } from '../projects/projectsStore';
+import {
+  WORKSPACE_PURE_CHAT_RESET_EVENT,
+  WORKSPACE_SWITCH_ROOT_EVENT,
+} from '../projects/projectsStore';
 import {
   WORKSPACE_ROOT_STORAGE_KEY,
   type FileEntry,
@@ -149,8 +152,18 @@ export function useWorkspaceInspector(
       setExplicitPureChatMode(true);
       onWorkspaceRootResolvedRef.current?.('.');
     };
+    const onSwitchRoot = (ev: Event) => {
+      const nextRoot = (ev as CustomEvent<{ rootPath?: string }>).detail?.rootPath?.trim();
+      if (!nextRoot) return;
+      setExplicitPureChatMode(isPureChatRoot(nextRoot));
+      onWorkspaceRootResolvedRef.current?.(nextRoot);
+    };
     window.addEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, onResetPureChat);
-    return () => window.removeEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, onResetPureChat);
+    window.addEventListener(WORKSPACE_SWITCH_ROOT_EVENT, onSwitchRoot);
+    return () => {
+      window.removeEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, onResetPureChat);
+      window.removeEventListener(WORKSPACE_SWITCH_ROOT_EVENT, onSwitchRoot);
+    };
   }, []);
 
   useEffect(() => {

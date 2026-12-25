@@ -96,8 +96,8 @@ export function deriveNextStepSuggestions({
           },
           {
             id: 'code-pr-summary',
-            label: '生成 Commit / PR 说明',
-            prompt: '基于上面的改动，生成一份简洁、清晰的 Commit Message 与 PR 说明（含验证步骤）。',
+            label: '总结本轮改动与验收要点',
+            prompt: '基于上面的改动，用通俗简短的语言总结改了什么、有什么影响，以及怎么确认没问题。',
             kind: 'plan',
           },
         ]
@@ -116,8 +116,8 @@ export function deriveNextStepSuggestions({
           },
           {
             id: 'code-pr-summary',
-            label: 'Draft commit / PR summary',
-            prompt: 'Draft a concise commit message and PR summary (including verification steps) for the changes above.',
+            label: 'Summarize changes & checks',
+            prompt: 'Briefly summarize what changed above, its impact, and how to verify everything works cleanly.',
             kind: 'plan',
           },
         ];

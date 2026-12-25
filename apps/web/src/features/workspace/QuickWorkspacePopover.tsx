@@ -568,9 +568,14 @@ export function QuickWorkspacePopover({
                   {worktrees.map((wt) => {
                     const active = normalizeExtraDirPath(wt.path) === normalizedRoot;
                     const isSandbox = wt.path.includes('.mateone-worktrees');
-                    const branchLabel = wt.branch
+                    const rawBranch = wt.branch
                       ? wt.branch.replace(/^refs\/heads\//, '')
                       : wt.head.slice(0, 7);
+                    const branchLabel = isSandbox
+                      ? rawBranch.replace(/^mateone\//, '')
+                      : rawBranch === 'main' || rawBranch === 'master'
+                        ? t('projects.copies.mainLabel')
+                        : rawBranch;
                     return (
                       <div key={wt.path} className="flex items-center gap-1">
                         <button
@@ -590,9 +595,11 @@ export function QuickWorkspacePopover({
                         >
                           <span className="min-w-0 truncate">
                             <span className="font-medium">{branchLabel}</span>
-                            <span className="ml-1.5 font-mono text-[10px] opacity-70">
-                              {basenameOfDir(wt.path)}
-                            </span>
+                            {(!isSandbox || basenameOfDir(wt.path) !== branchLabel) && (
+                              <span className="ml-1.5 font-mono text-[10px] opacity-70">
+                                {basenameOfDir(wt.path)}
+                              </span>
+                            )}
                           </span>
                           {active && <Check className="h-3 w-3 shrink-0" />}
                         </button>

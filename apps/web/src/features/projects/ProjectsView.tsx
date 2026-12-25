@@ -31,6 +31,7 @@ import {
   toggleProjectTask,
   type ManagedProject,
 } from './projectsStore';
+import { ProjectIsolatedCopiesPanel } from './ProjectIsolatedCopiesPanel';
 import { ProjectVersionPanel } from './ProjectVersionPanel';
 
 const KIND_APP_ICON: Record<ProjectKind, AppIconKey> = {
@@ -41,7 +42,7 @@ const KIND_APP_ICON: Record<ProjectKind, AppIconKey> = {
   data: 'pieChart',
 };
 
-type DetailTab = 'overview' | 'docs' | 'files' | 'versions';
+type DetailTab = 'overview' | 'docs' | 'files' | 'copies' | 'versions';
 
 export function ProjectsView({
   onOpenProjectInWorkspace,
@@ -382,6 +383,7 @@ export function ProjectsView({
                   { id: 'overview', label: t('projects.tab.overview') },
                   { id: 'docs', label: t('projects.tab.docs') },
                   { id: 'files', label: t('projects.tab.files') },
+                  { id: 'copies', label: t('projects.tab.copies') },
                   { id: 'versions', label: t('projects.tab.versions') },
                 ]}
               />
@@ -619,6 +621,19 @@ export function ProjectsView({
                     </div>
                   )}
                 </div>
+              )}
+
+              {tab === 'copies' && (
+                <ProjectIsolatedCopiesPanel
+                  key={activeProject.id}
+                  project={activeProject}
+                  onOpenCopyInWorkspace={(copyPath) => {
+                    onOpenProjectInWorkspace(
+                      { ...activeProject, rootPath: copyPath },
+                      { appIds: activeProject.appIds },
+                    );
+                  }}
+                />
               )}
 
               {tab === 'versions' && (

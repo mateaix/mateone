@@ -11,6 +11,26 @@ import { WORKSPACE_ROOT_STORAGE_KEY } from '../workspace/workspaceTypes';
 export const MANAGED_PROJECTS_KEY = 'mateone.projects.v1';
 export const PROJECTS_UPDATED_EVENT = 'mateone:projects-updated';
 export const WORKSPACE_PURE_CHAT_RESET_EVENT = 'mateone:workspace-reset-pure-chat';
+export const WORKSPACE_SWITCH_ROOT_EVENT = 'mateone:workspace-switch-root';
+
+export function friendlyIsolatedCopyName(rawBranchOrSlug: string | null | undefined, fallbackPath?: string): string {
+  const cleaned = (rawBranchOrSlug ?? '')
+    .trim()
+    .replace(/^refs\/heads\//, '')
+    .replace(/^mateone\//, '');
+  if (cleaned) return cleaned;
+  const parts = (fallbackPath ?? '').replace(/\/+$/, '').split('/').filter(Boolean);
+  return parts[parts.length - 1] ?? '';
+}
+
+export function requestWorkspaceRootSwitch(nextRoot: string): void {
+  const clean = nextRoot.trim();
+  if (!clean) return;
+  setActiveProjectRoot(clean);
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(WORKSPACE_SWITCH_ROOT_EVENT, { detail: { rootPath: clean } }));
+  }
+}
 
 export interface ProjectTaskItem {
   id: string;

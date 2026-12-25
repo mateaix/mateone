@@ -103,18 +103,27 @@ export function TurnChangeSetCard({
           >
             -{changeSet.totalRemoved}
           </span>
-          {changeSet.worktreeBranch && (
-            <span
-              className="hidden items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] sm:inline-flex"
-              style={{
-                backgroundColor: 'var(--mo-pill-bg)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-            >
-              <GitBranch className="h-2.5 w-2.5" />
-              {changeSet.worktreeBranch}
-            </span>
-          )}
+          {changeSet.worktreeBranch && (() => {
+            const rawBr = changeSet.worktreeBranch;
+            const friendlyBr =
+              rawBr === 'main' || rawBr === 'master'
+                ? t('projects.copies.mainVersionBadge')
+                : rawBr.startsWith('mateone/')
+                  ? `${t('projects.workspace.isolatedCopyShort')} · ${rawBr.slice(8)}`
+                  : rawBr;
+            return (
+              <span
+                className="hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] sm:inline-flex"
+                style={{
+                  backgroundColor: 'var(--mo-pill-bg)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                <GitBranch className="h-2.5 w-2.5" />
+                {friendlyBr}
+              </span>
+            );
+          })()}
         </button>
 
         <div className="flex shrink-0 items-center gap-1.5">

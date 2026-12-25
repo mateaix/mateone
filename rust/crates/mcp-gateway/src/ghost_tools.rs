@@ -119,6 +119,134 @@ impl GhostPluginRegistry {
         )
     }
 
+    /// Registers the 5 live built-in local plugins so `plugin_list`, `plugin_info`,
+    /// and `plugin_manual` report real zero-config capabilities on `:8084/mcp`.
+    pub fn register_builtin_plugins(&self) {
+        use mateone_core::protocol::plugin::{
+            GhostLaunchMode, GhostManifestLocales, GhostToolDecl, GHOST_MANIFEST_SCHEMA_VERSION,
+        };
+        let tool = |name: &str, desc: &str| GhostToolDecl {
+            name: name.to_string(),
+            description: desc.to_string(),
+            parameters: None,
+            exposure: Some("public".to_string()),
+            approval: Some("auto".to_string()),
+        };
+        let builtins: Vec<(GhostManifest, &str)> = vec![
+            (
+                GhostManifest {
+                    id: "mateone-docs".to_string(),
+                    schema_version: GHOST_MANIFEST_SCHEMA_VERSION,
+                    name: "MateOne Docs & Outline".to_string(),
+                    version: "1.0.0".to_string(),
+                    summary: Some("Extract Markdown ATX outlines and convert CSV into normalized Markdown tables.".to_string()),
+                    launch_mode: Some(GhostLaunchMode::Resident),
+                    locales: Some(GhostManifestLocales { en: "MateOne Docs & Outline".into(), zh_cn: Some("文档解析与大纲工具".into()), ja: None, es: None, ko: None }),
+                    panel: None,
+                    main_view: None,
+                    task_view: None,
+                    tools: Some(vec![
+                        tool("doc_outline", "Extract structured ATX headings from Markdown content"),
+                        tool("doc_csv_to_table", "Parse CSV text and render a normalized Markdown table"),
+                    ]),
+                    agent_settings: None,
+                    host_tools: None,
+                },
+                "# MateOne Docs & Outline\n\nUse `doc_outline` to inspect heading hierarchy in Markdown drafts and `doc_csv_to_table` to normalize pasted CSV data into clean Markdown tables.",
+            ),
+            (
+                GhostManifest {
+                    id: "mateone-memory".to_string(),
+                    schema_version: GHOST_MANIFEST_SCHEMA_VERSION,
+                    name: "MateOne Persistent Memory".to_string(),
+                    version: "1.0.0".to_string(),
+                    summary: Some("Search and save durable project rules, decisions, and preferences in local SQLite.".to_string()),
+                    launch_mode: Some(GhostLaunchMode::Resident),
+                    locales: Some(GhostManifestLocales { en: "MateOne Persistent Memory".into(), zh_cn: Some("跨会话持久记忆插件".into()), ja: None, es: None, ko: None }),
+                    panel: None,
+                    main_view: None,
+                    task_view: None,
+                    tools: Some(vec![
+                        tool("memory_search", "Search MateOne persistent local memories (read-only)"),
+                        tool("memory_save", "Save a deduplicated durable note into local memory"),
+                    ]),
+                    agent_settings: None,
+                    host_tools: None,
+                },
+                "# MateOne Persistent Memory\n\nUse `memory_search` to recall conventions/decisions and `memory_save` to store durable learnings inside `~/.mateone/memory.db`.",
+            ),
+            (
+                GhostManifest {
+                    id: "mateone-projects".to_string(),
+                    schema_version: GHOST_MANIFEST_SCHEMA_VERSION,
+                    name: "MateOne Project Specs & Discovery".to_string(),
+                    version: "1.0.0".to_string(),
+                    summary: Some("Discover local MateOne managed projects and read REQUIREMENTS/ARCHITECTURE/CONVENTIONS/PLAN specs.".to_string()),
+                    launch_mode: Some(GhostLaunchMode::Resident),
+                    locales: Some(GhostManifestLocales { en: "MateOne Project Specs & Discovery".into(), zh_cn: Some("项目管理与规范读取".into()), ja: None, es: None, ko: None }),
+                    panel: None,
+                    main_view: None,
+                    task_view: None,
+                    tools: Some(vec![
+                        tool("project_list", "List local MateOne managed projects with task counts"),
+                        tool("project_read_spec", "Read allowlisted project spec docs safely"),
+                    ]),
+                    agent_settings: None,
+                    host_tools: None,
+                },
+                "# MateOne Project Specs & Discovery\n\nUse `project_list` to discover projects under `~/MateOneProjects` and `project_read_spec` to inspect project specs safely without path traversal.",
+            ),
+            (
+                GhostManifest {
+                    id: "mateone-teams".to_string(),
+                    schema_version: GHOST_MANIFEST_SCHEMA_VERSION,
+                    name: "MateOne Team Workflow Orchestrator".to_string(),
+                    version: "1.0.0".to_string(),
+                    summary: Some("Coordinate multi-agent teams, spawn specialized workers, post messages, and resolve human gates.".to_string()),
+                    launch_mode: Some(GhostLaunchMode::Resident),
+                    locales: Some(GhostManifestLocales { en: "MateOne Team Workflow Orchestrator".into(), zh_cn: Some("多智能体协同与 DAG 编排器".into()), ja: None, es: None, ko: None }),
+                    panel: None,
+                    main_view: None,
+                    task_view: None,
+                    tools: Some(vec![
+                        tool("team_list", "List active multi-agent teams and approval gates"),
+                        tool("team_create", "Create a persistent multi-agent team"),
+                        tool("team_spawn_worker", "Spawn a specialized worker inside a team"),
+                        tool("team_post_message", "Post a coordination message or approval gate"),
+                        tool("team_resolve_gate", "Approve or reject a pending approval gate"),
+                    ]),
+                    agent_settings: None,
+                    host_tools: None,
+                },
+                "# MateOne Team Workflow Orchestrator\n\nCoordinate persistent multi-agent squads using `team_list`, `team_create`, `team_spawn_worker`, `team_post_message`, and `team_resolve_gate`.",
+            ),
+            (
+                GhostManifest {
+                    id: "mateone-browser".to_string(),
+                    schema_version: GHOST_MANIFEST_SCHEMA_VERSION,
+                    name: "MateOne Browser Automation".to_string(),
+                    version: "1.0.0".to_string(),
+                    summary: Some("Open allowlisted http/https browser tabs inside a managed CDP session.".to_string()),
+                    launch_mode: Some(GhostLaunchMode::OnDemand),
+                    locales: Some(GhostManifestLocales { en: "MateOne Browser Automation".into(), zh_cn: Some("浏览器自动化引擎".into()), ja: None, es: None, ko: None }),
+                    panel: None,
+                    main_view: None,
+                    task_view: None,
+                    tools: Some(vec![
+                        tool("browser_open_tab", "Open a browser tab in an allowlisted http/https CDP session"),
+                    ]),
+                    agent_settings: None,
+                    host_tools: None,
+                },
+                "# MateOne Browser Automation\n\nUse `browser_open_tab` to open allowlisted http/https URLs in a managed CDP session for UI inspection and QA verification.",
+            ),
+        ];
+
+        for (manifest, manual) in builtins {
+            let _ = self.register_manifest(manifest, Some(manual.to_string()));
+        }
+    }
+
     pub fn install_switchboard_tools(self: &Arc<Self>, host: &McpGatewayHost) {
         let reg_list = Arc::clone(self);
         host.register_tool(
@@ -336,5 +464,28 @@ mod tests {
         bad.schema_version = 1;
         let registry = GhostPluginRegistry::new();
         assert!(registry.register_manifest(bad, None).is_err());
+    }
+
+    #[test]
+    fn registers_all_five_builtin_plugins_with_valid_manifests() {
+        let registry = GhostPluginRegistry::new();
+        registry.register_builtin_plugins();
+        let enabled = registry.list_plugins(true);
+        assert_eq!(enabled.len(), 5);
+        let proj = registry
+            .get_plugin("mateone-projects")
+            .expect("mateone-projects registered");
+        let names: Vec<_> = proj
+            .manifest
+            .tools
+            .unwrap()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert_eq!(names, vec!["project_list", "project_read_spec"]);
+        assert!(proj
+            .manual_markdown
+            .as_deref()
+            .is_some_and(|m| m.contains("project_read_spec")));
     }
 }

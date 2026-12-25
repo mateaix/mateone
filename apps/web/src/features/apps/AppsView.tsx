@@ -156,7 +156,7 @@ export function AppsView({
   onLaunchAppsInChat: (req: LaunchAppsRequest) => void;
   onCreateCustomAppInChat?: (opts?: { forkFromApp?: ScenarioAppDef }) => void;
   onStartCompanionChat?: (bot: SidebarBotSummary, initialPrompt?: string) => void;
-  onOpenAdvancedSkills?: () => void;
+  onOpenAdvancedSkills?: (pluginId?: string) => void;
 }) {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
@@ -340,7 +340,7 @@ export function AppsView({
               <button
                 type="button"
                 data-testid="apps-advanced-skills-btn"
-                onClick={onOpenAdvancedSkills}
+                onClick={() => onOpenAdvancedSkills()}
                 className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-medium"
                 style={{
                   color: 'var(--mo-fg-muted)',
@@ -899,6 +899,7 @@ export function AppsView({
         onClose={() => setDetailApp(null)}
         onLaunch={(app, prompt) => launchApps([app.id], prompt)}
         onEquip={(app, mode) => setEquipState({ open: true, apps: [app], mode })}
+        onOpenPlugin={onOpenAdvancedSkills ? (pid) => onOpenAdvancedSkills(pid) : undefined}
         onForkCustomize={(app) => {
           if (onCreateCustomAppInChat) {
             onCreateCustomAppInChat({ forkFromApp: app });

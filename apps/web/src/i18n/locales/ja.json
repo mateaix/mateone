@@ -3380,5 +3380,12 @@
   "eng.diff.turnSnapshotBanner": "このターンの変更を表示中（{count} ファイル）",
   "eng.diff.backToLive": "作業ツリーへ",
   "eng.diff.autoSavedSnapshotBanner": "ローカルスナップショットに自動保存済み：{title}",
-  "eng.diff.viewAllVersions": "全バージョン"
+  "eng.diff.viewAllVersions": "全バージョン",
+  "marketplace.linkedAppsLabel": "連携アプリ",
+  "marketplace.linkedAppsTitle": "関連シナリオアプリ ({count})",
+  "marketplace.linkedAppsLaunch": "使う",
+  "marketplace.linkedAppsImpactHint": "{count} 個のシナリオアプリがこのプラグインに依存しています。無効化やアンインストールは機能に影響します。",
+  "apps.detail.pluginEnabledHint": "有効",
+  "apps.detail.pluginDisabledHint": "無効または未インストール",
+  "apps.detail.openPluginHint": "クリックしてプラグイン管理を開く"
 }

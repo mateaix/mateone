@@ -46,6 +46,7 @@ impl McpGatewayState {
     pub fn new() -> Self {
         let host = Arc::new(McpGatewayHost::new());
         let ghost = Arc::new(GhostPluginRegistry::new());
+        ghost.register_builtin_plugins();
         ghost.install_switchboard_tools(&host);
         let apps = Arc::new(McpAppViewStateStore::new());
         let browser = Arc::new(BrowserSessionManager::new());

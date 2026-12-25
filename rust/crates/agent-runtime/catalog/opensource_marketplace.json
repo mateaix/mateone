@@ -12,7 +12,7 @@
       "sourceModule": "builtin/browser",
       "license": "Apache-2.0",
       "tools": [
-        "browser_open",
+        "browser_open_tab",
         "browser_click",
         "browser_type",
         "browser_snapshot",
@@ -24,7 +24,7 @@
         "network:outbound"
       ],
       "defaultSeed": true,
-      "manifestJson": "{\"id\": \"mateone-browser\", \"schemaVersion\": 3, \"name\": \"MateOne Browser Automation\", \"version\": \"1.0.0\", \"description\": \"headless Playwright & Chromium WebView control with page snapshots, forms, and visual DOM inspection.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/browser\", \"category\": \"runtime\", \"tools\": [\"browser_open\", \"browser_click\", \"browser_type\", \"browser_snapshot\", \"browser_screenshot\"], \"permissions\": [\"browser:read\", \"browser:interact\", \"network:outbound\"]}"
+      "manifestJson": "{\"id\": \"mateone-browser\", \"schemaVersion\": 3, \"name\": \"MateOne Browser Automation\", \"version\": \"1.0.0\", \"description\": \"headless Playwright & Chromium WebView control with page snapshots, forms, and visual DOM inspection.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/browser\", \"category\": \"runtime\", \"tools\": [\"browser_open_tab\", \"browser_click\", \"browser_type\", \"browser_snapshot\", \"browser_screenshot\"], \"permissions\": [\"browser:read\", \"browser:interact\", \"network:outbound\"]}"
     },
     {
       "pluginId": "mateone-docs",
@@ -33,20 +33,19 @@
       "version": "1.0.0",
       "schemaVersion": 3,
       "category": "runtime",
-      "description": "Parse Markdown, PDFs, Office docs, extract structured outlines, and sanitize rich answers.",
-      "descriptionZh": "解析 Markdown、PDF 与文档结构，自动抽取章节目录与结构化引用信息。",
+      "description": "Extract structured Markdown ATX outlines and convert CSV text into normalized Markdown tables.",
+      "descriptionZh": "提取 Markdown 章节大纲，并将 CSV 文本一键规范化为 Markdown 表格。",
       "sourceModule": "builtin/docs",
       "license": "Apache-2.0",
       "tools": [
-        "docs_outline",
-        "docs_extract_sections",
-        "docs_search_chunks"
+        "doc_outline",
+        "doc_csv_to_table"
       ],
       "permissions": [
         "workspace:read"
       ],
       "defaultSeed": true,
-      "manifestJson": "{\"id\": \"mateone-docs\", \"schemaVersion\": 3, \"name\": \"MateOne Docs & Outline\", \"version\": \"1.0.0\", \"description\": \"Parse Markdown, PDFs, Office docs, extract structured outlines, and sanitize rich answers.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/docs\", \"category\": \"runtime\", \"tools\": [\"docs_outline\", \"docs_extract_sections\", \"docs_search_chunks\"], \"permissions\": [\"workspace:read\"]}"
+      "manifestJson": "{\"id\": \"mateone-docs\", \"schemaVersion\": 3, \"name\": \"MateOne Docs & Outline\", \"version\": \"1.0.0\", \"description\": \"Extract structured Markdown ATX outlines and convert CSV text into normalized Markdown tables.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/docs\", \"category\": \"runtime\", \"tools\": [\"doc_outline\", \"doc_csv_to_table\"], \"permissions\": [\"workspace:read\"]}"
     },
     {
       "pluginId": "mateone-lsp",
@@ -96,6 +95,27 @@
       "manifestJson": "{\"id\": \"mateone-memory\", \"schemaVersion\": 3, \"name\": \"MateOne Persistent Memory\", \"version\": \"1.0.0\", \"description\": \"Scoped long-term knowledge retrieval, consolidation, and project rule persistence across sessions.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/memory\", \"category\": \"runtime\", \"tools\": [\"memory_search\", \"memory_save\", \"memory_consolidate\"], \"permissions\": [\"memory:read\", \"memory:write\"]}"
     },
     {
+      "pluginId": "mateone-projects",
+      "name": "MateOne Project Specs & Discovery",
+      "nameZh": "项目管理与规范读取",
+      "version": "1.0.0",
+      "schemaVersion": 3,
+      "category": "runtime",
+      "description": "Discover local MateOne managed projects and safely read REQUIREMENTS, ARCHITECTURE, CONVENTIONS, and PLAN specs.",
+      "descriptionZh": "自动发现本机托管项目与任务进度，并安全读取需求、架构、规范与验收文档。",
+      "sourceModule": "builtin/projects",
+      "license": "Apache-2.0",
+      "tools": [
+        "project_list",
+        "project_read_spec"
+      ],
+      "permissions": [
+        "workspace:read"
+      ],
+      "defaultSeed": true,
+      "manifestJson": "{\"id\": \"mateone-projects\", \"schemaVersion\": 3, \"name\": \"MateOne Project Specs & Discovery\", \"version\": \"1.0.0\", \"description\": \"Discover local MateOne managed projects and safely read REQUIREMENTS, ARCHITECTURE, CONVENTIONS, and PLAN specs.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/projects\", \"category\": \"runtime\", \"tools\": [\"project_list\", \"project_read_spec\"], \"permissions\": [\"workspace:read\"]}"
+    },
+    {
       "pluginId": "mateone-scheduler",
       "name": "MateOne Autonomous Scheduler",
       "nameZh": "定时任务与巡检引擎",
@@ -131,6 +151,7 @@
       "sourceModule": "builtin/teams",
       "license": "Apache-2.0",
       "tools": [
+        "team_list",
         "team_create",
         "team_spawn_worker",
         "team_post_message",
@@ -139,8 +160,8 @@
       "permissions": [
         "agents:orchestrate"
       ],
-      "defaultSeed": false,
-      "manifestJson": "{\"id\": \"mateone-teams\", \"schemaVersion\": 3, \"name\": \"MateOne Team Workflow Orchestrator\", \"version\": \"1.0.0\", \"description\": \"Parallel DAG node execution, worker handoff, and multi-agent fan-out/fan-in pipelines.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/teams\", \"category\": \"automation\", \"tools\": [\"team_create\", \"team_spawn_worker\", \"team_post_message\", \"team_resolve_gate\"], \"permissions\": [\"agents:orchestrate\"]}"
+      "defaultSeed": true,
+      "manifestJson": "{\"id\": \"mateone-teams\", \"schemaVersion\": 3, \"name\": \"MateOne Team Workflow Orchestrator\", \"version\": \"1.0.0\", \"description\": \"Parallel DAG node execution, worker handoff, and multi-agent fan-out/fan-in pipelines.\", \"license\": \"Apache-2.0\", \"sourceModule\": \"builtin/teams\", \"category\": \"automation\", \"tools\": [\"team_list\", \"team_create\", \"team_spawn_worker\", \"team_post_message\", \"team_resolve_gate\"], \"permissions\": [\"agents:orchestrate\"]}"
     },
     {
       "pluginId": "mateone-ssh",

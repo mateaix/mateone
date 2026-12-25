@@ -108,7 +108,7 @@ pub fn install_doc_tools(host: &McpGatewayHost) {
                 "properties": { "markdown": { "type": "string" } },
                 "required": ["markdown"]
             }),
-            server_id: Some("doc-tools".to_string()),
+            server_id: Some("mateone-docs".to_string()),
         },
         Arc::new(|args| {
             let md = args.get("markdown").and_then(|v| v.as_str()).unwrap_or("");
@@ -129,7 +129,7 @@ pub fn install_doc_tools(host: &McpGatewayHost) {
                 "properties": { "csv": { "type": "string" } },
                 "required": ["csv"]
             }),
-            server_id: Some("doc-tools".to_string()),
+            server_id: Some("mateone-docs".to_string()),
         },
         Arc::new(|args| {
             let csv = args.get("csv").and_then(|v| v.as_str()).unwrap_or("");

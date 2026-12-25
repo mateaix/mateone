@@ -380,7 +380,13 @@ function WorkspaceRoot() {
           }, 60);
         }}
         onStartCompanionChat={handleStartCompanionChat}
-        onOpenAdvancedSkills={() => navigateSection('skills')}
+        onOpenAdvancedSkills={(pluginId) =>
+          navigateSection(
+            'skills',
+            null,
+            pluginId ? `plugin=${encodeURIComponent(pluginId)}` : undefined,
+          )
+        }
       />
     ) : section === 'projects' ? (
       <ProjectsView
@@ -430,6 +436,7 @@ function WorkspaceRoot() {
       <ImHubView />
     ) : section === 'skills' ? (
       <SkillHubView
+        onLaunchAppInChat={(app) => launchAppsInFreshChat({ appIds: [app.id] })}
         onLaunchInChat={(params) => {
           const qs = new URLSearchParams(window.location.search);
           if (params.skillSlug) qs.set('skill', params.skillSlug);

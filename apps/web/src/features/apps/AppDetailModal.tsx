@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  ArrowUpRight,
   Bot,
   ChevronDown,
   ChevronRight,
@@ -9,10 +10,17 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { UiModal } from '../../components/ui';
+import { apiRequest } from '../../lib/api';
 import { useI18n } from '../../i18n';
 import { getConnectionConfig } from '../../lib/connection';
 import { mergeCatalogWithBuiltinSkills } from '../workspace/proactiveCapabilities';
-import { getAppDisplayName, getAppTagline, type ScenarioAppDef } from './appsCatalog';
+import {
+  getAppDisplayName,
+  getAppTagline,
+  getPluginDisplayLabel,
+  normalizeAppPluginId,
+  type ScenarioAppDef,
+} from './appsCatalog';
 import { AppIconBadge, getAppIconTheme } from './AppIconBadge';
 
 export function AppDetailModal({
@@ -22,6 +30,7 @@ export function AppDetailModal({
   onLaunch,
   onEquip,
   onForkCustomize,
+  onOpenPlugin,
 }: {
   app: ScenarioAppDef | null;
   open: boolean;
@@ -29,11 +38,13 @@ export function AppDetailModal({
   onLaunch: (app: ScenarioAppDef, starterPrompt?: string) => void;
   onEquip: (app: ScenarioAppDef, mode: 'create' | 'equip') => void;
   onForkCustomize?: (app: ScenarioAppDef) => void;
+  onOpenPlugin?: (pluginId: string) => void;
 }) {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
   const [techExpanded, setTechExpanded] = useState(false);
   const [liveToolNames, setLiveToolNames] = useState<Set<string> | null>(null);
+  const [livePluginMap, setLivePluginMap] = useState<Map<string, { name: string; enabled: boolean }> | null>(null);
   const builtinSkillMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const s of mergeCatalogWithBuiltinSkills([])) {
@@ -46,34 +57,58 @@ export function AppDetailModal({
   useEffect(() => {
     setTechExpanded(false);
     setLiveToolNames(null);
+    setLivePluginMap(null);
   }, [app?.id, open]);
 
   useEffect(() => {
-    if (!open || !techExpanded || !app || app.mcpTools.length === 0) return;
+    if (!open || !techExpanded || !app) return;
     let cancelled = false;
-    const base = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
-    fetch(`${base}/v1/tools`, { signal: AbortSignal.timeout(1500) })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((rows) => {
-        if (cancelled) return;
-        if (Array.isArray(rows)) {
-          const names = new Set(
-            rows
-              .map((r) => (r && typeof r === 'object' ? String((r as { name?: unknown }).name ?? '') : ''))
-              .filter(Boolean),
-          );
-          setLiveToolNames(names);
-        } else {
-          setLiveToolNames(new Set());
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setLiveToolNames(new Set());
-      });
+    if (app.mcpTools.length > 0) {
+      const base = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
+      fetch(`${base}/v1/tools`, { signal: AbortSignal.timeout(1500) })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rows) => {
+          if (cancelled) return;
+          if (Array.isArray(rows)) {
+            const names = new Set(
+              rows
+                .map((r) => (r && typeof r === 'object' ? String((r as { name?: unknown }).name ?? '') : ''))
+                .filter(Boolean),
+            );
+            setLiveToolNames(names);
+          } else {
+            setLiveToolNames(new Set());
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setLiveToolNames(new Set());
+        });
+    }
+    if (app.pluginIds.length > 0) {
+      apiRequest<Array<{ pluginId: string; name: string; enabled: boolean }>>('/api/v1/plugins')
+        .then((rows) => {
+          if (cancelled) return;
+          const map = new Map<string, { name: string; enabled: boolean }>();
+          if (Array.isArray(rows)) {
+            for (const row of rows) {
+              if (row && typeof row.pluginId === 'string') {
+                map.set(normalizeAppPluginId(row.pluginId), {
+                  name: row.name,
+                  enabled: Boolean(row.enabled),
+                });
+              }
+            }
+          }
+          setLivePluginMap(map);
+        })
+        .catch(() => {
+          if (!cancelled) setLivePluginMap(new Map());
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, [open, techExpanded, app?.id, app?.mcpTools.length]);
+  }, [open, techExpanded, app?.id, app?.mcpTools.length, app?.pluginIds.length]);
 
   if (!app) return null;
   const name = getAppDisplayName(app, isZh);
@@ -237,6 +272,61 @@ export function AppDetailModal({
                       </span>
                     );
                   }) : <span>—</span>}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="font-medium">{t('apps.detail.bundledPlugins')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {app.pluginIds.length > 0 ? (
+                    Array.from(new Set(app.pluginIds.map(normalizeAppPluginId))).map((pid) => {
+                      const rec = livePluginMap?.get(pid);
+                      const enabled = Boolean(rec?.enabled);
+                      const label = getPluginDisplayLabel(pid, isZh);
+                      const statusHint =
+                        livePluginMap === null
+                          ? label
+                          : enabled
+                            ? t('apps.detail.pluginEnabledHint')
+                            : t('apps.detail.pluginDisabledHint');
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          data-testid={`app-detail-plugin-${pid}`}
+                          disabled={!onOpenPlugin}
+                          title={`${label} · ${statusHint}${onOpenPlugin ? ` · ${t('apps.detail.openPluginHint')}` : ''}`}
+                          onClick={() => {
+                            onClose();
+                            onOpenPlugin?.(pid);
+                          }}
+                          className={`group inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors ${
+                            onOpenPlugin ? 'mo-hover cursor-pointer' : 'cursor-default'
+                          }`}
+                          style={{
+                            backgroundColor: 'var(--mo-bg-surface)',
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-fg-primary)',
+                          }}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              livePluginMap === null
+                                ? 'bg-slate-400'
+                                : enabled
+                                  ? 'bg-emerald-500'
+                                  : 'bg-amber-500'
+                            }`}
+                          />
+                          <span>{label}</span>
+                          {onOpenPlugin && (
+                            <ArrowUpRight className="h-2.5 w-2.5 opacity-45 transition-opacity group-hover:opacity-100" />
+                          )}
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <span>—</span>
+                  )}
                 </div>
               </div>
               <div className="space-y-1">

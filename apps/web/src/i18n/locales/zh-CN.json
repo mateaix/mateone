@@ -3380,5 +3380,12 @@
   "eng.diff.turnSnapshotBanner": "正在查看本轮对话改动（{count} 个文件）",
   "eng.diff.backToLive": "返回工作区",
   "eng.diff.autoSavedSnapshotBanner": "改动已自动保存至本地快照：{title}",
-  "eng.diff.viewAllVersions": "查看全部版本"
+  "eng.diff.viewAllVersions": "查看全部版本",
+  "marketplace.linkedAppsLabel": "赋能应用",
+  "marketplace.linkedAppsTitle": "关联场景应用 ({count})",
+  "marketplace.linkedAppsLaunch": "去使用",
+  "marketplace.linkedAppsImpactHint": "当前有 {count} 个场景应用依赖此插件；停用或卸载可能影响对应能力。",
+  "apps.detail.pluginEnabledHint": "已启用",
+  "apps.detail.pluginDisabledHint": "未启用或未安装",
+  "apps.detail.openPluginHint": "点击前往插件管理"
 }

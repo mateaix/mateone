@@ -74,47 +74,76 @@ pub fn open_source_catalog_json() -> serde_json::Value {
 
 impl LocalWorkspaceStore {
     pub fn ensure_marketplace_seeded(&self) -> Result<(), String> {
-        {
-            let guard = self.data.read();
-            if guard.marketplace_seeded {
-                return Ok(());
-            }
-        }
         let Ok(catalog) = serde_json::from_str::<RawCatalog>(MARKETPLACE_CATALOG_JSON) else {
             return Ok(());
         };
 
-        let mut guard = self.data.write();
-        if guard.marketplace_seeded {
-            return Ok(());
+        {
+            let guard = self.data.read();
+            if guard.marketplace_seeded {
+                let needs_plugin_backfill = catalog.plugins.iter().any(|p| {
+                    p.default_seed
+                        && !guard.seeded_builtin_plugin_ids.contains(&p.plugin_id)
+                        && !guard.plugins.iter().any(|x| x.plugin_id == p.plugin_id)
+                });
+                let needs_tracking = guard.plugins.iter().any(|p| {
+                    !guard.seeded_builtin_plugin_ids.contains(&p.plugin_id)
+                        && catalog
+                            .plugins
+                            .iter()
+                            .any(|c| c.default_seed && c.plugin_id == p.plugin_id)
+                });
+                if !needs_plugin_backfill && !needs_tracking {
+                    return Ok(());
+                }
+            }
         }
+
+        let mut guard = self.data.write();
         let now = Utc::now().timestamp_millis();
+        let already_seeded = guard.marketplace_seeded;
+        let mut changed = false;
 
         for p in catalog.plugins {
             if !p.default_seed {
                 continue;
             }
-            if !guard.plugins.iter().any(|x| x.plugin_id == p.plugin_id) {
-                guard.plugins.push(LocalPluginRecord {
-                    id: format!("lplg_{}", Uuid::new_v4().simple()),
-                    plugin_id: p.plugin_id,
-                    name: p.name,
-                    version: if p.version.is_empty() {
-                        "1.0.0".into()
-                    } else {
-                        p.version
-                    },
-                    schema_version: if p.schema_version == 0 {
-                        3
-                    } else {
-                        p.schema_version
-                    },
-                    manifest_json: p.manifest_json,
-                    enabled: true,
-                    created_at: now,
-                });
+            if guard.plugins.iter().any(|x| x.plugin_id == p.plugin_id) {
+                if !guard.seeded_builtin_plugin_ids.contains(&p.plugin_id) {
+                    guard.seeded_builtin_plugin_ids.push(p.plugin_id);
+                    changed = true;
+                }
+                continue;
             }
+            if already_seeded && guard.seeded_builtin_plugin_ids.contains(&p.plugin_id) {
+                continue;
+            }
+            let pid = p.plugin_id;
+            guard.plugins.push(LocalPluginRecord {
+                id: format!("lplg_{}", Uuid::new_v4().simple()),
+                plugin_id: pid.clone(),
+                name: p.name,
+                version: if p.version.is_empty() {
+                    "1.0.0".into()
+                } else {
+                    p.version
+                },
+                schema_version: if p.schema_version == 0 {
+                    3
+                } else {
+                    p.schema_version
+                },
+                manifest_json: p.manifest_json,
+                enabled: true,
+                created_at: now,
+            });
+            if !guard.seeded_builtin_plugin_ids.contains(&pid) {
+                guard.seeded_builtin_plugin_ids.push(pid);
+            }
+            changed = true;
         }
+
+        if !already_seeded {
 
         for s in catalog.skills {
             if !s.default_seed {
@@ -166,8 +195,13 @@ impl LocalWorkspaceStore {
             }
         }
 
-        guard.marketplace_seeded = true;
-        self.persist_locked(&guard)
+            guard.marketplace_seeded = true;
+            changed = true;
+        }
+        if changed {
+            self.persist_locked(&guard)?;
+        }
+        Ok(())
     }
 
     pub fn list_plugins(&self) -> Vec<LocalPluginRecord> {
@@ -254,10 +288,21 @@ impl LocalWorkspaceStore {
 
     pub fn uninstall_plugin(&self, id: &str) -> Result<bool, String> {
         let mut guard = self.data.write();
+        let removed_ids: Vec<String> = guard
+            .plugins
+            .iter()
+            .filter(|p| p.id == id || p.plugin_id == id)
+            .map(|p| p.plugin_id.clone())
+            .collect();
         let prev = guard.plugins.len();
         guard.plugins.retain(|p| p.id != id && p.plugin_id != id);
         let removed = guard.plugins.len() != prev;
         if removed {
+            for pid in removed_ids {
+                if !guard.seeded_builtin_plugin_ids.contains(&pid) {
+                    guard.seeded_builtin_plugin_ids.push(pid);
+                }
+            }
             self.persist_locked(&guard)?;
         }
         Ok(removed)
@@ -511,6 +556,36 @@ mod tests {
             .list_mcp_servers()
             .iter()
             .any(|m| m.name == "Local Git MCP"));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn backfills_new_default_plugins_without_resurrecting_uninstalled() {
+        let path = std::env::temp_dir().join(format!(
+            "mateone_market_backfill_{}.json",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let store = LocalWorkspaceStore::open_at(&path);
+        // Simulate an older store seeded before mateone-projects existed.
+        let initial = store.list_plugins();
+        assert!(initial.iter().any(|p| p.plugin_id == "mateone-projects"));
+        assert!(store.uninstall_plugin("mateone-projects").unwrap());
+
+        // Re-seeding must NOT resurrect manually uninstalled mateone-projects.
+        let after_uninstall = store.list_plugins();
+        assert!(!after_uninstall.iter().any(|p| p.plugin_id == "mateone-projects"));
+
+        // Clearing only the seeded marker simulates a brand-new default plugin arriving on upgrade.
+        {
+            let mut guard = store.data.write();
+            guard
+                .seeded_builtin_plugin_ids
+                .retain(|id| id != "mateone-projects");
+            store.persist_locked(&guard).unwrap();
+        }
+        let backfilled = store.list_plugins();
+        assert!(backfilled.iter().any(|p| p.plugin_id == "mateone-projects"));
+
         let _ = fs::remove_file(&path);
     }
 }

@@ -3380,5 +3380,12 @@
   "eng.diff.turnSnapshotBanner": "Viewing this turn's changes ({count} files)",
   "eng.diff.backToLive": "Back to live",
   "eng.diff.autoSavedSnapshotBanner": "Changes auto-saved to local snapshot: {title}",
-  "eng.diff.viewAllVersions": "All versions"
+  "eng.diff.viewAllVersions": "All versions",
+  "marketplace.linkedAppsLabel": "Powers apps",
+  "marketplace.linkedAppsTitle": "Linked scenario apps ({count})",
+  "marketplace.linkedAppsLaunch": "Use",
+  "marketplace.linkedAppsImpactHint": "{count} scenario apps rely on this plugin; disabling or uninstalling may affect them.",
+  "apps.detail.pluginEnabledHint": "Enabled",
+  "apps.detail.pluginDisabledHint": "Disabled or not installed",
+  "apps.detail.openPluginHint": "Click to view in Plugins"
 }

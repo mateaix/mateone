@@ -140,7 +140,7 @@ impl BrowserSessionManager {
                     },
                     "required": ["sessionId", "url"]
                 }),
-                server_id: Some("browser-control-runtime".to_string()),
+                server_id: Some("mateone-browser".to_string()),
             },
             Arc::new(move |args| {
                 let Some(session_id) = args.get("sessionId").and_then(|v| v.as_str()) else {

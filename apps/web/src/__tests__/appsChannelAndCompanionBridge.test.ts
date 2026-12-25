@@ -1,11 +1,14 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  BUILTIN_PLUGIN_LABELS,
   CURATED_APP_COMBOS,
   SCENARIO_APPS,
   buildCombinedAppPlaybook,
   buildCompanionPayloadFromApps,
+  findAppsUsingPlugin,
   getScenarioAppById,
   mergeAppsIntoCompanionPayload,
+  normalizeAppPluginId,
   resolveScenarioApps,
 } from '../features/apps/appsCatalog';
 import {
@@ -190,7 +193,28 @@ describe('Batch 1: Apps channel & companion bridge', () => {
       for (const tool of app.mcpTools) {
         expect(realMcpTools.has(tool), `unregistered mcp tool ${tool} on ${app.id}`).toBe(true);
       }
+      for (const pid of app.pluginIds) {
+        expect(
+          pid.startsWith('mateone-'),
+          `non-canonical pluginId ${pid} on ${app.id}`,
+        ).toBe(true);
+        expect(
+          Boolean(BUILTIN_PLUGIN_LABELS[pid]),
+          `missing plugin label for ${pid} on ${app.id}`,
+        ).toBe(true);
+      }
     }
+
+    expect(normalizeAppPluginId('doc-tools')).toBe('mateone-docs');
+    expect(normalizeAppPluginId('browser-control-runtime')).toBe('mateone-browser');
+    const projectApps = findAppsUsingPlugin('mateone-projects').map((a) => a.id);
+    expect(projectApps).toEqual([
+      'product-manager',
+      'project-manager',
+      'full-stack-dev',
+      'qa-testing',
+      'doc-studio',
+    ]);
 
     const excelChip = buildAppPlaybookChip(['excel-studio'], true);
     expect(excelChip).not.toBeNull();

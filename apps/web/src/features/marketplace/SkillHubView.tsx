@@ -23,8 +23,11 @@ import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { McpToolPlaygroundModal, type PlaygroundMcpTool } from './McpToolPlaygroundModal';
 import { PluginDetailModal, type PluginDetailData } from './PluginDetailModal';
+import { PluginCardLinkedApps } from './PluginLinkedAppsStrip';
 import { SkillHubCreateModal } from './SkillHubCreateModal';
 import { normalizeMcpDisplayEndpoint, parseSkillMarkdownFile } from './skillMarkdownParser';
+import { findAppsUsingPlugin, normalizeAppPluginId, type ScenarioAppDef } from '../apps/appsCatalog';
+import { APPS_UPDATED_EVENT, readCustomApps } from '../apps/appsStore';
 import {
   UiEmptyState,
   UiInput,
@@ -150,12 +153,21 @@ function parseManifestMeta(raw: string): {
 
 export function SkillHubView({
   onLaunchInChat,
+  onLaunchAppInChat,
 }: {
   onLaunchInChat?: (params: { skillSlug?: string; mcpTool?: string; mcpServerId?: string }) => void;
+  onLaunchAppInChat?: (app: ScenarioAppDef) => void;
 } = {}) {
   const { locale, t } = useI18n();
   const preferZh = locale.startsWith('zh');
   const skillFileInputRef = useRef<HTMLInputElement | null>(null);
+  const deepLinkOpenedRef = useRef<string | null>(null);
+  const [customApps, setCustomApps] = useState<ScenarioAppDef[]>(() => readCustomApps());
+  useEffect(() => {
+    const syncApps = () => setCustomApps(readCustomApps());
+    window.addEventListener(APPS_UPDATED_EVENT, syncApps);
+    return () => window.removeEventListener(APPS_UPDATED_EVENT, syncApps);
+  }, []);
 
   const [tab, setTab] = useState<'plugins' | 'skills' | 'mcp'>('plugins');
   const [pluginCategory, setPluginCategory] = useState<string>('all');
@@ -541,6 +553,23 @@ export function SkillHubView({
     () => new Map(catalog.plugins.map((p) => [p.pluginId, p])),
     [catalog.plugins],
   );
+  useEffect(() => {
+    const rawTarget = new URLSearchParams(window.location.search).get('plugin');
+    if (!rawTarget || (plugins.length === 0 && catalog.plugins.length === 0)) return;
+    const target = normalizeAppPluginId(rawTarget);
+    if (deepLinkOpenedRef.current === target) return;
+    const inst = plugins.find((p) => normalizeAppPluginId(p.pluginId) === target);
+    const catItem = catalogByPluginId.get(target);
+    if (!inst && !catItem) return;
+    deepLinkOpenedRef.current = target;
+    setTab('plugins');
+    if (inst) {
+      const meta = parseManifestMeta(inst.manifestJson);
+      setDetailPlugin({ pluginId: inst.pluginId, name: preferZh && catItem ? catItem.nameZh : inst.name, version: inst.version, schemaVersion: inst.schemaVersion, category: catItem?.category ?? meta.category, license: catItem?.license ?? meta.license, sourceModule: catItem?.sourceModule ?? meta.sourceModule, description: preferZh && catItem ? catItem.descriptionZh : catItem?.description ?? meta.description, tools: catItem?.tools ?? meta.tools ?? [], permissions: catItem?.permissions ?? meta.permissions ?? [], installedId: inst.id, enabled: inst.enabled });
+    } else if (catItem) {
+      setDetailPlugin({ pluginId: catItem.pluginId, name: preferZh ? catItem.nameZh : catItem.name, version: catItem.version, schemaVersion: catItem.schemaVersion, category: catItem.category, license: catItem.license, sourceModule: catItem.sourceModule, description: preferZh ? catItem.descriptionZh : catItem.description, tools: catItem.tools, permissions: catItem.permissions, canInstallCatalog: true });
+    }
+  }, [plugins, catalog.plugins, catalogByPluginId, preferZh]);
   const catalogBySkillSlug = useMemo(
     () => new Map(catalog.skills.map((s) => [s.slug.toLowerCase(), s])),
     [catalog.skills],
@@ -851,6 +880,7 @@ export function SkillHubView({
                             )}
                           </div>
                         )}
+                        <PluginCardLinkedApps apps={findAppsUsingPlugin(p.pluginId, customApps)} onLaunchApp={onLaunchAppInChat} />
                       </div>
 
                       <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
@@ -925,6 +955,7 @@ export function SkillHubView({
                           ))}
                         </div>
                       )}
+                      <PluginCardLinkedApps apps={findAppsUsingPlugin(item.pluginId, customApps)} onLaunchApp={onLaunchAppInChat} />
                     </div>
 
                     <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
@@ -1446,6 +1477,7 @@ export function SkillHubView({
       <PluginDetailModal
         plugin={detailPlugin}
         rustMcpTools={rustMcpTools}
+        linkedApps={detailPlugin ? findAppsUsingPlugin(detailPlugin.pluginId, customApps) : []}
         busy={Boolean(detailPlugin && busyKey === `plugin:${detailPlugin.pluginId}`)}
         onClose={() => setDetailPlugin(null)}
         onInstall={detailPlugin?.canInstallCatalog ? () => { const cat = catalogByPluginId.get(detailPlugin.pluginId); if (cat) void installCatalogPlugin(cat); } : undefined}
@@ -1453,6 +1485,7 @@ export function SkillHubView({
         onUninstall={detailPlugin?.installedId ? () => { void uninstallPlugin(detailPlugin.installedId!); } : undefined}
         onOpenPlayground={(tl) => { setDetailPlugin(null); setPlaygroundToolName(tl.name); setPlaygroundOpen(true); }}
         onLaunchToolInChat={onLaunchInChat ? (toolName) => onLaunchInChat({ mcpTool: toolName }) : undefined}
+        onLaunchApp={onLaunchAppInChat}
       />
     </div>
   );

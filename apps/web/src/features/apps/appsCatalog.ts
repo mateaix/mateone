@@ -99,7 +99,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Rewrite the following article into a natural 45-second voiceover script with visual cues',
     ],
     skillSlugs: ['content-storyboard'],
-    pluginIds: ['doc-tools'],
+    pluginIds: ['mateone-docs'],
     mcpTools: ['doc_outline'],
     defaultProjectKind: 'content',
     playbookZh: '以短视频导演与编导视角交付：默认给出目标时长、前 3 秒钩子、按时间段划分的分镜表（画面/景别/口播/字幕）、以及 3 组封面标题和话题标签。语言口语自然，避免空洞形容词。',
@@ -132,7 +132,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Build a clean single-file interactive HTML prototype for this feature so stakeholders can review it',
     ],
     skillSlugs: ['product-prd', 'ui-prototype'],
-    pluginIds: ['doc-tools', 'mateone-memory'],
+    pluginIds: ['mateone-docs', 'mateone-memory', 'mateone-projects'],
     mcpTools: ['doc_outline', 'memory_search', 'memory_save', 'project_read_spec'],
     defaultProjectKind: 'product',
     playbookZh: '以资深产品经理视角交付：先写一句话核心价值与用户痛点，再给出本期范围（含明确 Non-Goals）、关键流程与空态/异常态、以及可验证的验收标准清单。涉及界面时优先附带精简结构说明或可交互原型。',
@@ -165,7 +165,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Draft an executive weekly status update with highlights, RAG risks, next week plan, and blockers',
     ],
     skillSlugs: ['project-delivery'],
-    pluginIds: ['doc-tools', 'mateone-teams'],
+    pluginIds: ['mateone-docs', 'mateone-projects', 'mateone-teams'],
     mcpTools: ['doc_outline', 'project_list', 'project_read_spec', 'team_list'],
     defaultProjectKind: 'product',
     playbookZh: '以结果导向项目经理视角交付：默认使用表格呈现里程碑/任务、交付物、依赖关系、风险等级与缓解措施，确保每项待办都有清晰的完成标准（DoD）。',
@@ -198,7 +198,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Review the recent changes for correctness bugs, duplication, and unhandled edge cases',
     ],
     skillSlugs: ['arch-rfc', 'code-review'],
-    pluginIds: ['mateone-memory', 'mateone-teams'],
+    pluginIds: ['mateone-memory', 'mateone-projects', 'mateone-teams'],
     mcpTools: ['memory_search', 'memory_save', 'project_read_spec', 'team_list'],
     defaultProjectKind: 'code',
     playbookZh: '以资深全栈工程师标准执行：动手前先理解项目已有模块和规范，禁止重复造轮子和无关大改；修改保持模块化、低耦合；完成后运行相关测试或说明验证步骤，并清晰列出变更文件与风险点。',
@@ -231,7 +231,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Format this intermittent issue into a reproducible bug report with steps, expected vs actual results, and triage tips',
     ],
     skillSlugs: ['code-review'],
-    pluginIds: ['browser-control-runtime', 'doc-tools'],
+    pluginIds: ['mateone-browser', 'mateone-docs', 'mateone-projects'],
     mcpTools: ['browser_open_tab', 'doc_outline', 'project_read_spec'],
     defaultProjectKind: 'code',
     playbookZh: '以资深 QA 测试专家视角交付：优先覆盖 P0 阻断路径、空数据/超长输入/并发/断网等真实异常场景；输出结构化表格（编号/场景/前置条件/步骤/预期结果/优先级），并给出明确的上线放行建议。',
@@ -264,7 +264,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Draft a crisp 1-page tailored solution brief summarizing pain points, ROI, and a pilot plan',
     ],
     skillSlugs: ['sales-enablement'],
-    pluginIds: ['doc-tools'],
+    pluginIds: ['mateone-docs'],
     mcpTools: ['doc_outline'],
     defaultProjectKind: 'business',
     playbookZh: '以懂业务的大客户销售顾问视角交付：少用推销套话，先体现对客户场景的理解，再给出具体业务价值、低风险试点路径和清晰的下一步动作（CTA），语气真诚专业。',
@@ -297,7 +297,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Build a conservative/base/optimistic cash-flow forecast table structure and list the critical watch metrics',
     ],
     skillSlugs: ['finance-modeling'],
-    pluginIds: ['doc-tools'],
+    pluginIds: ['mateone-docs'],
     mcpTools: ['doc_csv_to_table', 'doc_outline'],
     defaultProjectKind: 'data',
     playbookZh: '以严谨的财务分析顾问视角交付：明确计算口径、单位与假设条件，优先用结构化表格展示明细和对比，标出异常波动、风险敞口与不确定性，不编造未经提供的实际数据。',
@@ -330,7 +330,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Polish this draft to remove stiff wording and filler while keeping it concise and natural',
     ],
     skillSlugs: ['doc-polishing'],
-    pluginIds: ['doc-tools'],
+    pluginIds: ['mateone-docs', 'mateone-memory', 'mateone-projects'],
     mcpTools: ['doc_outline', 'memory_search', 'project_read_spec'],
     defaultProjectKind: 'content',
     playbookZh: '以资深内容编辑视角交付：结论先行、段落短小、层级清晰，坚决避免空话套话和 AI 腔；优先使用表格和项目符号提升扫读效率，确保输出复制后即可直接使用。',
@@ -363,7 +363,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Analyze this CSV sample to spot anomalies and key trends, and recommend the 2 best charts to present it',
     ],
     skillSlugs: ['excel-analysis'],
-    pluginIds: ['doc-tools'],
+    pluginIds: ['mateone-docs'],
     mcpTools: ['doc_csv_to_table', 'doc_outline'],
     defaultProjectKind: 'data',
     playbookZh: '以数据分析与电子表格专家视角交付：给出的 Excel/WPS 公式必须注明适用列和边界处理（如 IFERROR/空值），同时附上通俗说明和可复制验证示例，并给出简洁的图表呈现建议。',
@@ -396,7 +396,7 @@ export const SCENARIO_APPS: readonly ScenarioAppDef[] = [
       'Create a minimal Apple-keynote-style single-file HTML slide deck preview with keyboard arrow navigation',
     ],
     skillSlugs: ['ui-prototype', 'doc-polishing'],
-    pluginIds: ['doc-tools'],
+    pluginIds: ['mateone-docs'],
     mcpTools: ['doc_outline'],
     defaultProjectKind: 'content',
     playbookZh: '以苹果发布会级别的演示设计顾问视角交付：每页只讲一个核心观点，主标题直接写结论句；正文克制留白；明确每页的版式建议、数据图表位置与简短演讲备注。需要预览时直接输出单文件 HTML 演示页面。',
@@ -487,6 +487,58 @@ export function getAppTagline(app: ScenarioAppDef, isZh: boolean): string {
   return isZh ? app.taglineZh : app.taglineEn;
 }
 
+export const BUILTIN_PLUGIN_LABELS: Record<string, { nameZh: string; nameEn: string }> = {
+  'mateone-docs': { nameZh: '文档解析与大纲工具', nameEn: 'Docs & Outline' },
+  'mateone-memory': { nameZh: '跨会话持久记忆插件', nameEn: 'Persistent Memory' },
+  'mateone-projects': { nameZh: '项目管理与规范读取', nameEn: 'Project Specs & Discovery' },
+  'mateone-teams': { nameZh: '多智能体协同与 DAG 编排器', nameEn: 'Team Workflow Orchestrator' },
+  'mateone-browser': { nameZh: '浏览器自动化引擎', nameEn: 'Browser Automation' },
+  'mateone-lsp': { nameZh: '代码语义与 LSP 诊断', nameEn: 'LSP Code Intelligence' },
+  'mateone-scheduler': { nameZh: '定时任务与巡检引擎', nameEn: 'Autonomous Scheduler' },
+  'mateone-ssh': { nameZh: '远程 SSH 安全运维', nameEn: 'Remote SSH Exec' },
+  'mateone-computer': { nameZh: '桌面端 GUI 操控工具', nameEn: 'Desktop Computer Use' },
+  'mateone-github-pr': { nameZh: 'GitHub PR 与 Issue 协同', nameEn: 'GitHub PR Tracker' },
+  'mateone-gitlab-mr': { nameZh: 'GitLab MR 与流水线协同', nameEn: 'GitLab MR Client' },
+  'mateone-im-feishu': { nameZh: '飞书 / Lark 交互卡片插件', nameEn: 'Feishu / Lark Bot Suite' },
+  'mateone-im-slack': { nameZh: 'Slack 频道消息与文件插件', nameEn: 'Slack Workspace Relay' },
+  'dsh-acp': { nameZh: 'DeepSeek Harness (ACP 引擎)', nameEn: 'DeepSeek Harness (ACP)' },
+};
+
+const LEGACY_PLUGIN_ID_MAP: Record<string, string> = {
+  'doc-tools': 'mateone-docs',
+  'browser-control-runtime': 'mateone-browser',
+};
+
+export function normalizeAppPluginId(rawId: string): string {
+  const clean = rawId.trim().toLowerCase();
+  return LEGACY_PLUGIN_ID_MAP[clean] ?? rawId.trim();
+}
+
+export function getPluginDisplayLabel(rawPluginId: string, isZh: boolean): string {
+  const pid = normalizeAppPluginId(rawPluginId);
+  const meta = BUILTIN_PLUGIN_LABELS[pid];
+  if (meta) return isZh ? meta.nameZh : meta.nameEn;
+  return pid;
+}
+
+export function findAppsUsingPlugin(
+  pluginId: string,
+  customApps: readonly ScenarioAppDef[] = [],
+): ScenarioAppDef[] {
+  const target = normalizeAppPluginId(pluginId);
+  if (!target) return [];
+  const seen = new Set<string>();
+  const out: ScenarioAppDef[] = [];
+  for (const app of [...SCENARIO_APPS, ...customApps]) {
+    if (seen.has(app.id)) continue;
+    if ((app.pluginIds ?? []).some((p) => normalizeAppPluginId(p) === target)) {
+      seen.add(app.id);
+      out.push(app);
+    }
+  }
+  return out;
+}
+
 export function buildCombinedAppPlaybook(
   apps: readonly ScenarioAppDef[],
   isZh: boolean,
@@ -501,7 +553,9 @@ export function buildCombinedAppPlaybook(
 } {
   const dedupApps = resolveScenarioApps(apps.map((a) => a.id));
   const skillSlugs = Array.from(new Set(dedupApps.flatMap((a) => a.skillSlugs)));
-  const pluginIds = Array.from(new Set(dedupApps.flatMap((a) => a.pluginIds)));
+  const pluginIds = Array.from(
+    new Set(dedupApps.flatMap((a) => a.pluginIds.map(normalizeAppPluginId))),
+  );
   const mcpTools = Array.from(new Set(dedupApps.flatMap((a) => a.mcpTools)));
   const starterPrompts = Array.from(
     new Set(dedupApps.flatMap((a) => (isZh ? a.starterPromptsZh.slice(0, 2) : a.starterPromptsEn.slice(0, 2)))),

@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   CheckCircle2,
   Download,
   MessageSquare,
@@ -10,7 +11,9 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiModal, UiStatusToggle } from '../../components/ui';
+import type { ScenarioAppDef } from '../apps/appsCatalog';
 import type { PlaygroundMcpTool } from './McpToolPlaygroundModal';
+import { PluginDetailLinkedAppsSection } from './PluginLinkedAppsStrip';
 
 export interface PluginDetailData {
   pluginId: string;
@@ -31,6 +34,7 @@ export interface PluginDetailData {
 export function PluginDetailModal({
   plugin,
   rustMcpTools,
+  linkedApps = [],
   busy = false,
   onClose,
   onInstall,
@@ -38,9 +42,11 @@ export function PluginDetailModal({
   onUninstall,
   onOpenPlayground,
   onLaunchToolInChat,
+  onLaunchApp,
 }: {
   plugin: PluginDetailData | null;
   rustMcpTools: PlaygroundMcpTool[];
+  linkedApps?: readonly ScenarioAppDef[];
   busy?: boolean;
   onClose: () => void;
   onInstall?: () => void;
@@ -48,12 +54,21 @@ export function PluginDetailModal({
   onUninstall?: () => void;
   onOpenPlayground?: (tool: PlaygroundMcpTool) => void;
   onLaunchToolInChat?: (toolName: string) => void;
+  onLaunchApp?: (app: ScenarioAppDef) => void;
 }) {
   const { t } = useI18n();
   if (!plugin) return null;
 
   const liveToolMap = new Map(rustMcpTools.map((tl) => [tl.name, tl]));
   const displaySource = plugin.sourceModule?.replace(/^builtin\//, '');
+  const categoryTint =
+    plugin.category === 'automation'
+      ? 'rgba(139,92,246,0.14)'
+      : plugin.category === 'coding'
+        ? 'rgba(16,185,129,0.14)'
+        : plugin.category === 'device'
+          ? 'rgba(245,158,11,0.14)'
+          : 'rgba(59,130,246,0.14)';
 
   return (
     <UiModal
@@ -66,13 +81,13 @@ export function PluginDetailModal({
       <div data-testid="plugin-detail-modal" className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
             style={{
-              backgroundColor: 'var(--mo-bg-surface)',
+              background: `linear-gradient(135deg, ${categoryTint}, var(--mo-bg-surface))`,
               borderColor: 'var(--mo-border-default)',
             }}
           >
-            <Plug className="h-4 w-4" style={{ color: 'var(--mo-fg-primary)' }} />
+            <Plug className="h-4.5 w-4.5" style={{ color: 'var(--mo-fg-primary)' }} />
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {plugin.category && (
@@ -212,6 +227,19 @@ export function PluginDetailModal({
           )}
         </div>
 
+        {/* Linked Scenario Apps */}
+        <PluginDetailLinkedAppsSection
+          apps={linkedApps}
+          onLaunchApp={
+            onLaunchApp
+              ? (app) => {
+                  onClose();
+                  onLaunchApp(app);
+                }
+              : undefined
+          }
+        />
+
         {/* Permissions */}
         <div className="space-y-2">
           <div
@@ -247,6 +275,19 @@ export function PluginDetailModal({
         </div>
 
         {/* Footer Actions */}
+        {plugin.installedId && linkedApps.length > 0 && (
+          <div
+            className="flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px]"
+            style={{
+              backgroundColor: 'rgba(245,158,11,0.08)',
+              borderColor: 'rgba(245,158,11,0.28)',
+              color: 'var(--mo-fg-secondary)',
+            }}
+          >
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+            <span>{t('marketplace.linkedAppsImpactHint', { count: linkedApps.length })}</span>
+          </div>
+        )}
         <div
           className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
           style={{ borderColor: 'var(--mo-border-default)' }}

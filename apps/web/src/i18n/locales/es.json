@@ -3380,5 +3380,12 @@
   "eng.diff.turnSnapshotBanner": "Viendo los cambios de este turno ({count} archivos)",
   "eng.diff.backToLive": "Volver al área",
   "eng.diff.autoSavedSnapshotBanner": "Cambios guardados en instantánea local: {title}",
-  "eng.diff.viewAllVersions": "Ver versiones"
+  "eng.diff.viewAllVersions": "Ver versiones",
+  "marketplace.linkedAppsLabel": "Apps vinculadas",
+  "marketplace.linkedAppsTitle": "Apps de escenario vinculadas ({count})",
+  "marketplace.linkedAppsLaunch": "Usar",
+  "marketplace.linkedAppsImpactHint": "{count} apps de escenario dependen de este complemento; desactivarlo o desinstalarlo puede afectarlas.",
+  "apps.detail.pluginEnabledHint": "Activado",
+  "apps.detail.pluginDisabledHint": "Desactivado o no instalado",
+  "apps.detail.openPluginHint": "Haz clic para ver en Complementos"
 }

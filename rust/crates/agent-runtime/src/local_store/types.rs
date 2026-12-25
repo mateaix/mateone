@@ -468,6 +468,8 @@ pub(super) struct PersistedWorkspaceData {
     #[serde(default)]
     pub(super) marketplace_seeded: bool,
     #[serde(default)]
+    pub(super) seeded_builtin_plugin_ids: Vec<String>,
+    #[serde(default)]
     pub(super) plugins: Vec<LocalPluginRecord>,
     #[serde(default)]
     pub(super) skills: Vec<LocalSkillRecord>,

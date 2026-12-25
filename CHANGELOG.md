@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Scenario Apps Channel (`/apps`), Managed Projects (`/projects`) & 3D Icon System (`0.3.0-SNAPSHOT`)**:
+  - Added `/apps` with **10 built-in scenario apps** (`短视频创作`, `产品经理`, `项目经理`, `全栈开发`, `质量测试`, `销售增长`, `财务分析`, `专业文档`, `Excel 表格分析`, `PPT 演示设计`), **3 curated combos** (`产品上线一条龙`, `方案汇报套装`, `经营复盘分析`), 1-click launch into `/chat`, and companion equipping.
+  - Added reusable **32-icon × 10-jewel-color 3D icon library**, color-switchable 3D `ComboGroupBadge`, and conversational custom app creation inside real `/chat` sessions via `/app` and live `<AppDraftChatCard />` (`mateone-app` blocks).
+  - Added `/projects` with dedicated local project folders, invisible local Git initialization, milestone snapshots, diff inspection, and safe rollback.
+- **Structured Cross-CLI Error Classification & Benchmarks Documentation**:
+  - Added `[CLI_RATE_LIMITED]`, `[CLI_MODEL_UNAVAILABLE]`, and `[CLI_UPSTREAM_UNREACHABLE]` error classifications in Rust `agent-runtime` with localized badges and recovery actions across all 5 languages (`3361` web keys each).
+  - Documented verified real-world scenario capabilities, Kimi Code / Codex test timings, solved interruption root causes, and follow-up backlog items in `docs/USER_GUIDE.md` and `docs/CLI_AND_BRIDGE.md`.
+
+### Fixed
+- **Cross-CLI Stability, Speed & Precision (`kimi-code` / 15 ACP CLIs / Codex)**:
+  - **False `ToolLoopDetector` Aborts Eliminated**: Deduplicated `ToolLoopDetector::observe` by `tool_call_id` and suppressed duplicate ACP `tool_call_update` frames so long streaming `Write` tool calls (verified with a 15.5 KB HTML disk write + Node check) no longer abort prematurely.
+  - **Pure-Chat Sandbox Isolation & Inline Delivery**: Isolated empty/`.` `cwd` CLI turns into `~/.mateone/pure-chat-sandbox`, skipped pre-turn Git snapshots, and instructed CLIs to output code, HTML prototypes, and documents inline instead of scanning repos or writing stray files.
+  - **ACP `system_prompt` Wiring, Auto-Respawn & Error `data` Extraction**: Prepended `system_prompt` on fresh ACP sessions (preserving playbooks/personas/pure-chat rules across all 15 ACP CLIs), auto-respawned stale pooled ACP workers once on non-auth session-open failures, and preserved JSON-RPC `error.data` details.
+  - **Magpie-First Bridge Routing & Truthful Model Attribution**: Updated `llm-bridge` `select_local_chat_model` to prefer fast balanced Magpie models (e.g. `codex/gpt-6.2-sol`) over slow local Ollama when both are available (PRD `~150s → 24–30s`, HTML prototype `>193s → 38–87s`), and resolved actual `resolved_model` in Bridge mode instead of stale native aliases like `Kimi K2.5`.
+  - **Composer Chips, Retry Recovery & Stream Hygiene**: Unified 3D app/combo/`/app` icons and jewel tints on composer chips with bidirectional `×` ↔ `清空` sync; preserved active chips on retry with 1-click auto-retry on `改用 Bridge 代理模式`; updated outdated `设置 -> CLI 引擎` auth guidance; eliminated raw JSON leaks and 3× duplicate tool lines; stripped inline Markdown `**` from `PinnedPlanTodoBar`, scoped checklists to the latest assistant message, stopped post-turn spinner, and removed the duplicate floating jump pill.
+
 ## [0.2.1] - 2026-12-24
 
 ### Added

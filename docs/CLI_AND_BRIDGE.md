@@ -134,6 +134,13 @@ MateOne 帮你把本机已经装好的 **30 个编程 CLI**（其中 **16 款支
    - **做法**：`select_local_chat_model` 改为精确 ID → Magpie 均衡模型（如 `codex/gpt-6.2-sol`）→ 本地模型；Bridge 模式上报真实 `resolved_model`。改完 PRD 降至 `24–30s`，HTML 原型降至 `38–87s`。
 5. **工具卡露 JSON、重复行、重试丢上下文**
    - **做法**：工具卡只取任务名/描述字段，不拼裸 `{...}`；状态行不再重复 3 遍；重试和一键切 Bridge 保留当前应用/伙伴胶囊；计划条去掉 `**` 裸符号并仅跟最新回复；去掉重复的跳转胶囊。
+6. **纯对话文档被包进外层 ```` ```markdown ```` 围栏**
+   - **做法**：在 `PURE_CHAT_SYSTEM_DIRECTIVE` 和非代码应用提示词里区分常规文档与代码/HTML 原型，正文、大纲、报告、SOP 直接按常规 Markdown 输出；前端 `unwrapWholeMarkdownDocumentFence` 对整篇被围栏包裹且含标题/表格/列表的回复做兜底解包。
+7. **`kimi-code` 连续读多文件触发 `Read` 空参假熔断**
+   - **问题**：Kimi ACP 初始 `tool_call` 帧的 `rawInput` 为空 `{}`，读 4 个项目规范文件时各自带不同 `tool_call_id`，被误判为连续 4 次相同空参调用并中止。
+   - **做法**：`turn_guard.rs` 跳过 `tool_call_id` 非空但 `input_preview` 为空的占位帧，等真实参数到达后再按 `(tool_name, input_preview)` 判重。
+8. **隔离副本发消息回跳主项目、合并提交 Diff 为空**
+   - **做法**：`WorkspaceIdeView.tsx` 仅在真正切换会话时同步 `session.workingDir`（不再因后台刷新或回合结束覆盖当前隔离副本目录）；`project_engine.rs` 的 `inspect_version_diff` 补充 `-m --first-parent`，确保合入隔离副本产生的 `--no-ff` 合并提交也能返回完整文件清单与补丁。
 
 ### 待优化
 - `kimi acp` 写大文件时逐字符推 `rawInput`，会产生上千条 `tool_call` SSE（目前不中断，后续可做节流压到 ~10 条）。

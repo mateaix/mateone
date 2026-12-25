@@ -12,7 +12,7 @@
 curl -fsS http://127.0.0.1:8082/v1/local-store/health
 ```
 
-备份以返回的 `dbPath` 所在目录为准。默认文件是 `~/.mateone/local-workspace.json`。启动 Runtime 前设置 `MATEONE_DATA_DIR` 可更改目录。把同目录的 `memory.db` 和 `schedules.json` 一起备份。仅存在浏览器或 WebView 中的数据不会随目录复制。
+备份以返回的 `dbPath` 所在目录为准。默认文件是 `~/.mateone/local-workspace.json`。启动 Runtime 前设置 `MATEONE_DATA_DIR` 可更改目录。把同目录的 `memory.db`、`schedules.json` 和 `apps-state.json` 一起备份；`~/MateOneProjects` 下各托管项目的 `manifest.json`（含任务清单与绑定伙伴）随项目目录保存并在启动时自动发现。仅存在浏览器或 WebView 中的数据不会随目录复制。
 
 ## 升级前怎样备份
 

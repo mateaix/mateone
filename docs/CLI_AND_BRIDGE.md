@@ -65,6 +65,7 @@ MateOne 帮你把本机已经装好的 **30 个编程 CLI**（其中 **16 款支
 - **多格式自动模型探测**：自动读取 TOML（`codex`、`kimi-code`、`vibe`、`openhands`）、JSON（`claude-code`、`gemini-cli`、`opencode` 等）与 YAML（`aider`、`goose`、`rovo-dev`）配置文件，直接在卡片头部展示当前默认模型标签。
 - **单个快速测试与批量测试**：可点击任意已就绪 CLI 的「测试」验证端到端连通性与耗时，或在顶部一键「批量测试」按 `plan` 只读模式顺序检活并显示 `通过/总数`。
 - **只读安装识别与自动更新检查**：区分 `homebrew`、`npm`、`volta`、`mise`、`app-bundle`、`standalone` 等安装来源；只读目录给出清晰升级命令，可写目录支持一键更新。
+- **ACP 自动注入本机 MCP 网关（`:8084/mcp`）**：握手声明 `mcpCapabilities.http` 的 ACP CLI（如 Kimi Code CLI）新建或恢复会话时，自动接入本机 17 个零配置 MCP 工具（含 `memory_search`、`memory_save`、`project_list`、`project_read_spec` 等）。配置了 `MATEONE_LOCAL_TOKEN` 时仅对回环地址附带 Bearer 令牌；若对端不支持，会自动回退并保留原会话历史。
 
 ---
 
@@ -141,6 +142,8 @@ MateOne 帮你把本机已经装好的 **30 个编程 CLI**（其中 **16 款支
    - **做法**：`turn_guard.rs` 跳过 `tool_call_id` 非空但 `input_preview` 为空的占位帧，等真实参数到达后再按 `(tool_name, input_preview)` 判重。
 8. **隔离副本发消息回跳主项目、合并提交 Diff 为空**
    - **做法**：`WorkspaceIdeView.tsx` 仅在真正切换会话时同步 `session.workingDir`（不再因后台刷新或回合结束覆盖当前隔离副本目录）；`project_engine.rs` 的 `inspect_version_diff` 补充 `-m --first-parent`，确保合入隔离副本产生的 `--no-ff` 合并提交也能返回完整文件清单与补丁。
+9. **已删隔离副本触发 `500` 及 `ui-prototype` 抢写 HTML**
+   - **做法**：`file_browser.rs` 对缺失的工作区根目录改返 `404` 而非 `500`，前端 `resolveLiveWorkspaceRoot` 自动将已删除的 `.mateone-worktrees/*` 回退到父项目主目录（父目录也不存在时才退回纯对话）。同时收敛 `ui-prototype` 触发条件，只有用户明确要求原型或可预览页面时才输出单文件 HTML，第一轮 PRD、大纲和复盘保持常规 Markdown。
 
 ### 待优化
 - `kimi acp` 写大文件时逐字符推 `rawInput`，会产生上千条 `tool_call` SSE（目前不中断，后续可做节流压到 ~10 条）。

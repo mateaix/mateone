@@ -116,13 +116,13 @@ export function SettingsView() {
   const [loading, setLoading] = useState(true);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  const runDiagnostics = useCallback(async (cfgOverride?: Partial<ConnectionConfig>) => {
+  const runDiagnostics = useCallback(async (cfgOverride?: Partial<ConnectionConfig>, forceRefresh = false) => {
     const active = { ...getConnectionConfig(), ...cfgOverride };
     setProbingBackend(true);
     setProbingLocal(true);
     const [bHealth, lHealth, lModels, lStats] = await Promise.all([
       probeBackendHealth(active.backendUrl),
-      probeLocalServices(active),
+      probeLocalServices(active, { refresh: forceRefresh }),
       discoverLocalModelsDualPlane(active.localBridgeUrl)
         .then((r) => r.report)
         .catch(() => ({ endpoints: [], models: [] })),
@@ -265,7 +265,7 @@ export function SettingsView() {
           <UiButton
             variant="secondary"
             size="sm"
-            onClick={() => void Promise.all([runDiagnostics(), loadPreferences()])}
+            onClick={() => void Promise.all([runDiagnostics(undefined, true), loadPreferences()])}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${probingBackend || probingLocal || loading ? 'animate-spin' : ''}`} />
             <span>{t('common.refresh')}</span>

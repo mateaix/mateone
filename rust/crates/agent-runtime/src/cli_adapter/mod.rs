@@ -46,7 +46,10 @@ pub(crate) use parser::{
     preview_json, to_sse_event, TOOL_INPUT_PREVIEW_MAX_CHARS, TOOL_OUTPUT_PREVIEW_MAX_CHARS,
 };
 pub(crate) use probe::{find_binary_candidates, probe_cli_configured_model};
-pub use probe::inspect_local_cli_harnesses;
+pub use probe::{
+    inspect_local_cli_harnesses, inspect_local_cli_harnesses_with_refresh,
+    warm_local_cli_harness_cache,
+};
 pub use types::{
     ActiveCliTurns, ActiveTurnMeta, CliCapabilities, CliCommandSpec, CliCredentialMode,
     CliImageAttachment, CliPeerDescriptor, CliStreamEvent, CliTurnStreamRequest,

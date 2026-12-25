@@ -505,18 +505,16 @@ export async function fetchRuntimeDefaultCwd(
 
 export async function probeLocalServices(
   overrideCfg?: Partial<ConnectionConfig>,
+  opts?: { refresh?: boolean },
 ): Promise<LocalEngineProbeReport> {
   const cfg = { ...getConnectionConfig(), ...overrideCfg };
+  const cliUrl = `${cfg.localRuntimeUrl}/v1/harnesses/local-cli${opts?.refresh ? '?refresh=true' : ''}`;
   const [bridge, runtime, relay, mcp, harnesses, desktop] = await Promise.all([
     pingLocalService('bridge', 'LLM Bridge', cfg.localBridgeUrl),
     pingLocalService('runtime', 'Agent Runtime', cfg.localRuntimeUrl),
     pingLocalService('relay', 'AgentNet Relay', cfg.localRelayUrl),
     pingLocalService('mcp', 'MCP Gateway', cfg.localMcpUrl),
-    fetchJsonWithTimeout<LocalCliHarnessInfo[]>(
-      `${cfg.localRuntimeUrl}/v1/harnesses/local-cli`,
-      { method: 'GET' },
-      8000,
-    ).catch(() => []),
+    fetchJsonWithTimeout<LocalCliHarnessInfo[]>(cliUrl, { method: 'GET' }, 8000).catch(() => []),
     getDesktopRuntimeInfo(),
   ]);
   return {

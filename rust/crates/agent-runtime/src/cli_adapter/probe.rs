@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -1274,29 +1275,88 @@ async fn probe_single_peer(spec: PeerProbeSpec<'_>) -> CliPeerDescriptor {
 }
 
 type HarnessCacheSlot = Option<(Instant, Vec<CliPeerDescriptor>)>;
-const CLI_HARNESS_CACHE_TTL: Duration = Duration::from_secs(30);
+const CLI_HARNESS_CACHE_TTL: Duration = Duration::from_secs(60);
 static CLI_HARNESS_CACHE: OnceLock<Mutex<HarnessCacheSlot>> = OnceLock::new();
+static CLI_HARNESS_REFRESHING: AtomicBool = AtomicBool::new(false);
 
-pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
-    let cache = CLI_HARNESS_CACHE.get_or_init(|| Mutex::new(None));
-    {
-        let guard = cache.lock();
-        if let Some((captured_at, ref cached)) = *guard {
-            if captured_at.elapsed() < CLI_HARNESS_CACHE_TTL {
-                return cached.clone();
-            }
-        }
+struct RefreshGuard;
+impl Drop for RefreshGuard {
+    fn drop(&mut self) {
+        CLI_HARNESS_REFRESHING.store(false, Ordering::Release);
     }
+}
 
+async fn probe_all_peers_and_update_cache() -> Vec<CliPeerDescriptor> {
     let descriptors = futures::future::join_all(
         all_peer_specs().into_iter().map(probe_single_peer),
     )
     .await;
-    {
-        let mut guard = cache.lock();
-        *guard = Some((Instant::now(), descriptors.clone()));
-    }
+    let cache = CLI_HARNESS_CACHE.get_or_init(|| Mutex::new(None));
+    *cache.lock() = Some((Instant::now(), descriptors.clone()));
     descriptors
+}
+
+fn spawn_background_harness_refresh() {
+    if tokio::runtime::Handle::try_current().is_err() {
+        return;
+    }
+    if CLI_HARNESS_REFRESHING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
+    {
+        tokio::spawn(async move {
+            let _guard = RefreshGuard;
+            let _ = probe_all_peers_and_update_cache().await;
+        });
+    }
+}
+
+pub fn warm_local_cli_harness_cache() {
+    let cache = CLI_HARNESS_CACHE.get_or_init(|| Mutex::new(None));
+    if cache.lock().is_some() {
+        return;
+    }
+    spawn_background_harness_refresh();
+}
+
+pub async fn inspect_local_cli_harnesses_with_refresh(
+    force_refresh: bool,
+) -> Vec<CliPeerDescriptor> {
+    if !force_refresh {
+        let cache = CLI_HARNESS_CACHE.get_or_init(|| Mutex::new(None));
+        let cached_opt = {
+            let guard = cache.lock();
+            guard.as_ref().map(|(ts, list)| (ts.elapsed(), list.clone()))
+        };
+        if let Some((age, cached)) = cached_opt {
+            if age >= CLI_HARNESS_CACHE_TTL {
+                spawn_background_harness_refresh();
+            }
+            return cached;
+        }
+    }
+    probe_all_peers_and_update_cache().await
+}
+
+pub async fn inspect_local_cli_harnesses() -> Vec<CliPeerDescriptor> {
+    inspect_local_cli_harnesses_with_refresh(false).await
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn stale_cache_returns_immediately_without_blocking() {
+        let cache = CLI_HARNESS_CACHE.get_or_init(|| Mutex::new(None));
+        let stale_ts = Instant::now() - (CLI_HARNESS_CACHE_TTL + Duration::from_secs(10));
+        *cache.lock() = Some((stale_ts, Vec::new()));
+
+        let start = Instant::now();
+        let res = inspect_local_cli_harnesses_with_refresh(false).await;
+        assert!(start.elapsed() < Duration::from_millis(50));
+        assert!(res.is_empty());
+    }
 }
 
 fn probe_config_files_or_env_login(

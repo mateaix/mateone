@@ -194,30 +194,21 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
     try {
       const cat = await apiRequest<ModelCatalogView>('/api/v1/models/catalog');
       const extraEps = readCustomLocalEndpoints(cat.customProviders ?? []);
-      const [subs, usg, local, inboxRes, w, led, mcm, localProbe] = await Promise.all([
+      const [subs, usg, inboxRes, w, led, mcm] = await Promise.all([
         apiRequest<SubscriptionView[]>('/api/v1/models/subscriptions'),
         apiRequest<UsageSummaryView>('/api/v1/models/usage/summary'),
-        discoverLocalModelsDualPlane(undefined, extraEps.length > 0 ? extraEps : undefined)
-          .then((r) => r.report)
-          .catch(() => ({
-            endpoints: [],
-            models: [],
-          })),
         apiRequest<InboxGroupedResponse>('/api/v1/sessions/inbox').catch(() => ({})),
         apiRequest<AccountWalletView>('/api/v1/billing/wallet').catch(() => null),
         apiRequest<CreditLedgerEntryView[]>('/api/v1/billing/ledger?limit=20').catch(() => []),
         apiRequest<ManagedCloudModelView[]>('/api/v1/billing/managed-models').catch(() => []),
-        probeLocalServices().catch(() => ({ services: [], harnesses: [], desktop: null })),
       ]);
-      setCatalog(cat);
-      setSubscriptions(subs);
-      setUsage(usg);
-      setLocalReport(local);
-      setActiveSessions(flattenSessions(inboxRes));
-      setWallet(w);
-      setLedger(led);
-      setManagedModels(mcm);
-      setCliHarnesses(localProbe.harnesses ?? []);
+      setCatalog(cat); setSubscriptions(subs); setUsage(usg); setActiveSessions(flattenSessions(inboxRes));
+      setWallet(w); setLedger(led); setManagedModels(mcm); setLoading(false);
+      void discoverLocalModelsDualPlane(undefined, extraEps.length > 0 ? extraEps : undefined)
+        .then((r) => setLocalReport(r.report)).catch(() => setLocalReport({ endpoints: [], models: [] }));
+      setScanningCli(true);
+      void probeLocalServices().then((p) => setCliHarnesses(p.harnesses ?? [])).catch(() => setCliHarnesses([]))
+        .finally(() => setScanningCli(false));
     } finally {
       setLoading(false);
     }
@@ -916,7 +907,7 @@ export function ModelsView({ onOpenSession }: { onOpenSession?: (sessionId: stri
   const handleRescanCliPeers = async () => {
     setScanningCli(true);
     try {
-      const probe = await probeLocalServices();
+      const probe = await probeLocalServices(undefined, { refresh: true });
       setCliHarnesses(probe.harnesses ?? []);
     } finally {
       setScanningCli(false);

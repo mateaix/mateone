@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::audit_trace::AuditTraceStore;
 use crate::change_set::ChangeSetTracker;
 use crate::cli_adapter::{
-    inspect_local_cli_harnesses, spawn_cli_turn_stream, ActiveCliTurns, CliTurnStreamRequest,
+    inspect_local_cli_harnesses_with_refresh, spawn_cli_turn_stream,
+    warm_local_cli_harness_cache, ActiveCliTurns, CliTurnStreamRequest,
 };
 use crate::exec::{run_workspace_command, ShellExecRequest};
 use crate::file_browser::{
@@ -280,6 +281,7 @@ struct HealthResponse {
 }
 
 pub fn build_router(state: RuntimeAppState) -> Router {
+    warm_local_cli_harness_cache();
     Router::new()
         .route("/health", get(health))
         .route("/metrics", get(prometheus_metrics))
@@ -470,8 +472,14 @@ async fn list_harnesses(State(state): State<RuntimeAppState>) -> impl IntoRespon
     Json(state.registry.router().descriptors())
 }
 
-async fn list_local_cli_harnesses() -> impl IntoResponse {
-    Json(inspect_local_cli_harnesses().await)
+#[derive(Debug, Default, Deserialize)]
+struct LocalCliQuery {
+    #[serde(default)]
+    refresh: bool,
+}
+
+async fn list_local_cli_harnesses(Query(q): Query<LocalCliQuery>) -> impl IntoResponse {
+    Json(inspect_local_cli_harnesses_with_refresh(q.refresh).await)
 }
 
 async fn stream_local_cli_turn(

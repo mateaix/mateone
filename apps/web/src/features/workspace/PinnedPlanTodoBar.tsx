@@ -89,7 +89,7 @@ export function PinnedPlanTodoBar({
         >
           {allDone ? (
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-          ) : streaming || activeStep ? (
+          ) : streaming ? (
             <Loader2
               className="h-3.5 w-3.5 shrink-0 animate-spin"
               style={{ color: 'var(--mo-accent-primary)' }}
@@ -131,7 +131,7 @@ export function PinnedPlanTodoBar({
           <button
             type="button"
             onClick={() => setDismissedKey(plan.originKey)}
-            aria-label="Dismiss plan"
+            aria-label={t('common.close')}
             className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md"
             style={{ color: 'var(--mo-fg-muted)' }}
           >

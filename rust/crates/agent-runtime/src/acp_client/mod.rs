@@ -46,8 +46,37 @@ pub(crate) fn is_placeholder_model_id(raw: &str) -> bool {
     lower.is_empty()
         || matches!(
             lower.as_str(),
-            "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
+            "__kimi_env_model__" | "auto" | "bridge-auto" | "default" | "kimi-for-coding"
         )
+}
+
+pub(crate) fn extract_acp_error_text(err: &Value) -> String {
+    let base = err
+        .get("message")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("ACP prompt error");
+    let detail = err.get("data").and_then(|d| {
+        if let Some(s) = d.as_str() {
+            let t = s.trim();
+            (!t.is_empty()).then(|| t.to_string())
+        } else {
+            for key in ["details", "message", "error"] {
+                if let Some(s) = d.get(key).and_then(Value::as_str) {
+                    let t = s.trim();
+                    if !t.is_empty() {
+                        return Some(t.to_string());
+                    }
+                }
+            }
+            None
+        }
+    });
+    match detail {
+        Some(d) if !base.to_lowercase().contains(&d.to_lowercase()) => format!("{base} ({d})"),
+        _ => base.to_string(),
+    }
 }
 
 fn clean_non_placeholder_model(opt: Option<String>) -> Option<String> {
@@ -472,11 +501,8 @@ pub async fn run_acp_turn(
                             && val.get("method").is_none()
                         {
                             if let Some(err) = val.get("error") {
-                                let msg = err
-                                    .get("message")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("ACP prompt error");
-                                turn_error = Some(classify_cli_error(profile.canonical_kind, msg, 1));
+                                let msg = extract_acp_error_text(err);
+                                turn_error = Some(classify_cli_error(profile.canonical_kind, &msg, 1));
                             } else {
                                 if let Some(m) = val.pointer("/result/model").and_then(Value::as_str) {
                                     let trimmed = m.trim();
@@ -782,10 +808,23 @@ pub async fn run_acp_turn(
         output_tokens = (accumulated_text.len() / 4).max(1) as u64;
     }
 
-    let resolved_model = clean_non_placeholder_model(track.resolved_model)
-        .or_else(|| clean_non_placeholder_model(resolved_model))
-        .or_else(|| clean_non_placeholder_model(model.map(ToString::to_string)))
-        .or_else(|| clean_non_placeholder_model(crate::cli_adapter::probe_cli_configured_model(profile.canonical_kind)));
+    let resolved_model = if req.credential_mode == CliCredentialMode::Bridge {
+        let stream_model = clean_non_placeholder_model(track.resolved_model)
+            .or_else(|| clean_non_placeholder_model(resolved_model));
+        match stream_model {
+            Some(m) => Some(m),
+            None => crate::cli_adapter::resolve_bridge_active_model(req.base_url.as_deref()).await,
+        }
+    } else {
+        clean_non_placeholder_model(track.resolved_model)
+            .or_else(|| clean_non_placeholder_model(resolved_model))
+            .or_else(|| clean_non_placeholder_model(model.map(ToString::to_string)))
+            .or_else(|| {
+                clean_non_placeholder_model(crate::cli_adapter::probe_cli_configured_model(
+                    profile.canonical_kind,
+                ))
+            })
+    };
 
     if cancelled {
         let _ = tx

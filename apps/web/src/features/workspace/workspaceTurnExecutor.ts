@@ -823,7 +823,10 @@ export async function executeCliTurnAndPersist(params: {
         prompt: cliPrompt,
         sessionId: targetSessionId,
         interactivePermissions: true,
-        model: modelOverride || pref?.defaultModel || undefined,
+        model:
+          effCredentialMode === 'bridge' && !magpieBridge
+            ? modelOverride || undefined
+            : modelOverride || pref?.defaultModel || undefined,
         binaryPath: pref?.customBinaryPath?.trim() || undefined,
         permissionMode: permissionOverride ?? cliPermissionMode,
         resumeSessionId: existingResumeId,
@@ -933,7 +936,11 @@ export async function executeCliTurnAndPersist(params: {
               engine: magpieBridge
                 ? `local-cli/${cliKind}+magpie`
                 : `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
-              model: modelOverride || pref?.defaultModel || undefined,
+              model:
+                modelOverride ||
+                (effCredentialMode === 'bridge' && !magpieBridge
+                  ? 'Bridge'
+                  : pref?.defaultModel || undefined),
               supplier: magpieBridge?.supplier,
               companionName: companionMeta?.name,
               companionHarness: companionMeta?.harness,
@@ -992,7 +999,12 @@ export async function executeCliTurnAndPersist(params: {
         engine: magpieBridge
           ? `local-cli/${cliKind}+magpie`
           : `local-cli/${cliKind}${effCredentialMode === 'bridge' ? '+bridge' : ''}`,
-        model: cliSummary.resolvedModel || modelOverride || pref?.defaultModel || undefined,
+        model:
+          cliSummary.resolvedModel ||
+          modelOverride ||
+          (effCredentialMode === 'bridge' && !magpieBridge
+            ? 'Bridge'
+            : pref?.defaultModel || undefined),
         ...(reasoningEffort && reasoningEffort !== 'auto' ? { reasoningEffort } : {}),
         supplier: magpieBridge?.supplier,
         costUsdMicros: computedCostMicros,

@@ -65,6 +65,9 @@ export function WorkspaceErrorBanner({
     lower.includes('cursor_api_key');
   const isStallError = errText.includes('[CLI_TURN_STALLED]');
   const isToolLoopError = errText.includes('[CLI_TOOL_LOOP_DETECTED]');
+  const isRateLimited = errText.includes('[CLI_RATE_LIMITED]');
+  const isModelUnavailable = errText.includes('[CLI_MODEL_UNAVAILABLE]');
+  const isUpstreamUnreachable = errText.includes('[CLI_UPSTREAM_UNREACHABLE]');
   const isLoopbackRefused =
     errText.includes('upstream_loopback_refused') ||
     (lower.includes('econnrefused') &&
@@ -72,7 +75,10 @@ export function WorkspaceErrorBanner({
   const cleanText = errText
     .replace(/^\[CLI_LOGIN_REQUIRED\]\s*/, '')
     .replace(/^\[CLI_TURN_STALLED\]\s*/, '')
-    .replace(/^\[CLI_TOOL_LOOP_DETECTED\]\s*/, '');
+    .replace(/^\[CLI_TOOL_LOOP_DETECTED\]\s*/, '')
+    .replace(/^\[CLI_RATE_LIMITED\]\s*/, '')
+    .replace(/^\[CLI_MODEL_UNAVAILABLE\]\s*/, '')
+    .replace(/^\[CLI_UPSTREAM_UNREACHABLE\]\s*/, '');
   const selectedCliKind =
     resolvedCliKind ??
     (lower.includes('kimi')
@@ -181,7 +187,12 @@ export function WorkspaceErrorBanner({
           style={{ color: 'var(--mo-status-error)' }}
         />
         <div className="min-w-0 flex-1 space-y-2">
-          {(isStallError || isToolLoopError || isLoopbackRefused) && (
+          {(isStallError ||
+            isToolLoopError ||
+            isRateLimited ||
+            isModelUnavailable ||
+            isUpstreamUnreachable ||
+            isLoopbackRefused) && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium"
@@ -195,14 +206,26 @@ export function WorkspaceErrorBanner({
                   ? t('errorBanner.stallTag')
                   : isToolLoopError
                     ? t('errorBanner.toolLoopTag')
-                    : t('errorBanner.loopbackTag')}
+                    : isRateLimited
+                      ? t('errorBanner.rateLimitTag')
+                      : isModelUnavailable
+                        ? t('errorBanner.modelUnavailableTag')
+                        : isLoopbackRefused
+                          ? t('errorBanner.loopbackTag')
+                          : t('errorBanner.upstreamTag')}
               </span>
               <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                 {isStallError
                   ? t('errorBanner.stallDesc')
                   : isToolLoopError
                     ? t('errorBanner.toolLoopDesc')
-                    : t('errorBanner.loopbackDesc')}
+                    : isRateLimited
+                      ? t('errorBanner.rateLimitDesc')
+                      : isModelUnavailable
+                        ? t('errorBanner.modelUnavailableDesc')
+                        : isLoopbackRefused
+                          ? t('errorBanner.loopbackDesc')
+                          : t('errorBanner.upstreamDesc')}
               </span>
             </div>
           )}
@@ -212,33 +235,35 @@ export function WorkspaceErrorBanner({
           >
             {cleanText}
           </div>
-          {isCliAuthError && (
+          {(isCliAuthError || isModelUnavailable) && (
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  void copyTextToClipboard(loginCommand);
-                  onCopiedLoginCmdChange(true);
-                  setTimeout(() => onCopiedLoginCmdChange(false), 1500);
-                }}
-                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
-                style={{
-                  borderColor: 'var(--mo-border-default)',
-                  backgroundColor: 'var(--mo-composer-bg)',
-                  color: 'var(--mo-fg-primary)',
-                }}
-              >
-                {copiedLoginCmd ? (
-                  <Check className="h-3 w-3" style={{ color: 'var(--mo-fg-primary)' }} />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
-                <span>
-                  {copiedLoginCmd
-                    ? t('errorBanner.copiedCmd', { cmd: loginCommand })
-                    : t('errorBanner.copyCmdBtn', { cmd: loginCommand })}
-                </span>
-              </button>
+              {isCliAuthError && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copyTextToClipboard(loginCommand);
+                    onCopiedLoginCmdChange(true);
+                    setTimeout(() => onCopiedLoginCmdChange(false), 1500);
+                  }}
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-composer-bg)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  {copiedLoginCmd ? (
+                    <Check className="h-3 w-3" style={{ color: 'var(--mo-fg-primary)' }} />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  <span>
+                    {copiedLoginCmd
+                      ? t('errorBanner.copiedCmd', { cmd: loginCommand })
+                      : t('errorBanner.copyCmdBtn', { cmd: loginCommand })}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

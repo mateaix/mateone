@@ -1181,6 +1181,62 @@ pub(crate) fn classify_cli_error(canonical: &str, stderr_text: &str, exit_code: 
         );
     }
 
+    let is_rate_limited = [
+        "429",
+        "rate limit",
+        "rate_limit",
+        "too many requests",
+        "quota exceeded",
+        "insufficient_quota",
+        "overloaded_error",
+        "capacity exhausted",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle));
+    if is_rate_limited {
+        return format!(
+            "[CLI_RATE_LIMITED] {canonical} 触发限流或额度不足，请稍后重试，或点击下方切换其他模型/引擎。\n原始信息: {trimmed}"
+        );
+    }
+
+    let is_model_unavailable = [
+        "model_not_found",
+        "model not found",
+        "unsupported model",
+        "invalid model",
+        "unknown model",
+        "does not have access to model",
+        "model is not supported",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle));
+    if is_model_unavailable {
+        return format!(
+            "[CLI_MODEL_UNAVAILABLE] {canonical} 请求的模型当前不可用，请换选其他模型或切换为「Bridge 代理模式」。\n原始信息: {trimmed}"
+        );
+    }
+
+    let is_upstream_unreachable = [
+        "upstream_loopback_refused",
+        "econnrefused",
+        "connection refused",
+        "failed to connect",
+        "502 bad gateway",
+        "503 service unavailable",
+        "504 gateway timeout",
+        "gateway timeout",
+        "dns error",
+        "network error",
+        "timed out",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle));
+    if is_upstream_unreachable {
+        return format!(
+            "[CLI_UPSTREAM_UNREACHABLE] {canonical} 无法连接到上游服务或本机代理，请检查网络、Magpie / Ollama 或重试。\n原始信息: {trimmed}"
+        );
+    }
+
     if !trimmed.is_empty() {
         trimmed.to_string()
     } else {

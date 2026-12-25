@@ -31,14 +31,26 @@ export function normalizeTodoStatus(raw: unknown): PlanTodoStatus {
   return 'pending';
 }
 
+export function stripInlineMarkdown(raw: string): string {
+  return raw
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/(^|\s)\*([^*]+)\*(?=\s|$|[.,;:!?，。；：！？])/g, '$1$2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function parseTodoArray(rawArr: unknown[]): PlanTodoItem[] {
   const items: PlanTodoItem[] = [];
   rawArr.forEach((entry, idx) => {
     if (!entry || typeof entry !== 'object') return;
     const rec = entry as Record<string, unknown>;
-    const text = String(
-      rec.content ?? rec.text ?? rec.step ?? rec.title ?? rec.label ?? '',
-    ).trim();
+    const text = stripInlineMarkdown(
+      String(rec.content ?? rec.text ?? rec.step ?? rec.title ?? rec.label ?? ''),
+    );
     if (!text) return;
     items.push({
       id: typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : `step-${idx}`,
@@ -111,7 +123,7 @@ export function extractTodosFromMarkdown(content: string): PlanTodoItem[] | null
     const m = checkboxRe.exec(lines[i]);
     if (!m) continue;
     const marker = m[1].toLowerCase();
-    const text = m[2].trim();
+    const text = stripInlineMarkdown(m[2]);
     if (!text) continue;
     const status: PlanTodoStatus =
       marker === 'x' ? 'completed' : marker === '~' || marker === '-' ? 'in_progress' : 'pending';
@@ -161,6 +173,7 @@ export function deriveLatestSessionPlan(params: {
     }
   }
 
+  let seenLatestAssistant = false;
   for (let i = persistedMessages.length - 1; i >= 0; i -= 1) {
     const msg = persistedMessages[i];
     if (msg.role !== 'assistant') continue;
@@ -174,12 +187,13 @@ export function deriveLatestSessionPlan(params: {
       }
     }
 
-    if (msg.contentText) {
+    if (!seenLatestAssistant && msg.contentText) {
       const mdItems = extractTodosFromMarkdown(msg.contentText);
       if (mdItems) {
         return buildSnapshot('markdown', mdItems, `msg:${msg.id}:md`);
       }
     }
+    seenLatestAssistant = true;
   }
 
   return null;

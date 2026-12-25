@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deriveLatestSessionPlan,
+  extractTodosFromMarkdown,
+  stripInlineMarkdown,
+} from '../features/workspace/planTodoProjection';
+import type { SessionMessage } from '../features/workspace/workspaceTypes';
+import {
   extractCleanToolTarget,
   formatToolCallDisplay,
   formatToolInputForModal,
@@ -66,5 +72,43 @@ describe('CLI execution precision and tool display hygiene', () => {
     });
     expect(display.primary).toBe('Task: Analyze auth flow');
     expect(display.primary).not.toContain('{');
+  });
+
+  it('strips inline markdown from plan checklist items and avoids stale turn inheritance', () => {
+    expect(stripInlineMarkdown('**按时生成**：以 [团队时区](https://example.com) 为准，保持 `幂等`')).toBe(
+      '按时生成：以 团队时区 为准，保持 幂等',
+    );
+
+    const mdItems = extractTodosFromMarkdown(
+      '- [ ] **按时生成**：以团队时区为准\n- [ ] *幂等校验*：重复触发不产生双份',
+    );
+    expect(mdItems?.map((i) => i.text)).toEqual([
+      '按时生成：以团队时区为准',
+      '幂等校验：重复触发不产生双份',
+    ]);
+
+    const mkMsg = (id: string, seq: number, contentText: string): SessionMessage => ({
+      id,
+      sessionId: 's1',
+      seq,
+      role: 'assistant',
+      harnessKind: 'kimi-code',
+      senderName: 'kimi-code',
+      contentText,
+      toolCallsJson: null,
+      usageJson: null,
+      createdAt: Date.now(),
+    });
+
+    // Latest assistant turn has NO markdown checklist -> stale Turn 1 checklist must not stay pinned.
+    const staleCheck = deriveLatestSessionPlan({
+      persistedMessages: [
+        mkMsg('m1', 1, '- [ ] **按时生成**：旧 PRD 项\n- [ ] **异常态**：旧 PRD 项'),
+        mkMsg('m2', 2, '```html\n<!doctype html><html><body>Prototype</body></html>\n```'),
+      ],
+      liveTools: [],
+      streamBuffer: '',
+    });
+    expect(staleCheck).toBeNull();
   });
 });

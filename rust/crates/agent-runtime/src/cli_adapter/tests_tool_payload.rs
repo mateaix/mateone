@@ -113,4 +113,33 @@ fn pure_chat_sandbox_enrichment_and_updated_auth_guidance() {
     assert!(!auth_msg.contains("设置 -> CLI 引擎"));
     assert!(auth_msg.contains("改用 Bridge 代理模式"));
     assert!(auth_msg.contains("对话模式与偏好 -> 本机 CLI 权限与凭据 -> 高级凭据"));
+
+    let rl_msg = classify_cli_error("codex", "HTTP 429 rate limit exceeded", 1);
+    assert!(rl_msg.starts_with("[CLI_RATE_LIMITED]"));
+
+    let model_msg = classify_cli_error("claude-code", "error: model_not_found", 1);
+    assert!(model_msg.starts_with("[CLI_MODEL_UNAVAILABLE]"));
+
+    let net_msg = classify_cli_error("kimi-code", "ECONNREFUSED 127.0.0.1:3425", 1);
+    assert!(net_msg.starts_with("[CLI_UPSTREAM_UNREACHABLE]"));
+
+    let acp_err = crate::acp_client::extract_acp_error_text(&serde_json::json!({
+        "message": "Internal error",
+        "data": { "details": "HTTP 429 too many requests" }
+    }));
+    assert!(acp_err.contains("Internal error"));
+    assert!(acp_err.contains("HTTP 429 too many requests"));
+    assert!(classify_cli_error("kimi-code", &acp_err, 1).starts_with("[CLI_RATE_LIMITED]"));
+
+    let discovered = serde_json::json!({
+        "models": [
+            { "id": "qwen3.5:9b", "runtime": "ollama" },
+            { "id": "codex/gpt-6.3-astra", "runtime": "magpie" },
+            { "id": "codex/gpt-6.2-sol", "runtime": "magpie" }
+        ]
+    });
+    assert_eq!(
+        super::select_bridge_model_from_discovery(&discovered).as_deref(),
+        Some("codex/gpt-6.2-sol")
+    );
 }

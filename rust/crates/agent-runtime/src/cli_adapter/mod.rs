@@ -54,6 +54,75 @@ pub use types::{
 
 const PURE_CHAT_SYSTEM_DIRECTIVE: &str = "Pure-chat mode (no workspace folder bound): answer directly, concisely, and accurately. Do NOT scan, explore, or search filesystem/git directories or launch codebase exploration subagents unless the user explicitly provides local file paths.";
 
+pub(crate) fn select_bridge_model_from_discovery(val: &serde_json::Value) -> Option<String> {
+    let models = val.get("models")?.as_array()?;
+    let candidates: Vec<(String, bool)> = models
+        .iter()
+        .filter_map(|m| {
+            let id = m.get("id")?.as_str()?.trim();
+            if id.is_empty() || id.to_ascii_lowercase().contains("embed") {
+                return None;
+            }
+            let is_magpie = m
+                .get("runtime")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|r| r.eq_ignore_ascii_case("magpie"));
+            Some((id.to_string(), is_magpie))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    let magpie: Vec<&String> = candidates
+        .iter()
+        .filter_map(|(id, is_m)| is_m.then_some(id))
+        .collect();
+    if !magpie.is_empty() {
+        return magpie
+            .iter()
+            .find(|id| {
+                let lower = id.to_ascii_lowercase();
+                lower.contains("sol")
+                    || lower.contains("sonnet")
+                    || lower.contains("flash")
+                    || lower.contains("mini")
+                    || lower.contains("terra")
+            })
+            .copied()
+            .or_else(|| magpie.first().copied())
+            .cloned();
+    }
+    candidates
+        .iter()
+        .map(|(id, _)| id)
+        .find(|id| {
+            let lower = id.to_ascii_lowercase();
+            lower.contains("gemma") || lower.contains("qwen") || lower.contains("llama")
+        })
+        .or_else(|| candidates.first().map(|(id, _)| id))
+        .cloned()
+}
+
+pub(crate) async fn resolve_bridge_active_model(base_url: Option<&str>) -> Option<String> {
+    let base = base_url
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("http://127.0.0.1:8081")
+        .trim_end_matches('/');
+    let root = base.strip_suffix("/v1").unwrap_or(base);
+    let url = format!("{root}/v1/discovery/local");
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(400))
+        .build()
+        .ok()?;
+    let resp = client.get(&url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let val = resp.json::<serde_json::Value>().await.ok()?;
+    select_bridge_model_from_discovery(&val)
+}
+
 pub(crate) fn is_pure_chat_cwd(cwd: &str) -> bool {
     let trimmed = cwd.trim();
     trimmed.is_empty() || trimmed == "."
@@ -457,26 +526,39 @@ async fn run_cli_turn_inner(
         output_tokens = (final_text.len() / 4).max(1) as u64;
     }
 
-    let resolved_model = resolved_model
-        .filter(|s| {
+    let resolved_model = if req.credential_mode == CliCredentialMode::Bridge {
+        let stream_model = resolved_model.filter(|s| {
             !matches!(
                 s.trim().to_ascii_lowercase().as_str(),
-                "" | "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
+                "" | "__kimi_env_model__" | "auto" | "bridge-auto" | "default" | "kimi-for-coding"
             )
-        })
-        .or_else(|| {
-            req.model
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| {
-                    !matches!(
-                        s.to_ascii_lowercase().as_str(),
-                        "" | "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
-                    )
-                })
-                .map(ToString::to_string)
-        })
-        .or_else(|| probe::probe_cli_configured_model(canonical));
+        });
+        match stream_model {
+            Some(m) => Some(m),
+            None => resolve_bridge_active_model(req.base_url.as_deref()).await,
+        }
+    } else {
+        resolved_model
+            .filter(|s| {
+                !matches!(
+                    s.trim().to_ascii_lowercase().as_str(),
+                    "" | "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
+                )
+            })
+            .or_else(|| {
+                req.model
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| {
+                        !matches!(
+                            s.to_ascii_lowercase().as_str(),
+                            "" | "__kimi_env_model__" | "auto" | "bridge-auto" | "default"
+                        )
+                    })
+                    .map(ToString::to_string)
+            })
+            .or_else(|| probe::probe_cli_configured_model(canonical))
+    };
 
     if cancelled {
         let _ = tx

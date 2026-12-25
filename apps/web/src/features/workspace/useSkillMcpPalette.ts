@@ -3,6 +3,7 @@ import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
 import type { AttachedContextChip, SkillSummary } from './composerPalette';
 import { DETACH_CONTEXT_EVENT, type DetachContextEventDetail } from './ComposerAttachmentTray';
+import { MATEONE_MCP_UPDATED_EVENT } from '../marketplace/mcpConfigParser';
 import { mergeCatalogWithBuiltinSkills } from './proactiveCapabilities';
 import {
   buildAppPlaybookChip,
@@ -135,11 +136,16 @@ export function useSkillMcpPalette(params: {
       );
     };
     window.addEventListener(DETACH_CONTEXT_EVENT, onDetach);
+    const onMcpUpdated = () => {
+      void loadMcpCatalog();
+    };
+    window.addEventListener(MATEONE_MCP_UPDATED_EVENT, onMcpUpdated);
     return () => {
       window.removeEventListener(ATTACH_CONTEXT_EVENT, onAttach);
       window.removeEventListener(DETACH_CONTEXT_EVENT, onDetach);
+      window.removeEventListener(MATEONE_MCP_UPDATED_EVENT, onMcpUpdated);
     };
-  }, [skills, mcpServers, liveMcpTools, setAttachedChips, focusComposer]);
+  }, [skills, mcpServers, liveMcpTools, setAttachedChips, focusComposer, loadMcpCatalog]);
 
   return {
     mcpServers,

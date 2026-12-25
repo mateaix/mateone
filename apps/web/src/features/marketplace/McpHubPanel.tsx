@@ -19,9 +19,14 @@ import { getConnectionConfig } from '../../lib/connection';
 import { useI18n } from '../../i18n';
 import { UiStatusBadge, UiStatusToggle } from '../../components/ui';
 import { normalizeMcpDisplayEndpoint } from './skillMarkdownParser';
+import { McpDuplicateBanner } from './McpDuplicateBanner';
 import type { PlaygroundMcpTool } from './McpToolPlaygroundModal';
 import type { McpConfigModalMode } from './McpServerConfigModal';
-import type { CatalogMcpTemplateLike, McpServerView } from './mcpConfigParser';
+import type {
+  CatalogMcpTemplateLike,
+  McpDuplicateConflict,
+  McpServerView,
+} from './mcpConfigParser';
 
 export interface McpTemplateCardItem extends CatalogMcpTemplateLike {
   category: string;
@@ -35,6 +40,7 @@ export function McpHubPanel({
   rustMcpOnline,
   rustMcpTools,
   servers,
+  duplicates,
   templates,
   testingServerId,
   busyKey,
@@ -50,6 +56,7 @@ export function McpHubPanel({
   rustMcpOnline: boolean;
   rustMcpTools: PlaygroundMcpTool[];
   servers: McpServerView[];
+  duplicates?: readonly McpDuplicateConflict[];
   templates: McpTemplateCardItem[];
   testingServerId: string | null;
   busyKey: string | null;
@@ -112,6 +119,15 @@ export function McpHubPanel({
           </button>
         </div>
       </div>
+
+      {/* Duplicate MCP Conflict Guard */}
+      <McpDuplicateBanner
+        conflicts={duplicates ?? []}
+        onDisableMateOne={(serverId) => {
+          const target = servers.find((x) => x.id === serverId);
+          if (target && target.enabled) onToggleServer(target);
+        }}
+      />
 
       {/* Live Rust MCP Gateway Banner */}
       {rustMcpOnline && (
@@ -223,6 +239,14 @@ export function McpHubPanel({
                                 style={{ backgroundColor: 'var(--mo-bg-elevated)', color: 'var(--mo-fg-muted)' }}
                               >
                                 {t('marketplace.mcpStatusUntested')}
+                              </span>
+                            )}
+                            {!selfGw && s.enabled && isConnected && (
+                              <span
+                                className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px]"
+                                style={{ backgroundColor: 'var(--mo-bg-elevated)', color: 'var(--mo-fg-secondary)' }}
+                              >
+                                {t('marketplace.mcpReadyForClis')}
                               </span>
                             )}
                           </div>
@@ -437,7 +461,13 @@ export function McpHubPanel({
                       style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
                     >
                       <Plus className="h-3 w-3" />
-                      <span>{guided ? t('marketplace.configureAdd') : t('marketplace.oneClickAdd')}</span>
+                      <span>
+                        {item.id === 'mcp-filesystem'
+                          ? t('marketplace.mcpConfigureFolder')
+                          : guided
+                            ? t('marketplace.configureAdd')
+                            : t('marketplace.oneClickAdd')}
+                      </span>
                     </button>
                   </div>
                 </div>

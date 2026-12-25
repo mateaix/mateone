@@ -3425,5 +3425,17 @@
   "marketplace.mcpViewToolsCount": "ツールを表示 ({count})",
   "marketplace.mcpTestConnection": "接続テスト",
   "marketplace.mcpProbeOk": "{name} に接続しました（{count} ツール · {ms} ms）",
-  "marketplace.mcpImportedCount": "{count} 件のMCPを取込ました。接続を確認中です"
+  "marketplace.mcpImportedCount": "{count} 件のMCPを取込ました。接続を確認中です",
+  "marketplace.mcpDupTitle": "{count} 件の重複 MCP 設定を検出",
+  "marketplace.mcpDupDesc": "他のローカルクライアント/CLIに同一のMCPが登録されています。重複読み込みや競合を防ぐため、MateOne側の無効化を推奨します。",
+  "marketplace.mcpDupReasonEndpoint": "同一URL",
+  "marketplace.mcpDupReasonPackage": "同一パッケージ",
+  "marketplace.mcpDupReasonName": "同名",
+  "marketplace.mcpDupAffectsCli": "CLI重複",
+  "marketplace.mcpDupDisableMateOne": "MateOne側を無効化",
+  "marketplace.mcpDupKeepBoth": "両方保持",
+  "marketplace.mcpConfigureFolder": "フォルダを選択",
+  "marketplace.mcpReadyForClis": "CLI同期済み",
+  "proactive.mcpQuickAdd": "MCPを追加",
+  "proactive.mcpQuickImport": "取込 / JSON"
 }

@@ -18,7 +18,9 @@ use crate::local_store::{
     CachedMcpTool, LocalMcpServerPublic, LocalMcpServerRecord, LocalWorkspaceStore,
     ToggleEnabledReq, UpsertLocalMcpServerReq, UpsertLocalPluginReq, UpsertLocalSkillReq,
 };
-use crate::mcp_local_discovery::{discover_local_mcps_full, discover_local_mcps_public};
+use crate::mcp_local_discovery::{
+    discover_local_mcps_full, discover_local_mcps_public, discover_mcp_duplicates,
+};
 use crate::server::RuntimeAppState;
 
 #[derive(Debug, Default, Deserialize)]
@@ -59,6 +61,10 @@ pub fn marketplace_routes() -> Router<RuntimeAppState> {
         .route(
             "/v1/local-store/mcp/import-local",
             post(import_local_mcps),
+        )
+        .route(
+            "/v1/local-store/mcp/duplicates",
+            get(list_mcp_duplicates),
         )
         .route(
             "/v1/local-store/mcp/servers/{id}",
@@ -186,6 +192,11 @@ pub struct ImportLocalMcpReq {
 async fn discover_local_mcps(State(state): State<RuntimeAppState>) -> impl IntoResponse {
     let existing = state.local_store.list_mcp_servers();
     Json(discover_local_mcps_public(&existing))
+}
+
+async fn list_mcp_duplicates(State(state): State<RuntimeAppState>) -> impl IntoResponse {
+    let existing = state.local_store.list_mcp_servers();
+    Json(discover_mcp_duplicates(&existing))
 }
 
 async fn import_local_mcps(

@@ -3425,5 +3425,17 @@
   "marketplace.mcpViewToolsCount": "查看工具 ({count})",
   "marketplace.mcpTestConnection": "测试连接",
   "marketplace.mcpProbeOk": "{name} 已连通（{count} 个工具 · {ms} ms）",
-  "marketplace.mcpImportedCount": "已导入 {count} 个 MCP 服务，正在自动检测连通性"
+  "marketplace.mcpImportedCount": "已导入 {count} 个 MCP 服务，正在自动检测连通性",
+  "marketplace.mcpDupTitle": "检测到 {count} 处重复 MCP 配置",
+  "marketplace.mcpDupDesc": "本机其他客户端/CLI 已配置了同名或同工具包 MCP，建议停用 MateOne 副本以避免 CLI 重复加载或工具冲突。",
+  "marketplace.mcpDupReasonEndpoint": "同端点",
+  "marketplace.mcpDupReasonPackage": "同工具包",
+  "marketplace.mcpDupReasonName": "同名",
+  "marketplace.mcpDupAffectsCli": "CLI 重复加载",
+  "marketplace.mcpDupDisableMateOne": "停用 MateOne 副本",
+  "marketplace.mcpDupKeepBoth": "同时保留",
+  "marketplace.mcpConfigureFolder": "选择目录接入",
+  "marketplace.mcpReadyForClis": "已注入 CLI",
+  "proactive.mcpQuickAdd": "接入 MCP",
+  "proactive.mcpQuickImport": "本机导入 / JSON"
 }

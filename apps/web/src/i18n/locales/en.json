@@ -3425,5 +3425,17 @@
   "marketplace.mcpViewToolsCount": "View tools ({count})",
   "marketplace.mcpTestConnection": "Test",
   "marketplace.mcpProbeOk": "{name} connected ({count} tools · {ms} ms)",
-  "marketplace.mcpImportedCount": "Imported {count} MCP server(s), probing connections"
+  "marketplace.mcpImportedCount": "Imported {count} MCP server(s), probing connections",
+  "marketplace.mcpDupTitle": "Detected {count} duplicate MCP config(s)",
+  "marketplace.mcpDupDesc": "Another local client/CLI already defines a matching MCP server. Disable the MateOne copy to avoid duplicate loading or tool conflicts.",
+  "marketplace.mcpDupReasonEndpoint": "Same endpoint",
+  "marketplace.mcpDupReasonPackage": "Same package",
+  "marketplace.mcpDupReasonName": "Same name",
+  "marketplace.mcpDupAffectsCli": "CLI overlap",
+  "marketplace.mcpDupDisableMateOne": "Disable MateOne copy",
+  "marketplace.mcpDupKeepBoth": "Keep both",
+  "marketplace.mcpConfigureFolder": "Choose Folder",
+  "marketplace.mcpReadyForClis": "Synced to CLIs",
+  "proactive.mcpQuickAdd": "Add MCP",
+  "proactive.mcpQuickImport": "Import / JSON"
 }

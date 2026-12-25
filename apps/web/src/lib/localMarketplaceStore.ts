@@ -211,6 +211,13 @@ export async function handleLocalMarketplaceApiRequest(
   }
 
   // ---- MCP Servers & App View States / Ghost Cards ----
+  if (path === '/api/v1/mcp/duplicates' && method === 'GET') {
+    const data = await withRuntimeOrBrowserFallback<unknown>(
+      () => runtimeStoreFetch('/v1/local-store/mcp/duplicates'),
+      () => [],
+    );
+    return { handled: true, data };
+  }
   if (path === '/api/v1/mcp/discover-local' && method === 'GET') {
     const data = await withRuntimeOrBrowserFallback<unknown>(
       () => runtimeStoreFetch('/v1/local-store/mcp/discover-local'),

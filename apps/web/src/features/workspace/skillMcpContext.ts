@@ -14,6 +14,8 @@ export interface McpServerSummary {
   transport: string;
   endpointOrCommand: string;
   enabled: boolean;
+  lastProbeStatus?: 'connected' | 'error' | null;
+  hasEnvSecret?: boolean;
 }
 
 export interface LiveMcpToolSummary {

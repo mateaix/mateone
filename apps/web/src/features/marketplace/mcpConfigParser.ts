@@ -35,6 +35,27 @@ export interface McpProbeResponse {
   server?: McpServerView | null;
 }
 
+export const MATEONE_MCP_UPDATED_EVENT = 'mateone:mcp-updated';
+
+export function notifyMcpServersUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(MATEONE_MCP_UPDATED_EVENT));
+  }
+}
+
+export interface McpDuplicateConflict {
+  id: string;
+  mateoneId: string;
+  mateoneName: string;
+  mateoneEndpoint: string;
+  nativeSource: string;
+  nativeSourceLabel: string;
+  nativeName: string;
+  nativeEndpoint: string;
+  reason: 'endpoint' | 'package' | 'name';
+  affectsCli: boolean;
+}
+
 export interface DiscoveredLocalMcpItem {
   source: string;
   sourceLabel: string;

@@ -25,7 +25,12 @@ import { PluginDetailModal, type PluginDetailData } from './PluginDetailModal';
 import { PluginCardLinkedApps } from './PluginLinkedAppsStrip';
 import { SkillHubCreateModal } from './SkillHubCreateModal';
 import { parseSkillMarkdownFile } from './skillMarkdownParser';
-import type { McpProbeResponse, McpServerView } from './mcpConfigParser';
+import {
+  notifyMcpServersUpdated,
+  type McpDuplicateConflict,
+  type McpProbeResponse,
+  type McpServerView,
+} from './mcpConfigParser';
 import { findAppsUsingPlugin, normalizeAppPluginId, type ScenarioAppDef } from '../apps/appsCatalog';
 import { APPS_UPDATED_EVENT, readCustomApps } from '../apps/appsStore';
 import { getStoredWorkspaceRoot } from '../workspace/workspaceTypes';
@@ -164,6 +169,7 @@ export function SkillHubView({
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   const [plugins, setPlugins] = useState<PluginRecord[]>([]);
   const [servers, setServers] = useState<McpServerView[]>([]);
+  const [mcpDuplicates, setMcpDuplicates] = useState<McpDuplicateConflict[]>([]);
   const [catalog, setCatalog] = useState<OpenSourceCatalogView>({
     plugins: [],
     skills: [],
@@ -221,10 +227,11 @@ export function SkillHubView({
     setError(null);
     try {
       const mcpBase = getConnectionConfig().localMcpUrl;
-      const [s, p, m, cat, liveTools] = await Promise.all([
+      const [s, p, m, dups, cat, liveTools] = await Promise.all([
         apiRequest<SkillRecord[]>(`/api/v1/skills${query ? `?q=${encodeURIComponent(query)}` : ''}`),
         apiRequest<PluginRecord[]>('/api/v1/plugins'),
         apiRequest<McpServerView[]>('/api/v1/mcp/servers'),
+        apiRequest<McpDuplicateConflict[]>('/api/v1/mcp/duplicates').catch(() => []),
         apiRequest<OpenSourceCatalogView>('/api/v1/marketplace/catalog').catch(() => ({
           plugins: [],
           skills: [],
@@ -237,6 +244,7 @@ export function SkillHubView({
       setSkills(s);
       setPlugins(p);
       setServers(m);
+      setMcpDuplicates(Array.isArray(dups) ? dups : []);
       setCatalog(cat);
       if (Array.isArray(liveTools)) {
         setRustMcpOnline(true);
@@ -474,6 +482,7 @@ export function SkillHubView({
         setError(`${s.name}: ${res.error || t('marketplace.mcpStatusError')}`);
       }
       await loadAll();
+      notifyMcpServersUpdated();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to test MCP connection');
     } finally {
@@ -509,11 +518,13 @@ export function SkillHubView({
       body: JSON.stringify({ enabled: !s.enabled }),
     });
     await loadAll();
+    notifyMcpServersUpdated();
   }
 
   async function deleteMcp(id: string) {
     await apiRequest<void>(`/api/v1/mcp/servers/${id}`, { method: 'DELETE' });
     await loadAll();
+    notifyMcpServersUpdated();
   }
 
   const headerCtaLabel =
@@ -1173,6 +1184,7 @@ export function SkillHubView({
           rustMcpOnline={rustMcpOnline}
           rustMcpTools={rustMcpTools}
           servers={filteredServers}
+          duplicates={mcpDuplicates}
           templates={availableMcpTemplates}
           testingServerId={testingServerId}
           busyKey={busyKey}

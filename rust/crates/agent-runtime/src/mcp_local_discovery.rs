@@ -571,6 +571,129 @@ pub fn parse_mcp_servers_from_codex_toml(
     out
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpDuplicateConflict {
+    pub id: String,
+    pub mateone_id: String,
+    pub mateone_name: String,
+    pub mateone_endpoint: String,
+    pub native_source: String,
+    pub native_source_label: String,
+    pub native_name: String,
+    pub native_endpoint: String,
+    pub reason: String,
+    pub affects_cli: bool,
+}
+
+pub fn extract_mcp_package_key(raw: &str) -> Option<String> {
+    let lower = raw.to_ascii_lowercase();
+    for tok in lower.split_whitespace() {
+        let clean = tok.trim_matches(|c| c == '"' || c == '\'' || c == ',');
+        if clean.is_empty() || clean.starts_with('-') {
+            continue;
+        }
+        if matches!(
+            clean,
+            "npx" | "npm" | "node" | "uvx" | "uv" | "python" | "python3" | "docker" | "run" | "pnpm" | "bunx"
+        ) {
+            continue;
+        }
+        let is_pkg = (clean.starts_with('@') && clean.contains('/'))
+            || clean.starts_with("mcp-server-")
+            || clean.ends_with("-mcp")
+            || clean.ends_with("-mcp-server")
+            || clean.contains("/github-mcp-server")
+            || clean.contains("figma-developer-mcp");
+        if is_pkg {
+            // Strip trailing @latest / @1.2.3 version tag while preserving leading @scope/name
+            let stripped = if let Some(after_scope) = clean.strip_prefix('@') {
+                if let Some((pkg, _ver)) = after_scope.split_once('@') {
+                    format!("@{pkg}")
+                } else {
+                    clean.to_string()
+                }
+            } else {
+                clean.split('@').next().unwrap_or(clean).to_string()
+            };
+            let normalized = stripped.rsplit('/').next().unwrap_or(&stripped);
+            if clean.starts_with('@') {
+                return Some(stripped);
+            }
+            return Some(normalized.to_string());
+        }
+    }
+    None
+}
+
+pub fn detect_mcp_duplicates(
+    existing: &[LocalMcpServerPublic],
+    discovered: &[DiscoveredLocalMcpFull],
+) -> Vec<McpDuplicateConflict> {
+    let mut conflicts = Vec::new();
+    let mut seen_ids = HashSet::new();
+
+    for srv in existing {
+        if !srv.enabled || is_self_gateway(&srv.name, &srv.endpoint_or_command) {
+            continue;
+        }
+        let srv_ep = srv.endpoint_or_command.trim().to_ascii_lowercase();
+        let srv_pkg = extract_mcp_package_key(&srv.endpoint_or_command);
+
+        for nat in discovered {
+            let nat_ep = nat.raw_endpoint_or_command.trim().to_ascii_lowercase();
+            let nat_pkg = extract_mcp_package_key(&nat.raw_endpoint_or_command);
+
+            let reason = if !srv_ep.is_empty() && srv_ep == nat_ep {
+                Some("endpoint")
+            } else if srv_pkg.is_some() && srv_pkg == nat_pkg {
+                Some("package")
+            } else if srv.name.trim().eq_ignore_ascii_case(nat.public.name.trim()) {
+                Some("name")
+            } else {
+                None
+            };
+
+            let Some(reason_str) = reason else {
+                continue;
+            };
+            let conflict_id = format!(
+                "{}:{}:{}",
+                srv.id, nat.public.source, nat.public.name
+            );
+            if !seen_ids.insert(conflict_id.clone()) {
+                continue;
+            }
+            let affects_cli = matches!(nat.public.source.as_str(), "claude-code" | "codex");
+            conflicts.push(McpDuplicateConflict {
+                id: conflict_id,
+                mateone_id: srv.id.clone(),
+                mateone_name: srv.name.clone(),
+                mateone_endpoint: redact_endpoint_secrets(&srv.endpoint_or_command),
+                native_source: nat.public.source.clone(),
+                native_source_label: nat.public.source_label.clone(),
+                native_name: nat.public.name.clone(),
+                native_endpoint: nat.public.endpoint_or_command.clone(),
+                reason: reason_str.to_string(),
+                affects_cli,
+            });
+        }
+    }
+
+    conflicts.sort_by(|a, b| {
+        b.affects_cli
+            .cmp(&a.affects_cli)
+            .then_with(|| a.mateone_name.to_ascii_lowercase().cmp(&b.mateone_name.to_ascii_lowercase()))
+            .then_with(|| a.native_source.cmp(&b.native_source))
+    });
+    conflicts
+}
+
+pub fn discover_mcp_duplicates(existing: &[LocalMcpServerPublic]) -> Vec<McpDuplicateConflict> {
+    let discovered = discover_local_mcps_full(existing);
+    detect_mcp_duplicates(existing, &discovered)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -689,5 +812,145 @@ enabled = false
             redact_endpoint_secrets("npx -y my-mcp --token=tok_abc --mode ro"),
             "npx -y my-mcp --token=*** --mode ro"
         );
+    }
+
+    #[test]
+    fn detects_duplicate_mcps_by_endpoint_package_and_name_and_skips_disabled() {
+        let existing = vec![
+            LocalMcpServerPublic {
+                id: "m_pw".into(),
+                name: "Playwright UI".into(),
+                transport: "stdio".into(),
+                endpoint_or_command: "npx -y @playwright/mcp@latest".into(),
+                has_env_secret: false,
+                env_keys: vec![],
+                enabled: true,
+                created_at: 0,
+                last_probe_status: None,
+                last_probe_error: None,
+                last_probed_at: None,
+                cached_tools: vec![],
+            },
+            LocalMcpServerPublic {
+                id: "m_gh".into(),
+                name: "github".into(),
+                transport: "stdio".into(),
+                endpoint_or_command: "npx -y @modelcontextprotocol/server-github".into(),
+                has_env_secret: false,
+                env_keys: vec![],
+                enabled: true,
+                created_at: 0,
+                last_probe_status: None,
+                last_probe_error: None,
+                last_probed_at: None,
+                cached_tools: vec![],
+            },
+            LocalMcpServerPublic {
+                id: "m_fig".into(),
+                name: "Figma Local".into(),
+                transport: "stdio".into(),
+                endpoint_or_command: "npx -y figma-developer-mcp --figma-api-key secret_a".into(),
+                has_env_secret: false,
+                env_keys: vec![],
+                enabled: true,
+                created_at: 0,
+                last_probe_status: None,
+                last_probe_error: None,
+                last_probed_at: None,
+                cached_tools: vec![],
+            },
+            LocalMcpServerPublic {
+                id: "m_off".into(),
+                name: "disabled-pw".into(),
+                transport: "stdio".into(),
+                endpoint_or_command: "npx -y @playwright/mcp".into(),
+                has_env_secret: false,
+                env_keys: vec![],
+                enabled: false,
+                created_at: 0,
+                last_probe_status: None,
+                last_probe_error: None,
+                last_probed_at: None,
+                cached_tools: vec![],
+            },
+            LocalMcpServerPublic {
+                id: "m_gw".into(),
+                name: "MateOne Rust MCP Gateway".into(),
+                transport: "streamable_http".into(),
+                endpoint_or_command: "http://127.0.0.1:8084/mcp".into(),
+                has_env_secret: false,
+                env_keys: vec![],
+                enabled: true,
+                created_at: 0,
+                last_probe_status: None,
+                last_probe_error: None,
+                last_probed_at: None,
+                cached_tools: vec![],
+            },
+        ];
+
+        let discovered = vec![
+            DiscoveredLocalMcpFull {
+                public: DiscoveredLocalMcpPublic {
+                    source: "codex".into(),
+                    source_label: "Codex CLI".into(),
+                    source_path: "/tmp/config.toml".into(),
+                    name: "pw-codex".into(),
+                    transport: "stdio".into(),
+                    endpoint_or_command: "npx -y @playwright/mcp".into(),
+                    has_env_secret: false,
+                    env_keys: vec![],
+                    already_imported: false,
+                },
+                raw_endpoint_or_command: "npx -y @playwright/mcp".into(),
+                env_json: None,
+            },
+            DiscoveredLocalMcpFull {
+                public: DiscoveredLocalMcpPublic {
+                    source: "cursor".into(),
+                    source_label: "Cursor".into(),
+                    source_path: "/tmp/mcp.json".into(),
+                    name: "github".into(),
+                    transport: "stdio".into(),
+                    endpoint_or_command: "docker run ghcr.io/github/github-mcp-server".into(),
+                    has_env_secret: true,
+                    env_keys: vec!["GITHUB_PERSONAL_ACCESS_TOKEN".into()],
+                    already_imported: true,
+                },
+                raw_endpoint_or_command: "docker run ghcr.io/github/github-mcp-server".into(),
+                env_json: None,
+            },
+            DiscoveredLocalMcpFull {
+                public: DiscoveredLocalMcpPublic {
+                    source: "cursor".into(),
+                    source_label: "Cursor".into(),
+                    source_path: "/tmp/mcp.json".into(),
+                    name: "Framelink Figma".into(),
+                    transport: "stdio".into(),
+                    endpoint_or_command: "npx -y figma-developer-mcp --figma-api-key ***".into(),
+                    has_env_secret: false,
+                    env_keys: vec![],
+                    already_imported: false,
+                },
+                raw_endpoint_or_command: "npx -y figma-developer-mcp --figma-api-key secret_b".into(),
+                env_json: None,
+            },
+        ];
+
+        let conflicts = detect_mcp_duplicates(&existing, &discovered);
+        assert_eq!(conflicts.len(), 3);
+        // Codex CLI conflict must sort first because affects_cli = true
+        assert_eq!(conflicts[0].native_source, "codex");
+        assert_eq!(conflicts[0].reason, "package");
+        assert!(conflicts[0].affects_cli);
+
+        let gh = conflicts.iter().find(|c| c.mateone_id == "m_gh").unwrap();
+        assert_eq!(gh.reason, "name");
+        assert!(!gh.affects_cli);
+
+        let fig = conflicts.iter().find(|c| c.mateone_id == "m_fig").unwrap();
+        assert_eq!(fig.reason, "package");
+        assert!(!fig.mateone_endpoint.contains("secret_a"));
+        assert!(!fig.native_endpoint.contains("secret_b"));
     }
 }

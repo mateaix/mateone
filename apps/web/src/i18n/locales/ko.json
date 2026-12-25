@@ -3425,5 +3425,17 @@
   "marketplace.mcpViewToolsCount": "도구 보기 ({count})",
   "marketplace.mcpTestConnection": "연결 테스트",
   "marketplace.mcpProbeOk": "{name} 연결됨 (도구 {count}개 · {ms} ms)",
-  "marketplace.mcpImportedCount": "{count}개 MCP를 가져왔으며 연결을 확인 중입니다"
+  "marketplace.mcpImportedCount": "{count}개 MCP를 가져왔으며 연결을 확인 중입니다",
+  "marketplace.mcpDupTitle": "중복 MCP 설정 {count}건 감지됨",
+  "marketplace.mcpDupDesc": "다른 로컬 클라이언트/CLI에 동일한 MCP가 이미 설정되어 있습니다. 중복 로딩과 충돌을 피하려면 MateOne 사본을 비활성화하세요.",
+  "marketplace.mcpDupReasonEndpoint": "동일 엔드포인트",
+  "marketplace.mcpDupReasonPackage": "동일 패키지",
+  "marketplace.mcpDupReasonName": "동일 이름",
+  "marketplace.mcpDupAffectsCli": "CLI 중복",
+  "marketplace.mcpDupDisableMateOne": "MateOne 사본 비활성화",
+  "marketplace.mcpDupKeepBoth": "모두 유지",
+  "marketplace.mcpConfigureFolder": "폴더 선택",
+  "marketplace.mcpReadyForClis": "CLI 동기화됨",
+  "proactive.mcpQuickAdd": "MCP 연결",
+  "proactive.mcpQuickImport": "가져오기 / JSON"
 }

@@ -103,39 +103,39 @@ MateOne 帮你把本机已经装好的 **30 个编程 CLI**（其中 **16 款支
 
 ## 五、常见报错排查
 
-| 你看到的提示 | 常见原因 | 怎么处理 |
+| 提示 | 原因 | 处理 |
 | --- | --- | --- |
-| 提示 `[CLI_LOGIN_REQUIRED]` | 当前选了「原生登录」，但这台电脑还没登录对应 CLI | 按卡片按钮一键「复制登录命令」去终端登录（如 `codex login`、`kimi login`），或直接点 **「改用 Bridge 代理模式」**（**点击后立即自动重试并保留应用/伙伴上下文**）；也可在输入框「`对话模式与偏好 -> 本机 CLI 权限与凭据 -> 高级凭据`」手动切换 |
-| 提示 `[CLI_RATE_LIMITED]` | 触发上游 `429` 限流、过载或额度不足 | 稍后点「重试」，或在错误卡直接选备用模型点「换模型重试」 |
-| 提示 `[CLI_MODEL_UNAVAILABLE]` | 请求的模型 ID 当前不可用或账号无权限 | 点「换模型重试」，或本机 CLI 一键点「改用 Bridge 代理模式」自动切到可用网关模型 |
-| 提示 `[CLI_UPSTREAM_UNREACHABLE]` | 上游网络超时、`502/503/504` 或本机代理端口未启动 | 检查网络、Magpie（`3425`）或 Ollama（`11434`）是否已启动，关闭全局代理对 `127.0.0.1` / `localhost` 的劫持 |
-| 提示 `[CLI_TOOL_LOOP_DETECTED]` | CLI 对**不同调用 ID** 连续发起 4 次以上完全相同的工具调用且无输出进展 | 先核对当前工作目录和提示词范围是否明确，再重试或切回「标准权限 / 纯对话」模式 |
-| 提示 `[CLI_TURN_STALLED]` | 超过 120s 无任何 stdout 活动（如某原生上游无响应），已自动安全熔断 | 点「重试」或切换到其他已就绪 CLI / Magpie 模型 |
-| 返回空内容 / `(CLI completed without text output)` | 本地代理环境变量抢了回环流量，或桥接目标服务没开 | 确认已关闭对 `127.0.0.1` / `localhost` 的全局代理干扰；若用桥接，检查 Ollama (`11434`) 或 Magpie (`3425`) 是否已启动 |
-| 扫描显示未安装，但终端里明明能运行 | 工具装在 nvm / Volta / mise / 自定义目录下，或属于损坏的跨架构 shim | 运行 `command -v <命令>` 把完整路径填入设置页的「自定义二进制路径」；若提示缺少平台二进制则按提示重装该 CLI |
-| 想看这一轮 CLI 到底调用了什么工具 | 需要核对执行的命令、参数或耗时 | 点开消息下方的扁平执行摘要卡，或打开右侧「Monitor」面板查看活跃任务与输出细节 |
+| `[CLI_LOGIN_REQUIRED]` | 原生登录凭证缺失或过期 | 终端执行卡片给出的登录命令，或点「改用 Bridge 代理模式」（自动保留上下文并重试）。手动入口：输入框「对话模式与偏好 -> 本机 CLI 权限与凭据 -> 高级凭据」。 |
+| `[CLI_RATE_LIMITED]` | 上游 `429` 限流或额度不够 | 稍后重试，或点「换模型重试」。 |
+| `[CLI_MODEL_UNAVAILABLE]` | 模型 ID 不可用或无权限 | 换模型重试，或改用 Bridge 代理模式。 |
+| `[CLI_UPSTREAM_UNREACHABLE]` | 超时、`502/503/504` 或本地端口没开 | 检查网络、Magpie（`3425`）、Ollama（`11434`），确保代理不劫持 `127.0.0.1`。 |
+| `[CLI_TOOL_LOOP_DETECTED]` | 连续 4 次以上发起不同 ID 的相同工具调用且无输出 | 缩小任务范围后重试，或切回纯对话 / 标准权限。 |
+| `[CLI_TURN_STALLED]` | 超过 120s 无 stdout 输出，已自动停掉 | 重试，或换其他已就绪 CLI / Magpie 模型。 |
+| 返回空内容 | 回环流量被代理截获，或本地服务未启动 | 绕过 `127.0.0.1` / `localhost` 代理，确认 Ollama 或 Magpie 在跑。 |
+| 扫描不到已装的 CLI | 在自定义目录，或跨架构 shim 损坏 | 用 `command -v <命令>` 查完整路径填入「自定义二进制路径」；shim 损坏则重装。 |
+| 想看工具调用详情 | 核对命令、参数或耗时 | 点开消息下方折叠卡，或看右侧 Monitor。 |
 
 ---
 
-## 六、用户痛点治理与 Kimi Code / ACP 稳定性设计
+## 六、已知坑与稳定性处理
 
-在围绕 `kimi-code`（`kimi acp` v2.4.1）及 `codex`、`opencode` 的多场景对抗实测中，我们系统性定位并解决了 **5 个直接影响普通用户“能不能把活干完、快不快、稳不稳”的高频痛点**：
+实测 `kimi-code`（v2.4.1）、`codex`、`opencode` 后修掉的 5 个问题：
 
-1. **纯对话误扫代码仓库与乱写磁盘（导致卡死 134s+）**
-   - **现象**：未绑定项目的纯对话里提问 PRD / PPT / Excel 时，CLI 仍能看到启动工作区仓库并自动启动 `explore` 子代理扫代码，或往磁盘写 `.html` 文件。
-   - **根因与治理**：在 `rust/crates/agent-runtime/src/cli_adapter/mod.rs` 中将纯对话（`cwd` 为空或 `.`）统一隔离到空沙箱 `~/.mateone/pure-chat-sandbox`，跳过 Git turn 前快照，并注入内联输出约束（默认用 Markdown / 代码块 / 内联 HTML 交付，不落盘，不影响 `taiyi --no-cwd`）。
-2. **长 `Write` 流式更新误触发 `ToolLoopDetector` 中途杀进程（`kimi-code` 频繁中断核心根因）**
-   - **现象**：生成大文件 HTML（如 18 KB）时，`kimi-code` 在运行约 50s 后突然被 `Tool Loop Guard` 强制中止（提示 `repeated identical tool call 'Write' 4 times without progress`）。
-   - **根因与治理**：`kimi acp` 在一次长 `Write` 期间会持续发同一个 `toolCallId` 的多帧 `tool_call_update`；旧版 `ToolLoopDetector` 未按 `tool_call_id` 去重，把第 4 个正常进度分片误判成死循环。现已在 `turn_guard.rs` 按 `seen_tool_call_ids` 去重，并在 `acp_client/protocol.rs` 抑制重复 `tool_call_update`；压测中 15.5 KB `dashboard.html` 写入与校验全程 **0 误熔断**。
-3. **ACP 热进程异常未自动重拉起 + 系统提示词未透传 + RPC 丢失 `error.data`**
-   - **治理**：在 `acp_client/mod.rs` 中，新会话（非 `session/load` / `session/resume` 续接）强制前置 `req.system_prompt`（惠及全部 15 款 ACP CLI）；热池取出的过期进程在非认证失败时自动销毁并 respawn 重试 1 次；`pool.rs` 与 `acp_client/mod.rs` 均提取 `error.data` 明细以保留真实 `401 / 429 / 502 / ECONNREFUSED` 状态码。
-4. **Bridge 模式误选慢速本地 9B 模型且误显原生标签 `Kimi K2.5`**
-   - **现象**：当 Magpie（`:3425`）与本地 Ollama（`:11434`，`qwen3.5:9b`）同时在线时，`:8081` Bridge 曾误路由至 `qwen3.5:9b`，导致 PRD 耗时 150s、HTML 原型卡在 193s，且底部仍误标 `Kimi K2.5`。
-   - **治理**：`llm-bridge` 的 `select_local_chat_model` 调整为 **精确 ID 匹配 → 优先高速 Magpie 均衡模型（如 `codex/gpt-6.2-sol`）→ 无 Magpie 时回退本地模型**；`agent-runtime` 与前端在 Bridge 模式下真实上报 `resolved_model`，实测 PRD 从 `~150s` 降至 **`24–30s`**、HTML 原型从 `>193s` 降至 **`38–87s`**。
-5. **工具执行卡片泄漏原始 JSON 与 3 倍重复行 + 重试丢上下文**
-   - **治理**：前后端统一解析 `description / title / task / summary / prompt / subagent_type`，屏蔽裸 `{...}` 拼接与重复标题，展开/折叠/底部状态行各自只显示一次；点击「重试」或「改用 Bridge 代理模式」自动保留上一轮应用/伙伴/技能胶囊；同时清理了计划条的 Markdown 裸 `**` 符号、跨轮残留与重复浮动跳转胶囊。
+1. **纯对话扫仓库、乱写盘**
+   - **问题**：没绑目录时问 PRD/PPT/Excel，CLI 仍会跑 `explore` 扫当前仓库或往磁盘写 `.html`，拖到 134s+。
+   - **做法**：`cwd` 为空或 `.` 时统一切到空目录 `~/.mateone/pure-chat-sandbox`，跳过 Git 快照，并要求代码/HTML 直接贴在代码块里（`taiyi --no-cwd` 不受影响）。
+2. **`kimi-code` 写大文件被误杀**
+   - **问题**：长 `Write` 会发同一 `toolCallId` 的多帧 `tool_call_update`，旧版循环检测没按 ID 去重，第 4 帧就发 `session/cancel` 中断了。
+   - **做法**：`turn_guard.rs` 按 `seen_tool_call_ids` 去重，`acp_client/protocol.rs` 过滤重复帧。实测写 15.5 KB `dashboard.html` 不再中断。
+3. **ACP 热进程坏死、提示词丢失、报错丢细节**
+   - **做法**：新 ACP 会话前置 `req.system_prompt`（覆盖全部 15 款 ACP CLI）；热进程非认证失败时销毁并重拉一次；RPC 报错保留 `error.data` 里的状态码。
+4. **Bridge 误选本地 9B 模型、标签显示不实**
+   - **问题**：Magpie 和 Ollama（`qwen3.5:9b`）同时在线时，`:8081` 误走了 `qwen3.5:9b`，PRD 150s、HTML 原型卡到 193s，底部还写着 `Kimi K2.5`。
+   - **做法**：`select_local_chat_model` 改为精确 ID → Magpie 均衡模型（如 `codex/gpt-6.2-sol`）→ 本地模型；Bridge 模式上报真实 `resolved_model`。改完 PRD 降至 `24–30s`，HTML 原型降至 `38–87s`。
+5. **工具卡露 JSON、重复行、重试丢上下文**
+   - **做法**：工具卡只取任务名/描述字段，不拼裸 `{...}`；状态行不再重复 3 遍；重试和一键切 Bridge 保留当前应用/伙伴胶囊；计划条去掉 `**` 裸符号并仅跟最新回复；去掉重复的跳转胶囊。
 
-### 后续可继续打磨项（已记录，防遗忘）
-- **长 `Write` 增量 SSE 节流**：压测发现 `kimi acp` 在写 15.5 KB 文件时逐字符更新 `rawInput`，虽不再误熔断，但仍发出约 1,475 条增量 `tool_call` SSE 事件；后续可在 `acp_client/protocol.rs` 对同一 `toolCallId` 的 `rawInput` 更新做首帧收敛或节流（目标压至 ~10 余条），进一步降低前端渲染开销。
-- **场景应用原生文件工具直通**：当前 `Excel 表格分析` / `PPT 演示设计` 主要依靠专家规则 + 大模型/CLI 输出公式或可交互 HTML 原型；后续可按需接入本地 Python / MCP 工具直接读写 `.xlsx` 与导出 `.pptx` 文件。
-- **非流式/慢原生上游识别**：对部分原生上游长时间无响应的 CLI（如实测中未配置响应端点的 `opencode` 原生路径），保留 `120s` 自动熔断并在选择器侧提供更清晰的就绪提示。
+### 待优化
+- `kimi acp` 写大文件时逐字符推 `rawInput`，会产生上千条 `tool_call` SSE（目前不中断，后续可做节流压到 ~10 条）。
+- Excel / PPT 应用目前主要出公式和 HTML 原型，后续可按需接本地脚本直接读写 `.xlsx` / `.pptx`。
+- 对原生上游长时间无响应的 CLI（如未配好端点的 `opencode`），后续在选择器里补充提示。

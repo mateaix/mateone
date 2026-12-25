@@ -350,6 +350,16 @@ impl ExternalMcpManager {
             "sse" => self.probe_sse(spec).await,
             other => Err(format!("Unsupported MCP transport: {other}")),
         };
+        if !spec.enabled && normalize_transport(&spec.transport) == "stdio" {
+            let evicted = {
+                let mut sessions = self.stdio_sessions.lock().await;
+                sessions.remove(&spec.id)
+            };
+            if let Some(sess_arc) = evicted {
+                let mut sess = sess_arc.lock().await;
+                sess.kill().await;
+            }
+        }
         let latency_ms = started.elapsed().as_millis() as u64;
         match res {
             Ok((tools, server_info)) => {
@@ -447,12 +457,16 @@ impl ExternalMcpManager {
             self.tools
                 .write()
                 .retain(|_, v| !evicted_set.contains(&v.server_id));
-            let mut sessions = self.stdio_sessions.lock().await;
-            for id in evicted_ids {
-                if let Some(sess_arc) = sessions.remove(&id) {
-                    let mut sess = sess_arc.lock().await;
-                    sess.kill().await;
-                }
+            let evicted_sessions: Vec<Arc<AsyncMutex<StdioSession>>> = {
+                let mut sessions = self.stdio_sessions.lock().await;
+                evicted_ids
+                    .into_iter()
+                    .filter_map(|id| sessions.remove(&id))
+                    .collect()
+            };
+            for sess_arc in evicted_sessions {
+                let mut sess = sess_arc.lock().await;
+                sess.kill().await;
             }
         }
 
@@ -1120,6 +1134,20 @@ for line in sys.stdin:
         // Sync empty evicts tool and stops child cleanly.
         mgr.sync_servers(Vec::new()).await;
         assert!(mgr.list_aggregated_tools().is_empty());
+
+        // Probing a disabled stdio server must not leak a warm session or aggregate tools.
+        let disabled_spec = ExternalMcpServerSpec {
+            id: "ext_py_disabled".into(),
+            name: "Disabled Calc".into(),
+            transport: "stdio".into(),
+            endpoint_or_command: format!("python3 -u \"{}\"", script_path.display()),
+            env: BTreeMap::new(),
+            enabled: false,
+        };
+        let disabled_probe = mgr.probe(&disabled_spec).await;
+        assert!(disabled_probe.ok);
+        assert!(mgr.list_aggregated_tools().is_empty());
+        assert!(!mgr.stdio_sessions.lock().await.contains_key("ext_py_disabled"));
 
         let _ = std::fs::remove_file(&script_path);
     }

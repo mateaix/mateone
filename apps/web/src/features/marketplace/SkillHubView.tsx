@@ -195,7 +195,11 @@ export function SkillHubView({
   const [editingSkillSlug, setEditingSkillSlug] = useState<string | null>(null);
   const [playgroundOpen, setPlaygroundOpen] = useState(false);
   const [playgroundToolName, setPlaygroundToolName] = useState('');
-  const [playgroundServer, setPlaygroundServer] = useState<McpServerView | null>(null);
+  const [playgroundServerId, setPlaygroundServerId] = useState<string | null>(null);
+  const playgroundServer = useMemo(
+    () => (playgroundServerId ? servers.find((s) => s.id === playgroundServerId) ?? null : null),
+    [playgroundServerId, servers],
+  );
 
   // On-demand create modals
   const [createOpen, setCreateOpen] = useState(false);
@@ -215,12 +219,6 @@ export function SkillHubView({
   const [pluginId, setPluginId] = useState('');
   const [pluginName, setPluginName] = useState('');
   const [pluginVersion, setPluginVersion] = useState('1.0.0');
-
-  // Custom MCP server form
-  const [mcpName, setMcpName] = useState('');
-  const [mcpTransport, setMcpTransport] = useState<'stdio' | 'streamable_http' | 'sse'>('stdio');
-  const [mcpEndpoint, setMcpEndpoint] = useState('');
-  const [mcpEnvJson, setMcpEnvJson] = useState('');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -420,33 +418,6 @@ export function SkillHubView({
   async function uninstallPlugin(id: string) {
     await apiRequest<void>(`/api/v1/plugins/${id}`, { method: 'DELETE' });
     await loadAll();
-  }
-
-  async function syncServerToRustGateway(payload: {
-    id?: string;
-    name: string;
-    transport: string;
-    endpointOrCommand: string;
-    enabled: boolean;
-  }): Promise<boolean> {
-    try {
-      const mcpBase = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
-      const res = await fetch(`${mcpBase}/v1/servers`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: payload.id || payload.name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-'),
-          name: payload.name,
-          transport: payload.transport,
-          endpoint_or_command: payload.endpointOrCommand,
-          enabled: payload.enabled,
-        }),
-        signal: AbortSignal.timeout(2000),
-      });
-      return res.ok;
-    } catch {
-      return false;
-    }
   }
 
   const openMcpModal = useCallback(
@@ -1194,12 +1165,12 @@ export function SkillHubView({
           onToggleServer={(s) => void toggleMcp(s)}
           onDeleteServer={(id) => void deleteMcp(id)}
           onOpenBuiltinPlayground={(toolName) => {
-            setPlaygroundServer(null);
+            setPlaygroundServerId(null);
             setPlaygroundToolName(toolName);
             setPlaygroundOpen(true);
           }}
           onOpenServerPlayground={(server, toolName) => {
-            setPlaygroundServer(server);
+            setPlaygroundServerId(server.id);
             setPlaygroundToolName(toolName);
             setPlaygroundOpen(true);
           }}
@@ -1321,7 +1292,7 @@ export function SkillHubView({
         open={playgroundOpen}
         onClose={() => {
           setPlaygroundOpen(false);
-          setPlaygroundServer(null);
+          setPlaygroundServerId(null);
         }}
         tools={playgroundServer ? (playgroundServer.cachedTools ?? []) : rustMcpTools}
         selectedToolName={playgroundToolName}

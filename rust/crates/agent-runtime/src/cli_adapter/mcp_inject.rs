@@ -136,16 +136,37 @@ fn ensure_claude_mcp_config_file_at(
     path: &PathBuf,
     target: &LocalMcpGatewayTarget,
 ) -> Result<PathBuf, String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "claude mcp config path has no parent directory".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let body = serde_json::to_string_pretty(&build_claude_mcp_config_json(target))
         .map_err(|e| e.to_string())?;
-    std::fs::write(path, body.as_bytes()).map_err(|e| e.to_string())?;
+    let tmp = parent.join(format!(
+        "claude-mcp-config.{}.tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let write_res = (|| -> Result<(), String> {
+        let mut file = opts.open(&tmp).map_err(|e| e.to_string())?;
+        file.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.to_string());
     }
     Ok(path.clone())
 }

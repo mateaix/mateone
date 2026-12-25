@@ -447,14 +447,35 @@ impl LocalWorkspaceStore {
         env_json: Option<String>,
         clear_env_secret: Option<bool>,
     ) {
+        let incoming = env_json.filter(|s| !s.trim().is_empty());
         if clear_env_secret == Some(true) {
-            existing.has_env_secret = false;
-            existing.env_json_secret = None;
+            if let Some(raw) = incoming {
+                existing.has_env_secret = true;
+                existing.env_json_secret = Some(raw);
+            } else {
+                existing.has_env_secret = false;
+                existing.env_json_secret = None;
+            }
             return;
         }
-        if let Some(raw) = env_json.filter(|s| !s.trim().is_empty()) {
+        if let Some(raw) = incoming {
+            let merged = match (
+                existing
+                    .env_json_secret
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok()),
+                serde_json::from_str::<serde_json::Value>(&raw).ok(),
+            ) {
+                (Some(serde_json::Value::Object(mut cur)), Some(serde_json::Value::Object(new))) => {
+                    for (k, v) in new {
+                        cur.insert(k, v);
+                    }
+                    serde_json::to_string(&serde_json::Value::Object(cur)).unwrap_or(raw)
+                }
+                _ => raw,
+            };
             existing.has_env_secret = true;
-            existing.env_json_secret = Some(raw);
+            existing.env_json_secret = Some(merged);
         }
     }
 
@@ -742,6 +763,74 @@ mod tests {
         assert_eq!(probed.last_probe_status.as_deref(), Some("connected"));
         assert_eq!(probed.cached_tools.len(), 1);
         assert_eq!(probed.cached_tools[0].name, "git_status");
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn merges_mcp_env_secrets_on_update_and_replaces_when_clear_requested() {
+        let path = std::env::temp_dir().join(format!(
+            "mateone_market_secret_merge_{}.json",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let store = LocalWorkspaceStore::open_at(&path);
+        let created = store
+            .register_mcp_server(UpsertLocalMcpServerReq {
+                id: None,
+                name: "Merge MCP".into(),
+                transport: Some("stdio".into()),
+                endpoint_or_command: "npx -y @foo/bar".into(),
+                env_json: Some(r#"{"TOKEN":"secret"}"#.into()),
+                clear_env_secret: None,
+                enabled: Some(true),
+            })
+            .expect("register");
+        assert_eq!(created.env_keys, vec!["TOKEN"]);
+
+        let merged = store
+            .update_mcp_server(
+                &created.id,
+                UpsertLocalMcpServerReq {
+                    id: None,
+                    name: "Merge MCP".into(),
+                    transport: Some("stdio".into()),
+                    endpoint_or_command: "npx -y @foo/bar".into(),
+                    env_json: Some(r#"{"DEBUG":"1"}"#.into()),
+                    clear_env_secret: None,
+                    enabled: Some(true),
+                },
+            )
+            .expect("merge update")
+            .expect("found");
+        assert_eq!(merged.env_keys, vec!["DEBUG", "TOKEN"]);
+        let raw_merged: serde_json::Value = serde_json::from_str(
+            store
+                .get_mcp_server_with_secret(&created.id)
+                .unwrap()
+                .env_json_secret
+                .as_deref()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(raw_merged["TOKEN"], "secret");
+        assert_eq!(raw_merged["DEBUG"], "1");
+
+        let replaced = store
+            .update_mcp_server(
+                &created.id,
+                UpsertLocalMcpServerReq {
+                    id: None,
+                    name: "Merge MCP".into(),
+                    transport: Some("stdio".into()),
+                    endpoint_or_command: "npx -y @foo/bar".into(),
+                    env_json: Some(r#"{"ONLY_NEW":"yes"}"#.into()),
+                    clear_env_secret: Some(true),
+                    enabled: Some(true),
+                },
+            )
+            .expect("replace update")
+            .expect("found");
+        assert_eq!(replaced.env_keys, vec!["ONLY_NEW"]);
 
         let _ = fs::remove_file(&path);
     }

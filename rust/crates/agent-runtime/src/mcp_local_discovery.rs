@@ -41,12 +41,99 @@ impl DiscoveredLocalMcpFull {
     }
 }
 
+fn tokenize_preserving_quotes(raw: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if escaped {
+            cur.push(ch);
+            escaped = false;
+            continue;
+        }
+        if let Some(q) = quote {
+            cur.push(ch);
+            if ch == '\\' && q == '"' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '\\' => {
+                cur.push(ch);
+                escaped = true;
+            }
+            '"' | '\'' => {
+                cur.push(ch);
+                quote = Some(ch);
+            }
+            c if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    tokens.push(std::mem::take(&mut cur));
+                }
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    tokens
+}
+
+fn redact_url_userinfo(tok: &str) -> String {
+    let (prefix, core, suffix) = if tok.len() >= 2
+        && ((tok.starts_with('"') && tok.ends_with('"'))
+            || (tok.starts_with('\'') && tok.ends_with('\'')))
+    {
+        (&tok[..1], &tok[1..tok.len() - 1], &tok[tok.len() - 1..])
+    } else {
+        ("", tok, "")
+    };
+    let Some(scheme_pos) = core.find("://") else {
+        return tok.to_string();
+    };
+    let after_scheme = scheme_pos + 3;
+    let rest = &core[after_scheme..];
+    let end_auth = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let auth = &rest[..end_auth];
+    let Some(at_rel) = auth.rfind('@') else {
+        return tok.to_string();
+    };
+    let userinfo = &auth[..at_rel];
+    let Some(colon_rel) = userinfo.find(':') else {
+        return tok.to_string();
+    };
+    let user = &userinfo[..colon_rel];
+    let host_and_tail = &core[after_scheme + at_rel..];
+    format!("{prefix}{}{user}:***{host_and_tail}{suffix}", &core[..after_scheme])
+}
+
+fn redact_env_kv(val: &str) -> Option<String> {
+    let (prefix, core, suffix) = if val.len() >= 2
+        && ((val.starts_with('"') && val.ends_with('"'))
+            || (val.starts_with('\'') && val.ends_with('\'')))
+    {
+        (&val[..1], &val[1..val.len() - 1], &val[val.len() - 1..])
+    } else {
+        ("", val, "")
+    };
+    let (k, _v) = core.split_once('=')?;
+    if k.is_empty() {
+        return None;
+    }
+    Some(format!("{prefix}{k}=***{suffix}"))
+}
+
 pub fn redact_endpoint_secrets(raw: &str) -> String {
     let mut out = Vec::new();
-    let tokens: Vec<&str> = raw.split_whitespace().collect();
+    let tokens = tokenize_preserving_quotes(raw);
     let mut i = 0;
     while i < tokens.len() {
-        let tok = tokens[i];
+        let tok = &tokens[i];
         let lower = tok.to_ascii_lowercase();
         let is_secret_flag = lower.starts_with("--")
             && (lower.contains("api-key")
@@ -61,14 +148,35 @@ pub fn redact_endpoint_secrets(raw: &str) -> String {
                 i += 1;
                 continue;
             }
-            out.push(tok.to_string());
+            out.push(tok.clone());
             if i + 1 < tokens.len() && !tokens[i + 1].starts_with('-') {
                 out.push("***".to_string());
                 i += 2;
                 continue;
             }
+            i += 1;
+            continue;
         }
-        out.push(tok.to_string());
+        if let Some(rest) = tok.strip_prefix("--env=") {
+            if let Some(masked) = redact_env_kv(rest) {
+                out.push(format!("--env={masked}"));
+                i += 1;
+                continue;
+            }
+        }
+        if tok == "-e" || tok == "--env" {
+            out.push(tok.clone());
+            if i + 1 < tokens.len() {
+                if let Some(masked) = redact_env_kv(&tokens[i + 1]) {
+                    out.push(masked);
+                    i += 2;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        out.push(redact_url_userinfo(tok));
         i += 1;
     }
     out.join(" ")
@@ -811,6 +919,18 @@ enabled = false
         assert_eq!(
             redact_endpoint_secrets("npx -y my-mcp --token=tok_abc --mode ro"),
             "npx -y my-mcp --token=*** --mode ro"
+        );
+        assert_eq!(
+            redact_endpoint_secrets(r#"npx -y @modelcontextprotocol/server-filesystem "/tmp/my docs""#),
+            r#"npx -y @modelcontextprotocol/server-filesystem "/tmp/my docs""#
+        );
+        assert_eq!(
+            redact_endpoint_secrets("npx -y @modelcontextprotocol/server-postgres postgresql://admin:s3cr3t@localhost:5432/db"),
+            "npx -y @modelcontextprotocol/server-postgres postgresql://admin:***@localhost:5432/db"
+        );
+        assert_eq!(
+            redact_endpoint_secrets("docker run -i -e TOKEN=xyz -e GITHUB_PERSONAL_ACCESS_TOKEN --env=API_KEY=abc img"),
+            "docker run -i -e TOKEN=*** -e GITHUB_PERSONAL_ACCESS_TOKEN --env=API_KEY=*** img"
         );
     }
 

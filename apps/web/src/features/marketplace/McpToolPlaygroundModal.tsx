@@ -75,7 +75,7 @@ export function McpToolPlaygroundModal({
     setErrorText(null);
     setLatencyMs(null);
     setHttpStatus(null);
-  }, [open, activeTool?.name]);
+  }, [open, activeTool?.name, subtitleOverride]);
 
   async function handleRun() {
     if (!activeTool) return;

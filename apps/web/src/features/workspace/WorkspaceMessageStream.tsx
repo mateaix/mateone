@@ -108,7 +108,7 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   turnChangeSets?: TurnChangeSetItem[];
   onRevertChangeSet?: (turnId: string, path?: string) => Promise<void>;
   onReapplyChangeSet?: (turnId: string, path?: string) => Promise<void>;
-  onInspectChangeSetDiff?: () => void;
+  onInspectChangeSetDiff?: (changeSet?: TurnChangeSetItem) => void;
   chatError: string | null;
   errorBannerNode: ReactNode;
   composerNode: ReactNode;
@@ -985,7 +985,7 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                         <TurnChangeSetCard
                           changeSet={cs}
                           t={t}
-                          onInspectDiff={() => onInspectChangeSetDiff?.()}
+                          onInspectDiff={() => onInspectChangeSetDiff?.(cs)}
                           onRevert={onRevertChangeSet}
                           onReapply={onReapplyChangeSet}
                         />

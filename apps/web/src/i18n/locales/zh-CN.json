@@ -1254,7 +1254,7 @@
   "eng.changeset.reapplyFile": "重新应用",
   "eng.changeset.reapplyTurn": "重新应用本轮",
   "eng.changeset.revertFailed": "回滚改动失败",
-  "eng.changeset.revertFile": "回滚",
+  "eng.changeset.revertFile": "撤销",
   "eng.changeset.revertTurn": "撤销本轮",
   "eng.changeset.reverted": "已回滚",
   "eng.monitor.activeTurns": "执行中任务",
@@ -3376,5 +3376,9 @@
   "projects.copies.conflictNotice": "「{name}」与主项目存在内容冲突，已保留副本原样，请先进入副本核对。",
   "projects.copies.cleanedNotice": "已清理隔离副本「{name}」。",
   "projects.copies.dirtyKeptNotice": "「{name}」还有未保存改动，已保留以防丢失。",
-  "projects.copies.isolatedModalBanner": "当前正在隔离副本「{name}」中工作，改动不会影响主项目，满意后可直接合入。"
+  "projects.copies.isolatedModalBanner": "当前正在隔离副本「{name}」中工作，改动不会影响主项目，满意后可直接合入。",
+  "eng.diff.turnSnapshotBanner": "正在查看本轮对话改动（{count} 个文件）",
+  "eng.diff.backToLive": "返回工作区",
+  "eng.diff.autoSavedSnapshotBanner": "改动已自动保存至本地快照：{title}",
+  "eng.diff.viewAllVersions": "查看全部版本"
 }

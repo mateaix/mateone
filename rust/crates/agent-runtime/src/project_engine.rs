@@ -562,15 +562,22 @@ pub fn inspect_version_diff(
             return Err(GitError::InvalidInput("invalid commit hash".to_string()));
         }
         let title = run_git_local(root, &["show", "-s", "--format=%s", raw_hash], true)?;
-        let names = run_git_local(root, &["show", "--pretty=format:", "--name-only", raw_hash], true)?;
+        let names = run_git_local(
+            root,
+            &["show", "-m", "--first-parent", "--pretty=format:", "--name-only", raw_hash],
+            true,
+        )?;
         let changed_files: Vec<String> = names
             .lines()
             .map(str::trim)
             .filter(|l| !l.is_empty())
             .map(|l| l.to_string())
             .collect();
-        let diff_text =
-            run_git_local(root, &["show", "--pretty=format:", "--patch", raw_hash], true)?;
+        let diff_text = run_git_local(
+            root,
+            &["show", "-m", "--first-parent", "--pretty=format:", "--patch", raw_hash],
+            true,
+        )?;
         return Ok(VersionDiffResult {
             commit_hash: raw_hash.to_string(),
             title,
@@ -910,6 +917,18 @@ mod tests {
         let diff = inspect_version_diff(&root, Some(&v2.commit_hash)).unwrap();
         assert!(diff.diff_text.contains("V2 Outline"));
         assert!(diff.changed_files.contains(&"deliverables/outline.md".to_string()));
+
+        // Verify --no-ff merge commit diff returns merged file & patch via -m --first-parent
+        let wt_dir = root.join(".mateone-worktrees/wt-diff-test");
+        fs::create_dir_all(wt_dir.parent().unwrap()).unwrap();
+        crate::worktree::create_worktree(&root, &wt_dir, "mateone/wt-diff-test").unwrap();
+        fs::write(wt_dir.join("merged_note.txt"), "hello merged diff\n").unwrap();
+        let merge_res = merge_project_worktree_safe(&root, &wt_dir, Some("merge note"), true).unwrap();
+        assert!(merge_res.merged);
+        let head_hash = run_git_local(&root, &["rev-parse", "HEAD"], true).unwrap();
+        let merge_diff = inspect_version_diff(&root, Some(&head_hash)).unwrap();
+        assert!(merge_diff.changed_files.contains(&"merged_note.txt".to_string()));
+        assert!(merge_diff.diff_text.contains("+hello merged diff"));
 
         // Create uncommitted dirty change, then rollback to v1
         fs::write(root.join("README.md"), "# Dirty Edit\n").unwrap();

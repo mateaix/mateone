@@ -1372,10 +1372,7 @@ export function WorkspaceIdeView({
             turnChangeSets={eng.turnChangeSets}
             onRevertChangeSet={eng.handleRevertTurnChangeSet}
             onReapplyChangeSet={eng.handleReapplyTurnChangeSet}
-            onInspectChangeSetDiff={() => {
-              setInspectorOpen(true);
-              setInspectorTab('diff');
-            }}
+            onInspectChangeSetDiff={(cs) => { eng.setInspectedChangeSet(cs ?? null); setInspectorOpen(true); setInspectorTab('diff'); }}
             chatError={chatError}
             errorBannerNode={chatError ? renderChatErrorBanner(chatError) : null}
             composerNode={renderComposerCard('above')}
@@ -1452,7 +1449,7 @@ export function WorkspaceIdeView({
           filesError={filesError} filteredFiles={filteredFiles} selectedFile={selectedFile}
           onOpenFile={(rel) => void handleOpenFile(rel)} diffStaged={diffStaged} onSetDiffStaged={setDiffStaged}
           onRefreshDiff={() => void loadGitDiff(diffStaged)}
-          gitContext={gitContext}
+          gitContext={gitContext} inspectedChangeSet={eng.inspectedChangeSet} onClearInspectedChangeSet={() => eng.setInspectedChangeSet(null)}
           diffError={diffError}
           diffResult={diffResult}
           termCmd={termCmd}

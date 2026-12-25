@@ -1254,7 +1254,7 @@
   "eng.changeset.reapplyFile": "Reapply",
   "eng.changeset.reapplyTurn": "Reapply Turn",
   "eng.changeset.revertFailed": "Failed to revert changes",
-  "eng.changeset.revertFile": "Revert",
+  "eng.changeset.revertFile": "Undo",
   "eng.changeset.revertTurn": "Undo turn",
   "eng.changeset.reverted": "Reverted",
   "eng.monitor.activeTurns": "Active Turns",
@@ -3376,5 +3376,9 @@
   "projects.copies.conflictNotice": "\"{name}\" conflicts with the main project; kept intact so you can review it safely.",
   "projects.copies.cleanedNotice": "Removed isolated copy \"{name}\".",
   "projects.copies.dirtyKeptNotice": "\"{name}\" still has unsaved changes and was kept safe.",
-  "projects.copies.isolatedModalBanner": "Working in isolated copy \"{name}\". Changes stay separate from the main project until you merge."
+  "projects.copies.isolatedModalBanner": "Working in isolated copy \"{name}\". Changes stay separate from the main project until you merge.",
+  "eng.diff.turnSnapshotBanner": "Viewing this turn's changes ({count} files)",
+  "eng.diff.backToLive": "Back to live",
+  "eng.diff.autoSavedSnapshotBanner": "Changes auto-saved to local snapshot: {title}",
+  "eng.diff.viewAllVersions": "All versions"
 }

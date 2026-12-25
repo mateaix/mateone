@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSplitDiffRows,
   parseMarkdownDiffLines,
+  turnChangeSetToUnifiedDiff,
 } from '../features/workspace/diffViewHelpers';
 import {
   isShellLanguage,
@@ -42,6 +43,60 @@ describe('Chat & coding UX upgrade helpers', () => {
       expect(parsed.additions).toBe(1);
       expect(parsed.deletions).toBe(1);
       expect(parsed.lines.map((l) => l.lineNum)).toEqual([1, 2, 3]);
+    });
+  });
+
+  describe('turnChangeSetToUnifiedDiff', () => {
+    it('formats created, modified, and deleted entries as unified diff text', () => {
+      const unified = turnChangeSetToUnifiedDiff({
+        turnId: 'turn_1',
+        sessionId: 'sess_1',
+        recordedAtMs: 1,
+        totalAdded: 2,
+        totalRemoved: 1,
+        revertedPaths: [],
+        files: [
+          {
+            path: 'plan_b.txt',
+            kind: 'created',
+            addedLines: 1,
+            removedLines: 0,
+            hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 1, lines: [{ kind: 'added', newLine: 1, content: 'option B' }] }],
+          },
+          {
+            path: 'app.ts',
+            kind: 'modified',
+            addedLines: 1,
+            removedLines: 1,
+            hunks: [{
+              oldStart: 1,
+              oldCount: 2,
+              newStart: 1,
+              newCount: 2,
+              lines: [
+                { kind: 'context', oldLine: 1, newLine: 1, content: 'const a = 1;' },
+                { kind: 'removed', oldLine: 2, content: 'const b = 2;' },
+                { kind: 'added', newLine: 2, content: 'const b = 3;' },
+              ],
+            }],
+          },
+          {
+            path: 'old.txt',
+            kind: 'deleted',
+            addedLines: 0,
+            removedLines: 0,
+            hunks: [],
+          },
+        ],
+      });
+      expect(unified).toContain('diff --git a/plan_b.txt b/plan_b.txt');
+      expect(unified).toContain('new file mode 100644');
+      expect(unified).toContain('+++ b/plan_b.txt');
+      expect(unified).toContain('+option B');
+      expect(unified).toContain('-const b = 2;');
+      expect(unified).toContain('+const b = 3;');
+      expect(unified).toContain('deleted file mode 100644');
+      expect(unified).toContain('+++ /dev/null');
     });
   });
 

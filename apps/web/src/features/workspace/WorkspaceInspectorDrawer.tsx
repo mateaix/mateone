@@ -8,19 +8,33 @@ import {
   GitBranch,
   GitCompare,
   HardDrive,
+  History,
   Play,
   Plus,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Terminal,
   X,
 } from 'lucide-react';
-import type { GitWorktreeItem, RuntimeResourceSnapshot } from '../../lib/engineeringApi';
+import type {
+  GitWorktreeItem,
+  RuntimeResourceSnapshot,
+  TurnChangeSetItem,
+} from '../../lib/engineeringApi';
 import type { ExecutionPlane } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { UiModal } from '../../components/ui';
 import { sanitizeSvgMarkup } from '../../lib/svgSanitizer';
+import {
+  inspectProjectVersionDiff,
+  listProjectVersionHistory,
+} from '../projects/projectsApi';
+import { findProjectByRootPath } from '../projects/projectsStore';
+import { ProjectVersionPanel } from '../projects/ProjectVersionPanel';
 import { wrapHtmlForSandboxPreview } from './deliverableArtifacts';
+import { turnChangeSetToUnifiedDiff } from './diffViewHelpers';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
 import { ProjectFolderDialog } from './ProjectFolderDialog';
 import { ResourceMonitorPanel } from './ResourceMonitorPanel';
@@ -103,6 +117,8 @@ export interface WorkspaceInspectorDrawerProps {
   gitContext: GitContextInfo | null;
   diffError: string | null;
   diffResult: GitDiffResult | null;
+  inspectedChangeSet?: TurnChangeSetItem | null;
+  onClearInspectedChangeSet?: () => void;
   termCmd: string;
   onTermCmdChange: (next: string) => void;
   termRunning: boolean;
@@ -150,6 +166,8 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
     gitContext,
     diffError,
     diffResult,
+    inspectedChangeSet = null,
+    onClearInspectedChangeSet,
     termCmd,
     onTermCmdChange,
     termRunning,
@@ -180,6 +198,37 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
   );
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [latestSnapshot, setLatestSnapshot] = useState<{ title: string; diffText: string } | null>(null);
+  const managedProject = findProjectByRootPath(workspaceRoot);
+  const liveDiffText = diffResult?.diffText ?? '';
+
+  useEffect(() => {
+    setLatestSnapshot(null);
+    if (inspectorTab !== 'diff' || inspectedChangeSet || liveDiffText.trim() || !managedProject) {
+      return;
+    }
+    let cancelled = false;
+    void listProjectVersionHistory(workspaceRoot, 1)
+      .then(async (entries) => {
+        if (cancelled) return;
+        const head = Array.isArray(entries) ? entries[0] : undefined;
+        if (!head?.commitHash) return;
+        const diff = await inspectProjectVersionDiff(workspaceRoot, head.commitHash);
+        if (!cancelled) {
+          setLatestSnapshot({
+            title: diff.title || head.title,
+            diffText: diff.diffText || '',
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLatestSnapshot(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inspectorTab, inspectedChangeSet, liveDiffText, managedProject?.id, workspaceRoot, gitContext?.headCommit]);
   const [highlightedLine, setHighlightedLine] = useState<{ path: string; line: number | null } | null>(
     () => {
       if (typeof window === 'undefined') return null;
@@ -383,7 +432,10 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             type="button"
             onClick={() => {
               if (inspectorTab === 'files') onRefreshFiles();
-              if (inspectorTab === 'diff') onRefreshDiff();
+              if (inspectorTab === 'diff') {
+                onClearInspectedChangeSet?.();
+                onRefreshDiff();
+              }
               if (inspectorTab === 'monitor') onRefreshResources?.();
             }}
             className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
@@ -602,10 +654,13 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 )}
                 <button
                   type="button"
-                  onClick={() => onSetDiffStaged(false)}
+                  onClick={() => {
+                    onClearInspectedChangeSet?.();
+                    onSetDiffStaged(false);
+                  }}
                   className="inline-flex h-6 cursor-pointer items-center rounded border px-2 text-[11px] whitespace-nowrap"
                   style={{
-                    borderColor: !diffStaged
+                    borderColor: !diffStaged && !inspectedChangeSet
                       ? 'var(--mo-composer-border-focus)'
                       : 'var(--mo-border-default)',
                   }}
@@ -614,10 +669,13 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSetDiffStaged(true)}
+                  onClick={() => {
+                    onClearInspectedChangeSet?.();
+                    onSetDiffStaged(true);
+                  }}
                   className="inline-flex h-6 cursor-pointer items-center rounded border px-2 text-[11px] whitespace-nowrap"
                   style={{
-                    borderColor: diffStaged
+                    borderColor: diffStaged && !inspectedChangeSet
                       ? 'var(--mo-composer-border-focus)'
                       : 'var(--mo-border-default)',
                   }}
@@ -704,16 +762,88 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 </div>
               </div>
             )}
-            <InteractiveDiffReviewer
-              diffText={diffResult?.diffText ?? ''}
-              workspaceRoot={workspaceRoot}
-              branch={gitContext?.branch ?? 'main'}
-              scope={diffStaged ? 'staged' : 'unstaged'}
-              isZh={preferZh}
-              streaming={streaming}
-              emptyLabel={t('workspace.diffClean')}
-              onSendFeedback={onSendDiffFeedback}
-            />
+            {(() => {
+              const turnDiffText = inspectedChangeSet
+                ? turnChangeSetToUnifiedDiff(inspectedChangeSet)
+                : '';
+              const showSnapshotFallback =
+                !inspectedChangeSet &&
+                !liveDiffText.trim() &&
+                Boolean(managedProject && latestSnapshot?.diffText?.trim());
+              const effectiveDiffText = inspectedChangeSet
+                ? turnDiffText
+                : liveDiffText.trim()
+                  ? liveDiffText
+                  : showSnapshotFallback
+                    ? latestSnapshot!.diffText
+                    : '';
+              return (
+                <>
+                  {inspectedChangeSet && (
+                    <div
+                      data-testid="diff-turn-snapshot-banner"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-primary)',
+                      }}
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <History className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                        <span className="truncate">
+                          {t('eng.diff.turnSnapshotBanner', { count: inspectedChangeSet.files.length })}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="diff-back-to-live-btn"
+                        onClick={() => onClearInspectedChangeSet?.()}
+                        className="mo-hover h-5 shrink-0 cursor-pointer rounded border px-2 text-[10.5px]"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        {t('eng.diff.backToLive')}
+                      </button>
+                    </div>
+                  )}
+                  {showSnapshotFallback && (
+                    <div
+                      data-testid="diff-auto-saved-banner"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px]"
+                      style={{ color: 'var(--mo-fg-primary)' }}
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <span className="truncate">
+                          {t('eng.diff.autoSavedSnapshotBanner', { title: latestSnapshot!.title })}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="diff-view-all-versions-btn"
+                        onClick={() => setVersionModalOpen(true)}
+                        className="mo-hover h-5 shrink-0 cursor-pointer rounded border border-emerald-500/40 px-2 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300"
+                      >
+                        {t('eng.diff.viewAllVersions')}
+                      </button>
+                    </div>
+                  )}
+                  <InteractiveDiffReviewer
+                    diffText={effectiveDiffText}
+                    workspaceRoot={workspaceRoot}
+                    branch={gitContext?.branch ?? 'main'}
+                    scope={diffStaged ? 'staged' : 'unstaged'}
+                    isZh={preferZh}
+                    streaming={streaming}
+                    emptyLabel={t('workspace.diffClean')}
+                    onSendFeedback={onSendDiffFeedback}
+                  />
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -849,6 +979,17 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
           setPickerOpen(false);
         }}
       />
+      {managedProject && (
+        <UiModal
+          open={versionModalOpen}
+          onClose={() => setVersionModalOpen(false)}
+          title={managedProject.name}
+          subtitle={t('projects.workspace.versionModalSubtitle')}
+          size="lg"
+        >
+          <ProjectVersionPanel rootPath={workspaceRoot} />
+        </UiModal>
+      )}
     </aside>
   );
 }

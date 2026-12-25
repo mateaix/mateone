@@ -1254,7 +1254,7 @@
   "eng.changeset.reapplyFile": "Reaplicar",
   "eng.changeset.reapplyTurn": "Reaplicar Turno",
   "eng.changeset.revertFailed": "Error al revertir cambios",
-  "eng.changeset.revertFile": "Revertir",
+  "eng.changeset.revertFile": "Deshacer",
   "eng.changeset.revertTurn": "Deshacer turno",
   "eng.changeset.reverted": "Revertido",
   "eng.monitor.activeTurns": "Turnos activos",
@@ -3376,5 +3376,9 @@
   "projects.copies.conflictNotice": "«{name}» tiene conflictos con el principal; se conservó intacta para revisarla.",
   "projects.copies.cleanedNotice": "Se eliminó la copia aislada «{name}».",
   "projects.copies.dirtyKeptNotice": "«{name}» aún tiene cambios sin guardar y se conservó.",
-  "projects.copies.isolatedModalBanner": "Trabajas en la copia aislada «{name}». Los cambios no afectan al principal hasta que los integres."
+  "projects.copies.isolatedModalBanner": "Trabajas en la copia aislada «{name}». Los cambios no afectan al principal hasta que los integres.",
+  "eng.diff.turnSnapshotBanner": "Viendo los cambios de este turno ({count} archivos)",
+  "eng.diff.backToLive": "Volver al área",
+  "eng.diff.autoSavedSnapshotBanner": "Cambios guardados en instantánea local: {title}",
+  "eng.diff.viewAllVersions": "Ver versiones"
 }

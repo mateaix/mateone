@@ -3376,5 +3376,9 @@
   "projects.copies.conflictNotice": "「{name}」はメインと競合しているため、確認できるようそのまま保持しました。",
   "projects.copies.cleanedNotice": "隔離コピー「{name}」を削除しました。",
   "projects.copies.dirtyKeptNotice": "「{name}」に未保存の変更があるため保持しました。",
-  "projects.copies.isolatedModalBanner": "隔離コピー「{name}」で作業中です。統合するまでメインには影響しません。"
+  "projects.copies.isolatedModalBanner": "隔離コピー「{name}」で作業中です。統合するまでメインには影響しません。",
+  "eng.diff.turnSnapshotBanner": "このターンの変更を表示中（{count} ファイル）",
+  "eng.diff.backToLive": "作業ツリーへ",
+  "eng.diff.autoSavedSnapshotBanner": "ローカルスナップショットに自動保存済み：{title}",
+  "eng.diff.viewAllVersions": "全バージョン"
 }

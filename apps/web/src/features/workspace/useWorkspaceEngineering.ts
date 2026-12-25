@@ -73,6 +73,7 @@ export function useWorkspaceEngineering(params: {
 
   const [permissionCards, setPermissionCards] = useState<PermissionCardEntry[]>([]);
   const [turnChangeSets, setTurnChangeSets] = useState<TurnChangeSetItem[]>([]);
+  const [inspectedChangeSet, setInspectedChangeSet] = useState<TurnChangeSetItem | null>(null);
   const [liveUsage, setLiveUsage] = useState<{ inputTokens: number; outputTokens: number }>({
     inputTokens: 0,
     outputTokens: 0,
@@ -173,6 +174,7 @@ export function useWorkspaceEngineering(params: {
 
   useEffect(() => {
     setPermissionCards([]);
+    setInspectedChangeSet(null);
     setLiveUsage({ inputTokens: 0, outputTokens: 0 });
     if (!selectedId) {
       setTurnChangeSets([]);
@@ -470,6 +472,8 @@ export function useWorkspaceEngineering(params: {
   return {
     permissionCards,
     turnChangeSets,
+    inspectedChangeSet,
+    setInspectedChangeSet,
     liveUsage,
     setLiveUsage,
     worktrees,

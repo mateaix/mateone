@@ -1,3 +1,4 @@
+import type { TurnChangeSetItem } from '../../lib/engineeringApi';
 import type { ParsedDiffLine } from './diffReviewModel';
 
 export interface MarkdownDiffDisplayLine {
@@ -135,4 +136,36 @@ export function buildSplitDiffRows(lines: readonly ParsedDiffLine[]): SplitDiffR
   }
 
   return rows;
+}
+
+/**
+ * Converts a persisted TurnChangeSetItem into standard unified diff text so
+ * InteractiveDiffReviewer can display turn snapshots identically to live git diff.
+ */
+export function turnChangeSetToUnifiedDiff(changeSet: TurnChangeSetItem): string {
+  const out: string[] = [];
+  for (const file of changeSet.files) {
+    const cleanPath = file.path.replace(/^\/+/, '');
+    out.push(`diff --git a/${cleanPath} b/${cleanPath}`);
+    if (file.kind === 'created') {
+      out.push('new file mode 100644');
+      out.push('--- /dev/null');
+      out.push(`+++ b/${cleanPath}`);
+    } else if (file.kind === 'deleted') {
+      out.push('deleted file mode 100644');
+      out.push(`--- a/${cleanPath}`);
+      out.push('+++ /dev/null');
+    } else {
+      out.push(`--- a/${cleanPath}`);
+      out.push(`+++ b/${cleanPath}`);
+    }
+    for (const hunk of file.hunks) {
+      out.push(`@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@`);
+      for (const ln of hunk.lines) {
+        const prefix = ln.kind === 'added' ? '+' : ln.kind === 'removed' ? '-' : ' ';
+        out.push(`${prefix}${ln.content}`);
+      }
+    }
+  }
+  return out.join('\n');
 }

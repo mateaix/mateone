@@ -1,5 +1,6 @@
 mod command;
 mod images;
+pub mod mcp_inject;
 mod parser;
 mod peers;
 mod probe;
@@ -303,7 +304,7 @@ async fn run_cli_turn_inner(
     }
 
     let prepared = prepare_cli_prompt_and_images(&req.prompt, &req.images);
-    let spec = build_cli_command_spec_with_images(req, &prepared.clean_prompt, &prepared.images);
+    let mut spec = build_cli_command_spec_with_images(req, &prepared.clean_prompt, &prepared.images);
     let resolved_bin = req
         .binary_path
         .as_deref()
@@ -323,7 +324,7 @@ async fn run_cli_turn_inner(
             find_binary_candidates(candidates).unwrap_or_else(|| spec.binary.clone())
         });
     let base_env: BTreeMap<String, String> = std::env::vars().collect();
-    let child_env = build_cli_env_for_request(
+    let mut child_env = build_cli_env_for_request(
         canonical,
         req.credential_mode,
         req.base_url.as_deref(),
@@ -331,6 +332,16 @@ async fn run_cli_turn_inner(
         req.model.as_deref(),
         &base_env,
     );
+    if matches!(canonical, "claude-code" | "codex") {
+        if let Some(target) = mcp_inject::probe_local_mcp_gateway().await {
+            mcp_inject::apply_cli_mcp_injection(
+                canonical,
+                &mut spec.args,
+                &mut child_env,
+                &target,
+            );
+        }
+    }
 
     let mut cmd = Command::new(&resolved_bin);
     cmd.args(&spec.args)

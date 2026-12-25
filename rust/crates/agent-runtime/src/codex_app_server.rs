@@ -762,7 +762,7 @@ pub async fn run_codex_app_server_turn(
         .map(ToString::to_string)
         .unwrap_or_else(|| find_binary_candidates(&["codex"]).unwrap_or_else(|| "codex".to_string()));
     let base_env: BTreeMap<String, String> = std::env::vars().collect();
-    let child_env = build_cli_env(
+    let mut child_env = build_cli_env(
         "codex",
         req.credential_mode,
         req.base_url.as_deref(),
@@ -770,7 +770,14 @@ pub async fn run_codex_app_server_turn(
         &base_env,
     );
     let pool_key = CodexPoolKey::from_req(canonical_cwd, &resolved_bin, req);
-    let extra_args = codex_custom_provider_config_args(req.credential_mode, req.base_url.as_deref());
+    let mut extra_args =
+        codex_custom_provider_config_args(req.credential_mode, req.base_url.as_deref());
+    if let Some(target) = crate::cli_adapter::mcp_inject::probe_local_mcp_gateway().await {
+        extra_args.extend(crate::cli_adapter::mcp_inject::codex_mcp_config_args(
+            &target,
+            &mut child_env,
+        ));
+    }
 
     let mut proc = match active_turns.codex_pool.take_warm(&pool_key) {
         Some(p) => p,

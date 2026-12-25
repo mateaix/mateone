@@ -3,8 +3,8 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use super::types::{
-    LocalMcpServerRecord, LocalPluginRecord, LocalSkillRecord, UpsertLocalMcpServerReq,
-    UpsertLocalPluginReq, UpsertLocalSkillReq,
+    CachedMcpTool, LocalMcpServerPublic, LocalMcpServerRecord, LocalPluginRecord, LocalSkillRecord,
+    UpsertLocalMcpServerReq, UpsertLocalPluginReq, UpsertLocalSkillReq,
 };
 use super::LocalWorkspaceStore;
 
@@ -191,6 +191,10 @@ impl LocalWorkspaceStore {
                     env_json_secret: None,
                     enabled: true,
                     created_at: now,
+                    last_probe_status: None,
+                    last_probe_error: None,
+                    last_probed_at: None,
+                    cached_tools: Vec::new(),
                 });
             }
         }
@@ -413,15 +417,51 @@ impl LocalWorkspaceStore {
         Ok(removed)
     }
 
-    pub fn list_mcp_servers(&self) -> Vec<LocalMcpServerRecord> {
+    pub fn list_mcp_servers(&self) -> Vec<LocalMcpServerPublic> {
+        let _ = self.ensure_marketplace_seeded();
+        self.data
+            .read()
+            .mcp_servers
+            .iter()
+            .map(LocalMcpServerPublic::from)
+            .collect()
+    }
+
+    pub fn list_mcp_servers_with_secrets(&self) -> Vec<LocalMcpServerRecord> {
         let _ = self.ensure_marketplace_seeded();
         self.data.read().mcp_servers.clone()
+    }
+
+    pub fn get_mcp_server_with_secret(&self, id: &str) -> Option<LocalMcpServerRecord> {
+        let _ = self.ensure_marketplace_seeded();
+        self.data
+            .read()
+            .mcp_servers
+            .iter()
+            .find(|m| m.id == id)
+            .cloned()
+    }
+
+    fn apply_mcp_secret_update(
+        existing: &mut LocalMcpServerRecord,
+        env_json: Option<String>,
+        clear_env_secret: Option<bool>,
+    ) {
+        if clear_env_secret == Some(true) {
+            existing.has_env_secret = false;
+            existing.env_json_secret = None;
+            return;
+        }
+        if let Some(raw) = env_json.filter(|s| !s.trim().is_empty()) {
+            existing.has_env_secret = true;
+            existing.env_json_secret = Some(raw);
+        }
     }
 
     pub fn register_mcp_server(
         &self,
         req: UpsertLocalMcpServerReq,
-    ) -> Result<LocalMcpServerRecord, String> {
+    ) -> Result<LocalMcpServerPublic, String> {
         let _ = self.ensure_marketplace_seeded();
         let name = req.name.trim().to_string();
         let endpoint = req.endpoint_or_command.trim().to_string();
@@ -435,56 +475,133 @@ impl LocalWorkspaceStore {
             .filter(|s| !s.is_empty())
             .unwrap_or("stdio")
             .to_string();
+        let clear_secret = req.clear_env_secret;
         let env_secret = req.env_json.filter(|s| !s.trim().is_empty());
-        let has_env = env_secret.is_some();
         let enabled = req.enabled.unwrap_or(true);
+        let match_id = req.id.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let now = Utc::now().timestamp_millis();
 
         let mut guard = self.data.write();
-        if let Some(existing) = guard
-            .mcp_servers
-            .iter_mut()
-            .find(|m| m.name.eq_ignore_ascii_case(&name))
-        {
+        if let Some(existing) = guard.mcp_servers.iter_mut().find(|m| {
+            match_id.is_some_and(|mid| m.id == mid) || m.name.eq_ignore_ascii_case(&name)
+        }) {
+            let endpoint_changed =
+                existing.transport != transport || existing.endpoint_or_command != endpoint;
+            existing.name = name;
             existing.transport = transport;
             existing.endpoint_or_command = endpoint;
-            if has_env {
-                existing.has_env_secret = true;
-                existing.env_json_secret = env_secret;
-            }
+            Self::apply_mcp_secret_update(existing, env_secret, clear_secret);
             existing.enabled = enabled;
-            let out = existing.clone();
+            if endpoint_changed || clear_secret == Some(true) {
+                existing.last_probe_status = None;
+                existing.last_probe_error = None;
+            }
+            let out = LocalMcpServerPublic::from(&*existing);
             self.persist_locked(&guard)?;
             return Ok(out);
         }
 
+        let has_env = env_secret.is_some() && clear_secret != Some(true);
         let created = LocalMcpServerRecord {
             id: format!("lmcp_{}", Uuid::new_v4().simple()),
             name,
             transport,
             endpoint_or_command: endpoint,
             has_env_secret: has_env,
-            env_json_secret: env_secret,
+            env_json_secret: if has_env { env_secret } else { None },
             enabled,
             created_at: now,
+            last_probe_status: None,
+            last_probe_error: None,
+            last_probed_at: None,
+            cached_tools: Vec::new(),
         };
-        guard.mcp_servers.insert(0, created.clone());
+        let out = LocalMcpServerPublic::from(&created);
+        guard.mcp_servers.insert(0, created);
         self.persist_locked(&guard)?;
-        Ok(created)
+        Ok(out)
+    }
+
+    pub fn update_mcp_server(
+        &self,
+        id: &str,
+        req: UpsertLocalMcpServerReq,
+    ) -> Result<Option<LocalMcpServerPublic>, String> {
+        let _ = self.ensure_marketplace_seeded();
+        let name = req.name.trim().to_string();
+        let endpoint = req.endpoint_or_command.trim().to_string();
+        if name.is_empty() || endpoint.is_empty() {
+            return Err("name and endpointOrCommand are required".into());
+        }
+        let mut guard = self.data.write();
+        let Some(existing) = guard.mcp_servers.iter_mut().find(|m| m.id == id) else {
+            return Ok(None);
+        };
+        let transport = req
+            .transport
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&existing.transport)
+            .to_string();
+        let endpoint_changed =
+            existing.transport != transport || existing.endpoint_or_command != endpoint;
+        let secret_touched = req.env_json.as_deref().is_some_and(|s| !s.trim().is_empty())
+            || req.clear_env_secret == Some(true);
+        existing.name = name;
+        existing.transport = transport;
+        existing.endpoint_or_command = endpoint;
+        Self::apply_mcp_secret_update(existing, req.env_json, req.clear_env_secret);
+        if let Some(enabled) = req.enabled {
+            existing.enabled = enabled;
+        }
+        if endpoint_changed || secret_touched {
+            existing.last_probe_status = None;
+            existing.last_probe_error = None;
+        }
+        let out = LocalMcpServerPublic::from(&*existing);
+        self.persist_locked(&guard)?;
+        Ok(Some(out))
     }
 
     pub fn toggle_mcp_server(
         &self,
         id: &str,
         enabled: bool,
-    ) -> Result<Option<LocalMcpServerRecord>, String> {
+    ) -> Result<Option<LocalMcpServerPublic>, String> {
         let _ = self.ensure_marketplace_seeded();
         let mut guard = self.data.write();
         let Some(m) = guard.mcp_servers.iter_mut().find(|m| m.id == id) else {
             return Ok(None);
         };
         m.enabled = enabled;
-        let out = m.clone();
+        let out = LocalMcpServerPublic::from(&*m);
+        self.persist_locked(&guard)?;
+        Ok(Some(out))
+    }
+
+    pub fn record_mcp_probe_result(
+        &self,
+        id: &str,
+        ok: bool,
+        tools: Option<Vec<CachedMcpTool>>,
+        error: Option<String>,
+    ) -> Result<Option<LocalMcpServerPublic>, String> {
+        let _ = self.ensure_marketplace_seeded();
+        let mut guard = self.data.write();
+        let Some(m) = guard.mcp_servers.iter_mut().find(|m| m.id == id) else {
+            return Ok(None);
+        };
+        m.last_probed_at = Some(Utc::now().timestamp_millis());
+        if ok {
+            m.last_probe_status = Some("connected".to_string());
+            m.last_probe_error = None;
+            m.cached_tools = tools.unwrap_or_default();
+        } else {
+            m.last_probe_status = Some("error".to_string());
+            m.last_probe_error = error;
+        }
+        let out = LocalMcpServerPublic::from(&*m);
         self.persist_locked(&guard)?;
         Ok(Some(out))
     }
@@ -537,14 +654,20 @@ mod tests {
 
             let mcp = store
                 .register_mcp_server(UpsertLocalMcpServerReq {
+                    id: None,
                     name: "Local Git MCP".into(),
                     transport: Some("stdio".into()),
                     endpoint_or_command: "npx -y @modelcontextprotocol/server-git".into(),
-                    env_json: Some(r#"{"TOKEN":"secret"}"#.into()),
+                    env_json: Some(r#"{"TOKEN":"secret","API_KEY":"abc"}"#.into()),
+                    clear_env_secret: None,
                     enabled: Some(true),
                 })
                 .expect("register mcp");
             assert!(mcp.has_env_secret);
+            assert_eq!(mcp.env_keys, vec!["API_KEY", "TOKEN"]);
+            let pub_json = serde_json::to_string(&mcp).unwrap();
+            assert!(!pub_json.contains("secret"));
+            assert!(!pub_json.contains("abc"));
         }
 
         let reopened = LocalWorkspaceStore::open_at(&path);
@@ -552,10 +675,74 @@ mod tests {
             .list_plugins()
             .iter()
             .any(|p| p.plugin_id == "custom-audit" && !p.enabled));
-        assert!(reopened
+        let git_mcp = reopened
             .list_mcp_servers()
-            .iter()
-            .any(|m| m.name == "Local Git MCP"));
+            .into_iter()
+            .find(|m| m.name == "Local Git MCP")
+            .expect("git mcp persisted");
+        assert!(git_mcp.has_env_secret);
+        assert_eq!(git_mcp.env_keys, vec!["API_KEY", "TOKEN"]);
+        let raw_mcp = reopened
+            .get_mcp_server_with_secret(&git_mcp.id)
+            .expect("raw secret persisted across restart");
+        assert_eq!(
+            raw_mcp.env_json_secret.as_deref(),
+            Some(r#"{"TOKEN":"secret","API_KEY":"abc"}"#)
+        );
+
+        let updated = reopened
+            .update_mcp_server(
+                &git_mcp.id,
+                UpsertLocalMcpServerReq {
+                    id: None,
+                    name: "Local Git MCP v2".into(),
+                    transport: Some("stdio".into()),
+                    endpoint_or_command: "npx -y @modelcontextprotocol/server-git".into(),
+                    env_json: None,
+                    clear_env_secret: None,
+                    enabled: Some(true),
+                },
+            )
+            .expect("update")
+            .expect("found");
+        assert_eq!(updated.name, "Local Git MCP v2");
+        assert!(updated.has_env_secret, "omitting env_json must preserve secret");
+
+        let cleared = reopened
+            .update_mcp_server(
+                &git_mcp.id,
+                UpsertLocalMcpServerReq {
+                    id: None,
+                    name: "Local Git MCP v2".into(),
+                    transport: Some("stdio".into()),
+                    endpoint_or_command: "npx -y @modelcontextprotocol/server-git".into(),
+                    env_json: None,
+                    clear_env_secret: Some(true),
+                    enabled: Some(true),
+                },
+            )
+            .expect("clear")
+            .expect("found");
+        assert!(!cleared.has_env_secret);
+        assert!(cleared.env_keys.is_empty());
+
+        let probed = reopened
+            .record_mcp_probe_result(
+                &git_mcp.id,
+                true,
+                Some(vec![CachedMcpTool {
+                    name: "git_status".into(),
+                    description: "Check git status".into(),
+                    input_schema: serde_json::json!({ "type": "object" }),
+                }]),
+                None,
+            )
+            .expect("probe ok")
+            .expect("found");
+        assert_eq!(probed.last_probe_status.as_deref(), Some("connected"));
+        assert_eq!(probed.cached_tools.len(), 1);
+        assert_eq!(probed.cached_tools[0].name, "git_status");
+
         let _ = fs::remove_file(&path);
     }
 

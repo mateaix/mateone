@@ -17,7 +17,12 @@ async fn main() {
         .parse()
         .expect("invalid MATEONE_MCP_ADDR");
 
-    let app = build_router(McpGatewayState::new());
+    let state = McpGatewayState::new();
+    let ext_for_hydrate = state.external.clone();
+    tokio::spawn(async move {
+        ext_for_hydrate.hydrate_from_local_workspace_file().await;
+    });
+    let app = build_router(state);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .expect("bind mateone-mcp-gateway");

@@ -1,5 +1,7 @@
 pub mod browser;
 pub mod docs;
+pub mod external;
+pub mod external_helpers;
 pub mod ghost_tools;
 pub mod host;
 pub mod jsonrpc;

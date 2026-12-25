@@ -20,9 +20,12 @@ use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 use crate::browser::BrowserSessionManager;
 use crate::docs::{extract_markdown_outline, install_doc_tools};
+use crate::external::{ExternalMcpManager, ExternalMcpServerSpec};
 use crate::ghost_tools::GhostPluginRegistry;
 use crate::host::{McpGatewayHost, RegisteredMcpServer};
-use crate::jsonrpc::JsonRpcRequest;
+use crate::jsonrpc::{
+    JsonRpcRequest, JsonRpcResponse, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND,
+};
 use crate::mcp_apps::{sanitize_rich_answer, validate_html_csp, McpAppViewStateStore};
 use crate::voice::{
     estimate_voice_call_cost, evaluate_refinement_guard, VoiceCallPricingRequest,
@@ -31,6 +34,7 @@ use crate::voice::{
 #[derive(Clone)]
 pub struct McpGatewayState {
     pub host: Arc<McpGatewayHost>,
+    pub external: Arc<ExternalMcpManager>,
     pub ghost: Arc<GhostPluginRegistry>,
     pub apps: Arc<McpAppViewStateStore>,
     pub browser: Arc<BrowserSessionManager>,
@@ -55,8 +59,10 @@ impl McpGatewayState {
         crate::memory_tools::install_memory_tools(&host);
         crate::project_tools::install_project_tools(&host);
         crate::orca_tools::install_orca_tools(&host);
+        let external = Arc::new(ExternalMcpManager::new());
         Self {
             host,
+            external,
             ghost,
             apps,
             browser,
@@ -120,6 +126,22 @@ pub struct VoiceRefineRequest {
     pub refined_transcript: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalCallRequest {
+    pub server: ExternalMcpServerSpec,
+    pub tool_name: String,
+    #[serde(default)]
+    pub arguments: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalSyncRequest {
+    #[serde(default)]
+    pub servers: Vec<ExternalMcpServerSpec>,
+}
+
 pub fn build_router(state: McpGatewayState) -> Router {
     Router::new()
         .route("/health", get(health))
@@ -127,6 +149,9 @@ pub fn build_router(state: McpGatewayState) -> Router {
         .route("/mcp", post(handle_mcp_rpc))
         .route("/v1/tools", get(list_tools))
         .route("/v1/tools/call", post(call_tool_direct))
+        .route("/v1/external/probe", post(probe_external_mcp))
+        .route("/v1/external/call", post(call_external_mcp))
+        .route("/v1/external/sync", post(sync_external_mcps))
         .route("/v1/servers", get(list_servers).post(register_server))
         .route(
             "/v1/ghost/plugins",
@@ -184,10 +209,13 @@ async fn enforce_local_http_security(req: Request<Body>, next: Next) -> Response
 }
 
 async fn health(State(state): State<McpGatewayState>) -> impl IntoResponse {
+    let external_tools = state.external.list_aggregated_tools().len();
     Json(serde_json::json!({
         "status": "ok",
         "service": "mateone-mcp-gateway",
-        "tools": state.host.list_tools().len(),
+        "tools": state.host.list_tools().len() + external_tools,
+        "builtinTools": state.host.list_tools().len(),
+        "externalTools": external_tools,
         "servers": state.host.list_servers().len(),
     }))
 }
@@ -224,24 +252,116 @@ async fn handle_mcp_rpc(
     if req.id.is_none() || req.method.starts_with("notifications/") {
         return (StatusCode::ACCEPTED, Body::empty()).into_response();
     }
-    (StatusCode::OK, Json(state.host.handle_rpc(req))).into_response()
+    let id = req.id.clone().unwrap_or(Value::Null);
+    if req.jsonrpc != "2.0" {
+        return (
+            StatusCode::OK,
+            Json(JsonRpcResponse::err(id, INVALID_REQUEST, "jsonrpc must be '2.0'")),
+        )
+            .into_response();
+    }
+    let resp = match req.method.as_str() {
+        "tools/list" => {
+            let mut tools = state.host.list_tools();
+            tools.extend(state.external.list_aggregated_tools());
+            tools.sort_by(|a, b| a.name.cmp(&b.name));
+            JsonRpcResponse::ok(id, serde_json::json!({ "tools": tools }))
+        }
+        "tools/call" => {
+            let params = req.params.unwrap_or_else(|| serde_json::json!({}));
+            let Some(tool_name) = params.get("name").and_then(|v| v.as_str()) else {
+                return (
+                    StatusCode::OK,
+                    Json(JsonRpcResponse::err(id, INVALID_PARAMS, "missing params.name")),
+                )
+                    .into_response();
+            };
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            if let Ok(res) = state.host.call_tool(tool_name, args.clone()) {
+                JsonRpcResponse::ok(id, serde_json::to_value(res).unwrap())
+            } else if let Some(ext_res) = state.external.call_aggregated_tool(tool_name, args).await {
+                match ext_res {
+                    Ok(res) => JsonRpcResponse::ok(id, serde_json::to_value(res).unwrap()),
+                    Err(err) => JsonRpcResponse::ok(
+                        id,
+                        serde_json::to_value(crate::jsonrpc::McpToolCallResult::error(err)).unwrap(),
+                    ),
+                }
+            } else {
+                JsonRpcResponse::err(id, METHOD_NOT_FOUND, format!("unknown MCP tool: {tool_name}"))
+            }
+        }
+        _ => state.host.handle_rpc(req),
+    };
+    (StatusCode::OK, Json(resp)).into_response()
 }
 
 async fn list_tools(State(state): State<McpGatewayState>) -> impl IntoResponse {
-    Json(state.host.list_tools())
+    let mut tools = state.host.list_tools();
+    tools.extend(state.external.list_aggregated_tools());
+    tools.sort_by(|a, b| a.name.cmp(&b.name));
+    Json(tools)
 }
 
 async fn call_tool_direct(
     State(state): State<McpGatewayState>,
     Json(req): Json<DirectToolCallRequest>,
 ) -> impl IntoResponse {
-    match state.host.call_tool(&req.name, req.arguments) {
+    if let Ok(res) = state.host.call_tool(&req.name, req.arguments.clone()) {
+        return (StatusCode::OK, Json(serde_json::to_value(res).unwrap()));
+    }
+    if let Some(ext_res) = state.external.call_aggregated_tool(&req.name, req.arguments).await {
+        return match ext_res {
+            Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
+            Err(err) => (
+                StatusCode::BAD_GATEWAY,
+                Json(serde_json::json!({ "error": err })),
+            ),
+        };
+    }
+    (
+        StatusCode::NOT_FOUND,
+        Json(serde_json::json!({ "error": format!("unknown MCP tool: {}", req.name) })),
+    )
+}
+
+async fn probe_external_mcp(
+    State(state): State<McpGatewayState>,
+    Json(spec): Json<ExternalMcpServerSpec>,
+) -> impl IntoResponse {
+    Json(state.external.probe(&spec).await)
+}
+
+async fn call_external_mcp(
+    State(state): State<McpGatewayState>,
+    Json(req): Json<ExternalCallRequest>,
+) -> impl IntoResponse {
+    match state
+        .external
+        .call_tool_on_server(&req.server, &req.tool_name, req.arguments)
+        .await
+    {
         Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
         Err(err) => (
-            StatusCode::NOT_FOUND,
+            StatusCode::BAD_GATEWAY,
             Json(serde_json::json!({ "error": err })),
         ),
     }
+}
+
+async fn sync_external_mcps(
+    State(state): State<McpGatewayState>,
+    Json(req): Json<ExternalSyncRequest>,
+) -> impl IntoResponse {
+    state.external.sync_servers(req.servers).await;
+    let tools = state.external.list_aggregated_tools();
+    Json(serde_json::json!({
+        "ok": true,
+        "externalTools": tools.len(),
+    }))
 }
 
 async fn list_servers(State(state): State<McpGatewayState>) -> impl IntoResponse {

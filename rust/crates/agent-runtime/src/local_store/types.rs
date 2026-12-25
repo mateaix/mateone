@@ -366,6 +366,16 @@ pub struct LocalSkillRecord {
     pub created_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedMcpTool {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub input_schema: serde_json::Value,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalMcpServerRecord {
@@ -374,10 +384,73 @@ pub struct LocalMcpServerRecord {
     pub transport: String,
     pub endpoint_or_command: String,
     pub has_env_secret: bool,
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     pub env_json_secret: Option<String>,
     pub enabled: bool,
     pub created_at: i64,
+    #[serde(default)]
+    pub last_probe_status: Option<String>,
+    #[serde(default)]
+    pub last_probe_error: Option<String>,
+    #[serde(default)]
+    pub last_probed_at: Option<i64>,
+    #[serde(default)]
+    pub cached_tools: Vec<CachedMcpTool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalMcpServerPublic {
+    pub id: String,
+    pub name: String,
+    pub transport: String,
+    pub endpoint_or_command: String,
+    pub has_env_secret: bool,
+    pub env_keys: Vec<String>,
+    pub enabled: bool,
+    pub created_at: i64,
+    pub last_probe_status: Option<String>,
+    pub last_probe_error: Option<String>,
+    pub last_probed_at: Option<i64>,
+    pub cached_tools: Vec<CachedMcpTool>,
+}
+
+pub fn extract_env_keys(raw: Option<&str>) -> Vec<String> {
+    let Some(text) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Vec::new();
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let Some(obj) = val.as_object() else {
+        return Vec::new();
+    };
+    let mut keys: Vec<String> = obj.keys().cloned().collect();
+    keys.sort();
+    keys
+}
+
+impl From<&LocalMcpServerRecord> for LocalMcpServerPublic {
+    fn from(rec: &LocalMcpServerRecord) -> Self {
+        Self {
+            id: rec.id.clone(),
+            name: rec.name.clone(),
+            transport: rec.transport.clone(),
+            endpoint_or_command: rec.endpoint_or_command.clone(),
+            has_env_secret: rec.has_env_secret
+                || rec
+                    .env_json_secret
+                    .as_deref()
+                    .is_some_and(|s| !s.trim().is_empty()),
+            env_keys: extract_env_keys(rec.env_json_secret.as_deref()),
+            enabled: rec.enabled,
+            created_at: rec.created_at,
+            last_probe_status: rec.last_probe_status.clone(),
+            last_probe_error: rec.last_probe_error.clone(),
+            last_probed_at: rec.last_probed_at,
+            cached_tools: rec.cached_tools.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -420,12 +493,16 @@ pub struct UpsertLocalSkillReq {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpsertLocalMcpServerReq {
+    #[serde(default)]
+    pub id: Option<String>,
     pub name: String,
     #[serde(default)]
     pub transport: Option<String>,
     pub endpoint_or_command: String,
     #[serde(default)]
     pub env_json: Option<String>,
+    #[serde(default)]
+    pub clear_env_secret: Option<bool>,
     #[serde(default)]
     pub enabled: Option<bool>,
 }

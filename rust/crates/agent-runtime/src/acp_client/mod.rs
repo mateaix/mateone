@@ -98,75 +98,28 @@ pub(crate) fn prepend_acp_system_prompt(
     }
 }
 
-fn is_valid_port(p: &str) -> bool {
-    !p.is_empty() && p.parse::<u16>().is_ok_and(|n| n > 0)
-}
-
-fn is_loopback_http_url(url: &str) -> bool {
-    let lower = url.trim().to_ascii_lowercase();
-    let Some(rest) = lower.strip_prefix("http://").or_else(|| lower.strip_prefix("https://")) else {
-        return false;
-    };
-    let auth = rest.split('/').next().unwrap_or("");
-    if auth.is_empty() || auth.contains('@') || auth.contains('?') {
-        return false;
-    }
-    if let Some(tail) = auth.strip_prefix("[::1]") {
-        return tail.is_empty() || tail.strip_prefix(':').is_some_and(is_valid_port);
-    }
-    let (host, port) = auth.split_once(':').map_or((auth, None), |(h, p)| (h, Some(p)));
-    (host == "127.0.0.1" || host == "localhost") && port.is_none_or(is_valid_port)
-}
-
 pub(crate) fn build_acp_http_mcp_server(url: &str, bearer_token: Option<&str>) -> Value {
-    let headers = match (is_loopback_http_url(url), bearer_token.map(str::trim).filter(|s| !s.is_empty())) {
+    let headers = match (
+        crate::cli_adapter::mcp_inject::is_loopback_http_url(url),
+        bearer_token.map(str::trim).filter(|s| !s.is_empty()),
+    ) {
         (true, Some(tok)) => json!([{ "name": "Authorization", "value": format!("Bearer {tok}") }]),
         _ => json!([]),
     };
     json!({ "type": "http", "name": "mateone", "url": url, "headers": headers })
 }
 
-fn parse_tcp_addr_from_url(url: &str) -> Option<String> {
-    let default_port = if url.starts_with("https://") { "443" } else { "80" };
-    let rest = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://"))?;
-    let host_port = rest.split('/').next()?.trim();
-    if host_port.is_empty() {
-        return None;
-    }
-    if host_port.starts_with('[') {
-        let (_, tail) = host_port.split_once(']')?;
-        return if tail.is_empty() {
-            Some(format!("{host_port}:{default_port}"))
-        } else {
-            tail.starts_with(':').then(|| host_port.to_string())
-        };
-    }
-    Some(if host_port.contains(':') { host_port.to_string() } else { format!("{host_port}:{default_port}") })
-}
-
 async fn resolve_local_mcp_servers_for_acp(supports_http_mcp: bool) -> Vec<Value> {
     if !supports_http_mcp {
-        return Vec::new();
+        return crate::cli_adapter::mcp_inject::load_external_stdio_mcps_for_acp();
     }
-    let url = std::env::var("MATEONE_MCP_GATEWAY_URL")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "http://127.0.0.1:8084/mcp".to_string());
-    let Some(addr) = parse_tcp_addr_from_url(&url) else {
+    let Some(target) = crate::cli_adapter::mcp_inject::probe_local_mcp_gateway().await else {
         return Vec::new();
     };
-    let reachable = tokio::time::timeout(
-        std::time::Duration::from_millis(150),
-        tokio::net::TcpStream::connect(&addr),
-    )
-    .await
-    .is_ok_and(|res| res.is_ok());
-    if !reachable {
-        return Vec::new();
-    }
-    let token = mateone_core::http_security::configured_local_token();
-    vec![build_acp_http_mcp_server(&url, token.as_deref())]
+    vec![build_acp_http_mcp_server(
+        &target.url,
+        target.bearer_token.as_deref(),
+    )]
 }
 
 async fn open_acp_session(
@@ -1464,21 +1417,27 @@ mod tests {
         assert_eq!(non_loopback["headers"], json!([]));
 
         assert_eq!(
-            parse_tcp_addr_from_url("http://127.0.0.1:8084/mcp").as_deref(),
+            crate::cli_adapter::mcp_inject::parse_tcp_addr_from_url("http://127.0.0.1:8084/mcp")
+                .as_deref(),
             Some("127.0.0.1:8084")
         );
         assert_eq!(
-            parse_tcp_addr_from_url("http://[::1]/mcp").as_deref(),
+            crate::cli_adapter::mcp_inject::parse_tcp_addr_from_url("http://[::1]/mcp").as_deref(),
             Some("[::1]:80")
         );
         assert_eq!(
-            parse_tcp_addr_from_url("http://[::1]:8084/mcp").as_deref(),
+            crate::cli_adapter::mcp_inject::parse_tcp_addr_from_url("http://[::1]:8084/mcp")
+                .as_deref(),
             Some("[::1]:8084")
         );
         assert_eq!(
-            parse_tcp_addr_from_url("https://mcp.example.com/v1").as_deref(),
+            crate::cli_adapter::mcp_inject::parse_tcp_addr_from_url("https://mcp.example.com/v1")
+                .as_deref(),
             Some("mcp.example.com:443")
         );
-        assert_eq!(parse_tcp_addr_from_url("stdio://foo"), None);
+        assert_eq!(
+            crate::cli_adapter::mcp_inject::parse_tcp_addr_from_url("stdio://foo"),
+            None
+        );
     }
 }

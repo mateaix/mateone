@@ -52,6 +52,7 @@ impl McpGatewayState {
         browser.install_browser_tools(&host);
         install_doc_tools(&host);
         crate::memory_tools::install_memory_tools(&host);
+        crate::project_tools::install_project_tools(&host);
         crate::orca_tools::install_orca_tools(&host);
         Self {
             host,

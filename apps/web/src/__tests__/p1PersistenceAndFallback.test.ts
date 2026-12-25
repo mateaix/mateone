@@ -7,9 +7,13 @@ import {
 } from '../features/projects/projectsStore';
 import {
   CUSTOM_APPS_KEY,
+  DELETED_APPS_IDS_KEY,
+  SAVED_APP_COMBOS_KEY,
+  deleteAppCombo,
   mergePersistedAppsState,
   readComboColorOverrides,
   readCustomApps,
+  readDeletedAppIds,
   readRecentAppIds,
   readSavedAppCombos,
   saveAppCombo,
@@ -236,5 +240,66 @@ describe('P1 persistence and deleted worktree fallback', () => {
     expect(
       await resolveLiveWorkspaceRoot('/Users/demo/MateOneProjects/Gone/.mateone-worktrees/wt1'),
     ).toBe('.');
+  });
+
+  it('prevents deleted combos from resurrecting across stale remote sync and respects remote tombstones', () => {
+    const created = saveAppCombo({ id: 'combo-del', name: '待删除组合', appIds: ['pm', 'dev'] })!;
+    deleteAppCombo('combo-del');
+    expect(readSavedAppCombos()).toHaveLength(0);
+    expect(readDeletedAppIds()['combo-del']).toBeGreaterThanOrEqual(created.updatedAt);
+
+    // Stale remote snapshot still containing combo-del must NOT resurrect it.
+    const staleRes = mergePersistedAppsState({
+      customApps: [],
+      savedCombos: [created],
+      comboColors: {},
+      recentAppIds: [],
+      deletedIds: {},
+      updatedAtMs: created.updatedAt,
+    });
+    expect(readSavedAppCombos()).toHaveLength(0);
+    expect(staleRes.shouldPushRemote).toBe(true);
+
+    // Remote tombstone newer than local item removes stale local item.
+    localStorage.setItem(
+      SAVED_APP_COMBOS_KEY,
+      JSON.stringify([
+        { id: 'combo-stale-local', name: '旧组合', appIds: ['docs'], createdAt: 100, updatedAt: 200 },
+      ]),
+    );
+    localStorage.removeItem(DELETED_APPS_IDS_KEY);
+    mergePersistedAppsState({
+      customApps: [],
+      savedCombos: [],
+      comboColors: {},
+      recentAppIds: [],
+      deletedIds: { 'combo-stale-local': 500 },
+      updatedAtMs: 500,
+    });
+    expect(readSavedAppCombos()).toHaveLength(0);
+  });
+
+  it('restores tasks and companionIds from discovered disk project manifests', () => {
+    const discovered = mergeDiscoveredProjects([
+      {
+        id: 'prj_tasks',
+        name: 'With Tasks',
+        kind: 'code',
+        summary: 'Persisted metadata',
+        rootPath: '/tmp/MateOneProjects/WithTasks',
+        appIds: ['full-stack-dev'],
+        companionIds: ['bot_arch'],
+        tasks: [
+          { id: 't1', title: 'Keep checklist', done: false, createdAt: 1000 },
+          { id: 't2', title: 'Done item', done: true, createdAt: 1001 },
+        ],
+        createdAtMs: 1000,
+        updatedAtMs: 2000,
+      },
+    ]);
+    expect(discovered).toHaveLength(1);
+    expect(discovered[0].companionIds).toEqual(['bot_arch']);
+    expect(discovered[0].tasks).toHaveLength(2);
+    expect(discovered[0].tasks[1].done).toBe(true);
   });
 });

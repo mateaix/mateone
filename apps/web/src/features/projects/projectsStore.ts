@@ -1,5 +1,10 @@
 import type { ProjectKind } from '../apps/appsCatalog';
-import { discoverDiskProjects, type ProjectManifestDto } from './projectsApi';
+import {
+  discoverDiskProjects,
+  updateProjectManifestMeta,
+  type ProjectManifestDto,
+  type ProjectTaskManifestDto,
+} from './projectsApi';
 import { setExplicitPureChatMode } from '../workspace/directoryBrowseAdapter';
 import { normalizeExtraDirPath } from '../workspace/extraDirsStore';
 import {
@@ -208,7 +213,41 @@ export function upsertManagedProject(
     writeDismissedProjectRoots(dismissed);
   }
   writeAll(next);
+  syncProjectManifestToDisk(nextItem);
   return nextItem;
+}
+
+function syncProjectManifestToDisk(project: ManagedProject): void {
+  if (typeof fetch !== 'function' || !project.rootPath?.trim() || project.rootPath.trim() === '.') {
+    return;
+  }
+  void updateProjectManifestMeta({
+    root: project.rootPath,
+    name: project.name,
+    summary: project.summary,
+    appIds: project.appIds,
+    companionIds: project.companionIds,
+    tasks: project.tasks,
+  }).catch(() => {
+    // non-scaffolded directories or offline runtime safely ignored
+  });
+}
+
+function normalizeManifestTasks(raw: unknown): ProjectTaskManifestDto[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is ProjectTaskManifestDto => {
+      if (!item || typeof item !== 'object') return false;
+      const t = item as Partial<ProjectTaskManifestDto>;
+      return typeof t.id === 'string' && typeof t.title === 'string' && t.id.trim().length > 0 && t.title.trim().length > 0;
+    })
+    .map((t) => ({
+      id: t.id.trim(),
+      title: t.title.trim().slice(0, 120),
+      done: Boolean(t.done),
+      createdAt: Number(t.createdAt) || Date.now(),
+    }))
+    .slice(0, 200);
 }
 
 export function mergeDiscoveredProjects(
@@ -237,9 +276,18 @@ export function mergeDiscoveredProjects(
             ? Array.from(new Set<string>(m.appIds.filter((x: unknown): x is string => typeof x === 'string'))).slice(0, 8)
             : [];
       const nextRootPath = m.rootPath.trim();
+      const diskTasks = normalizeManifestTasks(m.tasks);
+      const diskCompanions = Array.isArray(m.companionIds)
+        ? Array.from(new Set<string>(m.companionIds.filter((x: unknown): x is string => typeof x === 'string'))).slice(0, 24)
+        : [];
+      const nextTasks = existing.tasks.length > 0 ? existing.tasks : diskTasks;
+      const nextCompanions =
+        existing.companionIds.length > 0 ? existing.companionIds : diskCompanions;
       if (
         nextSummary !== existing.summary ||
         nextAppIds.length !== existing.appIds.length ||
+        nextTasks.length !== existing.tasks.length ||
+        nextCompanions.length !== existing.companionIds.length ||
         normalizeExtraDirPath(nextRootPath) !== normalizeExtraDirPath(existing.rootPath)
       ) {
         next[idx] = {
@@ -247,6 +295,8 @@ export function mergeDiscoveredProjects(
           rootPath: nextRootPath,
           summary: nextSummary,
           appIds: nextAppIds,
+          tasks: nextTasks,
+          companionIds: nextCompanions,
         };
         changed = true;
       }
@@ -263,8 +313,10 @@ export function mergeDiscoveredProjects(
       appIds: Array.isArray(m.appIds)
         ? Array.from(new Set<string>(m.appIds.filter((x: unknown): x is string => typeof x === 'string'))).slice(0, 8)
         : [],
-      companionIds: [],
-      tasks: [],
+      companionIds: Array.isArray(m.companionIds)
+        ? Array.from(new Set<string>(m.companionIds.filter((x: unknown): x is string => typeof x === 'string'))).slice(0, 24)
+        : [],
+      tasks: normalizeManifestTasks(m.tasks),
       createdAt,
       updatedAt,
       lastActiveAt: updatedAt,
@@ -364,18 +416,21 @@ export function addProjectTask(projectId: string, title: string): ManagedProject
     done: false,
     createdAt: now,
   };
-  return writeAll(
+  const next = writeAll(
     readManagedProjects().map((p) =>
       p.id === projectId
         ? { ...p, tasks: [task, ...p.tasks], updatedAt: now, lastActiveAt: now }
         : p,
     ),
   );
+  const target = next.find((p) => p.id === projectId);
+  if (target) syncProjectManifestToDisk(target);
+  return next;
 }
 
 export function toggleProjectTask(projectId: string, taskId: string): ManagedProject[] {
   const now = Date.now();
-  return writeAll(
+  const next = writeAll(
     readManagedProjects().map((p) =>
       p.id === projectId
         ? {
@@ -387,11 +442,14 @@ export function toggleProjectTask(projectId: string, taskId: string): ManagedPro
         : p,
     ),
   );
+  const target = next.find((p) => p.id === projectId);
+  if (target) syncProjectManifestToDisk(target);
+  return next;
 }
 
 export function deleteProjectTask(projectId: string, taskId: string): ManagedProject[] {
   const now = Date.now();
-  return writeAll(
+  const next = writeAll(
     readManagedProjects().map((p) =>
       p.id === projectId
         ? {
@@ -402,6 +460,9 @@ export function deleteProjectTask(projectId: string, taskId: string): ManagedPro
         : p,
     ),
   );
+  const target = next.find((p) => p.id === projectId);
+  if (target) syncProjectManifestToDisk(target);
+  return next;
 }
 
 export function setActiveProjectRoot(rootPath: string): void {

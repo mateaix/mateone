@@ -5,6 +5,7 @@ export const CUSTOM_APPS_KEY = 'mateone.apps.custom.v1';
 export const SAVED_APP_COMBOS_KEY = 'mateone.apps.combos.v1';
 export const COMBO_COLORS_KEY = 'mateone.apps.comboColors.v1';
 export const RECENT_APPS_KEY = 'mateone.apps.recent.v1';
+export const DELETED_APPS_IDS_KEY = 'mateone.apps.deletedIds.v1';
 export const APPS_UPDATED_EVENT = 'mateone:apps-updated';
 
 export interface PersistedAppsStateDto {
@@ -12,18 +13,90 @@ export interface PersistedAppsStateDto {
   savedCombos: SavedAppCombo[];
   comboColors: Record<string, string>;
   recentAppIds: string[];
+  deletedIds?: Record<string, number>;
   updatedAtMs: number;
 }
 
 const MAX_CUSTOM_APPS = 48;
 const MAX_SAVED_COMBOS = 24;
 const MAX_RECENT_APPS = 8;
+const MAX_DELETED_IDS = 128;
 
 let appsSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let inFlightAppsHydrate: Promise<void> | null = null;
 let lastAppsHydrateAtMs = 0;
+let pagehideRegistered = false;
 
-function flushAppsStateToRuntime(): void {
+function capDeletedIds(raw: Record<string, number>): Record<string, number> {
+  const entries = Object.entries(raw)
+    .filter(([k, v]) => typeof k === 'string' && k.trim().length > 0 && Number.isFinite(v) && v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_DELETED_IDS);
+  return Object.fromEntries(entries);
+}
+
+export function readDeletedAppIds(): Record<string, number> {
+  const storage = getSafeStorage();
+  if (!storage) return {};
+  try {
+    const raw = storage.getItem(DELETED_APPS_IDS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const ts = Number(v);
+      if (k.trim() && Number.isFinite(ts) && ts > 0) out[k.trim()] = ts;
+    }
+    return capDeletedIds(out);
+  } catch {
+    return {};
+  }
+}
+
+function writeDeletedAppIds(map: Record<string, number>): void {
+  const storage = getSafeStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(DELETED_APPS_IDS_KEY, JSON.stringify(capDeletedIds(map)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function markAppOrComboDeleted(id: string): void {
+  const clean = id.trim();
+  if (!clean) return;
+  const next = readDeletedAppIds();
+  next[clean] = Date.now();
+  writeDeletedAppIds(next);
+}
+
+function clearDeletedAppId(id: string): void {
+  const clean = id.trim();
+  if (!clean) return;
+  const next = readDeletedAppIds();
+  if (clean in next) {
+    delete next[clean];
+    writeDeletedAppIds(next);
+  }
+}
+
+function ensurePagehideFlushRegistered(): void {
+  if (pagehideRegistered || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return;
+  }
+  pagehideRegistered = true;
+  window.addEventListener('pagehide', () => {
+    if (appsSyncTimer) {
+      clearTimeout(appsSyncTimer);
+      appsSyncTimer = null;
+      flushAppsStateToRuntime({ keepalive: true });
+    }
+  });
+}
+
+function flushAppsStateToRuntime(opts?: { keepalive?: boolean }): void {
   if (typeof fetch !== 'function') return;
   try {
     const base = getConnectionConfig().localRuntimeUrl.replace(/\/+$/, '');
@@ -32,14 +105,16 @@ function flushAppsStateToRuntime(): void {
       savedCombos: readSavedAppCombos(),
       comboColors: readComboColorOverrides(),
       recentAppIds: readRecentAppIds(),
+      deletedIds: readDeletedAppIds(),
       updatedAtMs: Date.now(),
     };
     void fetch(`${base}/v1/apps/state`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      keepalive: Boolean(opts?.keepalive),
       signal:
-        typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+        !opts?.keepalive && typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
           ? AbortSignal.timeout(4000)
           : undefined,
     }).catch(() => {});
@@ -50,6 +125,7 @@ function flushAppsStateToRuntime(): void {
 
 export function syncAppsStateToRuntime(): void {
   if (typeof fetch !== 'function') return;
+  ensurePagehideFlushRegistered();
   if (appsSyncTimer) clearTimeout(appsSyncTimer);
   appsSyncTimer = setTimeout(() => {
     appsSyncTimer = null;
@@ -65,6 +141,7 @@ export function mergePersistedAppsState(
   const localCombos = readSavedAppCombos();
   const localColors = readComboColorOverrides();
   const localRecent = readRecentAppIds();
+  const localDeleted = readDeletedAppIds();
 
   const remoteApps = Array.isArray(remote.customApps)
     ? remote.customApps.filter(
@@ -89,18 +166,24 @@ export function mergePersistedAppsState(
       ? remote.comboColors
       : {};
   const remoteRecent = normalizeIds(remote.recentAppIds);
+  const remoteDeleted: Record<string, number> =
+    remote.deletedIds && typeof remote.deletedIds === 'object' && !Array.isArray(remote.deletedIds)
+      ? capDeletedIds(remote.deletedIds)
+      : {};
 
   const remoteHasData =
     Boolean(remote.updatedAtMs && remote.updatedAtMs > 0) ||
     remoteApps.length > 0 ||
     remoteCombos.length > 0 ||
     Object.keys(remoteColors).length > 0 ||
-    remoteRecent.length > 0;
+    remoteRecent.length > 0 ||
+    Object.keys(remoteDeleted).length > 0;
   const localHasData =
     localApps.length > 0 ||
     localCombos.length > 0 ||
     Object.keys(localColors).length > 0 ||
-    localRecent.length > 0;
+    localRecent.length > 0 ||
+    Object.keys(localDeleted).length > 0;
 
   if (!remoteHasData && localHasData) {
     return { changedLocal: false, shouldPushRemote: true };
@@ -108,6 +191,12 @@ export function mergePersistedAppsState(
   if (!remoteHasData && !localHasData) {
     return { changedLocal: false, shouldPushRemote: false };
   }
+
+  const mergedDeletedRaw: Record<string, number> = { ...remoteDeleted };
+  for (const [id, ts] of Object.entries(localDeleted)) {
+    mergedDeletedRaw[id] = Math.max(mergedDeletedRaw[id] ?? 0, ts);
+  }
+  const mergedDeleted = capDeletedIds(mergedDeletedRaw);
 
   const mergeByUpdatedAt = <T extends { id: string; updatedAt?: number }>(
     local: T[],
@@ -121,7 +210,9 @@ export function mergePersistedAppsState(
         map.set(item.id, item);
       }
     }
-    return Array.from(map.values());
+    return Array.from(map.values()).filter(
+      (item) => !(item.id in mergedDeleted) || (Number(item.updatedAt) || 0) > mergedDeleted[item.id],
+    );
   };
 
   const mergedApps = mergeByUpdatedAt(localApps, remoteApps)
@@ -138,7 +229,8 @@ export function mergePersistedAppsState(
     JSON.stringify(mergedApps) !== JSON.stringify(localApps) ||
     JSON.stringify(mergedCombos) !== JSON.stringify(localCombos) ||
     JSON.stringify(mergedColors) !== JSON.stringify(localColors) ||
-    JSON.stringify(mergedRecent) !== JSON.stringify(localRecent);
+    JSON.stringify(mergedRecent) !== JSON.stringify(localRecent) ||
+    JSON.stringify(mergedDeleted) !== JSON.stringify(localDeleted);
 
   if (changedLocal && storage) {
     try {
@@ -146,6 +238,7 @@ export function mergePersistedAppsState(
       storage.setItem(SAVED_APP_COMBOS_KEY, JSON.stringify(mergedCombos));
       storage.setItem(COMBO_COLORS_KEY, JSON.stringify(mergedColors));
       storage.setItem(RECENT_APPS_KEY, JSON.stringify(mergedRecent));
+      storage.setItem(DELETED_APPS_IDS_KEY, JSON.stringify(mergedDeleted));
     } catch {
       // ignore storage quota errors
     }
@@ -157,7 +250,8 @@ export function mergePersistedAppsState(
     (JSON.stringify(mergedApps) !== JSON.stringify(remoteApps) ||
       JSON.stringify(mergedCombos) !== JSON.stringify(remoteCombos) ||
       JSON.stringify(mergedColors) !== JSON.stringify(remoteColors) ||
-      JSON.stringify(mergedRecent) !== JSON.stringify(remoteRecent));
+      JSON.stringify(mergedRecent) !== JSON.stringify(remoteRecent) ||
+      JSON.stringify(mergedDeleted) !== JSON.stringify(remoteDeleted));
 
   return { changedLocal, shouldPushRemote };
 }
@@ -298,6 +392,7 @@ export function saveAppCombo(input: {
       // ignore storage quota errors
     }
   }
+  clearDeletedAppId(record.id);
   emitAppsUpdated();
   syncAppsStateToRuntime();
   return record;
@@ -313,6 +408,7 @@ export function deleteAppCombo(comboId: string): SavedAppCombo[] {
       // ignore storage errors
     }
   }
+  markAppOrComboDeleted(comboId);
   emitAppsUpdated();
   syncAppsStateToRuntime();
   return next;
@@ -420,6 +516,7 @@ export function saveCustomApp(
       // ignore storage quota errors
     }
   }
+  clearDeletedAppId(record.id);
   emitAppsUpdated();
   syncAppsStateToRuntime();
   return record;
@@ -435,6 +532,7 @@ export function deleteCustomApp(appId: string): ScenarioAppDef[] {
       // ignore storage errors
     }
   }
+  markAppOrComboDeleted(appId);
   emitAppsUpdated();
   syncAppsStateToRuntime();
   return next;

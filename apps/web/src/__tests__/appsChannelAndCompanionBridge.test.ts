@@ -177,6 +177,9 @@ describe('Batch 1: Apps channel & companion bridge', () => {
       'doc_outline',
       'doc_csv_to_table',
       'memory_search',
+      'memory_save',
+      'project_list',
+      'project_read_spec',
       'browser_open_tab',
       'team_list',
     ]);

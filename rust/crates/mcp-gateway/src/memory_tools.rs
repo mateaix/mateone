@@ -1,12 +1,34 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rusqlite::{params, Connection, OpenFlags};
+use chrono::Utc;
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 use serde_json::json;
+use uuid::Uuid;
 
 use crate::host::McpGatewayHost;
 use crate::jsonrpc::{McpToolCallResult, McpToolDefinition};
+
+#[derive(Debug, Clone)]
+pub struct SaveMemoryInput {
+    pub title: String,
+    pub content: String,
+    pub scope: Option<String>,
+    pub scope_id: Option<String>,
+    pub category: Option<String>,
+    pub tags: Vec<String>,
+    pub importance: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemorySaveResult {
+    pub id: String,
+    pub deduped: bool,
+    pub scope: String,
+    pub title: String,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,22 +46,206 @@ pub struct MemorySearchHit {
 }
 
 fn resolve_memory_db_path() -> PathBuf {
-    if let Ok(explicit) = std::env::var("MATEONE_MEMORY_DB") {
-        let trimmed = explicit.trim();
-        if !trimmed.is_empty() {
-            return PathBuf::from(trimmed);
+    for env_key in ["MATEONE_MEMORY_DB"] {
+        if let Ok(explicit) = std::env::var(env_key) {
+            let trimmed = explicit.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed);
+            }
         }
     }
-    if let Ok(home) = std::env::var("MATEONE_HOME") {
-        let trimmed = home.trim();
-        if !trimmed.is_empty() {
-            return PathBuf::from(trimmed).join("memory.db");
+    for dir_key in ["MATEONE_DATA_DIR", "MATEONE_HOME"] {
+        if let Ok(dir) = std::env::var(dir_key) {
+            let trimmed = dir.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join("memory.db");
+            }
         }
     }
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".to_string());
     PathBuf::from(home).join(".mateone").join("memory.db")
+}
+
+fn fnv1a_hash_hex(text: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn derive_summary(content: &str) -> String {
+    let first_line = content
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("");
+    truncate_chars(first_line, 180)
+}
+
+pub fn save_memory_entry(
+    db_path: &Path,
+    input: SaveMemoryInput,
+) -> Result<MemorySaveResult, String> {
+    let title = truncate_chars(input.title.trim(), 200);
+    let content = truncate_chars(input.content.trim(), 8_000);
+    if title.is_empty() {
+        return Err("memory title cannot be empty".to_string());
+    }
+    if content.is_empty() {
+        return Err("memory content cannot be empty".to_string());
+    }
+    let scope = match input
+        .scope
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("project") => "project".to_string(),
+        Some("user") => "user".to_string(),
+        _ => "global".to_string(),
+    };
+    let scope_id = input.scope_id.unwrap_or_default().trim().to_string();
+    let category = {
+        let c = input.category.unwrap_or_default().trim().to_string();
+        if c.is_empty() {
+            "general".to_string()
+        } else {
+            truncate_chars(&c, 48)
+        }
+    };
+    let mut seen_tags = std::collections::HashSet::new();
+    let tags: Vec<String> = input
+        .tags
+        .into_iter()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty() && seen_tags.insert(t.to_lowercase()))
+        .take(12)
+        .collect();
+    let importance = input.importance.unwrap_or(6).clamp(1, 10);
+
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create memory db dir: {e}"))?;
+    }
+    let conn = Connection::open(db_path).map_err(|e| format!("failed to open memory db: {e}"))?;
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA busy_timeout = 5000;
+         CREATE TABLE IF NOT EXISTS memory_entries (
+            id TEXT PRIMARY KEY,
+            account_id TEXT NOT NULL DEFAULT 'local',
+            scope TEXT NOT NULL,
+            scope_id TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'general',
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            content TEXT NOT NULL,
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            importance INTEGER NOT NULL DEFAULT 6,
+            pinned INTEGER NOT NULL DEFAULT 0,
+            source_session_id TEXT,
+            access_count INTEGER NOT NULL DEFAULT 0,
+            last_accessed_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            content_hash TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_memory_scope ON memory_entries(scope, scope_id);
+         CREATE INDEX IF NOT EXISTS idx_memory_updated ON memory_entries(pinned DESC, updated_at DESC);
+         CREATE INDEX IF NOT EXISTS idx_memory_hash ON memory_entries(content_hash);",
+    )
+    .map_err(|e| format!("failed to initialize memory schema: {e}"))?;
+
+    // Guard FTS5 creation in case an environment ships SQLite without FTS5.
+    let fts_ok = conn
+        .execute_batch(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
+                entry_id UNINDEXED,
+                scope UNINDEXED,
+                scope_id UNINDEXED,
+                title,
+                summary,
+                content,
+                tags_text,
+                tokenize='porter unicode61'
+            );",
+        )
+        .is_ok();
+
+    let hash_source = format!(
+        "{scope}\0{scope_id}\0{}\0{}",
+        title.to_lowercase(),
+        content.to_lowercase()
+    );
+    let content_hash = fnv1a_hash_hex(&hash_source);
+    let now_ms = Utc::now().timestamp_millis();
+
+    if let Some(existing_id) = conn
+        .query_row(
+            "SELECT id FROM memory_entries WHERE content_hash = ?1 LIMIT 1",
+            params![content_hash],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|e| format!("failed to check duplicate memory: {e}"))?
+    {
+        conn.execute(
+            "UPDATE memory_entries SET updated_at = ?1 WHERE id = ?2",
+            params![now_ms, existing_id],
+        )
+        .map_err(|e| format!("failed to touch duplicate memory: {e}"))?;
+        return Ok(MemorySaveResult {
+            id: existing_id,
+            deduped: true,
+            scope,
+            title,
+        });
+    }
+
+    let id = format!("mem_{}", &Uuid::new_v4().simple().to_string()[..12]);
+    let summary = derive_summary(&content);
+    let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".to_string());
+    conn.execute(
+        "INSERT INTO memory_entries (
+            id, account_id, scope, scope_id, category, title, summary, content,
+            tags_json, importance, pinned, source_session_id, access_count,
+            last_accessed_at, created_at, updated_at, content_hash
+         ) VALUES (?1, 'local', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, NULL, 0, NULL, ?10, ?10, ?11)",
+        params![
+            id,
+            scope,
+            scope_id,
+            category,
+            title,
+            summary,
+            content,
+            tags_json,
+            importance,
+            now_ms,
+            content_hash
+        ],
+    )
+    .map_err(|e| format!("failed to insert memory: {e}"))?;
+
+    if fts_ok {
+        let _ = conn.execute(
+            "INSERT INTO memory_fts (entry_id, scope, scope_id, title, summary, content, tags_text)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![id, scope, scope_id, title, summary, content, tags.join(" ")],
+        );
+    }
+
+    Ok(MemorySaveResult {
+        id,
+        deduped: false,
+        scope,
+        title,
+    })
 }
 
 fn escape_like_pattern(raw: &str) -> String {
@@ -219,6 +425,59 @@ pub fn install_memory_tools(host: &McpGatewayHost) {
             }
         }),
     );
+
+    host.register_tool(
+        McpToolDefinition {
+            name: "memory_save".to_string(),
+            description: "Save a durable note, preference, or decision into MateOne local memory (deduplicated)"
+                .to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "Concise title for the memory" },
+                    "content": { "type": "string", "description": "Memory content to remember" },
+                    "scope": { "type": "string", "enum": ["global", "project", "user"], "default": "global" },
+                    "scopeId": { "type": "string", "description": "Optional project scope id" },
+                    "category": { "type": "string", "description": "Optional category (e.g. convention, decision, preference)" },
+                    "tags": { "type": "array", "items": { "type": "string" } },
+                    "importance": { "type": "integer", "minimum": 1, "maximum": 10, "default": 6 }
+                },
+                "required": ["title", "content"]
+            }),
+            server_id: Some("mateone-memory".to_string()),
+        },
+        Arc::new(|args| {
+            let input = SaveMemoryInput {
+                title: args.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                content: args.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                scope: args.get("scope").and_then(|v| v.as_str()).map(String::from),
+                scope_id: args.get("scopeId").and_then(|v| v.as_str()).map(String::from),
+                category: args.get("category").and_then(|v| v.as_str()).map(String::from),
+                tags: args
+                    .get("tags")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                importance: args.get("importance").and_then(|v| v.as_i64()),
+            };
+            let db_path = resolve_memory_db_path();
+            match save_memory_entry(&db_path, input) {
+                Ok(res) => {
+                    let msg = if res.deduped {
+                        format!("Memory already exists (refreshed): [{}] {} ({})", res.scope, res.title, res.id)
+                    } else {
+                        format!("Saved memory: [{}] {} ({})", res.scope, res.title, res.id)
+                    };
+                    McpToolCallResult::text(msg, Some(serde_json::to_value(&res).unwrap_or(json!({}))))
+                }
+                Err(err) => McpToolCallResult::error(err),
+            }
+        }),
+    );
 }
 
 #[cfg(test)]
@@ -343,6 +602,70 @@ mod tests {
         assert_eq!(long_hits.len(), 1);
         assert_eq!(long_hits[0].content.chars().count(), 2001);
         assert!(long_hits[0].content.ends_with('…'));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn saves_deduplicates_and_makes_memory_searchable() {
+        let base = std::env::temp_dir().join(format!(
+            "mateone_mem_save_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let db = base.join("fresh/memory.db");
+
+        assert!(save_memory_entry(
+            &db,
+            SaveMemoryInput {
+                title: "   ".into(),
+                content: "body".into(),
+                scope: None,
+                scope_id: None,
+                category: None,
+                tags: vec![],
+                importance: None,
+            }
+        )
+        .is_err());
+
+        let first = save_memory_entry(
+            &db,
+            SaveMemoryInput {
+                title: "发布规范".into(),
+                content: "每次发布前同步推送三端。".into(),
+                scope: Some("project".into()),
+                scope_id: Some("mateone".into()),
+                category: Some("convention".into()),
+                tags: vec!["release".into(), "Release".into(), "git".into()],
+                importance: Some(9),
+            },
+        )
+        .unwrap();
+        assert!(!first.deduped);
+
+        let hits = search_memories_readonly(&db, "三端", Some("project"), 5).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, first.id);
+        assert_eq!(hits[0].tags.len(), 2);
+
+        let dup = save_memory_entry(
+            &db,
+            SaveMemoryInput {
+                title: "发布规范".into(),
+                content: "每次发布前同步推送三端。".into(),
+                scope: Some("project".into()),
+                scope_id: Some("mateone".into()),
+                category: None,
+                tags: vec![],
+                importance: None,
+            },
+        )
+        .unwrap();
+        assert!(dup.deduped);
+        assert_eq!(dup.id, first.id);
+
+        let all = search_memories_readonly(&db, "", None, 10).unwrap();
+        assert_eq!(all.len(), 1);
 
         let _ = std::fs::remove_dir_all(&base);
     }

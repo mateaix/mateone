@@ -1,6 +1,13 @@
 import { getConnectionConfig } from '../../lib/connection';
 import type { ProjectKind } from '../apps/appsCatalog';
 
+export interface ProjectTaskManifestDto {
+  id: string;
+  title: string;
+  done: boolean;
+  createdAt: number;
+}
+
 export interface ProjectManifestDto {
   id: string;
   name: string;
@@ -8,6 +15,8 @@ export interface ProjectManifestDto {
   summary: string;
   rootPath: string;
   appIds: string[];
+  companionIds?: string[];
+  tasks?: ProjectTaskManifestDto[];
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -116,6 +125,24 @@ export function fetchDefaultProjectsRoot(): Promise<{ defaultRoot: string }> {
 export function discoverDiskProjects(baseDir?: string): Promise<ProjectManifestDto[]> {
   const qs = baseDir?.trim() ? `?${new URLSearchParams({ baseDir: baseDir.trim() }).toString()}` : '';
   return projectsFetch<ProjectManifestDto[]>(`/v1/projects/discover${qs}`, {}, 4000);
+}
+
+export function updateProjectManifestMeta(input: {
+  root: string;
+  name?: string;
+  summary?: string;
+  appIds?: string[];
+  companionIds?: string[];
+  tasks?: ProjectTaskManifestDto[];
+}): Promise<ProjectManifestDto> {
+  return projectsFetch<ProjectManifestDto>(
+    '/v1/projects/manifest/update',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    4000,
+  );
 }
 
 export function ensureProjectGit(

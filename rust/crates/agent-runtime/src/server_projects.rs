@@ -14,7 +14,8 @@ use crate::project_engine::{
     create_version_checkpoint, default_projects_base_dir, discover_disk_projects,
     ensure_local_git_repo, inspect_version_diff, list_project_docs, list_version_history,
     merge_project_worktree_safe, rollback_to_version_safe, save_project_deliverable,
-    scaffold_project, write_project_doc, ScaffoldProjectRequest,
+    scaffold_project, update_project_manifest_meta, write_project_doc, ScaffoldProjectRequest,
+    UpdateProjectManifestRequest,
 };
 use crate::server::RuntimeAppState;
 
@@ -107,10 +108,19 @@ struct DiscoverQuery {
     base_dir: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateManifestBody {
+    root: String,
+    #[serde(flatten)]
+    patch: UpdateProjectManifestRequest,
+}
+
 pub fn projects_routes() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/projects/default-root", get(get_default_root))
         .route("/v1/projects/discover", get(get_discover_projects))
+        .route("/v1/projects/manifest/update", post(post_update_manifest))
         .route("/v1/projects/ensure-git", post(post_ensure_git))
         .route("/v1/projects/scaffold", post(post_scaffold_project))
         .route("/v1/projects/version/checkpoint", post(post_checkpoint))
@@ -136,6 +146,14 @@ async fn get_discover_projects(Query(q): Query<DiscoverQuery>) -> impl IntoRespo
         .filter(|s| !s.is_empty())
         .map(PathBuf::from);
     Json(discover_disk_projects(base_path.as_deref()))
+}
+
+async fn post_update_manifest(Json(body): Json<UpdateManifestBody>) -> impl IntoResponse {
+    let root = PathBuf::from(body.root.trim());
+    match update_project_manifest_meta(&root, body.patch) {
+        Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
+        Err(err) => (StatusCode::BAD_REQUEST, Json(json!({ "error": err }))),
+    }
 }
 
 async fn post_ensure_git(Json(body): Json<EnsureGitBody>) -> impl IntoResponse {

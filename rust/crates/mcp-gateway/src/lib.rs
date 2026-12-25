@@ -6,5 +6,6 @@ pub mod jsonrpc;
 pub mod mcp_apps;
 pub mod memory_tools;
 pub mod orca_tools;
+pub mod project_tools;
 pub mod server;
 pub mod voice;

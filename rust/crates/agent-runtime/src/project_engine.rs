@@ -25,6 +25,15 @@ Thumbs.db
 .env.local
 ";
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectTaskManifestItem {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+    pub created_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectManifest {
@@ -34,8 +43,27 @@ pub struct ProjectManifest {
     pub summary: String,
     pub root_path: String,
     pub app_ids: Vec<String>,
+    #[serde(default)]
+    pub companion_ids: Vec<String>,
+    #[serde(default)]
+    pub tasks: Vec<ProjectTaskManifestItem>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProjectManifestRequest {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub app_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub companion_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub tasks: Option<Vec<ProjectTaskManifestItem>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -206,6 +234,68 @@ pub fn discover_disk_projects(base_dir: Option<&Path>) -> Vec<ProjectManifest> {
     found
 }
 
+/// Atomically patches metadata (name, summary, appIds, companionIds, tasks) inside an existing
+/// project's `.mateone/project/manifest.json` so tasks and bound companions survive cache clears.
+pub fn update_project_manifest_meta(
+    root: &Path,
+    patch: UpdateProjectManifestRequest,
+) -> Result<ProjectManifest, String> {
+    let manifest_path = root.join(".mateone").join("project").join("manifest.json");
+    if !manifest_path.is_file() {
+        return Err(format!(
+            "project manifest not found at {}",
+            manifest_path.display()
+        ));
+    }
+    let raw =
+        fs::read_to_string(&manifest_path).map_err(|e| format!("read manifest failed: {e}"))?;
+    let mut manifest: ProjectManifest =
+        serde_json::from_str(&raw).map_err(|e| format!("parse manifest failed: {e}"))?;
+    if let Some(name) = patch.name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        manifest.name = name;
+    }
+    if let Some(summary) = patch.summary {
+        manifest.summary = summary.trim().to_string();
+    }
+    if let Some(app_ids) = patch.app_ids {
+        manifest.app_ids = app_ids
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .take(8)
+            .collect();
+    }
+    if let Some(companion_ids) = patch.companion_ids {
+        manifest.companion_ids = companion_ids
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .take(24)
+            .collect();
+    }
+    if let Some(tasks) = patch.tasks {
+        manifest.tasks = tasks
+            .into_iter()
+            .filter(|t| !t.id.trim().is_empty() && !t.title.trim().is_empty())
+            .take(200)
+            .collect();
+    }
+    manifest.root_path = root.display().to_string();
+    manifest.updated_at_ms = Utc::now().timestamp_millis();
+    let json =
+        serde_json::to_string_pretty(&manifest).map_err(|e| format!("serialize manifest: {e}"))?;
+    let tmp = manifest_path.with_extension("json.tmp");
+    fs::write(&tmp, json.as_bytes()).map_err(|e| format!("write temp manifest failed: {e}"))?;
+    if let Err(err) = fs::rename(&tmp, &manifest_path) {
+        if let Err(copy_err) = fs::copy(&tmp, &manifest_path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("persist manifest failed: {err}; copy fallback: {copy_err}"));
+        }
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(manifest)
+}
+
 pub fn slugify_project_folder(name: &str) -> String {
     let cleaned: String = name
         .trim()
@@ -371,6 +461,8 @@ pub fn scaffold_project(req: ScaffoldProjectRequest) -> Result<ScaffoldProjectRe
         summary: summary.clone(),
         root_path: root.display().to_string(),
         app_ids: req.app_ids,
+        companion_ids: Vec::new(),
+        tasks: Vec::new(),
         created_at_ms: now_ms,
         updated_at_ms: now_ms,
     };
@@ -1063,6 +1155,38 @@ mod tests {
         assert_eq!(discovered.len(), 2);
         assert_eq!(discovered[0].id, p2.manifest.id);
         assert_eq!(discovered[1].id, p1.manifest.id);
+
+        // Updating tasks & companionIds persists in manifest.json and survives rediscovery.
+        let updated = update_project_manifest_meta(
+            Path::new(&p1.manifest.root_path),
+            UpdateProjectManifestRequest {
+                companion_ids: Some(vec!["bot_arch".into()]),
+                tasks: Some(vec![
+                    ProjectTaskManifestItem {
+                        id: "t1".into(),
+                        title: "Verify MVP".into(),
+                        done: false,
+                        created_at: 1000,
+                    },
+                    ProjectTaskManifestItem {
+                        id: "t2".into(),
+                        title: "Write docs".into(),
+                        done: true,
+                        created_at: 1001,
+                    },
+                ]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.companion_ids, vec!["bot_arch"]);
+        assert_eq!(updated.tasks.len(), 2);
+
+        let rediscovered = discover_disk_projects(Some(&base));
+        assert_eq!(rediscovered[0].id, p1.manifest.id);
+        assert_eq!(rediscovered[0].companion_ids, vec!["bot_arch"]);
+        assert_eq!(rediscovered[0].tasks.len(), 2);
+        assert!(rediscovered[0].tasks[1].done);
 
         let _ = fs::remove_dir_all(&base);
     }

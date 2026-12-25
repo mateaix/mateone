@@ -42,6 +42,30 @@ fn resolve_memory_db_path() -> PathBuf {
     PathBuf::from(home).join(".mateone").join("memory.db")
 }
 
+fn escape_like_pattern(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' | '%' | '_' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn truncate_chars(raw: &str, max_chars: usize) -> String {
+    if raw.chars().count() > max_chars {
+        let mut s: String = raw.chars().take(max_chars).collect();
+        s.push('…');
+        s
+    } else {
+        raw.to_string()
+    }
+}
+
 pub fn search_memories_readonly(
     db_path: &std::path::Path,
     query: &str,
@@ -57,10 +81,21 @@ pub fn search_memories_readonly(
     )
     .map_err(|e| format!("failed to open memory db: {e}"))?;
 
+    let has_table: i64 = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_entries')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if has_table == 0 {
+        return Ok(Vec::new());
+    }
+
     let trimmed_q = query.trim().to_lowercase();
     let scope_filter = scope.map(str::trim).filter(|s| !s.is_empty());
     let capped = limit.clamp(1, 20) as i64;
-    let like_pat = format!("%{trimmed_q}%");
+    let like_pat = format!("%{}%", escape_like_pattern(&trimmed_q));
 
     let sql = match (trimmed_q.is_empty(), scope_filter.is_some()) {
         (true, false) => {
@@ -79,14 +114,14 @@ pub fn search_memories_readonly(
         (false, false) => {
             "SELECT id, scope, scope_id, category, title, summary, content, tags_json, importance, pinned \
              FROM memory_entries \
-             WHERE LOWER(title) LIKE ?1 OR LOWER(summary) LIKE ?1 OR LOWER(content) LIKE ?1 OR LOWER(tags_json) LIKE ?1 \
+             WHERE LOWER(title) LIKE ?1 ESCAPE '\\' OR LOWER(summary) LIKE ?1 ESCAPE '\\' OR LOWER(content) LIKE ?1 ESCAPE '\\' OR LOWER(tags_json) LIKE ?1 ESCAPE '\\' \
              ORDER BY pinned DESC, importance DESC, updated_at DESC \
              LIMIT ?2"
         }
         (false, true) => {
             "SELECT id, scope, scope_id, category, title, summary, content, tags_json, importance, pinned \
              FROM memory_entries \
-             WHERE scope = ?1 AND (LOWER(title) LIKE ?2 OR LOWER(summary) LIKE ?2 OR LOWER(content) LIKE ?2 OR LOWER(tags_json) LIKE ?2) \
+             WHERE scope = ?1 AND (LOWER(title) LIKE ?2 ESCAPE '\\' OR LOWER(summary) LIKE ?2 ESCAPE '\\' OR LOWER(content) LIKE ?2 ESCAPE '\\' OR LOWER(tags_json) LIKE ?2 ESCAPE '\\') \
              ORDER BY pinned DESC, importance DESC, updated_at DESC \
              LIMIT ?3"
         }
@@ -97,6 +132,8 @@ pub fn search_memories_readonly(
         .map_err(|e| format!("failed to prepare memory query: {e}"))?;
 
     let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<MemorySearchHit> {
+        let raw_summary: String = row.get(5)?;
+        let raw_content: String = row.get(6)?;
         let tags_json: String = row.get(7)?;
         let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
         Ok(MemorySearchHit {
@@ -105,8 +142,8 @@ pub fn search_memories_readonly(
             scope_id: row.get(2)?,
             category: row.get(3)?,
             title: row.get(4)?,
-            summary: row.get(5)?,
-            content: row.get(6)?,
+            summary: truncate_chars(&raw_summary, 500),
+            content: truncate_chars(&raw_content, 2000),
             tags,
             importance: row.get(8)?,
             pinned: row.get::<_, i64>(9)? != 0,
@@ -168,7 +205,7 @@ pub fn install_memory_tools(host: &McpGatewayHost) {
                                 } else {
                                     e.content.trim()
                                 };
-                                format!("- [{}] {}: {}", e.scope, e.title, preview)
+                                format!("- [{}] {}: {}", e.scope, e.title, truncate_chars(preview, 400))
                             })
                             .collect::<Vec<_>>()
                             .join("\n")
@@ -264,6 +301,48 @@ mod tests {
         let empty_q = search_memories_readonly(&db, "", None, 5).unwrap();
         assert_eq!(empty_q.len(), 2);
         assert_eq!(empty_q[0].id, "m1"); // pinned first
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn handles_empty_schema_like_wildcards_and_long_content() {
+        let base = std::env::temp_dir().join(format!(
+            "mateone_mem_edge_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+
+        let empty_db = base.join("empty.db");
+        {
+            let _conn = Connection::open(&empty_db).unwrap();
+        }
+        assert!(search_memories_readonly(&empty_db, "anything", None, 5)
+            .unwrap()
+            .is_empty());
+
+        let db = base.join("memory.db");
+        seed_temp_db(&db);
+
+        assert!(search_memories_readonly(&db, "%", None, 5)
+            .unwrap()
+            .is_empty());
+        assert!(search_memories_readonly(&db, "_", None, 5)
+            .unwrap()
+            .is_empty());
+
+        let long_cjk = "测".repeat(3000);
+        let conn = Connection::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO memory_entries (id, scope, scope_id, category, title, summary, content, tags_json, importance, pinned, created_at, updated_at, content_hash)
+             VALUES ('m3', 'project', '', 'note', '超长记录', '', ?1, '[]', 4, 0, 100, 300, 'h3')",
+            params![long_cjk],
+        )
+        .unwrap();
+        let long_hits = search_memories_readonly(&db, "超长记录", None, 5).unwrap();
+        assert_eq!(long_hits.len(), 1);
+        assert_eq!(long_hits[0].content.chars().count(), 2001);
+        assert!(long_hits[0].content.ends_with('…'));
 
         let _ = std::fs::remove_dir_all(&base);
     }

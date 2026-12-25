@@ -116,9 +116,10 @@ export const BUILTIN_PROACTIVE_SKILLS: ReadonlyArray<BuiltinProactiveSkillDef> =
       '可视化页面',
     ],
     contentMarkdown: [
-      'Build a polished, minimal single-file HTML prototype in one ```html fenced block:',
+      'When the user asks for an interactive prototype, clickable mockup, HTML slide deck, or previewable page, build a polished, minimal single-file HTML prototype in one ```html fenced block:',
       '- Include complete `<!doctype html>`, clean responsive CSS (system font stack, generous whitespace, high contrast), and real working JS interactions.',
       '- Keep it concise, self-contained, and zero external CDN dependencies.',
+      'Otherwise (e.g. PRDs, outlines, or written reviews), respond in clean Markdown without forcing HTML output.',
     ].join('\n'),
   },
   {

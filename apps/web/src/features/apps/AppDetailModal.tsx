@@ -44,7 +44,12 @@ export function AppDetailModal({
   }, []);
 
   useEffect(() => {
-    if (!open || !techExpanded) return;
+    setTechExpanded(false);
+    setLiveToolNames(null);
+  }, [app?.id, open]);
+
+  useEffect(() => {
+    if (!open || !techExpanded || !app || app.mcpTools.length === 0) return;
     let cancelled = false;
     const base = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
     fetch(`${base}/v1/tools`, { signal: AbortSignal.timeout(1500) })
@@ -68,7 +73,7 @@ export function AppDetailModal({
     return () => {
       cancelled = true;
     };
-  }, [open, techExpanded]);
+  }, [open, techExpanded, app?.id, app?.mcpTools.length]);
 
   if (!app) return null;
   const name = getAppDisplayName(app, isZh);
@@ -239,9 +244,22 @@ export function AppDetailModal({
                 <div className="flex flex-wrap gap-1.5">
                   {app.mcpTools.length > 0 ? app.mcpTools.map((toolName) => {
                     const online = liveToolNames?.has(toolName) ?? false;
+                    const statusTitle =
+                      liveToolNames === null
+                        ? isZh
+                          ? '正在检测本机 MCP 网关状态…'
+                          : 'Checking local MCP gateway status…'
+                        : online
+                          ? isZh
+                            ? '已在线 (:8084)'
+                            : 'Online (:8084)'
+                          : isZh
+                            ? '本机 MCP 网关未在线或未注册此工具'
+                            : 'Not reported by local MCP gateway';
                     return (
                       <span
                         key={toolName}
+                        title={statusTitle}
                         className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px]"
                         style={{
                           backgroundColor: 'var(--mo-bg-surface)',

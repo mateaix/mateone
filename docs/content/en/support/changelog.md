@@ -46,7 +46,7 @@ Full notes: [docs/releases/en/0.1.0.md](https://github.com/mateaix/mateone/blob/
 
 ## Upgrade & Downloads
 
-- **Upgrading from `v0.2.x` to `v0.3.0`**: Zero database breaking changes (Flyway stays on V1–V7); signed desktop installers and `SHA256SUMS.txt` will be published on the Releases page once packaging completes.
+- **Upgrading from `v0.2.x` to `v0.3.0`**: Zero database breaking changes (Flyway stays on V1–V7); macOS and Windows desktop builds can upgrade in one click from **Settings → Desktop Updates** with Ed25519 signature verification (GitHub primary, Gitee mirror fallback).
 - **Upgrading from `v0.1.0` to `v0.2.x`**: Because `v0.1.0` shipped without an embedded updater, run the latest installer directly over your existing installation once. Your app identifier and `~/.mateone/` data stay intact.
 - **Desktop installers and checksums**: See the [Desktop app guide](../start/desktop.md) for platform requirements, Gatekeeper verification, and updater mirrors.
 - **Source and team setup**: Follow the [Installation guide](../start/install.md) for local zero-Java startup or Docker Compose team deployment.

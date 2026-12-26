@@ -12,7 +12,7 @@
 
 [첫 질문](docs/content/ko/start/intro.md) · [CLI 연결](docs/content/ko/models/local.md) · [변경 검토](docs/content/ko/workspace/review.md) · [승인 설정](docs/content/ko/workspace/workflow.md)
 
-![MateOne 실제 제품 데모 — Arena, 에이전트 팀, Git Diff, 승인 워크플로](docs/public/readme/mateone-demo.gif)
+![MateOne v0.3.0 실제 데모 — 시나리오 앱, 프로젝트/Git, MCP 허브, 미리보기/Diff, Blender 3D 원명원](docs/public/readme/mateone-demo.gif)
 
 ## MateOne에서 AI 팀이 협업하는 방식
 

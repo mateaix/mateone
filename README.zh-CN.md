@@ -12,7 +12,7 @@
 
 [试发第一条消息](docs/content/zh-CN/start/intro.md) · [接入本机 CLI](docs/content/zh-CN/models/local.md) · [审查补丁](docs/content/zh-CN/workspace/review.md) · [配置审批](docs/content/zh-CN/workspace/workflow.md)
 
-![MateOne 真实产品演示 — Arena、智能体团队、Git Diff 与审批工作流](docs/public/readme/mateone-demo.gif)
+![MateOne v0.3.0 实机演示 — 场景应用、项目与无感 Git、MCP 接入、实时预览与圆明园 3D](docs/public/readme/mateone-demo.gif)
 
 ## 一支智能体团队如何协同工作
 

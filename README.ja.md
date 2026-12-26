@@ -12,7 +12,7 @@
 
 [最初の質問](docs/content/ja/start/intro.md) · [CLI を接続](docs/content/ja/models/local.md) · [差分を確認](docs/content/ja/workspace/review.md) · [承認を設定](docs/content/ja/workspace/workflow.md)
 
-![MateOne ライブデモ — Arena・エージェントチーム・Git Diff・承認ワークフロー](docs/public/readme/mateone-demo.gif)
+![MateOne v0.3.0 ライブデモ — アプリ・プロジェクト/Git・MCP・プレビュー/Diff・Blender 3D 円明園](docs/public/readme/mateone-demo.gif)
 
 ## MateOne で AI チームが協調する仕組み
 

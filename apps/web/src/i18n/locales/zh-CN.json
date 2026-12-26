@@ -3437,5 +3437,11 @@
   "marketplace.mcpConfigureFolder": "选择目录接入",
   "marketplace.mcpReadyForClis": "已注入 CLI",
   "proactive.mcpQuickAdd": "接入 MCP",
-  "proactive.mcpQuickImport": "本机导入 / JSON"
+  "proactive.mcpQuickImport": "本机导入 / JSON",
+  "bots.drawer.externalMcpLabel": "外部 MCP 服务",
+  "apps.builder.capabilitiesToggle": "绑定技能与 MCP 工具",
+  "apps.builder.capabilitiesSummary": "技能 {skills} · 工具 {tools}",
+  "apps.builder.skillsSection": "技能",
+  "apps.builder.mcpToolsSection": "MCP 工具（含外部聚合）",
+  "apps.builder.filterCapabilities": "筛选技能或工具..."
 }

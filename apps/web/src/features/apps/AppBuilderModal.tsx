@@ -19,6 +19,7 @@ import {
   type AppBuilderTurn,
   type CustomAppDraft,
 } from './appBuilderDraft';
+import { AppCapabilitiesPicker } from './AppCapabilitiesPicker';
 import { AppIconBadge, getAppIconTheme, type JewelColorId } from './AppIconBadge';
 import { AppIconLibraryPicker } from './AppIconLibraryPicker';
 import {
@@ -580,6 +581,14 @@ export function AppBuilderModal({
                     </div>
                   )}
                 </div>
+
+                {/* Bound Skills & Live MCP Tools Picker */}
+                <AppCapabilitiesPicker
+                  selectedSkillSlugs={draft.skillSlugs}
+                  selectedMcpTools={draft.mcpTools}
+                  onChangeSkills={(next) => setDraft({ ...draft, skillSlugs: next })}
+                  onChangeMcpTools={(next) => setDraft({ ...draft, mcpTools: next })}
+                />
               </div>
             )}
           </div>

@@ -1,6 +1,7 @@
 import { translate } from '../../i18n';
 import { filterMemoriesForWorkspace } from '../../lib/localMemoryStore';
 import type { LocalCliHarnessInfo } from '../../lib/localRuntime';
+import { resolveScenarioApps } from '../apps/appsCatalog';
 import {
   normalizeBotProfile,
   type BotPermissionPolicy,
@@ -9,6 +10,7 @@ import {
 } from '../bots/companionTypes';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
 import type { AttachedContextChip, BotSummary, MemorySummary, SkillSummary } from './composerPalette';
+import { mergeCatalogWithBuiltinSkills } from './proactiveCapabilities';
 import {
   HARNESS_OPTIONS,
   findLastCompanionName,
@@ -166,17 +168,57 @@ export function buildCompanionSystemPrompt(params: {
   }
   sections.push(translate(effLocale, 'ws.comp.rules', { name: norm.name }));
 
-  if (norm.skills.length > 0 && skills.length > 0) {
-    const matchedSkills = skills
-      .filter((s) => norm.skills.includes(s.id) || norm.skills.includes(s.slug))
-      .slice(0, 4)
+  if (norm.skills.length > 0) {
+    const mergedSkills = mergeCatalogWithBuiltinSkills(
+      skills.map((s) => ({
+        id: s.id,
+        slug: s.slug,
+        name: s.name,
+        summary: s.summary,
+        contentMarkdown: s.contentMarkdown,
+      })),
+      effLocale.toLowerCase().startsWith('zh'),
+    );
+    const wanted = new Set(norm.skills.map((s) => s.trim().toLowerCase()).filter(Boolean));
+    const matchedSkills = mergedSkills
+      .filter((s) => wanted.has(s.id.toLowerCase()) || wanted.has(s.slug.toLowerCase()))
+      .slice(0, 6)
       .map((s) => {
-        const detail = (s.contentMarkdown || s.summary || '').trim().slice(0, 400);
-        return `- **${s.name}**: ${detail}`;
+        const detail = (s.contentMarkdown || s.summary || '').trim().slice(0, 2400);
+        return `### ${s.name} (/${s.slug})\n${detail}`;
       });
     if (matchedSkills.length > 0) {
-      sections.push(`## Skills\n${matchedSkills.join('\n')}`);
+      sections.push(`## Skills\n${matchedSkills.join('\n\n')}`);
     }
+  }
+
+  const equippedApps = resolveScenarioApps(norm.capabilities.equippedAppIds ?? []);
+  const preferredTools = Array.from(
+    new Set(
+      equippedApps
+        .flatMap((app) => app.mcpTools ?? [])
+        .map((t) => t.trim())
+        .filter(Boolean),
+    ),
+  );
+  const preferredServers = Array.from(
+    new Set(
+      (norm.capabilities.allowedMcpServers ?? [])
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  );
+  if (preferredTools.length > 0 || preferredServers.length > 0) {
+    const lines: string[] = [
+      'When available via the local MateOne MCP gateway (:8084/mcp), prefer native calls to these bound capabilities:',
+    ];
+    if (preferredTools.length > 0) {
+      lines.push(`- Tools: ${preferredTools.map((t) => `\`${t}\``).join(', ')}`);
+    }
+    if (preferredServers.length > 0) {
+      lines.push(`- Plugins / MCP servers: ${preferredServers.map((s) => `\`${s}\``).join(', ')}`);
+    }
+    sections.push(`## MCP Capabilities\n${lines.join('\n')}`);
   }
 
   if (norm.capabilities.memoryEnabled) {

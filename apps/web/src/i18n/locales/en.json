@@ -3437,5 +3437,11 @@
   "marketplace.mcpConfigureFolder": "Choose Folder",
   "marketplace.mcpReadyForClis": "Synced to CLIs",
   "proactive.mcpQuickAdd": "Add MCP",
-  "proactive.mcpQuickImport": "Import / JSON"
+  "proactive.mcpQuickImport": "Import / JSON",
+  "bots.drawer.externalMcpLabel": "External MCP Servers",
+  "apps.builder.capabilitiesToggle": "Bind Skills & MCP Tools",
+  "apps.builder.capabilitiesSummary": "Skills {skills} · Tools {tools}",
+  "apps.builder.skillsSection": "Skills",
+  "apps.builder.mcpToolsSection": "MCP Tools (incl. external)",
+  "apps.builder.filterCapabilities": "Filter skills or tools..."
 }

@@ -1,3 +1,4 @@
+import { BotExternalMcpPicker, type ExternalMcpOption } from './BotExternalMcpPicker';
 import { CompanionFallbackChainEditor } from './CompanionFallbackChainEditor';
 import { CompanionImBindingPanel } from './CompanionImBindingPanel';
 import { CompanionHistoryList } from './CompanionHistoryPopover';
@@ -37,6 +38,7 @@ import {
 } from '../workspace/workspaceTypes';
 import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
 import { readLocalCliPrefs } from '../models/modelPrefs';
+import { mergeCatalogWithBuiltinSkills } from '../workspace/proactiveCapabilities';
 import {
   availableBotName,
   buildBotModelOptions,
@@ -139,6 +141,21 @@ export function BotSettingsDrawer({
   const [newStarter, setNewStarter] = useState('');
   const [availableSkills, setAvailableSkills] = useState<SkillOption[]>([]);
   const [installedPlugins, setInstalledPlugins] = useState<InstalledPluginOption[]>([]);
+  const [externalMcpServers, setExternalMcpServers] = useState<ExternalMcpOption[]>([]);
+  const mergedSkills = useMemo(
+    () =>
+      mergeCatalogWithBuiltinSkills(
+        availableSkills.map((sk) => ({
+          id: sk.id,
+          slug: sk.slug,
+          name: sk.name,
+          summary: sk.summary ?? '',
+          contentMarkdown: '',
+        })),
+        isZh,
+      ),
+    [availableSkills, isZh],
+  );
   const [skillFilterQuery, setSkillFilterQuery] = useState('');
   const [skillsExpanded, setSkillsExpanded] = useState(false);
   const [pluginsExpanded, setPluginsExpanded] = useState(false);
@@ -166,6 +183,9 @@ export function BotSettingsDrawer({
         ),
       )
       .catch(() => setInstalledPlugins([]));
+    apiRequest<ExternalMcpOption[]>('/api/v1/mcp/servers')
+      .then((list) => setExternalMcpServers(Array.isArray(list) ? list : []))
+      .catch(() => setExternalMcpServers([]));
     Promise.all([
       apiRequest<{ customProviders?: CustomProviderOption[] }>(
         '/api/v1/models/catalog',
@@ -1115,8 +1135,18 @@ export function BotSettingsDrawer({
               );
             })()}
 
-            {availableSkills.length > 0 && (() => {
-              const skillItems = availableSkills.map((sk) => ({
+            <BotExternalMcpPicker
+              servers={externalMcpServers}
+              selectedIds={allowedMcpServers}
+              onToggle={(id) =>
+                setAllowedMcpServers((prev) =>
+                  prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                )
+              }
+            />
+
+            {mergedSkills.length > 0 && (() => {
+              const skillItems = mergedSkills.map((sk) => ({
                 id: sk.id,
                 slug: sk.slug,
                 label: sk.name,
@@ -1133,7 +1163,7 @@ export function BotSettingsDrawer({
                     <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                       {t('bots.drawer.skillsLabel')}
                     </span>
-                    {availableSkills.length > 6 && (
+                    {mergedSkills.length > 6 && (
                       <div className="w-40">
                         <UiInput
                           value={skillFilterQuery}

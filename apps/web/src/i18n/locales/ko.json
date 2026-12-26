@@ -3437,5 +3437,11 @@
   "marketplace.mcpConfigureFolder": "폴더 선택",
   "marketplace.mcpReadyForClis": "CLI 동기화됨",
   "proactive.mcpQuickAdd": "MCP 연결",
-  "proactive.mcpQuickImport": "가져오기 / JSON"
+  "proactive.mcpQuickImport": "가져오기 / JSON",
+  "bots.drawer.externalMcpLabel": "외부 MCP 서버",
+  "apps.builder.capabilitiesToggle": "스킬 및 MCP 도구 연결",
+  "apps.builder.capabilitiesSummary": "스킬 {skills} · 도구 {tools}",
+  "apps.builder.skillsSection": "스킬",
+  "apps.builder.mcpToolsSection": "MCP 도구 (외부 포함)",
+  "apps.builder.filterCapabilities": "스킬 또는 도구 필터..."
 }

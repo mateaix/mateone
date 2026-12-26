@@ -3437,5 +3437,11 @@
   "marketplace.mcpConfigureFolder": "フォルダを選択",
   "marketplace.mcpReadyForClis": "CLI同期済み",
   "proactive.mcpQuickAdd": "MCPを追加",
-  "proactive.mcpQuickImport": "取込 / JSON"
+  "proactive.mcpQuickImport": "取込 / JSON",
+  "bots.drawer.externalMcpLabel": "外部 MCP サーバー",
+  "apps.builder.capabilitiesToggle": "スキル・MCPツールを連携",
+  "apps.builder.capabilitiesSummary": "スキル {skills} · ツール {tools}",
+  "apps.builder.skillsSection": "スキル",
+  "apps.builder.mcpToolsSection": "MCP ツール（外部含む）",
+  "apps.builder.filterCapabilities": "スキル・ツールを検索..."
 }

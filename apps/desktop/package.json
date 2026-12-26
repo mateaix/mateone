@@ -1,6 +1,6 @@
 {
   "name": "@mateone/desktop",
-  "version": "0.3.0",
+  "version": "0.3.1-SNAPSHOT",
   "private": true,
   "description": "MateOne Tauri v2 desktop shell supervising local Rust daemon and connecting to remote Java Control Plane",
   "scripts": {

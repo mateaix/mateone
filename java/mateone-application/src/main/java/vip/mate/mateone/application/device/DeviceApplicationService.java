@@ -110,7 +110,7 @@ public class DeviceApplicationService {
                 accountId,
                 cmd.deviceName().trim(),
                 cmd.platform() != null && !cmd.platform().isBlank() ? cmd.platform().trim() : "macos",
-                cmd.appVersion() != null && !cmd.appVersion().isBlank() ? cmd.appVersion().trim() : "0.3.0",
+                cmd.appVersion() != null && !cmd.appVersion().isBlank() ? cmd.appVersion().trim() : "0.3.1-SNAPSHOT",
                 cmd.deviceInfoJson() != null && !cmd.deviceInfoJson().isBlank() ? cmd.deviceInfoJson() : "{}",
                 Boolean.TRUE.equals(cmd.remoteControlEnabled()),
                 Boolean.TRUE.equals(cmd.remoteDesktopEnabled()),
@@ -163,7 +163,7 @@ public class DeviceApplicationService {
         String name = (cmd.deviceName() == null || cmd.deviceName().isBlank()) ? "Paired Device" : cmd.deviceName().trim();
         String plat = (cmd.platform() == null || cmd.platform().isBlank()) ? "ios" : cmd.platform().trim();
         return registerDevice(host.accountId(), new RegisterDeviceCommand(
-                name, plat, "0.3.0", "{}", false, false
+                name, plat, "0.3.1-SNAPSHOT", "{}", false, false
         ));
     }
 

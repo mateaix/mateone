@@ -5,6 +5,10 @@ All notable changes to MateOne are documented per version in dedicated Markdown 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] (0.3.1-SNAPSHOT)
+
+- **Fixed**: Constrained long companion starter-prompt chips inside `CompanionChatBanner`, `CompanionCreateModal`, and `BotSettingsDrawer` so they truncate with ellipses and full hover `title` instead of overflowing card borders (`3e9674b`).
+
 ## [0.3.0] - 2026-12-25
 
 Full notes: [中文 (0.3.0.md)](docs/releases/zh-CN/0.3.0.md) · [English (0.3.0.md)](docs/releases/en/0.3.0.md)

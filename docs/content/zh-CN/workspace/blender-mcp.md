@@ -55,17 +55,17 @@ Windows 或 Linux 用户可从 Blender 官网下载对应安装包，确保终�
 
 ![在应用频道选择「Blender 3D 创作」，直接携带 4 阶段建模规范进入对话。](../../../public/tutorials/blender/mateone-blender-app.png)
 
-以下是 MateOne 调用 Codex CLI 与 Blender 5.3.1 在真实 `Yuanmingyuan3D` 项目中生成的 3 张实测成品图：
+以下是 MateOne 调用 Codex CLI 与 Blender 5.3.1 在真实 `Yuanmingyuan3D` 项目中经过两轮（首版构建 + 黄金夕阳审片精修）生成的 3 张实测成品图（最终 GLB 经 GPU 实例化优化，从 775 万降至 261 万三角面，16.5 MB）：
 
-![圆明园全景鸟瞰：西岸正大光明殿、福海蓬岛瑶台与北岸西洋楼群。](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
+![圆明园全景鸟瞰：黄金落日长阴影、西岸正大光明殿、福海蓬岛瑶台与北岸西洋楼群，点缀秋季金黄银杏。](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
 
-![西洋楼大水法特写：三拱汉白玉牌楼、远瀛观山墙时钟、水塔与远山雾效。](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
+![西洋楼大水法特写：黄金夕阳与远山暮色、巴洛克 60 刻度钟表山花、修长铜鹿雕塑与水雾喷泉涟漪。](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
 
-![福海蓬岛瑶台：重檐歇山琉璃瓦大殿、太湖石驳岸、水面倒影与汉白玉拱桥。](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
+![福海蓬岛瑶台：格栅窗内暖金宫灯倒映暮色水面、峻峭太湖叠石、汉白玉拱桥与金黄银杏。](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
 
 ## 在工作台直接看图、转 3D 模型与保护 Git 体积
 
-对话结束后，打开右侧 **代码与终端 → 文件** 面板：
+对话结束后，既可以直接点击回复里的文件链接胶囊（如「大水法特写」「WebGL 交互模型」），也可以打开右侧 **代码与终端 → 文件** 面板查看：
 
 - **渲染图（`.png`/`.jpg`/`.webp`）**：直接显示分辨率与棋盘格预览，支持原尺寸切换。
 - **交互 3D 模型（`.glb`/`.gltf`/`.obj`）**：内置 Three.js 视口，支持拖拽旋转、缩放、切换网格和线框、重置视角。

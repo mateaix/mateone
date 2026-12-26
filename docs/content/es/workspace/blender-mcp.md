@@ -55,13 +55,13 @@ Abre **Apps → Blender 3D Studio** y pulsa **Usar ahora**. Activa la habilidad 
 
 ![Inicia Blender 3D Studio desde el canal de Apps con el flujo de 4 etapas.](../../../public/tutorials/blender/mateone-blender-app.png)
 
-Resultados reales generados dentro de MateOne con Codex CLI y Blender 5.3.1 en el proyecto `Yuanmingyuan3D`:
+Resultados reales generados dentro de MateOne con Codex CLI y Blender 5.3.1 en el proyecto `Yuanmingyuan3D` tras dos pasadas (escena inicial + atardecer dorado; el GLB se optimizó de 7,75 M a 2,61 M de triángulos con instancing, 16,5 MB):
 
-![Vista aérea de Yuanmingyuan con el patio imperial, el lago Fuhai y los pabellones occidentales.](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
+![Vista aérea de Yuanmingyuan al atardecer dorado con sombras largas, ginkgos de otoño, el lago Fuhai y los pabellones occidentales.](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
 
-![Primer plano de Dashuifa: triple arco de mármol, reloj en el frontón, pagodas de agua y montañas con niebla.](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
+![Primer plano de Dashuifa: sol bajo y niebla, reloj barroco de 60 marcas, ciervo de bronce estilizado y chorros de agua con bruma.](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
 
-![Isla Pengdao Yaotai en el lago Fuhai: techo de tejas vidriadas, rocas Taihu, reflejos y puente arqueado.](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
+![Isla Pengdao Yaotai en el lago Fuhai: faroles cálidos reflejados en el agua, rocas Taihu escarpadas, ginkgo dorado y puente arqueado.](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
 
 ## Previsualizar renders, girar modelos 3D y proteger Git
 

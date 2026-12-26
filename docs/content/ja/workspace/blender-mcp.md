@@ -57,11 +57,13 @@ Windows や Linux では公式サイトから Blender を導入し、`blender --
 
 MateOne 上で Codex CLI と Blender 5.3.1 を使って実際に生成した `Yuanmingyuan3D` の出力例です。
 
-![円明園の俯瞰図：正大光明殿、福海の蓬島瑶台、西洋楼エリア。](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
+2 ラウンド（初期生成＋黄金の夕景ブラッシュアップ）で出力した実測画像です。GPU インスタンシングにより GLB は 775 万→261 万三角面（16.5 MB）に最適化されています。
 
-![大水法の近景：三連アーチ、遠瀛観の時計破風、水塔と遠山の霞。](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
+![円明園の俯瞰図：黄金の夕陽と長い影、秋のイチョウ、正大光明殿、福海の蓬島瑶台、西洋楼エリア。](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
 
-![福海の蓬島瑶台：重檐瑠璃瓦の殿閣、太湖石、水面反射と大理石の太鼓橋。](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
+![大水法の近景：夕陽と遠山の霞、バロック様式の時計破風、細身のブロンズ鹿、水煙を伴う噴水。](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
+
+![福海の蓬島瑶台：暖色の宮灯が映る水面、切り立った太湖石、イチョウと大理石の太鼓橋。](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
 
 ## 画像・3D モデルのプレビューと Git 容量の保護
 

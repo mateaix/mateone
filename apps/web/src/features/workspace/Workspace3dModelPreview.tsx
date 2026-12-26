@@ -8,6 +8,39 @@ interface Workspace3dModelPreviewProps {
   revision?: number;
 }
 
+const MAX_CACHED_MODEL_BUFFERS = 2;
+const inFlightModelFetches = new Map<string, Promise<ArrayBuffer>>();
+const recentModelBuffers = new Map<string, ArrayBuffer>();
+
+function fetchModelBufferShared(url: string): Promise<ArrayBuffer> {
+  const cached = recentModelBuffers.get(url);
+  if (cached) {
+    recentModelBuffers.delete(url);
+    recentModelBuffers.set(url, cached);
+    return Promise.resolve(cached);
+  }
+  const existing = inFlightModelFetches.get(url);
+  if (existing) return existing;
+
+  const req = fetch(url)
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      recentModelBuffers.set(url, buf);
+      while (recentModelBuffers.size > MAX_CACHED_MODEL_BUFFERS) {
+        const oldestKey = recentModelBuffers.keys().next().value;
+        if (oldestKey === undefined) break;
+        recentModelBuffers.delete(oldestKey);
+      }
+      return buf;
+    })
+    .finally(() => {
+      inFlightModelFetches.delete(url);
+    });
+  inFlightModelFetches.set(url, req);
+  return req;
+}
+
 export function Workspace3dModelPreview({
   url,
   relativePath,
@@ -151,25 +184,20 @@ export function Workspace3dModelPreview({
         };
 
         const lower = relativePath.toLowerCase();
+        const buffer = await fetchModelBufferShared(url);
+        if (disposed) return;
+
         if (lower.endsWith('.obj')) {
           const loader = new OBJLoader();
-          loader.load(
-            url,
-            (obj) => onObjectLoaded(obj),
-            undefined,
-            (err) => {
-              if (!disposed) {
-                setError(err instanceof Error ? err.message : String(err));
-                setLoading(false);
-              }
-            },
-          );
+          const obj = loader.parse(new TextDecoder().decode(buffer));
+          onObjectLoaded(obj);
         } else {
           const loader = new GLTFLoader();
-          loader.load(
-            url,
+          const basePath = url.slice(0, url.lastIndexOf('/') + 1);
+          loader.parse(
+            buffer.slice(0),
+            basePath,
             (gltf) => onObjectLoaded(gltf.scene),
-            undefined,
             (err) => {
               if (!disposed) {
                 setError(err instanceof Error ? err.message : String(err));

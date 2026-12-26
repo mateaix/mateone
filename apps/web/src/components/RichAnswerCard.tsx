@@ -124,6 +124,15 @@ function extractThinkingBlocks(raw: string): ParsedAnswerSegments {
   return splitThinkingSegments(raw);
 }
 
+export function formatThinkingDisplayText(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\*\*([^\n*]{2,120})\*\*(?=\*\*)/g, '**$1**\n\n')
+    .replace(/(^|\n)[ \t]*\*\*([^\n*]{2,120})\*\*[ \t]*(?=\n|$)/g, '$1• $2')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function ThinkingBlockCard({
   text,
   closed,
@@ -146,6 +155,7 @@ export function ThinkingBlockCard({
   }, [activeThinking]);
 
   const title = activeThinking ? t('richCard.thinkingActive') : t('richCard.thoughtProcess');
+  const displayText = useMemo(() => formatThinkingDisplayText(text), [text]);
 
   return (
     <div
@@ -185,7 +195,7 @@ export function ThinkingBlockCard({
             color: 'var(--mo-fg-muted)',
           }}
         >
-          {text}
+          {displayText}
         </div>
       )}
     </div>

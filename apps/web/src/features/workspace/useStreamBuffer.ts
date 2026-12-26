@@ -99,6 +99,19 @@ export interface SessionStreamView {
   error: string | null;
 }
 
+export function appendThinkingChunk(existing: string, incoming: string): string {
+  if (!incoming) return existing;
+  if (!existing) return incoming;
+  if (
+    !/\s$/.test(existing) &&
+    existing.endsWith('**') &&
+    incoming.trimStart().startsWith('**')
+  ) {
+    return `${existing}\n\n${incoming.trimStart()}`;
+  }
+  return existing + incoming;
+}
+
 const EMPTY_STREAM_VIEW: SessionStreamView = {
   streaming: false,
   streamingCompanionName: null,
@@ -171,7 +184,7 @@ export function useStreamBuffer(viewSessionId: string | null) {
         mutated = true;
       }
       if (slot.pendingThinking) {
-        slot.cliThinking += slot.pendingThinking;
+        slot.cliThinking = appendThinkingChunk(slot.cliThinking, slot.pendingThinking);
         slot.cliThinkingRef.current = slot.cliThinking;
         slot.pendingThinking = '';
         mutated = true;

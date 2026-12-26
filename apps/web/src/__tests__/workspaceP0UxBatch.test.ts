@@ -15,10 +15,12 @@ import {
   summarizeToolWorkGroups,
 } from '../features/workspace/workGroupSummary';
 import {
+  appendThinkingChunk,
   clearSessionInterrupted,
   isSessionInterrupted,
   markSessionInterrupted,
 } from '../features/workspace/useStreamBuffer';
+import { formatThinkingDisplayText } from '../components/RichAnswerCard';
 
 describe('localPathLinks', () => {
   it('parses relative, absolute, file://, and line/col references', () => {
@@ -38,6 +40,19 @@ describe('localPathLinks', () => {
     });
     expect(parseLocalFileReference('Cargo.toml:23:4')?.line).toBe(23);
     expect(parseLocalFileReference('Dockerfile')?.path).toBe('Dockerfile');
+    expect(
+      parseLocalFileReference('/Users/mate/MateOneProjects/Yuanmingyuan3D/renders/01_aerial_overview.png')?.path,
+    ).toBe('/Users/mate/MateOneProjects/Yuanmingyuan3D/renders/01_aerial_overview.png');
+    expect(parseLocalFileReference('exports/yuanmingyuan.glb')?.path).toBe('exports/yuanmingyuan.glb');
+    expect(parseLocalFileReference('scene/yuanmingyuan.blend')?.path).toBe('scene/yuanmingyuan.blend');
+    expect(parseLocalFileReference('docs/spec.pdf')?.path).toBe('docs/spec.pdf');
+  });
+
+  it('normalizes glued bold headings inside thinking output', () => {
+    expect(appendThinkingChunk('**Step A**', '**Step B**')).toBe('**Step A**\n\n**Step B**');
+    expect(formatThinkingDisplayText('**Adding backdrop****Fixing post overlaps**')).toBe(
+      '• Adding backdrop\n\n• Fixing post overlaps',
+    );
   });
 
   it('rejects URLs, IPs, semver, flags, and plain identifiers', () => {

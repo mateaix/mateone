@@ -55,13 +55,13 @@ Windows/Linux 환경에서는 공식 사이트에서 Blender를 설치하고 `bl
 
 ![앱 채널에서 Blender 3D Studio를 선택해 4단계 파이프라인으로 시작합니다.](../../../public/tutorials/blender/mateone-blender-app.png)
 
-실제 MateOne에서 Codex CLI와 Blender 5.3.1로 생성한 `Yuanmingyuan3D` 결과물입니다.
+실제 MateOne에서 Codex CLI와 Blender 5.3.1로 2라운드(초기 생성 + 황금빛 노을 리파인, GPU 인스턴싱으로 GLB 775만→261만 삼각형 / 16.5 MB 최적화)를 거쳐 생성한 `Yuanmingyuan3D` 결과물입니다.
 
-![원명원 조감도: 정대광명전, 복해 봉도요대, 서양루 구역.](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
+![원명원 조감도: 황금빛 노을의 긴 그림자, 가을 은행나무, 정대광명전, 복해 봉도요대, 서양루 구역.](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
 
-![대수법 클로즈업: 3아치 대리석 문루, 원영관 시계 박공, 수탑과 원경 산맥.](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
+![대수법 클로즈업: 노을빛과 원경 산맥, 바로크 시계 박공, 늘씬한 청동 사슴, 물안개 분수와 파문.](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
 
-![복해 봉도요대: 중처마 기와 전각, 태호석, 수면 반사와 대리석 아치교.](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
+![복해 봉도요대: 따뜻한 궁등 불빛의 수면 반사, 깎아지른 태호석, 은행나무와 대리석 아치교.](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
 
 ## 워크벤치에서 렌더·3D 모델 보기 및 Git 보호
 

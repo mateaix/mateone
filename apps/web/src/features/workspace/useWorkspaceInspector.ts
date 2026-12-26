@@ -82,20 +82,25 @@ export function useWorkspaceInspector(
   const [termOutput, setTermOutput] = useState<ShellExecResult | null>(null);
   const [termError, setTermError] = useState<string | null>(null);
 
-  const loadFiles = useCallback(async () => {
+  const loadFiles = useCallback(async (): Promise<FileEntry[]> => {
     if (isPureChatRoot(workspaceRoot)) {
       setFilesError(null);
+      fileEntriesRef.current = [];
       setFileEntries([]);
-      return;
+      return [];
     }
     setFilesError(null);
     try {
       const { entries, plane } = await fetchWorkspaceTree(workspaceRoot, 4, 250);
       setExecPlane(plane);
+      fileEntriesRef.current = entries;
       setFileEntries(entries);
+      return entries;
     } catch (e) {
       setFilesError(e instanceof Error ? e.message : 'Failed to list files');
+      fileEntriesRef.current = [];
       setFileEntries([]);
+      return [];
     }
   }, [workspaceRoot]);
 
@@ -250,8 +255,8 @@ export function useWorkspaceInspector(
             detail: { path: detail.path, line: detail.line ?? null },
           }),
         );
-        void loadFiles();
-        void handleOpenFile(detail.path);
+        const targetPath = detail.path;
+        void loadFiles().then(() => handleOpenFile(targetPath));
       }
     };
     const applyTab = (tab?: 'files' | 'diff' | 'terminal' | 'monitor') => {

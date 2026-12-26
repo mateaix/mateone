@@ -27,8 +27,16 @@ describe('shouldAutoRefreshDiffOnStreamingChange', () => {
     ).toBe(false);
   });
 
-  it('returns false when another inspector tab is active', () => {
-    for (const inspectorTab of ['files', 'terminal', 'monitor'] as const) {
+  it('returns true on streaming falling edge for files tab and false for terminal/monitor', () => {
+    expect(
+      shouldAutoRefreshDiffOnStreamingChange({
+        wasStreaming: true,
+        isStreaming: false,
+        inspectorOpen: true,
+        inspectorTab: 'files',
+      }),
+    ).toBe(true);
+    for (const inspectorTab of ['terminal', 'monitor'] as const) {
       expect(
         shouldAutoRefreshDiffOnStreamingChange({
           wasStreaming: true,
@@ -91,7 +99,7 @@ describe('shouldAutoRefreshOpenDiff', () => {
     ).toBe(false);
   });
 
-  it('returns false when inspector is closed or on another tab', () => {
+  it('returns true for open files tab and false when closed or on terminal/monitor', () => {
     expect(
       shouldAutoRefreshOpenDiff({
         inspectorOpen: false,
@@ -104,6 +112,14 @@ describe('shouldAutoRefreshOpenDiff', () => {
       shouldAutoRefreshOpenDiff({
         inspectorOpen: true,
         inspectorTab: 'files',
+        nowMs: 2000,
+        lastRefreshAtMs: 0,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAutoRefreshOpenDiff({
+        inspectorOpen: true,
+        inspectorTab: 'terminal',
         nowMs: 2000,
         lastRefreshAtMs: 0,
       }),

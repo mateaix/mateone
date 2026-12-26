@@ -57,11 +57,11 @@ Open **Apps → Blender 3D Studio** and click **Use Now**. It equips the built-i
 
 Real outputs generated inside MateOne using Codex CLI and Blender 5.3.1 in the `Yuanmingyuan3D` project:
 
-![Aerial overview of Yuanmingyuan showing the Chinese palace courtyard, Fuhai lake island, and Western Mansion.](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
+![Aerial overview of Yuanmingyuan at golden sunset with long shadows, autumn ginkgos, Fuhai lake island, and Western Mansion.](../../../public/tutorials/blender/yuanmingyuan-aerial.png)
 
-![Dashuifa close-up with triple marble arches, Yuanyingguan clock pediment, water pagodas, and misty mountains.](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
+![Dashuifa close-up with low sunset glow, Baroque 60-tick clock pediment, slender bronze stag, misted fountain jets, and misty hills.](../../../public/tutorials/blender/yuanmingyuan-dashuifa.png)
 
-![Fuhai lake view of Pengdao Yaotai with double-eave glazed tiles, Taihu rocks, reflections, and the marble arch bridge.](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
+![Fuhai lake view of Pengdao Yaotai with warm lantern glow reflecting across dusk water, craggy Taihu rocks, golden ginkgo, and marble arch bridge.](../../../public/tutorials/blender/yuanmingyuan-fuhai.png)
 
 ## Inspect Renders, Rotate 3D Models, and Protect Git
 

@@ -36,7 +36,9 @@ export function shouldAutoRefreshOpenDiff(params: {
   lastRefreshAtMs: number;
   minIntervalMs?: number;
 }): boolean {
-  if (!params.inspectorOpen || params.inspectorTab !== 'diff') return false;
+  if (!params.inspectorOpen || (params.inspectorTab !== 'diff' && params.inspectorTab !== 'files')) {
+    return false;
+  }
   const minInterval = params.minIntervalMs ?? 400;
   return params.nowMs - params.lastRefreshAtMs >= minInterval;
 }
@@ -47,7 +49,12 @@ export function shouldAutoRefreshDiffOnStreamingChange(params: {
   inspectorOpen: boolean;
   inspectorTab: 'files' | 'diff' | 'terminal' | 'monitor';
 }): boolean {
-  return params.wasStreaming && !params.isStreaming && params.inspectorOpen && params.inspectorTab === 'diff';
+  return (
+    params.wasStreaming &&
+    !params.isStreaming &&
+    params.inspectorOpen &&
+    (params.inspectorTab === 'diff' || params.inspectorTab === 'files')
+  );
 }
 
 export function useWorkspaceEngineering(params: {

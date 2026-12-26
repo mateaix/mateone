@@ -153,7 +153,7 @@ public class AuthApplicationService {
         if (!alreadyRegistered) {
             deviceRepository.save(new Device(
                     "dev_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
-                    account.id(), devName, plat, "0.3.0-SNAPSHOT", "{}",
+                    account.id(), devName, plat, "0.3.0", "{}",
                     false, false, true, false, now, null, now
             ));
         }

@@ -1,6 +1,6 @@
 {
   "name": "@mateone/web",
-  "version": "0.3.0-SNAPSHOT",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "MateOne multi-platform React 19 + TypeScript workspace (English primary, multi-language, Dark Mode)",

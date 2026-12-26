@@ -168,7 +168,7 @@ Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·Ai
 
 - **사용 안내** · [한국어 매뉴얼 홈](docs/content/ko/start/home.md) · [30종 로컬 CLI 및 브리지](docs/CLI_AND_BRIDGE.md) · [Blender 3D 및 MCP](docs/content/ko/workspace/blender-mcp.md)
 - **배포 및 API** · [설치와 실행](docs/content/ko/start/install.md) · [API 레퍼런스](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **기여 및 정책** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Security](SECURITY.md) · [전체 문서](docs/README.md)
+- **기여 및 정책** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.3.0 Release Notes](docs/releases/en/0.3.0.md) · [Security](SECURITY.md) · [전체 문서](docs/README.md)
 
 ## 지원 및 기여
 

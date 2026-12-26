@@ -31,7 +31,7 @@ describe('Desktop Tauri v2 auto-updater', () => {
     };
     expect(cfg.productName).toBe('MateOne');
     expect(cfg.identifier).toBe('vip.mate.mateone.desktop');
-    expect(cfg.version).toBe('0.3.0-SNAPSHOT');
+    expect(cfg.version).toBe('0.3.0');
     expect(cfg.bundle?.createUpdaterArtifacts).toBe(true);
     expect(cfg.plugins?.updater?.pubkey?.length).toBeGreaterThan(40);
     expect(cfg.plugins?.updater?.endpoints?.length).toBeGreaterThanOrEqual(2);

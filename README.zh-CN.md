@@ -183,7 +183,7 @@ docker compose ps
 
 - **使用工作台** · [用户手册](docs/USER_GUIDE.md) · [30 款本地 CLI 与模型桥接](docs/CLI_AND_BRIDGE.md) · [Blender 3D 与 MCP 教程](docs/content/zh-CN/workspace/blender-mcp.md)
 - **部署与集成** · [本地开发、桌面端与团队部署](docs/DEPLOYMENT.md) · [API 参考](docs/API.md) · [架构说明](ARCHITECTURE.md)
-- **参与项目** · [贡献指南](CONTRIBUTING.md) · [治理模型](GOVERNANCE.md) · [行为准则](CODE_OF_CONDUCT.md) · [支持与求助](SUPPORT.md) · [更新日志](CHANGELOG.md) · [v0.2.1 发布说明](docs/releases/zh-CN/0.2.1.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
+- **参与项目** · [贡献指南](CONTRIBUTING.md) · [治理模型](GOVERNANCE.md) · [行为准则](CODE_OF_CONDUCT.md) · [支持与求助](SUPPORT.md) · [更新日志](CHANGELOG.md) · [v0.3.0 发布说明](docs/releases/zh-CN/0.3.0.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
 
 ## 求助与参与贡献
 

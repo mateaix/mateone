@@ -168,7 +168,7 @@ docker compose ps
 
 - **ワークスペースを使う** · [日本語マニュアル一覧](docs/content/ja/start/home.md) · [30 種のローカル CLI とブリッジ](docs/CLI_AND_BRIDGE.md) · [Blender 3D と MCP](docs/content/ja/workspace/blender-mcp.md)
 - **構築と API** · [インストール手順](docs/content/ja/start/install.md) · [API リファレンス](docs/API.md) · [Architecture](ARCHITECTURE.md)
-- **コントリビュート** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Security](SECURITY.md) · [全ドキュメント](docs/README.md)
+- **コントリビュート** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.3.0 Release Notes](docs/releases/en/0.3.0.md) · [Security](SECURITY.md) · [全ドキュメント](docs/README.md)
 
 ## サポートと貢献
 

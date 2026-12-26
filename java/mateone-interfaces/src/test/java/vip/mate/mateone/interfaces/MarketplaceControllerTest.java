@@ -230,7 +230,7 @@ class MarketplaceControllerTest {
         var catRes = mockMvc.perform(get("/api/v1/marketplace/catalog")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.plugins.length()").value(13))
+                .andExpect(jsonPath("$.data.plugins.length()").value(14))
                 .andExpect(jsonPath("$.data.skills.length()").value(10))
                 .andExpect(jsonPath("$.data.mcpTemplates.length()").value(10))
                 .andReturn();

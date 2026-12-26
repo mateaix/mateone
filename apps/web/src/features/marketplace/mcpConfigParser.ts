@@ -250,7 +250,7 @@ export function buildGuidedFieldsForTemplate(
         kind: 'env',
         labelZh: 'GitHub 访问令牌 (PAT)',
         labelEn: 'GitHub Personal Access Token',
-        placeholder: 'ghp_xxxxxxxxxxxxxxxxxxxx',
+        placeholder: 'ghp_your_token',
         helpZh: '在 GitHub Settings → Developer settings → Tokens 创建（仅需勾选 repo / read:org）。',
         helpEn: 'Create a token under GitHub Settings → Developer settings → Tokens.',
         secret: true,

@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  ExternalLink,
   Loader2,
   Pause,
   Pencil,
@@ -21,6 +22,7 @@ import {
 import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { resolvePublicWebhookUrl } from '../../lib/enterpriseSync';
+import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import {
   UiEmptyState,
@@ -67,6 +69,15 @@ interface Schedule {
   nextRunAt: number | null;
   lastRunAt?: number | null;
   lastRunStatus?: string | null;
+  model?: string | null;
+  credentialMode?: string | null;
+  permissionMode?: string | null;
+  reasoningEffort?: string | null;
+  persistentSession?: boolean;
+  targetSessionId?: string | null;
+  preRunHook?: string | null;
+  silentWhenIdle?: boolean;
+  useWorktree?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -105,6 +116,7 @@ export function SchedulerView({
   // Modals & advanced disclosure
   const [createOpen, setCreateOpen] = useState(false);
   const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
+  const [openedFromTemplate, setOpenedFromTemplate] = useState(false);
   const [modalInitialValues, setModalInitialValues] =
     useState<Partial<SchedulerFormPayload> | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Schedule | null>(null);
@@ -179,6 +191,13 @@ export function SchedulerView({
     () => schedules.some((s) => s.status === 'active'),
     [schedules],
   );
+  const hasRunningRun = useMemo(
+    () =>
+      runningNow ||
+      runs.some((r) => r.status.toLowerCase() === 'running') ||
+      allRuns.some((r) => r.status.toLowerCase() === 'running'),
+    [allRuns, runningNow, runs],
+  );
 
   useEffect(() => {
     if (viewTab === 'pipelines' || !hasActiveSchedule) return;
@@ -189,6 +208,16 @@ export function SchedulerView({
     }, 10_000);
     return () => window.clearInterval(timer);
   }, [viewTab, hasActiveSchedule, refresh]);
+
+  useEffect(() => {
+    if (viewTab === 'pipelines' || !hasRunningRun) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refresh(true);
+      }
+    }, 1_500);
+    return () => window.clearInterval(timer);
+  }, [viewTab, hasRunningRun, refresh]);
 
   const liveScheduleIds = useMemo(
     () => new Set(schedules.map((s) => s.id)),
@@ -243,12 +272,14 @@ export function SchedulerView({
 
   const openBlankModal = () => {
     setEditingScheduleId(null);
+    setOpenedFromTemplate(false);
     setModalInitialValues(null);
     setCreateOpen(true);
   };
 
   const openEditModal = (s: Schedule) => {
     setEditingScheduleId(s.id);
+    setOpenedFromTemplate(false);
     setModalInitialValues({
       name: s.name,
       cronExpr: s.cronExpr,
@@ -256,12 +287,23 @@ export function SchedulerView({
       executionMode: s.executionMode === 'script' ? 'script' : 'agent',
       workingDir: s.workingDir || '.',
       promptOrCommand: s.promptOrCommand,
+      model: s.model ?? '',
+      credentialMode: s.credentialMode === 'bridge' ? 'bridge' : 'native',
+      permissionMode:
+        s.permissionMode === 'acceptEdits' || s.permissionMode === 'default'
+          ? s.permissionMode
+          : 'plan',
+      persistentSession: Boolean(s.persistentSession),
+      preRunHook: s.preRunHook ?? '',
+      silentWhenIdle: Boolean(s.silentWhenIdle),
+      useWorktree: Boolean(s.useWorktree),
     });
     setCreateOpen(true);
   };
 
   const openDuplicateModal = (s: Schedule) => {
     setEditingScheduleId(null);
+    setOpenedFromTemplate(false);
     setModalInitialValues({
       name: `${s.name} (${t('scheduler.copySuffix')})`,
       cronExpr: s.cronExpr,
@@ -269,12 +311,23 @@ export function SchedulerView({
       executionMode: s.executionMode === 'script' ? 'script' : 'agent',
       workingDir: s.workingDir || '.',
       promptOrCommand: s.promptOrCommand,
+      model: s.model ?? '',
+      credentialMode: s.credentialMode === 'bridge' ? 'bridge' : 'native',
+      permissionMode:
+        s.permissionMode === 'acceptEdits' || s.permissionMode === 'default'
+          ? s.permissionMode
+          : 'plan',
+      persistentSession: Boolean(s.persistentSession),
+      preRunHook: s.preRunHook ?? '',
+      silentWhenIdle: Boolean(s.silentWhenIdle),
+      useWorktree: Boolean(s.useWorktree),
     });
     setCreateOpen(true);
   };
 
   const openFromTemplate = (tpl: AutomationTemplate) => {
     setEditingScheduleId(null);
+    setOpenedFromTemplate(true);
     setModalInitialValues({
       name: t(`scheduler.tpl.${tpl.id}.title`),
       cronExpr: tpl.cronExpr,
@@ -323,6 +376,7 @@ export function SchedulerView({
     const targetId = overrideScheduleId ?? selected?.id;
     if (!targetId || runningNow) return;
     setRunningNow(true);
+    const earlyRefresh = window.setTimeout(() => void refresh(true), 250);
     try {
       const run = await apiRequest<ScheduleRunItem>(`/api/v1/schedules/${targetId}/trigger`, {
         method: 'POST',
@@ -335,6 +389,37 @@ export function SchedulerView({
       setNotice(t('scheduler.noticeRun', { status: run.status, phase: run.phase }));
       await refresh(true);
     } finally {
+      window.clearTimeout(earlyRefresh);
+      setRunningNow(false);
+    }
+  };
+
+  const handleAbortRun = async (runId: string) => {
+    await apiRequest(`/api/v1/schedules/runs/${encodeURIComponent(runId)}/abort`, {
+      method: 'POST',
+    });
+    setNotice(t('scheduler.noticeRunAborted'));
+    await refresh(true);
+  };
+
+  const handleTestWebhook = async (s: Schedule) => {
+    if (!s.webhookToken || runningNow) return;
+    setRunningNow(true);
+    const earlyRefresh = window.setTimeout(() => void refresh(true), 250);
+    try {
+      if (shouldUseLocalWorkspaceStore()) {
+        const res = await fetch(resolvePublicWebhookUrl(s.webhookToken), { method: 'POST' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      } else {
+        await apiRequest(`/api/v1/schedules/${s.id}/trigger`, {
+          method: 'POST',
+          body: JSON.stringify({ fireSource: 'webhook' }),
+        });
+      }
+      setNotice(t('scheduler.webhook.testTriggered'));
+      await refresh(true);
+    } finally {
+      window.clearTimeout(earlyRefresh);
       setRunningNow(false);
     }
   };
@@ -601,6 +686,7 @@ export function SchedulerView({
             onJumpToSchedule={handleJumpToSchedule}
             onOpenSession={onOpenSession}
             onRunNow={(sid) => void handleTrigger(sid)}
+            onAbortRun={handleAbortRun}
             onDeleteRun={handleDeleteRun}
             runningNow={runningNow}
           />
@@ -843,6 +929,56 @@ export function SchedulerView({
                           )}
                           <span>·</span>
                           <code className="font-mono text-[11px] opacity-80">{selected.cronExpr}</code>
+                          {selected.model && (
+                            <span
+                              className="rounded-full px-2 py-0.5 font-mono text-[10px]"
+                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                            >
+                              {selected.model}
+                            </span>
+                          )}
+                          {selected.permissionMode && selected.permissionMode !== 'plan' && (
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+                            >
+                              {selected.permissionMode}
+                            </span>
+                          )}
+                          {selected.useWorktree && (
+                            <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">
+                              {t('scheduler.badge.worktree')}
+                            </span>
+                          )}
+                          {selected.preRunHook && (
+                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                              {t('scheduler.badge.preHook')}
+                            </span>
+                          )}
+                          {selected.silentWhenIdle && (
+                            <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                              {t('scheduler.badge.silentIdle')}
+                            </span>
+                          )}
+                          {selected.persistentSession && (
+                            <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                              {t('scheduler.badge.persistentSession')}
+                            </span>
+                          )}
+                          {selected.targetSessionId && onOpenSession && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenSession(selected.targetSessionId!)}
+                              className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-accent-primary)',
+                              }}
+                            >
+                              <span>{t('scheduler.openSession')}</span>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -995,6 +1131,7 @@ export function SchedulerView({
                   onMarkAllRead={handleMarkTaskRunsRead}
                   onOpenSession={onOpenSession}
                   onRunNow={() => void handleTrigger()}
+                  onAbortRun={handleAbortRun}
                   onDeleteRun={handleDeleteRun}
                   runningNow={runningNow}
                 />
@@ -1056,22 +1193,38 @@ export function SchedulerView({
                               {resolvePublicWebhookUrl(selected.webhookToken)}
                             </code>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!selected.webhookToken) return;
-                              void copyTextToClipboard(
-                                resolvePublicWebhookUrl(selected.webhookToken),
-                              );
-                              setCopiedWebhook(true);
-                              setTimeout(() => setCopiedWebhook(false), 1500);
-                            }}
-                            className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px]"
-                            style={{ color: 'var(--mo-fg-secondary)' }}
-                          >
-                            <Copy className="h-3 w-3" />
-                            <span>{copiedWebhook ? t('chat.copied') : t('chat.copy')}</span>
-                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              data-testid="scheduler-webhook-test-btn"
+                              disabled={runningNow || selected.status !== 'active'}
+                              onClick={() => void handleTestWebhook(selected)}
+                              className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 text-[11px] disabled:opacity-50"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-primary)',
+                              }}
+                            >
+                              <Zap className="h-3 w-3 text-emerald-500" />
+                              <span>{t('scheduler.webhook.testTrigger')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!selected.webhookToken) return;
+                                void copyTextToClipboard(
+                                  resolvePublicWebhookUrl(selected.webhookToken),
+                                );
+                                setCopiedWebhook(true);
+                                setTimeout(() => setCopiedWebhook(false), 1500);
+                              }}
+                              className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px]"
+                              style={{ color: 'var(--mo-fg-secondary)' }}
+                            >
+                              <Copy className="h-3 w-3" />
+                              <span>{copiedWebhook ? t('chat.copied') : t('chat.copy')}</span>
+                            </button>
+                          </div>
                         </div>
                       )}
 
@@ -1125,10 +1278,12 @@ export function SchedulerView({
       <SchedulerCreateModal
         open={createOpen}
         editingId={editingScheduleId}
+        fromTemplate={openedFromTemplate}
         initialValues={modalInitialValues}
         onClose={() => {
           setCreateOpen(false);
           setEditingScheduleId(null);
+          setOpenedFromTemplate(false);
         }}
         onSubmit={handleCreateOrUpdate}
       />

@@ -47,7 +47,7 @@ pub struct ShellExecResult {
     pub blocked_reason: Option<String>,
 }
 
-fn check_destructive_command(command: &str) -> Option<&'static str> {
+pub(crate) fn check_destructive_command(command: &str) -> Option<&'static str> {
     let normalized = command.to_ascii_lowercase();
     DESTRUCTIVE_PATTERNS
         .iter()

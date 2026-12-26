@@ -15,6 +15,7 @@ pub mod harness;
 pub mod im_gateway;
 pub mod kimi_acp;
 pub mod local_scheduler;
+pub mod local_scheduler_exec;
 pub mod local_store;
 pub mod mcp_local_discovery;
 pub mod media_routes;

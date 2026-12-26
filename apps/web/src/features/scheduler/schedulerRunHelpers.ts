@@ -21,7 +21,13 @@ export function isFailureRunStatus(status: string): boolean {
 
 export function isSkippedRunStatus(status: string): boolean {
   const s = status.toLowerCase();
-  return s === 'skipped' || s === 'skipped_precheck' || s === 'hibernated' || s === 'deferred';
+  return (
+    s === 'skipped' ||
+    s === 'skipped_precheck' ||
+    s === 'skipped_idle' ||
+    s === 'hibernated' ||
+    s === 'deferred'
+  );
 }
 
 export function isActionableRunStatus(status: string): boolean {

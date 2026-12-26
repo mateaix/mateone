@@ -217,4 +217,74 @@ describe('localScheduleStore', () => {
       denied: ['shell.root'],
     });
   });
+
+  it('aborts running runs and persists new P0 fields offline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+
+    const created = (
+      await handleLocalScheduleApiRequest('/api/v1/schedules', 'POST', {
+        name: 'P0 Schedule',
+        cronExpr: '0 9 * * *',
+        agentKind: 'codex',
+        executionMode: 'agent',
+        promptOrCommand: 'Check status',
+        model: 'gpt-5-mini',
+        credentialMode: 'bridge',
+        permissionMode: 'acceptEdits',
+        persistentSession: true,
+        silentWhenIdle: true,
+        useWorktree: true,
+        preRunHook: 'test -d .git',
+      })
+    ).data as LocalScheduleRecord;
+
+    expect(created.model).toBe('gpt-5-mini');
+    expect(created.credentialMode).toBe('bridge');
+    expect(created.permissionMode).toBe('acceptEdits');
+    expect(created.persistentSession).toBe(true);
+    expect(created.silentWhenIdle).toBe(true);
+    expect(created.useWorktree).toBe(true);
+    expect(created.preRunHook).toBe('test -d .git');
+
+    const run = (
+      await handleLocalScheduleApiRequest(`/api/v1/schedules/${created.id}/trigger`, 'POST', {})
+    ).data as LocalScheduleRunRecord;
+
+    const aborted = (
+      await handleLocalScheduleApiRequest(`/api/v1/schedules/runs/${run.id}/abort`, 'POST', {})
+    ).data as { aborted: boolean; runId: string };
+    expect(aborted).toEqual({ aborted: true, runId: run.id });
+
+    const runs = (
+      await handleLocalScheduleApiRequest(`/api/v1/schedules/${created.id}/runs`, 'GET', {})
+    ).data as LocalScheduleRunRecord[];
+    expect(runs[0].status).toBe('aborted');
+  });
+
+  it('forwards ?keepRuns=false query string through handleLocalOfflineApiRequest and resolves local webhook URL', async () => {
+    const { handleLocalOfflineApiRequest } = await import('../lib/localWorkspaceStore');
+    const { resolvePublicWebhookUrl } = await import('../lib/enterpriseSync');
+    const seenUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        seenUrls.push(String(url));
+        return new Response(JSON.stringify({ deleted: true, keepRuns: false }), { status: 200 });
+      }),
+    );
+
+    await handleLocalOfflineApiRequest('/api/v1/schedules/lsch_q1?keepRuns=false', {
+      method: 'DELETE',
+    });
+    expect(seenUrls.some((u) => u.includes('/v1/local-store/schedules/lsch_q1?keepRuns=false'))).toBe(true);
+
+    localStorage.setItem('mateone.connection.v1', JSON.stringify({ mode: 'local' }));
+    const webhookUrl = resolvePublicWebhookUrl('wh_demo123');
+    expect(webhookUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1\/webhooks\/wh_demo123$/);
+  });
 });

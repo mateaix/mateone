@@ -49,6 +49,10 @@ pub fn schedule_routes() -> Router<RuntimeAppState> {
             delete(delete_schedule_run),
         )
         .route(
+            "/v1/local-store/schedules/runs/{run_id}/abort",
+            post(abort_schedule_run),
+        )
+        .route(
             "/v1/local-store/schedules/{id}",
             put(update_schedule).delete(delete_schedule),
         )
@@ -67,6 +71,14 @@ pub fn schedule_routes() -> Router<RuntimeAppState> {
         .route(
             "/v1/local-store/schedules/{id}/validate-capabilities",
             post(validate_schedule_capabilities),
+        )
+        .route(
+            "/v1/webhooks/{webhook_token}",
+            post(trigger_schedule_by_webhook),
+        )
+        .route(
+            "/api/v1/webhooks/{webhook_token}",
+            post(trigger_schedule_by_webhook),
         )
 }
 
@@ -94,6 +106,17 @@ async fn delete_schedule_run(
         Json(serde_json::json!({ "deleted": true })).into_response()
     } else {
         err_resp(StatusCode::NOT_FOUND, "Schedule run not found").into_response()
+    }
+}
+
+async fn abort_schedule_run(
+    State(state): State<RuntimeAppState>,
+    Path(run_id): Path<String>,
+) -> impl IntoResponse {
+    if state.scheduler.abort_run(&run_id) {
+        Json(serde_json::json!({ "aborted": true, "runId": run_id })).into_response()
+    } else {
+        err_resp(StatusCode::NOT_FOUND, "No running execution found for run id").into_response()
     }
 }
 
@@ -162,7 +185,37 @@ async fn trigger_schedule(
     let req = body.map(|Json(v)| v).unwrap_or_default();
     match state
         .scheduler
-        .trigger_schedule(&state.registry, &id, req)
+        .trigger_schedule(&state.registry, &state.local_store, &id, req)
+        .await
+    {
+        Ok(Some(run)) => Json(run).into_response(),
+        Ok(None) => err_resp(StatusCode::NOT_FOUND, "Schedule not found").into_response(),
+        Err(err) => err_resp(StatusCode::CONFLICT, err).into_response(),
+    }
+}
+
+async fn trigger_schedule_by_webhook(
+    State(state): State<RuntimeAppState>,
+    Path(webhook_token): Path<String>,
+) -> impl IntoResponse {
+    let Some(schedule) = state.scheduler.find_schedule_by_webhook_token(&webhook_token) else {
+        return err_resp(StatusCode::NOT_FOUND, "Webhook token not found").into_response();
+    };
+    if schedule.status != "active" {
+        return err_resp(
+            StatusCode::CONFLICT,
+            format!("Schedule is {}", schedule.status),
+        )
+        .into_response();
+    }
+    let req = TriggerScheduleReq {
+        fire_source: Some("webhook".to_string()),
+        precheck_passed: Some(true),
+        worktree_hibernated: Some(false),
+    };
+    match state
+        .scheduler
+        .trigger_schedule(&state.registry, &state.local_store, &schedule.id, req)
         .await
     {
         Ok(Some(run)) => Json(run).into_response(),

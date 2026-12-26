@@ -181,4 +181,16 @@ describe('schedulerRunHelpers', () => {
       });
     }
   });
+
+  it('treats skipped_idle as skipped and folds consecutive skipped_idle entries', () => {
+    const runs = [
+      { id: 'i1', status: 'skipped_idle', startedAt: 3000, finishedAt: 3010 },
+      { id: 'i2', status: 'skipped_precheck', startedAt: 2000, finishedAt: 2010 },
+      { id: 'i3', status: 'succeeded', startedAt: 1000, finishedAt: 1100 },
+    ];
+    expect(filterRunsByStatus(runs, 'actionable').map((r) => r.id)).toEqual(['i3']);
+    const folded = foldConsecutiveSkippedRuns(runs);
+    expect(folded).toHaveLength(2);
+    expect(folded[0]).toMatchObject({ kind: 'skipped-group' });
+  });
 });

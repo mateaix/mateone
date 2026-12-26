@@ -16,6 +16,15 @@ export interface LocalScheduleRecord {
   nextRunAt: number | null;
   lastRunAt?: number | null;
   lastRunStatus?: string | null;
+  model?: string | null;
+  credentialMode?: string | null;
+  permissionMode?: string | null;
+  reasoningEffort?: string | null;
+  persistentSession?: boolean;
+  targetSessionId?: string | null;
+  preRunHook?: string | null;
+  silentWhenIdle?: boolean;
+  useWorktree?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -30,6 +39,7 @@ export interface LocalScheduleRunRecord {
   status: string;
   phase: string;
   outputSummary: string | null;
+  sessionId?: string | null;
   startedAt: number;
   finishedAt: number | null;
   durationMs?: number;
@@ -37,7 +47,7 @@ export interface LocalScheduleRunRecord {
 
 const SCHEDULES_KEY = 'mateone_local_schedules_v1';
 const RUNS_KEY = 'mateone_local_schedule_runs_v1';
-const SCHEDULE_TRIGGER_TIMEOUT_MS = 35_000;
+const SCHEDULE_TRIGGER_TIMEOUT_MS = 135_000;
 
 function readSchedules(): LocalScheduleRecord[] {
   try {
@@ -119,6 +129,30 @@ export async function handleLocalScheduleApiRequest(
           webhookToken: `wh_${Math.random().toString(36).slice(2, 14)}`,
           status: 'active',
           nextRunAt: now + 3_600_000,
+          model: typeof body.model === 'string' && body.model.trim() ? body.model.trim() : null,
+          credentialMode:
+            typeof body.credentialMode === 'string' && body.credentialMode.trim()
+              ? body.credentialMode.trim()
+              : null,
+          permissionMode:
+            typeof body.permissionMode === 'string' && body.permissionMode.trim()
+              ? body.permissionMode.trim()
+              : null,
+          reasoningEffort:
+            typeof body.reasoningEffort === 'string' && body.reasoningEffort.trim()
+              ? body.reasoningEffort.trim()
+              : null,
+          persistentSession: body.persistentSession === true,
+          targetSessionId:
+            typeof body.targetSessionId === 'string' && body.targetSessionId.trim()
+              ? body.targetSessionId.trim()
+              : null,
+          preRunHook:
+            typeof body.preRunHook === 'string' && body.preRunHook.trim()
+              ? body.preRunHook.trim()
+              : null,
+          silentWhenIdle: body.silentWhenIdle === true,
+          useWorktree: body.useWorktree === true,
           createdAt: now,
           updatedAt: now,
         };
@@ -154,6 +188,35 @@ export async function handleLocalScheduleApiRequest(
           })
           .sort((a, b) => b.startedAt - a.startedAt)
           .slice(0, limit);
+      },
+    );
+    return { handled: true, data };
+  }
+
+  const abortRunMatch = pathname.match(/^\/api\/v1\/schedules\/runs\/([^/]+)\/abort$/);
+  if (abortRunMatch && method === 'POST') {
+    const runId = decodeURIComponent(abortRunMatch[1]);
+    const data = await withRuntimeOrBrowserFallback(
+      () =>
+        runtimeStoreFetch(
+          `/v1/local-store/schedules/runs/${encodeURIComponent(runId)}/abort`,
+          { method: 'POST' },
+        ),
+      () => {
+        const runs = readRuns();
+        const idx = runs.findIndex((r) => r.id === runId);
+        if (idx >= 0) {
+          runs[idx] = {
+            ...runs[idx],
+            status: 'aborted',
+            phase: 'completed',
+            outputSummary: 'Aborted by user',
+            finishedAt: Date.now(),
+          };
+          writeRuns(runs);
+          return { aborted: true, runId };
+        }
+        return { aborted: false, runId };
       },
     );
     return { handled: true, data };
@@ -342,6 +405,54 @@ export async function handleLocalScheduleApiRequest(
               typeof body.promptOrCommand === 'string' && body.promptOrCommand.trim()
                 ? body.promptOrCommand.trim()
                 : cur.promptOrCommand,
+            model:
+              'model' in body
+                ? typeof body.model === 'string' && body.model.trim()
+                  ? body.model.trim()
+                  : null
+                : cur.model,
+            credentialMode:
+              'credentialMode' in body
+                ? typeof body.credentialMode === 'string' && body.credentialMode.trim()
+                  ? body.credentialMode.trim()
+                  : null
+                : cur.credentialMode,
+            permissionMode:
+              'permissionMode' in body
+                ? typeof body.permissionMode === 'string' && body.permissionMode.trim()
+                  ? body.permissionMode.trim()
+                  : null
+                : cur.permissionMode,
+            reasoningEffort:
+              'reasoningEffort' in body
+                ? typeof body.reasoningEffort === 'string' && body.reasoningEffort.trim()
+                  ? body.reasoningEffort.trim()
+                  : null
+                : cur.reasoningEffort,
+            persistentSession:
+              typeof body.persistentSession === 'boolean'
+                ? body.persistentSession
+                : cur.persistentSession,
+            targetSessionId:
+              'targetSessionId' in body
+                ? typeof body.targetSessionId === 'string' && body.targetSessionId.trim()
+                  ? body.targetSessionId.trim()
+                  : null
+                : cur.targetSessionId,
+            preRunHook:
+              'preRunHook' in body
+                ? typeof body.preRunHook === 'string' && body.preRunHook.trim()
+                  ? body.preRunHook.trim()
+                  : null
+                : cur.preRunHook,
+            silentWhenIdle:
+              typeof body.silentWhenIdle === 'boolean'
+                ? body.silentWhenIdle
+                : cur.silentWhenIdle,
+            useWorktree:
+              typeof body.useWorktree === 'boolean'
+                ? body.useWorktree
+                : cur.useWorktree,
             updatedAt: Date.now(),
           };
           items[idx] = updated;

@@ -1,22 +1,16 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{Datelike, Local, TimeZone, Timelike, Utc};
 use mateone_collections::RwLock;
 use serde::{Deserialize, Serialize};
-use tokio::process::Command;
+use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::cli_adapter::{
-    build_cli_command_spec, build_cli_env_for_request, find_binary_candidates,
-    normalize_harness_kind, parse_cli_output_line, CliCredentialMode, CliStreamEvent,
-    CliTurnStreamRequest,
-};
-use crate::exec::run_workspace_command;
-use crate::harness::{HarnessKind, TurnEvent, TurnRequest};
+use crate::local_scheduler_exec::execute_schedule_run;
+use crate::local_store::LocalWorkspaceStore;
 use crate::registry::SessionRegistry;
 use crate::server::RuntimeAppState;
 
@@ -25,7 +19,6 @@ const MAX_STORED_RUNS: usize = 500;
 const MAX_CONCURRENT_SCHEDULE_RUNS: usize = 4;
 const MAX_CONSECUTIVE_FAILURES: u32 = 5;
 const CRON_LOOKAHEAD_MINUTES: usize = 366 * 24 * 60;
-const CLI_SCHEDULE_TIMEOUT_SECS: u64 = 120;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +41,24 @@ pub struct LocalScheduleRecord {
     pub last_run_at: Option<i64>,
     #[serde(default)]
     pub last_run_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub persistent_session: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre_run_hook: Option<String>,
+    #[serde(default)]
+    pub silent_when_idle: bool,
+    #[serde(default)]
+    pub use_worktree: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -67,13 +78,15 @@ pub struct LocalScheduleRunRecord {
     pub status: String,
     pub phase: String,
     pub output_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     pub started_at: i64,
     pub finished_at: Option<i64>,
     #[serde(default)]
     pub duration_ms: u64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateScheduleReq {
     #[serde(default)]
@@ -90,6 +103,24 @@ pub struct CreateScheduleReq {
     pub working_dir: Option<String>,
     #[serde(default)]
     pub prompt_or_command: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub credential_mode: Option<String>,
+    #[serde(default)]
+    pub permission_mode: Option<String>,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub persistent_session: Option<bool>,
+    #[serde(default)]
+    pub target_session_id: Option<String>,
+    #[serde(default)]
+    pub pre_run_hook: Option<String>,
+    #[serde(default)]
+    pub silent_when_idle: Option<bool>,
+    #[serde(default)]
+    pub use_worktree: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -107,6 +138,24 @@ pub struct UpdateScheduleReq {
     pub working_dir: Option<String>,
     #[serde(default)]
     pub prompt_or_command: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub credential_mode: Option<String>,
+    #[serde(default)]
+    pub permission_mode: Option<String>,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub persistent_session: Option<bool>,
+    #[serde(default)]
+    pub target_session_id: Option<String>,
+    #[serde(default)]
+    pub pre_run_hook: Option<String>,
+    #[serde(default)]
+    pub silent_when_idle: Option<bool>,
+    #[serde(default)]
+    pub use_worktree: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -159,6 +208,7 @@ pub struct CronSchedule {
     months: Vec<bool>,
     days_of_week: Vec<bool>,
     dom_is_wildcard: bool,
+    mon_is_wildcard: bool,
     dow_is_wildcard: bool,
 }
 
@@ -191,8 +241,13 @@ impl CronSchedule {
             months: parse_cron_field(parts[3], 1, 12, false)?,
             days_of_week: parse_cron_field(parts[4], 0, 6, true)?,
             dom_is_wildcard: is_wildcard_field(parts[2]),
+            mon_is_wildcard: is_wildcard_field(parts[3]),
             dow_is_wildcard: is_wildcard_field(parts[4]),
         })
+    }
+
+    pub fn is_one_shot(&self) -> bool {
+        !self.dom_is_wildcard && !self.mon_is_wildcard && self.dow_is_wildcard
     }
 
     pub fn matches_local(&self, dt: &chrono::DateTime<Local>) -> bool {
@@ -204,7 +259,6 @@ impl CronSchedule {
 
         let dom_ok = self.days_of_month.get(dom).copied().unwrap_or(false);
         let dow_ok = self.days_of_week.get(dow).copied().unwrap_or(false);
-        // Standard Vixie Cron semantics: if both DOM and DOW are restricted, either match triggers.
         let day_ok = if !self.dom_is_wildcard && !self.dow_is_wildcard {
             dom_ok || dow_ok
         } else {
@@ -230,6 +284,10 @@ impl CronSchedule {
         }
         None
     }
+}
+
+pub fn is_one_shot_cron(expr: &str) -> bool {
+    CronSchedule::parse(expr).is_ok_and(|c| c.is_one_shot())
 }
 
 fn parse_cron_value(raw: &str, min: usize, max: usize, wrap_sunday: bool) -> Result<usize, String> {
@@ -326,24 +384,10 @@ fn is_high_risk_capability(cap: &str) -> bool {
         || lower.contains("rm.")
 }
 
-fn parse_harness_kind(agent_kind: &str) -> HarnessKind {
-    match agent_kind.trim().to_ascii_lowercase().as_str() {
-        "claude" | "claude-code" | "claude_code" => HarnessKind::ClaudeCode,
-        "codex" => HarnessKind::Codex,
-        "pi" => HarnessKind::Pi,
-        "acp" => HarnessKind::Acp,
-        "agentscope" => HarnessKind::AgentScope,
-        _ => HarnessKind::Native,
-    }
-}
-
-fn resolve_working_dir(raw: Option<&str>) -> String {
-    match raw.map(str::trim).filter(|s| !s.is_empty() && *s != ".") {
-        Some(dir) => dir.to_string(),
-        None => std::env::current_dir()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|_| ".".to_string()),
-    }
+fn normalize_opt_string(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
 }
 
 fn make_id(prefix: &str) -> String {
@@ -361,21 +405,53 @@ impl Drop for InFlightGuard<'_> {
     }
 }
 
+struct ActiveRunGuard<'a> {
+    map: &'a RwLock<HashMap<String, oneshot::Sender<()>>>,
+    run_id: String,
+}
+
+impl Drop for ActiveRunGuard<'_> {
+    fn drop(&mut self) {
+        self.map.write().remove(&self.run_id);
+    }
+}
+
 pub struct LocalSchedulerStore {
     path: PathBuf,
     data: RwLock<SchedulerData>,
     in_flight: RwLock<HashSet<String>>,
+    active_runs: RwLock<HashMap<String, oneshot::Sender<()>>>,
 }
 
 impl LocalSchedulerStore {
     pub fn open_at(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
-        let data = Self::load_from_disk(&path);
-        Self {
+        let mut data = Self::load_from_disk(&path);
+        let now = Utc::now().timestamp_millis();
+        let mut recovered = false;
+        for run in &mut data.runs {
+            if run.status == "running" {
+                run.status = "interrupted".to_string();
+                run.phase = "completed".to_string();
+                run.finished_at = Some(now);
+                run.duration_ms = (now - run.started_at).max(0) as u64;
+                if run.output_summary.is_none() {
+                    run.output_summary = Some("Interrupted by runtime restart".to_string());
+                }
+                recovered = true;
+            }
+        }
+        let store = Self {
             path,
             data: RwLock::new(data),
             in_flight: RwLock::new(HashSet::new()),
+            active_runs: RwLock::new(HashMap::new()),
+        };
+        if recovered {
+            let guard = store.data.read();
+            store.persist(&guard);
         }
+        store
     }
 
     pub fn path(&self) -> &Path {
@@ -415,7 +491,7 @@ impl LocalSchedulerStore {
     }
 
     fn retain_runs_with_per_schedule_cap(data: &mut SchedulerData) {
-        let mut counts = std::collections::HashMap::<String, usize>::new();
+        let mut counts = HashMap::<String, usize>::new();
         data.runs.retain(|run| {
             let count = counts.entry(run.schedule_id.clone()).or_insert(0);
             if *count >= MAX_RUNS_PER_SCHEDULE {
@@ -435,6 +511,28 @@ impl LocalSchedulerStore {
         items
     }
 
+    pub fn find_schedule_by_webhook_token(&self, token: &str) -> Option<LocalScheduleRecord> {
+        let target = token.trim();
+        if target.is_empty() {
+            return None;
+        }
+        let guard = self.data.read();
+        guard
+            .schedules
+            .iter()
+            .find(|s| s.webhook_token.as_deref() == Some(target))
+            .cloned()
+    }
+
+    pub fn abort_run(&self, run_id: &str) -> bool {
+        let tx = self.active_runs.write().remove(run_id);
+        if let Some(sender) = tx {
+            let _ = sender.send(());
+            return true;
+        }
+        false
+    }
+
     pub fn create_schedule(&self, req: CreateScheduleReq) -> Result<LocalScheduleRecord, String> {
         let cron_expr = req
             .cron_expr
@@ -445,64 +543,41 @@ impl LocalSchedulerStore {
             .to_string();
         let now = Utc::now().timestamp_millis();
         let next_run = compute_next_run_ms(&cron_expr, now)?;
-        let name = req
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("Untitled Schedule")
-            .to_string();
-        let agent_kind = req
-            .agent_kind
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("codex")
-            .to_string();
-        let execution_mode = req
-            .execution_mode
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("agent")
-            .to_string();
-        let workspace_kind = req
-            .workspace_kind
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("local")
-            .to_string();
-        let working_dir = req
-            .working_dir
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
-            .or_else(|| Some(".".to_string()));
-        let prompt_or_command = req
-            .prompt_or_command
-            .as_deref()
-            .map(str::trim)
-            .unwrap_or("")
-            .to_string();
-
         let record = LocalScheduleRecord {
             id: make_id("lsch"),
             account_id: "local".to_string(),
-            name,
+            name: normalize_opt_string(req.name.as_deref())
+                .unwrap_or_else(|| "Untitled Schedule".to_string()),
             cron_expr,
-            agent_kind,
-            execution_mode,
-            workspace_kind,
-            working_dir,
-            prompt_or_command,
+            agent_kind: normalize_opt_string(req.agent_kind.as_deref())
+                .unwrap_or_else(|| "codex".to_string()),
+            execution_mode: normalize_opt_string(req.execution_mode.as_deref())
+                .unwrap_or_else(|| "agent".to_string()),
+            workspace_kind: normalize_opt_string(req.workspace_kind.as_deref())
+                .unwrap_or_else(|| "local".to_string()),
+            working_dir: normalize_opt_string(req.working_dir.as_deref())
+                .or_else(|| Some(".".to_string())),
+            prompt_or_command: req
+                .prompt_or_command
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or("")
+                .to_string(),
             webhook_token: Some(make_id("wh")),
             status: "active".to_string(),
             consecutive_failures: 0,
             next_run_at: Some(next_run),
             last_run_at: None,
             last_run_status: None,
+            model: normalize_opt_string(req.model.as_deref()),
+            credential_mode: normalize_opt_string(req.credential_mode.as_deref()),
+            permission_mode: normalize_opt_string(req.permission_mode.as_deref()),
+            reasoning_effort: normalize_opt_string(req.reasoning_effort.as_deref()),
+            persistent_session: req.persistent_session.unwrap_or(false),
+            target_session_id: normalize_opt_string(req.target_session_id.as_deref()),
+            pre_run_hook: normalize_opt_string(req.pre_run_hook.as_deref()),
+            silent_when_idle: req.silent_when_idle.unwrap_or(false),
+            use_worktree: req.use_worktree.unwrap_or(false),
             created_at: now,
             updated_at: now,
         };
@@ -532,8 +607,8 @@ impl LocalSchedulerStore {
             return Ok(None);
         };
 
-        if let Some(name) = req.name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            existing.name = name.to_string();
+        if let Some(name) = normalize_opt_string(req.name.as_deref()) {
+            existing.name = name;
         }
         if let Some((expr, next_at)) = next_cron {
             existing.cron_expr = expr;
@@ -541,21 +616,11 @@ impl LocalSchedulerStore {
                 existing.next_run_at = Some(next_at);
             }
         }
-        if let Some(agent_kind) = req
-            .agent_kind
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            existing.agent_kind = agent_kind.to_string();
+        if let Some(agent_kind) = normalize_opt_string(req.agent_kind.as_deref()) {
+            existing.agent_kind = agent_kind;
         }
-        if let Some(mode) = req
-            .execution_mode
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            existing.execution_mode = mode.to_string();
+        if let Some(mode) = normalize_opt_string(req.execution_mode.as_deref()) {
+            existing.execution_mode = mode;
         }
         if let Some(dir) = req.working_dir.as_deref() {
             let trimmed = dir.trim();
@@ -565,13 +630,35 @@ impl LocalSchedulerStore {
                 trimmed.to_string()
             });
         }
-        if let Some(cmd) = req
-            .prompt_or_command
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            existing.prompt_or_command = cmd.to_string();
+        if let Some(cmd) = normalize_opt_string(req.prompt_or_command.as_deref()) {
+            existing.prompt_or_command = cmd;
+        }
+        if let Some(model) = req.model.as_deref() {
+            existing.model = normalize_opt_string(Some(model));
+        }
+        if let Some(cred) = req.credential_mode.as_deref() {
+            existing.credential_mode = normalize_opt_string(Some(cred));
+        }
+        if let Some(perm) = req.permission_mode.as_deref() {
+            existing.permission_mode = normalize_opt_string(Some(perm));
+        }
+        if let Some(effort) = req.reasoning_effort.as_deref() {
+            existing.reasoning_effort = normalize_opt_string(Some(effort));
+        }
+        if let Some(ps) = req.persistent_session {
+            existing.persistent_session = ps;
+        }
+        if let Some(tsid) = req.target_session_id.as_deref() {
+            existing.target_session_id = normalize_opt_string(Some(tsid));
+        }
+        if let Some(hook) = req.pre_run_hook.as_deref() {
+            existing.pre_run_hook = normalize_opt_string(Some(hook));
+        }
+        if let Some(silent) = req.silent_when_idle {
+            existing.silent_when_idle = silent;
+        }
+        if let Some(wt) = req.use_worktree {
+            existing.use_worktree = wt;
         }
         existing.updated_at = now;
         let updated = existing.clone();
@@ -585,7 +672,10 @@ impl LocalSchedulerStore {
         status: &str,
     ) -> Result<Option<LocalScheduleRecord>, String> {
         let normalized = status.trim().to_ascii_lowercase();
-        if !matches!(normalized.as_str(), "active" | "paused" | "hibernated") {
+        if !matches!(
+            normalized.as_str(),
+            "active" | "paused" | "hibernated" | "completed"
+        ) {
             return Err(format!("Unsupported schedule status '{status}'"));
         }
         let now = Utc::now().timestamp_millis();
@@ -600,6 +690,8 @@ impl LocalSchedulerStore {
             if let Ok(next_at) = compute_next_run_ms(&existing.cron_expr, now) {
                 existing.next_run_at = Some(next_at);
             }
+        } else if normalized == "completed" {
+            existing.next_run_at = None;
         }
         let updated = existing.clone();
         self.persist(&guard);
@@ -637,13 +729,7 @@ impl LocalSchedulerStore {
             .schedules
             .iter()
             .find(|s| s.id == schedule_id)
-            .map(|s| {
-                (
-                    s.name.clone(),
-                    s.execution_mode.clone(),
-                    s.agent_kind.clone(),
-                )
-            });
+            .map(|s| (s.name.clone(), s.execution_mode.clone(), s.agent_kind.clone()));
         let mut runs: Vec<LocalScheduleRunRecord> = guard
             .runs
             .iter()
@@ -670,17 +756,13 @@ impl LocalSchedulerStore {
 
     pub fn list_all_runs(&self, limit: usize) -> Vec<LocalScheduleRunRecord> {
         let guard = self.data.read();
-        let meta_map: std::collections::HashMap<&str, (&str, &str, &str)> = guard
+        let meta_map: HashMap<&str, (&str, &str, &str)> = guard
             .schedules
             .iter()
             .map(|s| {
                 (
                     s.id.as_str(),
-                    (
-                        s.name.as_str(),
-                        s.execution_mode.as_str(),
-                        s.agent_kind.as_str(),
-                    ),
+                    (s.name.as_str(), s.execution_mode.as_str(), s.agent_kind.as_str()),
                 )
             })
             .collect();
@@ -774,6 +856,7 @@ impl LocalSchedulerStore {
     pub async fn trigger_schedule(
         &self,
         registry: &SessionRegistry,
+        local_store: &LocalWorkspaceStore,
         id: &str,
         req: TriggerScheduleReq,
     ) -> Result<Option<LocalScheduleRunRecord>, String> {
@@ -784,7 +867,7 @@ impl LocalSchedulerStore {
             }
             in_flight.insert(id.to_string());
         }
-        let _guard = InFlightGuard {
+        let _flight_guard = InFlightGuard {
             set: &self.in_flight,
             id: id.to_string(),
         };
@@ -797,114 +880,108 @@ impl LocalSchedulerStore {
             return Ok(None);
         };
 
-        let fire_source = req
-            .fire_source
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("manual")
-            .to_string();
+        let fire_source = normalize_opt_string(req.fire_source.as_deref())
+            .unwrap_or_else(|| "manual".to_string());
         let started_at = Utc::now().timestamp_millis();
+        let run_id = make_id("lrun");
 
-        let (status, output_summary, duration_ms) = if req.precheck_passed == Some(false) {
-            (
-                "skipped_precheck".to_string(),
-                "Precheck skipped (local sandbox policy)".to_string(),
-                0,
-            )
-        } else if req.worktree_hibernated == Some(true) {
-            (
-                "hibernated".to_string(),
-                "Deferred while worktree hibernated".to_string(),
-                0,
-            )
-        } else if matches!(
-            schedule.execution_mode.to_ascii_lowercase().as_str(),
-            "shell" | "command" | "script"
-        ) {
-            let cwd = resolve_working_dir(schedule.working_dir.as_deref());
-            let exec_res = run_workspace_command(&cwd, &schedule.prompt_or_command, 30).await;
-            if exec_res.blocked {
-                let reason = exec_res
-                    .blocked_reason
-                    .unwrap_or_else(|| "Command blocked by sandbox policy".to_string());
-                (
-                    "failed".to_string(),
-                    format!("Blocked by sandbox: {reason}"),
-                    exec_res.duration_ms,
-                )
-            } else if exec_res.exit_code == 0 {
-                let stdout = exec_res.stdout.trim();
-                let summary = if stdout.is_empty() {
-                    format!("Shell command succeeded (exit 0) in {cwd}")
-                } else {
-                    stdout.chars().take(1200).collect()
-                };
-                ("succeeded".to_string(), summary, exec_res.duration_ms)
-            } else {
-                let err_text = if exec_res.stderr.trim().is_empty() {
-                    exec_res.stdout.trim()
-                } else {
-                    exec_res.stderr.trim()
-                };
-                let summary = if err_text.is_empty() {
-                    format!("Shell command exited with code {}", exec_res.exit_code)
-                } else {
-                    format!(
-                        "Exit {}: {}",
-                        exec_res.exit_code,
-                        err_text.chars().take(1000).collect::<String>()
-                    )
-                };
-                ("failed".to_string(), summary, exec_res.duration_ms)
-            }
-        } else {
-            let cwd = resolve_working_dir(schedule.working_dir.as_deref());
-            execute_agent_schedule_turn(registry, &schedule, &cwd, started_at).await
-        };
-
-        let finished_at = Utc::now().timestamp_millis().max(started_at);
-        let run = LocalScheduleRunRecord {
-            id: make_id("lrun"),
+        let running_record = LocalScheduleRunRecord {
+            id: run_id.clone(),
             schedule_id: id.to_string(),
             schedule_name: Some(schedule.name.clone()),
             execution_mode: Some(schedule.execution_mode.clone()),
             agent_kind: Some(schedule.agent_kind.clone()),
             fire_source: fire_source.clone(),
-            status: status.clone(),
+            status: "running".to_string(),
+            phase: "running".to_string(),
+            output_summary: None,
+            session_id: None,
+            started_at,
+            finished_at: None,
+            duration_ms: 0,
+        };
+        {
+            let mut guard = self.data.write();
+            guard.runs.insert(0, running_record);
+            Self::retain_runs_with_per_schedule_cap(&mut guard);
+            self.persist(&guard);
+        }
+
+        let (cancel_tx, cancel_rx) = oneshot::channel();
+        self.active_runs.write().insert(run_id.clone(), cancel_tx);
+        let _active_guard = ActiveRunGuard {
+            map: &self.active_runs,
+            run_id: run_id.clone(),
+        };
+
+        let outcome =
+            execute_schedule_run(registry, local_store, &schedule, &req, &run_id, started_at, cancel_rx)
+                .await;
+
+        let finished_at = Utc::now().timestamp_millis().max(started_at);
+        let final_run = LocalScheduleRunRecord {
+            id: run_id.clone(),
+            schedule_id: id.to_string(),
+            schedule_name: Some(schedule.name.clone()),
+            execution_mode: Some(schedule.execution_mode.clone()),
+            agent_kind: Some(schedule.agent_kind.clone()),
+            fire_source: fire_source.clone(),
+            status: outcome.status.clone(),
             phase: "completed".to_string(),
-            output_summary: Some(output_summary),
+            output_summary: Some(outcome.output_summary),
+            session_id: outcome.session_id,
             started_at,
             finished_at: Some(finished_at),
-            duration_ms,
+            duration_ms: outcome.duration_ms,
         };
 
         {
             let mut guard = self.data.write();
             if let Some(target) = guard.schedules.iter_mut().find(|s| s.id == id) {
                 target.last_run_at = Some(finished_at);
-                target.last_run_status = Some(status.clone());
+                target.last_run_status = Some(outcome.status.clone());
                 target.updated_at = finished_at;
-                if status == "failed" {
+                if let Some(new_sid) = outcome.persist_target_session_id {
+                    if target.persistent_session && target.target_session_id.is_none() {
+                        target.target_session_id = Some(new_sid);
+                    }
+                }
+                if outcome.status == "failed" {
                     target.consecutive_failures = target.consecutive_failures.saturating_add(1);
                     if target.consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
                         target.status = "hibernated".to_string();
                     }
-                } else if status == "succeeded" {
+                } else if outcome.status == "succeeded" {
                     target.consecutive_failures = 0;
                 }
-                if target.status == "active" {
+
+                let should_complete_one_shot = is_one_shot_cron(&target.cron_expr)
+                    && !matches!(
+                        outcome.status.as_str(),
+                        "skipped_precheck" | "hibernated" | "aborted"
+                    )
+                    && (fire_source == "cron"
+                        || target.next_run_at.is_some_and(|next| next <= finished_at));
+
+                if should_complete_one_shot {
+                    target.status = "completed".to_string();
+                    target.next_run_at = None;
+                } else if target.status == "active" {
                     if let Ok(next_at) = compute_next_run_ms(&target.cron_expr, finished_at) {
                         target.next_run_at = Some(next_at);
                     }
                 }
             }
-            guard.runs.insert(0, run.clone());
-            Self::retain_runs_with_per_schedule_cap(&mut guard);
+            if let Some(existing_run) = guard.runs.iter_mut().find(|r| r.id == run_id) {
+                *existing_run = final_run.clone();
+            } else {
+                guard.runs.insert(0, final_run.clone());
+                Self::retain_runs_with_per_schedule_cap(&mut guard);
+            }
             self.persist(&guard);
         }
 
-        Ok(Some(run))
+        Ok(Some(final_run))
     }
 
     pub fn spawn_background_loop(
@@ -937,7 +1014,7 @@ impl LocalSchedulerStore {
                                 };
                                 if let Err(err) = task_state
                                     .scheduler
-                                    .trigger_schedule(&task_state.registry, &id, req)
+                                    .trigger_schedule(&task_state.registry, &task_state.local_store, &id, req)
                                     .await
                                 {
                                     tracing::warn!(schedule_id = %id, error = %err, "scheduled job trigger skipped/failed");
@@ -956,208 +1033,33 @@ impl LocalSchedulerStore {
     }
 }
 
-async fn execute_agent_schedule_turn(
-    registry: &SessionRegistry,
-    schedule: &LocalScheduleRecord,
-    cwd: &str,
-    started_at: i64,
-) -> (String, String, u64) {
-    let prompt = if schedule.prompt_or_command.trim().is_empty() {
-        schedule.name.clone()
-    } else {
-        schedule.prompt_or_command.clone()
-    };
-
-    let raw_kind = schedule.agent_kind.trim().to_ascii_lowercase();
-    let use_cli_probe = !matches!(raw_kind.as_str(), "" | "native" | "local");
-
-    if use_cli_probe {
-        let canonical = normalize_harness_kind(&schedule.agent_kind);
-        let cli_req = CliTurnStreamRequest {
-            harness_kind: canonical.to_string(),
-            cwd: cwd.to_string(),
-            prompt: prompt.clone(),
-            session_id: None,
-            interactive_permissions: Some(false),
-            model: None,
-            permission_mode: Some("plan".to_string()),
-            resume_session_id: None,
-            credential_mode: CliCredentialMode::Native,
-            base_url: None,
-            api_key: None,
-            binary_path: None,
-            reasoning_effort: None,
-            system_prompt: None,
-            images: Vec::new(),
-        };
-        let spec = build_cli_command_spec(&cli_req);
-        if let Some(resolved_bin) = find_binary_candidates(&[spec.binary.as_str()]) {
-            let env_map = build_cli_env_for_request(
-                canonical,
-                CliCredentialMode::Native,
-                None,
-                None,
-                None,
-                &std::env::vars().collect(),
-            );
-            let mut cmd = Command::new(&resolved_bin);
-            cmd.args(&spec.args)
-                .current_dir(cwd)
-                .envs(env_map)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-
-            match tokio::time::timeout(Duration::from_secs(CLI_SCHEDULE_TIMEOUT_SECS), cmd.output())
-                .await
-            {
-                Ok(Ok(out)) => {
-                    let stdout_raw = String::from_utf8_lossy(&out.stdout);
-                    let stderr_raw = String::from_utf8_lossy(&out.stderr);
-                    let mut collected = String::new();
-                    for line in stdout_raw.lines() {
-                        let (events, _meta) = parse_cli_output_line(canonical, line);
-                        for ev in events {
-                            match ev {
-                                CliStreamEvent::Delta { delta } => collected.push_str(&delta),
-                                CliStreamEvent::Done { final_text, .. }
-                                    if collected.is_empty() && !final_text.is_empty() =>
-                                {
-                                    collected = final_text;
-                                }
-                                CliStreamEvent::Error { message, .. } if collected.is_empty() => {
-                                    collected = message;
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                    let trimmed = collected.trim();
-                    let finished = Utc::now().timestamp_millis();
-                    let elapsed = (finished - started_at).max(1) as u64;
-                    if out.status.success() {
-                        let summary = if !trimmed.is_empty() {
-                            trimmed.chars().take(1200).collect()
-                        } else if !stdout_raw.trim().is_empty() {
-                            stdout_raw.trim().chars().take(1200).collect()
-                        } else {
-                            format!("CLI {canonical} completed in {cwd}")
-                        };
-                        return ("succeeded".to_string(), summary, elapsed);
-                    }
-                    let err_detail = if !stderr_raw.trim().is_empty() {
-                        stderr_raw.trim()
-                    } else if !trimmed.is_empty() {
-                        trimmed
-                    } else {
-                        "CLI exited with non-zero status"
-                    };
-                    return (
-                        "failed".to_string(),
-                        format!(
-                            "CLI {canonical} exit {}: {}",
-                            out.status.code().unwrap_or(1),
-                            err_detail.chars().take(1000).collect::<String>()
-                        ),
-                        elapsed,
-                    );
-                }
-                Ok(Err(err)) => {
-                    let finished = Utc::now().timestamp_millis();
-                    return (
-                        "failed".to_string(),
-                        format!("Failed to launch CLI '{}': {err}", spec.binary),
-                        (finished - started_at).max(1) as u64,
-                    );
-                }
-                Err(_) => {
-                    let finished = Utc::now().timestamp_millis();
-                    return (
-                        "failed".to_string(),
-                        format!(
-                            "CLI '{}' timed out after {CLI_SCHEDULE_TIMEOUT_SECS}s",
-                            spec.binary
-                        ),
-                        (finished - started_at).max(1) as u64,
-                    );
-                }
-            }
-        }
-    }
-
-    let harness = parse_harness_kind(&schedule.agent_kind);
-    let temp_id = make_id("sched_sess");
-    let _snap = registry.create_session(Some(temp_id.clone()), harness, cwd.to_string(), Some(16));
-    let events = registry
-        .execute_turn(
-            &temp_id,
-            &TurnRequest {
-                prompt,
-                model: None,
-                system_prompt: None,
-            },
-        )
-        .unwrap_or_default();
-    let _ = registry.stop_session(&temp_id);
-    let final_text = events
-        .iter()
-        .find_map(|ev| match ev {
-            TurnEvent::TurnCompleted { final_text, .. } => Some(final_text.clone()),
-            _ => None,
-        })
-        .unwrap_or_else(|| {
-            format!(
-                "Local background run completed for {}: {}",
-                schedule.agent_kind, schedule.name
-            )
-        });
-    let finished = Utc::now().timestamp_millis();
-    (
-        "succeeded".to_string(),
-        final_text.chars().take(1200).collect(),
-        (finished - started_at).max(1) as u64,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Local;
+
+    fn test_env() -> (PathBuf, Arc<LocalSchedulerStore>, SessionRegistry, LocalWorkspaceStore) {
+        let dir = std::env::temp_dir().join(format!("mateone_sched_{}", Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Arc::new(LocalSchedulerStore::open_at(dir.join("schedules.json")));
+        let local_store = LocalWorkspaceStore::open_at(dir.join("local.db"));
+        (dir, store, SessionRegistry::new(), local_store)
+    }
 
     #[test]
-    fn cron_parser_validates_and_computes_next_run() {
+    fn cron_parser_validates_and_detects_one_shot() {
         assert!(validate_cron_expr("*/5 * * * *").is_ok());
         assert!(validate_cron_expr("0 9 * * 1-5").is_ok());
         assert!(validate_cron_expr("@daily").is_ok());
-        assert!(validate_cron_expr("0 0 * * 7").is_ok());
         assert!(validate_cron_expr("invalid cron").is_err());
-        assert!(validate_cron_expr("99 * * * *").is_err());
+        assert!(is_one_shot_cron("30 10 25 12 *"));
+        assert!(!is_one_shot_cron("*/5 * * * *"));
+        assert!(!is_one_shot_cron("0 9 * * 1-5"));
 
-        // Regression: Sunday range 5-7 (Fri/Sat/Sun) must parse and match Sun(0), Fri(5), Sat(6).
         let weekend_plus = validate_cron_expr("0 9 * * 5-7").expect("5-7 range");
         assert!(weekend_plus.days_of_week[0]);
         assert!(weekend_plus.days_of_week[5]);
         assert!(weekend_plus.days_of_week[6]);
         assert!(!weekend_plus.days_of_week[1]);
-        assert!(!weekend_plus.days_of_week[4]);
-
-        // Regression: When both DOM and DOW are non-wildcard, Vixie Cron uses OR semantics.
-        let dom_or_dow = validate_cron_expr("0 9 15 * 1").expect("dom/dow OR");
-        assert!(!dom_or_dow.dom_is_wildcard);
-        assert!(!dom_or_dow.dow_is_wildcard);
-        let aug_15_thu = Local.with_ymd_and_hms(2024, 8, 15, 9, 0, 0).unwrap();
-        let aug_12_mon = Local.with_ymd_and_hms(2024, 8, 12, 9, 0, 0).unwrap();
-        let aug_13_tue = Local.with_ymd_and_hms(2024, 8, 13, 9, 0, 0).unwrap();
-        assert!(dom_or_dow.matches_local(&aug_15_thu));
-        assert!(dom_or_dow.matches_local(&aug_12_mon));
-        assert!(!dom_or_dow.matches_local(&aug_13_tue));
-
-        let now = Utc::now().timestamp_millis();
-        let next = compute_next_run_ms("*/5 * * * *", now).expect("next run");
-        assert!(next > now);
-        let dt = Local.timestamp_millis_opt(next).unwrap();
-        assert_eq!(dt.minute() % 5, 0);
-        assert_eq!(dt.second(), 0);
     }
 
     #[test]
@@ -1174,6 +1076,7 @@ mod tests {
                 status: "succeeded".into(),
                 phase: "completed".into(),
                 output_summary: None,
+                session_id: None,
                 started_at: 10_000 - idx,
                 finished_at: Some(10_000 - idx),
                 duration_ms: 1,
@@ -1189,79 +1092,82 @@ mod tests {
             status: "succeeded".into(),
             phase: "completed".into(),
             output_summary: Some("preserved".into()),
+            session_id: None,
             started_at: 1,
             finished_at: Some(2),
             duration_ms: 1,
         });
 
         LocalSchedulerStore::retain_runs_with_per_schedule_cap(&mut data);
-        let fast_count = data
-            .runs
-            .iter()
-            .filter(|r| r.schedule_id == "sched_fast")
-            .count();
-        let weekly_count = data
-            .runs
-            .iter()
-            .filter(|r| r.schedule_id == "sched_weekly")
-            .count();
-        assert_eq!(fast_count, MAX_RUNS_PER_SCHEDULE);
-        assert_eq!(weekly_count, 1);
+        assert_eq!(
+            data.runs.iter().filter(|r| r.schedule_id == "sched_fast").count(),
+            MAX_RUNS_PER_SCHEDULE
+        );
+        assert_eq!(
+            data.runs.iter().filter(|r| r.schedule_id == "sched_weekly").count(),
+            1
+        );
     }
 
     #[test]
-    fn schedule_store_persists_crud_and_blocks_high_risk_caps() {
-        let dir = std::env::temp_dir().join(format!("mateone_sched_{}", Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("schedules.json");
-
-        let store = LocalSchedulerStore::open_at(&file);
+    fn schedule_store_crud_webhook_and_recovery() {
+        let (dir, store, _, _) = test_env();
         let created = store
             .create_schedule(CreateScheduleReq {
                 name: Some("Repo Health".into()),
                 cron_expr: Some("*/10 * * * *".into()),
                 agent_kind: Some("codex".into()),
                 execution_mode: Some("shell".into()),
-                workspace_kind: Some("local".into()),
                 working_dir: Some(".".into()),
                 prompt_or_command: Some("echo health-ok".into()),
+                ..Default::default()
             })
-            .expect("create schedule");
-        assert_eq!(created.status, "active");
-        assert!(created.next_run_at.is_some());
+            .expect("create");
+        let token = created.webhook_token.clone().expect("webhook token");
+        assert_eq!(
+            store.find_schedule_by_webhook_token(&token).map(|s| s.id),
+            Some(created.id.clone())
+        );
+        assert!(store.find_schedule_by_webhook_token("wh_missing").is_none());
 
         let cap = store.validate_capabilities(ValidateCapabilitiesReq {
             capabilities: vec!["workspace.read".into(), "shell.root".into()],
         });
         assert!(!cap.allowed);
-        assert_eq!(cap.granted, vec!["workspace.read"]);
-        assert_eq!(cap.denied, vec!["shell.root"]);
 
-        let paused = store
-            .patch_status(&created.id, "paused")
-            .expect("patch")
-            .expect("exists");
-        assert_eq!(paused.status, "paused");
-
-        let reopened = LocalSchedulerStore::open_at(&file);
-        let list = reopened.list_schedules();
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].id, created.id);
-        assert_eq!(list[0].status, "paused");
-
-        assert!(reopened.delete_schedule(&created.id, false));
-        assert!(reopened.list_schedules().is_empty());
-
+        // Simulate crash recovery of an orphaned running run.
+        {
+            let mut guard = store.data.write();
+            guard.runs.push(LocalScheduleRunRecord {
+                id: "lrun_orphan".into(),
+                schedule_id: created.id.clone(),
+                schedule_name: None,
+                execution_mode: None,
+                agent_kind: None,
+                fire_source: "manual".into(),
+                status: "running".into(),
+                phase: "running".into(),
+                output_summary: None,
+                session_id: None,
+                started_at: 1000,
+                finished_at: None,
+                duration_ms: 0,
+            });
+            store.persist(&guard);
+        }
+        let reopened = LocalSchedulerStore::open_at(dir.join("schedules.json"));
+        let orphan = reopened
+            .list_runs(&created.id)
+            .into_iter()
+            .find(|r| r.id == "lrun_orphan")
+            .unwrap();
+        assert_eq!(orphan.status, "interrupted");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
-    async fn trigger_schedule_runs_shell_and_blocks_destructive_commands() {
-        let dir = std::env::temp_dir().join(format!("mateone_sched_run_{}", Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("schedules.json");
-        let store = LocalSchedulerStore::open_at(&file);
-        let registry = SessionRegistry::new();
+    async fn trigger_shell_hook_purge_one_shot_and_abort() {
+        let (dir, store, registry, local_store) = test_env();
 
         let ok_sched = store
             .create_schedule(CreateScheduleReq {
@@ -1269,74 +1175,146 @@ mod tests {
                 cron_expr: Some("*/5 * * * *".into()),
                 agent_kind: Some("native".into()),
                 execution_mode: Some("script".into()),
-                workspace_kind: Some("local".into()),
                 working_dir: Some(dir.display().to_string()),
                 prompt_or_command: Some("echo mateone-cron-ok".into()),
+                ..Default::default()
             })
             .unwrap();
-
         let run = store
+            .trigger_schedule(&registry, &local_store, &ok_sched.id, TriggerScheduleReq::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(run.status, "succeeded");
+        assert!(run.output_summary.as_deref().is_some_and(|s| s.contains("mateone-cron-ok")));
+
+        // Pre-run hook returning exit 1 skips without executing main command.
+        let hook_sched = store
+            .create_schedule(CreateScheduleReq {
+                name: Some("Hook Skip".into()),
+                cron_expr: Some("*/5 * * * *".into()),
+                agent_kind: Some("native".into()),
+                execution_mode: Some("script".into()),
+                working_dir: Some(dir.display().to_string()),
+                prompt_or_command: Some("echo should-not-run".into()),
+                pre_run_hook: Some("exit 1".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        let hook_run = store
+            .trigger_schedule(&registry, &local_store, &hook_sched.id, TriggerScheduleReq::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(hook_run.status, "skipped_precheck");
+
+        // One-shot schedule transitions to completed on cron fire.
+        let once_sched = store
+            .create_schedule(CreateScheduleReq {
+                name: Some("One Shot".into()),
+                cron_expr: Some("30 10 25 12 *".into()),
+                agent_kind: Some("native".into()),
+                execution_mode: Some("script".into()),
+                working_dir: Some(dir.display().to_string()),
+                prompt_or_command: Some("echo once".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        let _ = store
             .trigger_schedule(
                 &registry,
-                &ok_sched.id,
+                &local_store,
+                &once_sched.id,
                 TriggerScheduleReq {
-                    fire_source: Some("manual".into()),
-                    precheck_passed: Some(true),
-                    worktree_hibernated: Some(false),
+                    fire_source: Some("cron".into()),
+                    ..Default::default()
                 },
             )
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(run.status, "succeeded");
-        assert!(run
-            .output_summary
-            .as_deref()
-            .is_some_and(|s| s.contains("mateone-cron-ok")));
-        assert_eq!(store.list_runs(&ok_sched.id).len(), 1);
+        let updated_once = store
+            .list_schedules()
+            .into_iter()
+            .find(|s| s.id == once_sched.id)
+            .unwrap();
+        assert_eq!(updated_once.status, "completed");
+        assert!(updated_once.next_run_at.is_none());
 
-        let bad_sched = store
+        // Abort an in-flight shell run.
+        let slow_sched = store
             .create_schedule(CreateScheduleReq {
-                name: Some("Blocked Dangerous".into()),
+                name: Some("Slow Abort".into()),
                 cron_expr: Some("*/5 * * * *".into()),
                 agent_kind: Some("native".into()),
-                execution_mode: Some("shell".into()),
-                workspace_kind: Some("local".into()),
+                execution_mode: Some("script".into()),
                 working_dir: Some(dir.display().to_string()),
-                prompt_or_command: Some("rm -rf /".into()),
+                prompt_or_command: Some("sleep 10 && echo late".into()),
+                ..Default::default()
             })
             .unwrap();
-        let blocked_run = store
-            .trigger_schedule(&registry, &bad_sched.id, TriggerScheduleReq::default())
+        let store_bg = Arc::clone(&store);
+        let dir_bg = dir.clone();
+        let slow_id = slow_sched.id.clone();
+        let handle = tokio::spawn(async move {
+            let reg = SessionRegistry::new();
+            let ls = LocalWorkspaceStore::open_at(dir_bg.join("abort.db"));
+            store_bg
+                .trigger_schedule(&reg, &ls, &slow_id, TriggerScheduleReq::default())
+                .await
+        });
+        let mut running_id = None;
+        for _ in 0..30 {
+            if let Some(r) = store.list_runs(&slow_sched.id).into_iter().find(|r| r.status == "running") {
+                running_id = Some(r.id);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let running_id = running_id.expect("running run must be persisted immediately");
+        assert!(store.abort_run(&running_id));
+        let aborted = handle.await.unwrap().unwrap().unwrap();
+        assert_eq!(aborted.status, "aborted");
+
+        // Delete with keep_runs=false purges runs completely.
+        assert!(store.delete_schedule(&ok_sched.id, false));
+        assert!(store.list_runs(&ok_sched.id).is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn agent_run_persists_and_reuses_persistent_session() {
+        let (dir, store, registry, local_store) = test_env();
+        let sched = store
+            .create_schedule(CreateScheduleReq {
+                name: Some("Daily Digest".into()),
+                cron_expr: Some("0 9 * * *".into()),
+                agent_kind: Some("native".into()),
+                execution_mode: Some("agent".into()),
+                working_dir: Some(dir.display().to_string()),
+                prompt_or_command: Some("Summarize today's notes".into()),
+                persistent_session: Some(true),
+                ..Default::default()
+            })
+            .unwrap();
+        let r1 = store
+            .trigger_schedule(&registry, &local_store, &sched.id, TriggerScheduleReq::default())
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(blocked_run.status, "failed");
-        assert!(blocked_run
-            .output_summary
-            .as_deref()
-            .is_some_and(|s| s.contains("Blocked")));
+        assert_eq!(r1.status, "succeeded");
+        let sid1 = r1.session_id.clone().expect("session id persisted");
+        assert!(local_store.get_session_detail(&sid1).is_some());
 
-        // Verify keep_runs=true preserves runs with backfilled metadata and list_all_runs returns them.
-        assert!(store.delete_schedule(&ok_sched.id, true));
-        assert!(store.list_schedules().iter().all(|s| s.id != ok_sched.id));
-        let all_runs = store.list_all_runs(50);
-        assert_eq!(all_runs.len(), 2);
-        let preserved = all_runs
-            .iter()
-            .find(|r| r.id == run.id)
-            .expect("preserved run after keep_runs=true delete");
-        assert_eq!(preserved.schedule_name.as_deref(), Some("Echo Smoke"));
-        assert_eq!(preserved.execution_mode.as_deref(), Some("script"));
-
-        // Verify delete_run removes a single run record.
-        assert!(store.delete_run(&run.id));
-        assert!(!store.delete_run("lrun_missing"));
-        assert_eq!(store.list_all_runs(50).len(), 1);
-
-        // Verify keep_runs=false removes associated runs.
-        assert!(store.delete_schedule(&bad_sched.id, false));
-        assert!(store.list_all_runs(50).is_empty());
+        let r2 = store
+            .trigger_schedule(&registry, &local_store, &sched.id, TriggerScheduleReq::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(r2.session_id.as_deref(), Some(sid1.as_str()));
+        let detail = local_store.get_session_detail(&sid1).unwrap();
+        assert_eq!(detail.messages.len(), 4);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

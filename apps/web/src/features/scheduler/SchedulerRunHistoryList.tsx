@@ -12,6 +12,7 @@ import {
   RotateCw,
   Search,
   SkipForward,
+  Square,
   Trash2,
   XCircle,
   Zap,
@@ -40,6 +41,7 @@ export interface ScheduleRunItem {
   status: string;
   phase: string;
   outputSummary: string | null;
+  sessionId?: string | null;
   startedAt: number;
   finishedAt: number | null;
   durationMs?: number;
@@ -55,6 +57,7 @@ export interface SchedulerRunHistoryListProps {
   onJumpToSchedule?: (scheduleId: string) => void;
   onOpenSession?: (sessionId: string) => void;
   onRunNow?: (scheduleId?: string) => void;
+  onAbortRun?: (runId: string) => void | Promise<void>;
   onDeleteRun?: (runId: string) => void | Promise<void>;
   runningNow?: boolean;
 }
@@ -71,6 +74,7 @@ export function SchedulerRunHistoryList({
   onJumpToSchedule,
   onOpenSession,
   onRunNow,
+  onAbortRun,
   onDeleteRun,
   runningNow = false,
 }: SchedulerRunHistoryListProps) {
@@ -82,8 +86,21 @@ export function SchedulerRunHistoryList({
   const [searchQuery, setSearchQuery] = useState('');
   const [sparkHoverTip, setSparkHoverTip] = useState('');
   const [highlightedRunId, setHighlightedRunId] = useState<string | null>(null);
+  const [liveTickMs, setLiveTickMs] = useState(() => Date.now());
   const containerRef = useRef<HTMLDivElement>(null);
   const highlightTimerRef = useRef<number | null>(null);
+
+  const hasRunning = useMemo(
+    () => runs.some((r) => r.status.toLowerCase() === 'running'),
+    [runs],
+  );
+
+  useEffect(() => {
+    if (!hasRunning) return;
+    setLiveTickMs(Date.now());
+    const id = window.setInterval(() => setLiveTickMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasRunning]);
 
   useEffect(() => {
     return () => {
@@ -172,19 +189,38 @@ export function SchedulerRunHistoryList({
 
   const renderStatusLabel = (status: string) => {
     const s = status.toLowerCase();
+    if (s === 'running') return t('scheduler.status.running');
     if (s === 'succeeded' || s === 'completed' || s === 'success') return t('scheduler.status.succeeded');
+    if (s === 'aborted' || s === 'interrupted') return t('scheduler.status.aborted');
     if (isFailureRunStatus(s)) return t('scheduler.status.failed');
+    if (s === 'skipped_idle') return t('scheduler.status.skippedIdle');
     if (isSkippedRunStatus(s)) return t('scheduler.status.skipped');
     return status;
   };
 
   const renderStatusBadge = (status: string) => {
     const s = status.toLowerCase();
+    if (s === 'running') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-medium text-sky-700 dark:text-sky-300">
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+          <span>{t('scheduler.status.running')}</span>
+        </span>
+      );
+    }
     if (s === 'succeeded' || s === 'completed' || s === 'success') {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 className="h-3 w-3 shrink-0" />
           <span>{t('scheduler.status.succeeded')}</span>
+        </span>
+      );
+    }
+    if (s === 'aborted' || s === 'interrupted') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+          <Square className="h-2.5 w-2.5 shrink-0" />
+          <span>{t('scheduler.status.aborted')}</span>
         </span>
       );
     }
@@ -207,7 +243,7 @@ export function SchedulerRunHistoryList({
           }}
         >
           <Clock className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-warning-icon)' }} />
-          <span>{t('scheduler.status.skipped')}</span>
+          <span>{s === 'skipped_idle' ? t('scheduler.status.skippedIdle') : t('scheduler.status.skipped')}</span>
         </span>
       );
     }
@@ -233,17 +269,20 @@ export function SchedulerRunHistoryList({
   };
 
   const renderRunCard = (r: ScheduleRunItem) => {
+    const isRunning = r.status.toLowerCase() === 'running';
     const sessMatch = /^\[session:([^\]]+)\]\s*/.exec(r.outputSummary ?? '');
-    const runSessionId = sessMatch?.[1] ?? null;
+    const runSessionId = r.sessionId || sessMatch?.[1] || null;
     const cleanSummary = sessMatch
       ? (r.outputSummary ?? '').slice(sessMatch[0].length)
       : r.outputSummary ?? '';
     const lineCount = cleanSummary ? cleanSummary.split('\n').length : 0;
     const isLong = lineCount > 5 || cleanSummary.length > 320;
     const expanded = Boolean(expandedIds[r.id]);
-    const durationText = formatDurationLabel(
-      r.durationMs ?? (r.finishedAt && r.startedAt ? r.finishedAt - r.startedAt : undefined),
-    );
+    const durationText = isRunning
+      ? formatDurationLabel(Math.max(1000, liveTickMs - r.startedAt))
+      : formatDurationLabel(
+          r.durationMs ?? (r.finishedAt && r.startedAt ? r.finishedAt - r.startedAt : undefined),
+        );
     const clockText = formatRunClock(r.startedAt, locale);
     const unread = readRunIds ? isRunUnread(r, readRunIds) : false;
     const isHighlighted = highlightedRunId === r.id;
@@ -415,7 +454,22 @@ export function SchedulerRunHistoryList({
                 <ExternalLink className="h-2.5 w-2.5" />
               </button>
             )}
-            {onDeleteRun && (
+            {isRunning && onAbortRun && (
+              <button
+                type="button"
+                data-testid="scheduler-run-abort-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onAbortRun(r.id);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[10.5px] font-medium text-red-600 hover:bg-red-500/20 dark:text-red-300"
+                title={t('scheduler.history.abortRun')}
+              >
+                <Square className="h-2.5 w-2.5 fill-current" />
+                <span>{t('scheduler.history.abortRun')}</span>
+              </button>
+            )}
+            {onDeleteRun && !isRunning && (
               <button
                 type="button"
                 data-testid="scheduler-run-delete-btn"

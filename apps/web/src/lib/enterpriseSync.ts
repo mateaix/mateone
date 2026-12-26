@@ -1,5 +1,5 @@
 import { apiRequest, getStoredToken } from './api';
-import { isTauriDesktop, resolveBackendUrl } from './connection';
+import { getConnectionConfig, isTauriDesktop, resolveBackendUrl } from './connection';
 import { costAutopilotApi, type AutopilotMode, type BudgetHardAction } from './costAutopilot';
 import { dlpGuardApi, type DlpAction } from './dlpGuard';
 import { getDesktopRuntimeInfo } from './localRuntime';
@@ -38,7 +38,12 @@ export interface EnterprisePolicySnapshot {
 }
 
 export function resolvePublicWebhookUrl(webhookToken: string): string {
-  const path = `/api/v1/webhooks/${encodeURIComponent(webhookToken)}`;
+  const encoded = encodeURIComponent(webhookToken);
+  if (shouldUseLocalWorkspaceStore()) {
+    const base = getConnectionConfig().localRuntimeUrl.replace(/\/+$/, '');
+    return `${base}/v1/webhooks/${encoded}`;
+  }
+  const path = `/api/v1/webhooks/${encoded}`;
   const resolved = resolveBackendUrl(path);
   if (/^https?:\/\//i.test(resolved)) {
     return resolved;

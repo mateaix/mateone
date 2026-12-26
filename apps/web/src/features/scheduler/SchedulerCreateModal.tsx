@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, FolderOpen, Plus, Terminal, Zap } from 'lucide-react';
+import { Bot, ChevronDown, ChevronRight, FolderOpen, Plus, Terminal, Zap } from 'lucide-react';
 import { UiInput, UiModal, UiSelect, UiTextarea } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
-import { buildReadyHarnessOptions, pickDefaultReadyHarness } from '../models/cliReadiness';
+import {
+  buildReadyHarnessOptions,
+  isCliHarnessReady,
+  pickDefaultReadyHarness,
+} from '../models/cliReadiness';
 import { readLocalCliPrefs } from '../models/modelPrefs';
 import { ProjectFolderDialog } from '../workspace/ProjectFolderDialog';
 import { getStoredWorkspaceRoot } from '../workspace/workspaceTypes';
@@ -23,11 +27,20 @@ export interface SchedulerFormPayload {
   executionMode: 'agent' | 'script';
   workingDir: string;
   promptOrCommand: string;
+  model?: string;
+  credentialMode?: 'native' | 'bridge';
+  permissionMode?: 'plan' | 'acceptEdits' | 'default';
+  reasoningEffort?: string;
+  persistentSession?: boolean;
+  preRunHook?: string;
+  silentWhenIdle?: boolean;
+  useWorktree?: boolean;
 }
 
 export interface SchedulerCreateModalProps {
   open: boolean;
   editingId: string | null;
+  fromTemplate?: boolean;
   initialValues?: Partial<SchedulerFormPayload> | null;
   onClose: () => void;
   onSubmit: (payload: SchedulerFormPayload) => Promise<void>;
@@ -51,6 +64,7 @@ const FALLBACK_ENGINES = [
 export function SchedulerCreateModal({
   open,
   editingId,
+  fromTemplate = false,
   initialValues,
   onClose,
   onSubmit,
@@ -62,9 +76,32 @@ export function SchedulerCreateModal({
   const [workingDir, setWorkingDir] = useState('.');
   const [promptOrCommand, setPromptOrCommand] = useState('');
   const [visual, setVisual] = useState<VisualCadenceState>(DEFAULT_VISUAL_CADENCE);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [model, setModel] = useState('');
+  const [credentialMode, setCredentialMode] = useState<'native' | 'bridge'>('native');
+  const [permissionMode, setPermissionMode] = useState<'plan' | 'acceptEdits' | 'default'>('plan');
+  const [persistentSession, setPersistentSession] = useState(false);
+  const [silentWhenIdle, setSilentWhenIdle] = useState(false);
+  const [useWorktree, setUseWorktree] = useState(false);
+  const [preRunHook, setPreRunHook] = useState('');
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [harnesses, setHarnesses] = useState<LocalCliHarnessInfo[]>([]);
+
+  const resolvePreferredEngine = (
+    list: LocalCliHarnessInfo[],
+    requested: string | undefined,
+    allowFallback: boolean,
+  ): string => {
+    const prefs = readLocalCliPrefs();
+    if (!requested) {
+      return list.length > 0 ? pickDefaultReadyHarness(list, prefs, 'codex') : 'codex';
+    }
+    if (!allowFallback || list.length === 0) return requested;
+    const matched = list.find((h) => h.kind === requested);
+    if (matched && isCliHarnessReady(matched, prefs)) return requested;
+    return pickDefaultReadyHarness(list, prefs, requested);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -85,27 +122,56 @@ export function SchedulerCreateModal({
   useEffect(() => {
     if (!open) return;
     const storedRoot = getStoredWorkspaceRoot();
-    const defaultDir =
-      initialValues?.workingDir && initialValues.workingDir !== '.'
+    const defaultDir = editingId
+      ? (initialValues?.workingDir ?? '.')
+      : initialValues?.workingDir && initialValues.workingDir !== '.'
         ? initialValues.workingDir
         : storedRoot && storedRoot !== '.'
           ? storedRoot
           : '.';
 
+    const shouldFallbackEngine = !editingId && (fromTemplate || !initialValues?.agentKind);
+
     setName(initialValues?.name ?? '');
     setExecutionMode(initialValues?.executionMode === 'script' ? 'script' : 'agent');
-    setAgentKind(
-      initialValues?.agentKind ??
-        (harnesses.length > 0
-          ? pickDefaultReadyHarness(harnesses, readLocalCliPrefs(), 'codex')
-          : 'codex'),
-    );
+    setAgentKind(resolvePreferredEngine(harnesses, initialValues?.agentKind, shouldFallbackEngine));
     setWorkingDir(defaultDir);
     setPromptOrCommand(initialValues?.promptOrCommand ?? '');
     setVisual(
       initialValues?.cronExpr
         ? parseCronToVisual(initialValues.cronExpr)
         : { ...DEFAULT_VISUAL_CADENCE, kind: 'daily' },
+    );
+
+    const nextModel = initialValues?.model ?? '';
+    const nextCred: 'native' | 'bridge' =
+      initialValues?.credentialMode === 'bridge' ? 'bridge' : 'native';
+    const nextPerm: 'plan' | 'acceptEdits' | 'default' =
+      initialValues?.permissionMode === 'acceptEdits' || initialValues?.permissionMode === 'default'
+        ? initialValues.permissionMode
+        : 'plan';
+    const nextPersistent = Boolean(initialValues?.persistentSession);
+    const nextSilent = Boolean(initialValues?.silentWhenIdle);
+    const nextWorktree = Boolean(initialValues?.useWorktree);
+    const nextHook = initialValues?.preRunHook ?? '';
+
+    setModel(nextModel);
+    setCredentialMode(nextCred);
+    setPermissionMode(nextPerm);
+    setPersistentSession(nextPersistent);
+    setSilentWhenIdle(nextSilent);
+    setUseWorktree(nextWorktree);
+    setPreRunHook(nextHook);
+    setOptionsOpen(
+      Boolean(
+        nextModel ||
+          nextCred !== 'native' ||
+          nextPerm !== 'plan' ||
+          nextPersistent ||
+          nextSilent ||
+          nextWorktree ||
+          nextHook,
+      ),
     );
 
     let cancelled = false;
@@ -115,8 +181,8 @@ export function SchedulerCreateModal({
         const list = Array.isArray(res.harnesses) ? res.harnesses : [];
         if (list.length > 0) {
           setHarnesses(list);
-          if (!editingId && !initialValues?.agentKind) {
-            setAgentKind(pickDefaultReadyHarness(list, readLocalCliPrefs(), 'codex'));
+          if (shouldFallbackEngine) {
+            setAgentKind(resolvePreferredEngine(list, initialValues?.agentKind, true));
           }
         }
       })
@@ -126,7 +192,7 @@ export function SchedulerCreateModal({
     return () => {
       cancelled = true;
     };
-  }, [open, editingId, initialValues]);
+  }, [open, editingId, fromTemplate, initialValues]);
 
   const engineOptions = useMemo(() => {
     if (harnesses.length === 0) return FALLBACK_ENGINES;
@@ -164,6 +230,13 @@ export function SchedulerCreateModal({
         executionMode,
         workingDir: workingDir.trim() || '.',
         promptOrCommand: promptOrCommand.trim(),
+        model: executionMode === 'agent' ? model.trim() : '',
+        credentialMode: executionMode === 'agent' ? credentialMode : 'native',
+        permissionMode: executionMode === 'agent' ? permissionMode : 'plan',
+        persistentSession: executionMode === 'agent' ? persistentSession : false,
+        silentWhenIdle: executionMode === 'agent' ? silentWhenIdle : false,
+        useWorktree,
+        preRunHook: preRunHook.trim(),
       });
     } finally {
       setSaving(false);
@@ -503,6 +576,155 @@ export function SchedulerCreateModal({
                 <span>{t('scheduler.pickDirBtn')}</span>
               </button>
             </div>
+          </div>
+
+          {/* 7. Collapsible Execution & Isolation Options */}
+          <div
+            className="rounded-xl border"
+            style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+          >
+            <button
+              type="button"
+              data-testid="scheduler-options-toggle"
+              aria-expanded={optionsOpen}
+              onClick={() => setOptionsOpen((v) => !v)}
+              className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2.5 text-left font-medium"
+              style={{ color: 'var(--mo-fg-secondary)' }}
+            >
+              <span>{t('scheduler.options.toggle')}</span>
+              {optionsOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+              )}
+            </button>
+
+            {optionsOpen && (
+              <div
+                className="space-y-3 border-t p-3.5"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+              >
+                {executionMode === 'agent' && (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block space-y-1">
+                        <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                          {t('scheduler.options.permissionLabel')}
+                        </span>
+                        <UiSelect
+                          variant="field"
+                          ariaLabel={t('scheduler.options.permissionLabel')}
+                          value={permissionMode}
+                          onChange={(v) =>
+                            setPermissionMode(
+                              v === 'acceptEdits' || v === 'default' ? v : 'plan',
+                            )
+                          }
+                          options={[
+                            { value: 'plan', label: t('scheduler.options.permPlan') },
+                            { value: 'acceptEdits', label: t('scheduler.options.permAcceptEdits') },
+                            { value: 'default', label: t('scheduler.options.permDefault') },
+                          ]}
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                          {t('scheduler.options.credentialLabel')}
+                        </span>
+                        <UiSelect
+                          variant="field"
+                          ariaLabel={t('scheduler.options.credentialLabel')}
+                          value={credentialMode}
+                          onChange={(v) => setCredentialMode(v === 'bridge' ? 'bridge' : 'native')}
+                          options={[
+                            { value: 'native', label: t('scheduler.options.credNative') },
+                            { value: 'bridge', label: t('scheduler.options.credBridge') },
+                          ]}
+                        />
+                      </label>
+                    </div>
+
+                    <label className="block space-y-1">
+                      <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                        {t('scheduler.options.modelLabel')}
+                      </span>
+                      <UiInput
+                        data-testid="scheduler-model-input"
+                        value={model}
+                        onChange={(e) => setModel(e.target.value)}
+                        placeholder={t('scheduler.options.modelPlaceholder')}
+                        className="font-mono"
+                      />
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={persistentSession}
+                        onChange={(e) => setPersistentSession(e.target.checked)}
+                      />
+                      <span>
+                        <span className="block font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                          {t('scheduler.options.persistentSession')}
+                        </span>
+                        <span className="block text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {t('scheduler.options.persistentSessionDesc')}
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={silentWhenIdle}
+                        onChange={(e) => setSilentWhenIdle(e.target.checked)}
+                      />
+                      <span>
+                        <span className="block font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                          {t('scheduler.options.silentWhenIdle')}
+                        </span>
+                        <span className="block text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {t('scheduler.options.silentWhenIdleDesc')}
+                        </span>
+                      </span>
+                    </label>
+                  </>
+                )}
+
+                <label className="block space-y-1">
+                  <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+                    {t('scheduler.options.preRunHookLabel')}
+                  </span>
+                  <UiInput
+                    data-testid="scheduler-prehook-input"
+                    value={preRunHook}
+                    onChange={(e) => setPreRunHook(e.target.value)}
+                    placeholder={t('scheduler.options.preRunHookPlaceholder')}
+                    className="font-mono"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={useWorktree}
+                    onChange={(e) => setUseWorktree(e.target.checked)}
+                  />
+                  <span>
+                    <span className="block font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                      {t('scheduler.options.useWorktree')}
+                    </span>
+                    <span className="block text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {t('scheduler.options.useWorktreeDesc')}
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
         </div>
       </UiModal>

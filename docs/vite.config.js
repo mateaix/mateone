@@ -7,7 +7,7 @@ const folder = new URL('./public/', import.meta.url);
 for (const file of readdirSync(folder, { recursive: true })) {
   if (!/\.(png|webp)$/.test(file)) continue;
   const path = file.replaceAll('\\', '/');
-  if (!/^(screens|diagrams)\//.test(path) && !path.startsWith('architecture')) continue;
+  if (!/^(screens|diagrams|tutorials)\//.test(path) && !path.startsWith('architecture')) continue;
   if (path.startsWith('diagrams/home-') || path.startsWith('screens/r/')) continue;
   const bytes = readFileSync(new URL(path, folder));
   if (file.endsWith('.webp')) {

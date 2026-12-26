@@ -67,6 +67,7 @@ const VALID_IDS = new Set([
   'orca',
   'agents',
   'workflow',
+  'blender-mcp',
   'packaging',
   'architecture',
   'storage',

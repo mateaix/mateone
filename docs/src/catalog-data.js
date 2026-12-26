@@ -39,6 +39,7 @@ export const topicsMeta = [
   ['orca', 'workspace', '团队分工'],
   ['agents', 'workspace', '定时任务'],
   ['workflow', 'workspace', '流程审批'],
+  ['blender-mcp', 'workspace', 'Blender 3D'],
   ['packaging', 'engineering', '桌面打包'],
   ['architecture', 'engineering', '技术架构'],
   ['storage', 'engineering', '本地数据'],

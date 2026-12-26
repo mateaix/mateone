@@ -63,11 +63,44 @@ const BRAND_PATHS: Record<string, string> = {
   hinoki: 'M7.41177 0C3.3182 0 0 3.31837 0 7.41174V24H16.58827C20.68173 24 24 20.68156 24 16.58818V0H7.41177Z',
   meta: 'M6.915 4.03c-1.968 0-3.683 1.28-4.871 3.113C.704 9.208 0 11.883 0 14.449c0 .706.07 1.369.21 1.973a6.624 6.624 0 0 0 .265.86 5.297 5.297 0 0 0 .371.761c.696 1.159 1.818 1.927 3.593 1.927 1.497 0 2.633-.671 3.965-2.444.76-1.012 1.144-1.626 2.663-4.32l.756-1.339.186-.325c.061.1.121.196.183.3l2.152 3.595c.724 1.21 1.665 2.556 2.47 3.314 1.046.987 1.992 1.22 3.06 1.22 1.075 0 1.876-.355 2.455-.843a3.743 3.743 0 0 0 .81-.973c.542-.939.861-2.127.861-3.745 0-2.72-.681-5.357-2.084-7.45-1.282-1.912-2.957-2.93-4.716-2.93-1.047 0-2.088.467-3.053 1.308-.652.57-1.257 1.29-1.82 2.05-.69-.875-1.335-1.547-1.958-2.056-1.182-.966-2.315-1.303-3.454-1.303zm10.16 2.053c1.147 0 2.188.758 2.992 1.999 1.132 1.748 1.647 4.195 1.647 6.4 0 1.548-.368 2.9-1.839 2.9-.58 0-1.027-.23-1.664-1.004-.496-.601-1.343-1.878-2.832-4.358l-.617-1.028a44.908 44.908 0 0 0-1.255-1.98c.07-.109.141-.224.211-.327 1.12-1.667 2.118-2.602 3.358-2.602zm-10.201.553c1.265 0 2.058.791 2.675 1.446.307.327.737.871 1.234 1.579l-1.02 1.566c-.757 1.163-1.882 3.017-2.837 4.338-1.191 1.649-1.81 1.817-2.486 1.817-.524 0-1.038-.237-1.383-.794-.263-.426-.464-1.13-.464-2.046 0-2.221.63-4.535 1.66-6.088.454-.687.964-1.226 1.533-1.533a2.264 2.264 0 0 1 1.088-.285z',
   mateone: 'M12 2L4 6.5v11L12 22l8-4.5v-11L12 2zm0 2.3l5.7 3.2L12 10.7 6.3 7.5 12 4.3zm-6 4.9l5 2.8v6.8l-5-2.8V9.2zm7 9.6V12l5-2.8v6.8l-5 2.8z',
+  cursor:
+    'M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0ZM2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23Z',
+  aider: 'M12 2.5 3.2 21h3.5l2-4.5h6.6l2 4.5h3.5L12 2.5Zm0 5.3 2.15 5.2h-4.3L12 7.8Z',
+  factory: 'M4 19V5l6 4V5l6 4V5h4v14H4Zm3-3h2v-2H7v2Zm4 0h2v-2h-2v2Zm4 0h2v-2h-2v2Z',
+  goose:
+    'M17.5 3.5c-1.8 0-3.1 1.3-3.4 3L9.5 11 4 9.5 2.5 12l5 3-1.5 5.5L9.5 19l4-3.5 3.2-1.8 3.8-1.2-2.2-1.6c.8-.9 1.2-2 1.2-3.2 0-2.3-1.8-4.2-4-4.2Zm1 3.3a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Z',
+  amp: 'M13.5 2 4 14h6.5l-1 8 10.5-12h-6.5V2Z',
+  cline:
+    'M7 4a1 1 0 1 1 2 0v1h6V4a1 1 0 1 1 2 0v1.2A4.8 4.8 0 0 1 21 10v6a4.5 4.5 0 0 1-4.5 4.5h-9A4.5 4.5 0 0 1 3 16v-6a4.8 4.8 0 0 1 4-4.8V4Zm2 7.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm6 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z',
+  augment: 'M4 17.5 12 6l8 11.5h-3.6L12 11l-4.4 6.5H4Zm4.2 3L12 15l3.8 5.5H8.2Z',
+  kilo: 'M5 3h3.6v7.4L15.6 3H20l-7.2 7.8L20.4 21h-4.5l-5.6-7.7L8.6 15v6H5V3Z',
+  crush: 'M12 2.2 3.5 9.4 12 21.8l8.5-12.4L12 2.2Zm0 3.2 4.6 4H7.4l4.6-4Zm-3.6 6h7.2L12 17.3 8.4 11.4Z',
+  openhands:
+    'M11.5 3a1.5 1.5 0 0 1 1.5 1.5v5.5h.5V5.5a1.5 1.5 0 0 1 3 0V11h.5V7.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-2.5A6.5 6.5 0 0 1 4 14.5v-5a1.5 1.5 0 0 1 3 0V11h.5V5.5a1.5 1.5 0 0 1 3 0V10h.5V4.5A1.5 1.5 0 0 1 11.5 3Z',
+  atlassian:
+    'M7.12 11.084a.683.683 0 0 0-1.16.126L2.075 18.98a.703.703 0 0 0 .63 1.02h5.42c.27 0 .518-.154.637-.398 1.17-2.387.46-6.068-1.642-8.518ZM11.434 2.41a15.32 15.32 0 0 0-.91 15.05l1.026 2.055a.703.703 0 0 0 .63.39h5.115a.703.703 0 0 0 .63-1.016L12.693 2.404a.683.683 0 0 0-1.259.006Z',
+  roocode:
+    'M12 4C6.8 4 3 7.6 3 12.2c0 2.5 1.1 4.8 3 6.3l2.2-2.6a4.8 4.8 0 0 1-1.7-3.7c0-2.7 2.3-4.7 5.5-4.7s5.5 2 5.5 4.7a4.8 4.8 0 0 1-1.7 3.7l2.2 2.6c1.9-1.5 3-3.8 3-6.3C21 7.6 17.2 4 12 4Zm-2.2 8.2a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Zm4.4 0a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Z',
+  plandex:
+    'M12 2.5 2.5 7.4 12 12.3l9.5-4.9L12 2.5Zm-9.5 8.1 2.2-1.1L12 13.3l7.3-3.8 2.2 1.1L12 15.5l-9.5-4.9Zm0 4.5 2.2-1.1L12 17.8l7.3-3.8 2.2 1.1L12 20l-9.5-4.9Z',
 };
+
+const CLAUDE_CODE_MARK_PATH =
+  'M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0v-3.1h3V5h17.998zM6 10.949h1.488V8.102H6zm10.51 0H18V8.102h-1.49z';
+
+const CODEX_FLOWER_OUTLINE =
+  'M9.064 3.344a4.6 4.6 0 0 1 2.285-.312q1.5.173 2.673 1.275.016.015.037.021a.1.1 0 0 0 .043 0 4.55 4.55 0 0 1 3.046.275l.047.022.116.057a4.58 4.58 0 0 1 2.188 2.399q.313.765.315 1.595a4.2 4.2 0 0 1-.134 1.223.12.12 0 0 0 .03.115q.89.91 1.183 2.17.433 2.138-.887 3.854l-.136.166a4.55 4.55 0 0 1-2.201 1.388.12.12 0 0 0-.081.076c-.191.551-.383 1.023-.74 1.494-.9 1.187-2.222 1.846-3.711 1.838q-1.78-.009-3.157-1.302a.11.11 0 0 0-.105-.024c-.388.125-.78.143-1.204.138a4.44 4.44 0 0 1-1.945-.466 4.54 4.54 0 0 1-1.61-1.335c-.152-.202-.303-.392-.414-.617a6 6 0 0 1-.37-.961 4.6 4.6 0 0 1-.014-2.298.1.1 0 0 0 .006-.056.1.1 0 0 0-.027-.048 4.5 4.5 0 0 1-1.034-1.651 3.9 3.9 0 0 1-.251-1.192 5.2 5.2 0 0 1 .141-1.6Q3.659 7.92 5.086 6.97q.318-.212.601-.33a6 6 0 0 1 .646-.227.1.1 0 0 0 .065-.066 4.5 4.5 0 0 1 .829-1.615 4.54 4.54 0 0 1 1.837-1.388';
+
+const CODEX_PROMPT_GLYPHS =
+  'M12.546 13.909a.637.637 0 0 0 0 1.272h3.636a.637.637 0 1 0 0-1.272zM8.462 9.23a.637.637 0 0 0-1.106.631l1.272 2.224-1.266 2.136a.636.636 0 1 0 1.095.649l1.454-2.455a.64.64 0 0 0 .005-.64z';
 
 function resolveKey(brandOrId: string): string {
   const low = brandOrId.toLowerCase();
   const tail = low.split('/').pop() ?? low;
+  if (low === 'claude-code' || low === 'claudecode') return 'claude-code';
+  if (low === 'codex-cli') return 'codex-cli';
+  if (low === 'pi' || low === 'pi-cli') return 'pi';
+  if (low.includes('cursor')) return 'cursor';
   if (low.includes('mateone')) return 'mateone';
   if (low.includes('anthropic') || tail.includes('claude')) return 'anthropic';
   if (
@@ -150,6 +183,22 @@ function resolveKey(brandOrId: string): string {
 const TAIYI_BRAND_PATH =
   'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 0 1 0 14 3.5 3.5 0 0 1 0-7 3.5 3.5 0 0 0 0-7Zm0 2.25a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Zm0 7a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z';
 
+export function resolveCliBrandKey(kind: string, brandKey?: string): string {
+  const norm = kind.trim().toLowerCase();
+  if (norm === 'claude-code') return 'claude-code';
+  if (norm === 'codex') return 'codex-cli';
+  if (norm === 'pi') return 'pi';
+  return brandKey || kind;
+}
+
+export function hasProviderLogoBrand(brand: string): boolean {
+  const key = resolveKey(brand);
+  if (key === 'claude-code' || key === 'codex-cli' || key === 'pi' || key === 'taiyi') {
+    return true;
+  }
+  return Boolean(BRAND_PATHS[key]);
+}
+
 export function ProviderLogo({
   brand,
   label,
@@ -162,6 +211,79 @@ export function ProviderLogo({
   className?: string;
 }) {
   const key = resolveKey(brand);
+  if (key === 'claude-code') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        xmlns="http://www.w3.org/2000/svg"
+        className={`shrink-0 ${className}`}
+        aria-hidden
+      >
+        <path
+          d={CLAUDE_CODE_MARK_PATH}
+          fill="currentColor"
+          fillRule="evenodd"
+          clipRule="evenodd"
+        />
+      </svg>
+    );
+  }
+  if (key === 'codex-cli') {
+    const monoStrokeWidth = size <= 14 ? 2 : 1.6;
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        xmlns="http://www.w3.org/2000/svg"
+        className={`shrink-0 ${className}`}
+        aria-hidden
+      >
+        <g transform="translate(12 12) scale(1.1) translate(-12 -12)">
+          <path
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={monoStrokeWidth}
+            strokeLinejoin="round"
+            d={`${CODEX_FLOWER_OUTLINE}z`}
+          />
+          <path
+            fill="currentColor"
+            stroke="currentColor"
+            strokeWidth="0.5"
+            strokeLinejoin="round"
+            d={CODEX_PROMPT_GLYPHS}
+          />
+        </g>
+      </svg>
+    );
+  }
+  if (key === 'pi') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        xmlns="http://www.w3.org/2000/svg"
+        className={`shrink-0 ${className}`}
+        aria-hidden
+      >
+        <g
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3.6 6.6h16.8" />
+          <path d="M8.4 6.6v11.8" />
+          <path d="M15.6 6.6v9.6c0 1.5.9 2.2 2.4 2.2" />
+        </g>
+      </svg>
+    );
+  }
   const path = key === 'taiyi' ? TAIYI_BRAND_PATH : BRAND_PATHS[key];
   if (!path) {
     const ch = (label || brand || 'M').slice(0, 1).toUpperCase();

@@ -12,6 +12,11 @@ export interface UiSelectOption {
   icon?: ReactNode;
   group?: string;
   disabled?: boolean;
+  railKey?: string;
+  railLabel?: string;
+  railBrand?: string;
+  railKind?: 'provider' | 'cli';
+  railRouteBadge?: boolean;
 }
 
 export type UiSelectVariant = 'toolbar' | 'outline-pill' | 'pill' | 'field';

@@ -10,7 +10,7 @@ import {
 } from '../../lib/localRuntime';
 import { getLocalCustomProviderRuntime, shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import type { LocalCliPeerPref } from '../models/modelPrefs';
-import { ProviderLogo } from '../models/ProviderLogo';
+import { ProviderLogo, resolveCliBrandKey } from '../models/ProviderLogo';
 import {
   parseModelsJsonArray,
   resolvePriceTier,
@@ -213,6 +213,10 @@ export function buildModelSourceOptions(params: {
           size: 15,
         }),
         group: cloudGroup,
+        railKey: 'cloud',
+        railLabel: t('modelPicker.railCloud'),
+        railBrand: 'mateone',
+        railKind: 'provider',
       }),
     ),
     ...cliHarnesses
@@ -243,16 +247,22 @@ export function buildModelSourceOptions(params: {
             : translate(effLocale, 'ws.route.loginRequired');
         const activeModel = pref?.defaultModel || h.detectedModel || '';
         const modelPart = activeModel ? `${formatModelShort(activeModel, effLocale)} · ` : '';
+        const cliBrand = resolveCliBrandKey(h.kind, h.brandKey);
+        const cliLabel = h.displayName || formatModelShort(h.kind, effLocale);
         return {
           value: `cli::${h.kind}`,
-          label: h.displayName || formatModelShort(h.kind, effLocale),
+          label: cliLabel,
           description: [regionTag, `${modelPart}${statusPart}`].filter(Boolean).join(' · '),
           icon: createElement(ProviderLogo, {
-            brand: h.brandKey || h.kind,
-            label: h.displayName || h.kind,
+            brand: cliBrand,
+            label: cliLabel,
             size: 15,
           }),
           group: cliGroup,
+          railKey: `cli:${h.kind}`,
+          railLabel: cliLabel,
+          railBrand: cliBrand,
+          railKind: 'cli',
         };
       }),
     ...(() => {
@@ -284,6 +294,11 @@ export function buildModelSourceOptions(params: {
           priceTier: tier ?? undefined,
           icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
           group: magpieGroup,
+          railKey: 'magpie',
+          railLabel: 'Magpie',
+          railBrand: 'magpie',
+          railKind: 'provider',
+          railRouteBadge: true,
         };
       });
 
@@ -307,6 +322,10 @@ export function buildModelSourceOptions(params: {
           priceTier: 'Free',
           icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
           group: freeGroup,
+          railKey: `local:${m.runtime}`,
+          railLabel: runtimeLabel,
+          railBrand: m.runtime,
+          railKind: 'provider',
         };
       });
 
@@ -339,6 +358,10 @@ export function buildModelSourceOptions(params: {
               description: p.protocolType,
               icon: createElement(ProviderLogo, { brand: p.name, label: p.name, size: 15 }),
               group: customGroup,
+              railKey: `custom:${p.id}`,
+              railLabel: p.name,
+              railBrand: p.name,
+              railKind: 'provider',
             },
           ];
         }
@@ -365,6 +388,10 @@ export function buildModelSourceOptions(params: {
               priceTier: tier ?? undefined,
               icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
               group: customGroup,
+              railKey: `custom:${p.id}`,
+              railLabel: p.name,
+              railBrand: p.name,
+              railKind: 'provider',
             };
           }
           const cleanLabel = formatModelShort(mid, effLocale);
@@ -377,6 +404,10 @@ export function buildModelSourceOptions(params: {
             badge: p.protocolType || undefined,
             icon: createElement(ProviderLogo, { brand: brandKey, label: cleanLabel, size: 15 }),
             group: customGroup,
+            railKey: `custom:${p.id}`,
+            railLabel: p.name,
+            railBrand: p.name,
+            railKind: 'provider',
           };
         });
       });

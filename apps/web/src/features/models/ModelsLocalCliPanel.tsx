@@ -11,7 +11,7 @@ import {
 } from '../../lib/localRuntime';
 import { UiInput, UiSegmentedControl, UiSelect, UiStatusBadge } from '../../components/ui';
 import { saveLocalCliPref, type LocalCliPeerPref } from './modelPrefs';
-import { ProviderLogo } from './ProviderLogo';
+import { ProviderLogo, resolveCliBrandKey } from './ProviderLogo';
 import { ToggleSwitch } from './ModelsViewHelpers';
 
 export function ModelsLocalCliPanel({
@@ -376,7 +376,7 @@ export function ModelsLocalCliPanel({
                     }}
                   >
                     <ProviderLogo
-                      brand={peer.brandKey || peer.kind}
+                      brand={resolveCliBrandKey(peer.kind, peer.brandKey)}
                       label={peer.displayName || peer.kind}
                       size={18}
                     />

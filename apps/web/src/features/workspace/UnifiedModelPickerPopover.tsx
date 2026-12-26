@@ -18,15 +18,17 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { UiSelectOption } from '../../components/ui';
+import { ProviderLogo } from '../models/ProviderLogo';
 import {
   MODEL_PICKER_PREFS_EVENT,
-  classifyModelOption,
+  buildModelPickerRailItems,
   isTrackableModelSelection,
   readFavoriteModels,
   readRecentModels,
   recordRecentModel,
+  resolveOptionRailKey,
   toggleFavoriteModel,
-  type ModelRailCategory,
+  type ModelPickerRailItem,
 } from './modelPickerState';
 
 export interface UnifiedModelPickerPopoverProps {
@@ -56,24 +58,43 @@ interface OptionSection {
   items: UiSelectOption[];
 }
 
-const RAIL_ORDER: ReadonlyArray<ModelRailCategory> = ['cli', 'magpie', 'local', 'cloud', 'custom'];
+const ROUTE_STAR_PATH =
+  'M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962' +
+  'L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0' +
+  'L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964' +
+  'L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z';
 
-function getRailMeta(cat: ModelRailCategory, t: (key: string) => string) {
-  switch (cat) {
-    case 'cli':
-      return { label: t('modelPicker.railCli'), Icon: Terminal };
-    case 'magpie':
-      return { label: t('modelPicker.railMagpie'), Icon: Sparkles };
-    case 'local':
-      return { label: t('modelPicker.railLocal'), Icon: Cpu };
-    case 'cloud':
-      return { label: t('modelPicker.railCloud'), Icon: Cloud };
-    case 'custom':
-      return { label: t('modelPicker.railCustom'), Icon: Server };
-    case 'all':
-    default:
-      return { label: t('modelPicker.railAll'), Icon: LayoutGrid };
+function RouteSparkleBadge({ size = 16, children }: { size?: number; children: React.ReactNode }) {
+  const starSize = Math.max(8, Math.round(size * 0.56)) + 1;
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" aria-hidden>
+      {children}
+      <svg
+        width={starSize}
+        height={starSize}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        className="pointer-events-none absolute"
+        style={{ right: -Math.round(size * 0.34), top: -Math.round(size * 0.28) }}
+      >
+        <path d={ROUTE_STAR_PATH} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
+function renderRailLogo(item: ModelPickerRailItem, size = 16) {
+  if (item.kind === 'all') {
+    return <LayoutGrid style={{ width: size, height: size }} className="shrink-0" />;
   }
+  const logo = (
+    <ProviderLogo brand={item.brand || item.label} label={item.label} size={size} />
+  );
+  if (item.routeBadge) {
+    return <RouteSparkleBadge size={size}>{logo}</RouteSparkleBadge>;
+  }
+  return logo;
 }
 
 function renderOptionIcon(opt: UiSelectOption | undefined, sizeClass = 'h-3.5 w-3.5') {
@@ -116,7 +137,7 @@ export function UnifiedModelPickerPopover({
 }: UnifiedModelPickerPopoverProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [rail, setRail] = useState<ModelRailCategory>('all');
+  const [railId, setRailId] = useState<string>('all');
   const [subTab, setSubTab] = useState<SubTabId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [focusedIndex, setFocusedIndex] = useState(0);
@@ -155,32 +176,23 @@ export function UnifiedModelPickerPopover({
     return map;
   }, [options]);
 
-  const railCounts = useMemo(() => {
-    const counts: Record<ModelRailCategory, number> = {
-      all: options.length,
-      cli: 0,
-      magpie: 0,
-      local: 0,
-      cloud: 0,
-      custom: 0,
-    };
-    for (const opt of options) {
-      const cat = classifyModelOption(opt);
-      if (cat !== 'all') counts[cat] += 1;
-    }
-    return counts;
-  }, [options]);
-
-  const visibleRails = useMemo<ModelRailCategory[]>(() => {
-    const extras = RAIL_ORDER.filter((cat) => railCounts[cat] > 0);
-    return ['all', ...extras];
-  }, [railCounts]);
+  const railItems = useMemo(
+    () =>
+      buildModelPickerRailItems(options, {
+        all: t('modelPicker.railAll'),
+        cloud: t('modelPicker.railCloud'),
+        magpie: t('modelPicker.railMagpie'),
+        local: t('modelPicker.railLocal'),
+        custom: t('modelPicker.railCustom'),
+      }),
+    [options, t],
+  );
 
   useEffect(() => {
-    if (rail !== 'all' && !visibleRails.includes(rail)) {
-      setRail('all');
+    if (railId !== 'all' && !railItems.some((item) => item.id === railId)) {
+      setRailId('all');
     }
-  }, [rail, visibleRails]);
+  }, [railId, railItems]);
 
   const favoritesInOptions = useMemo(
     () =>
@@ -207,23 +219,23 @@ export function UnifiedModelPickerPopover({
 
   const sections = useMemo<OptionSection[]>(() => {
     const trimmed = searchQuery.trim();
-    if (rail === 'all' && subTab === 'recent') {
+    if (railId === 'all' && subTab === 'recent') {
       const items = recentsInOptions.filter((opt) => matchesSearch(opt, trimmed));
       return items.length > 0 ? [{ key: 'recent', items }] : [];
     }
-    if (rail === 'all' && subTab === 'favorites') {
+    if (railId === 'all' && subTab === 'favorites') {
       const items = favoritesInOptions.filter((opt) => matchesSearch(opt, trimmed));
       return items.length > 0 ? [{ key: 'favorites', items }] : [];
     }
 
     const baseList =
-      rail === 'all'
+      railId === 'all'
         ? options
-        : options.filter((opt) => classifyModelOption(opt) === rail);
+        : options.filter((opt) => resolveOptionRailKey(opt) === railId);
     const filtered = baseList.filter((opt) => matchesSearch(opt, trimmed));
     if (filtered.length === 0) return [];
 
-    if (rail === 'all' && subTab === 'all' && !trimmed) {
+    if (railId === 'all' && subTab === 'all' && !trimmed) {
       const out: OptionSection[] = [];
       const favItems = filtered.filter((opt) => favoriteSet.has(opt.value));
       if (favItems.length > 0) {
@@ -271,7 +283,7 @@ export function UnifiedModelPickerPopover({
 
     return [{ key: 'flat', items: filtered }];
   }, [
-    rail,
+    railId,
     subTab,
     searchQuery,
     recentsInOptions,
@@ -405,7 +417,8 @@ export function UnifiedModelPickerPopover({
     }
   };
 
-  const activeRailMeta = getRailMeta(rail, t);
+  const activeRailItem =
+    railItems.find((item) => item.id === railId) ?? railItems[0];
   let runningRowIdx = 0;
   rowRefs.current = [];
 
@@ -457,46 +470,51 @@ export function UnifiedModelPickerPopover({
             }}
             className="mo-popover-panel fixed z-[85] flex overflow-hidden rounded-2xl text-xs shadow-2xl"
           >
-            {/* Left Vertical Source Rail */}
+            {/* Left Vertical Brand Source Rail */}
             <div
-              className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-2"
+              className="flex min-h-0 w-12 shrink-0 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto border-r px-1.5 py-2"
               style={{
                 borderColor: 'var(--mo-border-default)',
                 backgroundColor: 'var(--mo-bg-canvas)',
               }}
             >
-              {visibleRails.map((cat) => {
-                const meta = getRailMeta(cat, t);
-                const Icon = meta.Icon;
-                const active = rail === cat;
-                const count = railCounts[cat];
+              {railItems.map((item) => {
+                const active = railId === item.id;
                 return (
-                  <button
-                    key={cat}
-                    type="button"
-                    data-testid={`model-picker-rail-${cat}`}
-                    title={`${meta.label} (${count})`}
-                    aria-label={`${meta.label} (${count})`}
-                    aria-pressed={active}
-                    onClick={() => {
-                      setRail(cat);
-                      setFocusedIndex(0);
-                    }}
-                    className="mo-hover relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors"
-                    style={{
-                      backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
-                      color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-                      boxShadow: active ? 'inset 0 0 0 1px var(--mo-border-default)' : 'none',
-                    }}
-                  >
-                    {active && (
-                      <span
-                        className="absolute left-0.5 top-1/2 h-3.5 w-[2.5px] -translate-y-1/2 rounded-full"
-                        style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                  <div key={item.id} className="contents">
+                    {item.separatorBefore && (
+                      <div
+                        aria-hidden
+                        className="my-[3px] w-[22px] shrink-0 border-t"
+                        style={{ borderColor: 'var(--mo-border-default)' }}
                       />
                     )}
-                    <Icon className="h-4 w-4" />
-                  </button>
+                    <button
+                      type="button"
+                      data-testid={`model-picker-rail-${item.id}`}
+                      title={`${item.label} (${item.count})`}
+                      aria-label={`${item.label} (${item.count})`}
+                      aria-pressed={active}
+                      onClick={() => {
+                        setRailId(item.id);
+                        setFocusedIndex(0);
+                      }}
+                      className="mo-hover relative flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors"
+                      style={{
+                        backgroundColor: active ? 'var(--mo-bg-elevated)' : 'transparent',
+                        color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                        boxShadow: active ? 'inset 0 0 0 1px var(--mo-border-default)' : 'none',
+                      }}
+                    >
+                      {active && (
+                        <span
+                          className="absolute left-0.5 top-1/2 h-3.5 w-[2.5px] -translate-y-1/2 rounded-full"
+                          style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                        />
+                      )}
+                      {renderRailLogo(item, 16)}
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -508,7 +526,7 @@ export function UnifiedModelPickerPopover({
                 className="shrink-0 space-y-2 border-b px-2.5 pt-2.5 pb-2"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
-                {rail === 'all' ? (
+                {railId === 'all' ? (
                   <div className="flex items-center gap-1">
                     {(
                       [
@@ -557,12 +575,19 @@ export function UnifiedModelPickerPopover({
                     })}
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-[11.5px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                      {activeRailMeta.label}
-                    </span>
-                    <span className="text-[10.5px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
-                      {railCounts[rail]}
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {activeRailItem && (
+                        <span className="inline-flex shrink-0 items-center justify-center" style={{ color: 'var(--mo-fg-primary)' }}>
+                          {renderRailLogo(activeRailItem, 14)}
+                        </span>
+                      )}
+                      <span className="truncate text-[11.5px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                        {activeRailItem?.label ?? ''}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[10.5px] tabular-nums" style={{ color: 'var(--mo-fg-muted)' }}>
+                      {activeRailItem?.count ?? 0}
                     </span>
                   </div>
                 )}
@@ -611,12 +636,12 @@ export function UnifiedModelPickerPopover({
                     className="flex flex-col items-center justify-center gap-1.5 px-4 py-10 text-center text-[11.5px]"
                     style={{ color: 'var(--mo-fg-muted)' }}
                   >
-                    {subTab === 'recent' && rail === 'all' && !searchQuery ? (
+                    {subTab === 'recent' && railId === 'all' && !searchQuery ? (
                       <>
                         <Clock3 className="h-5 w-5 opacity-45" />
                         <span>{t('modelPicker.emptyRecent')}</span>
                       </>
-                    ) : subTab === 'favorites' && rail === 'all' && !searchQuery ? (
+                    ) : subTab === 'favorites' && railId === 'all' && !searchQuery ? (
                       <>
                         <Star className="h-5 w-5 opacity-45" />
                         <span>{t('modelPicker.emptyFavorites')}</span>

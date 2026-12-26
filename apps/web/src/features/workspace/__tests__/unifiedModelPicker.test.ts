@@ -3,12 +3,15 @@ import {
   MODEL_PICKER_FAVORITES_KEY,
   MODEL_PICKER_RECENT_KEY,
   assessModelSwitchWindow,
+  buildModelPickerRailItems,
   classifyModelOption,
   readFavoriteModels,
   readRecentModels,
   recordRecentModel,
+  resolveOptionRailKey,
   toggleFavoriteModel,
 } from '../modelPickerState';
+import { hasProviderLogoBrand, resolveCliBrandKey } from '../../models/ProviderLogo';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -110,5 +113,142 @@ describe('modelPickerState', () => {
       projectedPct: 14,
       targetLimit: 1_000_000,
     });
+  });
+
+  it('builds per-source brand logo rail items with dividers', () => {
+    const items = buildModelPickerRailItems(
+      [
+        { value: 'auto', label: 'Auto' },
+        {
+          value: 'local::magpie::http://127.0.0.1:3425::gpt-5',
+          label: 'GPT-5',
+          railKey: 'magpie',
+          railLabel: 'Magpie',
+          railBrand: 'magpie',
+          railKind: 'provider',
+          railRouteBadge: true,
+        },
+        {
+          value: 'local::magpie::http://127.0.0.1:3425::claude-4',
+          label: 'Claude 4',
+        },
+        {
+          value: 'local::ollama::qwen3:8b',
+          label: 'Qwen 3 8B',
+        },
+        {
+          value: 'custom::prov-1::glm-5',
+          label: 'GLM-5',
+          description: 'Zhipu Relay',
+        },
+        {
+          value: 'cloud::deepseek-v3',
+          label: 'DeepSeek V3',
+        },
+        { value: 'cli::claude-code', label: 'Claude Code CLI' },
+        { value: 'cli::codex', label: 'Codex CLI' },
+        { value: 'cli::cursor', label: 'Cursor Agent CLI' },
+        { value: 'cli::aider', label: 'Aider CLI' },
+      ],
+      {
+        all: 'All sources',
+        cloud: 'Cloud',
+        magpie: 'Magpie',
+        local: 'Local models',
+        custom: 'Custom',
+      },
+    );
+
+    expect(items.map((i) => i.id)).toEqual([
+      'all',
+      'magpie',
+      'local:ollama',
+      'custom:prov-1',
+      'cloud',
+      'cli:claude-code',
+      'cli:codex',
+      'cli:cursor',
+      'cli:aider',
+    ]);
+    expect(items[0]).toMatchObject({ kind: 'all', count: 10 });
+    expect(items[0]?.separatorBefore).toBeUndefined();
+    expect(items[1]).toMatchObject({
+      id: 'magpie',
+      kind: 'provider',
+      brand: 'magpie',
+      routeBadge: true,
+      count: 2,
+      separatorBefore: true,
+    });
+    expect(items[2]).toMatchObject({
+      id: 'local:ollama',
+      kind: 'provider',
+      label: 'Ollama',
+      brand: 'ollama',
+      count: 1,
+    });
+    expect(items[3]).toMatchObject({
+      id: 'custom:prov-1',
+      kind: 'provider',
+      label: 'Zhipu Relay',
+      count: 1,
+    });
+    expect(items[4]).toMatchObject({
+      id: 'cloud',
+      kind: 'provider',
+      label: 'Cloud',
+      brand: 'mateone',
+      count: 1,
+    });
+    expect(items[5]).toMatchObject({
+      id: 'cli:claude-code',
+      kind: 'cli',
+      brand: 'claude-code',
+      count: 1,
+      separatorBefore: true,
+    });
+    expect(items[6]).toMatchObject({ id: 'cli:codex', kind: 'cli', brand: 'codex-cli', count: 1 });
+    expect(items[7]).toMatchObject({ id: 'cli:cursor', kind: 'cli', brand: 'cursor', count: 1 });
+    expect(items[8]).toMatchObject({ id: 'cli:aider', kind: 'cli', brand: 'aider', count: 1 });
+    expect(resolveOptionRailKey({ value: 'cli::kimi-code', label: 'Kimi Code CLI' })).toBe('cli:kimi-code');
+  });
+
+  it('maps CLI harness kinds to dedicated vector brand marks with zero fallback gaps', () => {
+    expect(resolveCliBrandKey('claude-code', 'anthropic')).toBe('claude-code');
+    expect(resolveCliBrandKey('codex', 'openai')).toBe('codex-cli');
+    expect(resolveCliBrandKey('pi', 'pi')).toBe('pi');
+    expect(resolveCliBrandKey('cursor', 'cursor')).toBe('cursor');
+    expect(resolveCliBrandKey('aider', 'aider')).toBe('aider');
+
+    const expectedBrands = [
+      'claude-code',
+      'codex-cli',
+      'cursor',
+      'aider',
+      'pi',
+      'magpie',
+      'ollama',
+      'moonshot',
+      'google',
+      'alibaba',
+      'opencode',
+      'deepseek',
+      'openai',
+      'anthropic',
+      'factory',
+      'goose',
+      'amp',
+      'cline',
+      'augment',
+      'kilo',
+      'crush',
+      'openhands',
+      'atlassian',
+      'roocode',
+      'plandex',
+    ];
+    for (const brand of expectedBrands) {
+      expect(hasProviderLogoBrand(brand), `missing SVG brand mark for "${brand}"`).toBe(true);
+    }
   });
 });

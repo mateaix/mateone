@@ -66,15 +66,28 @@ export function extractHtmlTitle(code: string, fallback: string): string {
   return fallback;
 }
 
+const SANDBOX_STORAGE_POLYFILL_SCRIPT = `<script>(function(){function mk(){var m={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null;},setItem:function(k,v){m[String(k)]=String(v);},removeItem:function(k){delete m[String(k)];},clear:function(){m={};},key:function(i){var ks=Object.keys(m);return i>=0&&i<ks.length?ks[i]:null;},get length(){return Object.keys(m).length;}};}function ensure(n){try{var s=window[n];if(s){var t='__mo_t__';s.setItem(t,'1');s.removeItem(t);return;}}catch(e){}try{Object.defineProperty(window,n,{value:mk(),configurable:true});}catch(e){}}ensure('localStorage');ensure('sessionStorage');})();</script>`;
+
 export function wrapHtmlForSandboxPreview(code: string): string {
   if (FULL_HTML_DOC_RE.test(code)) {
-    return code;
+    const headMatch = code.match(/<head[^>]*>/i);
+    if (headMatch && headMatch.index !== undefined) {
+      const insertAt = headMatch.index + headMatch[0].length;
+      return `${code.slice(0, insertAt)}${SANDBOX_STORAGE_POLYFILL_SCRIPT}${code.slice(insertAt)}`;
+    }
+    const htmlMatch = code.match(/<html[^>]*>/i);
+    if (htmlMatch && htmlMatch.index !== undefined) {
+      const insertAt = htmlMatch.index + htmlMatch[0].length;
+      return `${code.slice(0, insertAt)}<head>${SANDBOX_STORAGE_POLYFILL_SCRIPT}</head>${code.slice(insertAt)}`;
+    }
+    return `${SANDBOX_STORAGE_POLYFILL_SCRIPT}${code}`;
   }
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  ${SANDBOX_STORAGE_POLYFILL_SCRIPT}
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body {

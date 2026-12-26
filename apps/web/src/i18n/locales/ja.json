@@ -3449,5 +3449,22 @@
   "marketplace.pinAlwaysOn": "常駐",
   "marketplace.pinnedAlwaysOn": "常駐中",
   "apps.detail.openSkillHint": "スキル詳細を表示",
-  "apps.detail.openMcpToolHint": "Playground で試す"
+  "apps.detail.openMcpToolHint": "Playground で試す",
+  "inspector.planeLocal": "ローカル作業領域",
+  "inspector.openNative": "既定アプリで開く",
+  "inspector.revealNative": "フォルダで表示",
+  "inspector.imageLoadFailed": "画像を読み込めませんでした",
+  "inspector.fitScreen": "画面に合わせる",
+  "inspector.actualSize": "等倍",
+  "inspector.toggleGrid": "グリッドを表示/非表示",
+  "inspector.grid": "グリッド",
+  "inspector.toggleWireframe": "ワイヤーフレーム切替",
+  "inspector.wireframe": "線画",
+  "inspector.resetCamera": "視点をリセット",
+  "inspector.loading3d": "3D モデルを読み込み中…",
+  "inspector.load3dFailed": "3D モデルの読み込みに失敗しました",
+  "wsQuick.newProject": "新規プロジェクト",
+  "wsQuick.cleanStale": "無効項目を整理",
+  "hero.codeAppNeedsProject": "コード・プレビュー・履歴管理のため、先にプロジェクトを作成または選択してください。",
+  "stream.phaseThinkingNext": "結果を分析して次の手順を準備中…"
 }

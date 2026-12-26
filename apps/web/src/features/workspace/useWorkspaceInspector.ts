@@ -9,6 +9,7 @@ import {
   statLocalPath,
   type ExecutionPlane,
 } from '../../lib/localRuntime';
+import { getWorkspaceFilePreviewKind, isBinaryPreviewKind } from './filePreviewKind';
 import {
   isExplicitPureChatMode,
   isPureChatRoot,
@@ -64,6 +65,10 @@ export function useWorkspaceInspector(
   const [fileFilter, setFileFilter] = useState('');
   const [fileEntries, setFileEntries] = useState<FileEntry[]>([]);
   const [selectedFile, setSelectedFile] = useState<FileReadResult | null>(null);
+  const selectedFileRef = useRef<FileReadResult | null>(null);
+  selectedFileRef.current = selectedFile;
+  const fileEntriesRef = useRef<FileEntry[]>([]);
+  fileEntriesRef.current = fileEntries;
   const [filesError, setFilesError] = useState<string | null>(null);
 
   const [gitContext, setGitContext] = useState<GitContextInfo | null>(null);
@@ -124,6 +129,19 @@ export function useWorkspaceInspector(
   const handleOpenFile = useCallback(
     async (relativePath: string) => {
       setFilesError(null);
+      const previewKind = getWorkspaceFilePreviewKind(relativePath);
+      if (isBinaryPreviewKind(previewKind)) {
+        const entry = fileEntriesRef.current.find((f) => f.relativePath === relativePath);
+        setSelectedFile({
+          relativePath,
+          content: '',
+          sizeBytes: entry?.sizeBytes ?? 0,
+          truncated: false,
+          mediaKind: previewKind as 'image' | 'model3d' | 'binary',
+          revision: Date.now(),
+        });
+        return;
+      }
       try {
         const { result: res, plane } = await readWorkspaceFile(
           workspaceRoot,
@@ -131,7 +149,7 @@ export function useWorkspaceInspector(
           128 * 1024,
         );
         setExecPlane(plane);
-        setSelectedFile(res);
+        setSelectedFile({ ...res, revision: Date.now() });
       } catch (e) {
         setFilesError(e instanceof Error ? e.message : 'Failed to read file');
       }
@@ -139,14 +157,24 @@ export function useWorkspaceInspector(
     [workspaceRoot],
   );
 
+  const refreshFilesAndSelected = useCallback(async () => {
+    await loadFiles();
+    const current = selectedFileRef.current;
+    if (current && !isPureChatRoot(workspaceRoot)) {
+      await handleOpenFile(current.relativePath);
+    }
+  }, [handleOpenFile, loadFiles, workspaceRoot]);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const trimmed = workspaceRoot.trim();
     if (trimmed && trimmed !== '.') {
       setExplicitPureChatMode(false);
       window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, trimmed);
+      window.dispatchEvent(new CustomEvent('mateone:workspace-root-synced', { detail: { rootPath: trimmed } }));
     } else if (isExplicitPureChatMode()) {
       window.localStorage.setItem(WORKSPACE_ROOT_STORAGE_KEY, '.');
+      window.dispatchEvent(new CustomEvent('mateone:workspace-root-synced', { detail: { rootPath: '.' } }));
     }
   }, [workspaceRoot]);
 
@@ -222,6 +250,7 @@ export function useWorkspaceInspector(
             detail: { path: detail.path, line: detail.line ?? null },
           }),
         );
+        void loadFiles();
         void handleOpenFile(detail.path);
       }
     };
@@ -328,6 +357,7 @@ export function useWorkspaceInspector(
     loadFiles,
     loadGitDiff,
     handleOpenFile,
+    refreshFilesAndSelected,
     handleRunCommand,
     filteredFiles,
   };

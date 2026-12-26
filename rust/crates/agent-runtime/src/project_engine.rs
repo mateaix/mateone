@@ -23,6 +23,24 @@ build/
 Thumbs.db
 .env
 .env.local
+# Heavy 3D / DCC / media binaries (kept visible in File Tree, excluded from auto Git snapshots)
+*.blend
+*.blend1
+*.blend2
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.mtl
+*.usd
+*.usdz
+*.stl
+*.mp4
+*.mov
+*.mkv
+*.exr
+*.hdr
+*.psd
 ";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -597,7 +615,21 @@ pub fn create_version_checkpoint(
 ) -> Result<VersionCheckpointResult, GitError> {
     ensure_local_git_repo(root, None)?;
     let status = run_git_local(root, &["status", "--porcelain"], true)?;
-    let changed_files_count = status.lines().filter(|l| !l.trim().is_empty()).count();
+    let changed_paths: Vec<String> = status
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.chars().skip(3).collect::<String>().trim().replace('\\', "/"))
+        .collect();
+    let changed_files_count = changed_paths.len();
+    let non_manifest_count = changed_paths
+        .iter()
+        .filter(|p| p.as_str() != ".mateone/project/manifest.json")
+        .count();
+    let user_visible_count = if non_manifest_count > 0 {
+        non_manifest_count
+    } else {
+        changed_files_count
+    };
     let now_ms = Utc::now().timestamp_millis();
 
     if changed_files_count == 0 {
@@ -617,7 +649,7 @@ pub fn create_version_checkpoint(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string())
-        .unwrap_or_else(|| format!("保存安全快照 ({changed_files_count} 个变更文件)"));
+        .unwrap_or_else(|| format!("保存安全快照 ({user_visible_count} 个变更文件)"));
     run_git_local(root, &["add", "-A"], false)?;
     run_git_local(root, &["commit", "-m", &msg], false)?;
     let full = run_git_local(root, &["rev-parse", "HEAD"], true)?;
@@ -627,7 +659,7 @@ pub fn create_version_checkpoint(
         commit_hash: full,
         short_hash: short,
         message: msg,
-        changed_files_count,
+        changed_files_count: user_visible_count,
         timestamp_ms: now_ms,
     })
 }
@@ -1187,6 +1219,45 @@ mod tests {
         assert_eq!(rediscovered[0].companion_ids, vec!["bot_arch"]);
         assert_eq!(rediscovered[0].tasks.len(), 2);
         assert!(rediscovered[0].tasks[1].done);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn heavy_3d_binaries_are_ignored_by_git_but_visible_in_file_tree() {
+        let base = std::env::temp_dir().join(format!(
+            "mateone_3d_ignore_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(&base).unwrap();
+
+        let proj = scaffold_project(ScaffoldProjectRequest {
+            name: "Beijing3D".into(),
+            kind: "code".into(),
+            parent_dir: Some(base.display().to_string()),
+            slug: Some("beijing3d".into()),
+            summary: Some("3D scene".into()),
+            app_ids: vec!["full-stack-dev".into()],
+            locale: Some("zh-CN".into()),
+        })
+        .unwrap();
+        let root = PathBuf::from(&proj.manifest.root_path);
+        fs::write(root.join("scene.blend"), b"BLENDER-v400").unwrap();
+        fs::write(root.join("city.glb"), b"glTF\x02\x00\x00\x00").unwrap();
+        fs::write(root.join("build.py"), "print('hi')\n").unwrap();
+
+        let cp = create_version_checkpoint(&root, None).unwrap();
+        assert!(cp.committed);
+        assert_eq!(cp.changed_files_count, 1);
+
+        let status = run_git_local(&root, &["status", "--porcelain"], true).unwrap();
+        assert!(status.trim().is_empty(), "heavy binaries must stay untracked/ignored");
+
+        let tree = crate::file_browser::list_workspace_tree(&root, 4, 100).unwrap();
+        let paths: Vec<&str> = tree.iter().map(|e| e.relative_path.as_str()).collect();
+        assert!(paths.contains(&"scene.blend"));
+        assert!(paths.contains(&"city.glb"));
+        assert!(paths.contains(&"build.py"));
 
         let _ = fs::remove_dir_all(&base);
     }

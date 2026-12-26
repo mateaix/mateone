@@ -140,6 +140,8 @@ export interface FileReadResult {
   content: string;
   sizeBytes: number;
   truncated: boolean;
+  mediaKind?: 'image' | 'model3d' | 'binary';
+  revision?: number;
 }
 
 export interface GitContextInfo {

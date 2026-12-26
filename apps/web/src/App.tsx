@@ -21,6 +21,7 @@ import { getConnectionConfig, saveConnectionConfig } from './lib/connection';
 import { AppShell } from './components/AppShell';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
+import { InlineProjectCreateHost } from './features/workspace/InlineProjectCreateHost';
 import { findCompanionIdForDmSession } from './features/bots/companionUxStore';
 import { resolveCompanionResumeSessionId } from './features/bots/companionHistory';
 import { clearActiveWorkspaceToPureChat, hydrateDiscoveredProjects } from './features/projects/projectsStore';
@@ -545,6 +546,7 @@ function WorkspaceRoot() {
           {activeView}
         </Suspense>
       </SectionErrorBoundary>
+      <InlineProjectCreateHost />
     </AppShell>
   );
 }

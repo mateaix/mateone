@@ -31,6 +31,7 @@ import { ComposerCapabilitiesPopover } from './ComposerCapabilitiesPopover';
 import { ComposerProjectDriftBar } from '../projects/ComposerProjectDriftBar';
 import { ComposerSquadBar } from './InlineSquadCard';
 import { INLINE_SQUAD_LAUNCH_EVENT, type InlineSquadPresetId } from './inlineSquadPresets';
+import { dispatchOpenCreateProject } from './InlineProjectCreateHost';
 import {
   ALWAYS_ON_SKILLS_EVENT,
   detectCliTakeoverSuggestion,
@@ -1080,7 +1081,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   if (next) onSetShowCliOptions(false);
                 }}
                 aria-expanded={quickWsOpen}
-                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-transparent px-0 font-mono text-[11px] leading-none whitespace-nowrap transition-colors @[480px]:w-auto @[480px]:max-w-[144px] @[480px]:px-2"
+                className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-transparent px-0 font-mono text-[11px] leading-none whitespace-nowrap transition-colors @[640px]:w-auto @[640px]:max-w-[132px] @[640px]:px-2"
                 style={{
                   backgroundColor: quickWsOpen ? 'var(--mo-bg-elevated)' : 'var(--mo-pill-bg)',
                   color: 'var(--mo-fg-secondary)',
@@ -1092,7 +1093,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 ) : (
                   <Folder className="h-3.5 w-3.5 shrink-0" />
                 )}
-                <span className="hidden truncate leading-none @[480px]:inline">
+                <span className="hidden truncate leading-none @[640px]:inline">
                   {isPureChatRoot(workspaceRoot)
                     ? t('wsQuick.pureChatShort')
                     : workspaceRoot.split('/').pop() || workspaceRoot}
@@ -1124,6 +1125,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                   setFolderPickerMode('root');
                   setQuickWsOpen(false);
                   onSetShowCwdEditor(true);
+                }}
+                onOpenCreateProject={() => {
+                  setQuickWsOpen(false);
+                  dispatchOpenCreateProject();
                 }}
                 onOpenAddExtraDirPicker={() => {
                   setFolderPickerMode('extra-dir');
@@ -1246,7 +1251,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
                 popoverPlacement={popoverPlacement}
                 onQuickCompare={onQuickCompareWith}
                 onOpenModelsSettings={onOpenModelsSettings}
-                className="max-w-[116px] @[460px]:max-w-[152px] @[580px]:max-w-[188px]"
+                className="max-w-[104px] @[500px]:max-w-[136px] @[640px]:max-w-[184px]"
               />
             )}
             {showInlineEffort && onReasoningEffortChange && (

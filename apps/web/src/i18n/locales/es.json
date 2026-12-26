@@ -3449,5 +3449,22 @@
   "marketplace.pinAlwaysOn": "Fijar",
   "marketplace.pinnedAlwaysOn": "Fijado",
   "apps.detail.openSkillHint": "Ver detalles de la skill",
-  "apps.detail.openMcpToolHint": "Probar en Playground"
+  "apps.detail.openMcpToolHint": "Probar en Playground",
+  "inspector.planeLocal": "Espacio local",
+  "inspector.openNative": "Abrir con app del sistema",
+  "inspector.revealNative": "Mostrar en carpeta",
+  "inspector.imageLoadFailed": "No se pudo cargar la imagen",
+  "inspector.fitScreen": "Ajustar",
+  "inspector.actualSize": "1:1",
+  "inspector.toggleGrid": "Mostrar u ocultar cuadrícula",
+  "inspector.grid": "Malla",
+  "inspector.toggleWireframe": "Alternar alambre",
+  "inspector.wireframe": "Alambre",
+  "inspector.resetCamera": "Restablecer cámara",
+  "inspector.loading3d": "Cargando modelo 3D…",
+  "inspector.load3dFailed": "No se pudo cargar el modelo 3D",
+  "wsQuick.newProject": "Nuevo proyecto",
+  "wsQuick.cleanStale": "Limpiar faltantes",
+  "hero.codeAppNeedsProject": "Crea o elige una carpeta de proyecto primero para código, vista previa e historial.",
+  "stream.phaseThinkingNext": "Analizando resultados y preparando el siguiente paso…"
 }

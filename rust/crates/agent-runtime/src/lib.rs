@@ -17,6 +17,7 @@ pub mod kimi_acp;
 pub mod local_scheduler;
 pub mod local_store;
 pub mod mcp_local_discovery;
+pub mod media_routes;
 pub mod memory_sqlite;
 pub mod orca;
 pub mod permission_gate;

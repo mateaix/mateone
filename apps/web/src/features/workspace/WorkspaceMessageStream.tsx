@@ -558,7 +558,9 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
       ? t('stream.phaseReasoning')
       : streamBuffer
         ? t('stream.phaseGenerating')
-        : t('stream.phaseConnecting');
+        : cliTools.length > 0
+          ? t('stream.phaseThinkingNext')
+          : t('stream.phaseConnecting');
 
   return (
     <>

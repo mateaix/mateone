@@ -679,7 +679,7 @@ export function UnifiedSidebar({
             type="button"
             onClick={onCloseMobile}
             className="mo-hover rounded-lg p-1.5 lg:hidden"
-            aria-label="Close navigation"
+            aria-label={t('sidebar.collapse')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -965,7 +965,7 @@ export function UnifiedSidebar({
             onClick={onCloseMobile}
             className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg lg:hidden"
             style={{ color: 'var(--mo-fg-muted)' }}
-            aria-label="Close navigation"
+            aria-label={t('sidebar.collapse')}
           >
             <X className="h-4 w-4" />
           </button>

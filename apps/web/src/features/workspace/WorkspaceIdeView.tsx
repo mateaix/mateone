@@ -296,6 +296,7 @@ export function WorkspaceIdeView({
     loadFiles,
     loadGitDiff,
     handleOpenFile,
+    refreshFilesAndSelected,
     handleRunCommand,
     filteredFiles,
   } = useWorkspaceInspector(workspaceRoot, inspectorOpen, {
@@ -311,7 +312,7 @@ export function WorkspaceIdeView({
     onWorkspaceRootChange: setWorkspaceRoot,
     inspectorOpen,
     inspectorTab,
-    onRefreshDiff: () => void loadGitDiff(diffStaged), streaming, t,
+    onRefreshDiff: () => { void loadGitDiff(diffStaged); void refreshFilesAndSelected(); }, streaming, t,
   });
 
   const resetToFreshChat = useCallback(() => {
@@ -1445,7 +1446,7 @@ export function WorkspaceIdeView({
           t={t}
           isZh={isZh} inspectorTab={inspectorTab} onTabChange={setInspectorTab}
           execPlane={execPlane} workspaceRoot={workspaceRoot} onWorkspaceRootChange={setWorkspaceRoot}
-          fileFilter={fileFilter} onFileFilterChange={setFileFilter} onRefreshFiles={() => void loadFiles()}
+          fileFilter={fileFilter} onFileFilterChange={setFileFilter} onRefreshFiles={() => void refreshFilesAndSelected()}
           filesError={filesError} filteredFiles={filteredFiles} selectedFile={selectedFile}
           onOpenFile={(rel) => void handleOpenFile(rel)} diffStaged={diffStaged} onSetDiffStaged={setDiffStaged}
           onRefreshDiff={() => void loadGitDiff(diffStaged)}

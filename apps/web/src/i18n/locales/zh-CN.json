@@ -3449,5 +3449,22 @@
   "marketplace.pinAlwaysOn": "常驻",
   "marketplace.pinnedAlwaysOn": "已常驻",
   "apps.detail.openSkillHint": "查看技能详情",
-  "apps.detail.openMcpToolHint": "在演练场试调工具"
+  "apps.detail.openMcpToolHint": "在演练场试调工具",
+  "inspector.planeLocal": "本机工作区",
+  "inspector.openNative": "用系统应用打开",
+  "inspector.revealNative": "在访达中显示",
+  "inspector.imageLoadFailed": "图片加载失败",
+  "inspector.fitScreen": "适应窗口",
+  "inspector.actualSize": "原始尺寸",
+  "inspector.toggleGrid": "切换参考网格",
+  "inspector.grid": "网格",
+  "inspector.toggleWireframe": "切换线框模式",
+  "inspector.wireframe": "线框",
+  "inspector.resetCamera": "重置视角",
+  "inspector.loading3d": "正在加载 3D 模型…",
+  "inspector.load3dFailed": "3D 模型加载失败",
+  "wsQuick.newProject": "新建项目",
+  "wsQuick.cleanStale": "清理失效",
+  "hero.codeAppNeedsProject": "建议先新建或选择项目目录，便于代码、预览与版本管理。",
+  "stream.phaseThinkingNext": "正在分析结果并规划下一步…"
 }

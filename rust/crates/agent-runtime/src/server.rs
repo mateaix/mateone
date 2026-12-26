@@ -308,6 +308,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/files/list-dirs", post(files_list_dirs))
         .route("/v1/files/mkdir", post(crate::dir_routes::files_mkdir))
         .route("/v1/files/stat", post(crate::dir_routes::files_stat))
+        .merge(crate::media_routes::media_routes())
         .route(
             "/v1/files/attachments/image",
             post(files_save_image_attachment)

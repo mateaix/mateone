@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, FolderKanban, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
+import { ArrowRight, FolderKanban, FolderPlus, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import {
@@ -14,7 +14,13 @@ import {
   getAppTagline,
   resolveScenarioApps,
 } from '../apps/appsCatalog';
+import {
+  WORKSPACE_PURE_CHAT_RESET_EVENT,
+  WORKSPACE_SWITCH_ROOT_EVENT,
+} from '../projects/projectsStore';
 import { WorkspaceProjectPill } from '../projects/WorkspaceProjectPill';
+import { isPureChatRoot } from './directoryBrowseAdapter';
+import { dispatchOpenCreateProject } from './InlineProjectCreateHost';
 import {
   DETACH_CONTEXT_EVENT,
   hexToRgba,
@@ -23,7 +29,7 @@ import {
 } from './ComposerAttachmentTray';
 import { type SessionTelemetrySummary } from './sessionTelemetry';
 import { WorkspaceHeaderMoreMenu } from './WorkspaceHeaderMoreMenu';
-import { buildSuggestionSets } from './workspaceTypes';
+import { buildSuggestionSets, WORKSPACE_ROOT_STORAGE_KEY } from './workspaceTypes';
 
 export interface WorkspaceHeaderBarProps {
   t?: (key: string, params?: I18nParams) => string;
@@ -170,6 +176,30 @@ export function WorkspaceWelcomeHero({
     return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
   });
   const [creatorMode, setCreatorMode] = useState(false);
+  const [heroWorkspaceRoot, setHeroWorkspaceRoot] = useState<string>(() => {
+    if (typeof window === 'undefined') return '.';
+    return window.localStorage.getItem(WORKSPACE_ROOT_STORAGE_KEY) || '.';
+  });
+
+  useEffect(() => {
+    const onSwitchRoot = (ev: Event) => {
+      const next = (ev as CustomEvent<{ rootPath?: string }>).detail?.rootPath?.trim();
+      setHeroWorkspaceRoot(next || '.');
+    };
+    const onSynced = (ev: Event) => {
+      const next = (ev as CustomEvent<{ rootPath?: string }>).detail?.rootPath?.trim();
+      setHeroWorkspaceRoot(next || '.');
+    };
+    const onPure = () => setHeroWorkspaceRoot('.');
+    window.addEventListener(WORKSPACE_SWITCH_ROOT_EVENT, onSwitchRoot);
+    window.addEventListener('mateone:workspace-root-synced', onSynced);
+    window.addEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, onPure);
+    return () => {
+      window.removeEventListener(WORKSPACE_SWITCH_ROOT_EVENT, onSwitchRoot);
+      window.removeEventListener('mateone:workspace-root-synced', onSynced);
+      window.removeEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, onPure);
+    };
+  }, []);
 
   useEffect(() => {
     const onAttach = (ev: Event) => {
@@ -379,6 +409,33 @@ export function WorkspaceWelcomeHero({
                     </button>
                   ))}
                 </div>
+                {isPureChatRoot(heroWorkspaceRoot) &&
+                  resolvedLaunchedApps.some((a) => a.defaultProjectKind === 'code') && (
+                    <div
+                      data-testid="hero-pure-chat-code-hint"
+                      className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px]"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-elevated)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      <span className="min-w-0 truncate">{t('hero.codeAppNeedsProject')}</span>
+                      <button
+                        type="button"
+                        data-testid="hero-create-project-btn"
+                        onClick={() => dispatchOpenCreateProject({ appIds: launchedAppIds, initialKind: 'code' })}
+                        className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--mo-send-bg)',
+                          color: 'var(--mo-send-fg)',
+                        }}
+                      >
+                        <FolderPlus className="h-3 w-3 shrink-0" />
+                        <span>{t('wsQuick.newProject')}</span>
+                      </button>
+                    </div>
+                  )}
               </div>
             ) : (
             <div className="grid gap-2 sm:grid-cols-2">

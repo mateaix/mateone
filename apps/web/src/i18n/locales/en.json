@@ -3449,5 +3449,22 @@
   "marketplace.pinAlwaysOn": "Pin",
   "marketplace.pinnedAlwaysOn": "Pinned",
   "apps.detail.openSkillHint": "Open skill details",
-  "apps.detail.openMcpToolHint": "Test tool in Playground"
+  "apps.detail.openMcpToolHint": "Test tool in Playground",
+  "inspector.planeLocal": "Local Workspace",
+  "inspector.openNative": "Open in system app",
+  "inspector.revealNative": "Reveal in folder",
+  "inspector.imageLoadFailed": "Failed to load image",
+  "inspector.fitScreen": "Fit",
+  "inspector.actualSize": "1:1",
+  "inspector.toggleGrid": "Toggle reference grid",
+  "inspector.grid": "Grid",
+  "inspector.toggleWireframe": "Toggle wireframe",
+  "inspector.wireframe": "Wire",
+  "inspector.resetCamera": "Reset camera",
+  "inspector.loading3d": "Loading 3D model…",
+  "inspector.load3dFailed": "Failed to load 3D model",
+  "wsQuick.newProject": "New project",
+  "wsQuick.cleanStale": "Clean missing",
+  "hero.codeAppNeedsProject": "Create or choose a project folder first for code, previews, and version history.",
+  "stream.phaseThinkingNext": "Analyzing results and planning next step…"
 }

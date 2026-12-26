@@ -61,9 +61,18 @@ describe('deliverableArtifacts', () => {
     const wrapped = wrapHtmlForSandboxPreview('<div class="demo">Hi</div>');
     expect(wrapped).toContain('<!doctype html>');
     expect(wrapped).toContain('<div class="demo">Hi</div>');
+    expect(wrapped).toContain('localStorage');
 
-    const fullDoc = '<!DOCTYPE html><html><body>OK</body></html>';
-    expect(wrapHtmlForSandboxPreview(fullDoc)).toBe(fullDoc);
+    const fullDoc = '<!DOCTYPE html><html><head><title>App</title></head><body>OK</body></html>';
+    const wrappedFull = wrapHtmlForSandboxPreview(fullDoc);
+    expect(wrappedFull).toContain('<title>App</title>');
+    expect(wrappedFull).toContain('localStorage');
+    expect(wrappedFull).toContain('<body>OK</body>');
+
+    const fullDocNoHead = '<!DOCTYPE html><html><body>OK</body></html>';
+    const wrappedNoHead = wrapHtmlForSandboxPreview(fullDocNoHead);
+    expect(wrappedNoHead).toContain('localStorage');
+    expect(wrappedNoHead).toContain('<body>OK</body>');
   });
 
   it('extracts HTML prototypes and structured proposal documents with diagrams', () => {

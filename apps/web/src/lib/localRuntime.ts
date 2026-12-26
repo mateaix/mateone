@@ -131,6 +131,8 @@ export interface WorkspaceFileReadResult {
   content: string;
   sizeBytes: number;
   truncated: boolean;
+  mediaKind?: 'image' | 'model3d' | 'binary';
+  revision?: number;
 }
 
 export interface WorkspaceGitContextInfo {
@@ -632,6 +634,36 @@ export async function readWorkspaceFile(
     body: JSON.stringify({ root, path, maxBytes }),
   });
   return { plane: 'backend', result };
+}
+
+export function buildRawWorkspaceFileUrl(
+  root: string,
+  path: string,
+  cacheBust?: number,
+): string {
+  const cfg = getConnectionConfig();
+  const base = cfg.localRuntimeUrl.replace(/\/+$/, '');
+  const qs = new URLSearchParams({ root, path });
+  if (cacheBust !== undefined && cacheBust > 0) {
+    qs.set('_v', String(cacheBust));
+  }
+  return `${base}/v1/files/raw?${qs.toString()}`;
+}
+
+export async function openWorkspaceFileNative(
+  root: string,
+  path: string,
+  reveal = false,
+): Promise<{ ok: boolean; path: string; revealed: boolean }> {
+  const cfg = getConnectionConfig();
+  return fetchJsonWithTimeout<{ ok: boolean; path: string; revealed: boolean }>(
+    `${cfg.localRuntimeUrl}/v1/files/open-native`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ root, path, reveal }),
+    },
+    6000,
+  );
 }
 
 export async function fetchGitContext(

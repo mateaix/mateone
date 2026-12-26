@@ -3449,5 +3449,22 @@
   "marketplace.pinAlwaysOn": "고정",
   "marketplace.pinnedAlwaysOn": "고정됨",
   "apps.detail.openSkillHint": "스킬 상세 보기",
-  "apps.detail.openMcpToolHint": "플레이그라운드에서 테스트"
+  "apps.detail.openMcpToolHint": "플레이그라운드에서 테스트",
+  "inspector.planeLocal": "로컬 작업 공간",
+  "inspector.openNative": "기본 앱으로 열기",
+  "inspector.revealNative": "폴더에서 보기",
+  "inspector.imageLoadFailed": "이미지를 불러오지 못했습니다",
+  "inspector.fitScreen": "화면에 맞춤",
+  "inspector.actualSize": "원본 크기",
+  "inspector.toggleGrid": "그리드 표시 전환",
+  "inspector.grid": "그리드",
+  "inspector.toggleWireframe": "와이어프레임 전환",
+  "inspector.wireframe": "와이어",
+  "inspector.resetCamera": "시점 초기화",
+  "inspector.loading3d": "3D 모델 불러오는 중…",
+  "inspector.load3dFailed": "3D 모델을 불러오지 못했습니다",
+  "wsQuick.newProject": "새 프로젝트",
+  "wsQuick.cleanStale": "만료 항목 정리",
+  "hero.codeAppNeedsProject": "코드, 미리보기, 버전 관리를 위해 먼저 프로젝트 폴더를 만들거나 선택하세요.",
+  "stream.phaseThinkingNext": "결과를 분석하고 다음 단계를 준비 중…"
 }

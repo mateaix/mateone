@@ -55,6 +55,7 @@ export interface QuickWorkspacePopoverProps {
   onClose: () => void;
   onSelectWorkspace: (nextPath: string) => void;
   onOpenFolderPicker: () => void;
+  onOpenCreateProject?: () => void;
   onOpenAddExtraDirPicker: () => void;
   onAddExtraDir?: (dirPath: string) => void;
   onRemoveExtraDir: (dirPath: string) => void;
@@ -68,6 +69,7 @@ export function QuickWorkspacePopover({
   onClose,
   onSelectWorkspace,
   onOpenFolderPicker,
+  onOpenCreateProject,
   onOpenAddExtraDirPicker,
   onAddExtraDir,
   onRemoveExtraDir,
@@ -382,20 +384,38 @@ export function QuickWorkspacePopover({
                 {pureChat ? t('wsQuick.pureChatDesc') : compactParentHint(workspaceRoot) || workspaceRoot}
               </div>
             </div>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={onOpenFolderPicker}
-              data-testid="quick-ws-browse-btn"
-              className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium"
-              style={{
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            >
-              <FolderOpen className="h-3 w-3 shrink-0" />
-              <span>{t('wsQuick.browse')}</span>
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              {onOpenCreateProject && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onOpenCreateProject}
+                  data-testid="quick-ws-create-project-btn"
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--mo-send-bg)',
+                    color: 'var(--mo-send-fg)',
+                  }}
+                >
+                  <FolderPlus className="h-3 w-3 shrink-0" />
+                  <span>{t('wsQuick.newProject')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onOpenFolderPicker}
+                data-testid="quick-ws-browse-btn"
+                className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                <FolderOpen className="h-3 w-3 shrink-0" />
+                <span>{t('wsQuick.browse')}</span>
+              </button>
+            </div>
           </div>
 
           {/* Extra Directories (Multi-Dir) */}
@@ -636,9 +656,31 @@ export function QuickWorkspacePopover({
               className="border-t py-2"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              <div className="mb-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-                <Star className="h-3 w-3 fill-current" style={{ color: 'var(--mo-accent-primary)' }} />
-                <span>{t('wsQuick.favoritesTitle')}</span>
+              <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
+                <span className="inline-flex items-center gap-1">
+                  <Star className="h-3 w-3 fill-current" style={{ color: 'var(--mo-accent-primary)' }} />
+                  <span>{t('wsQuick.favoritesTitle')}</span>
+                </span>
+                {pinnedRoots.some((f) => isPathStale(healthMap[normalizeExtraDirPath(f.path)])) && (
+                  <button
+                    type="button"
+                    data-testid="quick-ws-clean-stale-fav"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      let next = favorites;
+                      for (const f of pinnedRoots) {
+                        if (isPathStale(healthMap[normalizeExtraDirPath(f.path)])) {
+                          next = removeFavoriteWorkspaceRoot(f.path);
+                        }
+                      }
+                      setFavorites(next);
+                    }}
+                    className="cursor-pointer rounded px-1 py-px text-[9.5px] font-medium normal-case hover:underline"
+                    style={{ color: 'var(--mo-status-error)' }}
+                  >
+                    {t('wsQuick.cleanStale')}
+                  </button>
+                )}
               </div>
               <div className="max-h-[120px] space-y-0.5 overflow-y-auto overscroll-contain">
                 {pinnedRoots.map((fav) => {
@@ -728,9 +770,31 @@ export function QuickWorkspacePopover({
               className="border-t pt-2"
               style={{ borderColor: 'var(--mo-border-default)' }}
             >
-              <div className="mb-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
-                <History className="h-3 w-3" />
-                <span>{t('wsQuick.recentTitle')}</span>
+              <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-wide" style={{ color: 'var(--mo-fg-muted)' }}>
+                <span className="inline-flex items-center gap-1">
+                  <History className="h-3 w-3" />
+                  <span>{t('wsQuick.recentTitle')}</span>
+                </span>
+                {recentRoots.some((r) => isPathStale(healthMap[normalizeExtraDirPath(r.path)])) && (
+                  <button
+                    type="button"
+                    data-testid="quick-ws-clean-stale-recent"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      let next = recents;
+                      for (const r of recentRoots) {
+                        if (isPathStale(healthMap[normalizeExtraDirPath(r.path)])) {
+                          next = removeRecentWorkspaceRoot(r.path);
+                        }
+                      }
+                      setRecents(next);
+                    }}
+                    className="cursor-pointer rounded px-1 py-px text-[9.5px] font-medium normal-case hover:underline"
+                    style={{ color: 'var(--mo-status-error)' }}
+                  >
+                    {t('wsQuick.cleanStale')}
+                  </button>
+                )}
               </div>
               <div className="max-h-[128px] space-y-0.5 overflow-y-auto overscroll-contain">
                 {recentRoots.map((rec) => {

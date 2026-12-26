@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Code2,
+  ExternalLink,
   Eye,
   FileCode2,
   FolderOpen,
@@ -22,7 +23,9 @@ import type {
   RuntimeResourceSnapshot,
   TurnChangeSetItem,
 } from '../../lib/engineeringApi';
-import type { ExecutionPlane } from '../../lib/localRuntime';
+import { openWorkspaceFileNative, type ExecutionPlane } from '../../lib/localRuntime';
+import { getWorkspaceFilePreviewKind, isBinaryPreviewKind } from './filePreviewKind';
+import { WorkspaceMediaPreview } from './WorkspaceMediaPreview';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
 import { UiModal } from '../../components/ui';
@@ -87,14 +90,7 @@ function writeInspectorWidths(widths: Record<InspectorTabId, number>): void {
   }
 }
 
-function getFilePreviewKind(relPath?: string): 'html' | 'md' | 'svg' | null {
-  if (!relPath) return null;
-  const lower = relPath.toLowerCase();
-  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
-  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'md';
-  if (lower.endsWith('.svg')) return 'svg';
-  return null;
-}
+const getFilePreviewKind = getWorkspaceFilePreviewKind;
 
 export interface WorkspaceInspectorDrawerProps {
   t?: (key: string) => string;
@@ -403,7 +399,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             />
             <span>
               {execPlane === 'local'
-                ? t('inspector.routeLocalRust')
+                ? t('inspector.planeLocal')
                 : t('inspector.routeRemote')}
             </span>
           </span>
@@ -518,7 +514,27 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                   >
                     <span className="truncate">{selectedFile.relativePath}</span>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {selectedPreviewKind && (
+                      <button
+                        type="button"
+                        onClick={() => void openWorkspaceFileNative(workspaceRoot, selectedFile.relativePath, false)}
+                        className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded border"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                        title={t('inspector.openNative')}
+                        aria-label={t('inspector.openNative')}
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void openWorkspaceFileNative(workspaceRoot, selectedFile.relativePath, true)}
+                        className="mo-hover inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded border"
+                        style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                        title={t('inspector.revealNative')}
+                        aria-label={t('inspector.revealNative')}
+                      >
+                        <FolderOpen className="h-3 w-3" />
+                      </button>
+                      {selectedPreviewKind && !isBinaryPreviewKind(selectedPreviewKind) && (
                         <button
                           type="button"
                           data-testid="inspector-file-preview-toggle"
@@ -551,7 +567,15 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                       </span>
                     </div>
                   </div>
-                  {selectedPreviewKind && fileViewMode === 'preview' ? (
+                  {selectedPreviewKind && isBinaryPreviewKind(selectedPreviewKind) ? (
+                    <WorkspaceMediaPreview
+                      workspaceRoot={workspaceRoot}
+                      relativePath={selectedFile.relativePath}
+                      sizeBytes={selectedFile.sizeBytes}
+                      kind={selectedPreviewKind as 'image' | 'model3d' | 'binary'}
+                      revision={selectedFile.revision}
+                    />
+                  ) : selectedPreviewKind && fileViewMode === 'preview' ? (
                     selectedPreviewKind === 'html' ? (
                       <iframe
                         title={selectedFile.relativePath}

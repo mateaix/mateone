@@ -14,10 +14,10 @@ export function PrevUserMessageJumpChip({
   return (
     <div className="pointer-events-none sticky top-0 z-20 h-0 overflow-visible">
       <div
-        className="flex justify-center px-4 pb-2 pt-1.5"
+        className="flex justify-center px-4 pb-3 pt-2"
         style={{
           background:
-            'linear-gradient(to bottom, color-mix(in srgb, var(--mo-bg-canvas) 88%, transparent) 0%, transparent 100%)',
+            'linear-gradient(to bottom, color-mix(in srgb, var(--mo-bg-canvas) 94%, transparent) 0%, color-mix(in srgb, var(--mo-bg-canvas) 55%, transparent) 65%, transparent 100%)',
         }}
       >
         <button

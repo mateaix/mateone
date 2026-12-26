@@ -25,7 +25,9 @@ import {
   saveConnectionConfig,
 } from '../lib/connection';
 import { UiButton, UiInput } from './ui';
+import { DesktopWindowControls } from './DesktopWindowControls';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
+import { useDesktopChrome } from '../lib/desktopChrome';
 
 interface AuthViewProps {
   onAuthenticated: (profile: AccountProfile) => void;
@@ -92,6 +94,7 @@ export function buildLocalOfflineProfile(displayName = 'Local Mode (Offline)'): 
 
 export function AuthView({ onAuthenticated }: AuthViewProps) {
   const { t } = useI18n();
+  const chrome = useDesktopChrome();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -192,6 +195,18 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
       className="flex min-h-screen flex-col items-center justify-center px-4 py-8"
       style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-primary)' }}
     >
+      {chrome.isDesktop && (
+        <div
+          data-tauri-drag-region=""
+          onDoubleClick={chrome.onHeaderDoubleClick}
+          onMouseDown={chrome.onHeaderMouseDown}
+          className={`fixed inset-x-0 top-0 z-30 flex h-12 items-center justify-end ${
+            chrome.platform === 'windows' ? 'pr-0' : 'pr-3'
+          }`}
+        >
+          <DesktopWindowControls chrome={chrome} edgeBleed={false} />
+        </div>
+      )}
       <div className="mb-6 flex w-full max-w-md justify-end">
         <ThemeLanguageControls variant="auth" />
       </div>

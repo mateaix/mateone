@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, FolderKanban, FolderPlus, LayoutGrid, Menu, PanelLeft, PanelRight, Shuffle, Sparkles } from 'lucide-react';
 import { useI18n, type I18nParams } from '../../i18n';
+import { DesktopWindowControls } from '../../components/DesktopWindowControls';
 import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import { getMainHeaderLeftPaddingClass, useDesktopChrome } from '../../lib/desktopChrome';
 import {
   AppIconBadge,
   COMBO_COLOR_THEMES,
@@ -72,9 +74,14 @@ export function WorkspaceHeaderBar({
   onToggleGlance,
 }: WorkspaceHeaderBarProps) {
   const { t } = useI18n();
+  const chrome = useDesktopChrome();
   return (
     <header
-      className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4"
+      data-tauri-drag-region=""
+      data-testid="workspace-header-bar"
+      onDoubleClick={chrome.onHeaderDoubleClick}
+      onMouseDown={chrome.onHeaderMouseDown}
+      className={`flex h-12 shrink-0 items-center justify-between gap-2 border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, Boolean(desktopSidebarCollapsed))}`}
       style={{
         backgroundColor: 'var(--mo-bg-canvas)',
         borderColor: 'var(--mo-border-default)',
@@ -140,6 +147,7 @@ export function WorkspaceHeaderBar({
           onToggleGlance={onToggleGlance}
         />
         <ThemeLanguageControls variant="icon" />
+        <DesktopWindowControls chrome={chrome} />
       </div>
     </header>
   );

@@ -1,6 +1,7 @@
 import { SidebarCompanionsSection } from './SidebarCompanionsSection';
 import { SidebarGroupedSessionsList } from './SidebarGroupedSessionsList';
 import { SidebarTaskMenu } from './SidebarTaskMenu';
+import { SidebarBrandTopBar, SidebarSettingsTopBar } from './SidebarTopBar';
 import { SidebarNavCustomizeModal } from './SidebarNavCustomizeModal';
 import {
   readSidebarNavPrefs,
@@ -31,7 +32,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignJustify,
   Archive,
-  ArrowLeft,
   Bot,
   Brain,
   Check,
@@ -55,7 +55,6 @@ import {
   LogOut,
   MailOpen,
   MessageSquare,
-  PanelLeft,
   Pencil,
   Pin,
   PinOff,
@@ -662,28 +661,11 @@ export function UnifiedSidebar({
   if (inSettingsMode) {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex h-12 shrink-0 items-center justify-between px-3">
-          <button
-            type="button"
-            onClick={() => {
-              onExitSettings();
-              onCloseMobile?.();
-            }}
-            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-2 rounded-full px-2.5 text-sm font-semibold"
-            style={{ color: 'var(--mo-fg-primary)' }}
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" />
-            <span>{t('sidebar.settingsTitle')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="mo-hover rounded-lg p-1.5 lg:hidden"
-            aria-label={t('sidebar.collapse')}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <SidebarSettingsTopBar
+          isMobile={Boolean(onCloseMobile)}
+          onExitSettings={onExitSettings}
+          onCloseMobile={onCloseMobile}
+        />
 
         <div className="px-3 pb-2.5">
           <div
@@ -934,43 +916,12 @@ export function UnifiedSidebar({
   return (
     <div className="flex h-full flex-col">
       {/* Compact Brand Header (48px aligned with main canvas header) */}
-      <div className="flex h-12 shrink-0 items-center justify-between px-3">
-        <button
-          type="button"
-          onClick={() => {
-            onNewChat();
-            onCloseMobile?.();
-          }}
-          className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
-        >
-          <img src="/logo.svg" alt="" className="h-6 w-6 shrink-0" />
-          <span className="truncate text-[13px] font-semibold tracking-tight">{t('app.title')}</span>
-        </button>
-
-        <div className="flex items-center gap-0.5">
-          {onCollapseDesktop && (
-            <button
-              type="button"
-              onClick={onCollapseDesktop}
-              className="mo-hover hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg lg:inline-flex"
-              style={{ color: 'var(--mo-fg-muted)' }}
-              title={t('sidebar.collapse')}
-              aria-label={t('sidebar.collapse')}
-            >
-              <PanelLeft className="h-4 w-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg lg:hidden"
-            style={{ color: 'var(--mo-fg-muted)' }}
-            aria-label={t('sidebar.collapse')}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+      <SidebarBrandTopBar
+        isMobile={Boolean(onCloseMobile)}
+        onNewChat={onNewChat}
+        onCollapseDesktop={onCollapseDesktop}
+        onCloseMobile={onCloseMobile}
+      />
 
       {/* Scrollable Middle: Top 5 Pill Actions + Companions + Unified Conversations */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2">

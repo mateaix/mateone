@@ -22,8 +22,10 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
+import { getMainHeaderLeftPaddingClass, useDesktopChrome } from '../lib/desktopChrome';
 import type { NavSection } from '../lib/router';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { DesktopWindowControls } from './DesktopWindowControls';
 import { ShortcutCheatSheetModal } from './ShortcutCheatSheetModal';
 import { readUnreadSessionMap, subscribeUnreadChanges } from './sidebarUnread';
 import { ThemeLanguageControls } from './ThemeLanguageControls';
@@ -89,6 +91,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { t } = useI18n();
+  const chrome = useDesktopChrome();
   const [internalMobileOpen, setInternalMobileOpen] = useState(false);
   const mobileMenuOpen = controlledMobileOpen ?? internalMobileOpen;
   const setMobileMenuOpen = onMobileMenuOpenChange ?? setInternalMobileOpen;
@@ -248,7 +251,11 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {!hideTopHeader && (
           <header
-            className="flex h-12 shrink-0 items-center justify-between border-b px-4"
+            data-tauri-drag-region=""
+            data-testid="app-main-header"
+            onDoubleClick={chrome.onHeaderDoubleClick}
+            onMouseDown={chrome.onHeaderMouseDown}
+            className={`flex h-12 shrink-0 items-center justify-between border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, desktopSidebarCollapsed)}`}
             style={{
               backgroundColor: 'var(--mo-bg-canvas)',
               borderColor: 'var(--mo-border-default)',
@@ -278,7 +285,7 @@ export function AppShell({
               )}
               <span className="truncate text-sm font-semibold">{activeNavLabel}</span>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
@@ -292,6 +299,7 @@ export function AppShell({
                 <Search className="h-3.5 w-3.5" />
               </button>
               <ThemeLanguageControls variant="icon" />
+              <DesktopWindowControls chrome={chrome} />
             </div>
           </header>
         )}

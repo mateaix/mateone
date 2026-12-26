@@ -705,3 +705,20 @@ body,
   border-radius: 12px 4px 4px 12px;
   padding-right: 12px;
 }
+
+/* Desktop window chrome drag regions (Tauri macOS overlay & Win/Linux frameless) */
+[data-tauri-drag-region] {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+[data-tauri-drag-region] button,
+[data-tauri-drag-region] a,
+[data-tauri-drag-region] input,
+[data-tauri-drag-region] select,
+[data-tauri-drag-region] textarea,
+[data-tauri-drag-region] [role="button"],
+[data-tauri-drag-region] [role="menuitem"],
+[data-no-drag] {
+  -webkit-app-region: no-drag;
+}

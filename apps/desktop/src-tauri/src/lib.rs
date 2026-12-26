@@ -18,6 +18,7 @@ pub struct DesktopRuntimeInfo {
     pub is_desktop: bool,
     pub platform: &'static str,
     pub app_version: &'static str,
+    pub custom_titlebar: bool,
     pub daemon_managed: bool,
     pub daemon_pid: Option<u32>,
     pub daemon_log_path: Option<String>,
@@ -25,6 +26,18 @@ pub struct DesktopRuntimeInfo {
     pub runtime_port: u16,
     pub relay_port: u16,
     pub mcp_port: u16,
+}
+
+fn use_custom_titlebar() -> bool {
+    if cfg!(target_os = "macos") {
+        true
+    } else if cfg!(any(target_os = "windows", target_os = "linux")) {
+        std::env::var("MATEONE_NATIVE_TITLEBAR")
+            .map(|v| v.trim() != "1")
+            .unwrap_or(true)
+    } else {
+        false
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -340,6 +353,7 @@ fn get_desktop_runtime_info(state: tauri::State<'_, DaemonSupervisorState>) -> D
         is_desktop: true,
         platform: std::env::consts::OS,
         app_version: env!("CARGO_PKG_VERSION"),
+        custom_titlebar: use_custom_titlebar(),
         daemon_managed: pid.is_some(),
         daemon_pid: pid,
         daemon_log_path: log_path,
@@ -665,6 +679,43 @@ async fn open_path_in_editor(path: String, line: Option<u32>) -> bool {
     .unwrap_or(false)
 }
 
+#[tauri::command]
+fn desktop_window_minimize(window: tauri::Window) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn desktop_window_toggle_maximize(window: tauri::Window) -> bool {
+    let currently_max = window.is_maximized().unwrap_or(false);
+    if currently_max {
+        let _ = window.unmaximize();
+        false
+    } else {
+        let _ = window.maximize();
+        true
+    }
+}
+
+#[tauri::command]
+fn desktop_window_is_maximized(window: tauri::Window) -> bool {
+    window.is_maximized().unwrap_or(false)
+}
+
+#[tauri::command]
+fn desktop_window_is_fullscreen(window: tauri::Window) -> bool {
+    window.is_fullscreen().unwrap_or(false)
+}
+
+#[tauri::command]
+fn desktop_window_close(window: tauri::Window) {
+    let _ = window.close();
+}
+
+#[tauri::command]
+fn desktop_window_start_dragging(window: tauri::Window) {
+    let _ = window.start_dragging();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -673,6 +724,12 @@ pub fn run() {
         .setup(|app| {
             let state = app.state::<DaemonSupervisorState>();
             spawn_local_daemon(&state);
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            if use_custom_titlebar() {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_decorations(false);
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -682,7 +739,13 @@ pub fn run() {
             install_desktop_update,
             pick_workspace_directory,
             reveal_path_in_file_manager,
-            open_path_in_editor
+            open_path_in_editor,
+            desktop_window_minimize,
+            desktop_window_toggle_maximize,
+            desktop_window_is_maximized,
+            desktop_window_is_fullscreen,
+            desktop_window_close,
+            desktop_window_start_dragging
         ])
         .build(tauri::generate_context!())
         .expect("error while building MateOne desktop application");

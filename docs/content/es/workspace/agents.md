@@ -33,3 +33,10 @@ Especifica archivo, comprobaciones y formato en la tarea. Por ejemplo, «Cita lo
 En el perfil elige el modelo predeterminado y hasta cinco alternativas en orden de preferencia. Comprueba los permisos y el destino de los datos.
 
 [Prueba las instrucciones en el chat](chat.md) antes de programarlas. Si se requiere aprobación, usa un [flujo de trabajo](workflow.md).
+
+## Arranque en un clic y horarios sin Cron en proyectos
+
+Para iniciar un proyecto gestionado o ejecutarlo a diario no necesitas abrir la terminal ni escribir expresiones Cron.
+
+- **Arranque en un clic:** abre **Proyectos** y selecciona un proyecto. La barra detecta automáticamente proyectos Node.js, Python, HTML estático o `.blend` con **Iniciar**, **Abrir web**, **Registros** y **Detener** (envía `SIGTERM` para cerrar limpiamente y retirar archivos de bloqueo).
+- **Horarios sin Cron:** en la tarjeta **Ejecución automática** elige un preajuste (`Diario 08:30`, `Diario 09:00`, `Laborables 09:00`, `Cada hora`) con el comando sugerido (`node src/cli.mjs` / `npm start`). Una vez activo, puedes pulsar **Ejecutar ahora**, **Pausar** / **Reanudar** o **Ver todo**.

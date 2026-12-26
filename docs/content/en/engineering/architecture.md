@@ -24,7 +24,7 @@ Startup order is `MATEONE_CLI_BIN`, an executable beside the desktop app, releas
 A single `mateone daemon` serves the four services below on the unified default ports **8081–8084** across desktop, CLI, and containers. Running `mateone start` also serves the Web UI on port **5173** and injects the active ports into the page automatically.
 
 - 8081 llm-bridge discovers models and adapts provider protocols.
-- 8082 agent-runtime handles files, Git, CLI tools and local storage.
+- 8082 agent-runtime handles files, Git, CLI tools, local storage, managed project app runners (`project_runtime`), built-in runtime toolchain checks/installs (`toolchains`), and path-guarded media/3D raw streaming (`media_routes`).
 - 8083 relay handles pairing and device presence.
 - 8084 mcp-gateway lists and invokes MCP tools.
 

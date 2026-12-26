@@ -24,6 +24,7 @@ Un objetivo se divide en tres árboles Git aislados, converge en una revisión h
 
 | Área | Qué funciona hoy |
 | --- | --- |
+| **Apps de escenario, proyectos y ejecución sin terminal** | Incluye 11 apps con iconos 3D, paquetes combinados y creador `/app` con enlace en un clic a compañeros. Cada proyecto tiene carpeta propia, instantáneas Git locales automáticas y copias aisladas, **arranque en un clic** (Node, Python, HTML estático o Blender — registros en vivo y cierre limpio con `SIGTERM` sin abrir terminal), **horarios sin Cron** (`Diario 08:30`, `Laborables 09:00`, `Cada hora`) y detección/instalación de `Node.js`, `Python 3`, `uv/uvx`, `Git` y `Blender 3D` (`brew`/`winget`). El panel derecho previsualiza imágenes y modelos 3D `.glb` con Three.js. |
 | **30 CLI locales + Puente Rust** | Detecta 9 CLI regionales y 21 globales (16 con pool ACP + Codex App Server), lee el modelo configurado (TOML/JSON/YAML) y descarta shims rotos. Permite filtrar **Solo ACP**, probar en lote y usar Ollama, LM Studio, Magpie o tu propia API en cualquier CLI. |
 | **Arena comparativa y debate** | Preajustes `Local vs Nube`, `Modelo vs CLI` y `CLI vs CLI` con intercambio A ⇄ B. El **modo ciego** oculta nombres en críticas y juez; incluye vista Diff, barra de velocidad/tokens/coste, **clasificación W-L-T** y copia/descarga `.md` (`Alt+B` / `Alt+D`). |
 | **Multimodal de 4 protocolos** | Pegar o arrastrar imágenes con anotación en visor. El puente Rust traduce entre **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** y entrega imágenes nativas a `codex`, `opencode`, `aider` y pares ACP. |
@@ -165,7 +166,7 @@ Si vuelves más tarde, busca **Necesita tu intervención** en la bandeja de tare
 
 ¿Ya usas Magpie? [Conecta su pasarela](docs/content/es/models/local.md#conectar-magpie) para sincronizar tus modelos y grupos de enrutamiento activos.
 
-- **Uso diario** · [Guía en español](docs/content/es/start/home.md) · [30 CLI locales y puente](docs/CLI_AND_BRIDGE.md)
+- **Uso diario** · [Guía en español](docs/content/es/start/home.md) · [30 CLI locales y puente](docs/CLI_AND_BRIDGE.md) · [Blender 3D y MCP](docs/content/es/workspace/blender-mcp.md)
 - **Despliegue y API** · [Instalación e inicio](docs/content/es/start/install.md) · [Referencia API](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **Contribuir** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Security](SECURITY.md) · [Toda la documentación](docs/README.md)
 

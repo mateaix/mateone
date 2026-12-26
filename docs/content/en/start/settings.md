@@ -30,3 +30,10 @@ A local CLI can still call a cloud service. Before attaching files or diffs, che
 On first visit, MateOne detects your browser language automatically, and you can switch anytime between English, Simplified Chinese, Japanese, Spanish, and Korean (saved locally). Choose light, dark, High Contrast Dark, Midnight OLED, or system appearance. Use the top-bar reading appearance popover to scale chat text (`90%–125%` via `⌘-` / `⌘+` / `⌘0`) and pick a user bubble style (Tinted, Outlined, or Minimal), customize sidebar navigation order/pins under the More menu, and view the 12-week activity heatmap inside Monitor. The documentation site stores its own language and theme separately.
 
 **Why did the language change back?** A newer Runtime preference can override the browser copy. Reconnect the intended Runtime, choose the language again and reopen the same workspace.
+
+## Built-in runtimes
+
+Open Settings → General & Appearance → Built-in Runtimes to check availability, versions, and paths for `Node.js`, `Python 3`, `uv / uvx`, `Git`, and `Blender 3D` in one place—without opening a terminal.
+
+- **One-click install:** On macOS (`brew`) and Windows (`winget`), click **Install** right beside any missing runtime; when no package manager is available, an official download link is provided.
+- **Inline install inside projects:** If a project needs `node`, `python3`, or `blender` when you click **Start**, the project runner bar shows an inline **Install** button and automatically rechecks once installed.

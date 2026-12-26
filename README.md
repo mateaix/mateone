@@ -24,6 +24,7 @@ One goal splits into three isolated Git worktrees, converges on a human review g
 
 | Area | What works today |
 | --- | --- |
+| **Scenario Apps, Projects & Zero-Terminal Runner** | 11 built-in 3D-icon scenario apps, combo kits, and `/app` custom builder with one-click companion binding. Each project gets its own folder, invisible local Git snapshots/worktrees, **one-click app startup** (Node.js, Python, static HTML, native Blender — live logs & graceful `SIGTERM` stop, no terminal needed), **zero-Cron schedules** (`Daily 08:30`, `Weekdays 09:00`, `Hourly`), and built-in runtime check & one-click install (`Node.js`, `Python 3`, `uv/uvx`, `Git`, `Blender 3D` via `brew`/`winget`). Preview images and interactive Three.js `.glb` 3D models right in the inspector. |
 | **30 Coding CLIs + Bridge Proxy** | Auto-detects 9 regional and 21 global CLIs (16 with ACP warm pools + Codex App Server), reads configured models from TOML/JSON/YAML, and skips broken shims. Filter by **ACP Only**, run single or batch read-only tests, and drive any CLI with Ollama, LM Studio, Magpie, or your own keys. |
 | **Side-by-Side Arena & Debate** | Includes `Local vs Cloud`, `Model vs CLI`, and `CLI vs CLI` presets plus A ⇄ B swap. **Blind Mode** hides names through critiques and the judge; compare with inline Line-Diff, speed/similarity/cost summary, **W-L-T Leaderboard**, and Copy/Save `.md` (`Alt+B` / `Alt+D`). |
 | **4-Way Multimodal Images** | Paste or drag images with inline lightbox annotation. The Rust `llm-bridge` converts image payloads across **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** and forwards native attachments to `codex`, `opencode`, `aider`, and ACP peers. |
@@ -113,7 +114,7 @@ Use `/diff` to inspect every edit right beside the conversation. Check whether e
 <details>
 <summary>Workspace shortcuts and monitoring</summary>
 
-- Use `/connect` for providers, local engines or messaging bots, `/hire` for companions and `/task` for tasks.
+- Use `/connect` for providers, local engines or messaging bots, `/hire` for companions, `/app` for custom scenario apps and `/task` for tasks.
 - Mention a companion with `@` or mention two to compare their answers; use `Alt+B` (Blind Mode) and `Alt+D` (Diff View) inside Arena.
 - Approve or deny tool requests in chat. Check each turn’s changes and look for later edits before reverting.
 - Open Monitor to inspect tokens, costs, context usage, the 12-week activity heatmap, and local processes, or release idle ACP/Codex warm pools.
@@ -180,7 +181,7 @@ Running Codex, Claude Code or Gemini CLI side by side? [Compare local CLI manage
 
 Already using Magpie? [Connect its gateway](docs/content/en/models/local.md#connect-magpie) to sync the models and routing groups you have enabled.
 
-- **Use the workspace** · [Documentation home](docs/content/en/start/home.md) · [30 Local CLIs & bridge reference](docs/CLI_AND_BRIDGE.md) · [Complete Chinese reference](docs/USER_GUIDE.md)
+- **Use the workspace** · [Documentation home](docs/content/en/start/home.md) · [30 Local CLIs & bridge reference](docs/CLI_AND_BRIDGE.md) · [Blender 3D & MCP guide](docs/content/en/workspace/blender-mcp.md) · [Complete Chinese reference](docs/USER_GUIDE.md)
 - **Deploy and integrate** · [Install and quick start](docs/content/en/start/install.md) · [API reference](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **Contribute** · [Contributing guide](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Report a security issue](SECURITY.md) · [All documentation](docs/README.md)
 

@@ -30,3 +30,10 @@ Una CLI local puede llamar a la nube. Antes de adjuntar archivos o diferencias, 
 Al abrir MateOne por primera vez se detecta automáticamente el idioma del navegador, y puedes cambiar entre los 5 idiomas cuando quieras. También puedes elegir modo claro, oscuro, High Contrast Dark, Midnight OLED o del sistema. Desde el botón de lectura en la barra superior ajustas el tamaño del texto (`90%–125%` con `⌘-` / `⌘+` / `⌘0`) y el estilo de las burbujas (Relleno, Borde o Mínimo); en el menú Más personalizas la navegación lateral y en Monitor ves el mapa de actividad de 12 semanas. Esta guía guarda sus preferencias por separado.
 
 **¿Por qué cambió el idioma al reiniciar?** Una preferencia más reciente de Runtime puede sustituir la del navegador. Conecta el Runtime correcto, vuelve a elegir el idioma y abre el mismo espacio.
+
+## Entornos integrados
+
+En Ajustes → General y apariencia → Entornos integrados puedes revisar disponibilidad, versión y ruta de `Node.js`, `Python 3`, `uv / uvx`, `Git` y `Blender 3D` sin abrir la terminal.
+
+- **Instalación en un clic:** en macOS (`brew`) y Windows (`winget`) basta pulsar **Instalar** junto al entorno que falte; si no hay gestor de paquetes, se ofrece el enlace oficial de descarga.
+- **Instalación directa en proyectos:** si un proyecto requiere `node`, `python3` o `blender` al iniciarse, la barra de ejecución muestra el botón **Instalar** y vuelve a comprobar automáticamente al terminar.

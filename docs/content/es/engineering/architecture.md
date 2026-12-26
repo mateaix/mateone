@@ -24,7 +24,7 @@ El orden de búsqueda es `MATEONE_CLI_BIN`, el ejecutable junto a la aplicación
 Un único `mateone daemon` inicia estos cuatro servicios en los puertos unificados **8081–8084** tanto en escritorio como en CLI y contenedores. Con `mateone start` también sirve la interfaz web en el puerto **5173** e inyecta los puertos activos en la página.
 
 - 8081 llm-bridge detecta modelos y adapta protocolos.
-- 8082 agent-runtime gestiona archivos, Git, CLI y datos locales.
+- 8082 agent-runtime gestiona archivos, Git, CLI, datos locales, ejecución gestionada de proyectos (`project_runtime`), entornos integrados (`toolchains`) y entrega segura de medios y 3D (`media_routes`).
 - 8083 relay gestiona el emparejamiento y la presencia.
 - 8084 mcp-gateway enumera y ejecuta herramientas MCP.
 

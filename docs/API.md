@@ -72,6 +72,16 @@ All enterprise endpoints enforce workspace membership and RBAC via `EnterpriseTe
   - `GET /v1/cli-updates/check` & `POST /v1/cli-updates/run`: Check and run package-manager-aware updates (`npm` / `homebrew`).
 - **Zero-Java Local Workspace Store**
   - `/v1/local-store/sessions/**`, `/v1/local-store/bots/**`, `/v1/local-store/providers/**`, `/v1/local-store/schedules/**`: Local SQLite persistence with FTS5 full-text search for Zero-Java personal mode.
+- **Managed Project App Runner**
+  - `POST /v1/projects/runtime/detect` & `POST /v1/projects/runtime/status`: Auto-detect project launch profile (Node.js, Python, static HTML, native `.blend`) and query live process status/logs.
+  - `POST /v1/projects/runtime/start` & `POST /v1/projects/runtime/stop`: Start a managed project process or gracefully terminate it (`SIGTERM`, 2s fallback to `SIGKILL`) so lock files are cleaned up.
+  - `GET /v1/projects/runtime/list`: List all managed project processes currently tracked by the runtime.
+- **Built-in Runtime Toolchains**
+  - `GET /v1/toolchains/status`: Inspect availability, resolved path, source (`system` / `managed`), and version for `node`, `python3`, `uv`, `git`, and `blender`.
+  - `POST /v1/toolchains/install`: Install an allowlisted runtime (`node`, `python3`, `uv`, `git`, `blender`) via `brew` (macOS) or `winget` (Windows). Rejects unknown IDs with HTTP `400`.
+- **Local Media & Native Open**
+  - `GET /v1/files/raw`: Stream local images and `.glb`/`.gltf`/`.obj` 3D assets directly with strict path-traversal protection (`403` on escape).
+  - `POST /v1/files/open-native`: Open a project file (such as `.blend`) in the OS default application or reveal it in Finder/Explorer.
 - **Runtime Process & Resource Monitor**
   - `GET /v1/runtime/resources`: Report host CPU/memory telemetry, active CLI turns, and warm daemon process pools.
   - `POST /v1/runtime/pools/evict`: Evict idle runtime/CLI worker pools to reclaim host memory.

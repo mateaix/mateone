@@ -24,6 +24,7 @@
 
 | 項目 | 今すぐ使える機能 |
 | --- | --- |
+| **シナリオアプリ・プロジェクト・端末不要実行** | 3D アイコン付き 11 種のシナリオアプリ、組み合わせセット、`/app` カスタム作成とパートナー連携を内蔵。各プロジェクトに専用フォルダーと透過ローカル Git スナップショット／隔離コピーを用意し、**ターミナル不要**で Node / Python / 静的 HTML / Blender 工程をワンクリック起動（ライブログ・`SIGTERM` 正常停止）、Cron 式不要の定期実行（`毎日 08:30` / `平日 09:00` / `毎時`）、`Node.js`・`Python 3`・`uv/uvx`・`Git`・`Blender 3D` の検出と導入（`brew` / `winget`）に対応。右インスペクターで画像と Three.js `.glb` 3D モデルをそのまま表示できます。 |
 | **30 種の CLI＋ブリッジ** | 国内 9 種・海外 21 種の CLI（16 種 ACP ウォームプール＋Codex App Server）を自動検出し、TOML/JSON/YAML から既定モデルを取得。破損 shim を除外し、**ACP のみ**フィルタや単体/一括テスト、ローカルモデル経由の駆動に対応。 |
 | **Arena 比較・合意ディベート** | `ローカル vs クラウド` / `モデル vs CLI` / `CLI vs CLI` プリセットと A ⇄ B 入替を内蔵。**ブラインド**は相互批評・審判まで匿名化し、差分ビュー（差分のみ・折りたたみ展開）、速度/コスト集計、**W-L-T ランキング**、`.md` コピー/保存、`Alt+B` / `Alt+D` に対応。 |
 | **4 プロトコル対応マルチモーダル** | 画像の貼付・ドラッグとライトボックス注釈に対応。Rust `llm-bridge` が **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 間で画像を変換し、`codex` / `opencode` / `aider` / ACP にそのまま渡します。 |
@@ -165,7 +166,7 @@ docker compose ps
 
 すでに Magpie を使っている場合は、[Magpie を接続](docs/content/ja/models/local.md#magpie-を接続)するだけで有効なモデルとルーティンググループを同期できます。
 
-- **ワークスペースを使う** · [日本語マニュアル一覧](docs/content/ja/start/home.md) · [30 種のローカル CLI とブリッジ](docs/CLI_AND_BRIDGE.md)
+- **ワークスペースを使う** · [日本語マニュアル一覧](docs/content/ja/start/home.md) · [30 種のローカル CLI とブリッジ](docs/CLI_AND_BRIDGE.md) · [Blender 3D と MCP](docs/content/ja/workspace/blender-mcp.md)
 - **構築と API** · [インストール手順](docs/content/ja/start/install.md) · [API リファレンス](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **コントリビュート** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Security](SECURITY.md) · [全ドキュメント](docs/README.md)
 

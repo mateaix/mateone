@@ -33,3 +33,10 @@ A scheduled task needs its own instructions. Include the file name, checks and o
 In the companion profile, choose a default model and up to five alternatives in priority order. Check access and data sharing rules for each provider before adding it.
 
 [Test the instructions in chat](chat.md) before scheduling them. Use a [workflow](workflow.md) if a person must approve the next step.
+
+## One-click run and zero-Cron schedules in projects
+
+To launch a managed project or run it on a daily cadence, you do not need to open a terminal or write Cron syntax.
+
+- **One-click startup:** Open **Projects** and pick a project. The runner bar automatically detects Node.js, Python, static HTML, or `.blend` projects with **Start**, **Open Web**, **Logs**, and **Stop** (sending `SIGTERM` for graceful shutdown so lock files are cleaned up before restarting).
+- **Zero-Cron schedules:** Use the **Automatic Schedule** card right below the runner bar to choose presets (`Daily 08:30`, `Daily 09:00`, `Weekdays 09:00`, `Hourly`) with an auto-suggested command (`node src/cli.mjs` / `npm start`). Once enabled, you can trigger **Run Now**, **Pause** / **Resume**, or click **Manage All** to open Automations.

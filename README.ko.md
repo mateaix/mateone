@@ -24,6 +24,7 @@
 
 | 영역 | 지금 바로 되는 기능 |
 | --- | --- |
+| **시나리오 앱·프로젝트·터미널 없는 실행** | 3D 아이콘 시나리오 앱 11종, 조합 세트, `/app` 맞춤 생성과 파트너 바인딩을 지원합니다. 프로젝트마다 전용 폴더와 자동 로컬 Git 스냅샷·격리 복사본을 제공하며, **터미널 없이** Node / Python / 정적 웹 / Blender 프로젝트를 원클릭 실행(실시간 로그·`SIGTERM` 정상 종료), Cron 식 없는 예약 실행(`매일 08:30` / `평일 09:00` / `매시간`), `Node.js`·`Python 3`·`uv/uvx`·`Git`·`Blender 3D` 확인 및 원클릭 설치(`brew` / `winget`)를 지원합니다. 우측 패널에서 이미지와 Three.js `.glb` 3D 모델을 바로 미리 볼 수 있습니다. |
 | **30종 CLI + 로컬 브리지** | 국내 9종·글로벌 21종 CLI(16종 ACP 웜 풀 + Codex App Server)를 자동 탐지하고 TOML/JSON/YAML 기본 모델을 읽어 손상 shim을 제외합니다. **ACP 전용** 필터, 단건/일괄 테스트, 로컬 모델 기반 CLI 구동을 지원합니다. |
 | **Arena 비교·합의 토론** | `로컬 vs 클라우드`, `모델 vs CLI`, `CLI vs CLI` 프리셋과 A ⇄ B 교체를 제공합니다. **블라인드 모드**는 상호 비평·심판까지 이름을 가리며, Diff 뷰, 속도/비용 요약, **W-L-T 순위표**, `.md` 복사/저장, `Alt+B` / `Alt+D`를 지원합니다. |
 | **4프로토콜 네이티브 멀티모달** | 이미지 붙여넣기/드래그와 라이트박스 주석을 지원합니다. Rust `llm-bridge`가 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 간 이미지를 변환해 `codex`, `opencode`, `aider`, ACP로 직접 보냅니다. |
@@ -165,7 +166,7 @@ Codex, Claude Code, Gemini CLI를 함께 쓰고 계신가요? [Orca·T3 Code·Ai
 
 이미 Magpie를 쓰고 있다면 [Magpie 연결](docs/content/ko/models/local.md#magpie-연결)로 활성화된 모델과 라우팅 그룹을 바로 동기화할 수 있습니다.
 
-- **사용 안내** · [한국어 매뉴얼 홈](docs/content/ko/start/home.md) · [30종 로컬 CLI 및 브리지](docs/CLI_AND_BRIDGE.md)
+- **사용 안내** · [한국어 매뉴얼 홈](docs/content/ko/start/home.md) · [30종 로컬 CLI 및 브리지](docs/CLI_AND_BRIDGE.md) · [Blender 3D 및 MCP](docs/content/ko/workspace/blender-mcp.md)
 - **배포 및 API** · [설치와 실행](docs/content/ko/start/install.md) · [API 레퍼런스](docs/API.md) · [Architecture](ARCHITECTURE.md)
 - **기여 및 정책** · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [v0.2.1 Release Notes](docs/releases/en/0.2.1.md) · [Security](SECURITY.md) · [전체 문서](docs/README.md)
 

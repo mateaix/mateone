@@ -24,7 +24,7 @@ Tauri는 개발 중에는 5173 포트에서, 설치 후에는 내장 리소스�
 `mateone daemon` 하나가 데스크톱·단독 CLI·컨테이너 공통 기본 포트 **8081–8084**로 아래 네 서비스를 함께 실행합니다. `mateone start`를 쓰면 **5173** 포트로 웹 화면도 함께 열고, 사용 중인 포트를 브라우저에 자동 전달합니다.
 
 - 8081 llm-bridge 모델 탐색 및 프로토콜 변환
-- 8082 agent-runtime 파일, Git, CLI, 로컬 저장소
+- 8082 agent-runtime 파일, Git, CLI, 로컬 저장소, 프로젝트 실행 관리(`project_runtime`), 내장 런타임 점검·설치(`toolchains`), 미디어·3D 스트리밍(`media_routes`)
 - 8083 relay 기기 연결 및 상태
 - 8084 mcp-gateway MCP 도구 목록 및 실행
 

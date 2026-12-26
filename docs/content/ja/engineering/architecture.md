@@ -24,7 +24,7 @@ Tauri は開発時に 5173、配布版では内蔵の React を使います。�
 ひとつの `mateone daemon` が、デスクトップ・単体 CLI・コンテナで共通の既定ポート **8081–8084** で次の 4 サービスを起動します。`mateone start` では加えて **5173** で Web 画面も配信し、使用中のポートを自動で画面へ渡します。
 
 - 8081 llm-bridge はモデル検出とプロトコル変換
-- 8082 agent-runtime は Git、ファイル、CLI、ローカル保存
+- 8082 agent-runtime は Git、ファイル、CLI、ローカル保存、プロジェクト起動管理（`project_runtime`）、内蔵ランタイム検出・導入（`toolchains`）、画像・3D ファイル配信（`media_routes`）
 - 8083 relay は端末のペアリングと接続状態
 - 8084 mcp-gateway は MCP ツールの一覧と実行
 

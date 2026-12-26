@@ -24,6 +24,7 @@
 
 | 模块 | 现在能直接做什么 |
 | --- | --- |
+| **应用频道、托管项目与免命令行运行** | 内置 11 款 3D 图标场景应用、组合套装与 `/app` 自定义生成，可一键装配给伙伴。每个项目独享目录与无感本地 Git 快照/隔离副本，**不用开命令行**即可一键启动 Node / Python / 静态网页 / Blender 工程（实时日志 + `SIGTERM` 优雅停止）、配置零 Cron 定时任务（`每天 08:30` / `工作日 09:00` / `每小时`），并在设置页检测与一键安装 `Node.js`、`Python 3`、`uv/uvx`、`Git`、`Blender 3D`（`brew` / `winget`）。右侧检查器原生预览图片与 Three.js 3D `.glb` 模型。 |
 | **30 款编程 CLI + 本地桥接** | 自动发现 9 款国内生态和 21 款全球生态 CLI（16 款 ACP 暖连接 + Codex App Server），读取 TOML/JSON/YAML 默认模型并过滤损坏的 shim。支持仅看 ACP、单个或批量只读测活，也能用 Ollama、LM Studio、Magpie 或自有 Key 驱动任意 CLI。 |
 | **模型对比（Arena）与共识辩论** | 内置 `本地 vs 云端`、`模型 vs CLI`、`CLI vs CLI` 预设和 A ⇄ B 互换。开启**盲测**后，互审与裁判阶段也会隐藏模型名；支持行级 Diff（仅看差异 + 折叠展开）、速度/相似度/费用汇总、**W-L-T 榜**、复制或下载 `.md` 报告，快捷键 `Alt+B` / `Alt+D`。 |
 | **四协议原生图片多模态** | 剪贴板粘贴或拖拽图片，支持灯箱内画笔批注。Rust `llm-bridge` 在 **OpenAI Chat ⇄ Responses ⇄ Anthropic ⇄ Gemini** 之间实时转换图片格式，并直传 `codex`、`opencode`、`aider` 和 ACP 对端。 |
@@ -113,7 +114,7 @@ docker compose ps
 <details>
 <summary>工作台快捷操作与运行监控</summary>
 
-- `/connect` 接入模型、本机引擎或消息机器人，`/hire` 创建伙伴，`/task` 新建任务。
+- `/connect` 接入模型、本机引擎或消息机器人，`/hire` 创建伙伴，`/app` 创建自定义场景应用，`/task` 新建任务。
 - `@伙伴名` 调用指定伙伴，同时选择两位伙伴可并排比较结果；PK 中支持 `Alt+B`（盲测）与 `Alt+D`（差异视图）。
 - 在对话里确认或拒绝工具权限，按轮次检查变更集，回滚前先确认相关文件没有后续改动。
 - 在 Monitor 查看当前会话用量、12 周活跃热力图与本机进程，随时释放闲置 ACP/Codex 暖连接池。
@@ -180,7 +181,7 @@ docker compose ps
 
 已经在 Magpie 里配置了模型和路由组，可以[直接接入 Magpie](docs/content/zh-CN/models/local.md#接入-magpie)，再从工作台同步模型列表。
 
-- **使用工作台** · [用户手册](docs/USER_GUIDE.md) · [30 款本地 CLI 与模型桥接](docs/CLI_AND_BRIDGE.md)
+- **使用工作台** · [用户手册](docs/USER_GUIDE.md) · [30 款本地 CLI 与模型桥接](docs/CLI_AND_BRIDGE.md) · [Blender 3D 与 MCP 教程](docs/content/zh-CN/workspace/blender-mcp.md)
 - **部署与集成** · [本地开发、桌面端与团队部署](docs/DEPLOYMENT.md) · [API 参考](docs/API.md) · [架构说明](ARCHITECTURE.md)
 - **参与项目** · [贡献指南](CONTRIBUTING.md) · [治理模型](GOVERNANCE.md) · [行为准则](CODE_OF_CONDUCT.md) · [支持与求助](SUPPORT.md) · [更新日志](CHANGELOG.md) · [v0.2.1 发布说明](docs/releases/zh-CN/0.2.1.md) · [安全问题反馈](SECURITY.md) · [全部文档](docs/README.md)
 

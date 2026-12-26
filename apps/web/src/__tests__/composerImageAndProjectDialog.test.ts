@@ -141,6 +141,13 @@ describe('multimodal setup guard, image resizing, and adaptive strip geometry', 
       '<attached-image name="pasted-image.png" mime="image/png" data-url="data:image/png;base64,AAAAaddBBBnvidiaCCCnimDDD">[attached image: pasted-image.png]</attached-image>\n\n这张图有啥';
     expect(isConversationalSetupPrompt(prompt)).toBe(false);
     expect(isConversationalSetupPrompt('帮我接入 NVIDIA NIM')).toBe(true);
+    expect(
+      isConversationalSetupPrompt(
+        '请在同一项目中继续迭代升级：\n1）新增 POST /api/sources/probe；\n2）新增每日早报推送配置以及定时采集命令（node src/cli.mjs collect）',
+      ),
+    ).toBe(false);
+    expect(isConversationalSetupPrompt('开发一个每天定时采集新闻的网页应用')).toBe(false);
+    expect(isConversationalSetupPrompt('每天早上9点帮我巡检项目状态')).toBe(true);
   });
 
   it('plans upload image resizes cleanly without over-shrinking legible screenshots', () => {

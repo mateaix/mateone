@@ -414,13 +414,31 @@ export function isConversationalSetupPrompt(raw: string): boolean {
   const isConceptualQuestion = /(怎么|如何|什么是|解释|原理|对比|why|how does|explain)/i.test(text);
   if (isConceptualQuestion) return false;
 
+  // Never hijack multi-line specs, long prompts, or software implementation requests.
+  const lineCount = text.split(/\r?\n/).filter((l) => l.trim()).length;
+  const looksLikeStructuredSpec =
+    text.length > 180 ||
+    lineCount >= 3 ||
+    /(?:^|\n)\s*1[）).、].*(?:^|\n)\s*2[）).、]/s.test(text) ||
+    /\b(?:GET|POST|PUT|PATCH|DELETE)\s+\/|\/api\/|\btests?\//i.test(text) ||
+    /\.(?:mjs|cjs|js|jsx|ts|tsx|py|rs|go|java|html|css|sql)\b/i.test(text);
+  if (looksLikeStructuredSpec) return false;
+
+  const isBuildFeaturePrompt =
+    /(?:构建|开发|实现|编写|迭代|升级|重构|新增.{0,12}(?:接口|功能|按钮|模块|页面|配置)|build|implement|develop|refactor|upgrade)/i.test(
+      text,
+    );
+
   if (
+    !isBuildFeaturePrompt &&
     /(每天|每小时|每周|工作日|定时|\bcron\b|every\s+\d+|every\s+day|hourly|daily|weekday|毎日|毎時|毎週|平日|分ごと|todos\s+los\s+d[ií]as|cada\s+\d+|diario|semanal|매일|매시간|매주|평일|분마다)/i.test(
       text,
     )
   ) {
     return true;
   }
+
+  if (isBuildFeaturePrompt) return false;
 
   const hasCreateVerb =
     /(创建|新建|打造|招募|设立|安排|接入|绑定|连接|配置|切换|扫描|探测|体检|连到|连上|作成|採用|追加|接続|切替|切り替え|設定|スキャン|点検|確認|hire|create|add|setup|connect|bind|configure|switch|probe|scan|crear|contratar|añadir|conectar|configurar|cambiar|escanear|inspeccionar|생성|채용|추가|연결|바인딩|설정|전환|스캔|점검)/i.test(

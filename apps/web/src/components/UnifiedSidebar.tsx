@@ -662,7 +662,6 @@ export function UnifiedSidebar({
     return (
       <div className="flex h-full flex-col">
         <SidebarSettingsTopBar
-          isMobile={Boolean(onCloseMobile)}
           onExitSettings={onExitSettings}
           onCloseMobile={onCloseMobile}
         />
@@ -917,7 +916,6 @@ export function UnifiedSidebar({
     <div className="flex h-full flex-col">
       {/* Compact Brand Header (48px aligned with main canvas header) */}
       <SidebarBrandTopBar
-        isMobile={Boolean(onCloseMobile)}
         onNewChat={onNewChat}
         onCollapseDesktop={onCollapseDesktop}
         onCloseMobile={onCloseMobile}

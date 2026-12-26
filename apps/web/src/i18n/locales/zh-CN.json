@@ -3504,5 +3504,9 @@
   "toolchains.ready": "已就绪",
   "toolchains.refresh": "重新检测",
   "toolchains.subtitle": "检查并一键补齐本机运行网页、脚本、Git 与 3D 项目所需的工具，无需打开命令行。",
-  "toolchains.title": "内置运行环境"
+  "toolchains.title": "内置运行环境",
+  "window.close": "关闭",
+  "window.maximize": "最大化",
+  "window.minimize": "最小化",
+  "window.restore": "还原"
 }

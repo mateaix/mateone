@@ -338,7 +338,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
         className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize hover:bg-blue-500/20"
       />
       <div
-        className="flex h-12 shrink-0 items-center gap-1 border-b px-2.5"
+        className="flex h-10 shrink-0 items-center gap-1 border-b px-2.5"
         style={{ borderColor: 'var(--mo-border-default)' }}
       >
         {(

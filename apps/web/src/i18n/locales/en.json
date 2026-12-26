@@ -3504,5 +3504,9 @@
   "toolchains.ready": "Ready",
   "toolchains.refresh": "Recheck",
   "toolchains.subtitle": "Check and install runtimes needed for web apps, scripts, Git, and 3D projects without opening a terminal.",
-  "toolchains.title": "Built-in Runtimes"
+  "toolchains.title": "Built-in Runtimes",
+  "window.close": "Close",
+  "window.maximize": "Maximize",
+  "window.minimize": "Minimize",
+  "window.restore": "Restore"
 }

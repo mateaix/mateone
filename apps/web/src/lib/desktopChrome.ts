@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { isTauriDesktop } from './connection';
 
 export type DesktopChromePlatform = 'macos' | 'windows' | 'linux' | 'web';
-
-const INTERACTIVE_SELECTOR =
-  'button, a, input, select, textarea, label, [role="button"], [role="menuitem"], [data-no-drag]';
 
 function readQueryOverrideFromLocation(): DesktopChromePlatform | null {
   if (typeof window === 'undefined') return null;
@@ -62,19 +59,25 @@ export interface DesktopChromeState {
   isDesktop: boolean;
   isMacOverlay: boolean;
   customTitlebar: boolean;
+  dragRegion: 'deep' | undefined;
   isFullscreen: boolean;
   isMaximized: boolean;
   minimize: () => void;
   toggleMaximize: () => void;
   close: () => void;
   startDragging: () => void;
-  onHeaderDoubleClick: (e: ReactMouseEvent<HTMLElement>) => void;
-  onHeaderMouseDown: (e: ReactMouseEvent<HTMLElement>) => void;
 }
 
-export function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (!target || typeof (target as Element).closest !== 'function') return false;
-  return Boolean((target as Element).closest(INTERACTIVE_SELECTOR));
+export function computeIsMacOverlay(
+  platform: DesktopChromePlatform,
+  customTitlebar: boolean,
+  isFullscreen: boolean,
+): boolean {
+  return platform === 'macos' && customTitlebar && !isFullscreen;
+}
+
+export function getDragRegionAttr(customTitlebar: boolean): 'deep' | undefined {
+  return customTitlebar ? 'deep' : undefined;
 }
 
 export function getMainHeaderLeftPaddingClass(
@@ -85,11 +88,8 @@ export function getMainHeaderLeftPaddingClass(
   return desktopSidebarCollapsed ? 'pl-[84px]' : 'pl-[84px] lg:pl-4';
 }
 
-export function getSidebarTopBarPaddingClass(
-  isMacOverlay: boolean,
-  isMobile: boolean,
-): string {
-  if (isMacOverlay && !isMobile) return 'pl-[82px] pr-3';
+export function getSidebarTopBarPaddingClass(isMacOverlay: boolean): string {
+  if (isMacOverlay) return 'pl-[82px] pr-3';
   return 'px-3';
 }
 
@@ -104,29 +104,55 @@ export function useDesktopChrome(): DesktopChromeState {
   useEffect(() => {
     if (!isDesktop || isSimulated || !isTauriDesktop()) return;
     let cancelled = false;
-    const syncState = async () => {
-      const info = await invokeDesktop<{ customTitlebar?: boolean }>('get_desktop_runtime_info');
-      if (!cancelled && info && typeof info.customTitlebar === 'boolean') {
-        setCustomTitlebar(info.customTitlebar);
-      }
+    let followUpTimer: number | null = null;
+
+    const syncWindowFlags = async () => {
       const fs = await invokeDesktop<boolean>('desktop_window_is_fullscreen');
       if (!cancelled && typeof fs === 'boolean') setIsFullscreen(fs);
       const max = await invokeDesktop<boolean>('desktop_window_is_maximized');
       if (!cancelled && typeof max === 'boolean') setIsMaximized(max);
     };
-    void syncState();
-    const onResize = () => {
-      void (async () => {
-        const fs = await invokeDesktop<boolean>('desktop_window_is_fullscreen');
-        if (!cancelled && typeof fs === 'boolean') setIsFullscreen(fs);
-        const max = await invokeDesktop<boolean>('desktop_window_is_maximized');
-        if (!cancelled && typeof max === 'boolean') setIsMaximized(max);
-      })();
+
+    const syncState = async () => {
+      const info = await invokeDesktop<{ customTitlebar?: boolean }>('get_desktop_runtime_info');
+      if (!cancelled && info && typeof info.customTitlebar === 'boolean') {
+        setCustomTitlebar(info.customTitlebar);
+      }
+      await syncWindowFlags();
     };
+    void syncState();
+
+    const onResize = () => {
+      void syncWindowFlags();
+      if (followUpTimer !== null) {
+        window.clearTimeout(followUpTimer);
+      }
+      // Follow up after macOS fullscreen transition animation settles (~350ms).
+      followUpTimer = window.setTimeout(() => {
+        followUpTimer = null;
+        void syncWindowFlags();
+      }, 350);
+    };
+    const onFocus = () => {
+      void syncWindowFlags();
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        void syncWindowFlags();
+      }
+    };
+
     window.addEventListener('resize', onResize);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelled = true;
+      if (followUpTimer !== null) {
+        window.clearTimeout(followUpTimer);
+      }
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [isDesktop, isSimulated]);
 
@@ -149,37 +175,20 @@ export function useDesktopChrome(): DesktopChromeState {
     void invokeDesktop('desktop_window_start_dragging');
   }, []);
 
-  const onHeaderDoubleClick = useCallback(
-    (e: ReactMouseEvent<HTMLElement>) => {
-      if (!isDesktop || isInteractiveTarget(e.target)) return;
-      toggleMaximize();
-    },
-    [isDesktop, toggleMaximize],
-  );
-
-  const onHeaderMouseDown = useCallback(
-    (e: ReactMouseEvent<HTMLElement>) => {
-      if (!isDesktop || isSimulated || e.button !== 0 || e.detail !== 1) return;
-      if (isInteractiveTarget(e.target)) return;
-      startDragging();
-    },
-    [isDesktop, isSimulated, startDragging],
-  );
-
-  const isMacOverlay = platform === 'macos' && customTitlebar && !isFullscreen;
+  const isMacOverlay = computeIsMacOverlay(platform, customTitlebar, isFullscreen);
+  const dragRegion = getDragRegionAttr(customTitlebar);
 
   return {
     platform,
     isDesktop,
     isMacOverlay,
     customTitlebar,
+    dragRegion,
     isFullscreen,
     isMaximized,
     minimize,
     toggleMaximize,
     close,
     startDragging,
-    onHeaderDoubleClick,
-    onHeaderMouseDown,
   };
 }

@@ -3,26 +3,22 @@ import { useI18n } from '../i18n';
 import { getSidebarTopBarPaddingClass, useDesktopChrome } from '../lib/desktopChrome';
 
 export function SidebarBrandTopBar({
-  isMobile,
   onNewChat,
   onCollapseDesktop,
   onCloseMobile,
 }: {
-  isMobile: boolean;
   onNewChat: () => void;
   onCollapseDesktop?: () => void;
   onCloseMobile?: () => void;
 }) {
   const { t } = useI18n();
   const chrome = useDesktopChrome();
-  const padClass = getSidebarTopBarPaddingClass(chrome.isMacOverlay, isMobile);
+  const padClass = getSidebarTopBarPaddingClass(chrome.isMacOverlay);
 
   return (
     <div
-      data-tauri-drag-region=""
+      data-tauri-drag-region={chrome.dragRegion}
       data-testid="sidebar-brand-topbar"
-      onDoubleClick={chrome.onHeaderDoubleClick}
-      onMouseDown={chrome.onHeaderMouseDown}
       className={`flex h-12 shrink-0 items-center justify-between gap-2 ${padClass}`}
     >
       <button
@@ -65,24 +61,20 @@ export function SidebarBrandTopBar({
 }
 
 export function SidebarSettingsTopBar({
-  isMobile,
   onExitSettings,
   onCloseMobile,
 }: {
-  isMobile: boolean;
   onExitSettings: () => void;
   onCloseMobile?: () => void;
 }) {
   const { t } = useI18n();
   const chrome = useDesktopChrome();
-  const padClass = getSidebarTopBarPaddingClass(chrome.isMacOverlay, isMobile);
+  const padClass = getSidebarTopBarPaddingClass(chrome.isMacOverlay);
 
   return (
     <div
-      data-tauri-drag-region=""
+      data-tauri-drag-region={chrome.dragRegion}
       data-testid="sidebar-settings-topbar"
-      onDoubleClick={chrome.onHeaderDoubleClick}
-      onMouseDown={chrome.onHeaderMouseDown}
       className={`flex h-12 shrink-0 items-center justify-between gap-2 ${padClass}`}
     >
       <button

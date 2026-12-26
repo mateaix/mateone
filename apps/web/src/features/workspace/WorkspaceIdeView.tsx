@@ -1277,29 +1277,30 @@ export function WorkspaceIdeView({
       : null;
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+      <WorkspaceHeaderBar
+        t={t}
+        onOpenMobileMenu={onOpenMobileMenu}
+        desktopSidebarCollapsed={desktopSidebarCollapsed}
+        onToggleDesktopSidebar={onToggleDesktopSidebar}
+        sessionTitle={sessionTitle}
+        activeHarness={activeHarness}
+        onHandoff={(next) => void handleHandoff(next)}
+        inspectorOpen={inspectorOpen}
+        onToggleInspector={() => setInspectorOpen((v) => !v)}
+        telemetrySummary={telemetrySummary}
+        onOpenMonitor={() => { setInspectorOpen(true); setInspectorTab('monitor'); }}
+        collabOpen={collabPanels.collabOpen}
+        onToggleCollab={collabPanels.toggleCollab}
+        onOpenInputHandoff={() => collabPanels.setHandoffOpen(true)}
+        onOpenContinueHandoff={selectedId && persistedMessages.length > 0 ? () => setHandoffModalOpen(true) : undefined}
+        hasCompanion={Boolean(activeBannerBot)}
+        hasMessages={persistedMessages.length > 0}
+        glanceOpen={collabPanels.glanceOpen}
+        onToggleGlance={collabPanels.toggleGlance}
+      />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
       <section className="flex min-w-0 flex-1 flex-col">
-        <WorkspaceHeaderBar
-          t={t}
-          onOpenMobileMenu={onOpenMobileMenu}
-          desktopSidebarCollapsed={desktopSidebarCollapsed}
-          onToggleDesktopSidebar={onToggleDesktopSidebar}
-          sessionTitle={sessionTitle}
-          activeHarness={activeHarness}
-          onHandoff={(next) => void handleHandoff(next)}
-          inspectorOpen={inspectorOpen}
-          onToggleInspector={() => setInspectorOpen((v) => !v)}
-          telemetrySummary={telemetrySummary}
-          onOpenMonitor={() => { setInspectorOpen(true); setInspectorTab('monitor'); }}
-          collabOpen={collabPanels.collabOpen}
-          onToggleCollab={collabPanels.toggleCollab}
-          onOpenInputHandoff={() => collabPanels.setHandoffOpen(true)}
-          onOpenContinueHandoff={selectedId && persistedMessages.length > 0 ? () => setHandoffModalOpen(true) : undefined}
-          hasCompanion={Boolean(activeBannerBot)}
-          hasMessages={persistedMessages.length > 0}
-          glanceOpen={collabPanels.glanceOpen}
-          onToggleGlance={collabPanels.toggleGlance}
-        />
 
         {showWelcome ? (
           <WorkspaceWelcomeHero
@@ -1489,6 +1490,7 @@ export function WorkspaceIdeView({
         onSwitchInPlace={(next) => { void handleHandoff(next); setHandoffModalOpen(false); }}
         onCreateContinuedSession={(created, seedPrompt) => { onSessionsMutated?.(); selectSession(created.session.id); setDraft(seedPrompt); writeDraftStorage(created.session.id, seedPrompt); }}
       />
+      </div>
     </div>
   );
 }

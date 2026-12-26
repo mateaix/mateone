@@ -3504,5 +3504,9 @@
   "toolchains.ready": "準備完了",
   "toolchains.refresh": "再チェック",
   "toolchains.subtitle": "ターミナルを開かずに Web、スクリプト、Git、3D プロジェクト用の環境を確認・導入します。",
-  "toolchains.title": "内蔵ランタイム"
+  "toolchains.title": "内蔵ランタイム",
+  "window.close": "閉じる",
+  "window.maximize": "最大化",
+  "window.minimize": "最小化",
+  "window.restore": "元に戻す"
 }

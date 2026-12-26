@@ -192,14 +192,14 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
 
   return (
     <div
-      className="flex min-h-screen flex-col items-center justify-center px-4 py-8"
+      className={`flex min-h-screen flex-col items-center justify-center px-4 ${
+        chrome.isDesktop ? 'pb-8 pt-14' : 'py-8'
+      }`}
       style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-primary)' }}
     >
       {chrome.isDesktop && (
         <div
-          data-tauri-drag-region=""
-          onDoubleClick={chrome.onHeaderDoubleClick}
-          onMouseDown={chrome.onHeaderMouseDown}
+          data-tauri-drag-region={chrome.dragRegion}
           className={`fixed inset-x-0 top-0 z-30 flex h-12 items-center justify-end ${
             chrome.platform === 'windows' ? 'pr-0' : 'pr-3'
           }`}

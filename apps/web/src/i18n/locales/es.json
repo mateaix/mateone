@@ -3504,5 +3504,9 @@
   "toolchains.ready": "Listo",
   "toolchains.refresh": "Revisar",
   "toolchains.subtitle": "Comprueba e instala los entornos necesarios para web, scripts, Git y proyectos 3D sin abrir la terminal.",
-  "toolchains.title": "Entornos integrados"
+  "toolchains.title": "Entornos integrados",
+  "window.close": "Cerrar",
+  "window.maximize": "Maximizar",
+  "window.minimize": "Minimizar",
+  "window.restore": "Restaurar"
 }

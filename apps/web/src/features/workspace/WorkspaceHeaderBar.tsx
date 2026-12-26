@@ -77,10 +77,8 @@ export function WorkspaceHeaderBar({
   const chrome = useDesktopChrome();
   return (
     <header
-      data-tauri-drag-region=""
+      data-tauri-drag-region={chrome.dragRegion}
       data-testid="workspace-header-bar"
-      onDoubleClick={chrome.onHeaderDoubleClick}
-      onMouseDown={chrome.onHeaderMouseDown}
       className={`flex h-12 shrink-0 items-center justify-between gap-2 border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, Boolean(desktopSidebarCollapsed))}`}
       style={{
         backgroundColor: 'var(--mo-bg-canvas)',
@@ -117,10 +115,12 @@ export function WorkspaceHeaderBar({
         <span className="truncate text-sm font-medium">
           {sessionTitle || t('nav.newTask')}
         </span>
-        <WorkspaceProjectPill />
+        <div data-tauri-drag-region="false" className="flex min-w-0 shrink-0 items-center">
+          <WorkspaceProjectPill />
+        </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           onClick={onToggleInspector}

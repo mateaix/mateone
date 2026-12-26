@@ -3504,5 +3504,9 @@
   "toolchains.ready": "준비됨",
   "toolchains.refresh": "다시 확인",
   "toolchains.subtitle": "터미널을 열지 않고 웹 앱, 스크립트, Git, 3D 프로젝트에 필요한 환경을 확인하고 설치합니다.",
-  "toolchains.title": "내장 런타임"
+  "toolchains.title": "내장 런타임",
+  "window.close": "닫기",
+  "window.maximize": "최대화",
+  "window.minimize": "최소화",
+  "window.restore": "복원"
 }

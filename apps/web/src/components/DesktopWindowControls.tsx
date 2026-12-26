@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useDesktopChrome, type DesktopChromeState } from '../lib/desktopChrome';
 
 export function DesktopWindowControls({
@@ -7,6 +8,7 @@ export function DesktopWindowControls({
   chrome?: DesktopChromeState;
   edgeBleed?: boolean;
 }) {
+  const { t } = useI18n();
   const internalChrome = useDesktopChrome();
   const chrome = chromeProp ?? internalChrome;
 
@@ -14,10 +16,15 @@ export function DesktopWindowControls({
     return null;
   }
 
+  const minimizeLabel = t('window.minimize');
+  const maxRestoreLabel = chrome.isMaximized ? t('window.restore') : t('window.maximize');
+  const closeLabel = t('window.close');
+
   if (chrome.platform === 'windows') {
     return (
       <div
         data-testid="desktop-window-controls-windows"
+        data-tauri-drag-region="false"
         data-no-drag=""
         className={`flex h-12 shrink-0 items-stretch ${edgeBleed ? '-mr-4' : ''}`}
       >
@@ -25,11 +32,10 @@ export function DesktopWindowControls({
           type="button"
           tabIndex={-1}
           data-no-drag=""
-          aria-label="Minimize"
-          title="Minimize"
+          aria-label={minimizeLabel}
+          title={minimizeLabel}
           onClick={chrome.minimize}
-          className="inline-flex h-12 w-[46px] cursor-pointer items-center justify-center transition-colors hover:bg-black/8 dark:hover:bg-white/10"
-          style={{ color: 'var(--mo-fg-primary)' }}
+          className="mo-win-cap-btn inline-flex h-12 w-[46px] cursor-pointer items-center justify-center transition-colors"
         >
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
             <path d="M1 5h8" stroke="currentColor" strokeWidth="1" />
@@ -39,11 +45,10 @@ export function DesktopWindowControls({
           type="button"
           tabIndex={-1}
           data-no-drag=""
-          aria-label={chrome.isMaximized ? 'Restore' : 'Maximize'}
-          title={chrome.isMaximized ? 'Restore' : 'Maximize'}
+          aria-label={maxRestoreLabel}
+          title={maxRestoreLabel}
           onClick={chrome.toggleMaximize}
-          className="inline-flex h-12 w-[46px] cursor-pointer items-center justify-center transition-colors hover:bg-black/8 dark:hover:bg-white/10"
-          style={{ color: 'var(--mo-fg-primary)' }}
+          className="mo-win-cap-btn inline-flex h-12 w-[46px] cursor-pointer items-center justify-center transition-colors"
         >
           {chrome.isMaximized ? (
             <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -61,11 +66,10 @@ export function DesktopWindowControls({
           tabIndex={-1}
           data-no-drag=""
           data-cap="close"
-          aria-label="Close"
-          title="Close"
+          aria-label={closeLabel}
+          title={closeLabel}
           onClick={chrome.close}
-          className="inline-flex h-12 w-[46px] cursor-pointer items-center justify-center transition-colors hover:bg-[#c42b1c] hover:text-white active:bg-[#b52719]"
-          style={{ color: 'var(--mo-fg-primary)' }}
+          className="mo-win-cap-close inline-flex h-12 w-[46px] cursor-pointer items-center justify-center transition-colors"
         >
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
             <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" strokeWidth="1.1" />
@@ -79,19 +83,19 @@ export function DesktopWindowControls({
   return (
     <div
       data-testid="desktop-window-controls-linux"
+      data-tauri-drag-region="false"
       data-no-drag=""
-      className="ml-1 flex shrink-0 items-center gap-1.5 border-l pl-2"
-      style={{ borderColor: 'var(--mo-border-default)' }}
+      className={`flex shrink-0 items-center gap-1.5 ${edgeBleed ? 'ml-1 border-l pl-2' : ''}`}
+      style={edgeBleed ? { borderColor: 'var(--mo-border-default)' } : undefined}
     >
       <button
         type="button"
         tabIndex={-1}
         data-no-drag=""
-        aria-label="Minimize"
-        title="Minimize"
+        aria-label={minimizeLabel}
+        title={minimizeLabel}
         onClick={chrome.minimize}
-        className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors"
-        style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+        className="mo-linux-cap-btn inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
           <path d="M2 5.5h6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
@@ -101,11 +105,10 @@ export function DesktopWindowControls({
         type="button"
         tabIndex={-1}
         data-no-drag=""
-        aria-label={chrome.isMaximized ? 'Restore' : 'Maximize'}
-        title={chrome.isMaximized ? 'Restore' : 'Maximize'}
+        aria-label={maxRestoreLabel}
+        title={maxRestoreLabel}
         onClick={chrome.toggleMaximize}
-        className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors"
-        style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+        className="mo-linux-cap-btn inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors"
       >
         {chrome.isMaximized ? (
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -123,11 +126,10 @@ export function DesktopWindowControls({
         tabIndex={-1}
         data-no-drag=""
         data-cap="close"
-        aria-label="Close"
-        title="Close"
+        aria-label={closeLabel}
+        title={closeLabel}
         onClick={chrome.close}
-        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#c42b1c] hover:text-white"
-        style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-secondary)' }}
+        className="mo-linux-cap-close inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
           <path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />

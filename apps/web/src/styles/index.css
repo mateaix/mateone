@@ -706,19 +706,62 @@ body,
   padding-right: 12px;
 }
 
-/* Desktop window chrome drag regions (Tauri macOS overlay & Win/Linux frameless) */
-[data-tauri-drag-region] {
-  -webkit-app-region: drag;
+/* Desktop window chrome drag regions (Tauri native drag.js with data-tauri-drag-region="deep") */
+[data-tauri-drag-region="deep"] {
   user-select: none;
+  -webkit-user-select: none;
 }
 
-[data-tauri-drag-region] button,
-[data-tauri-drag-region] a,
-[data-tauri-drag-region] input,
-[data-tauri-drag-region] select,
-[data-tauri-drag-region] textarea,
-[data-tauri-drag-region] [role="button"],
-[data-tauri-drag-region] [role="menuitem"],
-[data-no-drag] {
-  -webkit-app-region: no-drag;
+/* Windows & Linux frameless caption buttons (no inline style overrides so :hover/:active always win) */
+.mo-win-cap-btn,
+.mo-win-cap-close {
+  color: var(--mo-fg-primary);
+  background-color: transparent;
+}
+
+.mo-win-cap-btn:hover {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+:root[data-theme="dark"] .mo-win-cap-btn:hover {
+  background-color: rgba(255, 255, 255, 0.10);
+}
+
+.mo-win-cap-btn:active {
+  background-color: rgba(0, 0, 0, 0.13);
+}
+
+:root[data-theme="dark"] .mo-win-cap-btn:active {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.mo-win-cap-close:hover {
+  background-color: #c42b1c;
+  color: #ffffff;
+}
+
+.mo-win-cap-close:active {
+  background-color: #b52719;
+  color: #ffffff;
+}
+
+.mo-linux-cap-btn,
+.mo-linux-cap-close {
+  background-color: var(--mo-pill-bg);
+  color: var(--mo-fg-secondary);
+}
+
+.mo-linux-cap-btn:hover {
+  background-color: var(--mo-bg-hover);
+  color: var(--mo-fg-primary);
+}
+
+.mo-linux-cap-close:hover {
+  background-color: #c42b1c;
+  color: #ffffff;
+}
+
+.mo-linux-cap-close:active {
+  background-color: #b52719;
+  color: #ffffff;
 }

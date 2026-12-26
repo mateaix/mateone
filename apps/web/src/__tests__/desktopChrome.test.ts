@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  computeIsMacOverlay,
   detectDesktopChromePlatform,
+  getDragRegionAttr,
   getMainHeaderLeftPaddingClass,
   getSidebarTopBarPaddingClass,
 } from '../lib/desktopChrome';
@@ -15,7 +17,8 @@ describe('desktopChrome helpers', () => {
     expect(detectDesktopChromePlatform()).toBe('web');
     expect(getMainHeaderLeftPaddingClass(false, false)).toBe('pl-4');
     expect(getMainHeaderLeftPaddingClass(false, true)).toBe('pl-4');
-    expect(getSidebarTopBarPaddingClass(false, false)).toBe('px-3');
+    expect(getSidebarTopBarPaddingClass(false)).toBe('px-3');
+    expect(getDragRegionAttr(false)).toBeUndefined();
   });
 
   it('supports desktopChrome query override for deterministic preview QA', () => {
@@ -39,9 +42,19 @@ describe('desktopChrome helpers', () => {
     expect(detectDesktopChromePlatform()).toBe('linux');
   });
 
-  it('computes macOS overlay traffic-light insets accurately', () => {
-    expect(getSidebarTopBarPaddingClass(true, false)).toBe('pl-[82px] pr-3');
-    expect(getSidebarTopBarPaddingClass(true, true)).toBe('px-3');
+  it('computes macOS overlay traffic-light insets and fullscreen gating accurately', () => {
+    expect(computeIsMacOverlay('macos', true, false)).toBe(true);
+    expect(computeIsMacOverlay('macos', true, true)).toBe(false);
+    expect(computeIsMacOverlay('macos', false, false)).toBe(false);
+    expect(computeIsMacOverlay('windows', true, false)).toBe(false);
+    expect(computeIsMacOverlay('linux', true, false)).toBe(false);
+    expect(computeIsMacOverlay('web', false, false)).toBe(false);
+
+    expect(getDragRegionAttr(true)).toBe('deep');
+    expect(getDragRegionAttr(false)).toBeUndefined();
+
+    expect(getSidebarTopBarPaddingClass(true)).toBe('pl-[82px] pr-3');
+    expect(getSidebarTopBarPaddingClass(false)).toBe('px-3');
     expect(getMainHeaderLeftPaddingClass(true, false)).toBe('pl-[84px] lg:pl-4');
     expect(getMainHeaderLeftPaddingClass(true, true)).toBe('pl-[84px]');
   });

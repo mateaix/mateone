@@ -251,10 +251,8 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {!hideTopHeader && (
           <header
-            data-tauri-drag-region=""
+            data-tauri-drag-region={chrome.dragRegion}
             data-testid="app-main-header"
-            onDoubleClick={chrome.onHeaderDoubleClick}
-            onMouseDown={chrome.onHeaderMouseDown}
             className={`flex h-12 shrink-0 items-center justify-between border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, desktopSidebarCollapsed)}`}
             style={{
               backgroundColor: 'var(--mo-bg-canvas)',
@@ -285,7 +283,7 @@ export function AppShell({
               )}
               <span className="truncate text-sm font-semibold">{activeNavLabel}</span>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}

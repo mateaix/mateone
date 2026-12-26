@@ -73,8 +73,9 @@ describe('Batch 1: Apps channel & companion bridge', () => {
       'doc-studio',
       'excel-studio',
       'ppt-studio',
+      'blender-3d',
     ];
-    expect(SCENARIO_APPS.length).toBe(10);
+    expect(SCENARIO_APPS.length).toBe(11);
     for (const id of requiredIds) {
       const app = getScenarioAppById(id);
       expect(app).toBeDefined();
@@ -82,6 +83,9 @@ describe('Batch 1: Apps channel & companion bridge', () => {
       expect(app?.starterPromptsEn.length).toBeGreaterThanOrEqual(3);
       expect(app?.workflowZh.length).toBeGreaterThanOrEqual(3);
     }
+    const blenderApp = getScenarioAppById('blender-3d');
+    expect(blenderApp?.skillSlugs).toContain('blender-3d-studio');
+    expect(blenderApp?.defaultProjectKind).toBe('code');
     expect(CURATED_APP_COMBOS.length).toBeGreaterThanOrEqual(3);
   });
 

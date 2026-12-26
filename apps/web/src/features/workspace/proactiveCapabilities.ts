@@ -247,6 +247,23 @@ export const BUILTIN_PROACTIVE_SKILLS: ReadonlyArray<BuiltinProactiveSkillDef> =
       '3. Pair every formula with a plain-language explanation and recommend 1-2 fitting charts.',
     ].join('\n'),
   },
+  {
+    id: 'builtin:blender-3d-studio',
+    slug: 'blender-3d-studio',
+    labelZh: 'Blender 3D 建筑与场景建模',
+    labelEn: 'Blender 3D Architecture & Scene Studio',
+    summaryZh: '4 阶段程序化 Blender 建模闭环：总规坐标系蓝图 → 模块化 bpy 资产 → 多机位渲染与 GLB 导出 → 视觉审片精修',
+    summaryEn: '4-stage procedural Blender workflow: coordinate masterplan, modular bpy assets, multi-camera renders + GLB export, and visual refinement',
+    keywords: ['blender', '3d', 'bpy', '建模', '渲染', 'glb', '圆明园', '建筑', '场景', '3d建模', '古建'],
+    contentMarkdown: [
+      'Execute a disciplined 4-stage procedural Blender 3D pipeline:',
+      '1. Probe `blender --version` first; run headless `blender --background --factory-startup --python <entry>` (or connected `blender-mcp` if configured) and use Blender 5.x-compatible APIs (Principled BSDF v4/v5 sockets, `BLENDER_EEVEE` / `CYCLES`, safe smooth shading, `bpy.ops.export_scene.gltf(..., export_format="GLB")`).',
+      '2. For complex scenes (cities, historical palaces, gardens), write `PLAN.md` and `scene_spec.json` with explicit metric coordinates, water/ground elevations (`Z=0` water, `Z>0` terraces/hills), and camera specs BEFORE building geometry so nothing floats or clips.',
+      '3. Modularize scripts under `src/` (`materials.py`, `terrain_water.py`, dedicated architectural landmark modules, `foliage_props.py`, `assemble_scene.py`, `render_views.py`). Build real multi-part architecture (plinths, fluted columns/capitals, arches, pediments, upturned multi-tier curved roofs, bridges, water reflections, varied trees) rather than plain boxes.',
+      '4. Always save `scene/<name>.blend`, export interactive `exports/<name>.glb`, render at least 3 curated multi-angle `.png` views under `renders/`, and summarize object/vertex/polygon counts plus artifact paths so the user can inspect renders and rotate the GLB directly in MateOne.',
+      '5. On refinement turns, inspect the actual rendered PNGs (composition, exposure, silhouettes, clipping, materials, atmosphere) before updating scripts and re-rendering.',
+    ].join('\n'),
+  },
 ];
 
 const BUILTIN_SLUG_SET = new Set(BUILTIN_PROACTIVE_SKILLS.map((s) => s.slug.toLowerCase()));

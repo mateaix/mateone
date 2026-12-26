@@ -612,6 +612,19 @@
       "defaultSeed": false
     },
     {
+      "id": "mcp-blender",
+      "name": "Blender 3D MCP",
+      "nameZh": "Blender 3D 建模 MCP",
+      "category": "coding",
+      "description": "Control Blender live via Model Context Protocol (execute bpy scripts, inspect scenes, manage materials and viewport renders).",
+      "descriptionZh": "通过 MCP 实时联动本机 Blender 窗口，执行 bpy 建模脚本、管理材质灯光与视口渲染。",
+      "transport": "stdio",
+      "endpointOrCommand": "uvx blender-mcp",
+      "license": "MIT",
+      "envHint": "",
+      "defaultSeed": false
+    },
+    {
       "id": "mcp-taiyi-work",
       "name": "Taiyi Work Local MCP",
       "nameZh": "太一工作本机 MCP",

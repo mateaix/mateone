@@ -7,6 +7,8 @@ import { AUTO_CHECKPOINT_EVENT } from './projectQualityLoop';
 import { mergeProjectWorktreeSafe } from './projectsApi';
 import {
   PROJECTS_UPDATED_EVENT,
+  WORKSPACE_PURE_CHAT_RESET_EVENT,
+  WORKSPACE_SWITCH_ROOT_EVENT,
   extractProjectWorktreeInfo,
   findProjectByRootPath,
   friendlyIsolatedCopyName,
@@ -48,11 +50,17 @@ export function WorkspaceProjectPill() {
       window.setTimeout(() => setSavedFlash(null), 4500);
     };
     window.addEventListener(PROJECTS_UPDATED_EVENT, sync);
+    window.addEventListener(WORKSPACE_SWITCH_ROOT_EVENT, sync);
+    window.addEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, sync);
+    window.addEventListener('mateone:workspace-root-synced', sync);
     window.addEventListener('storage', sync);
     window.addEventListener(AUTO_CHECKPOINT_EVENT, onAutoCheckpoint);
     const timer = window.setInterval(sync, 2500);
     return () => {
       window.removeEventListener(PROJECTS_UPDATED_EVENT, sync);
+      window.removeEventListener(WORKSPACE_SWITCH_ROOT_EVENT, sync);
+      window.removeEventListener(WORKSPACE_PURE_CHAT_RESET_EVENT, sync);
+      window.removeEventListener('mateone:workspace-root-synced', sync);
       window.removeEventListener('storage', sync);
       window.removeEventListener(AUTO_CHECKPOINT_EVENT, onAutoCheckpoint);
       window.clearInterval(timer);

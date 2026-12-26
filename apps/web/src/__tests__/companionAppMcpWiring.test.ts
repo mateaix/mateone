@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  findAppsUsingMcpServer,
+  findAppsUsingMcpTool,
+  findAppsUsingSkill,
+} from '../features/apps/appsCatalog';
 import { draftToScenarioAppInput } from '../features/apps/appBuilderDraft';
 import { saveCustomApp, deleteCustomApp } from '../features/apps/appsStore';
 import { buildCompanionSystemPrompt } from '../features/workspace/companionExecution';
@@ -76,6 +81,30 @@ describe('companion, app, skill, and MCP runtime wiring', () => {
       const sysPrompt = buildSkillAndMcpSystemPrompt([chip!], 'http://127.0.0.1:8084', []);
       expect(sysPrompt).toContain('/product-prd');
       expect(sysPrompt).toContain('mcp:github__list_issues');
+
+      const skillApps = findAppsUsingSkill('product-prd', [saved]);
+      expect(skillApps.map((a) => a.id)).toContain('product-manager');
+      expect(skillApps.map((a) => a.id)).toContain(saved.id);
+
+      const toolApps = findAppsUsingMcpTool('github__list_issues', [saved]);
+      expect(toolApps.map((a) => a.id)).toEqual([saved.id]);
+
+      const gwApps = findAppsUsingMcpServer(
+        { name: 'MateOne Rust MCP Gateway', endpointOrCommand: 'http://127.0.0.1:8084/mcp' },
+        [saved],
+      );
+      expect(gwApps.map((a) => a.id)).toContain('product-manager');
+      expect(gwApps.map((a) => a.id)).not.toContain(saved.id);
+
+      const ghApps = findAppsUsingMcpServer(
+        {
+          name: 'GitHub',
+          endpointOrCommand: 'npx -y @modelcontextprotocol/server-github',
+          cachedTools: [{ name: 'list_issues' }],
+        },
+        [saved],
+      );
+      expect(ghApps.map((a) => a.id)).toEqual([saved.id]);
     } finally {
       deleteCustomApp(saved.id);
     }

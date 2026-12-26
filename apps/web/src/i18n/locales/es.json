@@ -3443,5 +3443,11 @@
   "apps.builder.capabilitiesSummary": "Skills {skills} · Herramientas {tools}",
   "apps.builder.skillsSection": "Skills",
   "apps.builder.mcpToolsSection": "Herramientas MCP (incl. externas)",
-  "apps.builder.filterCapabilities": "Filtrar skills o herramientas..."
+  "apps.builder.filterCapabilities": "Filtrar skills o herramientas...",
+  "marketplace.builtinSkillsCount": "Skills de escenario integradas ({count})",
+  "marketplace.builtinBadge": "Integrado",
+  "marketplace.pinAlwaysOn": "Fijar",
+  "marketplace.pinnedAlwaysOn": "Fijado",
+  "apps.detail.openSkillHint": "Ver detalles de la skill",
+  "apps.detail.openMcpToolHint": "Probar en Playground"
 }

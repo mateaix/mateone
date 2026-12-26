@@ -3443,5 +3443,11 @@
   "apps.builder.capabilitiesSummary": "스킬 {skills} · 도구 {tools}",
   "apps.builder.skillsSection": "스킬",
   "apps.builder.mcpToolsSection": "MCP 도구 (외부 포함)",
-  "apps.builder.filterCapabilities": "스킬 또는 도구 필터..."
+  "apps.builder.filterCapabilities": "스킬 또는 도구 필터...",
+  "marketplace.builtinSkillsCount": "내장 시나리오 스킬 ({count})",
+  "marketplace.builtinBadge": "내장",
+  "marketplace.pinAlwaysOn": "고정",
+  "marketplace.pinnedAlwaysOn": "고정됨",
+  "apps.detail.openSkillHint": "스킬 상세 보기",
+  "apps.detail.openMcpToolHint": "플레이그라운드에서 테스트"
 }

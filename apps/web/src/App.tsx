@@ -380,13 +380,18 @@ function WorkspaceRoot() {
           }, 60);
         }}
         onStartCompanionChat={handleStartCompanionChat}
-        onOpenAdvancedSkills={(pluginId) =>
-          navigateSection(
-            'skills',
-            null,
-            pluginId ? `plugin=${encodeURIComponent(pluginId)}` : undefined,
-          )
-        }
+        onOpenAdvancedSkills={(target) => {
+          const qs = new URLSearchParams();
+          if (typeof target === 'string' && target) {
+            qs.set('plugin', target);
+          } else if (target && typeof target === 'object') {
+            if (target.tab) qs.set('tab', target.tab);
+            if (target.pluginId) qs.set('plugin', target.pluginId);
+            if (target.skillSlug) qs.set('skill', target.skillSlug);
+            if (target.mcpTool) qs.set('tool', target.mcpTool);
+          }
+          navigateSection('skills', null, qs.toString() || undefined);
+        }}
       />
     ) : section === 'projects' ? (
       <ProjectsView

@@ -3443,5 +3443,11 @@
   "apps.builder.capabilitiesSummary": "技能 {skills} · 工具 {tools}",
   "apps.builder.skillsSection": "技能",
   "apps.builder.mcpToolsSection": "MCP 工具（含外部聚合）",
-  "apps.builder.filterCapabilities": "筛选技能或工具..."
+  "apps.builder.filterCapabilities": "筛选技能或工具...",
+  "marketplace.builtinSkillsCount": "系统内置场景技能 ({count})",
+  "marketplace.builtinBadge": "内置",
+  "marketplace.pinAlwaysOn": "常驻",
+  "marketplace.pinnedAlwaysOn": "已常驻",
+  "apps.detail.openSkillHint": "查看技能详情",
+  "apps.detail.openMcpToolHint": "在演练场试调工具"
 }

@@ -19,6 +19,8 @@ import { getConnectionConfig } from '../../lib/connection';
 import { useI18n } from '../../i18n';
 import { UiStatusBadge, UiStatusToggle } from '../../components/ui';
 import { normalizeMcpDisplayEndpoint } from './skillMarkdownParser';
+import { findAppsUsingMcpServer, type ScenarioAppDef } from '../apps/appsCatalog';
+import { PluginCardLinkedApps } from './PluginLinkedAppsStrip';
 import { McpDuplicateBanner } from './McpDuplicateBanner';
 import type { PlaygroundMcpTool } from './McpToolPlaygroundModal';
 import type { McpConfigModalMode } from './McpServerConfigModal';
@@ -42,6 +44,7 @@ export function McpHubPanel({
   servers,
   duplicates,
   templates,
+  customApps,
   testingServerId,
   busyKey,
   onOpenConfigModal,
@@ -52,12 +55,14 @@ export function McpHubPanel({
   onOpenBuiltinPlayground,
   onOpenServerPlayground,
   onLaunchInChat,
+  onLaunchAppInChat,
 }: {
   rustMcpOnline: boolean;
   rustMcpTools: PlaygroundMcpTool[];
   servers: McpServerView[];
   duplicates?: readonly McpDuplicateConflict[];
   templates: McpTemplateCardItem[];
+  customApps?: readonly ScenarioAppDef[];
   testingServerId: string | null;
   busyKey: string | null;
   onOpenConfigModal: (mode: McpConfigModalMode, opts?: { editing?: McpServerView; template?: McpTemplateCardItem }) => void;
@@ -68,6 +73,7 @@ export function McpHubPanel({
   onOpenBuiltinPlayground: (toolName: string) => void;
   onOpenServerPlayground: (server: McpServerView, toolName: string) => void;
   onLaunchInChat?: (params: { mcpTool?: string; mcpServerId?: string }) => void;
+  onLaunchAppInChat?: (app: ScenarioAppDef) => void;
 }) {
   const { t, locale } = useI18n();
   const preferZh = locale.toLowerCase().startsWith('zh');
@@ -306,6 +312,14 @@ export function McpHubPanel({
                         {s.lastProbeError}
                       </div>
                     )}
+
+                    <PluginCardLinkedApps
+                      apps={findAppsUsingMcpServer(
+                        { name: s.name, endpointOrCommand: s.endpointOrCommand, cachedTools: s.cachedTools },
+                        customApps,
+                      )}
+                      onLaunchApp={onLaunchAppInChat}
+                    />
 
                     {!selfGw && discoveredTools.length > 0 && (
                       <div>

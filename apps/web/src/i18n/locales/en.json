@@ -3443,5 +3443,11 @@
   "apps.builder.capabilitiesSummary": "Skills {skills} · Tools {tools}",
   "apps.builder.skillsSection": "Skills",
   "apps.builder.mcpToolsSection": "MCP Tools (incl. external)",
-  "apps.builder.filterCapabilities": "Filter skills or tools..."
+  "apps.builder.filterCapabilities": "Filter skills or tools...",
+  "marketplace.builtinSkillsCount": "Built-in Scenario Skills ({count})",
+  "marketplace.builtinBadge": "Built-in",
+  "marketplace.pinAlwaysOn": "Pin",
+  "marketplace.pinnedAlwaysOn": "Pinned",
+  "apps.detail.openSkillHint": "Open skill details",
+  "apps.detail.openMcpToolHint": "Test tool in Playground"
 }

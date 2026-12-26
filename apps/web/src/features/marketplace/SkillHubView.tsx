@@ -18,6 +18,7 @@ import { apiRequest } from '../../lib/api';
 import { getConnectionConfig } from '../../lib/connection';
 import { useI18n } from '../../i18n';
 import { RichAnswerCard } from '../../components/RichAnswerCard';
+import { BuiltinSkillsSection } from './BuiltinSkillsSection';
 import { McpHubPanel, type McpTemplateCardItem } from './McpHubPanel';
 import { McpServerConfigModal, type McpConfigModalMode } from './McpServerConfigModal';
 import { McpToolPlaygroundModal, type PlaygroundMcpTool } from './McpToolPlaygroundModal';
@@ -31,7 +32,13 @@ import {
   type McpProbeResponse,
   type McpServerView,
 } from './mcpConfigParser';
-import { findAppsUsingPlugin, normalizeAppPluginId, type ScenarioAppDef } from '../apps/appsCatalog';
+import {
+  findAppsUsingPlugin,
+  findAppsUsingSkill,
+  normalizeAppPluginId,
+  type ScenarioAppDef,
+} from '../apps/appsCatalog';
+import { BUILTIN_PROACTIVE_SKILLS } from '../workspace/proactiveCapabilities';
 import { APPS_UPDATED_EVENT, readCustomApps } from '../apps/appsStore';
 import { getStoredWorkspaceRoot } from '../workspace/workspaceTypes';
 import {
@@ -528,22 +535,91 @@ export function SkillHubView({
     [catalog.plugins],
   );
   useEffect(() => {
-    const rawTarget = new URLSearchParams(window.location.search).get('plugin');
-    if (!rawTarget || (plugins.length === 0 && catalog.plugins.length === 0)) return;
-    const target = normalizeAppPluginId(rawTarget);
-    if (deepLinkOpenedRef.current === target) return;
-    const inst = plugins.find((p) => normalizeAppPluginId(p.pluginId) === target);
-    const catItem = catalogByPluginId.get(target);
-    if (!inst && !catItem) return;
-    deepLinkOpenedRef.current = target;
-    setTab('plugins');
-    if (inst) {
-      const meta = parseManifestMeta(inst.manifestJson);
-      setDetailPlugin({ pluginId: inst.pluginId, name: preferZh && catItem ? catItem.nameZh : inst.name, version: inst.version, schemaVersion: inst.schemaVersion, category: catItem?.category ?? meta.category, license: catItem?.license ?? meta.license, sourceModule: catItem?.sourceModule ?? meta.sourceModule, description: preferZh && catItem ? catItem.descriptionZh : catItem?.description ?? meta.description, tools: catItem?.tools ?? meta.tools ?? [], permissions: catItem?.permissions ?? meta.permissions ?? [], installedId: inst.id, enabled: inst.enabled });
-    } else if (catItem) {
-      setDetailPlugin({ pluginId: catItem.pluginId, name: preferZh ? catItem.nameZh : catItem.name, version: catItem.version, schemaVersion: catItem.schemaVersion, category: catItem.category, license: catItem.license, sourceModule: catItem.sourceModule, description: preferZh ? catItem.descriptionZh : catItem.description, tools: catItem.tools, permissions: catItem.permissions, canInstallCatalog: true });
+    const params = new URLSearchParams(window.location.search);
+    const rawTab = params.get('tab');
+    const rawPlugin = params.get('plugin');
+    const rawSkill = params.get('skill');
+    const rawTool = params.get('tool');
+
+    if (rawTab === 'skills' || rawTab === 'mcp' || rawTab === 'plugins') {
+      if (deepLinkOpenedRef.current !== `tab:${rawTab}`) {
+        setTab(rawTab);
+      }
     }
-  }, [plugins, catalog.plugins, catalogByPluginId, preferZh]);
+
+    if (rawPlugin && (plugins.length > 0 || catalog.plugins.length > 0)) {
+      const target = normalizeAppPluginId(rawPlugin);
+      if (deepLinkOpenedRef.current !== `plugin:${target}`) {
+        const inst = plugins.find((p) => normalizeAppPluginId(p.pluginId) === target);
+        const catItem = catalogByPluginId.get(target);
+        if (inst || catItem) {
+          deepLinkOpenedRef.current = `plugin:${target}`;
+          setTab('plugins');
+          if (inst) {
+            const meta = parseManifestMeta(inst.manifestJson);
+            setDetailPlugin({ pluginId: inst.pluginId, name: preferZh && catItem ? catItem.nameZh : inst.name, version: inst.version, schemaVersion: inst.schemaVersion, category: catItem?.category ?? meta.category, license: catItem?.license ?? meta.license, sourceModule: catItem?.sourceModule ?? meta.sourceModule, description: preferZh && catItem ? catItem.descriptionZh : catItem?.description ?? meta.description, tools: catItem?.tools ?? meta.tools ?? [], permissions: catItem?.permissions ?? meta.permissions ?? [], installedId: inst.id, enabled: inst.enabled });
+          } else if (catItem) {
+            setDetailPlugin({ pluginId: catItem.pluginId, name: preferZh ? catItem.nameZh : catItem.name, version: catItem.version, schemaVersion: catItem.schemaVersion, category: catItem.category, license: catItem.license, sourceModule: catItem.sourceModule, description: preferZh ? catItem.descriptionZh : catItem.description, tools: catItem.tools, permissions: catItem.permissions, canInstallCatalog: true });
+          }
+          params.delete('plugin');
+          params.delete('tab');
+          const next = params.toString();
+          window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+        }
+      }
+      return;
+    }
+
+    if (rawSkill) {
+      const target = rawSkill.trim().toLowerCase();
+      if (deepLinkOpenedRef.current !== `skill:${target}`) {
+        const userMatch = skills.find((s) => s.slug.toLowerCase() === target);
+        const builtinMatch = BUILTIN_PROACTIVE_SKILLS.find((s) => s.slug.toLowerCase() === target);
+        if (userMatch || builtinMatch) {
+          deepLinkOpenedRef.current = `skill:${target}`;
+          setTab('skills');
+          if (userMatch) {
+            setPreviewSkill({
+              title: userMatch.name,
+              subtitle: `/${userMatch.slug} · ${userMatch.author}`,
+              markdown: userMatch.contentMarkdown,
+              slug: userMatch.slug,
+            });
+          } else if (builtinMatch) {
+            setPreviewSkill({
+              title: preferZh ? builtinMatch.labelZh : builtinMatch.labelEn,
+              subtitle: `/${builtinMatch.slug} · ${t('marketplace.builtinBadge')}`,
+              markdown: builtinMatch.contentMarkdown,
+              slug: builtinMatch.slug,
+            });
+          }
+          params.delete('skill');
+          params.delete('tab');
+          const next = params.toString();
+          window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+        }
+      }
+      return;
+    }
+
+    if (rawTool && rustMcpTools.length > 0) {
+      const target = rawTool.trim().toLowerCase();
+      if (deepLinkOpenedRef.current !== `tool:${target}`) {
+        const found = rustMcpTools.find((tl) => tl.name.toLowerCase() === target);
+        if (found) {
+          deepLinkOpenedRef.current = `tool:${target}`;
+          setTab('mcp');
+          setPlaygroundServerId(null);
+          setPlaygroundToolName(found.name);
+          setPlaygroundOpen(true);
+          params.delete('tool');
+          params.delete('tab');
+          const next = params.toString();
+          window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+        }
+      }
+    }
+  }, [plugins, catalog.plugins, catalogByPluginId, skills, rustMcpTools, preferZh, t]);
   const catalogBySkillSlug = useMemo(
     () => new Map(catalog.skills.map((s) => [s.slug.toLowerCase(), s])),
     [catalog.skills],
@@ -1023,6 +1099,7 @@ export function SkillHubView({
                       <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
                         {skillSummary}
                       </p>
+                      <PluginCardLinkedApps apps={findAppsUsingSkill(skill.slug, customApps)} onLaunchApp={onLaunchAppInChat} />
                     </div>
 
                     <div className="flex items-center justify-between gap-1.5 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
@@ -1112,6 +1189,7 @@ export function SkillHubView({
                       <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
                         {preferZh ? item.summaryZh : item.summary}
                       </p>
+                      <PluginCardLinkedApps apps={findAppsUsingSkill(item.slug, customApps)} onLaunchApp={onLaunchAppInChat} />
                     </div>
 
                     <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--mo-border-default)' }}>
@@ -1146,6 +1224,20 @@ export function SkillHubView({
               </div>
             </div>
           )}
+          <BuiltinSkillsSection
+            query={query}
+            customApps={customApps}
+            onPreview={(def) =>
+              setPreviewSkill({
+                title: preferZh ? def.labelZh : def.labelEn,
+                subtitle: `/${def.slug} · ${t('marketplace.builtinBadge')}`,
+                markdown: def.contentMarkdown,
+                slug: def.slug,
+              })
+            }
+            onLaunchInChat={onLaunchInChat}
+            onLaunchApp={onLaunchAppInChat}
+          />
         </div>
       )}
 
@@ -1157,6 +1249,8 @@ export function SkillHubView({
           servers={filteredServers}
           duplicates={mcpDuplicates}
           templates={availableMcpTemplates}
+          customApps={customApps}
+          onLaunchAppInChat={onLaunchAppInChat}
           testingServerId={testingServerId}
           busyKey={busyKey}
           onOpenConfigModal={openMcpModal}

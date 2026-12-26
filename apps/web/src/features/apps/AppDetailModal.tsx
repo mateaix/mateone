@@ -31,6 +31,8 @@ export function AppDetailModal({
   onEquip,
   onForkCustomize,
   onOpenPlugin,
+  onOpenSkill,
+  onOpenMcpTool,
 }: {
   app: ScenarioAppDef | null;
   open: boolean;
@@ -39,30 +41,41 @@ export function AppDetailModal({
   onEquip: (app: ScenarioAppDef, mode: 'create' | 'equip') => void;
   onForkCustomize?: (app: ScenarioAppDef) => void;
   onOpenPlugin?: (pluginId: string) => void;
+  onOpenSkill?: (slug: string) => void;
+  onOpenMcpTool?: (toolName: string) => void;
 }) {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
   const [techExpanded, setTechExpanded] = useState(false);
   const [liveToolNames, setLiveToolNames] = useState<Set<string> | null>(null);
   const [livePluginMap, setLivePluginMap] = useState<Map<string, { name: string; enabled: boolean }> | null>(null);
+  const [liveUserSkills, setLiveUserSkills] = useState<Array<{ id: string; slug: string; name: string; summary: string; contentMarkdown: string }>>([]);
   const builtinSkillMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const s of mergeCatalogWithBuiltinSkills([])) {
+    for (const s of mergeCatalogWithBuiltinSkills(liveUserSkills, isZh)) {
       const key = (s.slug || s.name).trim().toLowerCase();
       map.set(key, s.summary || s.name);
     }
     return map;
-  }, []);
+  }, [liveUserSkills, isZh]);
 
   useEffect(() => {
     setTechExpanded(false);
     setLiveToolNames(null);
     setLivePluginMap(null);
+    setLiveUserSkills([]);
   }, [app?.id, open]);
 
   useEffect(() => {
     if (!open || !techExpanded || !app) return;
     let cancelled = false;
+    if (app.skillSlugs.length > 0) {
+      apiRequest<Array<{ id: string; slug: string; name: string; summary: string; contentMarkdown: string }>>('/api/v1/skills')
+        .then((rows) => {
+          if (!cancelled && Array.isArray(rows)) setLiveUserSkills(rows);
+        })
+        .catch(() => {});
+    }
     if (app.mcpTools.length > 0) {
       const base = getConnectionConfig().localMcpUrl.replace(/\/+$/, '');
       fetch(`${base}/v1/tools`, { signal: AbortSignal.timeout(1500) })
@@ -256,11 +269,21 @@ export function AppDetailModal({
                 <div className="flex flex-wrap gap-1.5">
                   {app.skillSlugs.length > 0 ? app.skillSlugs.map((slug) => {
                     const ready = builtinSkillMap.has(slug.trim().toLowerCase());
+                    const hint = builtinSkillMap.get(slug.trim().toLowerCase()) ?? slug;
                     return (
-                      <span
+                      <button
                         key={slug}
-                        title={builtinSkillMap.get(slug.trim().toLowerCase()) ?? slug}
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px]"
+                        type="button"
+                        data-testid={`app-detail-skill-${slug}`}
+                        disabled={!onOpenSkill}
+                        title={`${hint}${onOpenSkill ? ` · ${t('apps.detail.openSkillHint')}` : ''}`}
+                        onClick={() => {
+                          onClose();
+                          onOpenSkill?.(slug);
+                        }}
+                        className={`group inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px] transition-colors ${
+                          onOpenSkill ? 'mo-hover cursor-pointer' : 'cursor-default'
+                        }`}
                         style={{
                           backgroundColor: 'var(--mo-bg-surface)',
                           borderColor: 'var(--mo-border-default)',
@@ -269,7 +292,10 @@ export function AppDetailModal({
                       >
                         <span className={`h-1.5 w-1.5 rounded-full ${ready ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                         <span>{slug}</span>
-                      </span>
+                        {onOpenSkill && (
+                          <ArrowUpRight className="h-2.5 w-2.5 opacity-45 transition-opacity group-hover:opacity-100" />
+                        )}
+                      </button>
                     );
                   }) : <span>—</span>}
                 </div>
@@ -347,10 +373,19 @@ export function AppDetailModal({
                             ? '本机 MCP 网关未在线或未注册此工具'
                             : 'Not reported by local MCP gateway';
                     return (
-                      <span
+                      <button
                         key={toolName}
-                        title={statusTitle}
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px]"
+                        type="button"
+                        data-testid={`app-detail-mcp-${toolName}`}
+                        disabled={!onOpenMcpTool}
+                        title={`${statusTitle}${onOpenMcpTool ? ` · ${t('apps.detail.openMcpToolHint')}` : ''}`}
+                        onClick={() => {
+                          onClose();
+                          onOpenMcpTool?.(toolName);
+                        }}
+                        className={`group inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px] transition-colors ${
+                          onOpenMcpTool ? 'mo-hover cursor-pointer' : 'cursor-default'
+                        }`}
                         style={{
                           backgroundColor: 'var(--mo-bg-surface)',
                           borderColor: 'var(--mo-border-default)',
@@ -359,7 +394,10 @@ export function AppDetailModal({
                       >
                         <span className={`h-1.5 w-1.5 rounded-full ${liveToolNames === null ? 'bg-slate-400' : online ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                         <span>{toolName}</span>
-                      </span>
+                        {onOpenMcpTool && (
+                          <ArrowUpRight className="h-2.5 w-2.5 opacity-45 transition-opacity group-hover:opacity-100" />
+                        )}
+                      </button>
                     );
                   }) : <span>—</span>}
                 </div>

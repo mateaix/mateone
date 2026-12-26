@@ -156,7 +156,16 @@ export function AppsView({
   onLaunchAppsInChat: (req: LaunchAppsRequest) => void;
   onCreateCustomAppInChat?: (opts?: { forkFromApp?: ScenarioAppDef }) => void;
   onStartCompanionChat?: (bot: SidebarBotSummary, initialPrompt?: string) => void;
-  onOpenAdvancedSkills?: (pluginId?: string) => void;
+  onOpenAdvancedSkills?: (
+    target?:
+      | string
+      | {
+          tab?: 'plugins' | 'skills' | 'mcp';
+          pluginId?: string;
+          skillSlug?: string;
+          mcpTool?: string;
+        },
+  ) => void;
 }) {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
@@ -900,6 +909,16 @@ export function AppsView({
         onLaunch={(app, prompt) => launchApps([app.id], prompt)}
         onEquip={(app, mode) => setEquipState({ open: true, apps: [app], mode })}
         onOpenPlugin={onOpenAdvancedSkills ? (pid) => onOpenAdvancedSkills(pid) : undefined}
+        onOpenSkill={
+          onOpenAdvancedSkills
+            ? (slug) => onOpenAdvancedSkills({ tab: 'skills', skillSlug: slug })
+            : undefined
+        }
+        onOpenMcpTool={
+          onOpenAdvancedSkills
+            ? (toolName) => onOpenAdvancedSkills({ tab: 'mcp', mcpTool: toolName })
+            : undefined
+        }
         onForkCustomize={(app) => {
           if (onCreateCustomAppInChat) {
             onCreateCustomAppInChat({ forkFromApp: app });

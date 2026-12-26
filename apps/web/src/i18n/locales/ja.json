@@ -3443,5 +3443,11 @@
   "apps.builder.capabilitiesSummary": "スキル {skills} · ツール {tools}",
   "apps.builder.skillsSection": "スキル",
   "apps.builder.mcpToolsSection": "MCP ツール（外部含む）",
-  "apps.builder.filterCapabilities": "スキル・ツールを検索..."
+  "apps.builder.filterCapabilities": "スキル・ツールを検索...",
+  "marketplace.builtinSkillsCount": "組み込みシナリオスキル ({count})",
+  "marketplace.builtinBadge": "内蔵",
+  "marketplace.pinAlwaysOn": "常駐",
+  "marketplace.pinnedAlwaysOn": "常駐中",
+  "apps.detail.openSkillHint": "スキル詳細を表示",
+  "apps.detail.openMcpToolHint": "Playground で試す"
 }

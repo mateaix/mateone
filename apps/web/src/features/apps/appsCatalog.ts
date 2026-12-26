@@ -539,6 +539,102 @@ export function findAppsUsingPlugin(
   return out;
 }
 
+export function findAppsUsingSkill(
+  slug: string,
+  customApps: readonly ScenarioAppDef[] = [],
+): ScenarioAppDef[] {
+  const target = slug.trim().toLowerCase();
+  if (!target) return [];
+  const seen = new Set<string>();
+  const out: ScenarioAppDef[] = [];
+  for (const app of [...SCENARIO_APPS, ...customApps]) {
+    if (seen.has(app.id)) continue;
+    if ((app.skillSlugs ?? []).some((s) => s.trim().toLowerCase() === target)) {
+      seen.add(app.id);
+      out.push(app);
+    }
+  }
+  return out;
+}
+
+export function findAppsUsingMcpTool(
+  toolName: string,
+  customApps: readonly ScenarioAppDef[] = [],
+): ScenarioAppDef[] {
+  const target = toolName.trim().toLowerCase();
+  if (!target) return [];
+  const seen = new Set<string>();
+  const out: ScenarioAppDef[] = [];
+  for (const app of [...SCENARIO_APPS, ...customApps]) {
+    if (seen.has(app.id)) continue;
+    if ((app.mcpTools ?? []).some((t) => t.trim().toLowerCase() === target)) {
+      seen.add(app.id);
+      out.push(app);
+    }
+  }
+  return out;
+}
+
+function slugifyMcpNameForMatch(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 32);
+}
+
+export function findAppsUsingMcpServer(
+  server: {
+    name: string;
+    endpointOrCommand: string;
+    cachedTools?: ReadonlyArray<{ name: string }>;
+  },
+  customApps: readonly ScenarioAppDef[] = [],
+): ScenarioAppDef[] {
+  const allApps = [...SCENARIO_APPS, ...customApps];
+  const isSelfGw =
+    /rust mcp gateway/i.test(server.name) ||
+    /127\.0\.0\.1:8084|localhost:8084/i.test(server.endpointOrCommand);
+
+  const seen = new Set<string>();
+  const out: ScenarioAppDef[] = [];
+  if (isSelfGw) {
+    for (const app of allApps) {
+      if (seen.has(app.id)) continue;
+      if ((app.mcpTools ?? []).some((t) => t.trim() && !t.includes('__'))) {
+        seen.add(app.id);
+        out.push(app);
+      }
+    }
+    return out;
+  }
+
+  const slug = slugifyMcpNameForMatch(server.name);
+  const toolSet = new Set<string>();
+  for (const tl of server.cachedTools ?? []) {
+    const clean = tl.name.trim().toLowerCase();
+    if (!clean) continue;
+    toolSet.add(clean);
+    if (slug) toolSet.add(`${slug}__${clean}`);
+  }
+  const prefix = slug ? `${slug}__` : '';
+
+  for (const app of allApps) {
+    if (seen.has(app.id)) continue;
+    const matched = (app.mcpTools ?? []).some((raw) => {
+      const t = raw.trim().toLowerCase();
+      if (!t) return false;
+      return toolSet.has(t) || (prefix.length > 2 && t.startsWith(prefix));
+    });
+    if (matched) {
+      seen.add(app.id);
+      out.push(app);
+    }
+  }
+  return out;
+}
+
 export function buildCombinedAppPlaybook(
   apps: readonly ScenarioAppDef[],
   isZh: boolean,

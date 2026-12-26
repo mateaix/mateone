@@ -956,23 +956,24 @@ export function BotSettingsDrawer({
                 </button>
               </div>
               {starterPrompts.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
+                <div className="flex min-w-0 flex-wrap gap-1.5 pt-1">
                   {starterPrompts.map((item) => (
                     <span
                       key={item}
-                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+                      title={item}
+                      className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
                       style={{
                         backgroundColor: 'var(--mo-bg-surface)',
                         borderColor: 'var(--mo-border-default)',
                       }}
                     >
-                      <span>{item}</span>
+                      <span className="min-w-0 truncate">{item}</span>
                       <button
                         type="button"
                         onClick={() =>
                           setStarterPrompts((prev) => prev.filter((s) => s !== item))
                         }
-                        className="cursor-pointer rounded-full p-0.5 opacity-70 hover:opacity-100"
+                        className="shrink-0 cursor-pointer rounded-full p-0.5 opacity-70 hover:opacity-100"
                         aria-label={`Remove ${item}`}
                       >
                         <X className="h-2.5 w-2.5" />

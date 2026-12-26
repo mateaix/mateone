@@ -98,20 +98,20 @@ export function CompanionChatBanner({
 
   return (
     <div
-      className="mb-4 w-full rounded-2xl border p-4"
+      className="mb-4 w-full min-w-0 rounded-2xl border p-4"
       style={{
         backgroundColor: 'var(--mo-bg-surface)',
         borderColor: 'var(--mo-border-default)',
       }}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-semibold"
           >
             <CompanionAvatar emoji={norm.avatar.emoji} color={norm.avatar.color} name={norm.name} />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                 {norm.name}
@@ -285,13 +285,14 @@ export function CompanionChatBanner({
       )}
 
       {norm.avatar.starterPrompts.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex min-w-0 flex-wrap gap-1.5">
           {norm.avatar.starterPrompts.map((prompt) => (
             <button
               key={prompt}
               type="button"
+              title={prompt}
               onClick={() => onPickStarter(prompt)}
-              className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-colors"
+              className="mo-hover inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-left text-[11px] transition-colors"
               style={{
                 backgroundColor: 'var(--mo-bg-canvas)',
                 borderColor: 'var(--mo-border-default)',
@@ -299,7 +300,7 @@ export function CompanionChatBanner({
               }}
             >
               <Sparkles className="h-3 w-3 shrink-0" />
-              <span className="truncate">{prompt}</span>
+              <span className="min-w-0 truncate">{prompt}</span>
             </button>
           ))}
         </div>

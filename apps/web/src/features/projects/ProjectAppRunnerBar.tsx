@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Download,
   ExternalLink,
   Loader2,
   Play,
@@ -12,6 +13,7 @@ import { openWorkspaceFileNative } from '../../lib/localRuntime';
 import { isPureChatRoot } from '../workspace/directoryBrowseAdapter';
 import {
   fetchProjectRuntimeStatus,
+  installToolchain,
   startProjectRuntime,
   stopProjectRuntime,
   type ProjectRuntimeStatusDto,
@@ -29,6 +31,7 @@ export function ProjectAppRunnerBar({
   const { t } = useI18n();
   const [status, setStatus] = useState<ProjectRuntimeStatusDto | null>(null);
   const [busy, setBusy] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,6 +108,23 @@ export function ProjectAppRunnerBar({
     }
   };
 
+  const handleInstallRuntime = async () => {
+    if (!profile.runtimeRequired || installing) return;
+    setInstalling(true);
+    setError(null);
+    try {
+      const res = await installToolchain(profile.runtimeRequired);
+      if (!res.ok) {
+        setError(res.error || t('toolchains.installFailed', { name: profile.runtimeRequired }));
+      }
+      await loadStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   return (
     <div
       data-testid="project-app-runner-bar"
@@ -145,10 +165,23 @@ export function ProjectAppRunnerBar({
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {!profile.runtimeAvailable && profile.runtimeRequired ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-              <AlertTriangle className="h-3 w-3 shrink-0" />
-              <span>{t('projectRunner.missingRuntime', { name: profile.runtimeRequired })}</span>
-            </span>
+            <>
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                <span>{t('projectRunner.missingRuntime', { name: profile.runtimeRequired })}</span>
+              </span>
+              <button
+                type="button"
+                data-testid="project-runner-install-btn"
+                disabled={installing}
+                onClick={() => void handleInstallRuntime()}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+              >
+                {installing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3 shrink-0" />}
+                <span>{t('toolchains.install')}</span>
+              </button>
+            </>
           ) : profile.kind === 'native' ? (
             <button
               type="button"

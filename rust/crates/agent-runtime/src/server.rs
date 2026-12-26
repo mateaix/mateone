@@ -326,6 +326,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .merge(crate::server_orca::orca_routes())
         .merge(crate::server_projects::projects_routes())
         .merge(crate::project_runtime::project_runtime_routes())
+        .merge(crate::toolchains::toolchain_routes())
         .merge(crate::server_collab::collab_routes())
         .merge(crate::apps_store::apps_routes())
         .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))

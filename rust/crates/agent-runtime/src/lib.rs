@@ -40,6 +40,7 @@ pub mod server_orca;
 pub mod server_projects;
 pub mod server_schedules;
 pub mod server_security;
+pub mod toolchains;
 pub mod turn_guard;
 pub mod turn_queue;
 pub mod workspace_cleanup;

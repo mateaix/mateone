@@ -285,6 +285,47 @@ export function stopProjectRuntime(root: string): Promise<{ stopped: boolean; me
   });
 }
 
+export interface ToolchainItemDto {
+  id: string;
+  displayName: string;
+  purposeZh: string;
+  purposeEn: string;
+  installed: boolean;
+  version: string | null;
+  path: string | null;
+  source: 'managed' | 'system' | null;
+  canAutoInstall: boolean;
+  installCommand: string | null;
+  manualUrl: string;
+}
+
+export interface ToolchainsReportDto {
+  platform: string;
+  packageManager: string | null;
+  managedRuntimeDir: string;
+  items: ToolchainItemDto[];
+}
+
+export interface InstallToolchainResultDto {
+  ok: boolean;
+  id: string;
+  item: ToolchainItemDto;
+  output: string;
+  error: string | null;
+  manualUrl: string;
+}
+
+export function fetchToolchainsStatus(): Promise<ToolchainsReportDto> {
+  return projectsFetch<ToolchainsReportDto>('/v1/toolchains/status');
+}
+
+export function installToolchain(id: string): Promise<InstallToolchainResultDto> {
+  return projectsFetch<InstallToolchainResultDto>('/v1/toolchains/install', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+  });
+}
+
 export function saveProjectDeliverable(input: {
   root: string;
   filename: string;

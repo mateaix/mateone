@@ -34,6 +34,7 @@ import {
 } from './projectsStore';
 import { ProjectIsolatedCopiesPanel } from './ProjectIsolatedCopiesPanel';
 import { ProjectAppRunnerBar } from './ProjectAppRunnerBar';
+import { ProjectScheduleCard } from './ProjectScheduleCard';
 import { ProjectVersionPanel } from './ProjectVersionPanel';
 
 const KIND_APP_ICON: Record<ProjectKind, AppIconKey> = {
@@ -48,11 +49,13 @@ type DetailTab = 'overview' | 'docs' | 'files' | 'copies' | 'versions';
 
 export function ProjectsView({
   onOpenProjectInWorkspace,
+  onOpenScheduler,
 }: {
   onOpenProjectInWorkspace: (
     project: ManagedProject,
     opts?: { appIds?: string[]; starterPrompt?: string },
   ) => void;
+  onOpenScheduler?: () => void;
 }) {
   const { t, locale } = useI18n();
   const isZh = locale.startsWith('zh');
@@ -397,6 +400,11 @@ export function ProjectsView({
                     rootPath={activeProject.rootPath}
                     projectName={activeProject.name}
                     variant="card"
+                  />
+                  <ProjectScheduleCard
+                    rootPath={activeProject.rootPath}
+                    projectName={activeProject.name}
+                    onOpenScheduler={onOpenScheduler}
                   />
                   {activeProject.summary && (
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>

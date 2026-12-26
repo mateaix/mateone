@@ -23,6 +23,7 @@ import { SettingsDesktopUpdateSection } from './SettingsDesktopUpdateSection';
 import { SettingsDiagnosticsSection } from './SettingsDiagnosticsSection';
 import { SettingsEnterpriseConnectSection } from './SettingsEnterpriseConnectSection';
 import { SettingsNotificationsSection } from './SettingsNotificationsSection';
+import { SettingsToolchainsSection } from './SettingsToolchainsSection';
 import { SettingsTrustedWorkspacesSection } from './SettingsTrustedWorkspacesSection';
 import { useTheme } from '../../theme';
 import {
@@ -794,6 +795,8 @@ export function SettingsView() {
       <SettingsNotificationsSection />
 
       <SettingsDesktopUpdateSection />
+
+      <SettingsToolchainsSection />
 
       <SettingsDiagnosticsSection />
 

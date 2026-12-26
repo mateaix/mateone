@@ -396,6 +396,7 @@ function WorkspaceRoot() {
       />
     ) : section === 'projects' ? (
       <ProjectsView
+        onOpenScheduler={() => navigateSection('scheduler')}
         onOpenProjectInWorkspace={(_project, opts) => {
           setSelectedCompanion(null);
           setNewChatNonce((n) => n + 1);

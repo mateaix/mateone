@@ -239,6 +239,52 @@ export interface SavedDeliverableDto {
   checkpoint: VersionCheckpointResultDto | null;
 }
 
+export interface ProjectLaunchProfileDto {
+  kind: 'web' | 'static' | 'native' | 'none';
+  label: string;
+  runtimeRequired: string | null;
+  runtimeAvailable: boolean;
+  entryFile: string | null;
+  program: string | null;
+  args: string[];
+  defaultPort: number | null;
+  serveDir: string | null;
+}
+
+export interface ProjectRuntimeStatusDto {
+  root: string;
+  running: boolean;
+  managed: boolean;
+  pid: number | null;
+  port: number | null;
+  url: string | null;
+  startedAtMs: number | null;
+  exitCode: number | null;
+  logs: string[];
+  profile: ProjectLaunchProfileDto;
+}
+
+export function fetchProjectRuntimeStatus(root: string): Promise<ProjectRuntimeStatusDto> {
+  return projectsFetch<ProjectRuntimeStatusDto>('/v1/projects/runtime/status', {
+    method: 'POST',
+    body: JSON.stringify({ root }),
+  });
+}
+
+export function startProjectRuntime(root: string, port?: number): Promise<ProjectRuntimeStatusDto> {
+  return projectsFetch<ProjectRuntimeStatusDto>('/v1/projects/runtime/start', {
+    method: 'POST',
+    body: JSON.stringify({ root, port }),
+  });
+}
+
+export function stopProjectRuntime(root: string): Promise<{ stopped: boolean; message: string }> {
+  return projectsFetch<{ stopped: boolean; message: string }>('/v1/projects/runtime/stop', {
+    method: 'POST',
+    body: JSON.stringify({ root }),
+  });
+}
+
 export function saveProjectDeliverable(input: {
   root: string;
   filename: string;

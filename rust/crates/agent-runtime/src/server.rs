@@ -61,6 +61,7 @@ pub struct RuntimeAppState {
     pub collab_hub: Arc<crate::collab_hub::CollabHubStore>,
     pub scheduler: Arc<crate::local_scheduler::LocalSchedulerStore>,
     pub apps_store: Arc<crate::apps_store::AppsStateStore>,
+    pub project_runtime: Arc<crate::project_runtime::ProjectRuntimeManager>,
     pub http: reqwest::Client,
 }
 
@@ -95,6 +96,7 @@ impl RuntimeAppState {
             collab_hub: Arc::new(crate::collab_hub::CollabHubStore::open_at(collab_path)),
             scheduler: Arc::new(crate::local_scheduler::LocalSchedulerStore::open_at(schedules_path)),
             apps_store: Arc::new(crate::apps_store::AppsStateStore::open_at(apps_path)),
+            project_runtime: Arc::new(crate::project_runtime::ProjectRuntimeManager::new()),
             http,
         }
     }
@@ -323,6 +325,7 @@ pub fn build_router(state: RuntimeAppState) -> Router {
         .route("/v1/git/worktrees/remove", post(git_worktree_remove))
         .merge(crate::server_orca::orca_routes())
         .merge(crate::server_projects::projects_routes())
+        .merge(crate::project_runtime::project_runtime_routes())
         .merge(crate::server_collab::collab_routes())
         .merge(crate::apps_store::apps_routes())
         .route("/v1/project-context/notes", get(list_context_notes).post(upsert_context_note))

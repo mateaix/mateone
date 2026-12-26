@@ -36,6 +36,7 @@ import {
 } from '../projects/projectsApi';
 import { findProjectByRootPath } from '../projects/projectsStore';
 import { ProjectVersionPanel } from '../projects/ProjectVersionPanel';
+import { ProjectAppRunnerBar } from '../projects/ProjectAppRunnerBar';
 import { wrapHtmlForSandboxPreview } from './deliverableArtifacts';
 import { turnChangeSetToUnifiedDiff } from './diffViewHelpers';
 import { InteractiveDiffReviewer } from './InteractiveDiffReviewer';
@@ -235,6 +236,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
   const fileViewerRef = useRef<HTMLDivElement | null>(null);
   const selectedPreviewKind = getFilePreviewKind(selectedFile?.relativePath);
   const [fileViewMode, setFileViewMode] = useState<'preview' | 'source'>('source');
+  const [editingRoot, setEditingRoot] = useState(false);
 
   useEffect(() => {
     if (!selectedFile) return;
@@ -407,12 +409,41 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
             value={workspaceRoot}
             onChange={(e) => onWorkspaceRootChange(e.target.value)}
             placeholder={t('workspace.filesRootPlaceholder')}
-            className="h-7 min-w-0 flex-1 rounded-lg border px-2.5 font-mono text-[11px] outline-none"
-            style={{
-              backgroundColor: 'var(--mo-bg-canvas)',
-              borderColor: 'var(--mo-border-default)',
-            }}
+            title={workspaceRoot}
+            className="hidden"
           />
+          {editingRoot ? (
+            <input
+              autoFocus
+              value={workspaceRoot}
+              onChange={(e) => onWorkspaceRootChange(e.target.value)}
+              onBlur={() => setEditingRoot(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') setEditingRoot(false);
+              }}
+              placeholder={t('workspace.filesRootPlaceholder')}
+              className="h-7 min-w-0 flex-1 rounded-lg border px-2.5 font-mono text-[11px] outline-none"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                borderColor: 'var(--mo-composer-border-focus)',
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              data-testid="inspector-project-root-pill"
+              onClick={() => setEditingRoot(true)}
+              title={workspaceRoot}
+              className="mo-hover h-7 min-w-0 flex-1 cursor-pointer truncate rounded-lg border px-2.5 text-left text-[11px] font-medium"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              {workspaceRoot.split('/').filter(Boolean).pop() || workspaceRoot}
+            </button>
+          )}
           <button
             type="button"
             data-testid="inspector-pick-folder-btn"
@@ -873,6 +904,7 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
 
         {inspectorTab === 'terminal' && (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <ProjectAppRunnerBar rootPath={workspaceRoot} variant="compact" />
             <TerminalQuickCommandsBar
               workspaceRoot={workspaceRoot}
               onRunCommand={(cmd) => onRunCommand(cmd)}

@@ -37,9 +37,6 @@ export function LocalFileLinkChip({
   const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  const workspaceRoot = getStoredWorkspaceRoot();
-  const relPath = normalizeWorkspaceRelativePath(fileRef.path, workspaceRoot);
-  const absPath = resolveAbsolutePath(fileRef.path, workspaceRoot);
   const isDesktop = isTauriDesktop();
 
   useEffect(() => {
@@ -66,17 +63,28 @@ export function LocalFileLinkChip({
     };
   }, [menu]);
 
+  const resolveLivePaths = () => {
+    const liveRoot = getStoredWorkspaceRoot();
+    return {
+      relPath: normalizeWorkspaceRelativePath(fileRef.path, liveRoot),
+      absPath: resolveAbsolutePath(fileRef.path, liveRoot),
+    };
+  };
+
   const handleOpenInspector = () => {
+    const { relPath } = resolveLivePaths();
     dispatchOpenLocalFile(relPath, 'open', fileRef.line);
     setMenu(null);
   };
 
   const handleAttach = () => {
+    const { relPath } = resolveLivePaths();
     dispatchOpenLocalFile(relPath, 'attach');
     setMenu(null);
   };
 
   const handleCopyPath = () => {
+    const { absPath } = resolveLivePaths();
     void copyTextToClipboard(fileRef.line ? `${absPath}:${fileRef.line}` : absPath);
     setCopied(true);
     setTimeout(() => {
@@ -86,11 +94,13 @@ export function LocalFileLinkChip({
   };
 
   const handleReveal = () => {
+    const { absPath } = resolveLivePaths();
     void revealPathInFileManager(absPath);
     setMenu(null);
   };
 
   const handleOpenEditor = () => {
+    const { absPath } = resolveLivePaths();
     void openPathInEditor(absPath, fileRef.line);
     setMenu(null);
   };

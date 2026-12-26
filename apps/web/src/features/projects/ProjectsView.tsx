@@ -33,6 +33,7 @@ import {
   type ManagedProject,
 } from './projectsStore';
 import { ProjectIsolatedCopiesPanel } from './ProjectIsolatedCopiesPanel';
+import { ProjectAppRunnerBar } from './ProjectAppRunnerBar';
 import { ProjectVersionPanel } from './ProjectVersionPanel';
 
 const KIND_APP_ICON: Record<ProjectKind, AppIconKey> = {
@@ -392,6 +393,11 @@ export function ProjectsView({
 
               {tab === 'overview' && (
                 <div className="space-y-5">
+                  <ProjectAppRunnerBar
+                    rootPath={activeProject.rootPath}
+                    projectName={activeProject.name}
+                    variant="card"
+                  />
                   {activeProject.summary && (
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--mo-fg-secondary)' }}>
                       {activeProject.summary}

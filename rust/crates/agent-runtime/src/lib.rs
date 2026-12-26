@@ -26,6 +26,7 @@ pub mod port_scanner;
 pub mod process_monitor;
 pub mod project_context;
 pub mod project_engine;
+pub mod project_runtime;
 pub mod quick_commands;
 pub mod registry;
 pub mod rope;

@@ -187,6 +187,9 @@ export function useWorkspaceInspector(
     const trimmed = workspaceRoot.trim();
     if (trimmed && trimmed !== '.') return;
     if (isExplicitPureChatMode()) return;
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('session')) {
+      return;
+    }
     let cancelled = false;
     void fetchRuntimeDefaultCwd().then((cwd) => {
       if (!cancelled && cwd && !isExplicitPureChatMode()) {

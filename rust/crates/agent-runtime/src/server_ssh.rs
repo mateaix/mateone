@@ -31,10 +31,11 @@ use mateone_ssh_audit::{
     AuditQueryFilter, CommandAuditEntry, InteractiveCommandDetector,
 };
 use mateone_ssh_core::{
-    generate_local_ssh_key, list_local_ssh_keys, push_and_exec_script, sftp_list_dir, sftp_mkdir,
-    sftp_read_bytes, sftp_read_text, sftp_remove, sftp_rename, sftp_write_bytes, sftp_write_text,
-    HostAssetStore, HostKeyStore, PtySessionManager, SshConnectionPool, UpsertHostRequest,
-    DEFAULT_MICRO_BATCH_MS,
+    create_local_dir, generate_local_ssh_key, list_local_dir, list_local_ssh_keys,
+    push_and_exec_script, sftp_download_to_local_dir, sftp_list_dir, sftp_mkdir, sftp_read_bytes,
+    sftp_read_text, sftp_remove, sftp_rename, sftp_upload_local_file, sftp_write_bytes,
+    sftp_write_text_with_mode, HostAssetStore, HostConnectionStatus, HostKeyStore,
+    PtySessionManager, SshConnectionPool, SshTestResult, UpsertHostRequest, DEFAULT_MICRO_BATCH_MS,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
@@ -139,6 +140,7 @@ pub fn ssh_routes() -> Router<RuntimeAppState> {
         .route("/v1/ssh/tools", get(list_tools))
         .route("/v1/ssh/events", get(ssh_events_sse))
         .route("/v1/ssh/hosts", get(list_hosts).post(upsert_host))
+        .route("/v1/ssh/hosts/test-draft", post(test_draft_host))
         .route("/v1/ssh/hosts/import", post(import_ssh_config))
         .route("/v1/ssh/hosts/sync-local", post(sync_local_ssh_config_handler))
         .route("/v1/ssh/hosts/{id}", delete(delete_host))
@@ -158,6 +160,10 @@ pub fn ssh_routes() -> Router<RuntimeAppState> {
         .route("/v1/ssh/sftp/rename", post(sftp_rename_handler))
         .route("/v1/ssh/sftp/upload", post(sftp_upload_handler))
         .route("/v1/ssh/sftp/download", post(sftp_download_handler))
+        .route("/v1/ssh/sftp/upload-local", post(sftp_upload_local_handler))
+        .route("/v1/ssh/sftp/download-local", post(sftp_download_local_handler))
+        .route("/v1/ssh/local-fs/list", post(local_fs_list_handler))
+        .route("/v1/ssh/local-fs/mkdir", post(local_fs_mkdir_handler))
         .route("/v1/ssh/scripts/exec", post(script_exec_handler))
         .route("/v1/ssh/ops/metrics", post(metrics_handler))
         .route("/v1/ssh/ops/logs", post(logs_handler))
@@ -206,8 +212,28 @@ async fn ssh_events_sse(
 
 async fn list_hosts(State(state): State<RuntimeAppState>) -> impl IntoResponse {
     match state.ssh_ops.assets.list() {
-        Ok(items) => Json(items).into_response(),
+        Ok(mut items) => {
+            for item in &mut items {
+                if item.status == HostConnectionStatus::Connected
+                    && !state.ssh_ops.pool.is_connected(&item.id).await
+                {
+                    item.status = HostConnectionStatus::Disconnected;
+                }
+            }
+            Json(items).into_response()
+        }
         Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn test_draft_host(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<UpsertHostRequest>,
+) -> impl IntoResponse {
+    let result: Result<SshTestResult, _> = state.ssh_ops.pool.test_draft(&req).await;
+    match result {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => json_err(StatusCode::BAD_GATEWAY, e.to_string()).into_response(),
     }
 }
 
@@ -490,7 +516,15 @@ async fn handle_pty_ws(
 struct SftpPathReq { host_id: String, path: String }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SftpWriteReq { host_id: String, path: String, content: String, #[serde(default)] normalize_lf: Option<bool> }
+struct SftpWriteReq {
+    host_id: String,
+    path: String,
+    content: String,
+    #[serde(default)]
+    normalize_lf: Option<bool>,
+    #[serde(default)]
+    executable: bool,
+}
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SftpRemoveReq { host_id: String, path: String, #[serde(default)] is_dir: bool }
@@ -508,7 +542,16 @@ async fn sftp_read_handler(State(s): State<RuntimeAppState>, Json(req): Json<Sft
     }
 }
 async fn sftp_write_handler(State(s): State<RuntimeAppState>, Json(req): Json<SftpWriteReq>) -> impl IntoResponse {
-    match sftp_write_text(&s.ssh_ops.pool, &req.host_id, &req.path, &req.content, req.normalize_lf.unwrap_or(true)).await {
+    match sftp_write_text_with_mode(
+        &s.ssh_ops.pool,
+        &req.host_id,
+        &req.path,
+        &req.content,
+        req.normalize_lf.unwrap_or(true),
+        req.executable,
+    )
+    .await
+    {
         Ok(bytes) => Json(serde_json::json!({ "bytesWritten": bytes })).into_response(),
         Err(e) => json_err(StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
@@ -581,6 +624,173 @@ async fn sftp_download_handler(State(s): State<RuntimeAppState>, Json(req): Json
             "dataBase64": B64.encode(&bytes),
         }))
         .into_response(),
+        Err(e) => json_err(StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct LocalFsListReq {
+    #[serde(default)]
+    path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalFsMkdirReq {
+    parent_dir: String,
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SftpUploadLocalReq {
+    host_id: String,
+    local_path: String,
+    remote_dir: String,
+    #[serde(default)]
+    remote_name: Option<String>,
+    #[serde(default)]
+    transfer_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SftpDownloadLocalReq {
+    host_id: String,
+    remote_path: String,
+    local_dir: String,
+    #[serde(default)]
+    transfer_id: Option<String>,
+}
+
+async fn local_fs_list_handler(Json(req): Json<LocalFsListReq>) -> impl IntoResponse {
+    match tokio::task::spawn_blocking(move || list_local_dir(req.path.as_deref())).await {
+        Ok(Ok(listing)) => Json(listing).into_response(),
+        Ok(Err(e)) => json_err(StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn local_fs_mkdir_handler(Json(req): Json<LocalFsMkdirReq>) -> impl IntoResponse {
+    match tokio::task::spawn_blocking(move || create_local_dir(&req.parent_dir, &req.name)).await {
+        Ok(Ok(path)) => Json(serde_json::json!({ "path": path })).into_response(),
+        Ok(Err(e)) => json_err(StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn sftp_upload_local_handler(
+    State(s): State<RuntimeAppState>,
+    Json(req): Json<SftpUploadLocalReq>,
+) -> impl IntoResponse {
+    let tid = req
+        .transfer_id
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| format!("up_{}", uuid::Uuid::new_v4().simple()));
+    let tx_ops = s.ssh_ops.events_tx.clone();
+    let res = sftp_upload_local_file(
+        &s.ssh_ops.pool,
+        &req.host_id,
+        Path::new(&req.local_path),
+        &req.remote_dir,
+        req.remote_name.as_deref(),
+        &tid,
+        move |ev| {
+            let _ = tx_ops.send(SshRuntimeEvent {
+                event: "ssh:sftp-progress".to_string(),
+                payload: serde_json::to_value(&ev).unwrap_or_default(),
+                timestamp_ms: Utc::now().timestamp_millis(),
+            });
+        },
+    )
+    .await;
+    match res {
+        Ok(result) => {
+            let now = Utc::now().timestamp_millis();
+            let host_name = s
+                .ssh_ops
+                .assets
+                .get(&req.host_id)
+                .ok()
+                .flatten()
+                .map(|h| h.name)
+                .unwrap_or_else(|| req.host_id.clone());
+            s.ssh_ops.record_audit(CommandAuditEntry {
+                id: String::new(),
+                session_id: "sftp".into(),
+                host_id: req.host_id,
+                host_name,
+                actor: "operator".into(),
+                command: format!("sftp_upload {} -> {}", result.local_path, result.remote_path),
+                risk_level: "safe".into(),
+                review_id: None,
+                review_decision: None,
+                exit_code: Some(0),
+                duration_ms: 0,
+                stdout_preview: format!("{} bytes sha256={}", result.bytes, result.sha256),
+                started_at_ms: now,
+                finished_at_ms: Some(now),
+            });
+            Json(result).into_response()
+        }
+        Err(e) => json_err(StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    }
+}
+
+async fn sftp_download_local_handler(
+    State(s): State<RuntimeAppState>,
+    Json(req): Json<SftpDownloadLocalReq>,
+) -> impl IntoResponse {
+    let tid = req
+        .transfer_id
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| format!("dl_{}", uuid::Uuid::new_v4().simple()));
+    let tx_ops = s.ssh_ops.events_tx.clone();
+    let res = sftp_download_to_local_dir(
+        &s.ssh_ops.pool,
+        &req.host_id,
+        &req.remote_path,
+        Path::new(&req.local_dir),
+        &tid,
+        move |ev| {
+            let _ = tx_ops.send(SshRuntimeEvent {
+                event: "ssh:sftp-progress".to_string(),
+                payload: serde_json::to_value(&ev).unwrap_or_default(),
+                timestamp_ms: Utc::now().timestamp_millis(),
+            });
+        },
+    )
+    .await;
+    match res {
+        Ok(result) => {
+            let now = Utc::now().timestamp_millis();
+            let host_name = s
+                .ssh_ops
+                .assets
+                .get(&req.host_id)
+                .ok()
+                .flatten()
+                .map(|h| h.name)
+                .unwrap_or_else(|| req.host_id.clone());
+            s.ssh_ops.record_audit(CommandAuditEntry {
+                id: String::new(),
+                session_id: "sftp".into(),
+                host_id: req.host_id,
+                host_name,
+                actor: "operator".into(),
+                command: format!("sftp_download {} -> {}", result.remote_path, result.local_path),
+                risk_level: "safe".into(),
+                review_id: None,
+                review_decision: None,
+                exit_code: Some(0),
+                duration_ms: 0,
+                stdout_preview: format!("{} bytes sha256={}", result.bytes, result.sha256),
+                started_at_ms: now,
+                finished_at_ms: Some(now),
+            });
+            Json(result).into_response()
+        }
         Err(e) => json_err(StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
 }

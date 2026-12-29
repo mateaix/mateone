@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FolderOpen,
   KeyRound,
+  Loader2,
   Pencil,
   Plus,
   RefreshCw,
@@ -308,14 +309,15 @@ export function SshRemoteHostsPanel({
                           setBusyId(host.id);
                           void onConnect(host).finally(() => setBusyId(null));
                         }}
-                        className="mo-hover inline-flex h-8 cursor-pointer items-center rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
+                        className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
                         style={{
                           backgroundColor: 'var(--mo-bg-canvas)',
                           borderColor: 'var(--mo-border-default)',
                           color: 'var(--mo-fg-primary)',
                         }}
                       >
-                        {t('ssh.hosts.connect')}
+                        {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>{isBusy ? '连接中...' : t('ssh.hosts.connect')}</span>
                       </button>
                     )}
 

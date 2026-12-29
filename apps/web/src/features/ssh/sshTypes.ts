@@ -75,6 +75,12 @@ export interface SshConfigSyncResult {
   configPath: string;
 }
 
+export interface SshTestResult {
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+}
+
 export interface LocalSshKeyInfo {
   name: string;
   privateKeyPath: string;
@@ -127,6 +133,47 @@ export interface RemoteFileContent {
   lineEnding: LineEnding;
   sizeBytes: number;
   hadBom: boolean;
+  truncated?: boolean;
+  isBinary?: boolean;
+}
+
+export interface LocalFsEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  mtime?: number | null;
+}
+
+export interface LocalFsShortcut {
+  label: string;
+  path: string;
+}
+
+export interface LocalFsListing {
+  cwd: string;
+  parent?: string | null;
+  home: string;
+  shortcuts: LocalFsShortcut[];
+  entries: LocalFsEntry[];
+}
+
+export interface SftpTransferProgress {
+  transferId: string;
+  direction: 'upload' | 'download' | string;
+  fileName: string;
+  remotePath: string;
+  bytesTransferred: number;
+  totalBytes: number;
+  done: boolean;
+}
+
+export interface SftpTransferResult {
+  localPath: string;
+  remotePath: string;
+  fileName: string;
+  bytes: number;
+  sha256: string;
 }
 
 export interface ScriptExecResult {

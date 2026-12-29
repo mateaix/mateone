@@ -1,3 +1,4 @@
+mod drag_drop;
 mod open_files;
 mod ssh_bridge;
 
@@ -785,7 +786,16 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(DaemonSupervisorState::default())
         .manage(open_files::OpenFilesState::with_initial_targets(initial_open_targets))
+        .manage(drag_drop::DragDropState::default())
         .manage(ssh_bridge::SshDesktopState::open_default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(drag_ev) = event {
+                window
+                    .app_handle()
+                    .state::<drag_drop::DragDropState>()
+                    .handle_window_event(drag_ev);
+            }
+        })
         .setup(|app| {
             let state = app.state::<DaemonSupervisorState>();
             spawn_local_daemon(&state);
@@ -815,6 +825,8 @@ pub fn run() {
             desktop_window_start_dragging,
             desktop_print_webview,
             open_files::subscribe_open_code_files,
+            drag_drop::subscribe_desktop_drag_drop,
+            drag_drop::read_dropped_local_files,
             ssh_bridge::ssh_platform_profile,
             ssh_bridge::ssh_list_hosts,
             ssh_bridge::ssh_upsert_host,
@@ -823,6 +835,7 @@ pub fn run() {
             ssh_bridge::ssh_sync_local_config,
             ssh_bridge::ssh_list_local_keys,
             ssh_bridge::ssh_generate_local_key,
+            ssh_bridge::ssh_test_draft_host,
             ssh_bridge::ssh_connect_host,
             ssh_bridge::ssh_disconnect_host,
             ssh_bridge::ssh_pty_open,
@@ -837,6 +850,10 @@ pub fn run() {
             ssh_bridge::ssh_sftp_rename,
             ssh_bridge::ssh_sftp_upload,
             ssh_bridge::ssh_sftp_download,
+            ssh_bridge::ssh_sftp_upload_local,
+            ssh_bridge::ssh_sftp_download_local,
+            ssh_bridge::ssh_local_fs_list,
+            ssh_bridge::ssh_local_fs_mkdir,
             ssh_bridge::ssh_list_host_keys,
             ssh_bridge::ssh_remove_host_key,
             ssh_bridge::ssh_push_exec_script,

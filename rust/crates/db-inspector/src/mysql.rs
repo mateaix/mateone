@@ -244,6 +244,146 @@ pub async fn run_mysql_checks(driver: &dyn DbDriver, report: &mut InspectionRepo
             reason: e.to_string(),
         }),
     }
+
+    // 7. InnoDB row lock contention (from already-fetched status_map, zero extra round-trip)
+    if let (Some(curr_waits), Some(avg_ms)) = (
+        status_map.get("innodb_row_lock_current_waits").and_then(|s| s.parse::<i64>().ok()),
+        status_map.get("innodb_row_lock_time_avg").and_then(|s| s.parse::<i64>().ok()),
+    ) {
+        let total_waits = status_map
+            .get("innodb_row_lock_waits")
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0);
+        report.metrics.insert("rowLockCurrentWaits".into(), json!(curr_waits));
+        report.metrics.insert("rowLockAvgMs".into(), json!(avg_ms));
+        report.checks.push(InspectionCheck {
+            name: "row_lock_contention".into(),
+            status: if curr_waits > 0 || avg_ms >= 500 { "warn".into() } else { "ok".into() },
+            detail: format!("current={curr_waits}, avg={avg_ms}ms, total={total_waits}"),
+        });
+        if curr_waits > 0 || avg_ms >= 500 {
+            report.findings.push(InspectionFinding {
+                severity: FindingSeverity::P1,
+                category: "locks".into(),
+                title: format!("InnoDB 行锁争用偏高（当前等待 {curr_waits}，平均 {avg_ms} ms）"),
+                detail: "存在热点行更新或长事务持锁，建议排查锁等待链路并缩短事务粒度。".into(),
+                evidence: Some(format!("total_waits={total_waits}")),
+                suggested_sql: Some("SELECT * FROM performance_schema.data_lock_waits LIMIT 20;".into()),
+            });
+        }
+    }
+
+    // 8. Temp disk tables & full joins (from already-fetched status_map)
+    let tmp_disk = status_map
+        .get("created_tmp_disk_tables")
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let tmp_total = status_map
+        .get("created_tmp_tables")
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let full_joins = status_map
+        .get("select_full_join")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0);
+    if tmp_total >= 100.0 || full_joins > 0 {
+        let mut warn = false;
+        if tmp_total >= 100.0 {
+            let disk_pct = (tmp_disk / tmp_total) * 100.0;
+            report.metrics.insert("tmpDiskRatioPct".into(), json!(format!("{disk_pct:.1}%")));
+            if disk_pct >= 25.0 {
+                warn = true;
+                report.findings.push(InspectionFinding {
+                    severity: FindingSeverity::P2,
+                    category: "memory".into(),
+                    title: format!("磁盘临时表占比过高（{disk_pct:.1}%）"),
+                    detail: "大量 GROUP BY/ORDER BY 或大字段临时表落盘，建议优化查询或评估 tmp_table_size / max_heap_table_size。".into(),
+                    evidence: Some(format!("disk={tmp_disk:.0} / total={tmp_total:.0}")),
+                    suggested_sql: Some("SHOW VARIABLES LIKE '%tmp_table_size%';".into()),
+                });
+            }
+        }
+        if full_joins > 100 {
+            warn = true;
+            report.metrics.insert("selectFullJoin".into(), json!(full_joins));
+            report.findings.push(InspectionFinding {
+                severity: FindingSeverity::P2,
+                category: "indexes".into(),
+                title: format!("累计发生 {full_joins} 次无索引全表关联（Select_full_join）"),
+                detail: "存在 JOIN 条件缺少索引的 SQL，容易引发延迟抖动与 CPU 飙升。".into(),
+                evidence: None,
+                suggested_sql: None,
+            });
+        }
+        report.checks.push(InspectionCheck {
+            name: "temp_tables_and_joins".into(),
+            status: if warn { "warn".into() } else { "ok".into() },
+            detail: format!("tmp_disk={tmp_disk:.0}/{tmp_total:.0}, full_joins={full_joins}"),
+        });
+    }
+
+    // 9. 32-bit Auto-Increment headroom
+    match driver
+        .probe_rows(
+            "SELECT t.TABLE_SCHEMA, t.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE, c.COLUMN_TYPE, t.AUTO_INCREMENT \
+             FROM information_schema.TABLES t \
+             JOIN information_schema.COLUMNS c \
+               ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME \
+             WHERE c.EXTRA LIKE '%auto_increment%' \
+               AND c.DATA_TYPE IN ('int', 'mediumint', 'smallint') \
+               AND t.AUTO_INCREMENT IS NOT NULL \
+               AND t.TABLE_SCHEMA NOT IN ('mysql','information_schema','performance_schema','sys') \
+             ORDER BY t.AUTO_INCREMENT DESC LIMIT 20",
+            20,
+            PROBE_TIMEOUT_SECS,
+        )
+        .await
+    {
+        Ok((_, rows)) => {
+            let mut max_util = 0.0f64;
+            for r in &rows {
+                let schema = val_as_str(&r[0]);
+                let table = val_as_str(&r[1]);
+                let col = val_as_str(&r[2]);
+                let dtype = val_as_str(&r[3]).to_ascii_lowercase();
+                let col_type = val_as_str(&r[4]).to_ascii_lowercase();
+                let unsigned = col_type.contains("unsigned");
+                let curr = val_as_f64(&r[5]).unwrap_or(0.0);
+                let cap = match (dtype.as_str(), unsigned) {
+                    ("int", true) => 4_294_967_295.0,
+                    ("int", false) => 2_147_483_647.0,
+                    ("mediumint", true) => 16_777_215.0,
+                    ("mediumint", false) => 8_388_607.0,
+                    ("smallint", true) => 65_535.0,
+                    ("smallint", false) => 32_767.0,
+                    _ => continue,
+                };
+                let util_pct = (curr / cap) * 100.0;
+                if util_pct > max_util {
+                    max_util = util_pct;
+                }
+                if util_pct >= 70.0 {
+                    report.findings.push(InspectionFinding {
+                        severity: if util_pct >= 85.0 { FindingSeverity::P0 } else { FindingSeverity::P1 },
+                        category: "capacity".into(),
+                        title: format!("表 {schema}.{table}.{col} 自增主键使用率达 {util_pct:.1}%"),
+                        detail: format!("当前 AUTO_INCREMENT={curr:.0}，类型 {col_type} 上限 {cap:.0}，接近溢出风险。"),
+                        evidence: None,
+                        suggested_sql: Some(format!("ALTER TABLE `{schema}`.`{table}` MODIFY COLUMN `{col}` BIGINT{} NOT NULL AUTO_INCREMENT;", if unsigned { " UNSIGNED" } else { "" })),
+                    });
+                }
+            }
+            report.checks.push(InspectionCheck {
+                name: "auto_increment_headroom".into(),
+                status: if max_util >= 70.0 { "warn".into() } else { "ok".into() },
+                detail: format!("{} columns checked, peak={max_util:.1}%", rows.len()),
+            });
+        }
+        Err(e) => report.skipped_checks.push(SkippedCheck {
+            check: "auto_increment_headroom".into(),
+            reason: e.to_string(),
+        }),
+    }
 }
 
 async fn fetch_kv_map(driver: &dyn DbDriver, sql: &str) -> std::collections::HashMap<String, String> {

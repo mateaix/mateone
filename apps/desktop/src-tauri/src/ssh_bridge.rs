@@ -19,12 +19,13 @@ use mateone_ssh_audit::{
     SessionRecordingMeta,
 };
 use mateone_ssh_core::{
-    generate_local_ssh_key, list_local_ssh_keys, push_and_exec_script, sftp_list_dir, sftp_mkdir,
-    sftp_read_bytes, sftp_read_text, sftp_remove, sftp_rename, sftp_write_bytes, sftp_write_text,
-    HostAssetStore, HostKeyRecord, HostKeyStore, LocalSshKeyInfo, LocalSshKeysSnapshot,
-    PtySessionManager, PtySessionMeta, PtyStreamBatch, RemoteFileContent, RemoteFileEntry,
-    ScriptExecResult, SshConfigSyncResult, SshConnectionPool, SshHostAsset, UpsertHostRequest,
-    DEFAULT_MICRO_BATCH_MS,
+    create_local_dir, generate_local_ssh_key, list_local_dir, list_local_ssh_keys,
+    push_and_exec_script, sftp_download_to_local_dir, sftp_list_dir, sftp_mkdir, sftp_read_bytes,
+    sftp_read_text, sftp_remove, sftp_rename, sftp_upload_local_file, sftp_write_bytes,
+    sftp_write_text_with_mode, HostAssetStore, HostKeyRecord, HostKeyStore, LocalFsListing,
+    LocalSshKeyInfo, LocalSshKeysSnapshot, PtySessionManager, PtySessionMeta, PtyStreamBatch,
+    RemoteFileContent, RemoteFileEntry, ScriptExecResult, SftpTransferResult, SshConfigSyncResult,
+    SshConnectionPool, SshHostAsset, SshTestResult, UpsertHostRequest, DEFAULT_MICRO_BATCH_MS,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
@@ -181,6 +182,14 @@ pub fn ssh_generate_local_key(
     passphrase: Option<String>,
 ) -> Result<LocalSshKeyInfo, String> {
     generate_local_ssh_key(name.as_deref(), passphrase.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn ssh_test_draft_host(
+    state: State<'_, SshDesktopState>,
+    req: UpsertHostRequest,
+) -> Result<SshTestResult, String> {
+    state.pool.test_draft(&req).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -391,16 +400,114 @@ pub async fn ssh_sftp_write(
     path: String,
     content: String,
     normalize_lf: Option<bool>,
+    executable: Option<bool>,
 ) -> Result<u64, String> {
-    sftp_write_text(
+    sftp_write_text_with_mode(
         &state.pool,
         &host_id,
         &path,
         &content,
         normalize_lf.unwrap_or(true),
+        executable.unwrap_or(false),
     )
     .await
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn ssh_local_fs_list(path: Option<String>) -> Result<LocalFsListing, String> {
+    tokio::task::spawn_blocking(move || list_local_dir(path.as_deref()))
+        .await
+        .map_err(|e| format!("list local dir task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn ssh_local_fs_mkdir(parent_dir: String, name: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || create_local_dir(&parent_dir, &name))
+        .await
+        .map_err(|e| format!("create local dir task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn ssh_sftp_upload_local(
+    app: AppHandle,
+    state: State<'_, SshDesktopState>,
+    host_id: String,
+    local_path: String,
+    remote_dir: String,
+    remote_name: Option<String>,
+    transfer_id: Option<String>,
+) -> Result<SftpTransferResult, String> {
+    let tid = transfer_id
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| format!("up_{}", Utc::now().timestamp_micros()));
+    let app_clone = app.clone();
+    let res = sftp_upload_local_file(
+        &state.pool,
+        &host_id,
+        std::path::Path::new(&local_path),
+        &remote_dir,
+        remote_name.as_deref(),
+        &tid,
+        move |ev| {
+            let _ = app_clone.emit("ssh:sftp-progress", &ev);
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    state.record_audit_best_effort(
+        "sftp",
+        &host_id,
+        &format!("sftp_upload {} -> {}", res.local_path, res.remote_path),
+        "safe",
+        None,
+        None,
+        Some(0),
+        0,
+        &format!("{} bytes sha256={}", res.bytes, res.sha256),
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn ssh_sftp_download_local(
+    app: AppHandle,
+    state: State<'_, SshDesktopState>,
+    host_id: String,
+    remote_path: String,
+    local_dir: String,
+    transfer_id: Option<String>,
+) -> Result<SftpTransferResult, String> {
+    let tid = transfer_id
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| format!("dl_{}", Utc::now().timestamp_micros()));
+    let app_clone = app.clone();
+    let res = sftp_download_to_local_dir(
+        &state.pool,
+        &host_id,
+        &remote_path,
+        std::path::Path::new(&local_dir),
+        &tid,
+        move |ev| {
+            let _ = app_clone.emit("ssh:sftp-progress", &ev);
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    state.record_audit_best_effort(
+        "sftp",
+        &host_id,
+        &format!("sftp_download {} -> {}", res.remote_path, res.local_path),
+        "safe",
+        None,
+        None,
+        Some(0),
+        0,
+        &format!("{} bytes sha256={}", res.bytes, res.sha256),
+    );
+    Ok(res)
 }
 
 #[tauri::command]

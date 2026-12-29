@@ -29,6 +29,12 @@ import {
 } from './composerImages';
 import { serializePastedTextTag } from './composerLongPaste';
 import { readExtraDirs, serializeExtraDirTags } from './extraDirsStore';
+import {
+  extractInlineDbMentions,
+  listDbConnections,
+  listDbTables,
+  type DbConnectionAsset,
+} from '../database/dbApi';
 import type { AttachedContextChip } from './composerPalette';
 import {
   buildStableLocalModelSelection,
@@ -574,11 +580,81 @@ export function reconcileLocalModelSelectionPure(
 export async function resolveAttachedContextPure(
   workspaceRoot: string,
   chips: AttachedContextChip[],
+  promptText?: string,
 ): Promise<string> {
   const extraDirs = readExtraDirs(workspaceRoot);
-  if (chips.length === 0 && extraDirs.length === 0) return '';
+  const inlineDbRefs = promptText ? extractInlineDbMentions(promptText) : [];
+  const dbChips = chips.filter((c) => c.type === 'db');
+  const hasDbWork = dbChips.length > 0 || inlineDbRefs.length > 0;
+  if (chips.length === 0 && extraDirs.length === 0 && !hasDbWork) return '';
+  let cachedDbConns: DbConnectionAsset[] | null = null;
+  const loadDbConns = async (): Promise<DbConnectionAsset[]> => {
+    if (cachedDbConns) return cachedDbConns;
+    try {
+      const ctrl = new AbortController();
+      const timer = globalThis.setTimeout(() => ctrl.abort(), 2500);
+      try {
+        cachedDbConns = await listDbConnections(ctrl.signal);
+      } finally {
+        globalThis.clearTimeout(timer);
+      }
+    } catch {
+      cachedDbConns = [];
+    }
+    return cachedDbConns;
+  };
+  const resolveSingleDbContext = async (ref: string, preferredConnId?: string): Promise<string> => {
+    const conns = await loadDbConns();
+    const targetLower = ref.trim().toLowerCase();
+    const match = conns.find(
+      (c) =>
+        (preferredConnId && c.id === preferredConnId) ||
+        c.id.toLowerCase() === targetLower ||
+        c.name.toLowerCase() === targetLower,
+    );
+    if (!match) {
+      return `<database ref="${ref}">[not found in saved connections — call db_connections_list first]</database>`;
+    }
+    const headerAttrs = [
+      `id="${match.id}"`,
+      `name="${match.name}"`,
+      `engine="${match.engine}"`,
+      `environment="${match.environment}"`,
+      `readOnly="${match.readOnlyLock}"`,
+      match.database ? `database="${match.database}"` : '',
+      match.detectedVariant ? `variant="${match.detectedVariant}"` : '',
+      match.detectedVersion ? `version="${match.detectedVersion}"` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    let tableLines = '';
+    try {
+      const tables = await Promise.race([
+        listDbTables(match.id),
+        new Promise<never>((_, reject) =>
+          globalThis.setTimeout(() => reject(new Error('timeout')), 2500),
+        ),
+      ]);
+      const sample = tables.slice(0, 60).map((tb) => {
+        const prefix = tb.schema ? `${tb.schema}.` : '';
+        const rowsPart = tb.estimatedRows !== undefined ? ` (~${tb.estimatedRows} rows)` : '';
+        const commentPart = tb.comment ? ` — ${tb.comment}` : '';
+        return `- ${prefix}${tb.name} [${tb.tableType}]${rowsPart}${commentPart}`;
+      });
+      if (sample.length > 0) {
+        const more = tables.length > 60 ? `\n- ... (+${tables.length - 60} more tables)` : '';
+        tableLines = `\nTables (${tables.length}):\n${sample.join('\n')}${more}`;
+      }
+    } catch {
+      tableLines = '\nTables: [unavailable right now — call db_schema_inspect if reachable]';
+    }
+    return `<database ${headerAttrs}>${tableLines}\nUse connectionId="${match.id}" with db_schema_inspect / db_query_readonly / db_explain / db_health_inspect.\n</database>`;
+  };
   const sections = await Promise.all(
     chips.map(async (chip) => {
+      if (chip.type === 'db') {
+        return resolveSingleDbContext(chip.label, chip.connectionId);
+      }
       if (chip.type === 'file' && chip.path) {
         try {
           const { result: res } = await readWorkspaceFile(workspaceRoot, chip.path, 16 * 1024);
@@ -596,7 +672,8 @@ export async function resolveAttachedContextPure(
         }
       }
       if (chip.type === 'local-file') {
-        return `<attached-file name="${chip.label}">\n${chip.content ?? ''}\n</attached-file>`;
+        const pathAttr = chip.path ? ` path="${chip.path}"` : '';
+        return `<attached-file name="${chip.label}"${pathAttr}>\n${chip.content ?? ''}\n</attached-file>`;
       }
       if (chip.type === 'pasted-text') {
         return serializePastedTextTag(chip);
@@ -613,6 +690,18 @@ export async function resolveAttachedContextPure(
       return '';
     }),
   );
+  if (inlineDbRefs.length > 0) {
+    const covered = new Set<string>();
+    for (const c of dbChips) {
+      covered.add(c.label.toLowerCase());
+      if (c.connectionId) covered.add(c.connectionId.toLowerCase());
+    }
+    const extraRefs = inlineDbRefs.filter((r) => !covered.has(r.toLowerCase()));
+    if (extraRefs.length > 0) {
+      const dbBlocks = await Promise.all(extraRefs.map((ref) => resolveSingleDbContext(ref)));
+      sections.push(...dbBlocks);
+    }
+  }
   if (extraDirs.length > 0) {
     sections.push(serializeExtraDirTags(extraDirs));
   }

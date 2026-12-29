@@ -550,6 +550,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps) {
         }}
         onDrop={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           dragDepthRef.current = 0;
           onDraggingFilesChange(false);
           onAttachLocalFiles(e.dataTransfer?.files ?? null);

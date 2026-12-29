@@ -52,6 +52,14 @@ export interface DbConnectionAsset {
   updatedAtMs: number;
 }
 
+export interface DbConnectionTestResult {
+  ok: boolean;
+  latencyMs: number;
+  detectedVariant?: string;
+  detectedVersion?: string;
+  fingerprint?: DbFingerprint;
+}
+
 export interface UpsertDbConnectionPayload {
   id?: string;
   name: string;
@@ -130,6 +138,21 @@ export interface SqlAnalysis {
   limitInjected: boolean;
   warnings: string[];
   blockReason?: string;
+}
+
+export interface SqlFormatResult {
+  formattedSql: string;
+  elapsedMs: number;
+}
+
+export interface SqlLintResult {
+  valid: boolean;
+  errorMessage?: string;
+  errorLine?: number;
+  errorColumn?: number;
+  statementCount: number;
+  analysis: SqlAnalysis;
+  elapsedMs: number;
 }
 
 export interface DbSqlProposal {
@@ -298,7 +321,8 @@ async function dbFetch<T>(
   }
 }
 
-export const listDbConnections = () => dbFetch<DbConnectionAsset[]>('/v1/db/connections');
+export const listDbConnections = (signal?: AbortSignal) =>
+  dbFetch<DbConnectionAsset[]>('/v1/db/connections', { signal });
 
 export const saveDbConnection = (payload: UpsertDbConnectionPayload) =>
   dbFetch<DbConnectionAsset>(
@@ -318,6 +342,17 @@ export const testDbConnection = (id: string, signal?: AbortSignal) =>
   dbFetch<DbConnectionAsset>(`/v1/db/connections/${encodeURIComponent(id)}/test`, {
     method: 'POST',
     body: '{}',
+    signal,
+    timeoutMs: 15_000,
+  });
+
+export const testDbDraftConnection = (
+  payload: UpsertDbConnectionPayload,
+  signal?: AbortSignal,
+) =>
+  dbFetch<DbConnectionTestResult>('/v1/db/connections/test-draft', {
+    method: 'POST',
+    body: JSON.stringify(payload),
     signal,
     timeoutMs: 15_000,
   });
@@ -397,6 +432,25 @@ export const explainDbSql = (id: string, sql: string, signal?: AbortSignal) =>
       signal,
     },
   );
+
+export const formatDbSql = (sql: string, engine?: DbEngineId, compact = false) =>
+  dbFetch<SqlFormatResult>('/v1/db/sql/format', {
+    method: 'POST',
+    body: JSON.stringify({ sql, engine, compact }),
+    timeoutMs: 8_000,
+  });
+
+export const lintDbSql = (
+  sql: string,
+  opts?: { engine?: DbEngineId; connectionId?: string },
+  signal?: AbortSignal,
+) =>
+  dbFetch<SqlLintResult>('/v1/db/sql/lint', {
+    method: 'POST',
+    body: JSON.stringify({ sql, engine: opts?.engine, connectionId: opts?.connectionId }),
+    signal,
+    timeoutMs: 8_000,
+  });
 
 export const approveDbProposal = (connectionId: string, proposalId: string, approved: boolean) =>
   dbFetch<DbSqlProposal>(
@@ -481,6 +535,34 @@ export function parseDbSlashCommand(
   };
 }
 
-export function openDbDrawer(detail?: { tab?: 'connections' | 'console' | 'inspect' | 'audit'; connectionId?: string }) {
+export function extractInlineDbMentions(text: string): string[] {
+  if (!text) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+  const re = /(?:^|[\s(（])@db:([A-Za-z0-9._\-\u4e00-\u9fa5]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m[1]) add(m[1]);
+  }
+  const slash = parseDbSlashCommand(text);
+  if (slash?.action === 'query' && slash.target) {
+    add(slash.target);
+  }
+  return out;
+}
+
+export function openDbDrawer(detail?: {
+  tab?: 'connections' | 'console' | 'inspect' | 'audit';
+  connectionId?: string;
+  initialSql?: string;
+}) {
   window.dispatchEvent(new CustomEvent(OPEN_DB_DRAWER_EVENT, { detail }));
 }

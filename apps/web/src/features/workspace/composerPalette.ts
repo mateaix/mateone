@@ -48,18 +48,22 @@ export interface MemorySummary {
 
 export interface AtResourceItem {
   key: string;
-  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'skill' | 'mcp';
+  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'skill' | 'mcp' | 'db';
   name: string;
   relPath: string;
   subtitle?: string;
   content?: string;
   avatarEmoji?: string | null;
   avatarColor?: string;
+  connectionId?: string;
+  engine?: string;
+  environment?: string;
+  readOnly?: boolean;
 }
 
 export interface AttachedContextChip {
   key: string;
-  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'skill' | 'mcp' | 'local-file' | 'image' | 'pasted-text';
+  type: 'file' | 'git-diff' | 'bot' | 'memory' | 'skill' | 'mcp' | 'db' | 'local-file' | 'image' | 'pasted-text';
   label: string;
   path?: string;
   content?: string;
@@ -67,6 +71,10 @@ export interface AttachedContextChip {
   dataUrl?: string;
   sizeBytes?: number;
   lineCount?: number;
+  connectionId?: string;
+  engine?: string;
+  environment?: string;
+  readOnly?: boolean;
 }
 
 export const BUILTIN_SLASH_COMMANDS: SlashCommandItem[] = [

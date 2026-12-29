@@ -309,4 +309,175 @@ pub async fn run_postgres_checks(driver: &dyn DbDriver, report: &mut InspectionR
             }
         }
     }
+
+    // 8. Transaction ID wraparound age
+    match driver
+        .probe_rows(
+            "SELECT datname, age(datfrozenxid)::bigint FROM pg_database WHERE datname = current_database()",
+            1,
+            PROBE_TIMEOUT_SECS,
+        )
+        .await
+    {
+        Ok((_, rows)) if !rows.is_empty() => {
+            let age = val_as_i64(&rows[0][1]).unwrap_or(0).max(0);
+            let pct = (age as f64 / 2_147_483_647.0) * 100.0;
+            report.metrics.insert("txidAge".into(), json!(age));
+            report.metrics.insert("txidWraparoundPct".into(), json!(format!("{pct:.1}%")));
+            report.checks.push(InspectionCheck {
+                name: "txid_wraparound".into(),
+                status: if pct >= 25.0 { "warn".into() } else { "ok".into() },
+                detail: format!("age={age} ({pct:.1}%)"),
+            });
+            if pct >= 50.0 {
+                report.findings.push(InspectionFinding {
+                    severity: FindingSeverity::P0,
+                    category: "vacuum".into(),
+                    title: format!("事务 ID 回卷风险极高（{pct:.1}%）"),
+                    detail: format!("当前库 datfrozenxid 年龄 {age}，接近 2^31 强制停机阈值，请立即排查阻碍 freeze 的长事务/孤儿复制槽并执行 VACUUM FREEZE。"),
+                    evidence: None,
+                    suggested_sql: Some("SELECT relname, age(relfrozenxid) AS xid_age, pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class WHERE relkind = 'r' ORDER BY age(relfrozenxid) DESC LIMIT 10;".into()),
+                });
+            } else if pct >= 25.0 {
+                report.findings.push(InspectionFinding {
+                    severity: FindingSeverity::P1,
+                    category: "vacuum".into(),
+                    title: format!("事务 ID 年龄偏高（{pct:.1}%）"),
+                    detail: format!("当前库 datfrozenxid 年龄 {age}，建议提前检查最老表与 autovacuum_freeze_max_age 配置。"),
+                    evidence: None,
+                    suggested_sql: Some("SELECT relname, age(relfrozenxid) AS xid_age, pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class WHERE relkind = 'r' ORDER BY age(relfrozenxid) DESC LIMIT 10;".into()),
+                });
+            }
+        }
+        Err(e) => report.skipped_checks.push(SkippedCheck {
+            check: "txid_wraparound".into(),
+            reason: e.to_string(),
+        }),
+        _ => {}
+    }
+
+    // 9. Invalid / unusable indexes
+    match driver
+        .probe_rows(
+            "SELECT n.nspname || '.' || c.relname \
+             FROM pg_index i \
+             JOIN pg_class c ON c.oid = i.indexrelid \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE NOT i.indisvalid LIMIT 10",
+            10,
+            PROBE_TIMEOUT_SECS,
+        )
+        .await
+    {
+        Ok((_, rows)) => {
+            report.checks.push(InspectionCheck {
+                name: "invalid_indexes".into(),
+                status: if rows.is_empty() { "ok".into() } else { "warn".into() },
+                detail: format!("{} invalid indexes", rows.len()),
+            });
+            if !rows.is_empty() {
+                let names: Vec<String> = rows
+                    .iter()
+                    .filter_map(|r| r.first().map(val_as_str).filter(|s| !s.is_empty()))
+                    .collect();
+                let first_idx = names.first().cloned().unwrap_or_default();
+                report.findings.push(InspectionFinding {
+                    severity: FindingSeverity::P1,
+                    category: "indexes".into(),
+                    title: format!("发现 {} 个无效索引（INVALID）", rows.len()),
+                    detail: "通常由 CREATE INDEX CONCURRENTLY 中断造成，仍占用写入开销但不会被查询优化器使用。".into(),
+                    evidence: Some(names.join(", ")),
+                    suggested_sql: if first_idx.is_empty() {
+                        None
+                    } else {
+                        Some(format!("REINDEX INDEX CONCURRENTLY {first_idx};"))
+                    },
+                });
+            }
+        }
+        Err(e) => report.skipped_checks.push(SkippedCheck {
+            check: "invalid_indexes".into(),
+            reason: e.to_string(),
+        }),
+    }
+
+    // 10. Hot sequential-scan large tables
+    match driver
+        .probe_rows(
+            "SELECT schemaname || '.' || relname, seq_scan::bigint, COALESCE(idx_scan, 0)::bigint, n_live_tup::bigint \
+             FROM pg_stat_user_tables \
+             WHERE n_live_tup > 10000 AND seq_scan > 50 AND seq_scan > COALESCE(idx_scan, 0) * 2 \
+             ORDER BY seq_scan DESC LIMIT 5",
+            5,
+            PROBE_TIMEOUT_SECS,
+        )
+        .await
+    {
+        Ok((_, rows)) => {
+            report.checks.push(InspectionCheck {
+                name: "seq_scan_hotspots".into(),
+                status: if rows.is_empty() { "ok".into() } else { "warn".into() },
+                detail: format!("{} hot seq-scan tables", rows.len()),
+            });
+            for r in rows.iter().take(3) {
+                let tbl = val_as_str(&r[0]);
+                let seq_scan = val_as_i64(&r[1]).unwrap_or(0);
+                let idx_scan = val_as_i64(&r[2]).unwrap_or(0);
+                let live_tup = val_as_i64(&r[3]).unwrap_or(0);
+                report.findings.push(InspectionFinding {
+                    severity: if live_tup > 100_000 { FindingSeverity::P1 } else { FindingSeverity::P2 },
+                    category: "indexes".into(),
+                    title: format!("大表 {tbl} 存在高频全表扫描"),
+                    detail: format!("预估行数 {live_tup}，seq_scan={seq_scan} 远超 idx_scan={idx_scan}，建议结合高频 WHERE 条件评估新增索引。"),
+                    evidence: None,
+                    suggested_sql: Some(format!("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname || '.' || tablename = '{tbl}';")),
+                });
+            }
+        }
+        Err(e) => report.skipped_checks.push(SkippedCheck {
+            check: "seq_scan_hotspots".into(),
+            reason: e.to_string(),
+        }),
+    }
+
+    // 11. Database storage & temp file spills
+    match driver
+        .probe_rows(
+            "SELECT pg_database_size(current_database())::bigint, COALESCE(temp_files, 0)::bigint, COALESCE(temp_bytes, 0)::bigint \
+             FROM pg_stat_database WHERE datname = current_database()",
+            1,
+            PROBE_TIMEOUT_SECS,
+        )
+        .await
+    {
+        Ok((_, rows)) if !rows.is_empty() => {
+            let db_bytes = val_as_f64(&rows[0][0]).unwrap_or(0.0);
+            let temp_files = val_as_i64(&rows[0][1]).unwrap_or(0);
+            let temp_bytes = val_as_f64(&rows[0][2]).unwrap_or(0.0);
+            let db_mb = db_bytes / 1_048_576.0;
+            let temp_mb = temp_bytes / 1_048_576.0;
+            report.metrics.insert("dbSizeMB".into(), json!(format!("{db_mb:.1}")));
+            report.metrics.insert("tempSpillMB".into(), json!(format!("{temp_mb:.1}")));
+            report.checks.push(InspectionCheck {
+                name: "storage_and_temp_spills".into(),
+                status: if temp_mb >= 100.0 { "warn".into() } else { "ok".into() },
+                detail: format!("db={db_mb:.1}MB, temp={temp_mb:.1}MB ({temp_files} files)"),
+            });
+            if temp_mb >= 100.0 {
+                report.findings.push(InspectionFinding {
+                    severity: FindingSeverity::P2,
+                    category: "memory".into(),
+                    title: format!("临时文件落盘偏多（{temp_mb:.1} MB / {temp_files} 次）"),
+                    detail: "排序或 Hash Join 超出 work_mem 触发磁盘溢写，建议检查慢查询并按需调优会话级或库级 work_mem。".into(),
+                    evidence: None,
+                    suggested_sql: Some("SHOW work_mem;".into()),
+                });
+            }
+        }
+        Err(e) => report.skipped_checks.push(SkippedCheck {
+            check: "storage_and_temp_spills".into(),
+            reason: e.to_string(),
+        }),
+        _ => {}
+    }
 }

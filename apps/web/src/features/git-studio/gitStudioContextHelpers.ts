@@ -51,6 +51,26 @@ export function joinWorkspacePath(rootPath: string, relPath: string): string {
   return `${cleanRoot}${sep}${normalizedRel}`;
 }
 
+export function extractPathBasename(relPath: string): string {
+  const trimmed = relPath.trim().replace(/[\\/]+$/, '');
+  if (!trimmed) return '';
+  const idx = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  return idx >= 0 ? trimmed.slice(idx + 1) : trimmed;
+}
+
+export function formatPathWithLine(
+  path: string,
+  startLine?: number | null,
+  endLine?: number | null,
+): string {
+  if (!path) return '';
+  if (!startLine || startLine <= 0) return path;
+  if (endLine && endLine > startLine) {
+    return `${path}:${startLine}-${endLine}`;
+  }
+  return `${path}:${startLine}`;
+}
+
 export function appendGitignoreEntry(
   existingContent: string,
   relPath: string,

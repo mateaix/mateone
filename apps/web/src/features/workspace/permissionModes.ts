@@ -134,6 +134,8 @@ export function isReadOnlyToolName(toolName: string): boolean {
     lower.includes('log') ||
     lower.includes('get_') ||
     lower.includes('fetch_') ||
-    lower.includes('snapshot')
+    lower.includes('snapshot') ||
+    lower.includes('discover') ||
+    lower.includes('explain')
   );
 }

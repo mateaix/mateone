@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 import { useI18n } from '../../i18n';
+import {
+  formatAttachmentSize,
+  isLikelyBinaryFileName,
+  readDroppedLocalFiles,
+} from '../../lib/desktopDragDrop';
 import { fuzzyFindWorkspaceFiles } from '../../lib/localRuntime';
 import { normalizeBotProfile } from '../bots/companionTypes';
 import {
@@ -23,6 +28,13 @@ import {
   type SkillSummary,
   type SlashCommandItem,
 } from './composerPalette';
+import {
+  listDbConnections,
+  OPEN_DB_DRAWER_EVENT,
+  openDbDrawer,
+  type DbConnectionAsset,
+} from '../database/dbApi';
+import { DB_ENGINE_META } from '../database/icons/dbIcons';
 import { normalizeMcpDisplayEndpoint } from '../marketplace/skillMarkdownParser';
 import {
   buildMcpServerChip,
@@ -87,8 +99,16 @@ export function useWorkspacePaletteActions(params: {
 
   const [paletteIndex, setPaletteIndex] = useState(0);
   const [fuzzyFiles, setFuzzyFiles] = useState<AtResourceItem[]>([]);
+  const [dbConnections, setDbConnections] = useState<DbConnectionAsset[]>([]);
+  const [dbFetchedAt, setDbFetchedAt] = useState(0);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const clearAttachmentNotice = useCallback(() => setAttachmentNotice(null), []);
+
+  useEffect(() => {
+    const onRefreshDb = () => setDbFetchedAt(0);
+    window.addEventListener(OPEN_DB_DRAWER_EVENT, onRefreshDb);
+    return () => window.removeEventListener(OPEN_DB_DRAWER_EVENT, onRefreshDb);
+  }, []);
 
   const handleAttachPastedText = useCallback(
     (text: string) => {
@@ -138,12 +158,35 @@ export function useWorkspacePaletteActions(params: {
         }
       }
 
-      for (const file of textFiles.slice(0, 5)) {
+      for (const file of textFiles.slice(0, 10)) {
+        if (isLikelyBinaryFileName(file.name)) {
+          additions.push({
+            key: `local-file:${file.name}:${file.size}`,
+            type: 'local-file',
+            label: file.name,
+            sizeBytes: file.size,
+            content: `[Binary attachment: ${file.name} (${formatAttachmentSize(file.size)})]`,
+          });
+          continue;
+        }
+        const headBuf = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
+        if (headBuf.includes(0)) {
+          additions.push({
+            key: `local-file:${file.name}:${file.size}`,
+            type: 'local-file',
+            label: file.name,
+            sizeBytes: file.size,
+            content: `[Binary attachment: ${file.name} (${formatAttachmentSize(file.size)})]`,
+          });
+          continue;
+        }
         const content = (await file.text()).slice(0, 64 * 1024);
         additions.push({
           key: `local-file:${file.name}:${file.size}`,
           type: 'local-file',
           label: file.name,
+          sizeBytes: file.size,
+          lineCount: content ? content.split(/\r?\n/).length : 0,
           content,
         });
       }
@@ -180,7 +223,111 @@ export function useWorkspacePaletteActions(params: {
     [setAttachedChips, t],
   );
 
+  const handleAttachDroppedPaths = useCallback(
+    async (paths: string[]) => {
+      if (!paths || paths.length === 0) return;
+      const payloads = await readDroppedLocalFiles(paths);
+      if (payloads.length === 0) return;
+
+      const notices: string[] = [];
+      const additions: AttachedContextChip[] = [];
+
+      for (const item of payloads) {
+        if (item.kind === 'image' && item.dataUrl) {
+          additions.push({
+            key: `image:${item.path}:${item.sizeBytes}`,
+            type: 'image',
+            label: item.name,
+            path: item.path,
+            mimeType: item.mimeType ?? 'image/png',
+            dataUrl: item.dataUrl,
+            sizeBytes: item.sizeBytes,
+          });
+        } else if (item.kind === 'image-too-large') {
+          notices.push(t('composer.imageTooLarge', { name: item.name }));
+        } else if (item.kind === 'text') {
+          additions.push({
+            key: `local-file:${item.path}:${item.sizeBytes}`,
+            type: 'local-file',
+            label: item.name,
+            path: item.path,
+            sizeBytes: item.sizeBytes,
+            lineCount: item.lineCount ?? undefined,
+            content: item.content ?? '',
+          });
+        } else if (item.kind === 'binary') {
+          additions.push({
+            key: `local-file:${item.path}:${item.sizeBytes}`,
+            type: 'local-file',
+            label: item.name,
+            path: item.path,
+            sizeBytes: item.sizeBytes,
+            content: `[Binary attachment: ${item.name} (${formatAttachmentSize(item.sizeBytes)})]`,
+          });
+        } else if (item.kind === 'directory') {
+          additions.push({
+            key: `local-file:${item.path}:dir`,
+            type: 'local-file',
+            label: item.name,
+            path: item.path,
+            content: `[Local folder: ${item.name}]`,
+          });
+        }
+      }
+
+      if (additions.length > 0) {
+        let hitImageLimit = false;
+        setAttachedChips((prev) => {
+          const existing = new Set(prev.map((c) => c.key));
+          let imageSlots = Math.max(0, MAX_IMAGES_PER_TURN - prev.filter((c) => c.type === 'image').length);
+          const accepted: AttachedContextChip[] = [];
+          for (const item of additions) {
+            if (existing.has(item.key)) continue;
+            if (item.type === 'image') {
+              if (imageSlots <= 0) {
+                hitImageLimit = true;
+                continue;
+              }
+              imageSlots -= 1;
+            }
+            accepted.push(item);
+          }
+          if (hitImageLimit) {
+            setAttachmentNotice(t('composer.imageLimitReached', { max: MAX_IMAGES_PER_TURN }));
+          }
+          return accepted.length > 0 ? [...prev, ...accepted] : prev;
+        });
+      }
+      if (notices.length > 0) {
+        setAttachmentNotice(notices[0]);
+      } else if (additions.length > 0) {
+        setAttachmentNotice(null);
+      }
+    },
+    [setAttachedChips, t],
+  );
+
   const trigger = useMemo(() => detectComposerTrigger(draft, caretPos), [draft, caretPos]);
+
+  useEffect(() => {
+    if (trigger.kind !== 'at') return;
+    if (Date.now() - dbFetchedAt < 15_000) return;
+    let cancelled = false;
+    const ctrl = new AbortController();
+    void listDbConnections(ctrl.signal)
+      .then((list) => {
+        if (cancelled) return;
+        setDbConnections(Array.isArray(list) ? list : []);
+        setDbFetchedAt(Date.now());
+      })
+      .catch(() => {
+        if (!cancelled) setDbFetchedAt(Date.now());
+      });
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+    };
+  }, [trigger.kind, dbFetchedAt]);
 
   useEffect(() => {
     const query = trigger.kind === 'at' ? trigger.query.trim() : '';
@@ -310,8 +457,23 @@ export function useWorkspacePaletteActions(params: {
           };
         }),
     ];
-    return [...fixed, ...fileItems, ...botItems, ...skillItems, ...mcpItems, ...memItems];
-  }, [paletteFiles, fuzzyFiles, bots, skills, mcpServers, liveMcpTools, liveMcpBaseUrl, memories, t]);
+    const dbItems: AtResourceItem[] = dbConnections.map((c) => {
+      const engineLabel = DB_ENGINE_META[c.engine]?.label ?? c.engine;
+      const target = c.database || c.host || c.filePath || '';
+      return {
+        key: `db:${c.id}`,
+        type: 'db',
+        name: `db:${c.name}`,
+        relPath: c.name,
+        connectionId: c.id,
+        engine: c.engine,
+        environment: c.environment,
+        readOnly: c.readOnlyLock,
+        subtitle: `${engineLabel} · ${c.environment.toUpperCase()}${c.readOnlyLock ? ' · 只读' : ''}${target ? ` · ${target}` : ''}`,
+      };
+    });
+    return [...fixed, ...dbItems, ...fileItems, ...botItems, ...skillItems, ...mcpItems, ...memItems];
+  }, [paletteFiles, fuzzyFiles, dbConnections, bots, skills, mcpServers, liveMcpTools, liveMcpBaseUrl, memories, t]);
 
   const atItems = useMemo(() => {
     if (trigger.kind !== 'at') return [];
@@ -376,6 +538,12 @@ export function useWorkspacePaletteActions(params: {
         setCaretPos(0);
         focusComposerAt(0);
         return;
+      } else if (cmd.name === 'db') {
+        openDbDrawer({ tab: 'connections' });
+        setDraft(nextText);
+        setCaretPos(nextCaret);
+        focusComposerAt(nextCaret);
+        return;
       } else if (cmd.name === 'compact') {
         const focusNote = nextText.trim() || undefined;
         window.dispatchEvent(
@@ -429,9 +597,13 @@ export function useWorkspacePaletteActions(params: {
     const chip: AttachedContextChip = {
       key: item.key,
       type: item.type,
-      label: item.type === 'skill' || item.type === 'mcp' ? item.relPath : item.name,
+      label: item.type === 'skill' || item.type === 'mcp' || item.type === 'db' ? item.relPath : item.name,
       path: item.type === 'file' ? item.relPath : item.type === 'skill' || item.type === 'mcp' ? item.subtitle : undefined,
       content: item.content,
+      connectionId: item.connectionId,
+      engine: item.engine,
+      environment: item.environment,
+      readOnly: item.readOnly,
     };
     setAttachedChips((prev) => (prev.some((c) => c.key === chip.key) ? prev : [...prev, chip]));
     const { nextText, nextCaret } = replaceTriggerRange(draft, trigger, '');
@@ -459,6 +631,7 @@ export function useWorkspacePaletteActions(params: {
     slashItems,
     atItems,
     handleAttachLocalFiles,
+    handleAttachDroppedPaths,
     handleAttachPastedText,
     attachmentNotice,
     clearAttachmentNotice,

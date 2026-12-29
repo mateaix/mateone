@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildOpenGitStudioDetails,
+  extractChannelPayload,
   installDesktopOpenFilesListener,
+  isMarkdownFilePath,
   type DesktopOpenCodeTarget,
 } from '../desktopOpenFiles';
 import { OPEN_GIT_STUDIO_EVENT, type OpenGitStudioDetail } from '../../features/git-studio/gitStudioApi';
@@ -40,6 +42,21 @@ describe('desktopOpenFiles', () => {
     });
   });
 
+  it('unwraps Tauri v2 Channel envelopes and detects markdown paths', () => {
+    expect(isMarkdownFilePath('docs/README.md')).toBe(true);
+    expect(isMarkdownFilePath('note.MARKDOWN')).toBe(true);
+    expect(isMarkdownFilePath('guide.mdx')).toBe(true);
+    expect(isMarkdownFilePath('src/main.rs')).toBe(false);
+
+    const wrapped = { message: [{ rootPath: '/r', filePath: 'a.md' }], index: 3 };
+    expect(extractChannelPayload<DesktopOpenCodeTarget[]>(wrapped)).toEqual([
+      { rootPath: '/r', filePath: 'a.md' },
+    ]);
+    expect(extractChannelPayload<DesktopOpenCodeTarget[]>([{ rootPath: '/r', filePath: 'b.rs' }])).toEqual([
+      { rootPath: '/r', filePath: 'b.rs' },
+    ]);
+  });
+
   it('handles folders and standalone markdown files outside git repos', () => {
     const targets: DesktopOpenCodeTarget[] = [
       { rootPath: '/Users/dev/project', filePath: null, tab: 'reader', isGitRepo: true },
@@ -53,6 +70,7 @@ describe('desktopOpenFiles', () => {
         tab: 'reader',
         path: 'draft.md',
         paths: ['draft.md'],
+        previewMarkdown: true,
         openNonce: 51,
       },
     ]);
@@ -110,15 +128,19 @@ describe('desktopOpenFiles', () => {
     expect(dispatched[0].path).toBe('README.md');
 
     expect(registeredCb).not.toBeNull();
-    registeredCb!([
-      { rootPath: '/repo/b', filePath: 'src/lib.rs', tab: 'reader', isGitRepo: true },
-      { rootPath: '/repo/b', filePath: 'docs/guide.md', tab: 'reader', isGitRepo: true },
-    ]);
+    registeredCb!({
+      message: [
+        { rootPath: '/repo/b', filePath: 'docs/guide.md', tab: 'reader', isGitRepo: true },
+        { rootPath: '/repo/b', filePath: 'src/lib.rs', tab: 'reader', isGitRepo: true },
+      ],
+      index: 0,
+    });
     await new Promise((r) => setTimeout(r, 20));
 
     expect(dispatched).toHaveLength(2);
     expect(dispatched[1].rootPath).toBe('/repo/b');
-    expect(dispatched[1].paths).toEqual(['src/lib.rs', 'docs/guide.md']);
+    expect(dispatched[1].paths).toEqual(['docs/guide.md', 'src/lib.rs']);
+    expect(dispatched[1].previewMarkdown).toBe(true);
     expect(dispatched[1].openNonce).toBeGreaterThan(dispatched[0].openNonce!);
 
     dispose();

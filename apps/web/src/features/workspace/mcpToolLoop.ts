@@ -37,6 +37,7 @@ export interface LocalAutomationToolBundle {
   computerEnabled: boolean;
   androidEnabled: boolean;
   artifactsEnabled?: boolean;
+  dbEnabled?: boolean;
 }
 
 export interface ToolLoopCallEvent {
@@ -203,6 +204,7 @@ function buildSystemAddendum(
   computerOn: boolean,
   androidOn: boolean,
   artifactsOn: boolean,
+  dbOn: boolean,
 ): string {
   const lines: string[] = [
     'You have live local execution tools attached to this conversation. Never say you cannot open browsers or apps when a relevant tool is available; call the tool directly and report the real result.',
@@ -225,6 +227,16 @@ function buildSystemAddendum(
   if (artifactsOn) {
     lines.push(
       '- Artifacts & 3D Studio: when the user asks for an interactive web page, report, chart, dashboard, slides, or 3D/Blender scene, call `artifact_publish` or `artifact_blender_compile` directly instead of dumping raw HTML into chat.',
+    );
+  }
+  if (dbOn) {
+    lines.push(
+      '- Database Ask-Data & Deep Inspection (`db_*` tools):',
+      '  1. Identify the target connection from `<database>` context or `db_connections_list` (never guess credentials or hosts).',
+      '  2. Before writing SQL, inspect tables/columns via `db_schema_inspect` (never hallucinate column names).',
+      '  3. Run analytical read-only SQL with `db_query_readonly` (use `db_explain` first for large joins/scans). Summarize key numbers clearly — the UI automatically renders an interactive table/chart card from `db_query_readonly`.',
+      '  4. For write/DDL requests, call `db_execute_guarded` without `approvalToken` so the user gets an inline approval card.',
+      '  5. For health checks, slow queries, locks, bloat, or TXID/auto-increment inspection, call `db_health_inspect` and synthesize P0/P1/P2 findings with prioritized fix steps.',
     );
   }
   return lines.join('\n');
@@ -263,17 +275,21 @@ export async function fetchActiveLocalAutomationTools(
 
     const tools: OpenAiToolDef[] = [];
     let artifactsEnabled = false;
+    let dbEnabled = false;
     for (const t of rawTools) {
       const name = typeof t.name === 'string' ? t.name.trim() : '';
       if (!name) continue;
       const isArtifact = name.startsWith('artifact_');
+      const isDb = name.startsWith('db_');
       const include =
         isArtifact ||
+        isDb ||
         (browserEnabled && name.startsWith('browser_') && name !== 'browser_open_tab') ||
         (computerEnabled && name.startsWith('computer_')) ||
         (androidEnabled && name.startsWith('android_'));
       if (!include) continue;
       if (isArtifact) artifactsEnabled = true;
+      if (isDb) dbEnabled = true;
       tools.push({
         type: 'function',
         function: {
@@ -294,11 +310,13 @@ export async function fetchActiveLocalAutomationTools(
         computerEnabled,
         androidEnabled,
         artifactsEnabled,
+        dbEnabled,
       ),
       browserEnabled,
       computerEnabled,
       androidEnabled,
       artifactsEnabled,
+      dbEnabled,
     };
   } catch {
     return null;

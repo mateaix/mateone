@@ -90,6 +90,7 @@ export function SshOpsWorkbenchView({
   const [secondaryTermTabId, setSecondaryTermTabId] = useState<string | null>(null);
   const [splitMode, setSplitMode] = useState(false);
   const [sftpOpen, setSftpOpen] = useState(false);
+  const [sftpExpanded, setSftpExpanded] = useState(false);
   const [hostsSidebarOpen, setHostsSidebarOpen] = useState(true);
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
@@ -101,6 +102,11 @@ export function SshOpsWorkbenchView({
   const [syncingConfig, setSyncingConfig] = useState(false);
   const [sftpHostId, setSftpHostId] = useState<string>('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeIsError, setNoticeIsError] = useState(false);
+  const showNotice = useCallback((msg: string | null, isError = false) => {
+    setNotice(msg);
+    setNoticeIsError(isError);
+  }, []);
   const [quickReviewId, setQuickReviewId] = useState<string | null>(null);
   const [dismissedReviewIds, setDismissedReviewIds] = useState<Set<string>>(() => new Set());
   const [disconnectSignals, setDisconnectSignals] = useState<Record<string, number>>({});
@@ -124,16 +130,16 @@ export function SshOpsWorkbenchView({
       setHosts(Array.isArray(res.hosts) ? res.hosts : []);
       setConfigWarnings(Array.isArray(res.warnings) ? res.warnings : []);
       if (!silent) {
-        setNotice(t('ssh.remote.syncedNotice', { count: res.hosts.length }));
+        showNotice(t('ssh.remote.syncedNotice', { count: res.hosts.length }), false);
       }
     } catch (e) {
       if (!silent) {
-        setNotice(e instanceof Error ? e.message : String(e));
+        showNotice(e instanceof Error ? e.message : String(e), true);
       }
     } finally {
       setSyncingConfig(false);
     }
-  }, [t]);
+  }, [showNotice, t]);
 
   useEffect(() => {
     void refreshAll();
@@ -216,8 +222,12 @@ export function SshOpsWorkbenchView({
       try {
         await sshTransport.connectHost(host.id);
         await refreshAll();
+        showNotice(null, false);
       } catch (e) {
-        setNotice(e instanceof Error ? e.message : String(e));
+        const msg = e instanceof Error ? e.message : String(e);
+        showNotice(`连接 ${host.name} 失败：${msg}`, true);
+        await refreshAll();
+        return;
       }
     }
     openTermTab(host.id, host.name, loopback);
@@ -226,7 +236,7 @@ export function SshOpsWorkbenchView({
   const handleSaveHost = async (req: UpsertHostRequest) => {
     const saved = await sshTransport.upsertHost(req);
     await refreshAll();
-    setNotice(t('ssh.hosts.savedNotice', { name: saved.name }));
+    showNotice(t('ssh.hosts.savedNotice', { name: saved.name }), false);
   };
 
   const handleImportConfig = async () => {
@@ -236,13 +246,14 @@ export function SshOpsWorkbenchView({
       setImportOpen(false);
       setImportText('');
       await refreshAll();
-      setNotice(
+      showNotice(
         imported.length > 0
           ? t('ssh.hosts.importSuccess', { count: imported.length })
           : t('ssh.hosts.importEmpty'),
+        false,
       );
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
+      showNotice(e instanceof Error ? e.message : String(e), true);
     }
   };
 
@@ -261,10 +272,11 @@ export function SshOpsWorkbenchView({
         return next;
       });
       setNotice(t('ssh.review.noticePending', { id: created.id }));
+      setNoticeIsError(false);
     } else if (created.blockedByPolicy) {
-      setNotice(t('ssh.review.noticeBlocked', { id: created.id }));
+      showNotice(t('ssh.review.noticeBlocked', { id: created.id }), true);
     } else {
-      setNotice(t('ssh.review.noticeAutoApproved', { id: created.id }));
+      showNotice(t('ssh.review.noticeAutoApproved', { id: created.id }), false);
     }
     return created;
   };
@@ -339,9 +351,16 @@ export function SshOpsWorkbenchView({
           ]}
         />
         {notice && (
-          <div className="flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-[11px] text-amber-500">
-            <span className="max-w-[320px] truncate">{notice}</span>
-            <button type="button" onClick={() => setNotice(null)} className="cursor-pointer">
+          <div
+            data-testid="ssh-workbench-notice"
+            className={`flex max-w-full items-start gap-2 rounded-xl border px-3 py-1.5 text-[11px] ${
+              noticeIsError
+                ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+            }`}
+          >
+            <span className="min-w-0 flex-1 break-words">{notice}</span>
+            <button type="button" onClick={() => showNotice(null, false)} className="mt-0.5 shrink-0 cursor-pointer">
               <X className="h-3 w-3" />
             </button>
           </div>
@@ -378,9 +397,11 @@ export function SshOpsWorkbenchView({
               onConnect={async (h) => {
                 try {
                   await sshTransport.connectHost(h.id);
+                  showNotice(null, false);
                   await refreshAll();
                 } catch (e) {
-                  setNotice(e instanceof Error ? e.message : String(e));
+                  const msg = e instanceof Error ? e.message : String(e);
+                  showNotice(`连接 ${h.name} 失败：${msg}`, true);
                   await refreshAll();
                 }
               }}
@@ -654,7 +675,9 @@ export function SshOpsWorkbenchView({
                   </div>
                   {sftpOpen && activeTab && (
                     <div
-                      className="absolute inset-y-0 right-0 z-20 flex w-[310px] max-w-full shrink-0 flex-col overflow-hidden rounded-xl border shadow-xl xl:static xl:z-auto xl:border-0 xl:shadow-none"
+                      className={`absolute inset-y-0 right-0 z-20 flex max-w-full shrink-0 flex-col overflow-hidden rounded-xl border shadow-xl xl:static xl:z-auto xl:border-0 xl:shadow-none ${
+                        sftpExpanded ? 'w-[760px] xl:w-[58%]' : 'w-[340px]'
+                      }`}
                       style={{
                         backgroundColor: 'var(--mo-composer-bg)',
                         borderColor: 'var(--mo-border-default)',
@@ -677,7 +700,10 @@ export function SshOpsWorkbenchView({
                       <div className="min-h-0 flex-1">
                         <SshSftpWorkspace
                           hostId={activeTab.hostId}
+                          hostLabel={activeTab.label}
                           loopback={activeTab.loopback}
+                          expanded={sftpExpanded}
+                          onToggleExpand={() => setSftpExpanded((v) => !v)}
                           onProposeReview={async (title, script) => {
                             const created = await handleProposeReview([activeTab.hostId], title, script);
                             if (typeof window !== 'undefined' && window.innerWidth < 1280) {
@@ -728,7 +754,9 @@ export function SshOpsWorkbenchView({
               <div className="min-h-0 flex-1">
                 <SshSftpWorkspace
                   hostId={targetHost?.id ?? 'local-preview'}
+                  hostLabel={targetHost?.name ?? 'local-preview'}
                   mode="full"
+                  defaultDualPane
                   hostConnected={targetHost ? targetHost.status === 'connected' : false}
                   onConnectHost={
                     targetHost

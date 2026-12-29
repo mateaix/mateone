@@ -9,6 +9,10 @@ import {
 } from '../features/ssh/sshPerfUtils';
 import { base64ToBytes, base64ToUtf8, sshTransport, utf8ToBase64 } from '../features/ssh/sshTransport';
 import { detectClientShortcuts } from '../features/ssh/sshTypes';
+import sshHostModalSrc from '../features/ssh/SshHostModal.tsx?raw';
+import sshWorkbenchSrc from '../features/ssh/SshOpsWorkbenchView.tsx?raw';
+import sftpLocalPaneSrc from '../features/ssh/SftpLocalPane.tsx?raw';
+import sftpWorkspaceSrc from '../features/ssh/SshSftpWorkspace.tsx?raw';
 
 describe('SSH Ops Workbench utilities & transport', () => {
   afterEach(() => {
@@ -146,5 +150,126 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(res.droppedChunks).toBe(1);
     expect(res.totalBytes).toBe(100);
     expect(queue).toHaveLength(2);
+  });
+
+  it('supports draft SSH connection testing and aborts opening fake terminal on connect failure', async () => {
+    expect(sshHostModalSrc).toContain('testDraftHost');
+    expect(sshHostModalSrc).toContain('测试连接');
+    expect(sshHostModalSrc).toContain('ssh-host-test-result');
+    expect(sshWorkbenchSrc).toMatch(/catch \(e\)[\s\S]{0,220}return;\s*\}\s*\}\s*openTermTab/);
+
+    const mockFetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/v1/ssh/hosts/test-draft') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        if (body.hostname === 'bad.host') {
+          return new Response(JSON.stringify({ error: 'SSH handshake/banner failed on bad.host:22' }), {
+            status: 502,
+          });
+        }
+        return new Response(
+          JSON.stringify({ ok: true, latencyMs: 18, message: 'Connected to root@good.host:22 (18 ms)' }),
+          { status: 200 },
+        );
+      }
+      return new Response('unexpected', { status: 500 });
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const okRes = await sshTransport.testDraftHost({
+      name: 'good',
+      hostname: 'good.host',
+      port: 22,
+      username: 'root',
+      authMethod: 'password',
+      passwordSecret: 'pw',
+    });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.latencyMs).toBe(18);
+
+    await expect(
+      sshTransport.testDraftHost({
+        name: 'bad',
+        hostname: 'bad.host',
+        port: 22,
+        username: 'root',
+        authMethod: 'agent',
+      }),
+    ).rejects.toThrow(/SSH handshake\/banner failed/);
+  });
+
+  it('supports dual-pane SFTP local fs browsing, streaming transfers, and inline file ops', async () => {
+    expect(sftpLocalPaneSrc).toContain('sftp-local-pane');
+    expect(sftpLocalPaneSrc).toContain('sftp-local-batch-upload');
+    expect(sftpLocalPaneSrc).not.toContain('--mo-bg-app');
+
+    expect(sftpWorkspaceSrc).toContain('sftp-dual-toggle');
+    expect(sftpWorkspaceSrc).toContain('sftp-transfer-bar');
+    expect(sftpWorkspaceSrc).toContain('sftp-remote-batch-download');
+    expect(sftpWorkspaceSrc).toContain('sftp-mkdir-input');
+    expect(sftpWorkspaceSrc).toContain('sftp-rename-input');
+    expect(sftpWorkspaceSrc).toContain('sftp-truncated-warn');
+    expect(sftpWorkspaceSrc).not.toContain('window.prompt');
+    expect(sftpWorkspaceSrc).not.toContain('--mo-bg-app');
+
+    const mockFetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/v1/ssh/local-fs/list') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            cwd: '/tmp',
+            parent: '/',
+            home: '/Users/demo',
+            shortcuts: [{ label: '主目录', path: '/Users/demo' }],
+            entries: [{ name: 'a.sh', path: '/tmp/a.sh', isDir: false, size: 12 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (target.endsWith('/v1/ssh/local-fs/mkdir') && init?.method === 'POST') {
+        return new Response(JSON.stringify({ path: '/tmp/newdir' }), { status: 200 });
+      }
+      if (target.endsWith('/v1/ssh/sftp/upload-local') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            localPath: '/tmp/a.sh',
+            remotePath: '/opt/a.sh',
+            fileName: 'a.sh',
+            bytes: 12,
+            sha256: 'abc',
+          }),
+          { status: 200 },
+        );
+      }
+      if (target.endsWith('/v1/ssh/sftp/download-local') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            localPath: '/tmp/b.log',
+            remotePath: '/var/log/b.log',
+            fileName: 'b.log',
+            bytes: 100,
+            sha256: 'def',
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'bad request' }), { status: 400 });
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const listing = await sshTransport.localFsList('/tmp');
+    expect(listing.cwd).toBe('/tmp');
+    expect(listing.entries[0].name).toBe('a.sh');
+
+    const created = await sshTransport.localFsMkdir('/tmp', 'newdir');
+    expect(created).toBe('/tmp/newdir');
+
+    const up = await sshTransport.sftpUploadLocal('h1', '/tmp/a.sh', '/opt');
+    expect(up.remotePath).toBe('/opt/a.sh');
+    expect(up.bytes).toBe(12);
+
+    const dl = await sshTransport.sftpDownloadLocal('h1', '/var/log/b.log', '/tmp');
+    expect(dl.localPath).toBe('/tmp/b.log');
+    expect(dl.bytes).toBe(100);
   });
 });

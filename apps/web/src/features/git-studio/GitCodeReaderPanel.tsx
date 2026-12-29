@@ -11,6 +11,7 @@ import {
   Copy,
   Crosshair,
   Edit3,
+  ExternalLink,
   Eye,
   FileCode2,
   Folder,
@@ -34,10 +35,12 @@ import {
 } from '../../components/markdownTableLayout';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { isTauriDesktop } from '../../lib/connection';
-import { revealPathInFileManager } from '../../lib/localRuntime';
+import { openPathInEditor, revealPathInFileManager } from '../../lib/localRuntime';
 import {
   applyTabCloseAction,
   evictInactiveTabPayloads,
+  extractPathBasename,
+  formatPathWithLine,
   joinWorkspacePath,
   type TabCloseMode,
 } from './gitStudioContextHelpers';
@@ -90,6 +93,7 @@ export interface GitCodeReaderPanelProps {
   initialOpenNonce?: number;
   initialLine?: number | null;
   initialSnippet?: CodeSnippetPayload | null;
+  initialPreviewMarkdown?: boolean;
   onOpenFileHistory: (path: string) => void;
   onJumpToCommit: (oid: string, filePath?: string) => void;
   onSendToChat?: (prompt: string) => void;
@@ -201,6 +205,7 @@ export function GitCodeReaderPanel({
   initialOpenNonce,
   initialLine,
   initialSnippet,
+  initialPreviewMarkdown,
   onOpenFileHistory,
   onJumpToCommit,
   onSendToChat,
@@ -248,11 +253,47 @@ export function GitCodeReaderPanel({
   const [tabs, setTabs] = useState<OpenTab[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [tabContextMenu, setTabContextMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [treeContextMenu, setTreeContextMenu] = useState<{
+    x: number;
+    y: number;
+    path: string;
+    isDir: boolean;
+    line?: number;
+  } | null>(null);
+  const [codeContextMenu, setCodeContextMenu] = useState<{
+    x: number;
+    y: number;
+    line: number;
+    selectedText: string;
+  } | null>(null);
+
+  const openTabContextMenu = useCallback((x: number, y: number, path: string) => {
+    setTreeContextMenu(null);
+    setCodeContextMenu(null);
+    setTabContextMenu({ x, y, path });
+  }, []);
+
+  const openTreeContextMenu = useCallback(
+    (x: number, y: number, path: string, isDir: boolean, line?: number) => {
+      setTabContextMenu(null);
+      setCodeContextMenu(null);
+      setTreeContextMenu({ x, y, path, isDir, line });
+    },
+    [],
+  );
+
+  const openCodeContextMenu = useCallback((x: number, y: number, line: number, selectedText: string) => {
+    setTabContextMenu(null);
+    setTreeContextMenu(null);
+    setCodeContextMenu({ x, y, line, selectedText });
+  }, []);
   const [snippetSavePath, setSnippetSavePath] = useState('');
   // Default OFF for instant clean code opening (zero unexplained username column).
   const [showBlame, setShowBlame] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [markdownPreview, setMarkdownPreview] = useState(false);
+  const [markdownPreview, setMarkdownPreview] = useState(() =>
+    Boolean(initialPreviewMarkdown && isMarkdownPath(initialFilePath)),
+  );
   const [saving, setSaving] = useState(false);
   const [highlightLine, setHighlightLine] = useState<number | null>(null);
   const [selStart, setSelStart] = useState<number | null>(null);
@@ -304,6 +345,9 @@ export function GitCodeReaderPanel({
     setQuickOpenResults([]);
     setSelectedBlame(null);
     setShowBlame(false);
+    setTabContextMenu(null);
+    setTreeContextMenu(null);
+    setCodeContextMenu(null);
     void loadDirectory('', ctrl.signal);
     return () => ctrl.abort();
   }, [loadDirectory]);
@@ -580,6 +624,10 @@ export function GitCodeReaderPanel({
         }
       }
       expandAncestorsForFile(primary);
+      if (initialPreviewMarkdown && isMarkdownPath(primary)) {
+        setEditing(false);
+        setMarkdownPreview(true);
+      }
       if (rootPath && rootPath !== '.') {
         void openFile(primary, initialLine ?? undefined, initialSnippet);
       } else if (initialSnippet) {
@@ -596,6 +644,7 @@ export function GitCodeReaderPanel({
     initialOpenNonce,
     initialLine,
     initialSnippet,
+    initialPreviewMarkdown,
     rootPath,
     openFile,
     openVirtualSnippet,
@@ -608,19 +657,19 @@ export function GitCodeReaderPanel({
   );
 
   useEffect(() => {
-    if (!isMarkdownPath(activeTab?.path) || editing) {
+    if (activeTab && (!isMarkdownPath(activeTab.path) || editing)) {
       setMarkdownPreview(false);
     }
-  }, [activeTab?.path, editing]);
+  }, [activeTab, editing]);
 
-  const toggleBlame = () => {
+  const toggleBlame = useCallback(() => {
     const next = !showBlame;
     setShowBlame(next);
     setSelectedBlame(null);
     if (next && activeTab?.data && !activeTab.data.binary && activeTab.blame === null && !activeTab.blameLoading) {
       void loadBlameForTab(activeTab.path);
     }
-  };
+  }, [showBlame, activeTab, loadBlameForTab]);
 
   const handleSave = useCallback(async () => {
     if (!activeTab || !activeTab.data || activeTab.data.readonly || saving) return;
@@ -810,6 +859,16 @@ export function GitCodeReaderPanel({
         },
       },
       {
+        id: 'copy-name',
+        label: t('gitStudio.ctx.copyName'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        disabled: isVirtual,
+        onSelect: () => {
+          void copyTextToClipboard(extractPathBasename(targetTab.path));
+          onNotify(t('gitStudio.ctx.copiedName'));
+        },
+      },
+      {
         id: 'history',
         label: t('gitStudio.reader.history'),
         icon: <History className="h-3.5 w-3.5" />,
@@ -817,7 +876,28 @@ export function GitCodeReaderPanel({
         onSelect: () => onOpenFileHistory(targetTab.path),
       },
     ];
+    if (onSendToChat && !isVirtual) {
+      items.push({
+        id: 'send-to-chat',
+        label: t('gitStudio.ctx.sendToChat'),
+        icon: <MessageSquarePlus className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          const prompt = isZh
+            ? `请帮我查看 \`${targetTab.path}\`：`
+            : `Please inspect \`${targetTab.path}\`:`;
+          onSendToChat(prompt);
+        },
+      });
+    }
     if (isTauriDesktop() && !isVirtual) {
+      items.push({
+        id: 'open-external',
+        label: t('gitStudio.ctx.openInEditor'),
+        icon: <ExternalLink className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void openPathInEditor(absPath);
+        },
+      });
       items.push({
         id: 'reveal',
         label: t('gitStudio.ctx.revealInFinder'),
@@ -828,7 +908,174 @@ export function GitCodeReaderPanel({
       });
     }
     return items;
-  }, [tabContextMenu, tabs, rootPath, t, handleTabCloseMode, onNotify, onOpenFileHistory]);
+  }, [tabContextMenu, tabs, rootPath, t, isZh, handleTabCloseMode, onNotify, onOpenFileHistory, onSendToChat]);
+
+  const treeContextMenuItems = useMemo<UiContextMenuItem[]>(() => {
+    if (!treeContextMenu) return [];
+    const { path, isDir, line } = treeContextMenu;
+    const absPath = joinWorkspacePath(rootPath, path);
+    const items: UiContextMenuItem[] = [];
+
+    if (!isDir) {
+      items.push({
+        id: 'open-file',
+        label: t('gitStudio.ctx.openFile'),
+        icon: <FileCode2 className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void openFile(path, line);
+        },
+      });
+      items.push({ kind: 'divider', id: 'div-open' });
+    } else {
+      const isExpanded = expandedDirs.has(path);
+      items.push({
+        id: 'toggle-dir',
+        label: isExpanded ? t('gitStudio.ctx.collapseDir') : t('gitStudio.ctx.expandDir'),
+        icon: isExpanded ? <Folder className="h-3.5 w-3.5" /> : <FolderOpen className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          const willOpen = !expandedDirs.has(path);
+          setExpandedDirs((prev) => {
+            const next = new Set(prev);
+            if (willOpen) next.add(path);
+            else next.delete(path);
+            return next;
+          });
+          if (willOpen && !dirCache.has(path)) {
+            void loadDirectory(path);
+          }
+        },
+      });
+      items.push({
+        id: 'refresh-dir',
+        label: t('gitStudio.ctx.refreshDir'),
+        icon: <RefreshCw className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void loadDirectory(path);
+        },
+      });
+      items.push({
+        id: 'filter-in-dir',
+        label: t('gitStudio.ctx.filterInDir'),
+        icon: <Search className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          setSidebarTab('tree');
+          setTreeFilter(path.endsWith('/') ? path : `${path}/`);
+        },
+      });
+      items.push({ kind: 'divider', id: 'div-dir' });
+    }
+
+    items.push({
+      id: 'copy-rel',
+      testId: 'code-tree-ctx-copy-rel',
+      label: t('gitStudio.ctx.copyRelPath'),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => {
+        void copyTextToClipboard(path);
+        onNotify(t('gitStudio.reader.copiedPath'));
+      },
+    });
+    if (line && line > 0) {
+      items.push({
+        id: 'copy-rel-line',
+        label: t('gitStudio.ctx.copyRelPathWithLine'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void copyTextToClipboard(formatPathWithLine(path, line));
+          onNotify(t('gitStudio.ctx.copiedPathWithLine'));
+        },
+      });
+    }
+    items.push({
+      id: 'copy-abs',
+      testId: 'code-tree-ctx-copy-abs',
+      label: t('gitStudio.ctx.copyAbsPath'),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => {
+        void copyTextToClipboard(absPath);
+        onNotify(t('gitStudio.ctx.copiedAbsPath'));
+      },
+    });
+    if (line && line > 0) {
+      items.push({
+        id: 'copy-abs-line',
+        label: t('gitStudio.ctx.copyAbsPathWithLine'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void copyTextToClipboard(formatPathWithLine(absPath, line));
+          onNotify(t('gitStudio.ctx.copiedPathWithLine'));
+        },
+      });
+    }
+    items.push({
+      id: 'copy-name',
+      testId: 'code-tree-ctx-copy-name',
+      label: t('gitStudio.ctx.copyName'),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => {
+        void copyTextToClipboard(extractPathBasename(path));
+        onNotify(t('gitStudio.ctx.copiedName'));
+      },
+    });
+
+    const hasToolActions = !isDir || Boolean(onSendToChat) || isTauriDesktop();
+    if (hasToolActions) {
+      items.push({ kind: 'divider', id: 'div-tools' });
+    }
+    if (!isDir) {
+      items.push({
+        id: 'history',
+        label: t('gitStudio.reader.history'),
+        icon: <History className="h-3.5 w-3.5" />,
+        onSelect: () => onOpenFileHistory(path),
+      });
+    }
+    if (onSendToChat) {
+      items.push({
+        id: 'send-to-chat',
+        label: t('gitStudio.ctx.sendToChat'),
+        icon: <MessageSquarePlus className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          const lineSuffix = line && line > 0 ? (isZh ? `（第 ${line} 行）` : ` (line ${line})`) : '';
+          const prompt = isZh
+            ? `请帮我查看 \`${path}\`${lineSuffix}：`
+            : `Please inspect \`${path}\`${lineSuffix}:`;
+          onSendToChat(prompt);
+        },
+      });
+    }
+    if (isTauriDesktop()) {
+      items.push({
+        id: 'open-external',
+        label: t('gitStudio.ctx.openInEditor'),
+        icon: <ExternalLink className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void openPathInEditor(absPath, line);
+        },
+      });
+      items.push({
+        id: 'reveal',
+        label: t('gitStudio.ctx.revealInFinder'),
+        icon: <FolderOpen className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void revealPathInFileManager(absPath);
+        },
+      });
+    }
+    return items;
+  }, [
+    treeContextMenu,
+    rootPath,
+    t,
+    isZh,
+    expandedDirs,
+    dirCache,
+    loadDirectory,
+    openFile,
+    onNotify,
+    onOpenFileHistory,
+    onSendToChat,
+  ]);
 
   const runSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -1035,6 +1282,206 @@ export function GitCodeReaderPanel({
     onSendToChat(prompt);
   };
 
+  const codeContextMenuItems = useMemo<UiContextMenuItem[]>(() => {
+    if (!codeContextMenu || !activeTab) return [];
+    const { line, selectedText } = codeContextMenu;
+    const isVirtual = Boolean(activeTab.isVirtual);
+    const absPath = joinWorkspacePath(rootPath, activeTab.path);
+    const coversClickedLine =
+      normalizedRange !== null && line >= normalizedRange.start && line <= normalizedRange.end;
+    const rangeStart = coversClickedLine ? normalizedRange.start : line;
+    const rangeEnd = coversClickedLine ? normalizedRange.end : line;
+    const items: UiContextMenuItem[] = [];
+
+    if (selectedText.length > 0) {
+      items.push({
+        id: 'copy-content',
+        label: t('gitStudio.ctx.copySelection'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void copyTextToClipboard(selectedText);
+          onNotify(t('gitStudio.reader.copiedCode'));
+        },
+      });
+      items.push({ kind: 'divider', id: 'div-copy' });
+    } else if (coversClickedLine) {
+      items.push({
+        id: 'copy-content',
+        label: t('gitStudio.ctx.copySelection'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          const snippet = rawLines.slice(normalizedRange.start - 1, normalizedRange.end).join('\n');
+          void copyTextToClipboard(snippet);
+          onNotify(t('gitStudio.reader.copiedCode'));
+        },
+      });
+      items.push({ kind: 'divider', id: 'div-copy' });
+    } else if (line > 0) {
+      items.push({
+        id: 'copy-content',
+        label: t('gitStudio.ctx.copyLine'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void copyTextToClipboard(rawLines[line - 1] ?? '');
+          onNotify(t('gitStudio.reader.copiedCode'));
+        },
+      });
+      items.push({ kind: 'divider', id: 'div-copy' });
+    }
+
+    items.push({
+      id: 'copy-rel',
+      testId: 'code-body-ctx-copy-rel',
+      label: t('gitStudio.ctx.copyRelPath'),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      disabled: isVirtual,
+      onSelect: () => {
+        void copyTextToClipboard(activeTab.path);
+        onNotify(t('gitStudio.reader.copiedPath'));
+      },
+    });
+    if (line > 0 && !isVirtual) {
+      items.push({
+        id: 'copy-rel-line',
+        testId: 'code-body-ctx-copy-rel-line',
+        label: t('gitStudio.ctx.copyRelPathWithLine'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void copyTextToClipboard(formatPathWithLine(activeTab.path, rangeStart, rangeEnd));
+          onNotify(t('gitStudio.ctx.copiedPathWithLine'));
+        },
+      });
+    }
+    items.push({
+      id: 'copy-abs',
+      testId: 'code-body-ctx-copy-abs',
+      label: t('gitStudio.ctx.copyAbsPath'),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      disabled: isVirtual,
+      onSelect: () => {
+        void copyTextToClipboard(absPath);
+        onNotify(t('gitStudio.ctx.copiedAbsPath'));
+      },
+    });
+    if (line > 0 && !isVirtual) {
+      items.push({
+        id: 'copy-abs-line',
+        label: t('gitStudio.ctx.copyAbsPathWithLine'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void copyTextToClipboard(formatPathWithLine(absPath, rangeStart, rangeEnd));
+          onNotify(t('gitStudio.ctx.copiedPathWithLine'));
+        },
+      });
+    }
+    items.push({
+      id: 'copy-name',
+      label: t('gitStudio.ctx.copyName'),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      disabled: isVirtual,
+      onSelect: () => {
+        void copyTextToClipboard(extractPathBasename(activeTab.path));
+        onNotify(t('gitStudio.ctx.copiedName'));
+      },
+    });
+
+    const canSend = Boolean(onSendToChat && activeTab.data && !activeTab.data.binary);
+    const canGit = !isVirtual && !activeTab.data?.binary;
+    const canDesktop = isTauriDesktop() && !isVirtual;
+    if (canSend || canGit || canDesktop) {
+      items.push({ kind: 'divider', id: 'div-actions' });
+    }
+    if (canSend && onSendToChat) {
+      items.push({
+        id: 'send-to-chat',
+        label: t('gitStudio.ctx.sendToChat'),
+        icon: <MessageSquarePlus className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          const langTag = codeLang ?? '';
+          if (selectedText.trim()) {
+            const loc =
+              line > 0
+                ? isZh
+                  ? `（第 ${line} 行）`
+                  : ` (line ${line})`
+                : '';
+            onSendToChat(
+              isZh
+                ? `请帮我分析文件 \`${activeTab.path}\`${loc}：\n\n\`\`\`${langTag}\n${selectedText}\n\`\`\``
+                : `Please review \`${activeTab.path}\`${loc}:\n\n\`\`\`${langTag}\n${selectedText}\n\`\`\``,
+            );
+          } else if (coversClickedLine && normalizedRange) {
+            const snippet = rawLines.slice(normalizedRange.start - 1, normalizedRange.end).join('\n');
+            onSendToChat(
+              isZh
+                ? `请帮我分析文件 \`${activeTab.path}\`（第 ${normalizedRange.start}-${normalizedRange.end} 行）：\n\n\`\`\`${langTag}\n${snippet}\n\`\`\``
+                : `Please review \`${activeTab.path}\` (lines ${normalizedRange.start}-${normalizedRange.end}):\n\n\`\`\`${langTag}\n${snippet}\n\`\`\``,
+            );
+          } else if (line > 0) {
+            const snippet = rawLines[line - 1] ?? '';
+            onSendToChat(
+              isZh
+                ? `请帮我分析文件 \`${activeTab.path}\`（第 ${line} 行）：\n\n\`\`\`${langTag}\n${snippet}\n\`\`\``
+                : `Please review \`${activeTab.path}\` (line ${line}):\n\n\`\`\`${langTag}\n${snippet}\n\`\`\``,
+            );
+          } else {
+            onSendToChat(
+              isZh
+                ? `请帮我查看 \`${activeTab.path}\`：`
+                : `Please inspect \`${activeTab.path}\`:`,
+            );
+          }
+        },
+      });
+    }
+    if (canGit) {
+      items.push({
+        id: 'toggle-blame',
+        label: t('gitStudio.ctx.toggleBlame'),
+        icon: <UserCheck className="h-3.5 w-3.5" />,
+        onSelect: () => toggleBlame(),
+      });
+      items.push({
+        id: 'history',
+        label: t('gitStudio.reader.history'),
+        icon: <History className="h-3.5 w-3.5" />,
+        onSelect: () => onOpenFileHistory(activeTab.path),
+      });
+    }
+    if (canDesktop) {
+      items.push({
+        id: 'open-external',
+        label: t('gitStudio.ctx.openInEditor'),
+        icon: <ExternalLink className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void openPathInEditor(absPath, line > 0 ? rangeStart : undefined);
+        },
+      });
+      items.push({
+        id: 'reveal',
+        label: t('gitStudio.ctx.revealInFinder'),
+        icon: <FolderOpen className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          void revealPathInFileManager(absPath);
+        },
+      });
+    }
+    return items;
+  }, [
+    codeContextMenu,
+    activeTab,
+    rootPath,
+    normalizedRange,
+    rawLines,
+    codeLang,
+    t,
+    isZh,
+    onNotify,
+    onSendToChat,
+    onOpenFileHistory,
+    toggleBlame,
+  ]);
+
   const toggleDir = (item: DirEntryItem) => {
     const key = item.compactPath || item.path;
     const willOpen = !expandedDirs.has(key);
@@ -1068,18 +1515,26 @@ export function GitCodeReaderPanel({
 
     return entries.map((entry) => {
       const dirKey = entry.compactPath || entry.path;
+      const itemPath = entry.isDir ? dirKey : entry.path;
       const isExpanded = entry.isDir && expandedDirs.has(dirKey);
       const isActive = !entry.isDir && activePath === entry.path;
+      const isCtxTarget = treeContextMenu?.path === itemPath;
       const stColor = !entry.ignored && entry.gitStatus ? statusBadgeColor(entry.gitStatus) : undefined;
       return (
         <div key={entry.path}>
           <button
             type="button"
+            data-testid="code-tree-row"
             onClick={() => (entry.isDir ? toggleDir(entry) : void openFile(entry.path))}
-            className="mo-hover flex w-full cursor-pointer items-center gap-1 py-[3px] pr-2 text-left text-[11.5px]"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openTreeContextMenu(e.clientX, e.clientY, itemPath, entry.isDir);
+            }}
+            className="mo-hover flex w-full cursor-pointer select-none items-center gap-1 py-[3px] pr-2 text-left text-[11.5px]"
             style={{
               paddingLeft: `${8 + depth * 12}px`,
-              backgroundColor: isActive ? 'var(--mo-bg-elevated)' : 'transparent',
+              backgroundColor: isActive || isCtxTarget ? 'var(--mo-bg-elevated)' : 'transparent',
               color: entry.ignored
                 ? 'var(--mo-fg-muted)'
                 : stColor ?? (isActive ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)'),
@@ -1227,9 +1682,17 @@ export function GitCodeReaderPanel({
                           key={p}
                           type="button"
                           onClick={() => void openFile(p)}
-                          className="mo-hover flex w-full cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-left"
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openTreeContextMenu(e.clientX, e.clientY, p, false);
+                          }}
+                          className="mo-hover flex w-full cursor-pointer select-none items-center gap-1.5 rounded px-2 py-1 text-left"
                           style={{
-                            backgroundColor: activePath === p ? 'var(--mo-bg-elevated)' : 'transparent',
+                            backgroundColor:
+                              activePath === p || treeContextMenu?.path === p
+                                ? 'var(--mo-bg-elevated)'
+                                : 'transparent',
                           }}
                         >
                           <FileCode2 className="h-3.5 w-3.5 shrink-0 opacity-70" />
@@ -1303,7 +1766,12 @@ export function GitCodeReaderPanel({
                       key={`${m.path}:${m.line}:${idx}`}
                       type="button"
                       onClick={() => void openFile(m.path, m.line)}
-                      className="mo-hover block w-full cursor-pointer rounded px-2 py-1 text-left"
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openTreeContextMenu(e.clientX, e.clientY, m.path, false, m.line);
+                      }}
+                      className="mo-hover block w-full cursor-pointer select-none rounded px-2 py-1 text-left"
                     >
                       <div className="flex items-center justify-between gap-1 font-mono text-[10.5px]">
                         <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
@@ -1387,7 +1855,7 @@ export function GitCodeReaderPanel({
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    setTabContextMenu({ x: e.clientX, y: e.clientY, path: tb.path });
+                    openTabContextMenu(e.clientX, e.clientY, tb.path);
                   }}
                   className="group flex shrink-0 cursor-pointer select-none items-center gap-1.5 border-r border-b-2 px-3 py-1.5 text-[11.5px]"
                   style={{
@@ -1427,7 +1895,15 @@ export function GitCodeReaderPanel({
               backgroundColor: 'var(--mo-bg-canvas)',
             }}
           >
-            <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <div
+              className="flex min-w-0 items-center gap-1.5 overflow-hidden"
+              onContextMenu={(e) => {
+                if (!activeTab || activeTab.isVirtual) return;
+                e.preventDefault();
+                e.stopPropagation();
+                openTreeContextMenu(e.clientX, e.clientY, activeTab.path, false);
+              }}
+            >
               <div className="flex min-w-0 items-center gap-0.5 overflow-hidden font-mono" style={{ color: 'var(--mo-fg-secondary)' }}>
                 {activeTab.path.split('/').map((seg, i, arr) => {
                   const isLast = i === arr.length - 1;
@@ -1826,6 +2302,11 @@ export function GitCodeReaderPanel({
           ) : markdownPreview && !editing && activeTab.data && !activeTab.data.binary && isMarkdownPath(activeTab.path) ? (
             <div
               data-testid="reader-markdown-preview"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openCodeContextMenu(e.clientX, e.clientY, 0, window.getSelection()?.toString() ?? '');
+              }}
               className="mx-auto max-w-4xl px-6 py-5 font-sans text-[13.5px] leading-[1.7]"
               style={{ color: 'var(--mo-fg-primary)' }}
             >
@@ -1964,6 +2445,11 @@ export function GitCodeReaderPanel({
                     return (
                       <div
                         key={ln}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openCodeContextMenu(e.clientX, e.clientY, ln, window.getSelection()?.toString() ?? '');
+                        }}
                         className="flex items-center"
                         style={{
                           height: `${CODE_ROW_HEIGHT}px`,
@@ -2310,6 +2796,22 @@ export function GitCodeReaderPanel({
         items={tabContextMenuItems}
         onClose={() => setTabContextMenu(null)}
         testId="code-tab-context-menu"
+      />
+
+      <UiContextMenu
+        open={Boolean(treeContextMenu)}
+        position={treeContextMenu ? { x: treeContextMenu.x, y: treeContextMenu.y } : null}
+        items={treeContextMenuItems}
+        onClose={() => setTreeContextMenu(null)}
+        testId="code-tree-context-menu"
+      />
+
+      <UiContextMenu
+        open={Boolean(codeContextMenu)}
+        position={codeContextMenu ? { x: codeContextMenu.x, y: codeContextMenu.y } : null}
+        items={codeContextMenuItems}
+        onClose={() => setCodeContextMenu(null)}
+        testId="code-body-context-menu"
       />
     </div>
   );

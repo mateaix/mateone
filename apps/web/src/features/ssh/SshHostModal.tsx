@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
 import { UiInput, UiModal, UiSelect, UiTextarea } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { sshTransport } from './sshTransport';
@@ -34,6 +34,8 @@ export function SshHostModal({ open, editing, allHosts, onClose, onSave }: SshHo
   const [knownKey, setKnownKey] = useState<HostKeyRecord | null>(null);
   const [resetMsg, setResetMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,6 +56,8 @@ export function SshHostModal({ open, editing, allHosts, onClose, onSave }: SshHo
     setNotes(editing?.notes ?? '');
     setPortForwards(editing?.portForwards ?? []);
     setResetMsg(null);
+    setTestResult(null);
+    setTesting(false);
     setErrMsg(null);
     if (editing) {
       const targetId = editing.port === 22
@@ -103,6 +107,42 @@ export function SshHostModal({ open, editing, allHosts, onClose, onSave }: SshHo
       .map((h) => ({ value: h.id, label: `${h.name} (${h.hostname})` })),
   ];
 
+  useEffect(() => {
+    setTestResult(null);
+  }, [hostname, port, username, authMethod, identityFile, passwordSecret, passphraseSecret, jumpHostId, strictHostKey]);
+
+  const handleTestDraft = async () => {
+    if (!hostname.trim() || testing) return;
+    setTesting(true);
+    setTestResult(null);
+    setErrMsg(null);
+    try {
+      const res = await sshTransport.testDraftHost({
+        id: editing?.id,
+        name: name.trim() || hostname.trim(),
+        group: group.trim() || 'Default',
+        hostname: hostname.trim(),
+        port: Number(port) || 22,
+        username: username.trim() || 'root',
+        authMethod,
+        identityFile: identityFile.trim() || undefined,
+        passwordSecret: passwordSecret || undefined,
+        passphraseSecret: passphraseSecret || undefined,
+        jumpHostId: jumpHostId || '',
+        strictHostKey,
+      });
+      setTestResult({
+        ok: res.ok,
+        message: res.message || `连接成功（${res.latencyMs} ms）`,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setTestResult({ ok: false, message: `连接失败：${msg}` });
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!name.trim() || !hostname.trim() || saving) return;
     setSaving(true);
@@ -151,6 +191,25 @@ export function SshHostModal({ open, editing, allHosts, onClose, onSave }: SshHo
           </button>
           <button
             type="button"
+            data-testid="ssh-host-test-btn"
+            disabled={!hostname.trim() || testing || saving}
+            onClick={() => void handleTestDraft()}
+            className="mo-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: 'var(--mo-border-default)',
+              color: 'var(--mo-fg-primary)',
+            }}
+          >
+            {testing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            )}
+            <span>{testing ? '测试中...' : '测试连接'}</span>
+          </button>
+          <button
+            type="button"
             data-testid="ssh-host-save-btn"
             disabled={!name.trim() || !hostname.trim() || saving}
             onClick={() => void handleSubmit()}
@@ -166,6 +225,23 @@ export function SshHostModal({ open, editing, allHosts, onClose, onSave }: SshHo
         {errMsg && (
           <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-400">
             {errMsg}
+          </div>
+        )}
+        {testResult && (
+          <div
+            data-testid="ssh-host-test-result"
+            className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+              testResult.ok
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300'
+            }`}
+          >
+            {testResult.ok ? (
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="min-w-0 flex-1 break-words">{testResult.message}</span>
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">

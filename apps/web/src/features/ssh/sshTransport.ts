@@ -7,6 +7,7 @@ import type {
   ExecOutput,
   HostKeyRecord,
   HostMetrics,
+  LocalFsListing,
   LocalSshKeyInfo,
   LocalSshKeysSnapshot,
   PtyStreamBatch,
@@ -18,8 +19,11 @@ import type {
   ScriptExecResult,
   ServiceAction,
   SessionRecordingMeta,
+  SftpTransferProgress,
+  SftpTransferResult,
   SshConfigSyncResult,
   SshHostAsset,
+  SshTestResult,
   UpsertHostRequest,
 } from './sshTypes';
 
@@ -173,6 +177,17 @@ export const sshTransport = {
     });
   },
 
+  async testDraftHost(req: UpsertHostRequest): Promise<SshTestResult> {
+    const tauri = getTauriInternals();
+    if (tauri && !(await shouldUseSharedRuntime())) {
+      return tauri.invoke<SshTestResult>('ssh_test_draft_host', { req });
+    }
+    return httpJson<SshTestResult>('/v1/ssh/hosts/test-draft', {
+      method: 'POST',
+      body: JSON.stringify(req),
+    });
+  },
+
   async connectHost(hostId: string): Promise<SshHostAsset> {
     const tauri = getTauriInternals();
     if (tauri && !(await shouldUseSharedRuntime())) return tauri.invoke<SshHostAsset>('ssh_connect_host', { hostId });
@@ -210,15 +225,110 @@ export const sshTransport = {
     });
   },
 
-  async sftpWrite(hostId: string, path: string, content: string, normalizeLf = true): Promise<void> {
+  async sftpWrite(
+    hostId: string,
+    path: string,
+    content: string,
+    normalizeLf = true,
+    executable = false,
+  ): Promise<void> {
     const tauri = getTauriInternals();
     if (tauri && !(await shouldUseSharedRuntime())) {
-      await tauri.invoke('ssh_sftp_write', { hostId, path, content, normalizeLf });
+      await tauri.invoke('ssh_sftp_write', { hostId, path, content, normalizeLf, executable });
       return;
     }
     await httpJson('/v1/ssh/sftp/write', {
       method: 'POST',
-      body: JSON.stringify({ hostId, path, content, normalizeLf }),
+      body: JSON.stringify({ hostId, path, content, normalizeLf, executable }),
+    });
+  },
+
+  async localFsList(path?: string | null): Promise<LocalFsListing> {
+    const tauri = getTauriInternals();
+    if (tauri && !(await shouldUseSharedRuntime())) {
+      return tauri.invoke<LocalFsListing>('ssh_local_fs_list', { path: path ?? null });
+    }
+    return httpJson<LocalFsListing>('/v1/ssh/local-fs/list', {
+      method: 'POST',
+      body: JSON.stringify({ path: path ?? null }),
+    });
+  },
+
+  async localFsMkdir(parentDir: string, name: string): Promise<string> {
+    const tauri = getTauriInternals();
+    if (tauri && !(await shouldUseSharedRuntime())) {
+      return tauri.invoke<string>('ssh_local_fs_mkdir', { parentDir, name });
+    }
+    const res = await httpJson<{ path: string }>('/v1/ssh/local-fs/mkdir', {
+      method: 'POST',
+      body: JSON.stringify({ parentDir, name }),
+    });
+    return res.path;
+  },
+
+  async pickLocalDirectory(): Promise<string | null> {
+    const tauri = getTauriInternals();
+    if (!tauri) return null;
+    try {
+      const picked = await tauri.invoke<string | null>('pick_workspace_directory');
+      return picked && picked.trim() ? picked.trim() : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async sftpUploadLocal(
+    hostId: string,
+    localPath: string,
+    remoteDir: string,
+    remoteName?: string,
+    transferId?: string,
+  ): Promise<SftpTransferResult> {
+    const tauri = getTauriInternals();
+    if (tauri && !(await shouldUseSharedRuntime())) {
+      return tauri.invoke<SftpTransferResult>('ssh_sftp_upload_local', {
+        hostId,
+        localPath,
+        remoteDir,
+        remoteName: remoteName ?? null,
+        transferId: transferId ?? null,
+      });
+    }
+    return httpJson<SftpTransferResult>('/v1/ssh/sftp/upload-local', {
+      method: 'POST',
+      body: JSON.stringify({
+        hostId,
+        localPath,
+        remoteDir,
+        remoteName: remoteName || undefined,
+        transferId: transferId || undefined,
+      }),
+    });
+  },
+
+  async sftpDownloadLocal(
+    hostId: string,
+    remotePath: string,
+    localDir: string,
+    transferId?: string,
+  ): Promise<SftpTransferResult> {
+    const tauri = getTauriInternals();
+    if (tauri && !(await shouldUseSharedRuntime())) {
+      return tauri.invoke<SftpTransferResult>('ssh_sftp_download_local', {
+        hostId,
+        remotePath,
+        localDir,
+        transferId: transferId ?? null,
+      });
+    }
+    return httpJson<SftpTransferResult>('/v1/ssh/sftp/download-local', {
+      method: 'POST',
+      body: JSON.stringify({
+        hostId,
+        remotePath,
+        localDir,
+        transferId: transferId || undefined,
+      }),
     });
   },
 
@@ -484,7 +594,14 @@ export const sshTransport = {
       opts.onStateChange?.('connecting');
       const cbId = tauri.transformCallback((msg) => {
         if (msg && typeof msg === 'object') {
-          opts.onBatch(msg as PtyStreamBatch);
+          const maybeEnvelope = msg as { message?: unknown };
+          const payload =
+            'message' in maybeEnvelope &&
+            maybeEnvelope.message &&
+            typeof maybeEnvelope.message === 'object'
+              ? maybeEnvelope.message
+              : msg;
+          opts.onBatch(payload as PtyStreamBatch);
         }
       });
       const meta = await tauri.invoke<{ sessionId: string }>('ssh_pty_open', {
@@ -587,11 +704,12 @@ export const sshTransport = {
     const attach = () => {
       if (disposed) return;
       es = new EventSource(`${runtimeBaseUrl()}/v1/ssh/events`);
-      const names = ['ssh:review-pending', 'ssh:review-resolved', 'ssh:host-status'];
+      const names = ['ssh:review-pending', 'ssh:review-resolved', 'ssh:host-status', 'ssh:sftp-progress'];
       for (const name of names) {
         es.addEventListener(name, (ev) => {
           try {
-            onEvent(name, JSON.parse((ev as MessageEvent).data));
+            const parsed = JSON.parse((ev as MessageEvent).data) as { payload?: unknown };
+            onEvent(name, name === 'ssh:sftp-progress' && parsed && 'payload' in parsed ? parsed.payload : parsed);
           } catch {
             // ignore
           }

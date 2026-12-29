@@ -67,10 +67,10 @@ async fn connect_plain(cfg: &tokio_postgres::Config) -> Result<Client, DbError> 
     let (client, connection) = cfg
         .connect(NoTls)
         .await
-        .map_err(|e| classify_pg_err(&e.to_string()))?;
+        .map_err(|e| classify_pg_err(&e))?;
     tokio::spawn(async move {
         if let Err(err) = connection.await {
-            tracing::debug!(error = %err, "postgres connection task ended");
+            tracing::debug!(error = %format_pg_err(&err), "postgres connection task ended");
         }
     });
     Ok(client)
@@ -89,21 +89,66 @@ async fn connect_tls(cfg: &tokio_postgres::Config) -> Result<Client, DbError> {
     let (client, connection) = cfg
         .connect(tls)
         .await
-        .map_err(|e| classify_pg_err(&e.to_string()))?;
+        .map_err(|e| classify_pg_err(&e))?;
     tokio::spawn(async move {
         if let Err(err) = connection.await {
-            tracing::debug!(error = %err, "postgres tls connection task ended");
+            tracing::debug!(error = %format_pg_err(&err), "postgres tls connection task ended");
         }
     });
     Ok(client)
 }
 
-fn classify_pg_err(msg: &str) -> DbError {
-    let lower = msg.to_ascii_lowercase();
-    if lower.contains("password authentication failed") || lower.contains("auth") {
-        DbError::AuthFailed(msg.to_string())
+pub(crate) fn format_pg_err(err: &tokio_postgres::Error) -> String {
+    if let Some(db_err) = err.as_db_error() {
+        let mut msg = format!(
+            "{} ({}): {}",
+            db_err.severity(),
+            db_err.code().code(),
+            db_err.message()
+        );
+        if let Some(detail) = db_err.detail().filter(|s| !s.trim().is_empty()) {
+            msg.push_str(" | detail: ");
+            msg.push_str(detail);
+        }
+        if let Some(hint) = db_err.hint().filter(|s| !s.trim().is_empty()) {
+            msg.push_str(" | hint: ");
+            msg.push_str(hint);
+        }
+        return msg;
+    }
+
+    let base = err.to_string();
+    let mut parts = Vec::new();
+    let mut cur = std::error::Error::source(err);
+    while let Some(src) = cur {
+        let s = src.to_string();
+        if !s.is_empty() && s != base && parts.last().map(String::as_str) != Some(s.as_str()) {
+            parts.push(s);
+        }
+        cur = src.source();
+    }
+    if parts.is_empty() {
+        base
     } else {
-        DbError::ConnectionFailed(msg.to_string())
+        format!("{base}: {}", parts.join(": "))
+    }
+}
+
+fn classify_pg_err(err: &tokio_postgres::Error) -> DbError {
+    let msg = format_pg_err(err);
+    let lower = msg.to_ascii_lowercase();
+    let is_auth_code = err
+        .as_db_error()
+        .map(|d| matches!(d.code().code().to_ascii_lowercase().as_str(), "28p01" | "28000"))
+        .unwrap_or(false);
+    if is_auth_code
+        || lower.contains("password authentication failed")
+        || lower.contains("authentication")
+        || lower.contains("password")
+    {
+        DbError::AuthFailed(msg)
+    } else {
+        DbError::ConnectionFailed(msg)
     }
 }
 
@@ -228,7 +273,7 @@ impl DbDriver for PostgresDriver {
         client
             .query_one("SELECT 1", &[])
             .await
-            .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         Ok(start.elapsed().as_millis() as u64)
     }
 
@@ -321,7 +366,7 @@ impl DbDriver for PostgresDriver {
                 &[],
             )
             .await
-            .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         let schemas: Vec<String> = rows.into_iter().filter_map(|r| r.try_get(0).ok()).collect();
         let default_schema = if schemas.iter().any(|s| s == "public") {
             Some("public".into())
@@ -359,7 +404,7 @@ impl DbDriver for PostgresDriver {
                 &[&target_schema, &pattern],
             )
             .await
-            .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         Ok(rows
             .into_iter()
             .map(|r| TableSummary {
@@ -396,7 +441,7 @@ impl DbDriver for PostgresDriver {
                 &[&target_schema, &table],
             )
             .await
-            .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         if col_rows.is_empty() {
             return Err(DbError::NotFound(format!("table '{target_schema}.{table}' not found")));
         }
@@ -507,7 +552,7 @@ impl DbDriver for PostgresDriver {
         let tx = client
             .transaction()
             .await
-            .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         let _ = tx
             .batch_execute(&format!("SET LOCAL statement_timeout = {timeout_ms}"))
             .await;
@@ -520,7 +565,7 @@ impl DbDriver for PostgresDriver {
         )
         .await
         .map_err(|_| DbError::Timeout(timeout_secs))?
-        .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+        .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         let _ = tx.rollback().await;
         Ok(rows_to_query_result(
             &rows,
@@ -544,7 +589,7 @@ impl DbDriver for PostgresDriver {
         let tx = client
             .transaction()
             .await
-            .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         let _ = tx
             .batch_execute(&format!("SET LOCAL statement_timeout = {timeout_ms}"))
             .await;
@@ -554,10 +599,10 @@ impl DbDriver for PostgresDriver {
         )
         .await
         .map_err(|_| DbError::Timeout(timeout_secs))?
-        .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+        .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         tx.commit()
             .await
-            .map_err(|e| DbError::QueryFailed(e.to_string()))?;
+            .map_err(|e| DbError::QueryFailed(format_pg_err(&e)))?;
         Ok(QueryResult {
             columns: vec!["affected_rows".into()],
             column_types: vec!["BIGINT".into()],

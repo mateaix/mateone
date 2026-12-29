@@ -209,6 +209,12 @@ impl DbMcpBridge {
                     Some(body),
                 )
                 .await
+                .map(|mut val| {
+                    if let Some(obj) = val.as_object_mut() {
+                        obj.entry("connectionId").or_insert_with(|| json!(cid));
+                    }
+                    val
+                })
             }
             "db_execute_guarded" => self.handle_execute_guarded(args).await,
             "db_health_inspect" => {
@@ -317,6 +323,8 @@ impl DbMcpBridge {
             .await?;
         Ok(json!({
             "status": "approval_required",
+            "connectionId": cid,
+            "sql": sql,
             "proposalId": proposal.get("id").cloned().unwrap_or(Value::Null),
             "classification": proposal.get("analysis").and_then(|a| a.get("classification")).cloned().unwrap_or(Value::Null),
             "warnings": proposal.get("analysis").and_then(|a| a.get("warnings")).cloned().unwrap_or(json!([])),
@@ -432,8 +440,52 @@ mod tests {
         assert!(!res.is_error);
         let structured = res.structured_content.unwrap();
         assert_eq!(structured["status"], "approval_required");
+        assert_eq!(structured["connectionId"], "c1");
+        assert_eq!(structured["sql"], "DELETE FROM users");
         assert_eq!(structured["proposalId"], "dbp_mock_1");
         assert_eq!(structured["classification"], "high_risk");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn query_readonly_injects_connection_id_for_inline_cards() {
+        let app = Router::new().route(
+            "/v1/db/connections/c2/query",
+            post(|Json(_body): Json<Value>| async move {
+                (
+                    StatusCode::OK,
+                    Json(json!({
+                        "columns": ["id", "cnt"],
+                        "columnTypes": ["int", "int"],
+                        "rows": [[1, 42]],
+                        "rowCount": 1,
+                        "elapsedMs": 3,
+                        "truncated": false,
+                        "limitInjected": true,
+                        "maskedColumns": [],
+                        "executedSql": "SELECT id, cnt FROM stats LIMIT 50"
+                    })),
+                )
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let bridge = DbMcpBridge::with_base_url(format!("http://{addr}"));
+        let res = bridge
+            .call_tool(
+                "db_query_readonly",
+                json!({ "connectionId": "c2", "sql": "SELECT id, cnt FROM stats" }),
+            )
+            .await
+            .unwrap();
+        assert!(!res.is_error);
+        let structured = res.structured_content.unwrap();
+        assert_eq!(structured["connectionId"], "c2");
+        assert_eq!(structured["rowCount"], 1);
         server.abort();
     }
 }

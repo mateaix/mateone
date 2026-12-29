@@ -10,11 +10,13 @@ use axum::{
 };
 use mateone_db_core::{
     discover_workspace_configs, parse_dsn_or_input, probe_local_services, DbConnectionManager,
-    DbConnectionStore, DbEnvironment, DbWireFamily, UpsertDbConnectionRequest,
+    DbConnectionStore, DbConnectionTestResult, DbEngine, DbEnvironment, DbWireFamily,
+    UpsertDbConnectionRequest,
 };
 use mateone_db_guard::{
-    analyze_sql, mask_query_result_with_indices, AuditFilter, DbApprovalStore, DbAuditLedger,
-    SqlAnalysis, SqlGuardPolicy, SqlRiskClass,
+    analyze_sql, format_sql, lint_sql, mask_query_result_with_indices, AuditFilter,
+    DbApprovalStore, DbAuditLedger, SqlAnalysis, SqlFormatResult, SqlGuardPolicy, SqlLintResult,
+    SqlRiskClass,
 };
 use mateone_ops_platform::{CompositeSecretStore, MemorySecretStore, SecretStore};
 use mateone_ssh_core::SshConnectionPool;
@@ -62,6 +64,7 @@ impl DbOpsRuntime {
 pub fn db_routes() -> Router<RuntimeAppState> {
     Router::new()
         .route("/v1/db/connections", get(list_connections).post(upsert_connection))
+        .route("/v1/db/connections/test-draft", post(test_draft_connection))
         .route(
             "/v1/db/connections/{id}",
             get(get_connection)
@@ -79,6 +82,8 @@ pub fn db_routes() -> Router<RuntimeAppState> {
         )
         .route("/v1/db/connections/{id}/query", post(query_readonly))
         .route("/v1/db/connections/{id}/explain", post(explain_sql))
+        .route("/v1/db/sql/format", post(format_sql_endpoint))
+        .route("/v1/db/sql/lint", post(lint_sql_endpoint))
         .route(
             "/v1/db/connections/{id}/execute/propose",
             post(propose_execute),
@@ -438,6 +443,65 @@ async fn test_connection(
                     Some(&e.to_string()),
                 );
             }
+            json_err(StatusCode::BAD_GATEWAY, e.to_string())
+        }
+    }
+}
+
+async fn test_draft_connection(
+    State(state): State<RuntimeAppState>,
+    headers: HeaderMap,
+    Json(req): Json<UpsertDbConnectionRequest>,
+) -> impl IntoResponse {
+    let actor = actor_from_headers(&headers);
+    let conn_id = req
+        .id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("draft");
+    let conn_name = {
+        let trimmed = req.name.trim();
+        if trimmed.is_empty() { "(draft)" } else { trimmed }
+    };
+    let result: Result<DbConnectionTestResult, _> = state.db_ops.manager.test_draft(&req).await;
+    match result {
+        Ok(res) => {
+            audit_log(
+                &state,
+                &actor,
+                conn_id,
+                conn_name,
+                req.engine.as_str(),
+                env_str(req.environment),
+                "connection_test_draft",
+                "PING_DRAFT",
+                SqlRiskClass::SafeRead,
+                "connected",
+                None,
+                0,
+                res.latency_ms,
+                None,
+            );
+            ok_json(StatusCode::OK, res)
+        }
+        Err(e) => {
+            audit_log(
+                &state,
+                &actor,
+                conn_id,
+                conn_name,
+                req.engine.as_str(),
+                env_str(req.environment),
+                "connection_test_draft",
+                "PING_DRAFT",
+                SqlRiskClass::SafeRead,
+                "error",
+                None,
+                0,
+                0,
+                Some(&e.to_string()),
+            );
             json_err(StatusCode::BAD_GATEWAY, e.to_string())
         }
     }
@@ -1095,6 +1159,65 @@ async fn execute_guarded(
             json_err(StatusCode::BAD_REQUEST, e.to_string())
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SqlFormatReq {
+    sql: String,
+    #[serde(default)]
+    engine: Option<DbEngine>,
+    #[serde(default)]
+    compact: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SqlLintReq {
+    sql: String,
+    #[serde(default)]
+    engine: Option<DbEngine>,
+    #[serde(default)]
+    connection_id: Option<String>,
+}
+
+async fn format_sql_endpoint(Json(req): Json<SqlFormatReq>) -> impl IntoResponse {
+    let engine = req.engine.unwrap_or(DbEngine::Postgresql);
+    let result: Result<SqlFormatResult, String> = format_sql(&req.sql, engine, req.compact);
+    match result {
+        Ok(res) => ok_json(StatusCode::OK, res),
+        Err(err) => json_err(StatusCode::BAD_REQUEST, err),
+    }
+}
+
+async fn lint_sql_endpoint(
+    State(state): State<RuntimeAppState>,
+    Json(req): Json<SqlLintReq>,
+) -> impl IntoResponse {
+    let (engine, policy) = if let Some(conn) = req
+        .connection_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|id| state.db_ops.store.get(id))
+    {
+        (
+            conn.engine,
+            SqlGuardPolicy {
+                read_only_lock: conn.read_only_lock,
+                environment: conn.environment,
+                max_rows: conn.max_rows as usize,
+                allow_multi_statement: false,
+            },
+        )
+    } else {
+        (
+            req.engine.unwrap_or(DbEngine::Postgresql),
+            SqlGuardPolicy::default(),
+        )
+    };
+    let res: SqlLintResult = lint_sql(&req.sql, engine, &policy);
+    ok_json(StatusCode::OK, res)
 }
 
 async fn inspect_basic(

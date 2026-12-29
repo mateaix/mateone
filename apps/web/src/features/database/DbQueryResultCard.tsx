@@ -1,6 +1,63 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Braces, Copy, Download, Search, Shield, Table2 } from 'lucide-react';
+import { BarChart3, Braces, Copy, Download, ExternalLink, Search, Shield, Sparkles, Table2, X } from 'lucide-react';
 import type { QueryResult } from './dbApi';
+
+export interface ChartSpec {
+  labelColIdx: number;
+  numericColIndices: number[];
+}
+
+function toFiniteNumber(v: unknown): number | null {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string') {
+    const trimmed = v.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+export function detectChartSpec(result: QueryResult): ChartSpec | null {
+  if (result.columns.length < 2 || result.rows.length < 2 || result.rows.length > 30) {
+    return null;
+  }
+  const numericColIndices: number[] = [];
+  const preferredNumeric: number[] = [];
+  let labelColIdx = -1;
+
+  for (let c = 0; c < result.columns.length; c += 1) {
+    let nonNull = 0;
+    let numeric = 0;
+    for (let r = 0; r < result.rows.length; r += 1) {
+      const cell = result.rows[r]?.[c];
+      if (cell === null || cell === undefined || cell === '') continue;
+      nonNull += 1;
+      if (toFiniteNumber(cell) !== null) numeric += 1;
+    }
+    if (nonNull === 0) continue;
+    const isNum = numeric / nonNull >= 0.7;
+    if (isNum) {
+      numericColIndices.push(c);
+      const colName = result.columns[c].toLowerCase();
+      if (colName !== 'id' && !colName.endsWith('_id')) {
+        preferredNumeric.push(c);
+      }
+    } else if (labelColIdx === -1) {
+      labelColIdx = c;
+    }
+  }
+
+  const chosenNumeric = preferredNumeric.length > 0 ? preferredNumeric : numericColIndices;
+  if (chosenNumeric.length === 0) return null;
+  if (labelColIdx === -1) {
+    labelColIdx = chosenNumeric.length > 1 ? 0 : result.columns.findIndex((_, i) => i !== chosenNumeric[0]);
+  }
+  if (labelColIdx < 0) return null;
+  const finalNumeric = chosenNumeric.filter((i) => i !== labelColIdx);
+  if (finalNumeric.length === 0) return null;
+  return { labelColIdx, numericColIndices: finalNumeric };
+}
 
 export const RESULT_ROW_HEIGHT = 28;
 export const RESULT_VIEWPORT_HEIGHT = 288;
@@ -50,21 +107,51 @@ function escapeCsv(cell: string): string {
   return cell;
 }
 
-export function DbQueryResultCard({ result }: { result: QueryResult }) {
+export function DbQueryResultCard({
+  result,
+  compact = false,
+  connectionId,
+  onOpenInConsole,
+  onAskAiFollowUp,
+}: {
+  result: QueryResult;
+  compact?: boolean;
+  connectionId?: string;
+  onOpenInConsole?: (sql: string, connectionId?: string) => void;
+  onAskAiFollowUp?: (prompt: string) => void;
+}) {
   const [sortCol, setSortCol] = useState<number | null>(null);
   const [sortAsc, setSortAsc] = useState(true);
   const [filterText, setFilterText] = useState('');
   const deferredFilter = useDeferredValue(filterText);
   const [copied, setCopied] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
-  const [viewMode, setViewMode] = useState<'table' | 'json'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'json' | 'chart'>('table');
+  const [chartMetricCol, setChartMetricCol] = useState<number | null>(null);
+  const [selectedCell, setSelectedCell] = useState<{ col: string; value: string } | null>(null);
+  const [cellCopied, setCellCopied] = useState(false);
   const rafRef = useRef<number | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
+  const chartSpec = useMemo(() => detectChartSpec(result), [result]);
+  const activeChartMetricIdx = useMemo(() => {
+    if (!chartSpec) return null;
+    if (chartMetricCol !== null && chartSpec.numericColIndices.includes(chartMetricCol)) {
+      return chartMetricCol;
+    }
+    return chartSpec.numericColIndices[0];
+  }, [chartSpec, chartMetricCol]);
+
+  const effectiveViewportHeight = compact ? 224 : RESULT_VIEWPORT_HEIGHT;
+
   useEffect(() => {
     setScrollTop(0);
+    setSelectedCell(null);
+    if (viewMode === 'chart' && !chartSpec) {
+      setViewMode('table');
+    }
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
-  }, [result]);
+  }, [result, chartSpec, viewMode]);
 
   useEffect(() => {
     return () => {
@@ -104,8 +191,8 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
   }, [filteredRows, sortCol, sortAsc]);
 
   const win = useMemo(
-    () => computeVirtualWindow(sortedRows.length, scrollTop),
-    [sortedRows.length, scrollTop],
+    () => computeVirtualWindow(sortedRows.length, scrollTop, effectiveViewportHeight),
+    [sortedRows.length, scrollTop, effectiveViewportHeight],
   );
 
   const visibleSlice = useMemo(
@@ -231,7 +318,7 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          {result.rowCount > 20 && (
+          {result.rowCount > 5 && (
             <div className="relative flex items-center">
               <Search className="pointer-events-none absolute left-2 h-3 w-3 opacity-50" />
               <input
@@ -247,15 +334,61 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
               />
             </div>
           )}
+          {chartSpec && (
+            <button
+              type="button"
+              data-testid="db-result-chart-toggle"
+              onClick={() => setViewMode((v) => (v === 'chart' ? 'table' : 'chart'))}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] hover:opacity-80"
+              style={{
+                borderColor: viewMode === 'chart' ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                color: viewMode === 'chart' ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
+                backgroundColor: viewMode === 'chart' ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
+              }}
+            >
+              <BarChart3 className="h-3 w-3" />
+              图表
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setViewMode((v) => (v === 'table' ? 'json' : 'table'))}
+            onClick={() => setViewMode((v) => (v === 'json' ? 'table' : 'json'))}
             className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] hover:opacity-80"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
           >
             <Braces className="h-3 w-3" />
-            {viewMode === 'table' ? 'JSON 视图' : '表格视图'}
+            {viewMode === 'json' ? '表格视图' : 'JSON 视图'}
           </button>
+          {onOpenInConsole && (
+            <button
+              type="button"
+              onClick={() => onOpenInConsole(result.executedSql, connectionId)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] hover:opacity-80"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            >
+              <ExternalLink className="h-3 w-3" />
+              控制台打开
+            </button>
+          )}
+          {onAskAiFollowUp && (
+            <button
+              type="button"
+              onClick={() => {
+                const sample = sortedRows
+                  .slice(0, 5)
+                  .map((r) => result.columns.map((c, i) => `${c}=${formatResultCell(r[i])}`).join(', '))
+                  .join('\n');
+                onAskAiFollowUp(
+                  `请基于以下查询结果（共 ${result.rowCount} 行）做进一步下钻分析与结论总结：\nSQL:\n\`\`\`sql\n${result.executedSql}\n\`\`\`\n前 ${Math.min(5, sortedRows.length)} 行样例：\n${sample}`,
+                );
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] hover:opacity-80"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-accent-primary)' }}
+            >
+              <Sparkles className="h-3 w-3" />
+              AI 下钻
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopySql}
@@ -297,11 +430,80 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
         ref={scrollerRef}
         onScroll={handleScroll}
         className="overflow-auto"
-        style={{ maxHeight: RESULT_VIEWPORT_HEIGHT }}
+        style={{ maxHeight: effectiveViewportHeight }}
       >
         {result.columns.length === 0 ? (
           <div className="px-3 py-6 text-center" style={{ color: 'var(--mo-fg-muted)' }}>
             无返回列
+          </div>
+        ) : viewMode === 'chart' && chartSpec && activeChartMetricIdx !== null ? (
+          <div className="space-y-2 p-3" data-testid="db-result-chart-view">
+            {chartSpec.numericColIndices.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                <span style={{ color: 'var(--mo-fg-muted)' }}>指标：</span>
+                {chartSpec.numericColIndices.map((idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setChartMetricCol(idx)}
+                    className="cursor-pointer rounded-full border px-2 py-0.5"
+                    style={{
+                      borderColor:
+                        idx === activeChartMetricIdx ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                      backgroundColor:
+                        idx === activeChartMetricIdx ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
+                      color:
+                        idx === activeChartMetricIdx ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    {result.columns[idx]}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(() => {
+              const points = sortedRows.map((row) => ({
+                label: formatResultCell(row[chartSpec.labelColIdx]),
+                value: toFiniteNumber(row[activeChartMetricIdx]) ?? 0,
+              }));
+              const maxAbs = Math.max(1e-9, ...points.map((p) => Math.abs(p.value)));
+              return (
+                <div className="space-y-1.5">
+                  {points.map((pt, i) => {
+                    const widthPct = Math.max(1.5, (Math.abs(pt.value) / maxAbs) * 100);
+                    return (
+                      <div key={`${pt.label}-${i}`} className="flex items-center gap-2 text-[11px]">
+                        <span
+                          className="w-28 shrink-0 truncate text-right font-mono sm:w-36"
+                          style={{ color: 'var(--mo-fg-secondary)' }}
+                          title={pt.label}
+                        >
+                          {pt.label}
+                        </span>
+                        <div
+                          className="h-4 min-w-0 flex-1 overflow-hidden rounded"
+                          style={{ backgroundColor: 'var(--mo-bg-canvas)' }}
+                        >
+                          <div
+                            className="h-full rounded transition-all"
+                            style={{
+                              width: `${widthPct.toFixed(1)}%`,
+                              backgroundColor: pt.value < 0 ? '#ef4444' : 'var(--mo-accent-primary)',
+                            }}
+                          />
+                        </div>
+                        <span
+                          className="w-16 shrink-0 text-right font-mono tabular-nums"
+                          style={{ color: 'var(--mo-fg-primary)' }}
+                        >
+                          {Number.isInteger(pt.value) ? pt.value.toLocaleString() : pt.value.toFixed(2)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         ) : viewMode === 'json' ? (
           <pre
@@ -318,18 +520,39 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
               style={{ backgroundColor: 'var(--mo-bg-elevated)' }}
             >
               <tr>
+                <th
+                  className="w-10 border-b border-r px-2 py-1.5 text-right text-[10px] font-medium select-none"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-muted)',
+                  }}
+                >
+                  #
+                </th>
                 {result.columns.map((col, idx) => (
                   <th
                     key={`${col}-${idx}`}
                     onClick={() => handleSort(idx)}
-                    className="cursor-pointer border-b px-2.5 py-1.5 font-semibold whitespace-nowrap select-none hover:opacity-80"
+                    className="cursor-pointer border-b px-2.5 py-1 font-semibold whitespace-nowrap select-none hover:opacity-80"
                     style={{
                       borderColor: 'var(--mo-border-default)',
                       color: 'var(--mo-fg-primary)',
                     }}
                   >
-                    {col}
-                    {sortCol === idx ? (sortAsc ? ' ↑' : ' ↓') : ''}
+                    <div className="flex flex-col leading-tight">
+                      <span>
+                        {col}
+                        {sortCol === idx ? (sortAsc ? ' ↑' : ' ↓') : ''}
+                      </span>
+                      {result.columnTypes[idx] && (
+                        <span
+                          className="text-[9px] font-normal uppercase opacity-60"
+                          style={{ color: 'var(--mo-fg-muted)' }}
+                        >
+                          {result.columnTypes[idx]}
+                        </span>
+                      )}
+                    </div>
                   </th>
                 ))}
               </tr>
@@ -337,7 +560,7 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
             <tbody>
               {win.topPad > 0 && (
                 <tr aria-hidden="true">
-                  <td colSpan={result.columns.length} style={{ height: win.topPad, padding: 0 }} />
+                  <td colSpan={result.columns.length + 1} style={{ height: win.topPad, padding: 0 }} />
                 </tr>
               )}
               {visibleSlice.map((row, localIdx) => {
@@ -348,20 +571,44 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
                     className="border-b last:border-b-0 hover:bg-black/5 dark:hover:bg-white/5"
                     style={{ borderColor: 'var(--mo-border-default)', height: RESULT_ROW_HEIGHT }}
                   >
+                    <td
+                      className="border-r px-2 py-1 text-right font-mono text-[10px] tabular-nums select-none"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-muted)',
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                      }}
+                    >
+                      {absIdx + 1}
+                    </td>
                     {row.map((cell, cIdx) => {
                       const isNull = cell === null || cell === undefined;
+                      const isNum = typeof cell === 'number';
                       const formatted = isNull ? 'NULL' : formatResultCell(cell);
                       return (
                         <td
                           key={cIdx}
-                          className="max-w-[260px] truncate px-2.5 py-1 whitespace-nowrap"
+                          onClick={() =>
+                            setSelectedCell({ col: result.columns[cIdx] ?? `col_${cIdx}`, value: formatted })
+                          }
+                          className={`max-w-[260px] cursor-pointer truncate px-2.5 py-1 whitespace-nowrap ${
+                            isNum ? 'text-right tabular-nums' : ''
+                          }`}
                           style={{
                             color: isNull ? 'var(--mo-fg-muted)' : 'var(--mo-fg-secondary)',
-                            fontStyle: isNull ? 'italic' : 'normal',
                           }}
-                          title={formatted}
+                          title="点击查看完整内容"
                         >
-                          {formatted}
+                          {isNull ? (
+                            <span
+                              className="rounded px-1.5 py-px font-sans text-[9.5px] italic"
+                              style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-muted)' }}
+                            >
+                              NULL
+                            </span>
+                          ) : (
+                            formatted
+                          )}
                         </td>
                       );
                     })}
@@ -370,13 +617,69 @@ export function DbQueryResultCard({ result }: { result: QueryResult }) {
               })}
               {win.bottomPad > 0 && (
                 <tr aria-hidden="true">
-                  <td colSpan={result.columns.length} style={{ height: win.bottomPad, padding: 0 }} />
+                  <td colSpan={result.columns.length + 1} style={{ height: win.bottomPad, padding: 0 }} />
                 </tr>
               )}
             </tbody>
           </table>
         )}
       </div>
+
+      {selectedCell && (
+        <div
+          data-testid="db-cell-inspector"
+          className="space-y-1 border-t px-3 py-2 text-[11px]"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-canvas)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              {selectedCell.col}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(selectedCell.value).catch(() => undefined);
+                  setCellCopied(true);
+                  window.setTimeout(() => setCellCopied(false), 1200);
+                }}
+                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[10px]"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+              >
+                <Copy className="h-2.5 w-2.5" />
+                {cellCopied ? '已复制' : '复制'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCell(null)}
+                aria-label="关闭单元格详情"
+                className="cursor-pointer opacity-60 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+          <pre
+            className="max-h-28 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px]"
+            style={{ color: 'var(--mo-fg-secondary)' }}
+          >
+            {(() => {
+              const t = selectedCell.value.trim();
+              if ((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'))) {
+                try {
+                  return JSON.stringify(JSON.parse(t), null, 2);
+                } catch {
+                  return selectedCell.value;
+                }
+              }
+              return selectedCell.value;
+            })()}
+          </pre>
+        </div>
+      )}
     </div>
   );
 }

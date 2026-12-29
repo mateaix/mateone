@@ -23,6 +23,7 @@ export interface OpenGitStudioDetail {
   prNumber?: number;
   prUrl?: string;
   snippet?: CodeSnippetPayload;
+  previewMarkdown?: boolean;
   returnSessionId?: string | null;
 }
 

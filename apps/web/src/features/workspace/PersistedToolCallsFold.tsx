@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '../../i18n';
+import { DbInlineChatCards } from '../database/DbInlineChatCards';
 import {
   extractSshReviewTickets,
   SshInlineChatReviewCard,
@@ -214,6 +215,7 @@ export function PersistedToolCallsFold({
       )}
 
       <SshInlineChatReviewCard tickets={sshReviewTickets} />
+      <DbInlineChatCards tools={tools} />
       <ToolPayloadLightboxModal payload={inspecting} onClose={() => setInspecting(null)} />
     </div>
   );

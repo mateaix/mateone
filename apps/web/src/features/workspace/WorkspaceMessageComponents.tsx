@@ -11,6 +11,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { DbInlineChatCards } from '../database/DbInlineChatCards';
 import {
   extractSshReviewTickets,
   SshInlineChatReviewCard,
@@ -125,6 +126,10 @@ export function LiveToolTimeline({
   const errorCount = tools.filter((tool) => tool.status === 'error').length;
   const sshReviewTickets = useMemo(
     () => extractSshReviewTickets(tools.filter((tool) => tool.status !== 'running')),
+    [tools],
+  );
+  const completedToolsForDb = useMemo(
+    () => tools.filter((tool) => tool.status !== 'running'),
     [tools],
   );
 
@@ -315,6 +320,7 @@ export function LiveToolTimeline({
       )}
 
       <SshInlineChatReviewCard tickets={sshReviewTickets} />
+      <DbInlineChatCards tools={completedToolsForDb} />
       <ToolPayloadLightboxModal payload={inspecting} onClose={() => setInspecting(null)} />
     </div>
   );

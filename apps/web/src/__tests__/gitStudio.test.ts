@@ -23,6 +23,8 @@ import {
   applyTabCloseAction,
   computeGitStatusSignature,
   evictInactiveTabPayloads,
+  extractPathBasename,
+  formatPathWithLine,
   joinWorkspacePath,
 } from '../features/git-studio/gitStudioContextHelpers';
 import gitCodeReaderRaw from '../features/git-studio/GitCodeReaderPanel.tsx?raw';
@@ -484,5 +486,31 @@ describe('Git Studio navigation and helpers', () => {
     expect(gitStudioViewRaw).toContain('onRepoMutated={forceRefreshAll}');
     expect(gitLogPanelRaw).toContain('lastSyncedRevRef');
     expect(gitCodeReaderRaw).toContain('onRepoMutated');
+  });
+
+  it('extracts path basenames and formats path:line references accurately', () => {
+    expect(extractPathBasename('src/features/App.tsx')).toBe('App.tsx');
+    expect(extractPathBasename('apps/web/src/')).toBe('src');
+    expect(extractPathBasename('C:\\work\\repo\\main.rs')).toBe('main.rs');
+    expect(extractPathBasename('README.md')).toBe('README.md');
+    expect(extractPathBasename('   ')).toBe('');
+
+    expect(formatPathWithLine('src/main.rs', 42)).toBe('src/main.rs:42');
+    expect(formatPathWithLine('src/main.rs', 10, 25)).toBe('src/main.rs:10-25');
+    expect(formatPathWithLine('src/main.rs', 10, 10)).toBe('src/main.rs:10');
+    expect(formatPathWithLine('src/main.rs', 0)).toBe('src/main.rs');
+    expect(formatPathWithLine('src/main.rs', null)).toBe('src/main.rs');
+    expect(formatPathWithLine('C:\\work\\repo\\main.rs', 7, 9)).toBe('C:\\work\\repo\\main.rs:7-9');
+  });
+
+  it('wires context menus across code reader tree, tabs, and code body without --mo-bg-app', () => {
+    expect(gitCodeReaderRaw).toContain('code-tree-context-menu');
+    expect(gitCodeReaderRaw).toContain('code-body-context-menu');
+    expect(gitCodeReaderRaw).toContain('code-tree-ctx-copy-rel');
+    expect(gitCodeReaderRaw).toContain('code-tree-ctx-copy-abs');
+    expect(gitCodeReaderRaw).toContain('code-body-ctx-copy-rel-line');
+    expect(gitCodeReaderRaw).toContain('openPathInEditor');
+    expect(gitCodeReaderRaw).toContain('revealPathInFileManager');
+    expect(gitCodeReaderRaw).not.toContain('--mo-bg-app');
   });
 });

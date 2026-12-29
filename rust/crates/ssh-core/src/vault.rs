@@ -160,10 +160,20 @@ impl HostAssetStore {
     pub fn open_at(path: impl Into<PathBuf>, secrets: Arc<dyn SecretStore>) -> Self {
         let path = path.into();
         let mtime = read_file_mtime(&path);
-        let hosts = std::fs::read_to_string(&path)
+        let mut hosts = std::fs::read_to_string(&path)
             .ok()
             .and_then(|raw| serde_json::from_str::<Vec<SshHostAsset>>(&raw).ok())
             .unwrap_or_default();
+        for host in &mut hosts {
+            if matches!(
+                host.status,
+                HostConnectionStatus::Connected
+                    | HostConnectionStatus::Connecting
+                    | HostConnectionStatus::Reconnecting
+            ) {
+                host.status = HostConnectionStatus::Disconnected;
+            }
+        }
         Self {
             path,
             hosts: RwLock::new(hosts),
@@ -631,6 +641,17 @@ impl HostAssetStore {
                 req.notes = Some(prev.notes.clone());
                 req.port_forwards = Some(prev.port_forwards.clone());
                 req.strict_host_key = Some(prev.strict_host_key);
+                if req.username.is_none() {
+                    req.username = Some(prev.username.clone());
+                }
+                let preserve_auth = prev.has_password_secret
+                    || prev.has_private_key_secret
+                    || prev.auth_method == AuthMethod::Password
+                    || prev.auth_method == AuthMethod::KeyboardInteractive
+                    || (prev.auth_method == AuthMethod::PrivateKey && req.identity_file.is_none());
+                if preserve_auth {
+                    req.auth_method = Some(prev.auth_method);
+                }
                 if req.identity_file.is_none() {
                     req.identity_file = prev.identity_file.clone();
                 }
@@ -982,6 +1003,107 @@ Host prod-a
         assert_eq!(res2.hosts[0].id, hid);
         assert!(res2.hosts[0].auto_connect);
         assert_eq!(res2.hosts[0].notes, "primary db");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_at_resets_transient_statuses_and_preserves_error_state() {
+        let dir = std::env::temp_dir().join(format!("mateone_ssh_reset_{}", Uuid::new_v4().simple()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("hosts.json");
+        let secrets = Arc::new(MemorySecretStore::new());
+        let store = HostAssetStore::open_at(&path, Arc::clone(&secrets) as Arc<dyn SecretStore>);
+
+        let h_conn = store
+            .upsert(UpsertHostRequest {
+                name: "was-connected".into(),
+                hostname: "10.0.0.1".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let h_ing = store
+            .upsert(UpsertHostRequest {
+                name: "was-connecting".into(),
+                hostname: "10.0.0.2".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let h_re = store
+            .upsert(UpsertHostRequest {
+                name: "was-reconnecting".into(),
+                hostname: "10.0.0.3".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let h_err = store
+            .upsert(UpsertHostRequest {
+                name: "was-error".into(),
+                hostname: "10.0.0.4".into(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        store.set_status(&h_conn.id, HostConnectionStatus::Connected, None).unwrap();
+        store.set_status(&h_ing.id, HostConnectionStatus::Connecting, None).unwrap();
+        store.set_status(&h_re.id, HostConnectionStatus::Reconnecting, None).unwrap();
+        store
+            .set_status(
+                &h_err.id,
+                HostConnectionStatus::Error,
+                Some("banner timeout".into()),
+            )
+            .unwrap();
+
+        let reopened = HostAssetStore::open_at(&path, secrets);
+        let c = reopened.get(&h_conn.id).unwrap().unwrap();
+        let i = reopened.get(&h_ing.id).unwrap().unwrap();
+        let r = reopened.get(&h_re.id).unwrap().unwrap();
+        let e = reopened.get(&h_err.id).unwrap().unwrap();
+        assert_eq!(c.status, HostConnectionStatus::Disconnected);
+        assert!(c.last_connected_ms.is_some());
+        assert_eq!(i.status, HostConnectionStatus::Disconnected);
+        assert_eq!(r.status, HostConnectionStatus::Disconnected);
+        assert_eq!(e.status, HostConnectionStatus::Error);
+        assert_eq!(e.last_error.as_deref(), Some("banner timeout"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sync_ssh_config_preserves_user_customized_password_auth() {
+        let dir = std::env::temp_dir().join(format!("mateone_ssh_authkeep_{}", Uuid::new_v4().simple()));
+        let _ = std::fs::create_dir_all(&dir);
+        let store = HostAssetStore::open_at(dir.join("hosts.json"), Arc::new(MemorySecretStore::new()));
+
+        let cfg = "\
+Host app-pw
+  HostName 10.2.0.9
+  User root
+";
+        let res1 = store.sync_ssh_config_text(cfg, "/tmp/cfg").unwrap();
+        assert_eq!(res1.hosts[0].auth_method, AuthMethod::Agent);
+
+        let hid = res1.hosts[0].id.clone();
+        let updated = store
+            .upsert(UpsertHostRequest {
+                id: Some(hid.clone()),
+                name: "app-pw".into(),
+                hostname: "10.2.0.9".into(),
+                username: Some("root".into()),
+                auth_method: Some(AuthMethod::Password),
+                password_secret: Some("s3cr3t".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(updated.auth_method, AuthMethod::Password);
+        assert!(updated.has_password_secret);
+
+        let res2 = store.sync_ssh_config_text(cfg, "/tmp/cfg").unwrap();
+        assert_eq!(res2.hosts.len(), 1);
+        assert_eq!(res2.hosts[0].id, hid);
+        assert_eq!(res2.hosts[0].auth_method, AuthMethod::Password);
+        assert!(res2.hosts[0].has_password_secret);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

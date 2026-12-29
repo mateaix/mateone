@@ -54,7 +54,7 @@ pub struct SqlAnalysis {
     pub sensitive_projection_indices: Vec<usize>,
 }
 
-fn dialect_for(engine: DbEngine) -> Box<dyn Dialect> {
+pub(crate) fn dialect_for(engine: DbEngine) -> Box<dyn Dialect> {
     match engine {
         DbEngine::Postgresql
         | DbEngine::Cockroachdb

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   Info,
   Sparkles,
 } from 'lucide-react';
@@ -13,10 +14,14 @@ import { DbEngineIcon } from './icons/dbIcons';
 
 export function DbInspectionReportPanel({
   report,
+  scoreDelta,
   onAskAiToFix,
+  onRunSqlInConsole,
 }: {
   report: DbInspectionReport;
+  scoreDelta?: number | null;
   onAskAiToFix?: (prompt: string) => void;
+  onRunSqlInConsole?: (sql: string, connectionId?: string) => void;
 }) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -68,8 +73,21 @@ export function DbInspectionReportPanel({
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
-            <div className="text-2xl leading-none font-bold" style={{ color: scoreColor }}>
-              {report.healthScore}
+            <div className="flex items-baseline justify-end gap-1.5">
+              <span className="text-2xl leading-none font-bold" style={{ color: scoreColor }}>
+                {report.healthScore}
+              </span>
+              {scoreDelta !== undefined && scoreDelta !== null && scoreDelta !== 0 && (
+                <span
+                  className="rounded px-1 py-0.5 font-mono text-[10px] font-semibold"
+                  style={{
+                    color: scoreDelta > 0 ? '#10b981' : '#ef4444',
+                    backgroundColor: scoreDelta > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
+                  }}
+                >
+                  {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta}
+                </span>
+              )}
             </div>
             <div className="mt-0.5 text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
               评级 {report.grade}
@@ -144,6 +162,39 @@ export function DbInspectionReportPanel({
         </div>
       )}
 
+      {/* Executed Low-Level Checks Strip */}
+      {report.checks && report.checks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="db-inspection-checks-strip">
+          {report.checks.map((ck, idx) => {
+            const isOk = ck.status === 'ok';
+            const isFail = ck.status === 'fail';
+            return (
+              <span
+                key={`${ck.name}-${idx}`}
+                title={ck.detail}
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px]"
+                style={{
+                  borderColor: isFail
+                    ? 'rgba(239,68,68,0.4)'
+                    : isOk
+                      ? 'rgba(16,185,129,0.35)'
+                      : 'rgba(245,158,11,0.4)',
+                  backgroundColor: isFail
+                    ? 'rgba(239,68,68,0.08)'
+                    : isOk
+                      ? 'rgba(16,185,129,0.08)'
+                      : 'rgba(245,158,11,0.08)',
+                  color: isFail ? '#ef4444' : isOk ? '#10b981' : '#d97706',
+                }}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                {ck.name}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
       {/* Findings */}
       <div className="space-y-2">
         <div className="text-[11px] font-medium" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -191,7 +242,7 @@ export function DbInspectionReportPanel({
                 {f.suggestedSql && (
                   <div className="relative">
                     <pre
-                      className="overflow-x-auto rounded-md border p-2 pr-14 font-mono text-[10.5px]"
+                      className="overflow-x-auto rounded-md border p-2 pr-28 font-mono text-[10.5px]"
                       style={{
                         borderColor: 'var(--mo-border-default)',
                         backgroundColor: 'var(--mo-bg-canvas)',
@@ -200,18 +251,35 @@ export function DbInspectionReportPanel({
                     >
                       {f.suggestedSql}
                     </pre>
-                    <button
-                      type="button"
-                      onClick={() => copyText(`sql-${idx}`, f.suggestedSql ?? '')}
-                      className="absolute top-1.5 right-1.5 cursor-pointer rounded border px-1.5 py-0.5 text-[10px]"
-                      style={{
-                        borderColor: 'var(--mo-border-default)',
-                        backgroundColor: 'var(--mo-bg-surface)',
-                        color: 'var(--mo-fg-secondary)',
-                      }}
-                    >
-                      {copiedKey === `sql-${idx}` ? '已复制' : '复制'}
-                    </button>
+                    <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                      {onRunSqlInConsole && (
+                        <button
+                          type="button"
+                          onClick={() => onRunSqlInConsole(f.suggestedSql ?? '', report.connectionId)}
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] hover:opacity-85"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-bg-surface)',
+                            color: 'var(--mo-accent-primary)',
+                          }}
+                        >
+                          <ExternalLink className="h-2.5 w-2.5" />
+                          控制台运行
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => copyText(`sql-${idx}`, f.suggestedSql ?? '')}
+                        className="cursor-pointer rounded border px-1.5 py-0.5 text-[10px]"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          backgroundColor: 'var(--mo-bg-surface)',
+                          color: 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        {copiedKey === `sql-${idx}` ? '已复制' : '复制'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

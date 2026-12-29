@@ -16,9 +16,10 @@ pub use detect::{
 pub use driver::DbDriver;
 pub use error::DbError;
 pub use model::{
-    ColumnInfo, DbCapabilities, DbConnectionAsset, DbConnectionStatus, DbEngine, DbEnvironment,
-    DbFingerprint, DbSslMode, DbWireFamily, DiscoveredDataSource, ExplainResult, ForeignKeyInfo,
-    IndexInfo, QueryResult, SchemaOverview, TableDetail, TableSummary, UpsertDbConnectionRequest,
+    ColumnInfo, DbCapabilities, DbConnectionAsset, DbConnectionStatus, DbConnectionTestResult,
+    DbEngine, DbEnvironment, DbFingerprint, DbSslMode, DbWireFamily, DiscoveredDataSource,
+    ExplainResult, ForeignKeyInfo, IndexInfo, QueryResult, SchemaOverview, TableDetail,
+    TableSummary, UpsertDbConnectionRequest,
 };
 pub use payload_guard::{
     enforce_payload_budget, estimate_value_bytes, truncate_cell_value, MAX_CELL_CHARS,
@@ -127,6 +128,80 @@ mod tests {
         assert!(saved.has_password_secret);
         let json = std::fs::read_to_string(dir.join("connections.json")).unwrap();
         assert!(!json.contains("super-secret-value"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_draft_checks_sqlite_without_persisting_and_reports_unreachable_pg_detail() {
+        let dir = std::env::temp_dir().join(format!(
+            "mateone-db-draft-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("draft.sqlite");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute_batch("CREATE TABLE t (id INTEGER PRIMARY KEY);")
+                .unwrap();
+        }
+        let secrets: Arc<dyn mateone_ops_platform::SecretStore> =
+            Arc::new(MemorySecretStore::new());
+        let store = Arc::new(DbConnectionStore::open_at(
+            dir.join("connections.json"),
+            Arc::clone(&secrets),
+        ));
+        let host_store = Arc::new(mateone_ssh_core::HostAssetStore::open_at(
+            dir.join("ssh_hosts.json"),
+            Arc::clone(&secrets),
+        ));
+        let host_keys = Arc::new(mateone_ssh_core::HostKeyStore::open_at(
+            dir.join("known_hosts.json"),
+        ));
+        let ssh_pool = Arc::new(mateone_ssh_core::SshConnectionPool::new(
+            host_store,
+            host_keys,
+        ));
+        let manager = DbConnectionManager::new(Arc::clone(&store), ssh_pool);
+
+        let res = manager
+            .test_draft(&UpsertDbConnectionRequest {
+                name: "draft-sqlite".into(),
+                engine: DbEngine::Sqlite,
+                file_path: Some(db_path.to_string_lossy().into_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert!(res.ok);
+        assert!(res
+            .detected_variant
+            .as_deref()
+            .is_some_and(|v| v.contains("SQLite")));
+        assert!(store.list().is_empty());
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let err = manager
+            .test_draft(&UpsertDbConnectionRequest {
+                name: "draft-pg-closed".into(),
+                engine: DbEngine::Postgresql,
+                host: "127.0.0.1".into(),
+                port: closed_port,
+                database: "postgres".into(),
+                username: "postgres".into(),
+                timeout_secs: Some(3),
+                ..Default::default()
+            })
+            .await
+            .unwrap_err();
+        let msg = err.to_string().to_ascii_lowercase();
+        assert!(
+            msg.contains("refused") || msg.contains("connect") || msg.contains("io error"),
+            "expected descriptive connect error, got: {err}"
+        );
+        assert!(store.list().is_empty());
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

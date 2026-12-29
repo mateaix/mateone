@@ -25,6 +25,31 @@ function getTauriInternals(): TauriOpenFilesInternals | null {
 }
 
 /**
+ * Unwraps a Tauri v2 `Channel<T>` callback envelope (`{ message: T, index?: number }`)
+ * while staying compatible with bare payloads in unit tests or older wrappers.
+ */
+export function extractChannelPayload<T>(raw: unknown): T | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'object' && !Array.isArray(raw) && 'message' in (raw as Record<string, unknown>)) {
+    const inner = (raw as { message?: unknown }).message;
+    return inner === undefined || inner === null ? null : (inner as T);
+  }
+  return raw as T;
+}
+
+export function isMarkdownFilePath(path?: string | null): boolean {
+  if (!path) return false;
+  const lower = path.toLowerCase();
+  return (
+    lower.endsWith('.md') ||
+    lower.endsWith('.markdown') ||
+    lower.endsWith('.mdx') ||
+    lower.endsWith('.mdown') ||
+    lower.endsWith('.mkd')
+  );
+}
+
+/**
  * Groups opened targets by `rootPath` so opening multiple files from the same
  * repository creates one `OpenGitStudioDetail` containing all tabs in `paths`.
  */
@@ -59,17 +84,24 @@ export function buildOpenGitStudioDetails(
       }
       existing.paths = nextPaths;
       if (!existing.path) existing.path = filePath;
+      if (isMarkdownFilePath(existing.path)) {
+        existing.previewMarkdown = true;
+      }
       continue;
     }
 
     fileGroupIdx.set(rootPath, details.length);
-    details.push({
+    const detail: OpenGitStudioDetail = {
       rootPath,
       tab: target.tab ?? 'reader',
       path: filePath,
       paths: [filePath],
       openNonce: nonce++,
-    });
+    };
+    if (isMarkdownFilePath(filePath)) {
+      detail.previewMarkdown = true;
+    }
+    details.push(detail);
   }
 
   return details;
@@ -134,8 +166,9 @@ export function installDesktopOpenFilesListener(): () => void {
   };
 
   const cbId = tauri.transformCallback((msg) => {
-    if (Array.isArray(msg)) {
-      void dispatchTargets(msg as DesktopOpenCodeTarget[]);
+    const payload = extractChannelPayload<DesktopOpenCodeTarget[]>(msg);
+    if (Array.isArray(payload)) {
+      void dispatchTargets(payload);
     }
   });
 

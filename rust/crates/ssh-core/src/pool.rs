@@ -9,10 +9,13 @@ use tokio::net::TcpListener;
 use tokio::sync::{watch, Mutex, RwLock};
 use tokio::task::JoinHandle;
 
-use crate::client::{dial_chain, MateOneSshHandler};
+use crate::client::{dial_chain, dial_chain_with_overrides, DraftSshSecrets, MateOneSshHandler};
 use crate::error::SshError;
 use crate::jump::{resolve_dial_order, ReconnectPolicy};
-use crate::model::{HostConnectionStatus, PortForwardKind, SshHostAsset};
+use crate::model::{
+    AuthMethod, HostConnectionStatus, PortForwardKind, SshHostAsset, SshTestResult,
+    UpsertHostRequest,
+};
 use crate::vault::{HostAssetStore, HostKeyStore};
 
 /// Ephemeral localhost TCP forward backed by an SSH `direct-tcpip` channel.
@@ -279,6 +282,148 @@ impl SshConnectionPool {
                 Err(err)
             }
         }
+    }
+
+    pub async fn test_draft(&self, req: &UpsertHostRequest) -> Result<SshTestResult, SshError> {
+        let hostname = req.hostname.trim().to_string();
+        if hostname.is_empty() {
+            return Err(SshError::InvalidConfig("hostname is required".to_string()));
+        }
+        let port = req.port.unwrap_or(22);
+        if port == 0 {
+            return Err(SshError::InvalidConfig("port must be 1..=65535".to_string()));
+        }
+        let id = req
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| "__draft__".to_string());
+        let name = {
+            let trimmed = req.name.trim();
+            if trimmed.is_empty() {
+                hostname.clone()
+            } else {
+                trimmed.to_string()
+            }
+        };
+        let jump_host_id = req
+            .jump_host_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let identity_file = req
+            .identity_file
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let username = req
+            .username
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("root")
+            .to_string();
+        let now = chrono::Utc::now().timestamp_millis();
+
+        let ephemeral = SshHostAsset {
+            id: id.clone(),
+            name: name.clone(),
+            group: req.group.clone().unwrap_or_else(|| "Default".to_string()),
+            tags: req.tags.clone(),
+            hostname: hostname.clone(),
+            port,
+            username: username.clone(),
+            auth_method: req.auth_method.unwrap_or(AuthMethod::PrivateKey),
+            identity_file,
+            has_password_secret: req.password_secret.as_deref().is_some_and(|s| !s.is_empty()),
+            has_private_key_secret: req
+                .private_key_secret
+                .as_deref()
+                .is_some_and(|s| !s.is_empty()),
+            has_passphrase_secret: req
+                .passphrase_secret
+                .as_deref()
+                .is_some_and(|s| !s.is_empty()),
+            jump_host_id,
+            port_forwards: Vec::new(),
+            keepalive_secs: req.keepalive_secs.unwrap_or(30).clamp(5, 300),
+            connect_timeout_secs: req.connect_timeout_secs.unwrap_or(15).clamp(3, 60),
+            strict_host_key: req.strict_host_key.unwrap_or(true),
+            env_vars: Default::default(),
+            auto_connect: false,
+            source: "draft".to_string(),
+            notes: String::new(),
+            status: HostConnectionStatus::Disconnected,
+            last_error: None,
+            last_connected_ms: None,
+            created_at_ms: now,
+            updated_at_ms: now,
+        };
+
+        let mut all_hosts = self.assets.list()?;
+        if let Some(pos) = all_hosts.iter().position(|h| h.id == id) {
+            all_hosts[pos] = ephemeral;
+        } else {
+            all_hosts.push(ephemeral);
+        }
+        let dial_order = resolve_dial_order(&all_hosts, &id)?;
+
+        let effective_password = if req.clear_secrets {
+            None
+        } else {
+            match req.password_secret.as_deref().filter(|s| !s.is_empty()) {
+                Some(p) => Some(p.to_string()),
+                None if id != "__draft__" => self.assets.get_password(&id)?.map(|z| z.to_string()),
+                None => None,
+            }
+        };
+        let effective_private_key = if req.clear_secrets {
+            None
+        } else {
+            match req.private_key_secret.as_deref().filter(|s| !s.is_empty()) {
+                Some(k) => Some(k.to_string()),
+                None if id != "__draft__" => {
+                    self.assets.get_private_key(&id)?.map(|z| z.to_string())
+                }
+                None => None,
+            }
+        };
+        let effective_passphrase = if req.clear_secrets {
+            None
+        } else {
+            match req.passphrase_secret.as_deref().filter(|s| !s.is_empty()) {
+                Some(pp) => Some(pp.to_string()),
+                None if id != "__draft__" => {
+                    self.assets.get_passphrase(&id)?.map(|z| z.to_string())
+                }
+                None => None,
+            }
+        };
+        let overrides = DraftSshSecrets {
+            password: effective_password,
+            private_key: effective_private_key,
+            passphrase: effective_passphrase,
+        };
+
+        let started = std::time::Instant::now();
+        let handles =
+            dial_chain_with_overrides(&dial_order, &self.assets, &self.host_keys, Some(&overrides))
+                .await?;
+        let latency_ms = started.elapsed().as_millis() as u64;
+        for h in handles.into_iter().rev() {
+            let _ = h
+                .disconnect(russh::Disconnect::ByApplication, "test complete", "en")
+                .await;
+        }
+        Ok(SshTestResult {
+            ok: true,
+            latency_ms,
+            message: format!("Connected to {username}@{hostname}:{port} ({latency_ms} ms)"),
+        })
     }
 
     pub async fn reconnect(&self, host_id: &str) -> Result<SshHostAsset, SshError> {

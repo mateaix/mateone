@@ -1,13 +1,16 @@
 import {
   AlertTriangle,
+  Database,
   FileText,
   Image as ImageIcon,
+  Lock,
   Paperclip,
   Puzzle,
   Quote,
   Wrench,
   X,
 } from 'lucide-react';
+import { openDbDrawer } from '../database/dbApi';
 import {
   AppIconBadge,
   COMBO_COLOR_THEMES,
@@ -313,6 +316,7 @@ export function ComposerAttachmentTray({
             const isAppCreatorChip = chip.type === 'skill' && chip.key === 'skill:app-creator';
             const isSkill = chip.type === 'skill';
             const isMcp = chip.type === 'mcp';
+            const isDb = chip.type === 'db';
 
             const appIds = isAppChip ? chip.key.slice(4).split('+').filter(Boolean) : [];
             const resolvedApps = isAppChip ? resolveScenarioApps(appIds) : [];
@@ -337,7 +341,9 @@ export function ComposerAttachmentTray({
                   ? comboMeta.matchedName
                   : isSkill || isMcp
                     ? chip.label
-                    : `@${chip.label}`;
+                    : isDb
+                      ? `@db:${chip.label}`
+                      : `@${chip.label}`;
             const chipTitle = isAppCreatorChip
               ? t('hero.appCreatorTitle')
               : isAppChip
@@ -357,7 +363,9 @@ export function ComposerAttachmentTray({
                 ? `skill-chip-${chip.label}`
                 : isMcp
                   ? `mcp-chip-${chip.label}`
-                  : undefined;
+                  : isDb
+                    ? `db-chip-${chip.label}`
+                    : undefined;
 
             return (
               <span
@@ -373,14 +381,18 @@ export function ComposerAttachmentTray({
                       ? 'rgba(139, 92, 246, 0.12)'
                       : isMcp
                         ? 'rgba(14, 165, 233, 0.12)'
-                        : 'var(--mo-bg-elevated)',
+                        : isDb
+                          ? 'rgba(16, 185, 129, 0.12)'
+                          : 'var(--mo-bg-elevated)',
                   borderColor: accentHex
                     ? hexToRgba(accentHex, 0.32)
                     : isSkill
                       ? 'rgba(139, 92, 246, 0.32)'
                       : isMcp
                         ? 'rgba(14, 165, 233, 0.32)'
-                        : 'var(--mo-border-default)',
+                        : isDb
+                          ? 'rgba(16, 185, 129, 0.32)'
+                          : 'var(--mo-border-default)',
                   color: 'var(--mo-fg-primary)',
                 }}
                 title={chipTitle}
@@ -395,8 +407,39 @@ export function ComposerAttachmentTray({
                   <Puzzle className="h-3 w-3 shrink-0 text-violet-400" />
                 ) : isMcp ? (
                   <Wrench className="h-3 w-3 shrink-0 text-sky-400" />
+                ) : isDb ? (
+                  <Database className="h-3 w-3 shrink-0 text-emerald-500" />
                 ) : null}
-                <span className={has3dBadge ? 'font-medium' : 'font-mono'}>{chipText}</span>
+                {isDb ? (
+                  <button
+                    type="button"
+                    onClick={() => openDbDrawer({ tab: 'console', connectionId: chip.connectionId })}
+                    className="inline-flex cursor-pointer items-center gap-1 font-mono hover:underline"
+                    title={isZh ? '点击打开 SQL 控制台' : 'Open SQL console'}
+                  >
+                    <span>{chipText}</span>
+                    {chip.environment && (
+                      <span
+                        className="rounded px-1 py-px font-sans text-[9px] font-semibold uppercase"
+                        style={{
+                          backgroundColor:
+                            chip.environment === 'prod'
+                              ? 'rgba(239, 68, 68, 0.16)'
+                              : 'var(--mo-pill-bg)',
+                          color:
+                            chip.environment === 'prod'
+                              ? '#ef4444'
+                              : 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        {chip.environment}
+                      </span>
+                    )}
+                    {chip.readOnly && <Lock className="h-2.5 w-2.5 text-emerald-500" />}
+                  </button>
+                ) : (
+                  <span className={has3dBadge ? 'font-medium' : 'font-mono'}>{chipText}</span>
+                )}
                 {routeLabel && (
                   <span
                     className="rounded px-1 py-px text-[10px] font-medium"

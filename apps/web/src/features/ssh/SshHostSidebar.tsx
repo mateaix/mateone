@@ -230,6 +230,14 @@ export function SshHostSidebar({
                             >
                               {h.username}@{h.hostname}:{h.port}
                             </span>
+                            {h.status === 'error' && h.lastError && (
+                              <span
+                                className="mt-0.5 block truncate text-[10px] text-red-500"
+                                title={h.lastError}
+                              >
+                                {h.lastError}
+                              </span>
+                            )}
                             {h.notes.trim() && (
                               <span
                                 className="mt-0.5 block truncate text-[10px] opacity-80"

@@ -1,4 +1,4 @@
-import { Brain, FileCode2, GitCompare, Puzzle, Terminal, Wrench } from 'lucide-react';
+import { Brain, Database, FileCode2, GitCompare, Puzzle, Terminal, Wrench } from 'lucide-react';
 import { AppIconBadge } from '../apps/AppIconBadge';
 import { CompanionAvatar } from '../bots/CompanionAvatar';
 import { useI18n } from '../../i18n';
@@ -119,6 +119,7 @@ function ResourceTypeIcon({ item }: { item: AtResourceItem }) {
       </span>
     );
   }
+  if (item.type === 'db') return <Database className="h-3.5 w-3.5 shrink-0 text-emerald-500" />;
   if (item.type === 'skill') return <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
   if (item.type === 'mcp') return <Wrench className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
   if (item.type === 'memory') return <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
@@ -142,6 +143,7 @@ export function AtMentionPopover({
   const typeLabel = (type: AtResourceItem['type']) => {
     if (type === 'git-diff') return t('palette.type.gitDiff');
     if (type === 'bot') return t('palette.type.bot');
+    if (type === 'db') return t('palette.type.db');
     if (type === 'skill') return t('palette.type.skill');
     if (type === 'mcp') return t('palette.type.mcp');
     if (type === 'memory') return t('palette.type.memory');

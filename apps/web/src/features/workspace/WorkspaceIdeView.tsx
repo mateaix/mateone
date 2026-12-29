@@ -4,6 +4,7 @@ import { ENTERPRISE_EVENT_NAME, type EnterpriseRealtimeEvent } from '../../lib/e
 import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { CONNECTION_CHANGED_EVENT, getConnectionConfig } from '../../lib/connection';
+import { installDesktopDragDropListener } from '../../lib/desktopDragDrop';
 import { cancelLocalCliTurn, discoverLocalModelsDualPlane, fetchWorkspaceTree, prewarmCodexAppServer, probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { markSessionUnread, shouldMarkSessionUnreadOnFinish } from '../../components/sidebarUnread';
 import { memoryApi, buildScopedMemoryContextBlock } from '../../lib/localMemoryStore';
@@ -240,14 +241,22 @@ export function WorkspaceIdeView({
   const [handoffModalOpen, setHandoffModalOpen] = useState(false);
   const [workflowRunnerOpen, setWorkflowRunnerOpen] = useState(false);
   const [dbDrawerOpen, setDbDrawerOpen] = useState(false);
-  const [dbDrawerTab, setDbDrawerTab] = useState<'connections' | 'console' | 'inspect'>('connections');
+  const [dbDrawerTab, setDbDrawerTab] = useState<'connections' | 'console' | 'inspect' | 'audit'>('connections');
   const [dbDrawerConnId, setDbDrawerConnId] = useState<string | undefined>(undefined);
+  const [dbDrawerInitialSql, setDbDrawerInitialSql] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const onOpenDb = (e: Event) => {
-      const detail = (e as CustomEvent<{ tab?: 'connections' | 'console' | 'inspect'; connectionId?: string }>).detail;
+      const detail = (
+        e as CustomEvent<{
+          tab?: 'connections' | 'console' | 'inspect' | 'audit';
+          connectionId?: string;
+          initialSql?: string;
+        }>
+      ).detail;
       if (detail?.tab) setDbDrawerTab(detail.tab);
       if (detail?.connectionId) setDbDrawerConnId(detail.connectionId);
+      setDbDrawerInitialSql(detail?.initialSql);
       setDbDrawerOpen(true);
     };
     window.addEventListener(OPEN_DB_DRAWER_EVENT, onOpenDb);
@@ -858,8 +867,8 @@ export function WorkspaceIdeView({
   resetArenaRef.current = resetArena;
   clearArenaOnlyRef.current = () => setArenaState(null);
 
-  const resolveAttachedContext = (chips: AttachedContextChip[]): Promise<string> =>
-    resolveAttachedContextPure(workspaceRoot, chips);
+  const resolveAttachedContext = (chips: AttachedContextChip[], promptText?: string): Promise<string> =>
+    resolveAttachedContextPure(workspaceRoot, chips, promptText);
 
   const {
     inlineSetupCards,
@@ -1019,7 +1028,7 @@ export function WorkspaceIdeView({
 
     try {
       const priorMessages = sliceMessagesAfterReset(effectiveSelectedId, options?.priorMessagesOverride ?? detail?.messages ?? []);
-      const contextBlock = await resolveAttachedContext(activeChips);
+      const contextBlock = await resolveAttachedContext(activeChips, displayPrompt);
       const clippedQuote = activeQuote
         ? activeQuote
             .split(/\r?\n/)
@@ -1429,7 +1438,7 @@ export function WorkspaceIdeView({
     trigger,
     slashItems,
     atItems,
-    handleAttachLocalFiles, handleAttachPastedText, attachmentNotice, clearAttachmentNotice,
+    handleAttachLocalFiles, handleAttachDroppedPaths, handleAttachPastedText, attachmentNotice, clearAttachmentNotice,
     handleSelectSlash,
     handleSelectAt,
     insertComposerChar,
@@ -1440,6 +1449,24 @@ export function WorkspaceIdeView({
   });
 
   triggerActiveRef.current = trigger.kind !== 'none';
+  const windowDragDepthRef = useRef(0);
+
+  useEffect(() => {
+    if (!draggingFiles) {
+      windowDragDepthRef.current = 0;
+    }
+  }, [draggingFiles]);
+
+  useEffect(() => {
+    return installDesktopDragDropListener({
+      onEnter: () => setDraggingFiles(true),
+      onLeave: () => setDraggingFiles(false),
+      onDrop: (paths) => {
+        setDraggingFiles(false);
+        void handleAttachDroppedPaths(paths);
+      },
+    });
+  }, [handleAttachDroppedPaths]);
   const collabPanels = useWorkspaceCollabPanels();
   const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind, handleCommitInlineEdit } =
     useSessionBranching({ selectedId, detail, streaming, locale, setDetail, selectSession, onRestoreDraft: handleEditMessage, onResendAfterRewind: (nextText, priorMessages) => handleSendStream(nextText, [], { priorMessagesOverride: priorMessages }), onSessionsMutated });
@@ -1635,7 +1662,56 @@ export function WorkspaceIdeView({
         onToggleGlance={collabPanels.toggleGlance}
       />
       <div className="flex min-h-0 flex-1 overflow-hidden">
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section
+        className="relative flex min-w-0 flex-1 flex-col"
+        onDragEnter={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+            windowDragDepthRef.current += 1;
+            setDraggingFiles(true);
+          }
+        }}
+        onDragOver={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+            setDraggingFiles(true);
+          }
+        }}
+        onDragLeave={() => {
+          windowDragDepthRef.current = Math.max(0, windowDragDepthRef.current - 1);
+          if (windowDragDepthRef.current === 0) {
+            setDraggingFiles(false);
+          }
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer?.files?.length) {
+            e.preventDefault();
+            windowDragDepthRef.current = 0;
+            setDraggingFiles(false);
+            void handleAttachLocalFiles(e.dataTransfer.files);
+          } else {
+            windowDragDepthRef.current = 0;
+            setDraggingFiles(false);
+          }
+        }}
+      >
+        {draggingFiles && (
+          <div
+            data-testid="workspace-window-drop-overlay"
+            className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-emerald-500/70 bg-emerald-500/10 backdrop-blur-[1px]"
+          >
+            <div
+              className="rounded-full border px-4 py-2 text-xs font-semibold shadow-sm"
+              style={{
+                backgroundColor: 'var(--mo-bg-surface)',
+                borderColor: 'rgba(16, 185, 129, 0.5)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              {isZh ? '松开以添加文件或图片到当前任务' : 'Drop files or images to attach to this task'}
+            </div>
+          </div>
+        )}
 
         {showWelcome ? (
           <WorkspaceWelcomeHero
@@ -1879,8 +1955,12 @@ export function WorkspaceIdeView({
             open={dbDrawerOpen}
             initialTab={dbDrawerTab}
             initialConnectionId={dbDrawerConnId}
+            initialSql={dbDrawerInitialSql}
             workspaceRoot={workspaceRoot}
-            onClose={() => setDbDrawerOpen(false)}
+            onClose={() => {
+              setDbDrawerOpen(false);
+              setDbDrawerInitialSql(undefined);
+            }}
             onAttachToChat={(prompt) => {
               setDraft(prompt);
               writeDraftStorage(selectedIdRef.current, prompt);

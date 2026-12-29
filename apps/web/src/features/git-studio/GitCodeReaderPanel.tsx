@@ -19,6 +19,7 @@ import {
   History,
   ListTree,
   Loader2,
+  Maximize2,
   MessageSquarePlus,
   RefreshCw,
   Save,
@@ -38,6 +39,7 @@ import { isTauriDesktop } from '../../lib/connection';
 import { openPathInEditor, revealPathInFileManager } from '../../lib/localRuntime';
 import {
   applyTabCloseAction,
+  computeCodeContentMinWidthPx,
   evictInactiveTabPayloads,
   extractPathBasename,
   formatPathWithLine,
@@ -64,6 +66,12 @@ import {
   type DirEntryItem,
   type SearchMatchItem,
 } from './gitStudioApi';
+import {
+  CodeGlobalSearchModal,
+  groupMatchesByFile,
+  splitMatchSpan,
+  type GlobalSearchMode,
+} from './CodeGlobalSearchModal';
 import { SplitResizer, readStoredSplitSize } from './SplitResizer';
 import { highlightCodeLine, inferLanguageFromPath } from './syntaxHighlight';
 import { gpuTransformStyle, useVirtualRows } from './useVirtualRows';
@@ -225,19 +233,23 @@ export function GitCodeReaderPanel({
   // Server-side filtered file path results (keeps 49k+ repos instant on main thread)
   const [filteredIndexPaths, setFilteredIndexPaths] = useState<string[]>([]);
   const [filterLoading, setFilterLoading] = useState(false);
-  const [quickOpenResults, setQuickOpenResults] = useState<string[]>([]);
-  const [quickOpenLoading, setQuickOpenLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
+  const [isRegex, setIsRegex] = useState(false);
+  const [searchIncludeGlob, setSearchIncludeGlob] = useState('');
+  const [collapsedSearchFiles, setCollapsedSearchFiles] = useState<Set<string>>(() => new Set());
   const [searchMatches, setSearchMatches] = useState<SearchMatchItem[]>([]);
   const [searchTruncated, setSearchTruncated] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [quickOpenOpen, setQuickOpenOpen] = useState(false);
-  const [quickOpenQuery, setQuickOpenQuery] = useState('');
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [globalSearchMode, setGlobalSearchMode] = useState<GlobalSearchMode>('all');
+  const [globalSearchSeed, setGlobalSearchSeed] = useState('');
+  const lastShiftTapRef = useRef<{ ts: number; clean: boolean }>({ ts: 0, clean: false });
 
   // In-file Find (⌘F) state
   const [findOpen, setFindOpen] = useState(false);
@@ -342,8 +354,8 @@ export function GitCodeReaderPanel({
     setExpandedDirs(new Set());
     setLoadingDirs(new Set());
     setFilteredIndexPaths([]);
-    setQuickOpenResults([]);
     setSelectedBlame(null);
+    setGlobalSearchOpen(false);
     setShowBlame(false);
     setTabContextMenu(null);
     setTreeContextMenu(null);
@@ -381,37 +393,6 @@ export function GitCodeReaderPanel({
       ctrl.abort();
     };
   }, [rootPath, treeFilter, onNotify]);
-
-  // Server-side filtered Quick Open (Cmd+P) query (debounced 80ms, abortable).
-  useEffect(() => {
-    if (!quickOpenOpen || !rootPath) {
-      return;
-    }
-    const ctrl = new AbortController();
-    setQuickOpenLoading(true);
-    const timer = window.setTimeout(() => {
-      fetchProjectFileIndex(rootPath, {
-        q: quickOpenQuery.trim() || undefined,
-        limit: 60,
-        signal: ctrl.signal,
-      })
-        .then((res) => {
-          if (!ctrl.signal.aborted) setQuickOpenResults(res.files);
-        })
-        .catch((err) => {
-          if (!ctrl.signal.aborted && !isAbortError(err)) {
-            onNotify(err instanceof Error ? err.message : String(err), true);
-          }
-        })
-        .finally(() => {
-          if (!ctrl.signal.aborted) setQuickOpenLoading(false);
-        });
-    }, 80);
-    return () => {
-      window.clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [rootPath, quickOpenOpen, quickOpenQuery, onNotify]);
 
   const loadBlameForTab = useCallback(
     async (path: string) => {
@@ -724,10 +705,43 @@ export function GitCodeReaderPanel({
     }
   }, [activeTab, rootPath, saving, onNotify, t, showBlame, loadBlameForTab, snippetSavePath, loadDirectory, openFile, onRepoMutated]);
 
-  // Keyboard shortcuts: Cmd+P quick open, Cmd+F in-file find, Cmd+Shift+O outline, Cmd+Shift+F search, Cmd+S save, Escape
+  const openGlobalSearch = useCallback((mode: GlobalSearchMode, seed?: string) => {
+    setGlobalSearchMode(mode);
+    if (seed !== undefined) {
+      setGlobalSearchSeed(seed);
+    } else if (mode === 'text') {
+      const sel = window.getSelection()?.toString().trim() ?? '';
+      setGlobalSearchSeed(sel.length > 0 && sel.length <= 100 && !sel.includes('\n') ? sel : searchQuery);
+    } else {
+      setGlobalSearchSeed('');
+    }
+    setGlobalSearchOpen(true);
+  }, [searchQuery]);
+
+  // Keyboard shortcuts: Double-Shift (Search Everywhere), Cmd+P (Files), Cmd+Alt+O (Symbols), Cmd+Shift+F (Find in Files), Cmd+F, Cmd+Shift+O, Cmd+S, Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') {
+        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          const now = Date.now();
+          if (lastShiftTapRef.current.clean && now - lastShiftTapRef.current.ts <= 340) {
+            lastShiftTapRef.current = { ts: 0, clean: false };
+            e.preventDefault();
+            openGlobalSearch('all');
+            return;
+          }
+          lastShiftTapRef.current = { ts: now, clean: true };
+        }
+        return;
+      }
+      // Any non-Shift key invalidates a pending double-Shift tap (prevents misfiring when typing uppercase letters)
+      lastShiftTapRef.current.clean = false;
+
       if (e.key === 'Escape') {
+        if (globalSearchOpen) {
+          setGlobalSearchOpen(false);
+          return;
+        }
         if (outlineOpen) {
           setOutlineOpen(false);
           return;
@@ -746,12 +760,13 @@ export function GitCodeReaderPanel({
       const key = e.key.toLowerCase();
       if (key === 'p' && !e.shiftKey) {
         e.preventDefault();
-        setQuickOpenOpen(true);
-        setQuickOpenQuery('');
+        openGlobalSearch('files', '');
+      } else if (key === 'o' && e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        openGlobalSearch('symbols', '');
       } else if (key === 'f' && e.shiftKey) {
         e.preventDefault();
-        setSidebarTab('search');
-        window.setTimeout(() => searchInputRef.current?.focus(), 40);
+        openGlobalSearch('text');
       } else if (key === 'f' && !e.shiftKey && activeTab?.data && !activeTab.data.binary) {
         e.preventDefault();
         setFindOpen(true);
@@ -767,7 +782,7 @@ export function GitCodeReaderPanel({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editing, activeTab, handleSave, selectedBlame, findOpen, outlineOpen]);
+  }, [editing, activeTab, handleSave, selectedBlame, findOpen, outlineOpen, globalSearchOpen, openGlobalSearch]);
 
   const handleTabCloseMode = useCallback(
     (targetPath: string, mode: TabCloseMode) => {
@@ -1083,8 +1098,16 @@ export function GitCodeReaderPanel({
     if (!q || !rootPath) return;
     setSearching(true);
     setSearchError(null);
+    setCollapsedSearchFiles(new Set());
     try {
-      const res = await searchProjectCode(rootPath, q, caseSensitive, 150);
+      const res = await searchProjectCode(rootPath, q, {
+        caseSensitive,
+        wholeWord,
+        isRegex,
+        includeGlob: searchIncludeGlob.trim() || undefined,
+        contextLines: 1,
+        limit: 200,
+      });
       setSearchMatches(res.matches);
       setSearchTruncated(res.truncated);
     } catch (err) {
@@ -1098,6 +1121,25 @@ export function GitCodeReaderPanel({
       setSearching(false);
     }
   };
+
+  const groupedSearchMatches = useMemo(
+    () => groupMatchesByFile(searchMatches),
+    [searchMatches],
+  );
+
+  const activeDirScope = useMemo(() => {
+    if (!activePath || !activePath.includes('/')) return null;
+    return activePath.slice(0, activePath.lastIndexOf('/'));
+  }, [activePath]);
+
+  const recentTabPaths = useMemo(
+    () =>
+      [...tabs]
+        .filter((tb) => !tb.isVirtual)
+        .sort((a, b) => (b.lastAccessedAt ?? 0) - (a.lastAccessedAt ?? 0))
+        .map((tb) => tb.path),
+    [tabs],
+  );
 
   const rawLines = useMemo(
     () => (activeTab?.data && !activeTab.data.binary ? activeTab.data.content.split('\n') : []),
@@ -1254,6 +1296,15 @@ export function GitCodeReaderPanel({
   }, [activeTab?.blame]);
 
   const hasBlameData = showBlame && Boolean(activeTab?.blame && activeTab.blame.length > 0);
+  const codeContentMinWidthPx = useMemo(
+    () =>
+      computeCodeContentMinWidthPx(rawLines, {
+        charWidthPx: 7.4,
+        gutterWidthPx: (hasBlameData ? 264 : 0) + 48,
+        paddingPx: 56,
+      }),
+    [rawLines, hasBlameData],
+  );
 
   const handleLineClick = (lineNo: number, shiftKey: boolean) => {
     if (shiftKey && selStart !== null) {
@@ -1615,6 +1666,17 @@ export function GitCodeReaderPanel({
           >
             {t('gitStudio.reader.searchTab')}
           </button>
+          <button
+            type="button"
+            data-testid="reader-open-global-search-btn"
+            onClick={() => openGlobalSearch('all')}
+            title="Search Everywhere (⇧⇧ / ⌘P / ⌘⇧F)"
+            className="mo-hover mr-1 inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 font-mono text-[9.5px]"
+            style={{ color: 'var(--mo-fg-muted)' }}
+          >
+            <Search className="h-3 w-3" />
+            <span>⇧⇧</span>
+          </button>
         </div>
 
         {sidebarTab === 'tree' ? (
@@ -1719,28 +1781,61 @@ export function GitCodeReaderPanel({
         ) : (
           <>
             <form onSubmit={runSearch} className="shrink-0 space-y-1.5 border-b p-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <div className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-2 h-3 w-3" style={{ color: 'var(--mo-fg-muted)' }} />
-                <input
-                  ref={searchInputRef}
-                  data-testid="reader-search-input"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t('gitStudio.reader.searchPlaceholder')}
-                  className="h-7 w-full rounded-md border bg-transparent pl-7 pr-2 text-[11px] outline-none"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10.5px]">
-                <label className="flex cursor-pointer items-center gap-1" style={{ color: 'var(--mo-fg-muted)' }}>
+              <div className="flex items-center gap-1">
+                <div className="relative flex min-w-0 flex-1 items-center">
+                  <Search className="pointer-events-none absolute left-2 h-3 w-3" style={{ color: 'var(--mo-fg-muted)' }} />
                   <input
-                    type="checkbox"
-                    checked={caseSensitive}
-                    onChange={(e) => setCaseSensitive(e.target.checked)}
-                    className="h-3 w-3"
+                    ref={searchInputRef}
+                    data-testid="reader-search-input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t('gitStudio.reader.searchPlaceholder')}
+                    className="h-7 w-full rounded-md border bg-transparent pl-7 pr-2 text-[11px] outline-none"
+                    style={{ borderColor: 'var(--mo-border-default)' }}
                   />
-                  <span>{t('gitStudio.reader.caseSensitive')}</span>
-                </label>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openGlobalSearch('text', searchQuery)}
+                  title="弹出 IDEA 大窗搜索 (⌘⇧F)"
+                  className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                >
+                  <Maximize2 className="h-3 w-3" />
+                </button>
+              </div>
+              <input
+                value={searchIncludeGlob}
+                onChange={(e) => setSearchIncludeGlob(e.target.value)}
+                placeholder="文件掩码，如 *.rs, *.tsx"
+                className="h-6 w-full rounded-md border bg-transparent px-2 font-mono text-[10px] outline-none"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
+              />
+              <div className="flex items-center justify-between gap-1 text-[10.5px]">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { key: 'aa', active: caseSensitive, label: 'Aa', title: t('gitStudio.reader.caseSensitive'), toggle: () => setCaseSensitive((v) => !v) },
+                      { key: 'ww', active: wholeWord, label: 'W', title: '全字匹配', toggle: () => setWholeWord((v) => !v) },
+                      { key: 'rx', active: isRegex, label: '.*', title: '正则表达式', toggle: () => setIsRegex((v) => !v) },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={opt.toggle}
+                      title={opt.title}
+                      className="cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+                      style={{
+                        borderColor: opt.active ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                        backgroundColor: opt.active ? 'rgba(59, 130, 246, 0.14)' : 'transparent',
+                        color: opt.active ? 'var(--mo-accent-primary)' : 'var(--mo-fg-muted)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="submit"
                   className="cursor-pointer rounded px-2 py-0.5 font-medium"
@@ -1755,40 +1850,93 @@ export function GitCodeReaderPanel({
                 <div className="p-3 text-center text-[11px] text-red-500">
                   {searchError}
                 </div>
-              ) : searchMatches.length === 0 ? (
+              ) : groupedSearchMatches.length === 0 ? (
                 <div className="p-4 text-center text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
                   {t('gitStudio.reader.noMatches')}
                 </div>
               ) : (
                 <div className="space-y-1">
-                  {searchMatches.map((m, idx) => (
-                    <button
-                      key={`${m.path}:${m.line}:${idx}`}
-                      type="button"
-                      onClick={() => void openFile(m.path, m.line)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openTreeContextMenu(e.clientX, e.clientY, m.path, false, m.line);
-                      }}
-                      className="mo-hover block w-full cursor-pointer select-none rounded px-2 py-1 text-left"
-                    >
-                      <div className="flex items-center justify-between gap-1 font-mono text-[10.5px]">
-                        <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                          {m.path}
-                        </span>
-                        <span className="shrink-0" style={{ color: 'var(--mo-fg-muted)' }}>
-                          :{m.line}
-                        </span>
+                  {groupedSearchMatches.map((grp) => {
+                    const isCollapsed = collapsedSearchFiles.has(grp.path);
+                    return (
+                      <div key={grp.path} className="rounded">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedSearchFiles((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(grp.path)) next.delete(grp.path);
+                              else next.add(grp.path);
+                              return next;
+                            })
+                          }
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openTreeContextMenu(e.clientX, e.clientY, grp.path, false);
+                          }}
+                          className="mo-hover flex w-full cursor-pointer select-none items-center gap-1 rounded px-1.5 py-1 text-left font-mono text-[10.5px]"
+                        >
+                          {isCollapsed ? (
+                            <ChevronRight className="h-3 w-3 shrink-0 opacity-55" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3 shrink-0 opacity-55" />
+                          )}
+                          <FileCode2 className="h-3 w-3 shrink-0 opacity-65" />
+                          <span className="min-w-0 flex-1 truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }} title={grp.path}>
+                            {extractPathBasename(grp.path)}
+                          </span>
+                          <span
+                            className="shrink-0 rounded-full px-1.5 text-[9.5px]"
+                            style={{ backgroundColor: 'var(--mo-bg-elevated)', color: 'var(--mo-fg-muted)' }}
+                          >
+                            {grp.items.length}
+                          </span>
+                        </button>
+                        {!isCollapsed && (
+                          <div className="ml-3 space-y-0.5 border-l pl-1.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+                            {grp.items.map((m, idx) => {
+                              const segs = splitMatchSpan(m.preview, m.column, m.matchLen ?? searchQuery.trim().length);
+                              return (
+                                <button
+                                  key={`${m.path}:${m.line}:${idx}`}
+                                  type="button"
+                                  onClick={() => void openFile(m.path, m.line)}
+                                  onContextMenu={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    openTreeContextMenu(e.clientX, e.clientY, m.path, false, m.line);
+                                  }}
+                                  className="mo-hover flex w-full cursor-pointer select-none items-baseline gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-[10px]"
+                                >
+                                  <span className="shrink-0 opacity-60" style={{ color: 'var(--mo-fg-muted)' }}>
+                                    {m.line}
+                                  </span>
+                                  <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--mo-fg-secondary)' }}>
+                                    {segs.map((s, si) =>
+                                      s.match ? (
+                                        <mark
+                                          key={si}
+                                          className="rounded-sm bg-amber-400/35 text-amber-800 dark:text-amber-200"
+                                        >
+                                          {s.text}
+                                        </mark>
+                                      ) : (
+                                        <span key={si}>{s.text}</span>
+                                      ),
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
-                      <div className="truncate font-mono text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {m.preview}
-                      </div>
-                    </button>
-                  ))}
+                    );
+                  })}
                   {searchTruncated && (
                     <div className="px-2 py-1 text-center text-[10px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                      ...
+                      结果已截断（点击右上角大窗筛选掩码）
                     </div>
                   )}
                 </div>
@@ -2255,7 +2403,7 @@ export function GitCodeReaderPanel({
             codeVirtual.onScroll();
             if (selectedBlame) setSelectedBlame(null);
           }}
-          className="min-h-0 flex-1 overflow-auto font-mono text-[12px]"
+          className="mo-code-hscroll min-h-0 flex-1 overflow-auto font-mono text-[12px]"
         >
           {!activeTab ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
@@ -2284,6 +2432,7 @@ export function GitCodeReaderPanel({
             </div>
           ) : editing ? (
             <textarea
+              wrap="off"
               value={activeTab.draft}
               onChange={(e) => {
                 const next = e.target.value;
@@ -2295,7 +2444,7 @@ export function GitCodeReaderPanel({
                   ),
                 );
               }}
-              className="h-full w-full resize-none bg-transparent p-4 font-mono text-[12px] leading-[1.6] outline-none"
+              className="mo-code-hscroll h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-4 font-mono text-[12px] leading-[1.6] outline-none"
               style={{ color: 'var(--mo-fg-primary)' }}
               spellCheck={false}
             />
@@ -2420,13 +2569,19 @@ export function GitCodeReaderPanel({
               </ReactMarkdown>
             </div>
           ) : (
-            <div className="min-w-fit">
+            <div className="min-w-full">
               {activeTab.data?.truncated && (
-                <div className="bg-amber-500/10 px-3 py-1 text-[11px] text-amber-700 dark:text-amber-300">
+                <div className="sticky left-0 bg-amber-500/10 px-3 py-1 text-[11px] text-amber-700 dark:text-amber-300">
                   {t('gitStudio.reader.truncated')}
                 </div>
               )}
-              <div className="relative" style={{ height: `${codeVirtual.totalHeight}px` }}>
+              <div
+                className="relative min-w-full"
+                style={{
+                  height: `${codeVirtual.totalHeight}px`,
+                  minWidth: `${codeContentMinWidthPx}px`,
+                }}
+              >
                 <div className="absolute inset-x-0 top-0" style={gpuTransformStyle(codeVirtual.offsetY)}>
                   {visibleLines.map((rawLine, idx) => {
                     const ln = codeVirtual.startIndex + idx + 1;
@@ -2731,64 +2886,29 @@ export function GitCodeReaderPanel({
         )}
       </div>
 
-      {/* Cmd+P Quick Open Overlay */}
-      {quickOpenOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/35 pt-20"
-          onClick={() => setQuickOpenOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg overflow-hidden rounded-xl border shadow-2xl"
-            style={{
-              backgroundColor: 'var(--mo-bg-canvas)',
-              borderColor: 'var(--mo-border-default)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--mo-border-default)' }}>
-              <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--mo-fg-muted)' }} />
-              <input
-                value={quickOpenQuery}
-                onChange={(e) => setQuickOpenQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setQuickOpenOpen(false);
-                  if (e.key === 'Enter' && quickOpenResults.length > 0) {
-                    void openFile(quickOpenResults[0]);
-                    setQuickOpenOpen(false);
-                  }
-                }}
-                placeholder={t('gitStudio.reader.quickOpenPlaceholder')}
-                autoFocus
-                className="w-full bg-transparent text-xs outline-none"
-                style={{ color: 'var(--mo-fg-primary)' }}
-              />
-            </div>
-            <div className="max-h-72 overflow-y-auto py-1">
-              {quickOpenLoading && quickOpenResults.length === 0 ? (
-                <div className="flex items-center justify-center py-6">
-                  <UiProcessLoader variant="inline" title={t('gitStudio.common.loading')} />
-                </div>
-              ) : (
-                quickOpenResults.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => {
-                      void openFile(p);
-                      setQuickOpenOpen(false);
-                    }}
-                    className="mo-hover flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left font-mono text-[11.5px]"
-                    style={{ color: 'var(--mo-fg-primary)' }}
-                  >
-                    <FileCode2 className="h-3.5 w-3.5 shrink-0 opacity-65" />
-                    <span className="truncate">{p}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <CodeGlobalSearchModal
+        open={globalSearchOpen}
+        rootPath={rootPath}
+        initialMode={globalSearchMode}
+        initialQuery={globalSearchSeed}
+        activeDirScope={activeDirScope}
+        recentPaths={recentTabPaths}
+        onClose={() => setGlobalSearchOpen(false)}
+        onOpenFile={(path, line) => void openFile(path, line)}
+        onDockToSidebar={(payload) => {
+          setSidebarTab('search');
+          setSearchQuery(payload.query);
+          setCaseSensitive(payload.caseSensitive);
+          setWholeWord(payload.wholeWord);
+          setIsRegex(payload.isRegex);
+          setSearchIncludeGlob(payload.includeGlob);
+          setSearchMatches(payload.matches);
+          setSearchTruncated(payload.truncated);
+          setCollapsedSearchFiles(new Set());
+        }}
+        onSendToChat={onSendToChat}
+        onNotify={onNotify}
+      />
 
       <UiContextMenu
         open={Boolean(tabContextMenu)}

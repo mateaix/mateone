@@ -6,6 +6,7 @@ export interface VirtualRowsResult {
   startIndex: number;
   endIndex: number;
   offsetY: number;
+  viewportWidth: number;
   onScroll: () => void;
   scrollToIndex: (index: number, align?: 'start' | 'center') => void;
 }
@@ -21,7 +22,7 @@ export function useVirtualRows(
 ): VirtualRowsResult {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  const [viewport, setViewport] = useState({ scrollTop: 0, height: 600 });
+  const [viewport, setViewport] = useState({ scrollTop: 0, height: 600, width: 800 });
 
   const syncViewport = useCallback(() => {
     const el = containerRef.current;
@@ -29,8 +30,11 @@ export function useVirtualRows(
     setViewport((prev) => {
       const nextTop = el.scrollTop;
       const nextHeight = el.clientHeight || prev.height;
-      if (prev.scrollTop === nextTop && prev.height === nextHeight) return prev;
-      return { scrollTop: nextTop, height: nextHeight };
+      const nextWidth = el.clientWidth || prev.width;
+      if (prev.scrollTop === nextTop && prev.height === nextHeight && prev.width === nextWidth) {
+        return prev;
+      }
+      return { scrollTop: nextTop, height: nextHeight, width: nextWidth };
     });
   }, []);
 
@@ -86,6 +90,7 @@ export function useVirtualRows(
     startIndex,
     endIndex,
     offsetY,
+    viewportWidth: viewport.width,
     onScroll,
     scrollToIndex,
   };

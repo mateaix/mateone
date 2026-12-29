@@ -12,10 +12,11 @@ use mateone_git_studio::{
     list_pull_requests,
     list_stashes, merge_pull_request, pull_changes, push_changes, read_code_file, read_commit_detail,
     read_commit_graph, read_diff, read_file_blame, read_pr_detail, read_status, resolve_pr_by_url,
-    revert_commit, save_code_file, search_project_code, stage_all, stage_files, stash_apply_or_pop,
-    stash_drop, stash_push, unstage_all, unstage_files, CheckoutPrRequest, CommentPrRequest,
-    CommitLogQuery, CreatePrRequest, DiffRequest, GitStudioError, HunkActionRequest,
-    MergePrRequest,
+    revert_commit, save_code_file, search_project_code_advanced, search_project_files_fuzzy,
+    search_project_symbols, stage_all, stage_files, stash_apply_or_pop,
+    stash_drop, stash_push, unstage_all, unstage_files, AdvancedSearchRequest, CheckoutPrRequest,
+    CommentPrRequest, CommitLogQuery, CreatePrRequest, DiffRequest, GitStudioError,
+    HunkActionRequest, MergePrRequest,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -178,6 +179,46 @@ pub struct SearchQuery {
     pub query: String,
     #[serde(default)]
     pub case_sensitive: bool,
+    #[serde(default)]
+    pub whole_word: bool,
+    #[serde(default, alias = "regex")]
+    pub is_regex: bool,
+    #[serde(default)]
+    pub include_glob: Option<String>,
+    #[serde(default)]
+    pub exclude_glob: Option<String>,
+    #[serde(default)]
+    pub dir: Option<String>,
+    #[serde(default)]
+    pub context_lines: usize,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FuzzyFilesQuery {
+    pub root: String,
+    #[serde(default)]
+    pub q: String,
+    #[serde(default)]
+    pub include_glob: Option<String>,
+    #[serde(default)]
+    pub exclude_glob: Option<String>,
+    #[serde(default)]
+    pub dir: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolsQuery {
+    pub root: String,
+    #[serde(default)]
+    pub q: String,
+    #[serde(default)]
+    pub dir: Option<String>,
     #[serde(default)]
     pub limit: Option<usize>,
 }
@@ -426,7 +467,42 @@ async fn post_file_save(Json(req): Json<SaveFileRequest>) -> impl IntoResponse {
 }
 
 async fn get_search(Query(q): Query<SearchQuery>) -> impl IntoResponse {
-    match search_project_code(&q.root, &q.query, q.case_sensitive, q.limit).await {
+    let req = AdvancedSearchRequest {
+        root: q.root,
+        query: q.query,
+        case_sensitive: q.case_sensitive,
+        whole_word: q.whole_word,
+        is_regex: q.is_regex,
+        include_glob: q.include_glob,
+        exclude_glob: q.exclude_glob,
+        dir_scope: q.dir,
+        context_lines: q.context_lines,
+        limit: q.limit,
+    };
+    match search_project_code_advanced(&req).await {
+        Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap_or_default())),
+        Err(e) => map_err(e),
+    }
+}
+
+async fn get_search_files(Query(q): Query<FuzzyFilesQuery>) -> impl IntoResponse {
+    match search_project_files_fuzzy(
+        &q.root,
+        &q.q,
+        q.include_glob.as_deref(),
+        q.exclude_glob.as_deref(),
+        q.dir.as_deref(),
+        q.limit,
+    )
+    .await
+    {
+        Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap_or_default())),
+        Err(e) => map_err(e),
+    }
+}
+
+async fn get_search_symbols(Query(q): Query<SymbolsQuery>) -> impl IntoResponse {
+    match search_project_symbols(&q.root, &q.q, q.dir.as_deref(), q.limit).await {
         Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap_or_default())),
         Err(e) => map_err(e),
     }
@@ -517,6 +593,8 @@ pub fn git_studio_routes() -> Router<RuntimeAppState> {
         .route("/v1/git-studio/blame", get(get_blame))
         .route("/v1/git-studio/file/save", post(post_file_save))
         .route("/v1/git-studio/search", get(get_search))
+        .route("/v1/git-studio/search-files", get(get_search_files))
+        .route("/v1/git-studio/search-symbols", get(get_search_symbols))
         .route("/v1/git-studio/pr/context", get(get_pr_context))
         .route("/v1/git-studio/pr/list", get(get_pr_list))
         .route("/v1/git-studio/pr/detail", get(get_pr_detail))

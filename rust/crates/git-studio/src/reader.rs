@@ -14,8 +14,8 @@ use crate::status::{cached_file_status, cached_status_maps, read_status};
 use crate::types::{
     BlameLine, CodeFileResponse, DirEntryItem, DirectoryListingResponse, FileBlameResponse,
     FileIndexResponse, FileTreeNode, GitStudioError, ProjectTreeResponse, Result,
-    SaveCodeFileResponse, SearchCodeResponse, SearchMatchItem, MAX_CODE_FILE_BYTES,
-    MAX_INDEX_FILES, MAX_SEARCH_MATCHES, MAX_TREE_ENTRIES,
+    SaveCodeFileResponse, SearchCodeResponse, MAX_CODE_FILE_BYTES,
+    MAX_INDEX_FILES, MAX_TREE_ENTRIES,
 };
 
 const IGNORE_CACHE_TTL: Duration = Duration::from_secs(10);
@@ -30,6 +30,75 @@ static INDEX_CACHE: LazyLock<RwLock<HashMap<PathBuf, (Instant, Vec<String>, bool
 pub fn invalidate_reader_caches(repo_root: &Path) {
     INDEX_CACHE.write().remove(repo_root);
     IGNORE_CACHE.write().retain(|(root, _), _| root != repo_root);
+    crate::search::invalidate_search_caches(repo_root);
+}
+
+pub(crate) async fn get_cached_repo_files(
+    raw_root: &str,
+) -> Result<(String, PathBuf, Vec<String>, bool)> {
+    let dir = resolve_dir_root(raw_root)?;
+    let git_root = detect_git_root(&dir).await;
+    let is_git_repo = git_root.is_some();
+    let effective_root = git_root.unwrap_or(dir);
+    let root_str = effective_root.to_string_lossy().into_owned();
+
+    {
+        let guard = INDEX_CACHE.read();
+        if let Some((ts, files, trunc)) = guard.get(&effective_root) {
+            if ts.elapsed() <= INDEX_CACHE_TTL {
+                return Ok((root_str, effective_root, files.clone(), *trunc));
+            }
+        }
+    }
+
+    let mut files: Vec<String> = Vec::new();
+    let mut truncated = false;
+
+    if is_git_repo {
+        let args = vec![
+            "ls-files".to_string(),
+            "--cached".to_string(),
+            "--others".to_string(),
+            "--exclude-standard".to_string(),
+            "-z".to_string(),
+        ];
+        if let Ok(out) = run_git(&effective_root, &args).await {
+            if out.exit_code == 0 {
+                for rec in out.stdout.split(|&b| b == 0) {
+                    if rec.is_empty() {
+                        continue;
+                    }
+                    if files.len() >= MAX_INDEX_FILES {
+                        truncated = true;
+                        break;
+                    }
+                    files.push(String::from_utf8_lossy(rec).into_owned());
+                }
+            }
+        }
+    } else {
+        let eff_clone = effective_root.clone();
+        let (walked, trunc) = tokio::task::spawn_blocking(move || {
+            let mut acc = Vec::new();
+            let mut t = false;
+            collect_dir_fallback(&eff_clone, &eff_clone, &mut acc, &mut t, 0);
+            (acc, t)
+        })
+        .await
+        .map_err(|e| GitStudioError::Io(std::io::Error::other(e)))?;
+        files = walked;
+        truncated = trunc;
+    }
+
+    {
+        let mut guard = INDEX_CACHE.write();
+        if guard.len() > 16 {
+            guard.retain(|_, (ts, _, _)| ts.elapsed() <= INDEX_CACHE_TTL);
+        }
+        guard.insert(effective_root.clone(), (Instant::now(), files.clone(), truncated));
+    }
+
+    Ok((root_str, effective_root, files, truncated))
 }
 
 const SKIP_DIRS: &[&str] = &[
@@ -955,153 +1024,19 @@ pub async fn search_project_code(
     case_sensitive: bool,
     limit: Option<usize>,
 ) -> Result<SearchCodeResponse> {
-    let q = query.trim();
-    if q.is_empty() {
-        return Err(GitStudioError::InvalidInput("empty search query".into()));
-    }
-    let cap = limit.unwrap_or(150).clamp(1, MAX_SEARCH_MATCHES);
-    let dir = resolve_dir_root(raw_root)?;
-    let git_root = detect_git_root(&dir).await;
-    let effective_root = git_root.clone().unwrap_or_else(|| dir.clone());
-    let root_str = effective_root.to_string_lossy().into_owned();
-
-    let mut matches = Vec::new();
-    let mut truncated = false;
-
-    if let Some(ref g_root) = git_root {
-        let mut args = vec![
-            "grep".to_string(),
-            "-n".to_string(),
-            "--column".to_string(),
-            "-I".to_string(),
-            "-F".to_string(),
-        ];
-        if !case_sensitive {
-            args.push("-i".to_string());
-        }
-        args.push("-e".to_string());
-        args.push(q.to_string());
-        args.push("--".to_string());
-
-        if let Ok(out) = run_git_raw(g_root, &args, None, DEFAULT_GIT_TIMEOUT, 2 * 1024 * 1024).await
-        {
-            if out.exit_code == 0 {
-                let text = out.stdout_lossy();
-                for line in text.lines() {
-                    if matches.len() >= cap {
-                        truncated = true;
-                        break;
-                    }
-                    // Format: path:line:col:preview
-                    let mut it = line.splitn(4, ':');
-                    let (Some(p), Some(ln_s), Some(col_s), Some(prev)) =
-                        (it.next(), it.next(), it.next(), it.next())
-                    else {
-                        continue;
-                    };
-                    let ln = ln_s.parse::<u32>().unwrap_or(0);
-                    let col = col_s.parse::<u32>().unwrap_or(1);
-                    if ln > 0 {
-                        let preview = if prev.chars().count() > 240 {
-                            prev.chars().take(240).collect()
-                        } else {
-                            prev.to_string()
-                        };
-                        matches.push(SearchMatchItem {
-                            path: p.to_string(),
-                            line: ln,
-                            column: col,
-                            preview,
-                        });
-                    }
-                }
-                if out.truncated {
-                    truncated = true;
-                }
-            }
-        }
-        return Ok(SearchCodeResponse {
-            root_path: root_str,
-            query: q.to_string(),
-            matches,
-            truncated,
-        });
-    }
-
-    // Fallback search for non-git directories (offloaded off Tokio worker thread with bounded reads).
-    let needle = if case_sensitive {
-        q.to_string()
-    } else {
-        q.to_lowercase()
-    };
-    let root_for_search = effective_root.clone();
-    let (matches, truncated) = tokio::task::spawn_blocking(move || {
-        use std::io::Read;
-        const MAX_FALLBACK_FILE_BYTES: u64 = 512 * 1024;
-        let mut local_matches = Vec::new();
-        let mut local_truncated = false;
-        let mut paths = Vec::new();
-        let mut tree_trunc = false;
-        collect_dir_fallback(&root_for_search, &root_for_search, &mut paths, &mut tree_trunc, 0);
-        for rel in paths {
-            if local_matches.len() >= cap {
-                local_truncated = true;
-                break;
-            }
-            let full = root_for_search.join(&rel);
-            let Ok(meta) = std::fs::metadata(&full) else {
-                continue;
-            };
-            if meta.len() > MAX_FALLBACK_FILE_BYTES {
-                continue;
-            }
-            let Ok(file) = std::fs::File::open(&full) else {
-                continue;
-            };
-            let mut bytes = Vec::with_capacity((meta.len() as usize).min(64 * 1024));
-            if file.take(MAX_FALLBACK_FILE_BYTES).read_to_end(&mut bytes).is_err() {
-                continue;
-            }
-            if memchr::memchr(0, &bytes[..bytes.len().min(4096)]).is_some() {
-                continue;
-            }
-            let text = String::from_utf8_lossy(&bytes);
-            for (idx, line) in text.lines().enumerate() {
-                let hay = if case_sensitive {
-                    line.to_string()
-                } else {
-                    line.to_lowercase()
-                };
-                if let Some(pos) = hay.find(&needle) {
-                    let preview = if line.chars().count() > 240 {
-                        line.chars().take(240).collect()
-                    } else {
-                        line.to_string()
-                    };
-                    local_matches.push(SearchMatchItem {
-                        path: rel.clone(),
-                        line: (idx + 1) as u32,
-                        column: (pos + 1) as u32,
-                        preview,
-                    });
-                    if local_matches.len() >= cap {
-                        local_truncated = true;
-                        break;
-                    }
-                }
-            }
-        }
-        (local_matches, local_truncated)
+    crate::search::search_project_code_advanced(&crate::types::AdvancedSearchRequest {
+        root: raw_root.to_string(),
+        query: query.to_string(),
+        case_sensitive,
+        whole_word: false,
+        is_regex: false,
+        include_glob: None,
+        exclude_glob: None,
+        dir_scope: None,
+        context_lines: 0,
+        limit,
     })
     .await
-    .map_err(|e| GitStudioError::Io(std::io::Error::other(e)))?;
-
-    Ok(SearchCodeResponse {
-        root_path: root_str,
-        query: q.to_string(),
-        matches,
-        truncated,
-    })
 }
 
 #[cfg(test)]

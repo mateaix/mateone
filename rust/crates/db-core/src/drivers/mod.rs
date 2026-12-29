@@ -1,4 +1,5 @@
 pub mod clickhouse;
+pub mod elasticsearch;
 pub mod mongodb;
 pub mod mssql;
 pub mod mysql;

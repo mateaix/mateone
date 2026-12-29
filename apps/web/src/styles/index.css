@@ -188,6 +188,28 @@ body,
   border-radius: 9999px;
 }
 
+.mo-code-hscroll::-webkit-scrollbar {
+  width: 8px;
+  height: 9px;
+}
+
+.mo-code-hscroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mo-code-hscroll::-webkit-scrollbar-thumb {
+  background: var(--mo-border-default);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.mo-code-hscroll::-webkit-scrollbar-thumb:hover {
+  background: var(--mo-fg-muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
 .mo-hover {
   transition: background-color 120ms ease, border-color 120ms ease;
 }

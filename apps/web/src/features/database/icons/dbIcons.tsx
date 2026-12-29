@@ -62,6 +62,7 @@ export interface DbEngineMeta {
     | 'clickhouse_http'
     | 'redis_resp'
     | 'mongo_wire'
+    | 'elasticsearch_http'
     | 'planned';
   defaultPort: number;
   accent: string;
@@ -327,12 +328,12 @@ export const DB_ENGINE_META: Record<DbEngineId, DbEngineMeta> = {
     id: 'elasticsearch',
     label: 'Elasticsearch',
     family: 'nosql',
-    wireFamily: 'planned',
+    wireFamily: 'elasticsearch_http',
     defaultPort: 9200,
     accent: '#00BFB3',
     iconUrl: elasticsearchSvg,
     darkContrast: 'light-well',
-    wireSupported: false,
+    wireSupported: true,
   },
   influxdb: {
     id: 'influxdb',
@@ -408,6 +409,14 @@ export const PRIMARY_DB_ENGINES: DbEngineId[] = [
   'neo4j',
   'dynamodb',
 ];
+
+export const WIRE_SUPPORTED_ENGINES: DbEngineId[] = PRIMARY_DB_ENGINES.filter(
+  (id) => DB_ENGINE_META[id].wireSupported,
+);
+
+export const PLANNED_ENGINES: DbEngineId[] = PRIMARY_DB_ENGINES.filter(
+  (id) => !DB_ENGINE_META[id].wireSupported,
+);
 
 export function DbEngineIcon({
   engine,

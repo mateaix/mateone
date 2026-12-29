@@ -763,6 +763,21 @@ async fn query_readonly(
                 req.sql.clone(),
             )
         }
+        mateone_db_core::DbWireFamily::ElasticsearchHttp => (
+            SqlAnalysis {
+                original_sql: req.sql.clone(),
+                rewritten_sql: req.sql.clone(),
+                classification: SqlRiskClass::SafeRead,
+                statement_kind: "ES_READ".into(),
+                allowed_direct_read: true,
+                requires_approval: false,
+                limit_injected: false,
+                warnings: Vec::new(),
+                block_reason: None,
+                sensitive_projection_indices: Vec::new(),
+            },
+            req.sql.clone(),
+        ),
         _ => {
             let policy = SqlGuardPolicy {
                 read_only_lock: true,

@@ -46,6 +46,7 @@ pub enum DbWireFamily {
     ClickHouseHttp,
     RedisResp,
     MongoWire,
+    ElasticsearchHttp,
     Unsupported,
 }
 
@@ -137,6 +138,7 @@ impl DbEngine {
             Self::Clickhouse => DbWireFamily::ClickHouseHttp,
             Self::Redis | Self::Valkey => DbWireFamily::RedisResp,
             Self::Mongodb => DbWireFamily::MongoWire,
+            Self::Elasticsearch => DbWireFamily::ElasticsearchHttp,
             _ => DbWireFamily::Unsupported,
         }
     }

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::driver::DbDriver;
 use crate::error::DbError;
 use crate::model::{
-    ColumnInfo, DbCapabilities, DbFingerprint, DbSslMode, ExplainResult, QueryResult,
+    ColumnInfo, DbCapabilities, DbFingerprint, DbSslMode, ExplainResult, IndexInfo, QueryResult,
     SchemaOverview, TableDetail, TableSummary,
 };
 
@@ -140,22 +140,36 @@ impl DbDriver for MongoDriver {
             .await
             .map_err(|e| DbError::QueryFailed(e.to_string()))?;
         let needle = search.map(|s| s.trim().to_ascii_lowercase());
-        Ok(cols
+        let db = self.client.database(db_name);
+        let filtered: Vec<String> = cols
             .into_iter()
             .filter(|n| {
                 needle
                     .as_ref()
                     .is_none_or(|nd| n.to_ascii_lowercase().contains(nd))
             })
-            .map(|name| TableSummary {
+            .collect();
+        let mut out = Vec::with_capacity(filtered.len());
+        for (i, name) in filtered.into_iter().enumerate() {
+            let estimated_rows = if i < 30 {
+                db.collection::<Document>(&name)
+                    .estimated_document_count()
+                    .await
+                    .ok()
+                    .map(|c| c as i64)
+            } else {
+                None
+            };
+            out.push(TableSummary {
                 schema: db_name.to_string(),
                 name,
                 table_type: "COLLECTION".into(),
-                estimated_rows: None,
+                estimated_rows,
                 size_bytes: None,
                 comment: None,
-            })
-            .collect())
+            });
+        }
+        Ok(out)
     }
 
     async fn describe_table(
@@ -192,15 +206,39 @@ impl DbDriver for MongoDriver {
                 comment: Some("Sampled from first 20 docs".into()),
             })
             .collect();
+        let estimated_rows = coll.estimated_document_count().await.ok().map(|c| c as i64);
+        let mut indexes = Vec::new();
+        if let Ok(mut idx_cur) = coll.list_indexes().await {
+            while let Ok(Some(idx)) = idx_cur.try_next().await {
+                let name = idx
+                    .options
+                    .as_ref()
+                    .and_then(|o| o.name.clone())
+                    .unwrap_or_else(|| "index".into());
+                let unique = idx
+                    .options
+                    .as_ref()
+                    .and_then(|o| o.unique)
+                    .unwrap_or(false);
+                let cols: Vec<String> = idx.keys.keys().cloned().collect();
+                indexes.push(IndexInfo {
+                    primary: name == "_id_",
+                    name,
+                    columns: cols,
+                    unique,
+                    index_type: Some("btree".into()),
+                });
+            }
+        }
         Ok(TableDetail {
             schema: db_name.to_string(),
             name: table.to_string(),
             columns,
             primary_key: vec!["_id".into()],
-            indexes: Vec::new(),
+            indexes,
             foreign_keys: Vec::new(),
             ddl: None,
-            estimated_rows: None,
+            estimated_rows,
             size_bytes: None,
         })
     }

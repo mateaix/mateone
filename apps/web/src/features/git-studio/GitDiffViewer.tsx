@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -23,6 +23,7 @@ import {
   type DiffLine,
   type WordSpan,
 } from './gitStudioApi';
+import { computeCodeContentMinWidthPx } from './gitStudioContextHelpers';
 import { highlightCodeLine, inferLanguageFromPath } from './syntaxHighlight';
 import { gpuTransformStyle, useVirtualRows } from './useVirtualRows';
 
@@ -157,6 +158,147 @@ export function GitDiffViewer({
     () => flatItems.slice(virtual.startIndex, virtual.endIndex),
     [flatItems, virtual.startIndex, virtual.endIndex],
   );
+
+  const { unifiedMinWidthPx, splitLeftCodeWidthPx, splitRightCodeWidthPx } = useMemo(() => {
+    if (mode === 'unified') {
+      const unifiedLines: string[] = [];
+      for (const item of flatItems) {
+        if (item.kind === 'unified-row') unifiedLines.push(item.line.text);
+      }
+      return {
+        unifiedMinWidthPx: computeCodeContentMinWidthPx(unifiedLines, {
+          charWidthPx: 7.2,
+          gutterWidthPx: 100,
+          paddingPx: 56,
+        }),
+        splitLeftCodeWidthPx: 0,
+        splitRightCodeWidthPx: 0,
+      };
+    }
+
+    const leftLines: string[] = [];
+    const rightLines: string[] = [];
+    for (const item of flatItems) {
+      if (item.kind === 'split-row') {
+        if (item.row.left.kind !== 'empty') leftLines.push(item.row.left.text);
+        if (item.row.right.kind !== 'empty') rightLines.push(item.row.right.text);
+      }
+    }
+    return {
+      unifiedMinWidthPx: 0,
+      splitLeftCodeWidthPx: computeCodeContentMinWidthPx(leftLines, {
+        charWidthPx: 7.2,
+        gutterWidthPx: 0,
+        paddingPx: 40,
+      }),
+      splitRightCodeWidthPx: computeCodeContentMinWidthPx(rightLines, {
+        charWidthPx: 7.2,
+        gutterWidthPx: 0,
+        paddingPx: 40,
+      }),
+    };
+  }, [flatItems, mode]);
+
+  const halfCodeViewportPx = Math.max(80, Math.floor(virtual.viewportWidth / 2) - 40);
+  const hasSplitHorizontalOverflow =
+    mode === 'split' &&
+    (splitLeftCodeWidthPx > halfCodeViewportPx || splitRightCodeWidthPx > halfCodeViewportPx);
+
+  const leftHScrollRef = useRef<HTMLDivElement | null>(null);
+  const rightHScrollRef = useRef<HTMLDivElement | null>(null);
+  const syncingSplitScrollRef = useRef(false);
+
+  const syncSplitHorizontal = useCallback(
+    (source: 'left' | 'right', nextScrollLeft: number) => {
+      const containerEl = virtual.containerRef.current;
+      const clampedLeft = Math.max(0, nextScrollLeft);
+      if (source === 'left') {
+        containerEl?.style.setProperty('--mo-split-x-left', `${clampedLeft}px`);
+      } else {
+        containerEl?.style.setProperty('--mo-split-x-right', `${clampedLeft}px`);
+      }
+
+      if (syncingSplitScrollRef.current) return;
+      const otherEl = source === 'left' ? rightHScrollRef.current : leftHScrollRef.current;
+      if (!otherEl) return;
+
+      const otherMax = Math.max(0, otherEl.scrollWidth - otherEl.clientWidth);
+      const targetOther = Math.min(clampedLeft, otherMax);
+      syncingSplitScrollRef.current = true;
+      otherEl.scrollLeft = targetOther;
+      containerEl?.style.setProperty(
+        source === 'left' ? '--mo-split-x-right' : '--mo-split-x-left',
+        `${targetOther}px`,
+      );
+      syncingSplitScrollRef.current = false;
+    },
+    [virtual.containerRef],
+  );
+
+  useEffect(() => {
+    const containerEl = virtual.containerRef.current;
+    if (containerEl) {
+      containerEl.scrollLeft = 0;
+      containerEl.style.setProperty('--mo-split-x-left', '0px');
+      containerEl.style.setProperty('--mo-split-x-right', '0px');
+      containerEl.style.setProperty('--mo-unified-x', '0px');
+    }
+    if (leftHScrollRef.current) leftHScrollRef.current.scrollLeft = 0;
+    if (rightHScrollRef.current) rightHScrollRef.current.scrollLeft = 0;
+  }, [diff, mode, virtual.containerRef]);
+
+  useEffect(() => {
+    const el = virtual.containerRef.current;
+    if (!el || mode !== 'split' || !hasSplitHorizontalOverflow) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      const deltaX = Math.abs(e.deltaX) > 0 ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+      if (deltaX === 0 || (Math.abs(deltaX) < Math.abs(e.deltaY) && !e.shiftKey)) {
+        return;
+      }
+
+      const rect = el.getBoundingClientRect();
+      const preferred: 'left' | 'right' =
+        e.clientX >= rect.left + rect.width / 2 ? 'right' : 'left';
+      const fallback: 'left' | 'right' = preferred === 'left' ? 'right' : 'left';
+      const preferredEl = preferred === 'left' ? leftHScrollRef.current : rightHScrollRef.current;
+      const fallbackEl = fallback === 'left' ? leftHScrollRef.current : rightHScrollRef.current;
+
+      const canScroll = (rail: HTMLDivElement | null) =>
+        Boolean(rail && rail.scrollWidth > rail.clientWidth + 1);
+
+      const targetSide = canScroll(preferredEl)
+        ? preferred
+        : canScroll(fallbackEl)
+          ? fallback
+          : null;
+      if (!targetSide) return;
+
+      const targetEl = targetSide === 'left' ? leftHScrollRef.current : rightHScrollRef.current;
+      if (!targetEl) return;
+
+      const maxScroll = Math.max(0, targetEl.scrollWidth - targetEl.clientWidth);
+      const nextScroll = Math.max(0, Math.min(maxScroll, targetEl.scrollLeft + deltaX));
+      if (nextScroll === targetEl.scrollLeft && Math.abs(e.deltaX) > 0) {
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      targetEl.scrollLeft = nextScroll;
+      syncSplitHorizontal(targetSide, nextScroll);
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [hasSplitHorizontalOverflow, mode, syncSplitHorizontal, virtual.containerRef]);
+
+  const unifiedPinnedStyle: React.CSSProperties | undefined =
+    mode === 'unified'
+      ? {
+          width: virtual.viewportWidth > 0 ? `${virtual.viewportWidth}px` : '100%',
+          transform: 'translate3d(var(--mo-unified-x, 0px), 0, 0)',
+        }
+      : undefined;
 
   const jumpToHunk = (delta: number) => {
     if (hunkIndices.length === 0) return;
@@ -325,8 +467,20 @@ export function GitDiffViewer({
       {/* Virtualized GPU-composited diff viewport */}
       <div
         ref={virtual.containerRef}
-        onScroll={virtual.onScroll}
-        className="min-h-0 flex-1 overflow-auto font-mono text-[11.5px]"
+        onScroll={() => {
+          virtual.onScroll();
+          if (mode === 'unified' && virtual.containerRef.current) {
+            virtual.containerRef.current.style.setProperty(
+              '--mo-unified-x',
+              `${virtual.containerRef.current.scrollLeft}px`,
+            );
+          }
+        }}
+        className={
+          mode === 'split'
+            ? 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden font-mono text-[11.5px]'
+            : 'mo-code-hscroll min-h-0 flex-1 overflow-auto font-mono text-[11.5px]'
+        }
       >
         {loading ? (
           <UiProcessLoader
@@ -353,7 +507,10 @@ export function GitDiffViewer({
         ) : (
           <div
             className="relative min-w-full"
-            style={{ height: `${virtual.totalHeight}px` }}
+            style={{
+              height: `${virtual.totalHeight}px`,
+              minWidth: mode === 'unified' ? `${unifiedMinWidthPx}px` : undefined,
+            }}
           >
             <div
               className="absolute inset-x-0 top-0"
@@ -365,15 +522,20 @@ export function GitDiffViewer({
                   return (
                     <div
                       key={key}
-                      className="flex items-center gap-1.5 px-3 text-[11px]"
+                      className="text-[11px]"
                       style={{
                         height: `${DIFF_ROW_HEIGHT}px`,
                         backgroundColor: 'var(--mo-diff-badge-mod-bg)',
                         color: 'var(--mo-diff-badge-mod-fg)',
                       }}
                     >
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{t('gitStudio.diff.truncatedWarning')}</span>
+                      <div
+                        className="flex h-full items-center gap-1.5 px-3"
+                        style={unifiedPinnedStyle}
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{t('gitStudio.diff.truncatedWarning')}</span>
+                      </div>
                     </div>
                   );
                 }
@@ -384,38 +546,43 @@ export function GitDiffViewer({
                   return (
                     <div
                       key={key}
-                      className="flex items-center justify-between gap-2 border-y px-3 text-[11px]"
+                      className="border-y text-[11px]"
                       style={{
                         height: `${DIFF_ROW_HEIGHT}px`,
                         backgroundColor: 'var(--mo-diff-header-bg)',
                         borderColor: 'var(--mo-border-default)',
                       }}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] font-bold"
-                          style={{ color, backgroundColor: `${color}1f` }}
-                        >
-                          {badge}
-                        </span>
-                        <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
-                          {item.file.oldPath ? `${item.file.oldPath} → ${item.file.path}` : item.file.path}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2 text-[10px]">
-                        <span style={{ color: 'var(--mo-diff-add-fg)' }}>+{item.file.additions}</span>
-                        <span style={{ color: 'var(--mo-diff-del-fg)' }}>-{item.file.deletions}</span>
-                        {onOpenInReader && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenInReader(item.file.path)}
-                            className="mo-hover inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded"
-                            style={{ color: 'var(--mo-fg-muted)' }}
-                            title={t('gitStudio.action.openInReader')}
+                      <div
+                        className="flex h-full items-center justify-between gap-2 px-3"
+                        style={unifiedPinnedStyle}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] font-bold"
+                            style={{ color, backgroundColor: `${color}1f` }}
                           >
-                            <Code2 className="h-3 w-3" />
-                          </button>
-                        )}
+                            {badge}
+                          </span>
+                          <span className="truncate font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                            {item.file.oldPath ? `${item.file.oldPath} → ${item.file.path}` : item.file.path}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2 text-[10px]">
+                          <span style={{ color: 'var(--mo-diff-add-fg)' }}>+{item.file.additions}</span>
+                          <span style={{ color: 'var(--mo-diff-del-fg)' }}>-{item.file.deletions}</span>
+                          {onOpenInReader && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenInReader(item.file.path)}
+                              className="mo-hover inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded"
+                              style={{ color: 'var(--mo-fg-muted)' }}
+                              title={t('gitStudio.action.openInReader')}
+                            >
+                              <Code2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -425,10 +592,15 @@ export function GitDiffViewer({
                   return (
                     <div
                       key={key}
-                      className="flex items-center justify-center px-4 text-[11px]"
+                      className="text-[11px]"
                       style={{ height: `${DIFF_ROW_HEIGHT}px`, color: 'var(--mo-fg-muted)' }}
                     >
-                      {item.text}
+                      <div
+                        className="flex h-full items-center justify-center px-4"
+                        style={unifiedPinnedStyle}
+                      >
+                        {item.text}
+                      </div>
                     </div>
                   );
                 }
@@ -440,7 +612,7 @@ export function GitDiffViewer({
                   return (
                     <div
                       key={key}
-                      className="flex items-center justify-between gap-2 border-y px-3 text-[10.5px]"
+                      className="border-y text-[10.5px]"
                       style={{
                         height: `${DIFF_ROW_HEIGHT}px`,
                         backgroundColor: 'var(--mo-diff-hunk-bg)',
@@ -448,47 +620,52 @@ export function GitDiffViewer({
                         color: 'var(--mo-diff-hunk-fg)',
                       }}
                     >
-                      <span className="truncate font-medium">{item.hunk.header}</span>
-                      {canHunkOp && (
-                        <div className="flex shrink-0 items-center gap-1">
-                          {hunkActionKind === 'stage' && (
-                            <>
+                      <div
+                        className="flex h-full items-center justify-between gap-2 px-3"
+                        style={unifiedPinnedStyle}
+                      >
+                        <span className="truncate font-medium">{item.hunk.header}</span>
+                        {canHunkOp && (
+                          <div className="flex shrink-0 items-center gap-1">
+                            {hunkActionKind === 'stage' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => onHunkAction?.(item.file, item.hunk, 'stage')}
+                                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0 text-[10px] font-medium disabled:opacity-50"
+                                  style={{ color: 'var(--mo-diff-add-fg)' }}
+                                >
+                                  <PlusCircle className="h-3 w-3" />
+                                  <span>{t('gitStudio.commit.stageHunk')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => onHunkAction?.(item.file, item.hunk, 'discard')}
+                                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0 text-[10px] font-medium disabled:opacity-50"
+                                  style={{ color: 'var(--mo-diff-del-fg)' }}
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  <span>{t('gitStudio.commit.discardHunk')}</span>
+                                </button>
+                              </>
+                            )}
+                            {hunkActionKind === 'unstage' && (
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => onHunkAction?.(item.file, item.hunk, 'stage')}
+                                onClick={() => onHunkAction?.(item.file, item.hunk, 'unstage')}
                                 className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0 text-[10px] font-medium disabled:opacity-50"
-                                style={{ color: 'var(--mo-diff-add-fg)' }}
+                                style={{ color: 'var(--mo-diff-badge-mod-fg)' }}
                               >
-                                <PlusCircle className="h-3 w-3" />
-                                <span>{t('gitStudio.commit.stageHunk')}</span>
+                                <MinusCircle className="h-3 w-3" />
+                                <span>{t('gitStudio.commit.unstageHunk')}</span>
                               </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => onHunkAction?.(item.file, item.hunk, 'discard')}
-                                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0 text-[10px] font-medium disabled:opacity-50"
-                                style={{ color: 'var(--mo-diff-del-fg)' }}
-                              >
-                                <RotateCcw className="h-3 w-3" />
-                                <span>{t('gitStudio.commit.discardHunk')}</span>
-                              </button>
-                            </>
-                          )}
-                          {hunkActionKind === 'unstage' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => onHunkAction?.(item.file, item.hunk, 'unstage')}
-                              className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0 text-[10px] font-medium disabled:opacity-50"
-                              style={{ color: 'var(--mo-diff-badge-mod-fg)' }}
-                            >
-                              <MinusCircle className="h-3 w-3" />
-                              <span>{t('gitStudio.commit.unstageHunk')}</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 }
@@ -537,19 +714,24 @@ export function GitDiffViewer({
                         >
                           {row.left.lineNo ?? ''}
                         </span>
-                        <div
-                          className="min-w-0 flex-1 overflow-x-hidden px-2 whitespace-pre"
-                          style={{ color: leftTextColor }}
-                          title={row.left.text || undefined}
-                        >
-                          {row.left.kind !== 'empty'
-                            ? renderSpansOrHighlight(
-                                row.left.text,
-                                row.left.spans,
-                                lang,
-                                row.left.kind === 'del' ? 'del' : 'context',
-                              )
-                            : ''}
+                        <div className="min-w-0 flex-1 overflow-hidden">
+                          <div
+                            className="w-max whitespace-pre px-2"
+                            style={{
+                              color: leftTextColor,
+                              transform: 'translate3d(calc(var(--mo-split-x-left, 0px) * -1), 0, 0)',
+                            }}
+                            title={row.left.text || undefined}
+                          >
+                            {row.left.kind !== 'empty'
+                              ? renderSpansOrHighlight(
+                                  row.left.text,
+                                  row.left.spans,
+                                  lang,
+                                  row.left.kind === 'del' ? 'del' : 'context',
+                                )
+                              : ''}
+                          </div>
                         </div>
                       </div>
                       <div
@@ -566,19 +748,24 @@ export function GitDiffViewer({
                         >
                           {row.right.lineNo ?? ''}
                         </span>
-                        <div
-                          className="min-w-0 flex-1 overflow-x-hidden px-2 whitespace-pre"
-                          style={{ color: rightTextColor }}
-                          title={row.right.text || undefined}
-                        >
-                          {row.right.kind !== 'empty'
-                            ? renderSpansOrHighlight(
-                                row.right.text,
-                                row.right.spans,
-                                lang,
-                                row.right.kind === 'add' ? 'add' : 'context',
-                              )
-                            : ''}
+                        <div className="min-w-0 flex-1 overflow-hidden">
+                          <div
+                            className="w-max whitespace-pre px-2"
+                            style={{
+                              color: rightTextColor,
+                              transform: 'translate3d(calc(var(--mo-split-x-right, 0px) * -1), 0, 0)',
+                            }}
+                            title={row.right.text || undefined}
+                          >
+                            {row.right.kind !== 'empty'
+                              ? renderSpansOrHighlight(
+                                  row.right.text,
+                                  row.right.spans,
+                                  lang,
+                                  row.right.kind === 'add' ? 'add' : 'context',
+                                )
+                              : ''}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -649,7 +836,7 @@ export function GitDiffViewer({
                       {marker}
                     </span>
                     <div
-                      className="min-w-0 flex-1 overflow-x-hidden px-2 whitespace-pre"
+                      className="flex-1 px-2 whitespace-pre"
                       style={{ color: textColor }}
                       title={line.text || undefined}
                     >
@@ -667,6 +854,52 @@ export function GitDiffViewer({
           </div>
         )}
       </div>
+
+      {/* Synchronized dual-pane horizontal scrollbar dock for split diff */}
+      {mode === 'split' && !loading && !error && flatItems.length > 0 && hasSplitHorizontalOverflow && (
+        <div
+          data-testid="diff-split-hscroll-bar"
+          className="grid shrink-0 grid-cols-2 border-t"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-surface)',
+          }}
+        >
+          <div
+            className="flex min-w-0 items-center border-r"
+            style={{ borderColor: 'var(--mo-border-default)' }}
+          >
+            <span
+              className="h-3 w-10 shrink-0 border-r"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+            />
+            <div
+              ref={leftHScrollRef}
+              data-testid="diff-split-hscroll-left"
+              onScroll={(e) => syncSplitHorizontal('left', e.currentTarget.scrollLeft)}
+              className="mo-code-hscroll min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+              style={{ height: '12px' }}
+            >
+              <div style={{ width: `${Math.max(1, splitLeftCodeWidthPx)}px`, height: '1px' }} />
+            </div>
+          </div>
+          <div className="flex min-w-0 items-center">
+            <span
+              className="h-3 w-10 shrink-0 border-r"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+            />
+            <div
+              ref={rightHScrollRef}
+              data-testid="diff-split-hscroll-right"
+              onScroll={(e) => syncSplitHorizontal('right', e.currentTarget.scrollLeft)}
+              className="mo-code-hscroll min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+              style={{ height: '12px' }}
+            >
+              <div style={{ width: `${Math.max(1, splitRightCodeWidthPx)}px`, height: '1px' }} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

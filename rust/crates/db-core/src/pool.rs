@@ -6,6 +6,7 @@ use tokio::sync::{Mutex as AsyncMutex, RwLock};
 
 use crate::driver::DbDriver;
 use crate::drivers::clickhouse::ClickHouseDriver;
+use crate::drivers::elasticsearch::ElasticsearchDriver;
 use crate::drivers::mongodb::MongoDriver;
 use crate::drivers::mssql::MssqlDriver;
 use crate::drivers::mysql::MysqlDriver;
@@ -219,6 +220,15 @@ impl DbConnectionManager {
                 )
                 .await?,
             ),
+            DbWireFamily::ElasticsearchHttp => Arc::new(ElasticsearchDriver::new(
+                &target_host,
+                target_port,
+                database,
+                username,
+                password,
+                ssl_mode,
+                timeout_secs,
+            )?),
             other => {
                 return Err(DbError::UnsupportedEngine(format!(
                     "{} ({other:?}) does not have an active pure-Rust wire driver yet",

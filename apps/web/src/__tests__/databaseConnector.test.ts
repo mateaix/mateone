@@ -8,6 +8,13 @@ import drawerSrc from '../features/database/DatabaseConnectorDrawer.tsx?raw';
 import reportSrc from '../features/database/DbInspectionReportPanel.tsx?raw';
 import sqlEditorSrc from '../features/database/DbSqlCodeEditor.tsx?raw';
 import inlineCardsSrc from '../features/database/DbInlineChatCards.tsx?raw';
+import structurePanelSrc from '../features/database/DbTableStructurePanel.tsx?raw';
+import dataBrowserSrc from '../features/database/DbTableDataBrowser.tsx?raw';
+import {
+  buildBrowseTableQuery,
+  formatBytes,
+  formatRowCount,
+} from '../features/database/dbFormatters';
 import mcpToolLoopSrc from '../features/workspace/mcpToolLoop.ts?raw';
 import persistedToolsSrc from '../features/workspace/PersistedToolCallsFold.tsx?raw';
 import msgComponentsSrc from '../features/workspace/WorkspaceMessageComponents.tsx?raw';
@@ -27,7 +34,12 @@ import {
   getSqlCompletionContext,
   tokenizeSql,
 } from '../features/database/sqlHighlight';
-import { DB_ENGINE_META, PRIMARY_DB_ENGINES } from '../features/database/icons/dbIcons';
+import {
+  DB_ENGINE_META,
+  PLANNED_ENGINES,
+  PRIMARY_DB_ENGINES,
+  WIRE_SUPPORTED_ENGINES,
+} from '../features/database/icons/dbIcons';
 import { BUILTIN_SLASH_COMMANDS } from '../features/workspace/composerPalette';
 import { parseSectionFromPath, sectionToPath } from '../lib/router';
 
@@ -309,6 +321,61 @@ describe('database connector integration', () => {
     expect(paletteActionsSrc).toContain("cmd.name === 'db'");
     expect(inlineCardsSrc).not.toContain('--mo-bg-app');
     expect(drawerSrc).toContain('db-nl-ask-bar');
+    expect(drawerSrc).not.toContain('--mo-bg-app');
+  });
+
+  it('exposes wire-supported vs planned engines, formatters, dialect browse SQL, and rich table panels', () => {
+    expect(WIRE_SUPPORTED_ENGINES).toContain('elasticsearch');
+    expect(WIRE_SUPPORTED_ENGINES.length).toBeGreaterThanOrEqual(19);
+    expect(WIRE_SUPPORTED_ENGINES.length + PLANNED_ENGINES.length).toBe(PRIMARY_DB_ENGINES.length);
+
+    expect(formatRowCount(42)).toBe('42');
+    expect(formatRowCount(1250)).toBe('1.3k');
+    expect(formatRowCount(2_500_000)).toBe('2.5M');
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+
+    expect(
+      buildBrowseTableQuery('postgresql', 'public', 'orders', {
+        limit: 50,
+        offset: 100,
+        whereClause: 'amount > 0',
+        sortCol: 'created_at',
+        sortDir: 'DESC',
+      }),
+    ).toBe('SELECT *\nFROM "public"."orders"\nWHERE amount > 0\nORDER BY "created_at" DESC\nLIMIT 50 OFFSET 100;');
+
+    expect(
+      buildBrowseTableQuery('mysql', 'shop', 'users', { limit: 25, offset: 0 }),
+    ).toBe('SELECT *\nFROM `shop`.`users`\nLIMIT 25;');
+
+    expect(
+      buildBrowseTableQuery('mssql', 'dbo', 'items', { limit: 50, offset: 50, sortCol: 'id', sortDir: 'ASC' }),
+    ).toBe('SELECT * FROM [dbo].[items] ORDER BY [id] ASC OFFSET 50 ROWS FETCH NEXT 50 ROWS ONLY;');
+
+    expect(
+      JSON.parse(buildBrowseTableQuery('mongodb', 'app', 'events', { limit: 20, offset: 0, whereClause: '{"ok":true}' })),
+    ).toEqual({ collection: 'events', filter: { ok: true }, limit: 20 });
+
+    expect(
+      JSON.parse(buildBrowseTableQuery('elasticsearch', '_all', 'logs', { limit: 30, offset: 60 })),
+    ).toEqual({ index: 'logs', query: { match_all: {} }, size: 30, from: 60 });
+
+    expect(buildBrowseTableQuery('redis', 'db0', 'session:*', { limit: 100, offset: 0 })).toBe(
+      'SCAN 0 MATCH session:* COUNT 100',
+    );
+
+    expect(drawerSrc).toContain('DbTableStructurePanel');
+    expect(drawerSrc).toContain('DbTableDataBrowser');
+    expect(drawerSrc).toContain('WIRE_SUPPORTED_ENGINES');
+    expect(drawerSrc).toContain('db-console-mode-${mode.id}');
+    expect(drawerSrc).toContain("id: 'browse'");
+    expect(drawerSrc).toContain("id: 'structure'");
+    expect(drawerSrc).toContain('maxRows');
+    expect(drawerSrc).toContain('timeoutSecs');
+    expect(structurePanelSrc).not.toContain('--mo-bg-app');
+    expect(dataBrowserSrc).not.toContain('--mo-bg-app');
     expect(drawerSrc).not.toContain('--mo-bg-app');
   });
 });

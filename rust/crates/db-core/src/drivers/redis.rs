@@ -183,8 +183,24 @@ impl DbDriver for RedisDriver {
     }
 
     async fn list_schemas(&self) -> Result<SchemaOverview, DbError> {
+        let mut conn = self.conn.lock().await;
+        let mut db_indices = BTreeSet::new();
+        db_indices.insert(self.db_index);
+        if let Ok(info) = redis::cmd("INFO").arg("keyspace").query_async::<String>(&mut *conn).await {
+            for line in info.lines() {
+                let t = line.trim();
+                if let Some(rest) = t.strip_prefix("db") {
+                    if let Some((num_str, _)) = rest.split_once(':') {
+                        if let Ok(idx) = num_str.parse::<i64>() {
+                            db_indices.insert(idx);
+                        }
+                    }
+                }
+            }
+        }
+        let schemas: Vec<String> = db_indices.into_iter().map(|i| format!("db{i}")).collect();
         Ok(SchemaOverview {
-            schemas: vec![format!("db{}", self.db_index)],
+            schemas,
             default_schema: Some(format!("db{}", self.db_index)),
         })
     }
@@ -245,33 +261,50 @@ impl DbDriver for RedisDriver {
             .query_async(&mut *conn)
             .await
             .unwrap_or(-2);
+        let mem_bytes: Option<i64> = redis::cmd("MEMORY")
+            .arg("USAGE")
+            .arg(table)
+            .query_async(&mut *conn)
+            .await
+            .ok();
+        let mut columns = vec![
+            ColumnInfo {
+                name: "type".into(),
+                data_type: "STRING".into(),
+                nullable: false,
+                default_value: Some(key_type),
+                is_primary_key: false,
+                comment: None,
+            },
+            ColumnInfo {
+                name: "ttl_secs".into(),
+                data_type: "INTEGER".into(),
+                nullable: false,
+                default_value: Some(ttl.to_string()),
+                is_primary_key: false,
+                comment: None,
+            },
+        ];
+        if let Some(mb) = mem_bytes {
+            columns.push(ColumnInfo {
+                name: "memory_bytes".into(),
+                data_type: "INTEGER".into(),
+                nullable: true,
+                default_value: Some(mb.to_string()),
+                is_primary_key: false,
+                comment: None,
+            });
+        }
         Ok(TableDetail {
             schema: format!("db{}", self.db_index),
             name: table.to_string(),
-            columns: vec![
-                ColumnInfo {
-                    name: "type".into(),
-                    data_type: "STRING".into(),
-                    nullable: false,
-                    default_value: Some(key_type),
-                    is_primary_key: false,
-                    comment: None,
-                },
-                ColumnInfo {
-                    name: "ttl_secs".into(),
-                    data_type: "INTEGER".into(),
-                    nullable: false,
-                    default_value: Some(ttl.to_string()),
-                    is_primary_key: false,
-                    comment: None,
-                },
-            ],
+            columns,
             primary_key: Vec::new(),
             indexes: Vec::new(),
             foreign_keys: Vec::new(),
             ddl: None,
             estimated_rows: None,
-            size_bytes: None,
+            size_bytes: mem_bytes,
         })
     }
 

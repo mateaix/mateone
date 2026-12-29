@@ -368,7 +368,10 @@ export interface SearchMatchItem {
   path: string;
   line: number;
   column: number;
+  matchLen?: number;
   preview: string;
+  beforeLines?: string[];
+  afterLines?: string[];
 }
 
 export interface SearchCodeResponse {
@@ -376,6 +379,56 @@ export interface SearchCodeResponse {
   query: string;
   matches: SearchMatchItem[];
   truncated: boolean;
+  totalFilesMatched?: number;
+  scannedFiles?: number;
+  elapsedMs?: number;
+}
+
+export interface SearchCodeOptions {
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
+  isRegex?: boolean;
+  includeGlob?: string;
+  excludeGlob?: string;
+  dir?: string;
+  contextLines?: number;
+  limit?: number;
+  signal?: AbortSignal;
+}
+
+export interface FuzzyFileItem {
+  path: string;
+  score: number;
+  matchIndices?: number[];
+}
+
+export interface FuzzyFileSearchResponse {
+  rootPath: string;
+  query: string;
+  parsedLine?: number;
+  files: FuzzyFileItem[];
+  totalIndexed: number;
+  truncated: boolean;
+  elapsedMs: number;
+}
+
+export interface WorkspaceSymbolItem {
+  name: string;
+  kind: string;
+  path: string;
+  line: number;
+  signature: string;
+  score: number;
+  matchIndices?: number[];
+}
+
+export interface WorkspaceSymbolSearchResponse {
+  rootPath: string;
+  query: string;
+  symbols: WorkspaceSymbolItem[];
+  totalSymbols: number;
+  truncated: boolean;
+  elapsedMs: number;
 }
 
 export interface StashEntry {
@@ -960,14 +1013,69 @@ export function saveCodeFile(
 export function searchProjectCode(
   root: string,
   query: string,
-  caseSensitive = false,
+  caseSensitiveOrOpts: boolean | SearchCodeOptions = false,
   limit = 150,
   signal?: AbortSignal,
 ): Promise<SearchCodeResponse> {
-  return reqJson(
-    `/v1/git-studio/search?root=${encodeURIComponent(root)}&query=${encodeURIComponent(query)}&caseSensitive=${caseSensitive ? 'true' : 'false'}&limit=${limit}`,
-    { signal },
-  );
+  const qs = new URLSearchParams({ root, query });
+  let reqSignal = signal;
+  if (typeof caseSensitiveOrOpts === 'object' && caseSensitiveOrOpts !== null) {
+    qs.set('caseSensitive', caseSensitiveOrOpts.caseSensitive ? 'true' : 'false');
+    if (caseSensitiveOrOpts.wholeWord) qs.set('wholeWord', 'true');
+    if (caseSensitiveOrOpts.isRegex) qs.set('isRegex', 'true');
+    if (caseSensitiveOrOpts.includeGlob?.trim()) {
+      qs.set('includeGlob', caseSensitiveOrOpts.includeGlob.trim());
+    }
+    if (caseSensitiveOrOpts.excludeGlob?.trim()) {
+      qs.set('excludeGlob', caseSensitiveOrOpts.excludeGlob.trim());
+    }
+    if (caseSensitiveOrOpts.dir?.trim()) {
+      qs.set('dir', caseSensitiveOrOpts.dir.trim());
+    }
+    if (caseSensitiveOrOpts.contextLines && caseSensitiveOrOpts.contextLines > 0) {
+      qs.set('contextLines', String(caseSensitiveOrOpts.contextLines));
+    }
+    qs.set('limit', String(caseSensitiveOrOpts.limit ?? limit));
+    reqSignal = caseSensitiveOrOpts.signal ?? signal;
+  } else {
+    qs.set('caseSensitive', caseSensitiveOrOpts ? 'true' : 'false');
+    qs.set('limit', String(limit));
+  }
+  return reqJson(`/v1/git-studio/search?${qs.toString()}`, { signal: reqSignal });
+}
+
+export function searchProjectFilesFuzzy(
+  root: string,
+  q: string,
+  opts?: {
+    includeGlob?: string;
+    excludeGlob?: string;
+    dir?: string;
+    limit?: number;
+    signal?: AbortSignal;
+  },
+): Promise<FuzzyFileSearchResponse> {
+  const qs = new URLSearchParams({ root, q });
+  if (opts?.includeGlob?.trim()) qs.set('includeGlob', opts.includeGlob.trim());
+  if (opts?.excludeGlob?.trim()) qs.set('excludeGlob', opts.excludeGlob.trim());
+  if (opts?.dir?.trim()) qs.set('dir', opts.dir.trim());
+  if (opts?.limit) qs.set('limit', String(opts.limit));
+  return reqJson(`/v1/git-studio/search-files?${qs.toString()}`, { signal: opts?.signal });
+}
+
+export function searchProjectSymbols(
+  root: string,
+  q: string,
+  opts?: {
+    dir?: string;
+    limit?: number;
+    signal?: AbortSignal;
+  },
+): Promise<WorkspaceSymbolSearchResponse> {
+  const qs = new URLSearchParams({ root, q });
+  if (opts?.dir?.trim()) qs.set('dir', opts.dir.trim());
+  if (opts?.limit) qs.set('limit', String(opts.limit));
+  return reqJson(`/v1/git-studio/search-symbols?${qs.toString()}`, { signal: opts?.signal });
 }
 
 export function statusBadgeColor(code: string): string {

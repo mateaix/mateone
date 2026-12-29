@@ -187,11 +187,41 @@ impl DbDriver for MssqlDriver {
             .filter(|s| !s.is_empty())
             .map(|s| format!(" AND LOWER(TABLE_NAME) LIKE '%{s}%'"))
             .unwrap_or_default();
+        let rich_sql = format!(
+            "SELECT TOP 500 s.name, t.name, 'BASE TABLE', SUM(p.rows) AS est_rows \
+             FROM sys.tables t \
+             JOIN sys.schemas s ON s.schema_id = t.schema_id \
+             LEFT JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) \
+             WHERE s.name = '{sch}'{filter_sys} \
+             GROUP BY s.name, t.name ORDER BY t.name",
+            filter_sys = search
+                .map(|s| s.trim().to_ascii_lowercase().replace('\'', "''"))
+                .filter(|s| !s.is_empty())
+                .map(|s| format!(" AND LOWER(t.name) LIKE '%{s}%'"))
+                .unwrap_or_default(),
+        );
         let sql = format!(
             "SELECT TOP 500 TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE \
              FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '{sch}'{filter} ORDER BY TABLE_NAME"
         );
         let mut client = self.client.lock().await;
+        if let Ok(stream) = client.simple_query(rich_sql).await {
+            if let Ok(rows) = stream.into_first_result().await {
+                if !rows.is_empty() {
+                    return Ok(rows
+                        .iter()
+                        .map(|r| TableSummary {
+                            schema: r.try_get::<&str, _>(0).ok().flatten().unwrap_or("").to_string(),
+                            name: r.try_get::<&str, _>(1).ok().flatten().unwrap_or("").to_string(),
+                            table_type: "TABLE".into(),
+                            estimated_rows: r.try_get::<i64, _>(3).ok().flatten(),
+                            size_bytes: None,
+                            comment: None,
+                        })
+                        .collect());
+                }
+            }
+        }
         let rows = client
             .simple_query(sql)
             .await
@@ -247,39 +277,82 @@ impl DbDriver for MssqlDriver {
             })
             .collect();
         let idx_sql = format!(
-            "SELECT i.name, i.is_unique, i.is_primary_key \
-             FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id \
+            "SELECT i.name, i.is_unique, i.is_primary_key, c.name AS col_name \
+             FROM sys.indexes i \
+             JOIN sys.tables t ON t.object_id = i.object_id \
              JOIN sys.schemas s ON s.schema_id = t.schema_id \
-             WHERE s.name = '{sch}' AND t.name = '{tbl}' AND i.name IS NOT NULL"
+             LEFT JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id \
+             LEFT JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id \
+             WHERE s.name = '{sch}' AND t.name = '{tbl}' AND i.name IS NOT NULL \
+             ORDER BY i.name, ic.key_ordinal"
         );
         let idx_rows = client
             .simple_query(idx_sql)
             .await
             .ok()
             .map(|s| s.into_first_result());
-        let indexes = match idx_rows {
-            Some(fut) => fut
-                .await
-                .unwrap_or_default()
+        let mut indexes: Vec<IndexInfo> = Vec::new();
+        let mut primary_key: Vec<String> = Vec::new();
+        if let Some(fut) = idx_rows {
+            for r in fut.await.unwrap_or_default() {
+                let name = r.try_get::<&str, _>(0).ok().flatten().unwrap_or("").to_string();
+                let unique = r.try_get::<bool, _>(1).ok().flatten().unwrap_or(false);
+                let primary = r.try_get::<bool, _>(2).ok().flatten().unwrap_or(false);
+                let col_name = r.try_get::<&str, _>(3).ok().flatten().map(ToString::to_string);
+                if primary {
+                    if let Some(ref cn) = col_name {
+                        if !primary_key.contains(cn) {
+                            primary_key.push(cn.clone());
+                        }
+                    }
+                }
+                if let Some(existing) = indexes.iter_mut().find(|i| i.name == name) {
+                    if let Some(cn) = col_name {
+                        if !existing.columns.contains(&cn) {
+                            existing.columns.push(cn);
+                        }
+                    }
+                } else {
+                    indexes.push(IndexInfo {
+                        name,
+                        columns: col_name.into_iter().collect(),
+                        unique,
+                        primary,
+                        index_type: None,
+                    });
+                }
+            }
+        }
+        let mut columns = columns;
+        for col in &mut columns {
+            if primary_key.contains(&col.name) {
+                col.is_primary_key = true;
+            }
+        }
+        let mut ddl_lines: Vec<String> = columns
+            .iter()
+            .map(|c| {
+                let null_str = if c.nullable { "NULL" } else { "NOT NULL" };
+                format!("  [{}] {} {null_str}", c.name, c.data_type)
+            })
+            .collect();
+        if !primary_key.is_empty() {
+            let pk_cols = primary_key
                 .iter()
-                .map(|r| IndexInfo {
-                    name: r.try_get::<&str, _>(0).ok().flatten().unwrap_or("").to_string(),
-                    columns: Vec::new(),
-                    unique: r.try_get::<bool, _>(1).ok().flatten().unwrap_or(false),
-                    primary: r.try_get::<bool, _>(2).ok().flatten().unwrap_or(false),
-                    index_type: None,
-                })
-                .collect(),
-            None => Vec::new(),
-        };
+                .map(|c| format!("[{c}]"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            ddl_lines.push(format!("  PRIMARY KEY ({pk_cols})"));
+        }
+        let ddl = format!("CREATE TABLE [{sch}].[{tbl}] (\n{}\n);", ddl_lines.join(",\n"));
         Ok(TableDetail {
             schema: sch,
             name: tbl,
             columns,
-            primary_key: Vec::new(),
+            primary_key,
             indexes,
             foreign_keys: Vec::new(),
-            ddl: None,
+            ddl: Some(ddl),
             estimated_rows: None,
             size_bytes: None,
         })

@@ -10,6 +10,7 @@ description = "Pure-Rust Git commit studio, topology graph engine, dual diff vie
 chrono.workspace = true
 memchr.workspace = true
 parking_lot.workspace = true
+regex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

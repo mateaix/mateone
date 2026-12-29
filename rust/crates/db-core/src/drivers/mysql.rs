@@ -109,6 +109,39 @@ fn my_val_to_json(val: MyVal) -> Value {
     }
 }
 
+pub(crate) fn format_mysql_column_type(ct: mysql_async::consts::ColumnType) -> String {
+    use mysql_async::consts::ColumnType as CT;
+    match ct {
+        CT::MYSQL_TYPE_TINY => "TINYINT",
+        CT::MYSQL_TYPE_SHORT => "SMALLINT",
+        CT::MYSQL_TYPE_INT24 => "MEDIUMINT",
+        CT::MYSQL_TYPE_LONG => "INT",
+        CT::MYSQL_TYPE_LONGLONG => "BIGINT",
+        CT::MYSQL_TYPE_FLOAT => "FLOAT",
+        CT::MYSQL_TYPE_DOUBLE => "DOUBLE",
+        CT::MYSQL_TYPE_DECIMAL | CT::MYSQL_TYPE_NEWDECIMAL => "DECIMAL",
+        CT::MYSQL_TYPE_DATE | CT::MYSQL_TYPE_NEWDATE => "DATE",
+        CT::MYSQL_TYPE_TIME | CT::MYSQL_TYPE_TIME2 => "TIME",
+        CT::MYSQL_TYPE_DATETIME | CT::MYSQL_TYPE_DATETIME2 => "DATETIME",
+        CT::MYSQL_TYPE_TIMESTAMP | CT::MYSQL_TYPE_TIMESTAMP2 => "TIMESTAMP",
+        CT::MYSQL_TYPE_YEAR => "YEAR",
+        CT::MYSQL_TYPE_VARCHAR | CT::MYSQL_TYPE_VAR_STRING => "VARCHAR",
+        CT::MYSQL_TYPE_STRING => "CHAR",
+        CT::MYSQL_TYPE_JSON => "JSON",
+        CT::MYSQL_TYPE_BIT => "BIT",
+        CT::MYSQL_TYPE_ENUM => "ENUM",
+        CT::MYSQL_TYPE_SET => "SET",
+        CT::MYSQL_TYPE_TINY_BLOB => "TINYBLOB",
+        CT::MYSQL_TYPE_BLOB => "BLOB/TEXT",
+        CT::MYSQL_TYPE_MEDIUM_BLOB => "MEDIUMBLOB",
+        CT::MYSQL_TYPE_LONG_BLOB => "LONGBLOB",
+        CT::MYSQL_TYPE_GEOMETRY => "GEOMETRY",
+        CT::MYSQL_TYPE_NULL => "NULL",
+        _ => "TEXT",
+    }
+    .to_string()
+}
+
 fn my_rows_to_query_result(rows: Vec<Row>, max_rows: usize, elapsed_ms: u64, sql: String) -> QueryResult {
     let columns: Vec<String> = rows
         .first()
@@ -116,7 +149,12 @@ fn my_rows_to_query_result(rows: Vec<Row>, max_rows: usize, elapsed_ms: u64, sql
         .unwrap_or_default();
     let column_types: Vec<String> = rows
         .first()
-        .map(|r| r.columns_ref().iter().map(|c| format!("{:?}", c.column_type())).collect())
+        .map(|r| {
+            r.columns_ref()
+                .iter()
+                .map(|c| format_mysql_column_type(c.column_type()))
+                .collect()
+        })
         .unwrap_or_default();
     let truncated = rows.len() > max_rows;
     let mut out_rows = Vec::with_capacity(rows.len().min(max_rows));
@@ -257,17 +295,37 @@ impl DbDriver for MysqlDriver {
         schema: Option<&str>,
         search: Option<&str>,
     ) -> Result<Vec<TableSummary>, DbError> {
-        let db = schema
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(self.default_db.as_str());
-        let pat = search
-            .map(|s| format!("%{}%", s.trim().to_ascii_lowercase()))
-            .unwrap_or_else(|| "%".into());
         let mut conn = self
             .pool
             .get_conn()
             .await
             .map_err(|e| DbError::ConnectionFailed(e.to_string()))?;
+        let db = if let Some(s) = schema.filter(|s| !s.trim().is_empty()) {
+            s.trim().to_string()
+        } else if !self.default_db.trim().is_empty() {
+            self.default_db.trim().to_string()
+        } else {
+            let active: Option<String> = conn.query_first("SELECT DATABASE()").await.ok().flatten();
+            if let Some(a) = active.filter(|s| !s.trim().is_empty()) {
+                a
+            } else {
+                conn.query_first(
+                    "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA \
+                     WHERE SCHEMA_NAME NOT IN ('information_schema','performance_schema','mysql','sys') \
+                     ORDER BY SCHEMA_NAME LIMIT 1",
+                )
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+            }
+        };
+        if db.is_empty() {
+            return Ok(Vec::new());
+        }
+        let pat = search
+            .map(|s| format!("%{}%", s.trim().to_ascii_lowercase()))
+            .unwrap_or_else(|| "%".into());
         let rows: Vec<Row> = conn
             .exec(
                 "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE, TABLE_ROWS, \
@@ -392,6 +450,18 @@ impl DbDriver for MysqlDriver {
             .flatten();
         let ddl = ddl_row.and_then(|r| r.get::<String, _>(1));
 
+        let stats_row: Option<Row> = conn
+            .exec_first(
+                "SELECT TABLE_ROWS, COALESCE(DATA_LENGTH,0) + COALESCE(INDEX_LENGTH,0) \
+                 FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
+                (db, table),
+            )
+            .await
+            .ok()
+            .flatten();
+        let estimated_rows = stats_row.as_ref().and_then(|r| r.get::<Option<i64>, _>(0).flatten());
+        let size_bytes = stats_row.as_ref().and_then(|r| r.get::<Option<i64>, _>(1).flatten());
+
         Ok(TableDetail {
             schema: db.to_string(),
             name: table.to_string(),
@@ -400,8 +470,8 @@ impl DbDriver for MysqlDriver {
             indexes,
             foreign_keys,
             ddl,
-            estimated_rows: None,
-            size_bytes: None,
+            estimated_rows,
+            size_bytes,
         })
     }
 
@@ -501,5 +571,20 @@ impl DbDriver for MysqlDriver {
             plan_json: Some(json!({ "columns": res.columns, "rows": res.rows })),
             elapsed_ms: res.elapsed_ms,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mysql_async::consts::ColumnType as CT;
+
+    #[test]
+    fn maps_mysql_wire_types_to_readable_sql_names() {
+        assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_LONGLONG), "BIGINT");
+        assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_VAR_STRING), "VARCHAR");
+        assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_NEWDECIMAL), "DECIMAL");
+        assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_JSON), "JSON");
+        assert_eq!(format_mysql_column_type(CT::MYSQL_TYPE_DATETIME2), "DATETIME");
     }
 }

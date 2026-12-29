@@ -108,6 +108,53 @@ pub async fn inspect_connection(asset: &DbConnectionAsset, driver: &dyn DbDriver
         DbWireFamily::RedisResp => redis::run_redis_checks(driver, &mut report).await,
         DbWireFamily::MssqlWire => mssql::run_mssql_checks(driver, &mut report).await,
         DbWireFamily::MongoWire => mongodb::run_mongodb_checks(driver, &mut report).await,
+        DbWireFamily::ElasticsearchHttp => {
+            if let Ok(tables) = driver.list_tables(None, None).await {
+                report.metrics.insert("indexCount".into(), json!(tables.len()));
+                let total_docs: i64 = tables
+                    .iter()
+                    .filter_map(|t| t.estimated_rows)
+                    .sum();
+                let total_bytes: i64 = tables
+                    .iter()
+                    .filter_map(|t| t.size_bytes)
+                    .sum();
+                report.metrics.insert("totalDocs".into(), json!(total_docs));
+                report.metrics.insert("totalStoreMB".into(), json!(format!("{:.1}", total_bytes as f64 / 1_048_576.0)));
+                let red_count = tables
+                    .iter()
+                    .filter(|t| t.comment.as_deref().is_some_and(|c| c.starts_with("red")))
+                    .count();
+                let yellow_count = tables
+                    .iter()
+                    .filter(|t| t.comment.as_deref().is_some_and(|c| c.starts_with("yellow")))
+                    .count();
+                report.checks.push(InspectionCheck {
+                    name: "es_indices_health".into(),
+                    status: if red_count > 0 { "fail".into() } else if yellow_count > 0 { "warn".into() } else { "ok".into() },
+                    detail: format!("{} indices, red={red_count}, yellow={yellow_count}", tables.len()),
+                });
+                if red_count > 0 {
+                    report.findings.push(InspectionFinding {
+                        severity: FindingSeverity::P0,
+                        category: "cluster".into(),
+                        title: format!("发现 {red_count} 个 RED 状态索引"),
+                        detail: "存在主分片未分配，部分写入或查询可能失败。".into(),
+                        evidence: None,
+                        suggested_sql: None,
+                    });
+                } else if yellow_count > 0 {
+                    report.findings.push(InspectionFinding {
+                        severity: FindingSeverity::P2,
+                        category: "cluster".into(),
+                        title: format!("发现 {yellow_count} 个 YELLOW 状态索引"),
+                        detail: "副本分片未完全分配，建议检查节点数与 replica 配置。".into(),
+                        evidence: None,
+                        suggested_sql: None,
+                    });
+                }
+            }
+        }
         other => {
             report.skipped_checks.push(SkippedCheck {
                 check: "dialect_checks".into(),

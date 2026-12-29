@@ -501,7 +501,13 @@ pub struct SearchMatchItem {
     pub path: String,
     pub line: u32,
     pub column: u32,
+    #[serde(default)]
+    pub match_len: u32,
     pub preview: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before_lines: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after_lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -511,6 +517,81 @@ pub struct SearchCodeResponse {
     pub query: String,
     pub matches: Vec<SearchMatchItem>,
     pub truncated: bool,
+    #[serde(default)]
+    pub total_files_matched: usize,
+    #[serde(default)]
+    pub scanned_files: usize,
+    #[serde(default)]
+    pub elapsed_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvancedSearchRequest {
+    pub root: String,
+    pub query: String,
+    #[serde(default)]
+    pub case_sensitive: bool,
+    #[serde(default)]
+    pub whole_word: bool,
+    #[serde(default)]
+    pub is_regex: bool,
+    #[serde(default)]
+    pub include_glob: Option<String>,
+    #[serde(default)]
+    pub exclude_glob: Option<String>,
+    #[serde(default)]
+    pub dir_scope: Option<String>,
+    #[serde(default)]
+    pub context_lines: usize,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FuzzyFileItem {
+    pub path: String,
+    pub score: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub match_indices: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FuzzyFileSearchResponse {
+    pub root_path: String,
+    pub query: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parsed_line: Option<u32>,
+    pub files: Vec<FuzzyFileItem>,
+    pub total_indexed: usize,
+    pub truncated: bool,
+    pub elapsed_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSymbolItem {
+    pub name: String,
+    pub kind: String,
+    pub path: String,
+    pub line: u32,
+    pub signature: String,
+    pub score: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub match_indices: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSymbolSearchResponse {
+    pub root_path: String,
+    pub query: String,
+    pub symbols: Vec<WorkspaceSymbolItem>,
+    pub total_symbols: usize,
+    pub truncated: bool,
+    pub elapsed_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

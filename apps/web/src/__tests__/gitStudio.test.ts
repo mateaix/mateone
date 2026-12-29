@@ -21,7 +21,9 @@ import { buildGitProjectPickerSections } from '../features/git-studio/GitProject
 import {
   appendGitignoreEntry,
   applyTabCloseAction,
+  computeCodeContentMinWidthPx,
   computeGitStatusSignature,
+  computeVisualLineColumns,
   evictInactiveTabPayloads,
   extractPathBasename,
   formatPathWithLine,
@@ -29,8 +31,16 @@ import {
 } from '../features/git-studio/gitStudioContextHelpers';
 import gitCodeReaderRaw from '../features/git-studio/GitCodeReaderPanel.tsx?raw';
 import gitCommitPanelRaw from '../features/git-studio/GitCommitPanel.tsx?raw';
+import gitDiffViewerRaw from '../features/git-studio/GitDiffViewer.tsx?raw';
 import gitLogPanelRaw from '../features/git-studio/GitLogPanel.tsx?raw';
 import gitStudioViewRaw from '../features/git-studio/GitStudioView.tsx?raw';
+import globalSearchModalRaw from '../features/git-studio/CodeGlobalSearchModal.tsx?raw';
+import {
+  boostFilesByFrecency,
+  groupMatchesByFile,
+  splitByIndices,
+  splitMatchSpan,
+} from '../features/git-studio/CodeGlobalSearchModal';
 import type { ManagedProject } from '../features/projects/projectsStore';
 
 describe('Git Studio navigation and helpers', () => {
@@ -512,5 +522,101 @@ describe('Git Studio navigation and helpers', () => {
     expect(gitCodeReaderRaw).toContain('openPathInEditor');
     expect(gitCodeReaderRaw).toContain('revealPathInFileManager');
     expect(gitCodeReaderRaw).not.toContain('--mo-bg-app');
+  });
+
+  it('supports IDEA-grade global search helpers, grouping, highlighting, and frecency boosting', () => {
+    expect(splitByIndices('GitCodeReader', [0, 3, 7])).toEqual([
+      { text: 'G', match: true },
+      { text: 'it', match: false },
+      { text: 'C', match: true },
+      { text: 'ode', match: false },
+      { text: 'R', match: true },
+      { text: 'eader', match: false },
+    ]);
+
+    expect(splitMatchSpan('const foo = 1;', 7, 3)).toEqual([
+      { text: 'const ', match: false },
+      { text: 'foo', match: true },
+      { text: ' = 1;', match: false },
+    ]);
+
+    const grouped = groupMatchesByFile([
+      { path: 'a.ts', line: 1, column: 1, preview: 'x' },
+      { path: 'b.ts', line: 5, column: 2, preview: 'y' },
+      { path: 'a.ts', line: 9, column: 3, preview: 'z' },
+    ]);
+    expect(grouped).toHaveLength(2);
+    expect(grouped[0].path).toBe('a.ts');
+    expect(grouped[0].items).toHaveLength(2);
+
+    const boosted = boostFilesByFrecency(
+      [
+        { path: 'old.ts', score: 100 },
+        { path: 'recent.ts', score: 50 },
+      ],
+      ['recent.ts'],
+    );
+    expect(boosted[0].path).toBe('recent.ts');
+
+    expect(gitCodeReaderRaw).toContain('CodeGlobalSearchModal');
+    expect(gitCodeReaderRaw).toContain('lastShiftTapRef');
+    expect(gitCodeReaderRaw).toContain('reader-open-global-search-btn');
+    expect(globalSearchModalRaw).toContain('code-global-search-modal');
+    expect(globalSearchModalRaw).toContain('global-search-preview');
+    expect(globalSearchModalRaw).not.toContain('--mo-bg-app');
+    expect(gitCodeReaderRaw).not.toContain('--mo-bg-app');
+  });
+
+  it('computes visual line widths and enables horizontal scrolling in diff viewer and code reader', () => {
+    expect(computeVisualLineColumns('')).toBe(0);
+    expect(computeVisualLineColumns('abc')).toBe(3);
+    expect(computeVisualLineColumns('\tab')).toBe(6);
+    expect(computeVisualLineColumns('a\tb')).toBe(5);
+    expect(computeVisualLineColumns('中文ab')).toBe(6);
+
+    expect(
+      computeCodeContentMinWidthPx([], {
+        charWidthPx: 7.2,
+        gutterWidthPx: 100,
+        paddingPx: 48,
+      }),
+    ).toBe(148);
+
+    expect(
+      computeCodeContentMinWidthPx(['short', 'x'.repeat(100), '中文测试'], {
+        charWidthPx: 7.2,
+        gutterWidthPx: 100,
+        paddingPx: 56,
+      }),
+    ).toBe(Math.ceil(100 * 7.2 + 100 + 56));
+
+    expect(
+      computeCodeContentMinWidthPx(['a'.repeat(10000)], {
+        charWidthPx: 7.4,
+        gutterWidthPx: 48,
+        paddingPx: 56,
+        maxWidthPx: 24000,
+      }),
+    ).toBe(24000);
+
+    expect(
+      computeCodeContentMinWidthPx(['中文长行'], {
+        charWidthPx: 7.2,
+        gutterWidthPx: 0,
+        paddingPx: 40,
+      }),
+    ).toBe(Math.ceil(8 * 7.2 + 40));
+
+    expect(gitDiffViewerRaw).not.toMatch(/overflow-x-hidden[^\n]*whitespace-pre/);
+    expect(gitDiffViewerRaw).not.toMatch(/whitespace-pre[^\n]*overflow-x-hidden/);
+    expect(gitDiffViewerRaw).toContain('diff-split-hscroll-bar');
+    expect(gitDiffViewerRaw).toContain('diff-split-hscroll-left');
+    expect(gitDiffViewerRaw).toContain('diff-split-hscroll-right');
+    expect(gitDiffViewerRaw).toContain('mo-code-hscroll');
+    expect(gitDiffViewerRaw).not.toContain('--mo-bg-app');
+
+    expect(gitCodeReaderRaw).toContain('codeContentMinWidthPx');
+    expect(gitCodeReaderRaw).toContain('mo-code-hscroll');
+    expect(gitCodeReaderRaw).toContain('wrap="off"');
   });
 });

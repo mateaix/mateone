@@ -5,10 +5,164 @@ use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
-use tokio_postgres::types::Type;
+use tokio_postgres::types::{FromSql, Type};
 use tokio_postgres::{Client, NoTls, Row};
 use tokio_postgres_rustls::MakeRustlsConnect;
 use uuid::Uuid;
+
+/// Pure-Rust decoder for PostgreSQL binary `NUMERIC` values without adding external crates.
+#[derive(Debug, Clone)]
+struct PgNumeric(String);
+
+pub(crate) fn decode_pg_numeric_binary(raw: &[u8]) -> Result<String, String> {
+    if raw.len() < 8 {
+        return Err("numeric binary buffer shorter than 8 bytes".into());
+    }
+    let ndigits = u16::from_be_bytes([raw[0], raw[1]]) as usize;
+    let weight = i16::from_be_bytes([raw[2], raw[3]]) as i32;
+    let sign = u16::from_be_bytes([raw[4], raw[5]]);
+    let dscale = u16::from_be_bytes([raw[6], raw[7]]) as usize;
+    match sign {
+        0xC000 => return Ok("NaN".into()),
+        0xD000 => return Ok("Infinity".into()),
+        0xF000 => return Ok("-Infinity".into()),
+        0x0000 | 0x4000 => {}
+        other => return Err(format!("unknown numeric sign: {other:#x}")),
+    }
+    if raw.len() < 8 + ndigits * 2 {
+        return Err("numeric binary buffer truncated".into());
+    }
+    let mut groups = Vec::with_capacity(ndigits);
+    for i in 0..ndigits {
+        let base = 8 + i * 2;
+        groups.push(u16::from_be_bytes([raw[base], raw[base + 1]]));
+    }
+
+    let mut out = String::new();
+    if sign == 0x4000 {
+        out.push('-');
+    }
+
+    if ndigits == 0 || weight < 0 {
+        out.push('0');
+    } else {
+        for i in 0..=weight {
+            let g = if (i as usize) < groups.len() {
+                groups[i as usize]
+            } else {
+                0
+            };
+            if i == 0 {
+                out.push_str(&g.to_string());
+            } else {
+                out.push_str(&format!("{g:04}"));
+            }
+        }
+    }
+
+    if dscale > 0 {
+        out.push('.');
+        let mut frac = String::with_capacity(dscale + 4);
+        let first_frac_group = if weight < -1 {
+            let lead_zeros = ((-weight - 1) as usize) * 4;
+            for _ in 0..lead_zeros.min(dscale) {
+                frac.push('0');
+            }
+            0isize
+        } else {
+            (weight + 1) as isize
+        };
+        let mut idx = first_frac_group;
+        while frac.len() < dscale {
+            let g = if idx >= 0 && (idx as usize) < groups.len() {
+                groups[idx as usize]
+            } else {
+                0
+            };
+            frac.push_str(&format!("{g:04}"));
+            idx += 1;
+        }
+        frac.truncate(dscale);
+        out.push_str(&frac);
+    }
+    Ok(out)
+}
+
+impl<'a> FromSql<'a> for PgNumeric {
+    fn from_sql(_ty: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn std::error::Error + Sync + Send>> {
+        decode_pg_numeric_binary(raw)
+            .map(PgNumeric)
+            .map_err(|e| Box::new(std::io::Error::new(std::io::ErrorKind::InvalidData, e)) as _)
+    }
+
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::NUMERIC
+    }
+}
+
+pub(crate) fn synthesize_pg_ddl(
+    schema: &str,
+    table: &str,
+    columns: &[ColumnInfo],
+    primary_key: &[String],
+    indexes: &[IndexInfo],
+    foreign_keys: &[ForeignKeyInfo],
+) -> String {
+    let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+    let mut lines: Vec<String> = columns
+        .iter()
+        .map(|c| {
+            let mut part = format!("  {} {}", q(&c.name), c.data_type);
+            if !c.nullable {
+                part.push_str(" NOT NULL");
+            }
+            if let Some(ref def) = c.default_value {
+                part.push_str(&format!(" DEFAULT {def}"));
+            }
+            part
+        })
+        .collect();
+    if !primary_key.is_empty() {
+        let pk_cols = primary_key.iter().map(|c| q(c)).collect::<Vec<_>>().join(", ");
+        lines.push(format!("  PRIMARY KEY ({pk_cols})"));
+    }
+    for fk in foreign_keys {
+        lines.push(format!(
+            "  CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({})",
+            q(&fk.name),
+            q(&fk.column),
+            q(&fk.ref_table),
+            q(&fk.ref_column)
+        ));
+    }
+    let mut ddl = format!(
+        "CREATE TABLE {}.{} (\n{}\n);",
+        q(schema),
+        q(table),
+        lines.join(",\n")
+    );
+    for idx in indexes {
+        if idx.primary {
+            continue;
+        }
+        let uniq = if idx.unique { "UNIQUE " } else { "" };
+        let using = idx
+            .index_type
+            .as_deref()
+            .filter(|t| !t.eq_ignore_ascii_case("btree"))
+            .map(|t| format!(" USING {t}"))
+            .unwrap_or_default();
+        let cols = idx.columns.iter().map(|c| q(c)).collect::<Vec<_>>().join(", ");
+        ddl.push_str(&format!(
+            "\nCREATE {uniq}INDEX {} ON {}.{}{} ({cols});",
+            q(&idx.name),
+            q(schema),
+            q(table),
+            using
+        ));
+    }
+    ddl
+}
 
 use crate::driver::DbDriver;
 use crate::error::DbError;
@@ -209,6 +363,91 @@ fn pg_cell_to_json(row: &Row, idx: usize) -> Value {
             .ok()
             .flatten()
             .map(|b| Value::String(format!("<BYTEA {} bytes>", b.len())))
+            .unwrap_or(Value::Null),
+        Type::NUMERIC => row
+            .try_get::<_, Option<PgNumeric>>(idx)
+            .ok()
+            .flatten()
+            .map(|n| Value::String(n.0))
+            .unwrap_or(Value::Null),
+        Type::OID => row
+            .try_get::<_, Option<u32>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::from)
+            .unwrap_or(Value::Null),
+        Type::INET | Type::CIDR => row
+            .try_get::<_, Option<std::net::IpAddr>>(idx)
+            .ok()
+            .flatten()
+            .map(|ip| Value::String(ip.to_string()))
+            .or_else(|| row.try_get::<_, Option<String>>(idx).ok().flatten().map(Value::String))
+            .unwrap_or(Value::Null),
+        Type::INT2_ARRAY => row
+            .try_get::<_, Option<Vec<i16>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| Value::Array(v.into_iter().map(Value::from).collect()))
+            .unwrap_or(Value::Null),
+        Type::INT4_ARRAY => row
+            .try_get::<_, Option<Vec<i32>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| Value::Array(v.into_iter().map(Value::from).collect()))
+            .unwrap_or(Value::Null),
+        Type::INT8_ARRAY => row
+            .try_get::<_, Option<Vec<i64>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| Value::Array(v.into_iter().map(Value::from).collect()))
+            .unwrap_or(Value::Null),
+        Type::FLOAT4_ARRAY => row
+            .try_get::<_, Option<Vec<f32>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                Value::Array(
+                    v.into_iter()
+                        .map(|f| serde_json::Number::from_f64(f64::from(f)).map(Value::Number).unwrap_or(Value::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(Value::Null),
+        Type::FLOAT8_ARRAY => row
+            .try_get::<_, Option<Vec<f64>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| {
+                Value::Array(
+                    v.into_iter()
+                        .map(|f| serde_json::Number::from_f64(f).map(Value::Number).unwrap_or(Value::Null))
+                        .collect(),
+                )
+            })
+            .unwrap_or(Value::Null),
+        Type::BOOL_ARRAY => row
+            .try_get::<_, Option<Vec<bool>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| Value::Array(v.into_iter().map(Value::Bool).collect()))
+            .unwrap_or(Value::Null),
+        Type::UUID_ARRAY => row
+            .try_get::<_, Option<Vec<Uuid>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| Value::Array(v.into_iter().map(|u| Value::String(u.to_string())).collect()))
+            .unwrap_or(Value::Null),
+        Type::TEXT_ARRAY | Type::VARCHAR_ARRAY => row
+            .try_get::<_, Option<Vec<String>>>(idx)
+            .ok()
+            .flatten()
+            .map(|v| Value::Array(v.into_iter().map(Value::String).collect()))
+            .unwrap_or(Value::Null),
+        Type::BPCHAR | Type::NAME | Type::CHAR | Type::VARCHAR | Type::TEXT => row
+            .try_get::<_, Option<String>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::String)
             .unwrap_or(Value::Null),
         _ => {
             if let Ok(opt) = row.try_get::<_, Option<String>>(idx) {
@@ -480,7 +719,7 @@ impl DbDriver for PostgresDriver {
             )
             .await
             .unwrap_or_default();
-        let indexes = idx_rows
+        let indexes: Vec<IndexInfo> = idx_rows
             .into_iter()
             .map(|r| IndexInfo {
                 name: r.try_get(0).unwrap_or_default(),
@@ -505,7 +744,7 @@ impl DbDriver for PostgresDriver {
             )
             .await
             .unwrap_or_default();
-        let foreign_keys = fk_rows
+        let foreign_keys: Vec<ForeignKeyInfo> = fk_rows
             .into_iter()
             .map(|r| ForeignKeyInfo {
                 name: r.try_get(0).unwrap_or_default(),
@@ -526,6 +765,15 @@ impl DbDriver for PostgresDriver {
             .ok()
             .flatten();
 
+        let ddl = synthesize_pg_ddl(
+            target_schema,
+            table,
+            &columns,
+            &primary_key,
+            &indexes,
+            &foreign_keys,
+        );
+
         Ok(TableDetail {
             schema: target_schema.to_string(),
             name: table.to_string(),
@@ -533,7 +781,7 @@ impl DbDriver for PostgresDriver {
             primary_key,
             indexes,
             foreign_keys,
-            ddl: None,
+            ddl: Some(ddl),
             estimated_rows: stats.as_ref().and_then(|r| r.try_get::<_, Option<i64>>(0).ok().flatten()).filter(|&v| v >= 0),
             size_bytes: stats.as_ref().and_then(|r| r.try_get::<_, Option<i64>>(1).ok().flatten()),
         })
@@ -636,5 +884,56 @@ impl DbDriver for PostgresDriver {
             plan_json,
             elapsed_ms: res.elapsed_ms,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn enc_numeric(weight: i16, sign: u16, dscale: u16, digits: &[u16]) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(8 + digits.len() * 2);
+        buf.extend_from_slice(&(digits.len() as u16).to_be_bytes());
+        buf.extend_from_slice(&weight.to_be_bytes());
+        buf.extend_from_slice(&sign.to_be_bytes());
+        buf.extend_from_slice(&dscale.to_be_bytes());
+        for d in digits {
+            buf.extend_from_slice(&d.to_be_bytes());
+        }
+        buf
+    }
+
+    #[test]
+    fn decodes_postgres_binary_numeric_variants() {
+        assert_eq!(decode_pg_numeric_binary(&enc_numeric(1, 0x0000, 3, &[1, 2345, 6780])).unwrap(), "12345.678");
+        assert_eq!(decode_pg_numeric_binary(&enc_numeric(-1, 0x4000, 3, &[50])).unwrap(), "-0.005");
+        assert_eq!(decode_pg_numeric_binary(&enc_numeric(0, 0x0000, 0, &[])).unwrap(), "0");
+        assert_eq!(decode_pg_numeric_binary(&enc_numeric(0, 0x0000, 0, &[42])).unwrap(), "42");
+        assert_eq!(decode_pg_numeric_binary(&enc_numeric(0, 0xC000, 0, &[])).unwrap(), "NaN");
+        assert_eq!(decode_pg_numeric_binary(&enc_numeric(0, 0xD000, 0, &[])).unwrap(), "Infinity");
+        assert_eq!(decode_pg_numeric_binary(&enc_numeric(0, 0xF000, 0, &[])).unwrap(), "-Infinity");
+    }
+
+    #[test]
+    fn synthesizes_postgres_ddl_with_pk_fk_and_indexes() {
+        let ddl = synthesize_pg_ddl(
+            "public",
+            "orders",
+            &[
+                ColumnInfo { name: "id".into(), data_type: "bigint".into(), nullable: false, default_value: None, is_primary_key: true, comment: None },
+                ColumnInfo { name: "user_id".into(), data_type: "bigint".into(), nullable: false, default_value: None, is_primary_key: false, comment: None },
+            ],
+            &["id".into()],
+            &[
+                IndexInfo { name: "orders_pkey".into(), columns: vec!["id".into()], unique: true, primary: true, index_type: Some("btree".into()) },
+                IndexInfo { name: "idx_orders_user".into(), columns: vec!["user_id".into()], unique: false, primary: false, index_type: Some("btree".into()) },
+            ],
+            &[ForeignKeyInfo { name: "fk_user".into(), column: "user_id".into(), ref_table: "users".into(), ref_column: "id".into() }],
+        );
+        assert!(ddl.contains("CREATE TABLE \"public\".\"orders\""));
+        assert!(ddl.contains("PRIMARY KEY (\"id\")"));
+        assert!(ddl.contains("FOREIGN KEY (\"user_id\") REFERENCES \"users\" (\"id\")"));
+        assert!(ddl.contains("CREATE INDEX \"idx_orders_user\""));
+        assert!(!ddl.contains("orders_pkey"));
     }
 }

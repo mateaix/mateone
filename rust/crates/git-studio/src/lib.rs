@@ -4,6 +4,7 @@ pub mod ops;
 pub mod pr;
 pub mod reader;
 pub mod runner;
+pub mod search;
 pub mod status;
 pub mod types;
 
@@ -22,6 +23,10 @@ pub use pr::{
 pub use reader::{
     invalidate_reader_caches, list_directory, list_file_index, list_file_index_filtered,
     list_project_tree, read_code_file, read_file_blame, save_code_file, search_project_code,
+};
+pub use search::{
+    fuzzy_score_idea, matches_glob_patterns, parse_query_with_line, search_project_code_advanced,
+    search_project_files_fuzzy, search_project_symbols,
 };
 pub use runner::{detect_git_root, resolve_dir_root, validate_rel_path};
 pub use status::{

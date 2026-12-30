@@ -358,6 +358,9 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(sshWorkbenchSrc).toContain('filesTerminalOpen');
     expect(sshWorkbenchSrc).toContain('ssh-terminal-resize-handle');
     expect(sshWorkbenchSrc).toContain('ssh-hide-docked-terminal');
+    expect(sshWorkbenchSrc).toContain('ssh-split-mode-toggle');
+    expect(sshWorkbenchSrc).toContain('order-1 ring-1');
+    expect(sshWorkbenchSrc).toContain("'order-2'");
     expect(sshWorkbenchSrc).not.toContain('--mo-bg-app');
     expect(apiRunnerSrc).toContain('api-format-request-json');
     expect(jsonHighlighterSrc).toContain('json-fold-all');

@@ -229,9 +229,8 @@ export function SshOpsWorkbenchView({
         return { ...item, label: `${baseLabel} #${idx}` };
       });
     });
-    if (activeTermTabId && splitMode && !secondaryTermTabId) {
-      setSecondaryTermTabId(id);
-    }
+    setSplitMode(false);
+    setSecondaryTermTabId(null);
     setActiveTermTabId(id);
     setSelectedHostId(hostId);
     setSftpHostId(hostId);
@@ -294,7 +293,12 @@ export function SshOpsWorkbenchView({
     setTermTabs((prev) => {
       const next = prev.filter((item) => item.id !== id);
       if (activeTermTabId === id) {
-        setActiveTermTabId(next[next.length - 1]?.id ?? null);
+        const nextActive = next[next.length - 1] ?? null;
+        setActiveTermTabId(nextActive?.id ?? null);
+        if (nextActive && !nextActive.loopback) {
+          setSelectedHostId(nextActive.hostId);
+          setSftpHostId(nextActive.hostId);
+        }
       }
       if (secondaryTermTabId === id) {
         setSecondaryTermTabId(null);
@@ -472,11 +476,19 @@ export function SshOpsWorkbenchView({
   const inHostContext = selectedHostId !== null;
   const focusedHost =
     selectedHost ?? hosts.find((h) => h.id === activeTab?.hostId) ?? null;
-  const secondaryTab = splitMode
-    ? termTabs.find((item) => item.id === secondaryTermTabId && item.id !== activeTermTabId) ??
-      termTabs.find((item) => item.id !== activeTermTabId) ??
-      null
-    : null;
+  useEffect(() => {
+    if (termTabs.length < 2 && splitMode) {
+      setSplitMode(false);
+      setSecondaryTermTabId(null);
+    }
+  }, [termTabs.length, splitMode]);
+
+  const secondaryTab =
+    splitMode && !isBottomDockedTerminal
+      ? termTabs.find((item) => item.id === secondaryTermTabId && item.id !== activeTermTabId) ??
+        termTabs.find((item) => item.id !== activeTermTabId) ??
+        null
+      : null;
   const secondaryOptions = termTabs
     .filter((item) => item.id !== activeTab?.id)
     .map((item) => ({ value: item.id, label: item.label }));
@@ -922,7 +934,13 @@ export function SshOpsWorkbenchView({
                     >
                       <button
                         type="button"
-                        onClick={() => setActiveTermTabId(item.id)}
+                        onClick={() => {
+                          setActiveTermTabId(item.id);
+                          if (!item.loopback) {
+                            setSelectedHostId(item.hostId);
+                            setSftpHostId(item.hostId);
+                          }
+                        }}
                         className="cursor-pointer font-medium"
                       >
                         {item.label}
@@ -947,15 +965,18 @@ export function SshOpsWorkbenchView({
                   <Plus className="h-3 w-3" />
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSplitMode((v) => !v)}
-                className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px]"
-                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-              >
-                {splitMode ? <Square className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
-                <span>{splitMode ? t('ssh.tabs.splitOff') : t('ssh.tabs.splitOn')}</span>
-              </button>
+              {termTabs.length >= 2 && (
+                <button
+                  type="button"
+                  data-testid="ssh-split-mode-toggle"
+                  onClick={() => setSplitMode((v) => !v)}
+                  className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px]"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                >
+                  {splitMode ? <Square className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
+                  <span>{splitMode ? t('ssh.tabs.splitOff') : t('ssh.tabs.splitOn')}</span>
+                </button>
+              )}
             </div>
             )}
 
@@ -1090,13 +1111,19 @@ export function SshOpsWorkbenchView({
                             if (isSecondary && !isPrimary) {
                               setSecondaryTermTabId(activeTab?.id ?? null);
                               setActiveTermTabId(item.id);
+                              if (!item.loopback) {
+                                setSelectedHostId(item.hostId);
+                                setSftpHostId(item.hostId);
+                              }
                             }
                           }}
                           className={
                             isShown
                               ? `flex min-h-0 min-w-0 flex-1 rounded-xl ${
-                                  secondaryTab && isPrimary
-                                    ? 'ring-1 ring-[var(--mo-accent-primary)]/60'
+                                  secondaryTab
+                                    ? isPrimary
+                                      ? 'order-1 ring-1 ring-[var(--mo-accent-primary)]/60'
+                                      : 'order-2'
                                     : ''
                                 }`
                               : 'hidden'

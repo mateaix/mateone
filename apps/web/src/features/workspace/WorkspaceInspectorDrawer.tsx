@@ -197,6 +197,8 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [worktreesExpanded, setWorktreesExpanded] = useState(false);
+  const [worktreeQuery, setWorktreeQuery] = useState('');
   const [latestSnapshot, setLatestSnapshot] = useState<{ title: string; diffText: string } | null>(null);
   const managedProject = findProjectByRootPath(workspaceRoot);
   const liveDiffText = diffResult?.diffText ?? '';
@@ -779,50 +781,141 @@ export function WorkspaceInspectorDrawer(props: WorkspaceInspectorDrawerProps) {
                 {worktreeError}
               </div>
             )}
-            {worktrees.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                <span style={{ color: 'var(--mo-fg-muted)' }}>{t('eng.worktree.active')}:</span>
-                {worktrees.map((wt, idx) => {
-                  const activeWt = workspaceRoot.trim() === wt.path;
-                  return (
-                    <span
-                      key={wt.path}
-                      className="inline-flex items-center gap-0.5 rounded-full border pl-2 pr-1 py-0.5 font-mono"
-                      style={{
-                        borderColor: activeWt
-                          ? 'var(--mo-composer-border-focus)'
-                          : 'var(--mo-border-default)',
-                        backgroundColor: activeWt ? 'var(--mo-bg-elevated)' : 'transparent',
-                        color: activeWt ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+            {worktrees.length > 1 && (() => {
+              const activeWtObj = worktrees.find((wt) => workspaceRoot.trim() === wt.path) ?? worktrees[0];
+              const activeLabel = activeWtObj?.branch || activeWtObj?.path.split('/').pop() || 'main';
+              const isCollapsible = worktrees.length > 4;
+              const q = worktreeQuery.trim().toLowerCase();
+              const visibleWorktrees = q
+                ? worktrees.filter((wt) => {
+                    const label = (wt.branch || wt.path.split('/').pop() || '').toLowerCase();
+                    return label.includes(q) || wt.path.toLowerCase().includes(q);
+                  })
+                : worktrees;
+
+              const renderWtChip = (wt: GitWorktreeItem) => {
+                const idx = worktrees.indexOf(wt);
+                const activeWt = workspaceRoot.trim() === wt.path;
+                return (
+                  <span
+                    key={wt.path}
+                    className="inline-flex max-w-full items-center gap-0.5 rounded-full border pl-2 pr-1 py-0.5 font-mono"
+                    style={{
+                      borderColor: activeWt
+                        ? 'var(--mo-composer-border-focus)'
+                        : 'var(--mo-border-default)',
+                      backgroundColor: activeWt ? 'var(--mo-bg-elevated)' : 'transparent',
+                      color: activeWt ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onWorkspaceRootChange(wt.path);
+                        if (isCollapsible) setWorktreesExpanded(false);
                       }}
+                      className="cursor-pointer truncate pr-1"
                     >
+                      {wt.branch || wt.path.split('/').pop()}
+                    </button>
+                    {idx > 0 && onCleanupWorktree && (
                       <button
                         type="button"
-                        onClick={() => onWorkspaceRootChange(wt.path)}
-                        className="cursor-pointer pr-1"
+                        data-testid="worktree-cleanup-btn"
+                        disabled={worktreeBusy}
+                        title={t('eng.worktree.cleanupTitle')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCleanupWorktree(wt.path, false);
+                        }}
+                        className="cursor-pointer rounded-full p-0.5 opacity-65 hover:bg-red-500/15 hover:text-red-400 hover:opacity-100 disabled:opacity-40"
                       >
-                        {wt.branch || wt.path.split('/').pop()}
+                        <X className="h-2.5 w-2.5" />
                       </button>
-                      {idx > 0 && onCleanupWorktree && (
-                        <button
-                          type="button"
-                          data-testid="worktree-cleanup-btn"
-                          disabled={worktreeBusy}
-                          title={t('eng.worktree.cleanupTitle')}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onCleanupWorktree(wt.path, false);
+                    )}
+                  </span>
+                );
+              };
+
+              if (!isCollapsible) {
+                return (
+                  <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                    <span style={{ color: 'var(--mo-fg-muted)' }}>{t('eng.worktree.active')}:</span>
+                    {worktrees.map(renderWtChip)}
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-1 text-[10px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="shrink-0" style={{ color: 'var(--mo-fg-muted)' }}>
+                        {t('eng.worktree.active')}:
+                      </span>
+                      <span
+                        className="truncate rounded-full border px-2 py-0.5 font-mono"
+                        style={{
+                          borderColor: 'var(--mo-composer-border-focus)',
+                          backgroundColor: 'var(--mo-bg-elevated)',
+                          color: 'var(--mo-fg-primary)',
+                        }}
+                      >
+                        {activeLabel}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="worktrees-expand-toggle"
+                      aria-expanded={worktreesExpanded}
+                      onClick={() => setWorktreesExpanded((v) => !v)}
+                      className="mo-hover inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-medium"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                        color: 'var(--mo-fg-secondary)',
+                      }}
+                    >
+                      <span>{preferZh ? `共 ${worktrees.length} 个` : `${worktrees.length} copies`}</span>
+                      <span>{worktreesExpanded ? '▴' : '▾'}</span>
+                    </button>
+                  </div>
+                  {worktreesExpanded && (
+                    <div
+                      className="space-y-1.5 rounded-lg border p-2"
+                      style={{
+                        borderColor: 'var(--mo-border-default)',
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                      }}
+                    >
+                      {worktrees.length > 8 && (
+                        <input
+                          type="text"
+                          value={worktreeQuery}
+                          onChange={(e) => setWorktreeQuery(e.target.value)}
+                          placeholder={preferZh ? '筛选隔离副本分支…' : 'Filter worktree branches…'}
+                          className="h-6 w-full rounded border px-2 font-mono text-[10.5px] outline-none"
+                          style={{
+                            backgroundColor: 'var(--mo-bg-surface)',
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-fg-primary)',
                           }}
-                          className="cursor-pointer rounded-full p-0.5 opacity-65 hover:bg-red-500/15 hover:text-red-400 hover:opacity-100 disabled:opacity-40"
-                        >
-                          <X className="h-2.5 w-2.5" />
-                        </button>
+                        />
                       )}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
+                      <div className="flex max-h-48 flex-wrap items-center gap-1 overflow-y-auto pr-0.5">
+                        {visibleWorktrees.length > 0 ? (
+                          visibleWorktrees.map(renderWtChip)
+                        ) : (
+                          <span className="px-1 py-0.5" style={{ color: 'var(--mo-fg-muted)' }}>
+                            {preferZh ? '无匹配副本' : 'No matching copies'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {pendingForceCleanup && onCleanupWorktree && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px]">
                 <span className="min-w-0 flex-1 text-amber-500">

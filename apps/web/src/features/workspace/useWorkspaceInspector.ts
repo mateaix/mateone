@@ -52,11 +52,14 @@ export function useWorkspaceInspector(
   workspaceRoot: string,
   inspectorOpen: boolean,
   options?: {
+    hasInspectedChangeSet?: boolean;
     onOpenInspector?: () => void;
     onAttachFilePath?: (path: string) => void;
     onWorkspaceRootResolved?: (cwd: string) => void;
   },
 ) {
+  const hasInspectedChangeSet = Boolean(options?.hasInspectedChangeSet);
+  const gitContextRootRef = useRef<string | null>(null);
   const onOpenInspectorRef = useRef(options?.onOpenInspector);
   onOpenInspectorRef.current = options?.onOpenInspector;
   const onAttachFilePathRef = useRef(options?.onAttachFilePath);
@@ -114,6 +117,7 @@ export function useWorkspaceInspector(
           fetchGitContext(workspaceRoot),
           fetchGitDiff(workspaceRoot, staged),
         ]);
+        gitContextRootRef.current = workspaceRoot;
         setExecPlane(diffRes.plane);
         setGitContext(ctxRes.info);
         setDiffResult(diffRes.result);
@@ -124,14 +128,31 @@ export function useWorkspaceInspector(
     [workspaceRoot],
   );
 
+  const loadGitContextOnly = useCallback(async () => {
+    try {
+      const ctxRes = await fetchGitContext(workspaceRoot);
+      gitContextRootRef.current = workspaceRoot;
+      setExecPlane(ctxRes.plane);
+      setGitContext(ctxRes.info);
+    } catch {
+      // keep snapshot viewing fast even if git context probe fails
+    }
+  }, [workspaceRoot]);
+
   useEffect(() => {
     if (!inspectorOpen) return;
     if (inspectorTab === 'files') {
       void loadFiles();
     } else if (inspectorTab === 'diff') {
+      if (hasInspectedChangeSet) {
+        if (!gitContext || gitContextRootRef.current !== workspaceRoot) {
+          void loadGitContextOnly();
+        }
+        return;
+      }
       void loadGitDiff(diffStaged);
     }
-  }, [inspectorOpen, inspectorTab, diffStaged, loadFiles, loadGitDiff]);
+  }, [inspectorOpen, inspectorTab, diffStaged, hasInspectedChangeSet, workspaceRoot, gitContext, loadFiles, loadGitDiff, loadGitContextOnly]);
 
   const handleOpenFile = useCallback(
     async (relativePath: string) => {

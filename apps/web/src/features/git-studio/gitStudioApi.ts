@@ -29,6 +29,9 @@ export interface OpenGitStudioDetail {
 
 export function openGitStudio(detail: OpenGitStudioDetail): void {
   if (typeof window === 'undefined') return;
+  if (detail.rootPath && detail.rootPath.trim() && detail.rootPath.trim() !== '.') {
+    prefetchGitStatus(detail.rootPath.trim());
+  }
   window.dispatchEvent(new CustomEvent<OpenGitStudioDetail>(OPEN_GIT_STUDIO_EVENT, { detail }));
 }
 
@@ -577,8 +580,63 @@ export interface ResolvePrUrlResponse {
   error?: string;
 }
 
-export function fetchGitStatus(root: string, signal?: AbortSignal): Promise<GitStatusResponse> {
-  return reqJson(`/v1/git-studio/status?root=${encodeURIComponent(root)}`, { signal });
+const GIT_STATUS_CACHE_TTL_MS = 3_000;
+const gitStatusCache = new Map<string, { data: GitStatusResponse; ts: number }>();
+const gitStatusInflight = new Map<string, Promise<GitStatusResponse>>();
+
+export function invalidateGitStatusCache(root?: string): void {
+  if (!root) {
+    gitStatusCache.clear();
+    gitStatusInflight.clear();
+    return;
+  }
+  const key = root.trim();
+  gitStatusCache.delete(key);
+  gitStatusInflight.delete(key);
+}
+
+export function fetchGitStatus(
+  root: string,
+  signalOrOpts?: AbortSignal | { signal?: AbortSignal; force?: boolean },
+): Promise<GitStatusResponse> {
+  const key = root.trim();
+  const signal = signalOrOpts instanceof AbortSignal ? signalOrOpts : signalOrOpts?.signal;
+  const force = signalOrOpts instanceof AbortSignal ? false : Boolean(signalOrOpts?.force);
+
+  if (!force && !signal) {
+    const cached = gitStatusCache.get(key);
+    if (cached && Date.now() - cached.ts < GIT_STATUS_CACHE_TTL_MS) {
+      return Promise.resolve(cached.data);
+    }
+    const inflight = gitStatusInflight.get(key);
+    if (inflight) return inflight;
+  }
+
+  const p = reqJson<GitStatusResponse>(`/v1/git-studio/status?root=${encodeURIComponent(root)}`, {
+    signal,
+  })
+    .then((data) => {
+      gitStatusCache.set(key, { data, ts: Date.now() });
+      return data;
+    })
+    .finally(() => {
+      if (gitStatusInflight.get(key) === p) {
+        gitStatusInflight.delete(key);
+      }
+    });
+
+  if (!signal) {
+    gitStatusInflight.set(key, p);
+  }
+  return p;
+}
+
+export function prefetchGitStatus(root: string): void {
+  const key = root.trim();
+  if (!key || key === '.') return;
+  void fetchGitStatus(key).catch(() => {
+    // best-effort warm-up
+  });
 }
 
 export function fetchGitBranches(
@@ -650,16 +708,22 @@ export function fetchGitDiff(
 }
 
 export function stageGitFiles(root: string, paths: string[], all = false): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/stage', {
+  return reqJson<GitOpResult>('/v1/git-studio/stage', {
     method: 'POST',
     body: JSON.stringify({ root, paths, all }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
 export function unstageGitFiles(root: string, paths: string[], all = false): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/unstage', {
+  return reqJson<GitOpResult>('/v1/git-studio/unstage', {
     method: 'POST',
     body: JSON.stringify({ root, paths, all }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
@@ -670,9 +734,12 @@ export function applyGitHunk(params: {
   fileHeader: string;
   rawPatch: string;
 }): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/hunk', {
+  return reqJson<GitOpResult>('/v1/git-studio/hunk', {
     method: 'POST',
     body: JSON.stringify(params),
+  }).then((res) => {
+    invalidateGitStatusCache(params.root);
+    return res;
   });
 }
 
@@ -681,9 +748,12 @@ export function discardGitFiles(
   paths: string[],
   untracked = false,
 ): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/discard', {
+  return reqJson<GitOpResult>('/v1/git-studio/discard', {
     method: 'POST',
     body: JSON.stringify({ root, paths, untracked }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
@@ -693,30 +763,42 @@ export function commitGitChanges(params: {
   amend?: boolean;
   stageAll?: boolean;
 }): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/commit', {
+  return reqJson<GitOpResult>('/v1/git-studio/commit', {
     method: 'POST',
     body: JSON.stringify(params),
+  }).then((res) => {
+    invalidateGitStatusCache(params.root);
+    return res;
   });
 }
 
 export function pushGitChanges(root: string, remote?: string, branch?: string): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/push', {
+  return reqJson<GitOpResult>('/v1/git-studio/push', {
     method: 'POST',
     body: JSON.stringify({ root, remote, branch }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
 export function pullGitChanges(root: string, rebase = false): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/pull', {
+  return reqJson<GitOpResult>('/v1/git-studio/pull', {
     method: 'POST',
     body: JSON.stringify({ root, rebase }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
 export function fetchGitRemote(root: string, remote?: string): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/fetch', {
+  return reqJson<GitOpResult>('/v1/git-studio/fetch', {
     method: 'POST',
     body: JSON.stringify({ root, remote }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
@@ -729,23 +811,32 @@ export function pushGitStash(
   message?: string,
   includeUntracked = true,
 ): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/stash/push', {
+  return reqJson<GitOpResult>('/v1/git-studio/stash/push', {
     method: 'POST',
     body: JSON.stringify({ root, message, includeUntracked }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
 export function applyGitStash(root: string, index: number, pop = false): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/stash/apply', {
+  return reqJson<GitOpResult>('/v1/git-studio/stash/apply', {
     method: 'POST',
     body: JSON.stringify({ root, index, pop }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 
 export function dropGitStash(root: string, index: number): Promise<GitOpResult> {
-  return reqJson('/v1/git-studio/stash/drop', {
+  return reqJson<GitOpResult>('/v1/git-studio/stash/drop', {
     method: 'POST',
     body: JSON.stringify({ root, index }),
+  }).then((res) => {
+    invalidateGitStatusCache(root);
+    return res;
   });
 }
 

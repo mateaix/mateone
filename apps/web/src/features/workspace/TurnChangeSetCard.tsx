@@ -9,7 +9,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import type { TurnChangeSetItem } from '../../lib/engineeringApi';
-import { openGitStudio } from '../git-studio/gitStudioApi';
+import { openGitStudio, prefetchGitStatus } from '../git-studio/gitStudioApi';
 import { getDiffFileBadgeTokens, getDiffLineTone } from './diffTheme';
 import { getStoredWorkspaceRoot } from './workspaceTypes';
 
@@ -145,6 +145,14 @@ export function TurnChangeSetCard({
           <button
             type="button"
             data-testid="changeset-open-workbench-btn"
+            onMouseEnter={() => {
+              prefetchGitStatus(getStoredWorkspaceRoot() || '');
+              void import('../git-studio/GitStudioView');
+            }}
+            onFocus={() => {
+              prefetchGitStatus(getStoredWorkspaceRoot() || '');
+              void import('../git-studio/GitStudioView');
+            }}
             onClick={() =>
               openGitStudio({
                 rootPath: getStoredWorkspaceRoot() || '',

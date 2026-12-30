@@ -5,9 +5,12 @@ import {
   changeKindShort,
   fetchCodeFile,
   fetchGitBranches,
+  fetchGitStatus,
   fetchProjectFileIndex,
   inferCodeBlockFilePath,
+  invalidateGitStatusCache,
   parsePrUrlClient,
+  prefetchGitStatus,
   searchProjectCode,
   statusBadgeColor,
   suggestCommitMessage,
@@ -40,6 +43,10 @@ import gitLogPanelRaw from '../features/git-studio/GitLogPanel.tsx?raw';
 import gitStudioViewRaw from '../features/git-studio/GitStudioView.tsx?raw';
 import globalSearchModalRaw from '../features/git-studio/CodeGlobalSearchModal.tsx?raw';
 import selectionPopoverRaw from '../features/git-studio/CodeSelectionPopover.tsx?raw';
+import gitStashPopoverRaw from '../features/git-studio/GitStashPopover.tsx?raw';
+import inspectorDrawerRaw from '../features/workspace/WorkspaceInspectorDrawer.tsx?raw';
+import interactiveDiffRaw from '../features/workspace/InteractiveDiffReviewer.tsx?raw';
+import turnChangeSetCardRaw from '../features/workspace/TurnChangeSetCard.tsx?raw';
 import {
   boostFilesByFrecency,
   groupMatchesByFile,
@@ -699,5 +706,69 @@ describe('Git Studio navigation and helpers', () => {
     expect(selectionPopoverRaw).toContain('selection-action-search');
     expect(selectionPopoverRaw).toContain('code-selection-ask-form');
     expect(selectionPopoverRaw).not.toContain('--mo-bg-app');
+  });
+
+  it('keeps change-set diff drawer compact and deduplicates Git Studio status prefetches', async () => {
+    expect(inspectorDrawerRaw).toContain('worktrees-expand-toggle');
+    expect(inspectorDrawerRaw).toContain('worktrees.length > 4');
+    expect(inspectorDrawerRaw).toContain('worktrees.length > 8');
+
+    expect(interactiveDiffRaw).toContain('INITIAL_VISIBLE_LINES');
+    expect(interactiveDiffRaw).toContain('diff-show-more-lines');
+    expect(interactiveDiffRaw).toContain('splitRowsByFile');
+
+    expect(gitCommitPanelRaw).toContain('preferredFilePath');
+    expect(gitCommitPanelRaw).toContain('appliedPreferredFileRef');
+    expect(gitStudioViewRaw).toContain('preferredFilePath={focusFilePath}');
+
+    expect(turnChangeSetCardRaw).toContain('prefetchGitStatus');
+    expect(turnChangeSetCardRaw).toContain("import('../git-studio/GitStudioView')");
+    expect(gitStashPopoverRaw).toContain('1500');
+
+    invalidateGitStatusCache();
+    const origFetch = globalThis.fetch;
+    let calls = 0;
+    let resolveFetch!: (res: Response) => void;
+    globalThis.fetch = vi.fn(() => {
+      calls += 1;
+      return new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+    }) as typeof fetch;
+
+    try {
+      const p1 = fetchGitStatus('/tmp/perf-dedup-repo');
+      prefetchGitStatus('/tmp/perf-dedup-repo');
+      const p2 = fetchGitStatus('/tmp/perf-dedup-repo');
+      expect(calls).toBe(1);
+      resolveFetch(
+        new Response(
+          JSON.stringify({
+            rootPath: '/tmp/perf-dedup-repo',
+            isGitRepo: true,
+            branch: 'main',
+            detached: false,
+            ahead: 0,
+            behind: 0,
+            staged: [],
+            unstaged: [],
+            untracked: [],
+            conflicted: [],
+            totalChanges: 0,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.branch).toBe('main');
+      expect(r2.branch).toBe('main');
+      // Subsequent call within TTL hits cache without refetching
+      const r3 = await fetchGitStatus('/tmp/perf-dedup-repo');
+      expect(r3.branch).toBe('main');
+      expect(calls).toBe(1);
+    } finally {
+      invalidateGitStatusCache();
+      globalThis.fetch = origFetch;
+    }
   });
 });

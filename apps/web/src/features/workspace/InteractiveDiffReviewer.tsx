@@ -10,7 +10,6 @@ import {
   Edit3,
   FilePlus2,
   GitCommitHorizontal,
-  MessageSquarePlus,
   Rows2,
   Search,
   Send,
@@ -33,6 +32,8 @@ import { getDiffFileBadgeTokens, getDiffLineTone } from './diffTheme';
 import { buildSplitDiffRows } from './diffViewHelpers';
 
 const DIFF_VIEW_MODE_STORAGE_KEY = 'mateone.diffReview.viewMode.v1';
+const INITIAL_VISIBLE_LINES = 180;
+const EXPAND_STEP_LINES = 300;
 
 function readDiffViewMode(): 'unified' | 'split' {
   try {
@@ -106,11 +107,28 @@ export function InteractiveDiffReviewer({
     readReviewedFiles(workspaceRoot),
   );
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({});
+  const [expandedLineLimits, setExpandedLineLimits] = useState<Record<string, number>>({});
   const [viewMode, setViewMode] = useState<'unified' | 'split'>(() => readDiffViewMode());
   const [fileQuery, setFileQuery] = useState('');
   const [activeDraft, setActiveDraft] = useState<ActiveLineDraft | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingBody, setEditingBody] = useState('');
+
+  useEffect(() => {
+    setExpandedLineLimits({});
+  }, [diffText]);
+
+  const splitRowsByFile = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof buildSplitDiffRows>[]>();
+    if (viewMode !== 'split') return map;
+    for (const f of files) {
+      map.set(
+        f.filePath,
+        f.hunks.map((h) => buildSplitDiffRows(h.lines)),
+      );
+    }
+    return map;
+  }, [files, viewMode]);
 
   const updateViewMode = (mode: 'unified' | 'split') => {
     setViewMode(mode);
@@ -127,9 +145,12 @@ export function InteractiveDiffReviewer({
     return files.filter((f) => f.filePath.toLowerCase().includes(q));
   }, [files, fileQuery]);
 
+  const isFileCollapsedByDefault = (filePath: string, fileIndex: number) =>
+    Boolean(reviewedMap[filePath]) || (files.length > 8 && fileIndex > 2);
+
   const allCollapsed =
     visibleFiles.length > 0 &&
-    visibleFiles.every((f) => collapsedMap[f.filePath] ?? Boolean(reviewedMap[f.filePath]));
+    visibleFiles.every((f, idx) => collapsedMap[f.filePath] ?? isFileCollapsedByDefault(f.filePath, idx));
 
   const handleToggleAllFiles = () => {
     const nextCollapsed = !allCollapsed;
@@ -705,9 +726,12 @@ export function InteractiveDiffReviewer({
             {t('diff.noMatchingFiles')}
           </div>
         ) : (
-        visibleFiles.map((file) => {
+        visibleFiles.map((file, fileIdx) => {
           const isReviewed = Boolean(reviewedMap[file.filePath]);
-          const isCollapsed = collapsedMap[file.filePath] ?? isReviewed;
+          const isCollapsed = collapsedMap[file.filePath] ?? isFileCollapsedByDefault(file.filePath, fileIdx);
+          const totalFileLines = file.hunks.reduce((sum, h) => sum + h.lines.length, 0);
+          const lineLimit = expandedLineLimits[file.filePath] ?? INITIAL_VISIBLE_LINES;
+          let renderedLineBudget = lineLimit;
           const fileComments = scopeComments.filter((c) => c.filePath === file.filePath);
           const fileLevelComments = fileComments.filter((c) => c.lineNumber === 0);
           const lineCommentMap = new Map<string, DiffReviewComment[]>();
@@ -862,7 +886,24 @@ export function InteractiveDiffReviewer({
                       {t('diff.modeRenameOnly')}
                     </div>
                   ) : (
-                    file.hunks.map((hunk, hIdx) => (
+                    <>
+                    {file.hunks.map((hunk, hIdx) => {
+                      if (renderedLineBudget <= 0) return null;
+                      const isSplit = viewMode === 'split';
+                      const precomputedSplitRows = isSplit
+                        ? (splitRowsByFile.get(file.filePath)?.[hIdx] ?? [])
+                        : [];
+                      const hunkRowsToRender = isSplit
+                        ? precomputedSplitRows.slice(0, renderedLineBudget)
+                        : [];
+                      const hunkLinesToRender = isSplit
+                        ? []
+                        : hunk.lines.slice(0, renderedLineBudget);
+                      const consumed = isSplit
+                        ? Math.min(hunk.lines.length, hunkRowsToRender.length * 2)
+                        : hunkLinesToRender.length;
+                      renderedLineBudget -= isSplit ? hunkRowsToRender.length : consumed;
+                      return (
                       <div key={`${file.filePath}-h-${hIdx}`}>
                         <div
                           className="border-y px-2 py-0.5 text-[10px] font-medium"
@@ -874,9 +915,9 @@ export function InteractiveDiffReviewer({
                         >
                           {hunk.header}
                         </div>
-                        {viewMode === 'split' ? (
+                        {isSplit ? (
                           <div>
-                            {buildSplitDiffRows(hunk.lines).map((row, rIdx) => {
+                            {hunkRowsToRender.map((row, rIdx) => {
                               const renderSplitCell = (
                                 sideLine: ParsedDiffLine | null,
                                 sideIdx: number | null,
@@ -959,7 +1000,7 @@ export function InteractiveDiffReviewer({
                               );
                             })}
                           </div>
-                        ) : hunk.lines.map((line, lIdx) => {
+                        ) : hunkLinesToRender.map((line, lIdx) => {
                           const isAdd = line.kind === 'add';
                           const isDel = line.kind === 'del';
                           const isMeta = line.kind === 'meta';
@@ -1037,10 +1078,13 @@ export function InteractiveDiffReviewer({
                                   {line.text || ' '}
                                 </span>
                                 {!isMeta && anchorLine ? (
-                                  <MessageSquarePlus
-                                    className="mt-0.5 h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-75"
+                                  <span
+                                    aria-hidden="true"
+                                    className="mt-0.5 inline-flex h-3.5 w-3.5 shrink-0 select-none items-center justify-center rounded font-sans text-[11px] font-medium leading-none opacity-0 transition-opacity group-hover:opacity-80"
                                     style={{ color: 'var(--mo-fg-secondary)' }}
-                                  />
+                                  >
+                                    +
+                                  </span>
                                 ) : null}
                               </div>
                               {anchoredComments.length > 0 && (
@@ -1055,7 +1099,62 @@ export function InteractiveDiffReviewer({
                           );
                         })}
                       </div>
-                    ))
+                      );
+                    })}
+                    {totalFileLines > lineLimit && (
+                      <div
+                        data-testid="diff-show-more-lines"
+                        className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-1.5 font-sans text-[11px]"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          backgroundColor: 'var(--mo-diff-header-bg)',
+                          color: 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        <span>
+                          {locale.startsWith('zh')
+                            ? `已显示 ${lineLimit} / ${totalFileLines} 行（剩余 ${totalFileLines - lineLimit} 行）`
+                            : `Showing ${lineLimit} / ${totalFileLines} lines (${totalFileLines - lineLimit} remaining)`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedLineLimits((prev) => ({
+                                ...prev,
+                                [file.filePath]: (prev[file.filePath] ?? INITIAL_VISIBLE_LINES) + EXPAND_STEP_LINES,
+                              }))
+                            }
+                            className="mo-hover h-6 cursor-pointer rounded border px-2 text-[10.5px] font-medium"
+                            style={{
+                              borderColor: 'var(--mo-border-default)',
+                              backgroundColor: 'var(--mo-diff-surface)',
+                              color: 'var(--mo-fg-primary)',
+                            }}
+                          >
+                            {locale.startsWith('zh') ? `显示更多 (+${EXPAND_STEP_LINES} 行)` : `Show more (+${EXPAND_STEP_LINES})`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedLineLimits((prev) => ({
+                                ...prev,
+                                [file.filePath]: totalFileLines,
+                              }))
+                            }
+                            className="mo-hover h-6 cursor-pointer rounded border px-2 text-[10.5px] font-medium"
+                            style={{
+                              borderColor: 'var(--mo-border-default)',
+                              backgroundColor: 'var(--mo-diff-surface)',
+                              color: 'var(--mo-fg-secondary)',
+                            }}
+                          >
+                            {locale.startsWith('zh') ? '展开全部' : 'Show all'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    </>
                   )}
                 </div>
               )}

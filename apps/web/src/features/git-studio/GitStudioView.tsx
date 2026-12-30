@@ -128,7 +128,7 @@ export function GitStudioView({
         setLoading(true);
       }
       try {
-        const res = await fetchGitStatus(targetRoot);
+        const res = await fetchGitStatus(targetRoot, { force: options?.force });
         const nextSig = computeGitStatusSignature(res);
         if (options?.force || nextSig !== statusSigRef.current) {
           statusSigRef.current = nextSig;
@@ -562,6 +562,7 @@ export function GitStudioView({
                   rootPath={rootPath}
                   status={status}
                   loadingStatus={loading && !status}
+                  preferredFilePath={focusFilePath}
                   onRefresh={forceRefreshAll}
                   onNotify={notify}
                   onOpenInReader={handleOpenInReader}

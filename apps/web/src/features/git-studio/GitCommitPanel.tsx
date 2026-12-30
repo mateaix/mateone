@@ -58,6 +58,7 @@ export interface GitCommitPanelProps {
   rootPath: string;
   status: GitStatusResponse | null;
   loadingStatus?: boolean;
+  preferredFilePath?: string | null;
   onRefresh: () => Promise<void> | void;
   onNotify: (msg: string, isError?: boolean) => void;
   onOpenInReader?: (path: string) => void;
@@ -76,6 +77,7 @@ export function GitCommitPanel({
   rootPath,
   status,
   loadingStatus = false,
+  preferredFilePath = null,
   onRefresh,
   onNotify,
   onOpenInReader,
@@ -116,6 +118,7 @@ export function GitCommitPanel({
     untracked: true,
   });
   const diffAbortRef = useRef<AbortController | null>(null);
+  const appliedPreferredFileRef = useRef<string | null>(null);
 
   const allGroupsEmpty = useMemo(() => {
     if (!status) return true;
@@ -138,13 +141,37 @@ export function GitCommitPanel({
     [fileFilter],
   );
 
-  // Auto-select first changed file when status changes and current selection vanished.
+  // Auto-select preferredFilePath when provided, otherwise first changed file when current selection vanished.
   useEffect(() => {
     if (!status) {
       setSelected(null);
       setDiff(null);
       return;
     }
+
+    const pref = preferredFilePath?.trim() || null;
+    if (pref && appliedPreferredFileRef.current !== pref) {
+      const matchUnstaged = status.unstaged.find((f) => f.path === pref);
+      const matchStaged = status.staged.find((f) => f.path === pref);
+      const matchUntracked = status.untracked.find((f) => f.path === pref);
+      if (matchUnstaged) {
+        appliedPreferredFileRef.current = pref;
+        setSelected({ path: matchUnstaged.path, scope: 'unstaged' });
+        return;
+      }
+      if (matchStaged) {
+        appliedPreferredFileRef.current = pref;
+        setSelected({ path: matchStaged.path, scope: 'staged' });
+        return;
+      }
+      if (matchUntracked) {
+        appliedPreferredFileRef.current = pref;
+        setSelected({ path: matchUntracked.path, scope: 'untracked' });
+        return;
+      }
+      appliedPreferredFileRef.current = pref;
+    }
+
     const stillExists =
       selected &&
       ((selected.scope === 'staged' && status.staged.some((f) => f.path === selected.path)) ||
@@ -162,7 +189,7 @@ export function GitCommitPanel({
       setSelected(null);
       setDiff(null);
     }
-  }, [status, selected]);
+  }, [status, selected, preferredFilePath]);
 
   const loadDiff = useCallback(async () => {
     if (!rootPath || !selected) {

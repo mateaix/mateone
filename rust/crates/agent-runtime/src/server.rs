@@ -995,52 +995,85 @@ fn map_git_error(err: GitError) -> (StatusCode, Json<serde_json::Value>) {
 }
 
 async fn git_context(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
-    match inspect_git_context(&PathBuf::from(&req.repo_dir)) {
-        Ok(ctx) => (StatusCode::OK, Json(serde_json::to_value(ctx).unwrap())),
-        Err(err) => map_git_error(err),
+    let repo_dir = PathBuf::from(&req.repo_dir);
+    match tokio::task::spawn_blocking(move || inspect_git_context(&repo_dir)).await {
+        Ok(Ok(ctx)) => (StatusCode::OK, Json(serde_json::to_value(ctx).unwrap())),
+        Ok(Err(err)) => map_git_error(err),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("git context task failed: {err}") })),
+        ),
     }
 }
 
 async fn git_diff(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
-    match git_diff_text(&PathBuf::from(&req.repo_dir), req.staged) {
-        Ok(diff) => (StatusCode::OK, Json(serde_json::json!({ "diff": diff }))),
-        Err(err) => map_git_error(err),
+    let repo_dir = PathBuf::from(&req.repo_dir);
+    let staged = req.staged;
+    match tokio::task::spawn_blocking(move || git_diff_text(&repo_dir, staged)).await {
+        Ok(Ok(diff)) => (StatusCode::OK, Json(serde_json::json!({ "diff": diff }))),
+        Ok(Err(err)) => map_git_error(err),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("git diff task failed: {err}") })),
+        ),
     }
 }
 
 async fn git_snapshot(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
-    match capture_snapshot(&PathBuf::from(&req.repo_dir)) {
-        Ok(snap) => (StatusCode::OK, Json(serde_json::to_value(snap).unwrap())),
-        Err(err) => map_git_error(err),
+    let repo_dir = PathBuf::from(&req.repo_dir);
+    match tokio::task::spawn_blocking(move || capture_snapshot(&repo_dir)).await {
+        Ok(Ok(snap)) => (StatusCode::OK, Json(serde_json::to_value(snap).unwrap())),
+        Ok(Err(err)) => map_git_error(err),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("git snapshot task failed: {err}") })),
+        ),
     }
 }
 
 async fn git_worktrees(Json(req): Json<GitRepoRequest>) -> impl IntoResponse {
-    match list_worktrees(&PathBuf::from(&req.repo_dir)) {
-        Ok(list) => (StatusCode::OK, Json(serde_json::to_value(list).unwrap())),
-        Err(err) => map_git_error(err),
+    let repo_dir = PathBuf::from(&req.repo_dir);
+    match tokio::task::spawn_blocking(move || list_worktrees(&repo_dir)).await {
+        Ok(Ok(list)) => (StatusCode::OK, Json(serde_json::to_value(list).unwrap())),
+        Ok(Err(err)) => map_git_error(err),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("git worktrees task failed: {err}") })),
+        ),
     }
 }
 
 async fn git_worktree_create(Json(req): Json<WorktreeCreateRequest>) -> impl IntoResponse {
-    match create_worktree(
-        &PathBuf::from(&req.repo_dir),
-        &PathBuf::from(&req.worktree_path),
-        &req.branch_name,
-    ) {
-        Ok(wt) => (StatusCode::CREATED, Json(serde_json::to_value(wt).unwrap())),
-        Err(err) => map_git_error(err),
+    let repo_dir = PathBuf::from(&req.repo_dir);
+    let worktree_path = PathBuf::from(&req.worktree_path);
+    let branch_name = req.branch_name;
+    match tokio::task::spawn_blocking(move || {
+        create_worktree(&repo_dir, &worktree_path, &branch_name)
+    })
+    .await
+    {
+        Ok(Ok(wt)) => (StatusCode::CREATED, Json(serde_json::to_value(wt).unwrap())),
+        Ok(Err(err)) => map_git_error(err),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("git worktree create task failed: {err}") })),
+        ),
     }
 }
 
 async fn git_worktree_remove(Json(req): Json<WorktreeRemoveRequest>) -> impl IntoResponse {
-    match remove_worktree(
-        &PathBuf::from(&req.repo_dir),
-        &PathBuf::from(&req.worktree_path),
-        req.force,
-    ) {
-        Ok(()) => (StatusCode::OK, Json(serde_json::json!({ "removed": true }))),
-        Err(err) => map_git_error(err),
+    let repo_dir = PathBuf::from(&req.repo_dir);
+    let worktree_path = PathBuf::from(&req.worktree_path);
+    let force = req.force;
+    match tokio::task::spawn_blocking(move || remove_worktree(&repo_dir, &worktree_path, force))
+        .await
+    {
+        Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "removed": true }))),
+        Ok(Err(err)) => map_git_error(err),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("git worktree remove task failed: {err}") })),
+        ),
     }
 }
 

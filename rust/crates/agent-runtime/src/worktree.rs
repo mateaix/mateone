@@ -135,6 +135,7 @@ pub fn run_git_with_timeout(
     });
 
     let start = Instant::now();
+    let mut polls: u32 = 0;
     let status = loop {
         if let Some(st) = child.try_wait()? {
             break st;
@@ -151,7 +152,15 @@ pub fn run_git_with_timeout(
                 timeout.as_secs()
             )));
         }
-        std::thread::sleep(Duration::from_millis(15));
+        polls = polls.saturating_add(1);
+        let sleep_ms = if polls <= 10 {
+            1
+        } else if polls <= 30 {
+            4
+        } else {
+            15
+        };
+        std::thread::sleep(Duration::from_millis(sleep_ms));
     };
 
     let stdout = out_handle.join().unwrap_or_default();
@@ -217,18 +226,65 @@ pub fn cleanup_worktree_safe(
     })
 }
 
+fn parse_porcelain_v2_context(raw: &str) -> (String, String, Vec<String>) {
+    let mut branch = "HEAD".to_string();
+    let mut head_commit = "unborn".to_string();
+    let mut changed_files = Vec::new();
+
+    for line in raw.lines() {
+        if let Some(oid) = line.strip_prefix("# branch.oid ") {
+            let oid = oid.trim();
+            head_commit = if oid == "(initial)" || oid.is_empty() {
+                "unborn".to_string()
+            } else {
+                oid.chars().take(7).collect()
+            };
+        } else if let Some(head) = line.strip_prefix("# branch.head ") {
+            let head = head.trim();
+            branch = if head == "(detached)" || head.is_empty() {
+                "HEAD".to_string()
+            } else {
+                head.to_string()
+            };
+        } else if line.starts_with("1 ") {
+            // `1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>`
+            if let Some(path) = line.splitn(9, ' ').nth(8) {
+                let p = path.trim();
+                if !p.is_empty() {
+                    changed_files.push(p.to_string());
+                }
+            }
+        } else if line.starts_with("2 ") {
+            // `2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path><sep><origPath>`
+            if let Some(rest) = line.splitn(10, ' ').nth(9) {
+                let p = rest.split('\t').next().unwrap_or(rest).trim();
+                if !p.is_empty() {
+                    changed_files.push(p.to_string());
+                }
+            }
+        } else if line.starts_with("u ") {
+            // `u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>`
+            if let Some(path) = line.splitn(11, ' ').nth(10) {
+                let p = path.trim();
+                if !p.is_empty() {
+                    changed_files.push(p.to_string());
+                }
+            }
+        } else if let Some(path) = line.strip_prefix("? ") {
+            let p = path.trim();
+            if !p.is_empty() {
+                changed_files.push(p.to_string());
+            }
+        }
+    }
+
+    (branch, head_commit, changed_files)
+}
+
 pub fn inspect_git_context(repo_dir: &Path) -> Result<GitContext, GitError> {
     let repo_root = run_git(repo_dir, &["rev-parse", "--show-toplevel"])?;
-    let branch = run_git(repo_dir, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .unwrap_or_else(|_| "HEAD".into());
-    let head_commit = run_git(repo_dir, &["rev-parse", "--short", "HEAD"])
-        .unwrap_or_else(|_| "unborn".into());
-    let status = run_git(repo_dir, &["status", "--porcelain"])?;
-    let changed_files: Vec<String> = status
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.get(3..).unwrap_or(l).trim().to_string())
-        .collect();
+    let status = run_git(repo_dir, &["status", "--porcelain=v2", "--branch"])?;
+    let (branch, head_commit, changed_files) = parse_porcelain_v2_context(&status);
     let dirty = !changed_files.is_empty();
     Ok(GitContext {
         repo_root,
@@ -241,12 +297,36 @@ pub fn inspect_git_context(repo_dir: &Path) -> Result<GitContext, GitError> {
 
 const MAX_UNTRACKED_DIFF_FILES: usize = 30;
 const MAX_UNTRACKED_FILE_BYTES: usize = 64 * 1024;
+const MAX_TOTAL_DIFF_BYTES: usize = 512 * 1024;
+const DIFF_TRUNCATION_NOTICE: &str =
+    "\n... (diff truncated at 512 KiB; open Git Studio for full per-file diff)\n";
+
+fn truncate_diff_at_line_boundary(buf: &mut String, max_bytes: usize) -> bool {
+    if buf.len() <= max_bytes {
+        return false;
+    }
+    let mut cut = max_bytes;
+    while cut > 0 && !buf.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    if let Some(nl) = buf[..cut].rfind('\n') {
+        cut = nl + 1;
+    }
+    buf.truncate(cut);
+    buf.push_str(DIFF_TRUNCATION_NOTICE);
+    true
+}
 
 pub fn git_diff_text(repo_dir: &Path, staged: bool) -> Result<String, GitError> {
     if staged {
-        return run_git(repo_dir, &["diff", "--cached"]);
+        let mut diff = run_git(repo_dir, &["diff", "--cached"])?;
+        truncate_diff_at_line_boundary(&mut diff, MAX_TOTAL_DIFF_BYTES);
+        return Ok(diff);
     }
     let mut diff = run_git(repo_dir, &["diff"])?;
+    if truncate_diff_at_line_boundary(&mut diff, MAX_TOTAL_DIFF_BYTES) {
+        return Ok(diff);
+    }
     let untracked = match run_git(repo_dir, &["ls-files", "--others", "--exclude-standard"]) {
         Ok(out) => out,
         Err(_) => return Ok(diff),
@@ -260,6 +340,10 @@ pub fn git_diff_text(repo_dir: &Path, staged: bool) -> Result<String, GitError> 
         .filter(|l| !l.is_empty())
         .take(MAX_UNTRACKED_DIFF_FILES)
     {
+        if diff.len() >= MAX_TOTAL_DIFF_BYTES {
+            diff.push_str(DIFF_TRUNCATION_NOTICE);
+            break;
+        }
         let full = root.join(rel);
         let Ok(meta) = std::fs::metadata(&full) else {
             continue;
@@ -298,6 +382,9 @@ pub fn git_diff_text(repo_dir: &Path, staged: bool) -> Result<String, GitError> 
         }
         if truncated {
             diff.push_str("+... (truncated at 64 KiB)\n");
+        }
+        if truncate_diff_at_line_boundary(&mut diff, MAX_TOTAL_DIFF_BYTES) {
+            break;
         }
     }
     Ok(diff)
@@ -568,6 +655,14 @@ mod tests {
         assert_eq!(cleaned.reason, "cleaned");
         assert!(cleaned.branch_deleted);
         assert!(!wt3.exists());
+
+        // Truncate oversized diffs cleanly at 512 KiB
+        let big_body = "x".repeat(200) + "\n";
+        let big_file = big_body.repeat(3000); // ~600 KiB
+        fs::write(repo.join("README.md"), &big_file).unwrap();
+        let trunc_diff = git_diff_text(&repo, false).unwrap();
+        assert!(trunc_diff.len() <= MAX_TOTAL_DIFF_BYTES + DIFF_TRUNCATION_NOTICE.len());
+        assert!(trunc_diff.contains("diff truncated at 512 KiB"));
 
         let _ = fs::remove_dir_all(&base);
     }

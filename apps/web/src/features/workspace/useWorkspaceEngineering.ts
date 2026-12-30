@@ -430,10 +430,20 @@ export function useWorkspaceEngineering(params: {
     setLiveUsage({ inputTokens: 0, outputTokens: 0 });
   }, []);
 
-  const refreshWorktrees = useCallback(async () => {
+  const worktreesCacheRef = useRef<{ root: string; ts: number }>({ root: '', ts: 0 });
+  const refreshWorktrees = useCallback(async (force = false) => {
+    const targetRoot = workspaceRoot.trim() || '.';
+    if (
+      !force &&
+      worktreesCacheRef.current.root === targetRoot &&
+      Date.now() - worktreesCacheRef.current.ts < 5000
+    ) {
+      return;
+    }
     setWorktreeError(null);
     try {
-      const items = await listGitWorktrees(workspaceRoot.trim() || '.');
+      const items = await listGitWorktrees(targetRoot);
+      worktreesCacheRef.current = { root: targetRoot, ts: Date.now() };
       setWorktrees(items.filter((w) => !w.bare));
     } catch (err) {
       setWorktreeError(err instanceof Error ? err.message : 'Failed to list worktrees');
@@ -449,7 +459,7 @@ export function useWorkspaceEngineering(params: {
           workspaceRoot.trim() || '.',
           sessionTitle || selectedId || 'session',
         );
-        await refreshWorktrees();
+        await refreshWorktrees(true);
         onWorkspaceRootChange(created.path);
         onRefreshDiff?.();
       } catch (err) {
@@ -475,7 +485,7 @@ export function useWorkspaceEngineering(params: {
           return;
         }
         setPendingForceCleanup(null);
-        await refreshWorktrees();
+        await refreshWorktrees(true);
         if (workspaceRoot.trim() === wtPath) {
           onWorkspaceRootChange(primaryPath);
           onRefreshDiff?.();

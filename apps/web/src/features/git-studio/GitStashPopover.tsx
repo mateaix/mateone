@@ -60,9 +60,22 @@ export function GitStashPopover({
 
   useEffect(() => {
     const ctrl = new AbortController();
-    void loadStashes(ctrl.signal);
-    return () => ctrl.abort();
-  }, [loadStashes]);
+    if (open) {
+      void loadStashes(ctrl.signal);
+      return () => ctrl.abort();
+    }
+    if (!rootPath) {
+      setStashes([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void loadStashes(ctrl.signal);
+    }, 1500);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [open, rootPath, loadStashes]);
 
   useEffect(() => {
     if (!open) return;

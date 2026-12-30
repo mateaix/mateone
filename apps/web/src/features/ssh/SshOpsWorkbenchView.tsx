@@ -1267,6 +1267,12 @@ export function SshOpsWorkbenchView({
               key={selectedHost?.id ?? 'none'}
               hosts={hosts}
               initialHostId={selectedHost?.id ?? activeTab?.hostId ?? null}
+              hideHostSelector={inHostContext}
+              onConnectHost={async (h) => {
+                await sshTransport.connectHost(h.id);
+                await refreshAll();
+              }}
+              onAttachToChat={onAttachToChat}
               onProposeReview={handleProposeReview}
             />
           </div>

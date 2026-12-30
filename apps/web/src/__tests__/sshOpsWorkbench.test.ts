@@ -18,6 +18,12 @@ import sftpWorkspaceSrc from '../features/ssh/SshSftpWorkspace.tsx?raw';
 import opsContainersSrc from '../features/workbench/OpsContainersPanel.tsx?raw';
 import apiRunnerSrc from '../features/workbench/ApiRequestRunnerPanel.tsx?raw';
 import jsonHighlighterSrc from '../features/workbench/JsonSyntaxHighlighter.tsx?raw';
+import sshMonitorSrc from '../features/ssh/SshHostMonitorPanel.tsx?raw';
+import {
+  defaultSystemLogPath,
+  isVirtualMount,
+  loadHealthTone,
+} from '../features/ssh/SshHostMonitorPanel';
 import appTsxSrc from '../App.tsx?raw';
 import {
   buildSshContainerLogPrompt,
@@ -365,6 +371,25 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(apiRunnerSrc).toContain('api-format-request-json');
     expect(jsonHighlighterSrc).toContain('json-fold-all');
     expect(jsonHighlighterSrc).toContain('json-search-input');
+
+    // Host Monitor polish helpers & controls
+    expect(isVirtualMount({ filesystem: 'tmpfs', mountPoint: '/run' })).toBe(true);
+    expect(isVirtualMount({ filesystem: 'efivarfs', mountPoint: '/sys/firmware/efi/efivars' })).toBe(true);
+    expect(isVirtualMount({ filesystem: 'devtmpfs', mountPoint: '/dev' })).toBe(true);
+    expect(isVirtualMount({ filesystem: '/dev/vda1', mountPoint: '/' })).toBe(false);
+    expect(isVirtualMount({ filesystem: '/dev/vdb1', mountPoint: '/data' })).toBe(false);
+    expect(defaultSystemLogPath('Alibaba Cloud Linux 4.0.7')).toBe('/var/log/messages');
+    expect(defaultSystemLogPath('Ubuntu 24.04 LTS')).toBe('/var/log/syslog');
+    expect(loadHealthTone(0.32, 2)).toBe('ok');
+    expect(loadHealthTone(1.5, 2)).toBe('warn');
+    expect(loadHealthTone(2.4, 2)).toBe('critical');
+    expect(sshMonitorSrc).toContain('ssh-monitor-autorefresh');
+    expect(sshMonitorSrc).toContain('ssh-monitor-toggle-mounts');
+    expect(sshMonitorSrc).toContain('ssh-monitor-service-start');
+    expect(sshMonitorSrc).toContain('ssh-monitor-container-logs');
+    expect(sshMonitorSrc).toContain('ssh-monitor-log-ai');
+    expect(sshMonitorSrc).toContain('ssh-monitor-connect-btn');
+    expect(sshMonitorSrc).not.toContain('--mo-bg-app');
 
     expect(sshTerminalSrc).toContain('ssh-term-ai-selection-bar');
     expect(sshTerminalSrc).toContain('ssh-term-send-recent-ai');

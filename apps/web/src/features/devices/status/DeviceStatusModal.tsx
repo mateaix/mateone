@@ -60,7 +60,7 @@ export function DeviceStatusModal({ onNavigateSection }: DeviceStatusModalProps)
   const [accountDevices, setAccountDevices] = useState<AccountDeviceStatusView[]>([]);
   const [clouds, setClouds] = useState<CloudComputerSummary[]>([]);
   const [backendHealthy, setBackendHealthy] = useState<boolean | null>(null);
-  const [appVersion, setAppVersion] = useState('0.3.3-SNAPSHOT');
+  const [appVersion, setAppVersion] = useState('0.3.3');
   const [updateInfo, setUpdateInfo] = useState<DesktopAppUpdateInfo | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

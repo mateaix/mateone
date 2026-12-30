@@ -17,7 +17,7 @@ const GITEE_RELEASES_URL = 'https://gitee.com/mateos/mateone/releases';
 export function SettingsDesktopUpdateSection() {
   const { t } = useI18n();
   const isDesktop = isTauriDesktop();
-  const [currentVersion, setCurrentVersion] = useState('0.3.3-SNAPSHOT');
+  const [currentVersion, setCurrentVersion] = useState('0.3.3');
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [info, setInfo] = useState<DesktopAppUpdateInfo | null>(null);

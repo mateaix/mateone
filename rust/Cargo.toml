@@ -29,7 +29,7 @@ members = [
 edition = "2021"
 rust-version = "1.95"
 license = "Apache-2.0"
-version = "0.3.3-SNAPSHOT"
+version = "0.3.3"
 authors = ["MateOne Contributors"]
 
 [workspace.dependencies]

@@ -44,7 +44,7 @@ describe('Desktop Tauri v2 auto-updater', () => {
     };
     expect(cfg.productName).toBe('MateOne');
     expect(cfg.identifier).toBe('vip.mate.mateone.desktop');
-    expect(cfg.version).toBe('0.3.3-SNAPSHOT');
+    expect(cfg.version).toBe('0.3.3');
     expect(cfg.bundle?.createUpdaterArtifacts).toBe(true);
     expect(cfg.plugins?.updater?.pubkey?.length).toBeGreaterThan(40);
     expect(cfg.plugins?.updater?.endpoints?.length).toBeGreaterThanOrEqual(2);
@@ -129,7 +129,7 @@ describe('Desktop Tauri v2 auto-updater', () => {
 
     expect(shouldAutoOpenWhatsNew('0.3.3', fakeStorage, day1)).toBe(false);
     markWhatsNewSeen('0.3.2', fakeStorage);
-    expect(shouldAutoOpenWhatsNew('0.3.3-SNAPSHOT', fakeStorage, day1)).toBe(false);
+    expect(shouldAutoOpenWhatsNew('0.0.0-SNAPSHOT', fakeStorage, day1)).toBe(false);
     expect(shouldAutoOpenWhatsNew('0.3.3', fakeStorage, day1)).toBe(true);
     setDismissedToday(true, fakeStorage, day1);
     expect(isDismissedToday(fakeStorage, day1)).toBe(true);

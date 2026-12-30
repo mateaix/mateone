@@ -109,6 +109,7 @@ const FULL_BLEED_SECTIONS = new Set<NavSection>([
   'ssh',
   'api-studio',
   'artifacts',
+  'memory',
 ]);
 
 interface ErrorBoundaryProps {
@@ -615,7 +616,14 @@ function WorkspaceRoot() {
         }}
       />
     ) : section === 'memory' ? (
-      <MemoryView />
+      <MemoryView
+        {...workbenchChrome}
+        onAttachToChat={(prompt) => {
+          setPrefillDraft({ text: prompt, nonce: Date.now() });
+          setNewChatNonce((n) => n + 1);
+          navigateSection('chat', null);
+        }}
+      />
     ) : section === 'im' ? (
       <ImHubView />
     ) : section === 'skills' ? (

@@ -18,6 +18,8 @@ export interface MemoryEditorDraft {
   scope: 'organization' | 'user' | 'companion' | 'project' | 'session';
   scopeId: string;
   category: string;
+  entityType?: string;
+  entityRef?: string;
   title: string;
   content: string;
   tagsText: string;
@@ -50,6 +52,8 @@ export function MemoryEditorModal({
   const [scope, setScope] = useState<'organization' | 'user' | 'companion' | 'project' | 'session'>('project');
   const [scopeId, setScopeId] = useState('');
   const [category, setCategory] = useState('general');
+  const [entityType, setEntityType] = useState('note');
+  const [entityRef, setEntityRef] = useState('');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [tagsText, setTagsText] = useState('');
@@ -70,6 +74,8 @@ export function MemoryEditorModal({
       setScope(normalizedScope);
       setScopeId(editingEntry.scopeId ?? '');
       setCategory(editingEntry.category || 'general');
+      setEntityType(editingEntry.entityType || 'note');
+      setEntityRef(editingEntry.entityRef ?? '');
       setTitle(editingEntry.title);
       setContent(editingEntry.content);
       setTagsText((editingEntry.tags ?? []).join(', '));
@@ -79,6 +85,8 @@ export function MemoryEditorModal({
       setScope('project');
       setScopeId('');
       setCategory('general');
+      setEntityType('note');
+      setEntityRef('');
       setTitle('');
       setContent('');
       setTagsText('');
@@ -106,6 +114,8 @@ export function MemoryEditorModal({
         scope,
         scopeId: scopeId.trim(),
         category,
+        entityType,
+        entityRef: entityRef.trim() || undefined,
         title: title.trim(),
         content: content.trim(),
         tagsText,
@@ -222,6 +232,39 @@ export function MemoryEditorModal({
               value={category}
               onChange={setCategory}
               options={categoryOptions}
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              知识实体类型
+            </span>
+            <UiSelect
+              variant="field"
+              ariaLabel="Entity Type"
+              value={entityType}
+              onChange={setEntityType}
+              options={[
+                { value: 'note', label: '通用笔记 (notes/)' },
+                { value: 'ssh_host', label: 'SSH 主机档案 (entities/ssh/)' },
+                { value: 'database', label: '数据库档案 (entities/db/)' },
+                { value: 'repo_module', label: '代码与架构 (entities/repos/)' },
+                { value: 'api_service', label: '接口服务 (entities/apis/)' },
+                { value: 'runbook', label: '排障 Runbook (playbooks/)' },
+                { value: 'incident', label: '故障复盘 (incidents/)' },
+              ]}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
+              实体引用别名（选填）
+            </span>
+            <UiInput
+              value={entityRef}
+              onChange={(e) => setEntityRef(e.target.value)}
+              placeholder="ssh:prod-api-01 或 db:mateone-prod"
             />
           </label>
         </div>

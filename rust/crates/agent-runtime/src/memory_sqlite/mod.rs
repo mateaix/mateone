@@ -1,9 +1,11 @@
+pub mod algorithms;
 mod helpers;
 pub mod types;
+pub mod vault;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -13,9 +15,19 @@ use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
 use crate::local_store::LocalMemory;
+use algorithms::{
+    compute_actr_activation, compute_actr_from_fields, compute_beta_utility,
+    compute_beta_utility_from_counts, compute_ppr, mmr_rerank_and_pack, text_cosine_similarity,
+    CandidateScore, FeatureVec,
+};
 pub use helpers::resolve_project_scope;
 use helpers::*;
 pub use types::*;
+use vault::{
+    default_vault_rel_path, delete_entry_from_vault, ensure_vault_layout, extract_wikilinks,
+    parse_vault_markdown, redact_vault_secrets, resolve_vault_dir, walk_vault_markdown_files,
+    write_entry_to_vault,
+};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -52,7 +64,10 @@ impl SqliteMemoryStore {
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 5000;",
+             PRAGMA busy_timeout = 5000;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA cache_size = -16000;
+             PRAGMA mmap_size = 67108864;",
         )
         .map_err(|e| format!("configure sqlite pragmas failed: {e}"))?;
 
@@ -65,6 +80,10 @@ impl SqliteMemoryStore {
 
     pub fn db_path(&self) -> &Path {
         &self.db_path
+    }
+
+    pub fn vault_dir(&self) -> PathBuf {
+        resolve_vault_dir(&self.db_path)
     }
 
     pub fn migrate_legacy_memories(&self, legacy: &[LocalMemory]) -> Result<usize, String> {
@@ -148,12 +167,7 @@ impl SqliteMemoryStore {
             .conn
             .lock()
             .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
-        let mut sql = String::from(
-            "SELECT id, account_id, scope, scope_id, category, title, summary, content,
-                    tags_json, importance, pinned, source_session_id, access_count,
-                    last_accessed_at, created_at, updated_at
-             FROM memory_entries WHERE 1=1",
-        );
+        let mut sql = format!("SELECT {MEMORY_SELECT_COLS} FROM memory_entries WHERE 1=1");
         let mut boxed_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if let Some(sc) = scope.map(str::trim).filter(|s| !s.is_empty() && *s != "all") {
             sql.push_str(" AND scope = ?");
@@ -240,6 +254,23 @@ impl SqliteMemoryStore {
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| format!("mem_{}", Uuid::new_v4().simple()));
+        let entity_type = normalize_entity_type(input.entity_type.as_deref());
+        let entity_ref = input
+            .entity_ref
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        let status = normalize_status(input.status.as_deref());
+        let confidence = input.confidence.unwrap_or(0.80).clamp(0.05, 1.0);
+        let half_life_days = input.half_life_days.unwrap_or(30.0).clamp(7.0, 365.0);
+        let supersedes_id = input
+            .supersedes_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let vault_path = default_vault_rel_path(&entity_type, &entity_ref, &title, &id, &status);
         let hash = compute_content_hash(&scope, &scope_id, &title, &content);
 
         let mut conn = self
@@ -254,8 +285,11 @@ impl SqliteMemoryStore {
             "INSERT INTO memory_entries (
                 id, account_id, scope, scope_id, category, title, summary, content,
                 tags_json, importance, pinned, source_session_id, access_count,
-                last_accessed_at, created_at, updated_at, content_hash
-             ) VALUES (?1, 'local', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, NULL, ?12, ?12, ?13)",
+                last_accessed_at, created_at, updated_at, content_hash,
+                entity_type, entity_ref, vault_path, status, confidence,
+                verified_count, injected_count, helped_count, half_life_days, supersedes_id
+             ) VALUES (?1, 'local', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, NULL, ?12, ?12, ?13,
+                       ?14, ?15, ?16, ?17, ?18, 0, 0, 0, ?19, ?20)",
             params![
                 id,
                 scope,
@@ -270,6 +304,13 @@ impl SqliteMemoryStore {
                 source_session_id,
                 now,
                 hash,
+                entity_type,
+                entity_ref,
+                vault_path,
+                status,
+                confidence,
+                half_life_days,
+                supersedes_id,
             ],
         )
         .map_err(|e| MemoryOpError::Internal(format!("insert memory failed: {e}")))?;
@@ -314,6 +355,8 @@ impl SqliteMemoryStore {
         let entry = get_memory_conn(&conn, &id)
             .map_err(MemoryOpError::Internal)?
             .ok_or_else(|| MemoryOpError::Internal("created memory missing".into()))?;
+        let _ = write_entry_to_vault(&self.vault_dir(), &entry);
+        let _ = sync_wikilinks_for_entry_conn(&conn, &entry);
         let snapshot = build_index_snapshot_conn(&conn, None).map_err(MemoryOpError::Internal)?;
         let budget_warning = if snapshot.bytes >= INDEX_HARD_LIMIT_BYTES {
             Some(format!(
@@ -406,6 +449,37 @@ impl SqliteMemoryStore {
         let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".to_string());
         let importance = input.importance.unwrap_or(existing.importance).clamp(1, 10);
         let pinned = input.pinned.unwrap_or(existing.pinned);
+        let entity_type = input
+            .entity_type
+            .as_deref()
+            .map(|e| normalize_entity_type(Some(e)))
+            .unwrap_or(existing.entity_type);
+        let entity_ref = match input.entity_ref {
+            Some(r) => r.trim().to_string(),
+            None => existing.entity_ref,
+        };
+        let status = input
+            .status
+            .as_deref()
+            .map(|s| normalize_status(Some(s)))
+            .unwrap_or(existing.status);
+        let confidence = input.confidence.unwrap_or(existing.confidence).clamp(0.05, 1.0);
+        let half_life_days = input
+            .half_life_days
+            .unwrap_or(existing.half_life_days)
+            .clamp(7.0, 365.0);
+        let supersedes_id = match input.supersedes_id {
+            Some(s) => {
+                let t = s.trim().to_string();
+                if t.is_empty() { None } else { Some(t) }
+            }
+            None => existing.supersedes_id,
+        };
+        let vault_path = if existing.vault_path.trim().is_empty() {
+            default_vault_rel_path(&entity_type, &entity_ref, &title, id, &status)
+        } else {
+            existing.vault_path
+        };
         let now = Utc::now().timestamp_millis();
         let hash = compute_content_hash(&scope, &scope_id, &title, &content);
 
@@ -416,7 +490,9 @@ impl SqliteMemoryStore {
             "UPDATE memory_entries
              SET scope = ?2, scope_id = ?3, category = ?4, title = ?5, summary = ?6,
                  content = ?7, tags_json = ?8, importance = ?9, pinned = ?10,
-                 updated_at = ?11, content_hash = ?12
+                 updated_at = ?11, content_hash = ?12,
+                 entity_type = ?13, entity_ref = ?14, vault_path = ?15, status = ?16,
+                 confidence = ?17, half_life_days = ?18, supersedes_id = ?19
              WHERE id = ?1",
             params![
                 id,
@@ -431,6 +507,13 @@ impl SqliteMemoryStore {
                 if pinned { 1 } else { 0 },
                 now,
                 hash,
+                entity_type,
+                entity_ref,
+                vault_path,
+                status,
+                confidence,
+                half_life_days,
+                supersedes_id,
             ],
         )
         .map_err(|e| MemoryOpError::Internal(format!("update memory row failed: {e}")))?;
@@ -450,9 +533,12 @@ impl SqliteMemoryStore {
         tx.commit()
             .map_err(|e| MemoryOpError::Internal(format!("commit update memory: {e}")))?;
 
-        get_memory_conn(&conn, id)
+        let updated = get_memory_conn(&conn, id)
             .map_err(MemoryOpError::Internal)?
-            .ok_or_else(|| MemoryOpError::Internal("updated memory missing".into()))
+            .ok_or_else(|| MemoryOpError::Internal("updated memory missing".into()))?;
+        let _ = write_entry_to_vault(&self.vault_dir(), &updated);
+        let _ = sync_wikilinks_for_entry_conn(&conn, &updated);
+        Ok(updated)
     }
 
     pub fn delete_memory(&self, id: &str) -> Result<bool, MemoryOpError> {
@@ -460,6 +546,9 @@ impl SqliteMemoryStore {
             .conn
             .lock()
             .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+        let existing_vault_path = get_memory_conn(&conn, id)
+            .map_err(MemoryOpError::Internal)?
+            .map(|e| e.vault_path);
         let tx = conn
             .transaction()
             .map_err(|e| MemoryOpError::Internal(format!("begin delete tx: {e}")))?;
@@ -469,6 +558,11 @@ impl SqliteMemoryStore {
             .map_err(|e| MemoryOpError::Internal(format!("delete memory failed: {e}")))?;
         tx.commit()
             .map_err(|e| MemoryOpError::Internal(format!("commit delete memory: {e}")))?;
+        if affected > 0 {
+            if let Some(vp) = existing_vault_path {
+                delete_entry_from_vault(&self.vault_dir(), &vp);
+            }
+        }
         Ok(affected > 0)
     }
 
@@ -532,12 +626,7 @@ impl SqliteMemoryStore {
         }
 
         // Path B: CJK / exact substring LIKE fallback for tokens FTS5 unicode61 might not split
-        let mut like_sql = String::from(
-            "SELECT id, account_id, scope, scope_id, category, title, summary, content,
-                    tags_json, importance, pinned, source_session_id, access_count,
-                    last_accessed_at, created_at, updated_at
-             FROM memory_entries WHERE 1=1",
-        );
+        let mut like_sql = format!("SELECT {MEMORY_SELECT_COLS} FROM memory_entries WHERE 1=1");
         let mut like_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if let Some(sc) = scope_filter {
             like_sql.push_str(" AND scope = ?");
@@ -645,12 +734,7 @@ impl SqliteMemoryStore {
             .conn
             .lock()
             .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
-        let mut sql = String::from(
-            "SELECT id, account_id, scope, scope_id, category, title, summary, content,
-                    tags_json, importance, pinned, source_session_id, access_count,
-                    last_accessed_at, created_at, updated_at
-             FROM memory_entries WHERE 1=1",
-        );
+        let mut sql = format!("SELECT {MEMORY_SELECT_COLS} FROM memory_entries WHERE 1=1");
         let mut boxed: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if let Some(sc) = scope.map(str::trim).filter(|s| !s.is_empty() && *s != "all") {
             sql.push_str(" AND scope = ?");
@@ -808,6 +892,7 @@ impl SqliteMemoryStore {
                         importance: cur_importance.take(),
                         pinned: cur_pinned.take(),
                         source_session_id: None,
+                        ..Default::default()
                     });
                 }
             }
@@ -928,11 +1013,27 @@ impl SqliteMemoryStore {
             }
         }
 
+        let pending_review_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM memory_entries WHERE status = 'pending_review'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let vault_dir = self.vault_dir();
+        let vault_file_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM memory_entries WHERE vault_path != ''",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+
         let db_size_bytes = fs::metadata(&self.db_path).map(|m| m.len()).unwrap_or(0);
         let snapshot = build_index_snapshot_conn(&conn, None).map_err(MemoryOpError::Internal)?;
 
         Ok(MemoryStats {
-            engine: "sqlite-fts5-wal".to_string(),
+            engine: "sqlite-fts5-wal-ppr".to_string(),
             db_path: self.db_path.display().to_string(),
             db_size_bytes,
             journal_mode: journal_mode.to_uppercase(),
@@ -944,6 +1045,9 @@ impl SqliteMemoryStore {
             index_soft_limit_bytes: INDEX_SOFT_LIMIT_BYTES,
             index_hard_limit_bytes: INDEX_HARD_LIMIT_BYTES,
             budget_status: snapshot.status,
+            vault_dir: vault_dir.display().to_string(),
+            vault_file_count: vault_file_count.max(0) as usize,
+            pending_review_count: pending_review_count.max(0) as usize,
         })
     }
 
@@ -1158,6 +1262,12 @@ impl SqliteMemoryStore {
             importance: Some(source.importance.max(7)),
             pinned: Some(source.pinned),
             source_session_id: source.source_session_id,
+            entity_type: Some(source.entity_type),
+            entity_ref: if source.entity_ref.is_empty() { None } else { Some(source.entity_ref) },
+            status: Some("active".to_string()),
+            confidence: Some(source.confidence),
+            half_life_days: Some(source.half_life_days),
+            supersedes_id: None,
         })?;
         Ok(created.entry)
     }
@@ -1223,6 +1333,12 @@ impl SqliteMemoryStore {
                 importance: item.importance.or(Some(8)),
                 pinned: item.pinned.or(Some(true)),
                 source_session_id: item.source_session_id.clone(),
+                entity_type: item.entity_type.clone(),
+                entity_ref: item.entity_ref.clone(),
+                status: item.status.clone(),
+                confidence: item.confidence,
+                half_life_days: item.half_life_days,
+                supersedes_id: item.supersedes_id.clone(),
             })?;
             imported += 1;
         }
@@ -1247,4 +1363,925 @@ impl SqliteMemoryStore {
             total_org,
         })
     }
+
+    pub fn sync_vault(&self) -> Result<VaultSyncReport, MemoryOpError> {
+        let vault_dir = self.vault_dir();
+        ensure_vault_layout(&vault_dir).map_err(MemoryOpError::Internal)?;
+        let mut report = VaultSyncReport {
+            vault_dir: vault_dir.display().to_string(),
+            ..Default::default()
+        };
+
+        // 1. Export SQLite entries missing on disk
+        let db_entries = self.list_memories(None, None, None, Some(1000))?;
+        let mut path_index: HashMap<String, (String, i64)> = HashMap::with_capacity(db_entries.len());
+        let mut id_index: HashMap<String, i64> = HashMap::with_capacity(db_entries.len());
+        let mut path_updates: Vec<(String, String)> = Vec::new();
+        for entry in db_entries {
+            let needs_write = entry.vault_path.trim().is_empty()
+                || !vault_dir.join(entry.vault_path.trim()).is_file();
+            let mut cur_path = entry.vault_path.clone();
+            if needs_write {
+                let (rel_path, redactions) =
+                    write_entry_to_vault(&vault_dir, &entry).map_err(MemoryOpError::Internal)?;
+                report.dlp_redactions += redactions;
+                report.exported_files += 1;
+                if entry.vault_path != rel_path {
+                    cur_path = rel_path.clone();
+                    path_updates.push((entry.id.clone(), rel_path));
+                }
+            }
+            if !cur_path.trim().is_empty() {
+                path_index.insert(cur_path.trim().to_string(), (entry.id.clone(), entry.updated_at));
+            }
+            id_index.insert(entry.id, entry.updated_at);
+        }
+        if !path_updates.is_empty() {
+            let mut conn = self
+                .conn
+                .lock()
+                .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+            let tx = conn
+                .transaction()
+                .map_err(|e| MemoryOpError::Internal(e.to_string()))?;
+            for (id, rel_path) in path_updates {
+                let _ = tx.execute(
+                    "UPDATE memory_entries SET vault_path = ?2 WHERE id = ?1",
+                    params![id, rel_path],
+                );
+            }
+            tx.commit()
+                .map_err(|e| MemoryOpError::Internal(e.to_string()))?;
+        }
+
+        // 2. Incremental mtime stat fast-path: skip reading unchanged Markdown files completely
+        let md_files = walk_vault_markdown_files(&vault_dir);
+        for (rel_path, full_path) in md_files {
+            let file_mtime_ms = fs::metadata(&full_path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            if let Some((_, known_updated_at)) = path_index.get(&rel_path) {
+                if file_mtime_ms <= *known_updated_at + 1000 {
+                    continue;
+                }
+            }
+
+            let Ok(raw) = fs::read_to_string(&full_path) else {
+                continue;
+            };
+            let Some(parsed) = parse_vault_markdown(&rel_path, &raw) else {
+                continue;
+            };
+            let (clean_content, n_red) = redact_vault_secrets(&parsed.content);
+            report.dlp_redactions += n_red;
+
+            let existing_id = parsed
+                .id
+                .as_deref()
+                .filter(|pid| id_index.contains_key(*pid))
+                .map(ToOwned::to_owned)
+                .or_else(|| path_index.get(&rel_path).map(|(eid, _)| eid.clone()));
+
+            if let Some(eid) = existing_id {
+                if let Some(cur) = self.get_memory(&eid)? {
+                    let content_differs = cur.content.trim() != clean_content.trim()
+                        || cur.title.trim() != parsed.title.trim();
+                    if content_differs && file_mtime_ms > cur.updated_at + 1000 {
+                        let _ = self.update_memory(
+                            &eid,
+                            UpdateMemoryInput {
+                                title: Some(parsed.title),
+                                content: Some(clean_content),
+                                summary: parsed.summary,
+                                tags: if parsed.tags.is_empty() {
+                                    None
+                                } else {
+                                    Some(parsed.tags)
+                                },
+                                entity_type: Some(parsed.entity_type),
+                                entity_ref: if parsed.entity_ref.is_empty() {
+                                    None
+                                } else {
+                                    Some(parsed.entity_ref)
+                                },
+                                status: Some(parsed.status),
+                                confidence: parsed.confidence,
+                                half_life_days: parsed.half_life_days,
+                                pinned: parsed.pinned,
+                                ..Default::default()
+                            },
+                        )?;
+                        report.updated_from_vault += 1;
+                    }
+                }
+            } else {
+                let new_id = parsed
+                    .id
+                    .unwrap_or_else(|| format!("mem_{}", Uuid::new_v4().simple()));
+                let created = self.create_memory(CreateMemoryInput {
+                    id: Some(new_id),
+                    scope: Some(parsed.scope),
+                    scope_id: parsed.scope_id,
+                    category: Some("reference".to_string()),
+                    title: parsed.title,
+                    content: clean_content,
+                    summary: parsed.summary,
+                    tags: if parsed.tags.is_empty() {
+                        None
+                    } else {
+                        Some(parsed.tags)
+                    },
+                    importance: Some(7),
+                    pinned: parsed.pinned,
+                    entity_type: Some(parsed.entity_type),
+                    entity_ref: if parsed.entity_ref.is_empty() {
+                        None
+                    } else {
+                        Some(parsed.entity_ref)
+                    },
+                    status: Some(parsed.status),
+                    confidence: parsed.confidence,
+                    half_life_days: parsed.half_life_days,
+                    ..Default::default()
+                })?;
+                let conn = self
+                    .conn
+                    .lock()
+                    .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+                let _ = conn.execute(
+                    "UPDATE memory_entries SET vault_path = ?2 WHERE id = ?1",
+                    params![created.entry.id, rel_path],
+                );
+                report.imported_files += 1;
+            }
+        }
+
+        // 3. Batch O(N + W) [[wikilink]] edge rebuild in a single transaction
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+        report.wikilinks_synced =
+            sync_all_wikilinks_batch_conn(&mut conn).map_err(MemoryOpError::Internal)?;
+
+        Ok(report)
+    }
+
+    pub fn get_vault_graph(
+        &self,
+        seed_id: Option<&str>,
+    ) -> Result<VaultGraphResponse, MemoryOpError> {
+        let now = Utc::now().timestamp_millis();
+        struct LightGraphRow {
+            id: String,
+            title: String,
+            entity_type: String,
+            entity_ref: String,
+            scope: String,
+            status: String,
+            vault_path: String,
+            pinned: bool,
+            confidence: f64,
+            verified_count: i64,
+            access_count: i64,
+            importance: i32,
+            injected_count: i64,
+            helped_count: i64,
+            half_life_days: f64,
+            last_accessed_at: Option<i64>,
+            created_at: i64,
+            updated_at: i64,
+        }
+
+        let (rows, edges): (Vec<LightGraphRow>, Vec<MemoryEdgeRecord>) = {
+            let conn = self
+                .conn
+                .lock()
+                .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, title, entity_type, entity_ref, scope, status, vault_path,
+                            pinned, confidence, verified_count, access_count, importance,
+                            injected_count, helped_count, half_life_days,
+                            last_accessed_at, created_at, updated_at
+                     FROM memory_entries
+                     WHERE status NOT IN ('archived', 'superseded')
+                     ORDER BY pinned DESC, importance DESC, updated_at DESC
+                     LIMIT 1000",
+                )
+                .map_err(|e| MemoryOpError::Internal(format!("prepare vault graph: {e}")))?;
+            let node_rows = stmt
+                .query_map([], |r| {
+                    Ok(LightGraphRow {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        entity_type: r.get(2)?,
+                        entity_ref: r.get(3)?,
+                        scope: r.get(4)?,
+                        status: r.get(5)?,
+                        vault_path: r.get(6)?,
+                        pinned: r.get::<_, i64>(7)? != 0,
+                        confidence: r.get(8)?,
+                        verified_count: r.get(9)?,
+                        access_count: r.get(10)?,
+                        importance: r.get(11)?,
+                        injected_count: r.get(12)?,
+                        helped_count: r.get(13)?,
+                        half_life_days: r.get(14)?,
+                        last_accessed_at: r.get(15)?,
+                        created_at: r.get(16)?,
+                        updated_at: r.get(17)?,
+                    })
+                })
+                .map_err(|e| MemoryOpError::Internal(format!("query vault graph: {e}")))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| MemoryOpError::Internal(format!("collect vault graph: {e}")))?;
+            drop(stmt);
+
+            let mut estmt = conn
+                .prepare(
+                    "SELECT id, source_id, target_id, relation, weight, created_at
+                     FROM memory_edges ORDER BY created_at DESC LIMIT 2000",
+                )
+                .map_err(|e| MemoryOpError::Internal(format!("prepare graph edges: {e}")))?;
+            let edge_rows = estmt
+                .query_map([], |r| {
+                    Ok(MemoryEdgeRecord {
+                        id: r.get(0)?,
+                        source_id: r.get(1)?,
+                        target_id: r.get(2)?,
+                        relation: r.get(3)?,
+                        weight: r.get(4)?,
+                        created_at: r.get(5)?,
+                    })
+                })
+                .map_err(|e| MemoryOpError::Internal(format!("query graph edges: {e}")))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| MemoryOpError::Internal(format!("collect graph edges: {e}")))?;
+            (node_rows, edge_rows)
+        };
+
+        let node_ids: Vec<String> = rows.iter().map(|e| e.id.clone()).collect();
+        let seed_vec: Vec<String> = seed_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| vec![s.to_string()])
+            .unwrap_or_default();
+        let ppr = compute_ppr(&node_ids, &edges, &seed_vec);
+
+        let nodes = rows
+            .into_iter()
+            .map(|e| {
+                let last_ref = e.last_accessed_at.unwrap_or(e.updated_at).max(e.created_at);
+                let actr = compute_actr_from_fields(
+                    last_ref,
+                    e.half_life_days,
+                    e.verified_count,
+                    e.access_count,
+                    e.importance,
+                    e.pinned,
+                    now,
+                );
+                let util = compute_beta_utility_from_counts(e.helped_count, e.injected_count);
+                let ppr_score = *ppr.get(&e.id).unwrap_or(&0.0);
+                VaultGraphNode {
+                    id: e.id,
+                    title: e.title,
+                    entity_type: e.entity_type,
+                    entity_ref: e.entity_ref,
+                    scope: e.scope,
+                    status: e.status,
+                    vault_path: e.vault_path,
+                    pinned: e.pinned,
+                    confidence: e.confidence,
+                    verified_count: e.verified_count,
+                    actr_activation: (actr * 1000.0).round() / 1000.0,
+                    beta_utility: (util * 1000.0).round() / 1000.0,
+                    ppr_score,
+                }
+            })
+            .collect();
+
+        Ok(VaultGraphResponse {
+            nodes,
+            edges,
+            seed_id: seed_vec.into_iter().next(),
+        })
+    }
+
+    pub fn hybrid_retrieve(
+        &self,
+        input: HybridRetrieveInput,
+    ) -> Result<HybridRetrieveResponse, MemoryOpError> {
+        let now = Utc::now().timestamp_millis();
+        let budget = input.budget_bytes.unwrap_or(8192);
+        let lambda = input.mmr_lambda.unwrap_or(0.70);
+        let limit = input.limit.unwrap_or(12).clamp(1, 50);
+
+        let all = self.list_memories(
+            input.scope.as_deref(),
+            input.scope_id.as_deref(),
+            None,
+            Some(500),
+        )?;
+        let active: Vec<MemoryEntryRecord> = all
+            .into_iter()
+            .filter(|e| e.status == "active")
+            .collect();
+        if active.is_empty() {
+            return Ok(HybridRetrieveResponse {
+                hits: Vec::new(),
+                packed_l1_count: 0,
+                packed_l0_count: 0,
+                dropped_count: 0,
+                used_bytes: 0,
+                budget_bytes: budget,
+                context_markdown: String::new(),
+            });
+        }
+
+        let edges = self.list_edges(None)?;
+        let node_ids: Vec<String> = active.iter().map(|e| e.id.clone()).collect();
+
+        let mut seeds: Vec<String> = input
+            .seed_ids
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        for eref in &input.entity_refs {
+            let trimmed = eref.trim().to_lowercase();
+            if trimmed.is_empty() {
+                continue;
+            }
+            for e in &active {
+                if (!e.entity_ref.is_empty() && e.entity_ref.to_lowercase() == trimmed)
+                    || e.title.to_lowercase().contains(&trimmed)
+                {
+                    if !seeds.contains(&e.id) {
+                        seeds.push(e.id.clone());
+                    }
+                }
+            }
+        }
+
+        let mut bm25_map: HashMap<String, (f64, String)> = HashMap::new();
+        if !input.query.trim().is_empty() {
+            if let Ok(hits) = self.search_memories(
+                &input.query,
+                input.scope.as_deref(),
+                input.scope_id.as_deref(),
+                30,
+            ) {
+                for h in hits {
+                    bm25_map.insert(h.entry.id, (h.score, h.snippet));
+                }
+            }
+        }
+
+        if seeds.is_empty() {
+            if let Some((top_id, _)) = bm25_map
+                .iter()
+                .max_by(|a, b| a.1 .0.partial_cmp(&b.1 .0).unwrap_or(std::cmp::Ordering::Equal))
+            {
+                seeds.push(top_id.clone());
+            }
+        }
+        let ppr_map = compute_ppr(&node_ids, &edges, &seeds);
+
+        let query_vec = if input.query.trim().is_empty() {
+            None
+        } else {
+            Some(FeatureVec::from_text_capped(&input.query, 256))
+        };
+
+        let mut candidates = Vec::with_capacity(active.len());
+        for entry in active {
+            let (bm25, snippet) = bm25_map
+                .get(&entry.id)
+                .cloned()
+                .unwrap_or_else(|| (0.0, entry.summary.clone()));
+            let semantic = match &query_vec {
+                None => 0.0,
+                Some(qv) => {
+                    let doc_text = format!(
+                        "{} {} {} {}",
+                        entry.title,
+                        entry.summary,
+                        entry.tags.join(" "),
+                        entry.content
+                    );
+                    qv.cosine(&FeatureVec::from_text_capped(&doc_text, 1024))
+                }
+            };
+            let ppr = *ppr_map.get(&entry.id).unwrap_or(&0.0);
+            let actr = compute_actr_activation(&entry, now);
+            let util = compute_beta_utility(&entry);
+            let total = (bm25 * 0.34) + (semantic * 0.24) + (ppr * 0.24) + (actr * util * 0.32);
+            if total <= 0.04 && !input.query.trim().is_empty() {
+                continue;
+            }
+            candidates.push(CandidateScore {
+                entry,
+                bm25_score: bm25,
+                semantic_score: semantic,
+                ppr_score: ppr,
+                actr_activation: actr,
+                beta_utility: util,
+                total_score: total,
+                snippet,
+            });
+        }
+
+        Ok(mmr_rerank_and_pack(candidates, lambda, budget, limit))
+    }
+
+    pub fn record_feedback(
+        &self,
+        id: &str,
+        outcome: &str,
+    ) -> Result<MemoryEntryRecord, MemoryOpError> {
+        let now = Utc::now().timestamp_millis();
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+        let existing = get_memory_conn(&conn, id)
+            .map_err(MemoryOpError::Internal)?
+            .ok_or_else(|| MemoryOpError::NotFound(format!("memory not found: {id}")))?;
+
+        match outcome.trim().to_ascii_lowercase().as_str() {
+            "verified" => {
+                let next_half_life = (existing.half_life_days * 1.15).min(180.0);
+                let next_conf = (existing.confidence + 0.02).min(0.99);
+                conn.execute(
+                    "UPDATE memory_entries
+                     SET verified_count = verified_count + 1,
+                         helped_count = helped_count + 1,
+                         injected_count = injected_count + 1,
+                         confidence = ?2,
+                         half_life_days = ?3,
+                         last_accessed_at = ?4,
+                         updated_at = ?4
+                     WHERE id = ?1",
+                    params![id, next_conf, next_half_life, now],
+                )
+                .map_err(|e| MemoryOpError::Internal(e.to_string()))?;
+            }
+            "helped" => {
+                conn.execute(
+                    "UPDATE memory_entries
+                     SET helped_count = helped_count + 1,
+                         injected_count = injected_count + 1,
+                         last_accessed_at = ?2
+                     WHERE id = ?1",
+                    params![id, now],
+                )
+                .map_err(|e| MemoryOpError::Internal(e.to_string()))?;
+            }
+            "injected" => {
+                conn.execute(
+                    "UPDATE memory_entries
+                     SET injected_count = injected_count + 1,
+                         last_accessed_at = ?2
+                     WHERE id = ?1",
+                    params![id, now],
+                )
+                .map_err(|e| MemoryOpError::Internal(e.to_string()))?;
+            }
+            "dismissed" => {
+                let next_conf = (existing.confidence - 0.05).max(0.10);
+                conn.execute(
+                    "UPDATE memory_entries
+                     SET injected_count = injected_count + 1,
+                         confidence = ?2
+                     WHERE id = ?1",
+                    params![id, next_conf],
+                )
+                .map_err(|e| MemoryOpError::Internal(e.to_string()))?;
+            }
+            other => {
+                return Err(MemoryOpError::BadRequest(format!(
+                    "unsupported feedback outcome: {other}"
+                )));
+            }
+        }
+        let updated = get_memory_conn(&conn, id)
+            .map_err(MemoryOpError::Internal)?
+            .ok_or_else(|| MemoryOpError::Internal("feedback target missing".into()))?;
+        let _ = write_entry_to_vault(&self.vault_dir(), &updated);
+        Ok(updated)
+    }
+
+    pub fn evolve_entity_memory(
+        &self,
+        input: EvolveEntityInput,
+    ) -> Result<EvolveEntityResult, MemoryOpError> {
+        let entity_type = normalize_entity_type(Some(&input.entity_type));
+        let entity_ref = input.entity_ref.trim().to_string();
+        if entity_ref.is_empty() {
+            return Err(MemoryOpError::BadRequest("entityRef is required".into()));
+        }
+        let (clean_content, n1) = redact_vault_secrets(&input.content);
+        let (clean_summary, n2) = match input.summary.as_deref() {
+            Some(s) if !s.trim().is_empty() => redact_vault_secrets(s),
+            _ => (derive_summary(&clean_content), 0),
+        };
+        let dlp_redactions = n1 + n2;
+        let risk = input
+            .risk_level
+            .as_deref()
+            .unwrap_or("low")
+            .trim()
+            .to_ascii_lowercase();
+        let scope = normalize_scope(input.scope.as_deref());
+
+        let existing = {
+            let conn = self
+                .conn
+                .lock()
+                .map_err(|_| MemoryOpError::Internal("memory db lock poisoned".into()))?;
+            let id_opt: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM memory_entries
+                     WHERE entity_type = ?1 AND LOWER(entity_ref) = LOWER(?2) AND status = 'active'
+                     ORDER BY updated_at DESC LIMIT 1",
+                    params![entity_type, entity_ref],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| MemoryOpError::Internal(e.to_string()))?;
+            match id_opt {
+                Some(id) => get_memory_conn(&conn, &id).map_err(MemoryOpError::Internal)?,
+                None => None,
+            }
+        };
+
+        let mut merged_content = clean_content;
+        if !input.linked_entities.is_empty() {
+            let links_line = input
+                .linked_entities
+                .iter()
+                .map(|l| format!("[[{}]]", l.trim()))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            if !merged_content.contains(&links_line) {
+                merged_content.push_str(&format!("\n\n## 关联节点\n{links_line}"));
+            }
+        }
+
+        match existing {
+            None => {
+                let created = self.create_memory(CreateMemoryInput {
+                    scope: Some(scope),
+                    scope_id: input.scope_id,
+                    category: Some("reference".to_string()),
+                    title: input.title,
+                    content: merged_content,
+                    summary: Some(clean_summary),
+                    tags: Some(input.tags),
+                    importance: Some(7),
+                    pinned: Some(matches!(entity_type.as_str(), "ssh_host" | "database")),
+                    source_session_id: input.source_session_id,
+                    entity_type: Some(entity_type),
+                    entity_ref: Some(entity_ref),
+                    status: Some("active".to_string()),
+                    confidence: Some(0.85),
+                    half_life_days: Some(45.0),
+                    ..Default::default()
+                })?;
+                Ok(EvolveEntityResult {
+                    action: "created".to_string(),
+                    entry: created.entry,
+                    target_id: None,
+                    dlp_redactions,
+                })
+            }
+            Some(cur) if risk == "high" => {
+                let candidate = self.create_memory(CreateMemoryInput {
+                    scope: Some(cur.scope.clone()),
+                    scope_id: cur.scope_id.clone(),
+                    category: Some(cur.category.clone()),
+                    title: format!("[待确认演化] {}", input.title),
+                    content: merged_content,
+                    summary: Some(clean_summary),
+                    tags: Some(
+                        cur.tags
+                            .iter()
+                            .chain(input.tags.iter())
+                            .cloned()
+                            .chain(std::iter::once("supersedes-candidate".to_string()))
+                            .collect(),
+                    ),
+                    importance: Some(cur.importance),
+                    pinned: Some(false),
+                    source_session_id: input.source_session_id,
+                    entity_type: Some(entity_type),
+                    entity_ref: Some(entity_ref),
+                    status: Some("pending_review".to_string()),
+                    confidence: Some(0.75),
+                    half_life_days: Some(14.0),
+                    supersedes_id: Some(cur.id.clone()),
+                    ..Default::default()
+                })?;
+                let _ = self.create_edge(LinkMemoryInput {
+                    source_id: candidate.entry.id.clone(),
+                    target_id: cur.id.clone(),
+                    relation: Some("contradicts".to_string()),
+                    weight: Some(1.5),
+                });
+                Ok(EvolveEntityResult {
+                    action: "queued_review".to_string(),
+                    entry: candidate.entry,
+                    target_id: Some(cur.id),
+                    dlp_redactions,
+                })
+            }
+            Some(cur) => {
+                let sim = text_cosine_similarity(&cur.content, &merged_content);
+                if sim > 0.96 && input.low_risk_updates.is_empty() {
+                    let reinforced = self.record_feedback(&cur.id, "helped")?;
+                    return Ok(EvolveEntityResult {
+                        action: "reinforced".to_string(),
+                        entry: reinforced,
+                        target_id: Some(cur.id),
+                        dlp_redactions,
+                    });
+                }
+
+                let day = Utc::now().format("%Y-%m-%d").to_string();
+                let mut evo_notes = String::new();
+                if !input.low_risk_updates.is_empty() {
+                    let items: Vec<String> = input
+                        .low_risk_updates
+                        .iter()
+                        .map(|(k, v)| format!("{k}={v}"))
+                        .collect();
+                    evo_notes = format!("\n- `{day}` 自动演化低风险字段：{}", items.join(", "));
+                }
+                let next_content = if let Some(pos) = cur.content.find("## 人工沉淀与踩坑笔记") {
+                    let manual_section = cur.content[pos..].trim();
+                    format!("{merged_content}\n\n{manual_section}{evo_notes}")
+                } else if !evo_notes.is_empty() {
+                    format!("{merged_content}\n\n## 演化记录{evo_notes}")
+                } else {
+                    merged_content
+                };
+
+                let mut tags = cur.tags.clone();
+                for t in &input.tags {
+                    if !tags.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+                        tags.push(t.clone());
+                    }
+                }
+                let updated = self.update_memory(
+                    &cur.id,
+                    UpdateMemoryInput {
+                        title: Some(input.title),
+                        content: Some(next_content),
+                        summary: Some(clean_summary),
+                        tags: Some(tags),
+                        confidence: Some((cur.confidence + 0.01).min(0.99)),
+                        ..Default::default()
+                    },
+                )?;
+                Ok(EvolveEntityResult {
+                    action: "auto_evolved".to_string(),
+                    entry: updated,
+                    target_id: Some(cur.id),
+                    dlp_redactions,
+                })
+            }
+        }
+    }
+
+    pub fn resolve_evolution(
+        &self,
+        candidate_id: &str,
+        action: &str,
+    ) -> Result<MemoryEntryRecord, MemoryOpError> {
+        let candidate = self
+            .get_memory(candidate_id)?
+            .ok_or_else(|| MemoryOpError::NotFound(format!("candidate not found: {candidate_id}")))?;
+        match action.trim().to_ascii_lowercase().as_str() {
+            "reject" => self.update_memory(
+                candidate_id,
+                UpdateMemoryInput {
+                    status: Some("archived".to_string()),
+                    ..Default::default()
+                },
+            ),
+            "approve" => {
+                if let Some(target_id) = candidate.supersedes_id.as_deref() {
+                    if let Some(t) = self.get_memory(target_id)? {
+                        let day = Utc::now().format("%Y-%m-%d").to_string();
+                        let merged = format!(
+                            "{}\n\n## 演化记录\n- `{day}` 已采纳候选 [[{}]]（supersedes）",
+                            candidate.content.trim(),
+                            candidate.id
+                        );
+                        let updated = self.update_memory(
+                            &t.id,
+                            UpdateMemoryInput {
+                                content: Some(merged),
+                                summary: Some(candidate.summary.clone()),
+                                confidence: Some((t.confidence + 0.02).min(0.99)),
+                                ..Default::default()
+                            },
+                        )?;
+                        let _ = self.update_memory(
+                            candidate_id,
+                            UpdateMemoryInput {
+                                status: Some("superseded".to_string()),
+                                ..Default::default()
+                            },
+                        );
+                        let _ = self.create_edge(LinkMemoryInput {
+                            source_id: t.id.clone(),
+                            target_id: candidate.id,
+                            relation: Some("supersedes".to_string()),
+                            weight: Some(1.5),
+                        });
+                        return Ok(updated);
+                    }
+                }
+                self.update_memory(
+                    candidate_id,
+                    UpdateMemoryInput {
+                        status: Some("active".to_string()),
+                        ..Default::default()
+                    },
+                )
+            }
+            other => Err(MemoryOpError::BadRequest(format!(
+                "invalid resolve action: {other}"
+            ))),
+        }
+    }
+}
+
+fn sync_all_wikilinks_batch_conn(conn: &mut Connection) -> Result<usize, String> {
+    struct LinkRow {
+        id: String,
+        entity_ref: String,
+        title: String,
+        vault_path: String,
+        content: String,
+    }
+    let rows: Vec<LinkRow> = {
+        let mut stmt = conn
+            .prepare("SELECT id, entity_ref, title, vault_path, content FROM memory_entries")
+            .map_err(|e| format!("prepare batch wikilinks: {e}"))?;
+        let out = stmt
+            .query_map([], |r| {
+                Ok(LinkRow {
+                    id: r.get(0)?,
+                    entity_ref: r.get(1)?,
+                    title: r.get(2)?,
+                    vault_path: r.get(3)?,
+                    content: r.get(4)?,
+                })
+            })
+            .map_err(|e| format!("query batch wikilinks: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("collect batch wikilinks: {e}"))?;
+        out
+    };
+
+    let mut lookup: HashMap<String, String> = HashMap::with_capacity(rows.len() * 4);
+    for r in &rows {
+        lookup.entry(r.id.to_lowercase()).or_insert_with(|| r.id.clone());
+        if !r.entity_ref.trim().is_empty() {
+            lookup
+                .entry(r.entity_ref.trim().to_lowercase())
+                .or_insert_with(|| r.id.clone());
+        }
+        if !r.title.trim().is_empty() {
+            lookup
+                .entry(r.title.trim().to_lowercase())
+                .or_insert_with(|| r.id.clone());
+        }
+        if let Some(stem) = Path::new(&r.vault_path).file_stem().and_then(|s| s.to_str()) {
+            let k = stem.trim().to_lowercase();
+            if !k.is_empty() {
+                lookup.entry(k).or_insert_with(|| r.id.clone());
+            }
+        }
+    }
+
+    let mut existing_edges: HashSet<(String, String)> = HashSet::new();
+    {
+        let mut stmt = conn
+            .prepare("SELECT source_id, target_id FROM memory_edges")
+            .map_err(|e| format!("prepare existing edges: {e}"))?;
+        let pairs = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|e| format!("query existing edges: {e}"))?;
+        for p in pairs.flatten() {
+            existing_edges.insert(p);
+        }
+    }
+
+    let now = Utc::now().timestamp_millis();
+    let mut to_insert: Vec<(String, String)> = Vec::new();
+    for r in &rows {
+        let links = extract_wikilinks(&r.content);
+        for raw_target in links {
+            let key = raw_target.trim().to_lowercase();
+            let Some(tid) = lookup.get(&key) else {
+                continue;
+            };
+            if tid == &r.id {
+                continue;
+            }
+            if existing_edges.insert((r.id.clone(), tid.clone())) {
+                to_insert.push((r.id.clone(), tid.clone()));
+            }
+        }
+    }
+
+    if to_insert.is_empty() {
+        return Ok(0);
+    }
+    let tx = conn
+        .transaction()
+        .map_err(|e| format!("begin wikilink batch tx: {e}"))?;
+    let mut created = 0usize;
+    {
+        let mut insert_stmt = tx
+            .prepare_cached(
+                "INSERT INTO memory_edges (id, source_id, target_id, relation, weight, created_at)
+                 VALUES (?1, ?2, ?3, 'relates_to', 1.0, ?4)",
+            )
+            .map_err(|e| format!("prepare insert edge: {e}"))?;
+        for (src, dst) in to_insert {
+            let edge_id = format!("edge_{}", Uuid::new_v4().simple());
+            if insert_stmt.execute(params![edge_id, src, dst, now]).is_ok() {
+                created += 1;
+            }
+        }
+    }
+    tx.commit()
+        .map_err(|e| format!("commit wikilink batch tx: {e}"))?;
+    Ok(created)
+}
+
+fn sync_wikilinks_for_entry_conn(conn: &Connection, entry: &MemoryEntryRecord) -> Result<usize, String> {
+    let links = extract_wikilinks(&entry.content);
+    if links.is_empty() {
+        return Ok(0);
+    }
+    let now = Utc::now().timestamp_millis();
+    let mut created = 0usize;
+    let mut seen_targets = HashSet::new();
+
+    for raw_target in links {
+        let target_l = raw_target.trim().to_lowercase();
+        if target_l.is_empty() {
+            continue;
+        }
+        let target_id: Option<String> = conn
+            .query_row(
+                "SELECT id FROM memory_entries
+                 WHERE LOWER(id) = ?1 OR LOWER(entity_ref) = ?1 OR LOWER(title) = ?1
+                    OR LOWER(vault_path) LIKE ?2
+                 LIMIT 1",
+                params![target_l, format!("%/{target_l}.md")],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap_or(None);
+        let Some(tid) = target_id else {
+            continue;
+        };
+        if tid == entry.id || !seen_targets.insert(tid.clone()) {
+            continue;
+        }
+        let exists: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM memory_edges WHERE source_id = ?1 AND target_id = ?2 LIMIT 1",
+                params![entry.id, tid],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap_or(None);
+        if exists.is_some() {
+            continue;
+        }
+        let edge_id = format!("edge_{}", Uuid::new_v4().simple());
+        if conn
+            .execute(
+                "INSERT INTO memory_edges (id, source_id, target_id, relation, weight, created_at)
+                 VALUES (?1, ?2, ?3, 'relates_to', 1.0, ?4)",
+                params![edge_id, entry.id, tid, now],
+            )
+            .is_ok()
+        {
+            created += 1;
+        }
+    }
+    Ok(created)
 }

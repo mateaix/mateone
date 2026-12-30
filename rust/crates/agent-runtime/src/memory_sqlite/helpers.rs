@@ -105,6 +105,13 @@ fn derive_scope_id(root: &str) -> String {
     format!("{}-{}", slug.trim_matches('-'), &short_hash[..6])
 }
 
+pub(super) const MEMORY_SELECT_COLS: &str =
+    "id, account_id, scope, scope_id, category, title, summary, content, \
+     tags_json, importance, pinned, source_session_id, access_count, \
+     last_accessed_at, created_at, updated_at, \
+     entity_type, entity_ref, vault_path, status, confidence, \
+     verified_count, injected_count, helped_count, half_life_days, supersedes_id";
+
 pub(super) fn init_schema(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS memory_entries (
@@ -124,7 +131,17 @@ pub(super) fn init_schema(conn: &Connection) -> Result<(), String> {
             last_accessed_at INTEGER,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL,
-            content_hash TEXT NOT NULL
+            content_hash TEXT NOT NULL,
+            entity_type TEXT NOT NULL DEFAULT 'note',
+            entity_ref TEXT NOT NULL DEFAULT '',
+            vault_path TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'active',
+            confidence REAL NOT NULL DEFAULT 0.80,
+            verified_count INTEGER NOT NULL DEFAULT 0,
+            injected_count INTEGER NOT NULL DEFAULT 0,
+            helped_count INTEGER NOT NULL DEFAULT 0,
+            half_life_days REAL NOT NULL DEFAULT 30.0,
+            supersedes_id TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_memory_scope ON memory_entries(scope, scope_id);
         CREATE INDEX IF NOT EXISTS idx_memory_updated ON memory_entries(pinned DESC, updated_at DESC);
@@ -152,15 +169,46 @@ pub(super) fn init_schema(conn: &Connection) -> Result<(), String> {
         CREATE INDEX IF NOT EXISTS idx_memory_edges_source ON memory_edges(source_id);
         CREATE INDEX IF NOT EXISTS idx_memory_edges_target ON memory_edges(target_id);",
     )
-    .map_err(|e| format!("init sqlite memory schema failed: {e}"))
+    .map_err(|e| format!("init sqlite memory schema failed: {e}"))?;
+
+    // Idempotent schema migrations for pre-Vault memory.db files
+    ensure_column(conn, "memory_entries", "entity_type", "TEXT NOT NULL DEFAULT 'note'")?;
+    ensure_column(conn, "memory_entries", "entity_ref", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "memory_entries", "vault_path", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "memory_entries", "status", "TEXT NOT NULL DEFAULT 'active'")?;
+    ensure_column(conn, "memory_entries", "confidence", "REAL NOT NULL DEFAULT 0.80")?;
+    ensure_column(conn, "memory_entries", "verified_count", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "memory_entries", "injected_count", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "memory_entries", "helped_count", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "memory_entries", "half_life_days", "REAL NOT NULL DEFAULT 30.0")?;
+    ensure_column(conn, "memory_entries", "supersedes_id", "TEXT")?;
+
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_memory_entity ON memory_entries(entity_type, entity_ref);
+         CREATE INDEX IF NOT EXISTS idx_memory_status ON memory_entries(status);",
+    )
+    .map_err(|e| format!("create vault indexes failed: {e}"))
+}
+
+fn ensure_column(conn: &Connection, table: &str, col: &str, ddl: &str) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("table_info {table}: {e}"))?;
+    let existing: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(|e| format!("query table_info {table}: {e}"))?
+        .filter_map(Result::ok)
+        .collect();
+    if !existing.iter().any(|name| name == col) {
+        conn.execute(&format!("ALTER TABLE {table} ADD COLUMN {col} {ddl}"), [])
+            .map_err(|e| format!("add column {table}.{col}: {e}"))?;
+    }
+    Ok(())
 }
 
 pub(super) fn get_memory_conn(conn: &Connection, id: &str) -> Result<Option<MemoryEntryRecord>, String> {
     conn.query_row(
-        "SELECT id, account_id, scope, scope_id, category, title, summary, content,
-                tags_json, importance, pinned, source_session_id, access_count,
-                last_accessed_at, created_at, updated_at
-         FROM memory_entries WHERE id = ?1",
+        &format!("SELECT {MEMORY_SELECT_COLS} FROM memory_entries WHERE id = ?1"),
         params![id],
         row_to_record,
     )
@@ -195,6 +243,16 @@ pub(super) fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryE
         last_accessed_at: row.get(13)?,
         created_at: row.get(14)?,
         updated_at: row.get(15)?,
+        entity_type: row.get::<_, String>(16).unwrap_or_else(|_| "note".to_string()),
+        entity_ref: row.get::<_, String>(17).unwrap_or_default(),
+        vault_path: row.get::<_, String>(18).unwrap_or_default(),
+        status: row.get::<_, String>(19).unwrap_or_else(|_| "active".to_string()),
+        confidence: row.get::<_, f64>(20).unwrap_or(0.80),
+        verified_count: row.get::<_, i64>(21).unwrap_or(0),
+        injected_count: row.get::<_, i64>(22).unwrap_or(0),
+        helped_count: row.get::<_, i64>(23).unwrap_or(0),
+        half_life_days: row.get::<_, f64>(24).unwrap_or(30.0),
+        supersedes_id: row.get::<_, Option<String>>(25).unwrap_or(None),
     })
 }
 
@@ -228,26 +286,58 @@ pub(super) fn build_index_snapshot_conn(
     conn: &Connection,
     scope_id: Option<&str>,
 ) -> Result<MemoryIndexSnapshot, String> {
+    struct IndexRow {
+        scope: String,
+        scope_id: Option<String>,
+        category: String,
+        title: String,
+        summary: String,
+        pinned: bool,
+        updated_at: i64,
+    }
     let mut stmt = conn
         .prepare(
-            "SELECT id, account_id, scope, scope_id, category, title, summary, content,
-                    tags_json, importance, pinned, source_session_id, access_count,
-                    last_accessed_at, created_at, updated_at
+            "SELECT scope, scope_id, category, title, summary, pinned, updated_at
              FROM memory_entries
+             WHERE status NOT IN ('archived', 'superseded')
              ORDER BY pinned DESC, importance DESC, updated_at DESC",
         )
         .map_err(|e| format!("prepare index snapshot: {e}"))?;
     let all = stmt
-        .query_map([], row_to_record)
+        .query_map([], |r| {
+            let raw_sid: String = r.get(1)?;
+            Ok(IndexRow {
+                scope: r.get(0)?,
+                scope_id: if raw_sid.is_empty() { None } else { Some(raw_sid) },
+                category: r.get(2)?,
+                title: r.get(3)?,
+                summary: r.get(4)?,
+                pinned: r.get::<_, i64>(5)? != 0,
+                updated_at: r.get(6)?,
+            })
+        })
         .map_err(|e| format!("query index snapshot: {e}"))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("collect index snapshot: {e}"))?;
 
-    let org_entries: Vec<&MemoryEntryRecord> =
+    let fmt_line = |entry: &IndexRow| -> String {
+        let day = Utc
+            .timestamp_millis_opt(entry.updated_at)
+            .single()
+            .map(|dt| dt.format("%Y-%m-%d").to_string())
+            .unwrap_or_else(|| "unknown".to_string());
+        let pin_mark = if entry.pinned { "[pinned] " } else { "" };
+        format!(
+            "- {pin_mark}**{}** ({}) — {} _(updated {day})_\n",
+            entry.title, entry.category, entry.summary
+        )
+    };
+
+    let org_entries: Vec<&IndexRow> =
         all.iter().filter(|e| e.scope == "organization").collect();
-    let user_entries: Vec<&MemoryEntryRecord> =
+    let user_entries: Vec<&IndexRow> =
         all.iter().filter(|e| e.scope == "user").collect();
-    let project_entries: Vec<&MemoryEntryRecord> = all
+    let project_entries: Vec<&IndexRow> = all
         .iter()
         .filter(|e| {
             e.scope == "project"
@@ -257,7 +347,7 @@ pub(super) fn build_index_snapshot_conn(
                 }
         })
         .collect();
-    let other_entries: Vec<&MemoryEntryRecord> = all
+    let other_entries: Vec<&IndexRow> = all
         .iter()
         .filter(|e| e.scope == "companion" || e.scope == "session")
         .collect();
@@ -268,28 +358,28 @@ pub(super) fn build_index_snapshot_conn(
     if !org_entries.is_empty() {
         md.push_str("\n## Organization Shared Brain\n");
         for e in org_entries.iter().take(30) {
-            md.push_str(&format_index_line(e));
+            md.push_str(&fmt_line(e));
             count += 1;
         }
     }
     if !user_entries.is_empty() {
         md.push_str("\n## About You\n");
         for e in &user_entries {
-            md.push_str(&format_index_line(e));
+            md.push_str(&fmt_line(e));
             count += 1;
         }
     }
     if !project_entries.is_empty() {
         md.push_str("\n## Project Memory\n");
         for e in &project_entries {
-            md.push_str(&format_index_line(e));
+            md.push_str(&fmt_line(e));
             count += 1;
         }
     }
     if !other_entries.is_empty() {
         md.push_str("\n## Companion & Session Highlights\n");
         for e in other_entries.iter().take(20) {
-            md.push_str(&format_index_line(e));
+            md.push_str(&fmt_line(e));
             count += 1;
         }
     }
@@ -313,19 +403,6 @@ pub(super) fn build_index_snapshot_conn(
     })
 }
 
-fn format_index_line(entry: &MemoryEntryRecord) -> String {
-    let day = Utc
-        .timestamp_millis_opt(entry.updated_at)
-        .single()
-        .map(|dt| dt.format("%Y-%m-%d").to_string())
-        .unwrap_or_else(|| "unknown".to_string());
-    let pin_mark = if entry.pinned { "[pinned] " } else { "" };
-    format!(
-        "- {pin_mark}**{}** ({}) — {} _(updated {day})_\n",
-        entry.title, entry.category, entry.summary
-    )
-}
-
 pub(super) fn normalize_scope(raw: Option<&str>) -> String {
     match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
         Some("organization" | "org" | "team" | "shared") => "organization".to_string(),
@@ -340,6 +417,35 @@ pub(super) fn normalize_category(raw: Option<&str>) -> String {
             v.to_string()
         }
         _ => "general".to_string(),
+    }
+}
+
+pub(super) fn normalize_entity_type(raw: Option<&str>) -> String {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some(
+            v @ ("ssh_host"
+            | "database"
+            | "repo_module"
+            | "api_service"
+            | "runbook"
+            | "incident"
+            | "episode"
+            | "note"),
+        ) => v.to_string(),
+        Some("ssh" | "host" | "server") => "ssh_host".to_string(),
+        Some("db" | "datasource" | "connection") => "database".to_string(),
+        Some("repo" | "code" | "architecture") => "repo_module".to_string(),
+        Some("api" | "endpoint" | "service") => "api_service".to_string(),
+        Some("playbook" | "sop") => "runbook".to_string(),
+        Some("postmortem" | "outage") => "incident".to_string(),
+        _ => "note".to_string(),
+    }
+}
+
+pub(super) fn normalize_status(raw: Option<&str>) -> String {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some(v @ ("active" | "pending_review" | "superseded" | "archived")) => v.to_string(),
+        _ => "active".to_string(),
     }
 }
 

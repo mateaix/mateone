@@ -6,6 +6,16 @@ import {
   type StoredMemoryRecord,
 } from './localWorkspaceTypes';
 
+export type MemoryEntityType =
+  | 'note'
+  | 'ssh_host'
+  | 'database'
+  | 'repo_module'
+  | 'api_service'
+  | 'runbook'
+  | 'incident'
+  | 'episode';
+
 export interface MemoryEntry {
   id: string;
   accountId: string;
@@ -24,6 +34,16 @@ export interface MemoryEntry {
   lastAccessedAt: number | null;
   createdAt: number;
   updatedAt: number;
+  entityType?: MemoryEntityType | string;
+  entityRef?: string;
+  vaultPath?: string;
+  status?: 'active' | 'pending_review' | 'superseded' | 'archived' | string;
+  confidence?: number;
+  verifiedCount?: number;
+  injectedCount?: number;
+  helpedCount?: number;
+  halfLifeDays?: number;
+  supersedesId?: string | null;
   savedRecently?: Array<{ id: string; scope: string; title: string; updatedAt: number }>;
   budgetWarning?: string | null;
 }
@@ -48,7 +68,100 @@ export interface MemoryStats {
   indexSoftLimitBytes: number;
   indexHardLimitBytes: number;
   budgetStatus: string;
+  vaultDir?: string;
+  vaultFileCount?: number;
+  pendingReviewCount?: number;
   storageSource?: 'sqlite' | 'cloud' | 'browser';
+}
+
+export interface VaultSyncReport {
+  vaultDir: string;
+  exportedFiles: number;
+  importedFiles: number;
+  updatedFromVault: number;
+  wikilinksSynced: number;
+  sshEntitiesSynced: number;
+  dbEntitiesSynced: number;
+  autoEvolved: number;
+  dlpRedactions: number;
+}
+
+export interface VaultGraphNode {
+  id: string;
+  title: string;
+  entityType: string;
+  entityRef: string;
+  scope: string;
+  status: string;
+  vaultPath: string;
+  pinned: boolean;
+  confidence: number;
+  verifiedCount: number;
+  actrActivation: number;
+  betaUtility: number;
+  pprScore: number;
+}
+
+export interface VaultGraphResponse {
+  nodes: VaultGraphNode[];
+  edges: MemoryEdge[];
+  seedId?: string | null;
+}
+
+export interface HybridRetrieveInput {
+  query: string;
+  seedIds?: string[];
+  entityRefs?: string[];
+  scope?: string;
+  scopeId?: string;
+  budgetBytes?: number;
+  mmrLambda?: number;
+  limit?: number;
+}
+
+export interface HybridRetrieveHit {
+  entry: MemoryEntry;
+  bm25Score: number;
+  semanticScore: number;
+  pprScore: number;
+  actrActivation: number;
+  betaUtility: number;
+  totalScore: number;
+  tier: 'L1' | 'L0' | 'dropped' | string;
+  estimatedBytes: number;
+  snippet: string;
+}
+
+export interface HybridRetrieveResponse {
+  hits: HybridRetrieveHit[];
+  packedL1Count: number;
+  packedL0Count: number;
+  droppedCount: number;
+  usedBytes: number;
+  budgetBytes: number;
+  contextMarkdown: string;
+}
+
+export interface EvolveEntityInput {
+  entityType: string;
+  entityRef: string;
+  title: string;
+  summary?: string;
+  content: string;
+  tags?: string[];
+  scope?: string;
+  scopeId?: string;
+  riskLevel?: 'low' | 'high';
+  lowRiskUpdates?: Record<string, string>;
+  sourceSessionId?: string;
+  linkedEntities?: string[];
+}
+
+export interface EvolveEntityResult {
+  action: 'created' | 'auto_evolved' | 'reinforced' | 'queued_review' | string;
+  entry: MemoryEntry;
+  targetId?: string | null;
+  dlpRedactions: number;
 }
 
 export interface MemoryScopeInfo {
@@ -94,6 +207,12 @@ export interface CreateMemoryPayload {
   importance?: number;
   pinned?: boolean;
   sourceSessionId?: string;
+  entityType?: string;
+  entityRef?: string;
+  status?: string;
+  confidence?: number;
+  halfLifeDays?: number;
+  supersedesId?: string;
 }
 
 export interface UpdateMemoryPayload {
@@ -107,6 +226,12 @@ export interface UpdateMemoryPayload {
   importance?: number;
   pinned?: boolean;
   expectedUpdatedAt?: number;
+  entityType?: string;
+  entityRef?: string;
+  status?: string;
+  confidence?: number;
+  halfLifeDays?: number;
+  supersedesId?: string;
 }
 
 export class MemoryConflictError extends Error {
@@ -216,6 +341,16 @@ function normalizeEntry(raw: unknown): MemoryEntry {
     lastAccessedAt: r.lastAccessedAt != null ? Number(r.lastAccessedAt) : null,
     createdAt: Number(r.createdAt ?? Date.now()),
     updatedAt: Number(r.updatedAt ?? Date.now()),
+    entityType: r.entityType ? String(r.entityType) : 'note',
+    entityRef: r.entityRef ? String(r.entityRef) : '',
+    vaultPath: r.vaultPath ? String(r.vaultPath) : '',
+    status: r.status ? String(r.status) : 'active',
+    confidence: r.confidence != null ? Number(r.confidence) : 0.8,
+    verifiedCount: r.verifiedCount != null ? Number(r.verifiedCount) : 0,
+    injectedCount: r.injectedCount != null ? Number(r.injectedCount) : 0,
+    helpedCount: r.helpedCount != null ? Number(r.helpedCount) : 0,
+    halfLifeDays: r.halfLifeDays != null ? Number(r.halfLifeDays) : 30,
+    supersedesId: r.supersedesId ? String(r.supersedesId) : null,
     savedRecently: Array.isArray(r.savedRecently)
       ? (r.savedRecently as MemoryEntry['savedRecently'])
       : undefined,
@@ -601,6 +736,218 @@ export const memoryApi = {
           skippedExisting,
           totalOrg: next.filter((m) => m.scope === 'organization').length,
         };
+      },
+    );
+  },
+
+  async syncVault(includeEntities = true): Promise<VaultSyncReport> {
+    return withSqliteFallback(
+      () =>
+        runtimeMemoryFetch<VaultSyncReport>('/v1/memory/vault/sync', {
+          method: 'POST',
+          body: JSON.stringify({ includeEntities }),
+        }),
+      async () => ({
+        vaultDir: '~/.mateone/vault',
+        exportedFiles: 0,
+        importedFiles: 0,
+        updatedFromVault: 0,
+        wikilinksSynced: 0,
+        sshEntitiesSynced: 0,
+        dbEntitiesSynced: 0,
+        autoEvolved: 0,
+        dlpRedactions: 0,
+      }),
+      () => ({
+        vaultDir: 'localStorage',
+        exportedFiles: 0,
+        importedFiles: 0,
+        updatedFromVault: 0,
+        wikilinksSynced: 0,
+        sshEntitiesSynced: 0,
+        dbEntitiesSynced: 0,
+        autoEvolved: 0,
+        dlpRedactions: 0,
+      }),
+    );
+  },
+
+  async getGraph(seedId?: string): Promise<VaultGraphResponse> {
+    const qs = seedId?.trim() ? `?seedId=${encodeURIComponent(seedId.trim())}` : '';
+    return withSqliteFallback(
+      () => runtimeMemoryFetch<VaultGraphResponse>(`/v1/memory/vault/graph${qs}`),
+      async () => ({ nodes: [], edges: [], seedId: seedId || null }),
+      () => {
+        const list = readBrowserFallback().memories.map(fromBrowserRecord);
+        return {
+          nodes: list.map((m) => ({
+            id: m.id,
+            title: m.title,
+            entityType: m.entityType || 'note',
+            entityRef: m.entityRef || '',
+            scope: m.scope,
+            status: m.status || 'active',
+            vaultPath: m.vaultPath || '',
+            pinned: m.pinned,
+            confidence: m.confidence ?? 0.8,
+            verifiedCount: m.verifiedCount ?? 0,
+            actrActivation: 0.7,
+            betaUtility: 0.67,
+            pprScore: seedId === m.id ? 1 : 0,
+          })),
+          edges: [],
+          seedId: seedId || null,
+        };
+      },
+    );
+  },
+
+  async retrieve(input: HybridRetrieveInput): Promise<HybridRetrieveResponse> {
+    return withSqliteFallback(
+      () =>
+        runtimeMemoryFetch<HybridRetrieveResponse>('/v1/memory/retrieve', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      async () => ({
+        hits: [],
+        packedL1Count: 0,
+        packedL0Count: 0,
+        droppedCount: 0,
+        usedBytes: 0,
+        budgetBytes: input.budgetBytes ?? 8192,
+        contextMarkdown: '',
+      }),
+      () => {
+        const q = input.query.trim().toLowerCase();
+        const budget = input.budgetBytes ?? 8192;
+        const matches = readBrowserFallback()
+          .memories.map(fromBrowserRecord)
+          .filter((m) => !q || m.title.toLowerCase().includes(q) || m.content.toLowerCase().includes(q))
+          .slice(0, input.limit ?? 10);
+        let used = 0;
+        const hits: HybridRetrieveHit[] = matches.map((m, idx) => {
+          const bytes = m.content.length + m.title.length + 32;
+          const tier = idx < 2 && used + bytes <= budget ? 'L1' : 'L0';
+          used += tier === 'L1' ? bytes : 120;
+          return {
+            entry: m,
+            bm25Score: 0.7,
+            semanticScore: 0.5,
+            pprScore: 0,
+            actrActivation: 0.7,
+            betaUtility: 0.67,
+            totalScore: 0.65,
+            tier,
+            estimatedBytes: tier === 'L1' ? bytes : 120,
+            snippet: m.summary,
+          };
+        });
+        return {
+          hits,
+          packedL1Count: hits.filter((h) => h.tier === 'L1').length,
+          packedL0Count: hits.filter((h) => h.tier === 'L0').length,
+          droppedCount: 0,
+          usedBytes: used,
+          budgetBytes: budget,
+          contextMarkdown: hits.map((h) => `- [[${h.entry.id}]] **${h.entry.title}** — ${h.entry.summary}`).join('\n'),
+        };
+      },
+    );
+  },
+
+  async recordFeedback(
+    id: string,
+    outcome: 'verified' | 'helped' | 'injected' | 'dismissed',
+  ): Promise<MemoryEntry> {
+    return withSqliteFallback(
+      async () =>
+        normalizeEntry(
+          await runtimeMemoryFetch<unknown>(`/v1/memory/${encodeURIComponent(id)}/feedback`, {
+            method: 'POST',
+            body: JSON.stringify({ outcome }),
+          }),
+        ),
+      async () => {
+        const list = await memoryApi.list();
+        const found = list.find((m) => m.id === id);
+        if (!found) throw new Error('Memory entry not found');
+        return found;
+      },
+      () => {
+        const fb = readBrowserFallback();
+        const found = fb.memories.find((m) => m.id === id);
+        if (!found) throw new Error('Memory entry not found');
+        return fromBrowserRecord(found);
+      },
+    );
+  },
+
+  async evolve(input: EvolveEntityInput): Promise<EvolveEntityResult> {
+    return withSqliteFallback(
+      async () => {
+        const raw = await runtimeMemoryFetch<EvolveEntityResult>('/v1/memory/evolve', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        });
+        return { ...raw, entry: normalizeEntry(raw.entry) };
+      },
+      async () => {
+        const created = await memoryApi.create({
+          scope: input.scope || 'project',
+          title: input.title,
+          content: input.content,
+          tags: input.tags,
+          entityType: input.entityType,
+          entityRef: input.entityRef,
+        });
+        return { action: 'created', entry: created, targetId: null, dlpRedactions: 0 };
+      },
+      () => {
+        const now = Date.now();
+        return {
+          action: 'created',
+          entry: normalizeEntry({
+            id: `lmem_${now.toString(36)}`,
+            scope: input.scope || 'project',
+            title: input.title,
+            content: input.content,
+            entityType: input.entityType,
+            entityRef: input.entityRef,
+            tags: input.tags ?? [],
+            createdAt: now,
+            updatedAt: now,
+          }),
+          targetId: null,
+          dlpRedactions: 0,
+        };
+      },
+    );
+  },
+
+  async resolveEvolution(id: string, action: 'approve' | 'reject'): Promise<MemoryEntry> {
+    return withSqliteFallback(
+      async () =>
+        normalizeEntry(
+          await runtimeMemoryFetch<unknown>(
+            `/v1/memory/${encodeURIComponent(id)}/resolve-evolution`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ action }),
+            },
+          ),
+        ),
+      async () => {
+        const list = await memoryApi.list();
+        const found = list.find((m) => m.id === id);
+        if (!found) throw new Error('Evolution candidate not found');
+        return found;
+      },
+      () => {
+        const fb = readBrowserFallback();
+        const found = fb.memories.find((m) => m.id === id);
+        if (!found) throw new Error('Evolution candidate not found');
+        return fromBrowserRecord(found);
       },
     );
   },

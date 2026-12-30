@@ -9,6 +9,7 @@ import {
 } from '../../lib/localRuntime';
 import { useI18n } from '../../i18n';
 import { UiButton } from '../../components/ui';
+import { openWhatsNewModal, publishDesktopUpdateInfo } from '../updates/releaseNotesData';
 
 const GITHUB_RELEASES_URL = 'https://github.com/mateaix/mateone/releases';
 const GITEE_RELEASES_URL = 'https://gitee.com/mateos/mateone/releases';
@@ -38,6 +39,7 @@ export function SettingsDesktopUpdateSection() {
     try {
       const result = await checkDesktopAppUpdate();
       setInfo(result);
+      publishDesktopUpdateInfo(result);
       if (result.currentVersion) {
         setCurrentVersion(result.currentVersion);
       }
@@ -60,8 +62,8 @@ export function SettingsDesktopUpdateSection() {
     }
   }, [installing, isDesktop]);
 
-  const notesExcerpt = info?.releaseNotes
-    ? info.releaseNotes.trim().slice(0, 420)
+  const firstLineSummary = info?.releaseNotes
+    ? info.releaseNotes.trim().split(/\r?\n/)[0]?.slice(0, 120) ?? ''
     : '';
 
   return (
@@ -88,6 +90,15 @@ export function SettingsDesktopUpdateSection() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <UiButton
+            variant="secondary"
+            size="sm"
+            data-testid="open-whats-new-btn"
+            onClick={() => openWhatsNewModal({ updateInfo: info })}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{t('whatsNew.viewNotesBtn')}</span>
+          </UiButton>
           {isDesktop && (
             <UiButton
               variant="secondary"
@@ -154,9 +165,9 @@ export function SettingsDesktopUpdateSection() {
         <div
           className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs"
           style={{
-            backgroundColor: 'var(--mo-bg-canvas)',
-            borderColor: 'var(--mo-border-default)',
-            color: '#059669',
+            backgroundColor: 'var(--mo-tone-success-bg)',
+            borderColor: 'var(--mo-tone-success-border)',
+            color: 'var(--mo-tone-success-fg)',
           }}
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -168,8 +179,8 @@ export function SettingsDesktopUpdateSection() {
         <div
           className="space-y-2.5 rounded-xl border p-3.5 text-xs"
           style={{
-            backgroundColor: 'var(--mo-bg-canvas)',
-            borderColor: 'var(--mo-accent-primary)',
+            backgroundColor: 'var(--mo-tone-accent-bg)',
+            borderColor: 'var(--mo-tone-accent-border)',
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -187,17 +198,18 @@ export function SettingsDesktopUpdateSection() {
               <span>{installing ? t('settings.update.installing') : t('settings.update.installBtn')}</span>
             </UiButton>
           </div>
-          {notesExcerpt && (
-            <pre
-              className="max-h-36 overflow-auto whitespace-pre-wrap rounded-lg border p-2.5 font-mono text-[11px]"
-              style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'var(--mo-border-default)',
-                color: 'var(--mo-fg-secondary)',
-              }}
-            >
-              {notesExcerpt}
-            </pre>
+          {firstLineSummary && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+              <span className="truncate">{firstLineSummary}</span>
+              <button
+                type="button"
+                onClick={() => openWhatsNewModal({ updateInfo: info })}
+                className="shrink-0 cursor-pointer font-medium hover:underline"
+                style={{ color: 'var(--mo-tone-accent-fg)' }}
+              >
+                {t('whatsNew.viewNotesBtn')}
+              </button>
+            </div>
           )}
         </div>
       )}

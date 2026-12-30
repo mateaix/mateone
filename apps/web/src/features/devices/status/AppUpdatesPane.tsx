@@ -8,6 +8,7 @@ import {
   type DesktopAppUpdateInfo,
 } from '../../../lib/localRuntime';
 import { UiButton } from '../../../components/ui';
+import { openWhatsNewModal, publishDesktopUpdateInfo } from '../../updates/releaseNotesData';
 import type { UnifiedDeviceItem } from './deviceStatusStore';
 import { MiniSwitch } from './StatusPrimitives';
 
@@ -67,6 +68,7 @@ export function AppUpdatesPane({
     try {
       const res = await checkDesktopAppUpdate();
       onUpdateInfoChange(res);
+      publishDesktopUpdateInfo(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -86,7 +88,9 @@ export function AppUpdatesPane({
     }
   }, [installing, isDesktop]);
 
-  const notesExcerpt = updateInfo?.releaseNotes ? updateInfo.releaseNotes.trim().slice(0, 420) : '';
+  const firstLineSummary = updateInfo?.releaseNotes
+    ? updateInfo.releaseNotes.trim().split(/\r?\n/)[0]?.slice(0, 120) ?? ''
+    : '';
 
   return (
     <div className="space-y-5">
@@ -122,6 +126,15 @@ export function AppUpdatesPane({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold">MateOne v{appVersion}</span>
           <div className="flex flex-wrap items-center gap-2">
+            <UiButton
+              variant="secondary"
+              size="sm"
+              data-testid="open-whats-new-btn"
+              onClick={() => openWhatsNewModal({ updateInfo })}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{t('whatsNew.viewNotesBtn')}</span>
+            </UiButton>
             {isDesktop && (
               <UiButton
                 variant="secondary"
@@ -187,10 +200,11 @@ export function AppUpdatesPane({
 
         {updateInfo && !updateInfo.updateAvailable && (
           <div
-            className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400"
+            className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs"
             style={{
-              backgroundColor: 'var(--mo-bg-canvas)',
-              borderColor: 'var(--mo-border-default)',
+              backgroundColor: 'var(--mo-tone-success-bg)',
+              borderColor: 'var(--mo-tone-success-border)',
+              color: 'var(--mo-tone-success-fg)',
             }}
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -202,8 +216,8 @@ export function AppUpdatesPane({
           <div
             className="space-y-2.5 rounded-xl border p-3"
             style={{
-              backgroundColor: 'rgba(59,130,246,0.08)',
-              borderColor: 'rgba(59,130,246,0.3)',
+              backgroundColor: 'var(--mo-tone-accent-bg)',
+              borderColor: 'var(--mo-tone-accent-border)',
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -222,10 +236,18 @@ export function AppUpdatesPane({
                 </span>
               </UiButton>
             </div>
-            {notesExcerpt && (
-              <p className="whitespace-pre-line text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
-                {notesExcerpt}
-              </p>
+            {firstLineSummary && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--mo-fg-secondary)' }}>
+                <span className="truncate">{firstLineSummary}</span>
+                <button
+                  type="button"
+                  onClick={() => openWhatsNewModal({ updateInfo })}
+                  className="shrink-0 cursor-pointer font-medium hover:underline"
+                  style={{ color: 'var(--mo-tone-accent-fg)' }}
+                >
+                  {t('whatsNew.viewNotesBtn')}
+                </button>
+              </div>
             )}
           </div>
         )}

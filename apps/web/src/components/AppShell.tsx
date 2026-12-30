@@ -24,7 +24,13 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { apiRequest, type AccountProfile } from '../lib/api';
+import { isTauriDesktop } from '../lib/connection';
 import { getMainHeaderLeftPaddingClass, useDesktopChrome } from '../lib/desktopChrome';
+import {
+  checkDesktopAppUpdate,
+  getDesktopRuntimeInfo,
+  type DesktopAppUpdateInfo,
+} from '../lib/localRuntime';
 import type { NavSection } from '../lib/router';
 const CommandPaletteModal = lazy(() =>
   import('./CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })),
@@ -37,6 +43,16 @@ import { DeviceStatusModal } from '../features/devices/status/DeviceStatusModal'
 const DevToolkitModal = lazy(() =>
   import('../features/workbench/DevToolkitModal').then((m) => ({ default: m.DevToolkitModal })),
 );
+const WhatsNewModal = lazy(() =>
+  import('../features/updates/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal })),
+);
+import {
+  markWhatsNewSeen,
+  OPEN_WHATS_NEW_EVENT,
+  publishDesktopUpdateInfo,
+  shouldAutoOpenWhatsNew,
+  type OpenWhatsNewDetail,
+} from '../features/updates/releaseNotesData';
 const OPEN_DEV_TOOLKIT_EVENT = 'mateone:open-dev-toolkit';
 import { DeviceStatusHeaderPill } from '../features/devices/status/DeviceStatusHeaderPill';
 import { NewDeviceArrivalToast } from '../features/devices/status/NewDeviceArrivalToast';
@@ -113,6 +129,9 @@ export function AppShell({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toolkitOpen, setToolkitOpen] = useState(false);
   const [toolkitRestoreNonce, setToolkitRestoreNonce] = useState(0);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [whatsNewScope, setWhatsNewScope] = useState<'latest' | 'recent'>('latest');
+  const [whatsNewUpdateInfo, setWhatsNewUpdateInfo] = useState<DesktopAppUpdateInfo | null>(null);
   const [health, setHealth] = useState<HealthSummary | null>(null);
   const [unreadCount, setUnreadCount] = useState<number>(
     () => Object.keys(readUnreadSessionMap()).length,
@@ -149,15 +168,55 @@ export function AppShell({
       setToolkitOpen(true);
       setToolkitRestoreNonce((n) => n + 1);
     };
+    const onOpenWhatsNew = (ev: Event) => {
+      const detail = (ev as CustomEvent<OpenWhatsNewDetail>).detail;
+      setWhatsNewScope(detail?.initialScope ?? 'latest');
+      if (detail?.updateInfo !== undefined) {
+        setWhatsNewUpdateInfo(detail.updateInfo);
+      }
+      setWhatsNewOpen(true);
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('mateone:open-shortcuts', onOpenShortcuts);
     window.addEventListener(OPEN_DEV_TOOLKIT_EVENT, onOpenToolkit);
+    window.addEventListener(OPEN_WHATS_NEW_EVENT, onOpenWhatsNew);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('mateone:open-shortcuts', onOpenShortcuts);
       window.removeEventListener(OPEN_DEV_TOOLKIT_EVENT, onOpenToolkit);
+      window.removeEventListener(OPEN_WHATS_NEW_EVENT, onOpenWhatsNew);
     };
   }, [onNewChat, onSelectSection]);
+
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void getDesktopRuntimeInfo()
+        .then((rt) => {
+          if (cancelled || !rt?.appVersion) return;
+          if (shouldAutoOpenWhatsNew(rt.appVersion)) {
+            setWhatsNewScope('latest');
+            setWhatsNewOpen(true);
+          }
+          markWhatsNewSeen(rt.appVersion);
+        })
+        .catch(() => undefined);
+      void checkDesktopAppUpdate()
+        .then((info) => {
+          if (cancelled) return;
+          publishDesktopUpdateInfo(info);
+          if (info.updateAvailable) {
+            setWhatsNewUpdateInfo(info);
+          }
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (children) return;
@@ -444,6 +503,16 @@ export function AppShell({
           <ShortcutCheatSheetModal
             open={shortcutsOpen}
             onClose={() => setShortcutsOpen(false)}
+          />
+        </Suspense>
+      )}
+      {whatsNewOpen && (
+        <Suspense fallback={null}>
+          <WhatsNewModal
+            open={whatsNewOpen}
+            updateInfo={whatsNewUpdateInfo}
+            initialScope={whatsNewScope}
+            onClose={() => setWhatsNewOpen(false)}
           />
         </Suspense>
       )}

@@ -75,7 +75,7 @@ export function SlashCommandPopover({
                   {item.name === 'app' || item.name === 'app-creator' ? (
                     <AppIconBadge icon="sparkles" color="amber" size="xs" />
                   ) : item.category === 'skill' ? (
-                    <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                    <Puzzle className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-tone-violet-icon)' }} />
                   ) : (
                     <Terminal className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
                   )}
@@ -111,7 +111,7 @@ export function SlashCommandPopover({
 }
 
 function ResourceTypeIcon({ item }: { item: AtResourceItem }) {
-  if (item.type === 'git-diff') return <GitCompare className="h-3.5 w-3.5 shrink-0 text-amber-400" />;
+  if (item.type === 'git-diff') return <GitCompare className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-tone-warning-icon)' }} />;
   if (item.type === 'bot') {
     return (
       <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
@@ -119,10 +119,10 @@ function ResourceTypeIcon({ item }: { item: AtResourceItem }) {
       </span>
     );
   }
-  if (item.type === 'db') return <Database className="h-3.5 w-3.5 shrink-0 text-emerald-500" />;
-  if (item.type === 'skill') return <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
-  if (item.type === 'mcp') return <Wrench className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
-  if (item.type === 'memory') return <Brain className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
+  if (item.type === 'db') return <Database className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-tone-success-icon)' }} />;
+  if (item.type === 'skill') return <Puzzle className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-tone-violet-icon)' }} />;
+  if (item.type === 'mcp') return <Wrench className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-tone-info-icon)' }} />;
+  if (item.type === 'memory') return <Brain className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-tone-violet-icon)' }} />;
   return <FileCode2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />;
 }
 

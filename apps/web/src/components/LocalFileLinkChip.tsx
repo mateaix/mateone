@@ -136,14 +136,9 @@ export function LocalFileLinkChip({
           setMenu({ x: e.clientX, y: e.clientY });
         }}
         title={t('fileLink.tooltip')}
-        className="mo-hover mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border px-1.5 py-px align-baseline font-mono text-[12px] leading-snug"
-        style={{
-          backgroundColor: 'var(--mo-code-bg)',
-          borderColor: 'var(--mo-border-default)',
-          color: 'var(--mo-accent-primary)',
-        }}
+        className="mo-chip-file mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md px-1.5 py-px align-baseline font-mono text-[12px] leading-snug"
       >
-        <FileCode2 className="h-3 w-3 shrink-0 opacity-80" />
+        <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-chip-file-icon)' }} />
         <span className="truncate">{label ?? fileRef.displayLabel}</span>
       </button>
 
@@ -195,7 +190,7 @@ export function LocalFileLinkChip({
               className="mo-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left"
             >
               {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                <Check className="h-3.5 w-3.5" style={{ color: 'var(--mo-tone-success-icon)' }} />
               ) : (
                 <Copy className="h-3.5 w-3.5 opacity-75" />
               )}

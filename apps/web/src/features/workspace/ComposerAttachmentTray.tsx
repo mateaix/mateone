@@ -378,20 +378,20 @@ export function ComposerAttachmentTray({
                   backgroundColor: accentHex
                     ? hexToRgba(accentHex, 0.11)
                     : isSkill
-                      ? 'rgba(139, 92, 246, 0.12)'
+                      ? 'var(--mo-tone-violet-bg)'
                       : isMcp
-                        ? 'rgba(14, 165, 233, 0.12)'
+                        ? 'var(--mo-tone-info-bg)'
                         : isDb
-                          ? 'rgba(16, 185, 129, 0.12)'
+                          ? 'var(--mo-tone-success-bg)'
                           : 'var(--mo-bg-elevated)',
                   borderColor: accentHex
                     ? hexToRgba(accentHex, 0.32)
                     : isSkill
-                      ? 'rgba(139, 92, 246, 0.32)'
+                      ? 'var(--mo-tone-violet-border)'
                       : isMcp
-                        ? 'rgba(14, 165, 233, 0.32)'
+                        ? 'var(--mo-tone-info-border)'
                         : isDb
-                          ? 'rgba(16, 185, 129, 0.32)'
+                          ? 'var(--mo-tone-success-border)'
                           : 'var(--mo-border-default)',
                   color: 'var(--mo-fg-primary)',
                 }}
@@ -404,11 +404,11 @@ export function ComposerAttachmentTray({
                 ) : isAppCreatorChip ? (
                   <AppIconBadge icon="sparkles" color="amber" size="xs" />
                 ) : isSkill ? (
-                  <Puzzle className="h-3 w-3 shrink-0 text-violet-400" />
+                  <Puzzle className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-violet-icon)' }} />
                 ) : isMcp ? (
-                  <Wrench className="h-3 w-3 shrink-0 text-sky-400" />
+                  <Wrench className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-info-icon)' }} />
                 ) : isDb ? (
-                  <Database className="h-3 w-3 shrink-0 text-emerald-500" />
+                  <Database className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-success-icon)' }} />
                 ) : null}
                 {isDb ? (
                   <button

@@ -177,9 +177,9 @@ export function DeliverableArtifactCard({ content }: { content: string }) {
                     }}
                     className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium"
                     style={{
-                      backgroundColor: savedArtifactMap[item.id] ? 'rgba(56,189,248,0.14)' : 'var(--mo-bg-canvas)',
-                      borderColor: savedArtifactMap[item.id] ? 'rgba(56,189,248,0.4)' : 'var(--mo-border-default)',
-                      color: savedArtifactMap[item.id] ? '#38bdf8' : 'var(--mo-fg-primary)',
+                      backgroundColor: savedArtifactMap[item.id] ? 'var(--mo-tone-accent-bg)' : 'var(--mo-bg-canvas)',
+                      borderColor: savedArtifactMap[item.id] ? 'var(--mo-tone-accent-border)' : 'var(--mo-border-default)',
+                      color: savedArtifactMap[item.id] ? 'var(--mo-tone-accent-fg)' : 'var(--mo-fg-primary)',
                     }}
                   >
                     <Layers className="h-3 w-3" />
@@ -202,9 +202,24 @@ export function DeliverableArtifactCard({ content }: { content: string }) {
                       }
                       className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-60"
                       style={{
-                        backgroundColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.12)' : 'var(--mo-bg-canvas)',
-                        borderColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.35)' : 'var(--mo-border-default)',
-                        color: archivedMap[item.id] === 'saved' ? '#10b981' : archivedMap[item.id] === 'error' ? '#ef4444' : 'var(--mo-fg-primary)',
+                        backgroundColor:
+                          archivedMap[item.id] === 'saved'
+                            ? 'var(--mo-tone-success-bg)'
+                            : archivedMap[item.id] === 'error'
+                              ? 'var(--mo-tone-danger-bg)'
+                              : 'var(--mo-bg-canvas)',
+                        borderColor:
+                          archivedMap[item.id] === 'saved'
+                            ? 'var(--mo-tone-success-border)'
+                            : archivedMap[item.id] === 'error'
+                              ? 'var(--mo-tone-danger-border)'
+                              : 'var(--mo-border-default)',
+                        color:
+                          archivedMap[item.id] === 'saved'
+                            ? 'var(--mo-tone-success-fg)'
+                            : archivedMap[item.id] === 'error'
+                              ? 'var(--mo-tone-danger-fg)'
+                              : 'var(--mo-fg-primary)',
                       }}
                     >
                       <FolderCheck className="h-3 w-3" />
@@ -346,9 +361,24 @@ export function DeliverableArtifactCard({ content }: { content: string }) {
                     }
                     className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium disabled:opacity-60"
                     style={{
-                      backgroundColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.12)' : 'var(--mo-bg-canvas)',
-                      borderColor: archivedMap[item.id] === 'saved' ? 'rgba(16,185,129,0.35)' : 'var(--mo-border-default)',
-                      color: archivedMap[item.id] === 'saved' ? '#10b981' : archivedMap[item.id] === 'error' ? '#ef4444' : 'var(--mo-fg-primary)',
+                      backgroundColor:
+                        archivedMap[item.id] === 'saved'
+                          ? 'var(--mo-tone-success-bg)'
+                          : archivedMap[item.id] === 'error'
+                            ? 'var(--mo-tone-danger-bg)'
+                            : 'var(--mo-bg-canvas)',
+                      borderColor:
+                        archivedMap[item.id] === 'saved'
+                          ? 'var(--mo-tone-success-border)'
+                          : archivedMap[item.id] === 'error'
+                            ? 'var(--mo-tone-danger-border)'
+                            : 'var(--mo-border-default)',
+                      color:
+                        archivedMap[item.id] === 'saved'
+                          ? 'var(--mo-tone-success-fg)'
+                          : archivedMap[item.id] === 'error'
+                            ? 'var(--mo-tone-danger-fg)'
+                            : 'var(--mo-fg-primary)',
                     }}
                   >
                     <FolderCheck className="h-3 w-3" />

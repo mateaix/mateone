@@ -38,17 +38,47 @@ function loadCached(url: string): Promise<ResolvePrUrlResponse> {
   return p;
 }
 
-function stateVisual(state?: PrStateKind): { icon: typeof GitPullRequest; color: string } {
+function stateVisual(state?: PrStateKind): {
+  icon: typeof GitPullRequest;
+  iconColor: string;
+  borderColor: string;
+  bgColor: string;
+  fgColor: string;
+} {
   switch (state) {
     case 'merged':
-      return { icon: GitMerge, color: '#8b5cf6' };
+      return {
+        icon: GitMerge,
+        iconColor: 'var(--mo-tone-violet-icon)',
+        borderColor: 'var(--mo-tone-violet-border)',
+        bgColor: 'var(--mo-bg-surface)',
+        fgColor: 'var(--mo-fg-primary)',
+      };
     case 'closed':
-      return { icon: GitPullRequestClosed, color: '#ef4444' };
+      return {
+        icon: GitPullRequestClosed,
+        iconColor: 'var(--mo-tone-danger-icon)',
+        borderColor: 'var(--mo-tone-danger-border)',
+        bgColor: 'var(--mo-bg-surface)',
+        fgColor: 'var(--mo-fg-primary)',
+      };
     case 'draft':
-      return { icon: GitPullRequestDraft, color: '#64748b' };
+      return {
+        icon: GitPullRequestDraft,
+        iconColor: 'var(--mo-tone-neutral-icon)',
+        borderColor: 'var(--mo-tone-neutral-border)',
+        bgColor: 'var(--mo-tone-neutral-well)',
+        fgColor: 'var(--mo-tone-neutral-fg)',
+      };
     case 'open':
     default:
-      return { icon: GitPullRequest, color: '#10b981' };
+      return {
+        icon: GitPullRequest,
+        iconColor: 'var(--mo-tone-success-icon)',
+        borderColor: 'var(--mo-tone-success-border)',
+        bgColor: 'var(--mo-bg-surface)',
+        fgColor: 'var(--mo-fg-primary)',
+      };
   }
 }
 
@@ -91,9 +121,9 @@ export function ChatPrLinkChip({
     <span
       className="my-0.5 inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-0.5 align-middle text-[12px] font-medium"
       style={{
-        backgroundColor: `${vis.color}14`,
-        borderColor: `${vis.color}40`,
-        color: 'var(--mo-fg-primary)',
+        backgroundColor: vis.bgColor,
+        borderColor: vis.borderColor,
+        color: vis.fgColor,
       }}
       data-testid="chat-pr-link-chip"
     >
@@ -111,7 +141,7 @@ export function ChatPrLinkChip({
         className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 text-left hover:underline"
         title={`${shortRepo} — Click to open in PR Workbench`}
       >
-        <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: vis.color }} />
+        <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: vis.iconColor }} />
         <span className="truncate max-w-[280px]">{displayLabel}</span>
       </button>
       <button

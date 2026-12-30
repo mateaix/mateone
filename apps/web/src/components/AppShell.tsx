@@ -344,7 +344,14 @@ export function AppShell({
                 </p>
                 {health && (
                   <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-emerald-400">
+                    <span
+                      className="rounded-full border px-2.5 py-1"
+                      style={{
+                        backgroundColor: 'var(--mo-tone-success-bg)',
+                        borderColor: 'var(--mo-tone-success-border)',
+                        color: 'var(--mo-tone-success-fg)',
+                      }}
+                    >
                       DB: {health.database}
                     </span>
                     <span
@@ -386,7 +393,14 @@ export function AppShell({
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold">{h.name}</span>
-                        <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] text-blue-400">
+                        <span
+                          className="rounded border px-1.5 py-0.5 text-[10px]"
+                          style={{
+                            backgroundColor: 'var(--mo-tone-accent-bg)',
+                            borderColor: 'var(--mo-tone-accent-border)',
+                            color: 'var(--mo-tone-accent-fg)',
+                          }}
+                        >
                           {h.status}
                         </span>
                       </div>

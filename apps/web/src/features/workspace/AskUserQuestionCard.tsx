@@ -139,10 +139,11 @@ export function AskUserQuestionCard({
                           <span className="font-medium leading-snug">{opt.label}</span>
                           {opt.recommended && (
                             <span
-                              className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[9.5px] font-medium"
+                              className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9.5px] font-medium"
                               style={{
-                                backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                                color: '#10b981',
+                                backgroundColor: 'var(--mo-tone-success-bg)',
+                                borderColor: 'var(--mo-tone-success-border)',
+                                color: 'var(--mo-tone-success-fg)',
                               }}
                             >
                               <Sparkles className="h-2.5 w-2.5" />

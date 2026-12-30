@@ -140,25 +140,25 @@ export function ComposerPermissionPopover({
   const isPlan = normalized === 'plan';
 
   const pillBg = isBypass
-    ? 'var(--mo-diff-badge-mod-bg)'
+    ? 'var(--mo-tone-warning-bg)'
     : isAuto
-      ? 'rgba(16, 185, 129, 0.10)'
+      ? 'var(--mo-tone-success-bg)'
       : open
         ? 'var(--mo-bg-elevated)'
         : 'var(--mo-pill-bg)';
   const pillBorder = flash
     ? 'var(--mo-accent-primary)'
     : isBypass
-      ? 'rgba(245, 158, 11, 0.38)'
+      ? 'var(--mo-tone-warning-border)'
       : isAuto
-        ? 'rgba(16, 185, 129, 0.32)'
+        ? 'var(--mo-tone-success-border)'
         : open
           ? 'var(--mo-border-default)'
           : 'var(--mo-border-default)';
   const pillColor = isBypass
-    ? 'var(--mo-diff-badge-mod-fg)'
+    ? 'var(--mo-tone-warning-fg)'
     : isAuto
-      ? '#059669'
+      ? 'var(--mo-tone-success-fg)'
       : isPlan
         ? 'var(--mo-fg-primary)'
         : 'var(--mo-fg-secondary)';

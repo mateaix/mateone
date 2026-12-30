@@ -56,11 +56,11 @@ export function SidebarUserFooter({
   const onlineCount = summary.onlinePeersCount;
   const hasActive = summary.activeTerminalCount > 0 || summary.activeControllers.length > 0;
   const dotColor = !summary.loading && !summary.runtimeOnline
-    ? '#ef4444'
+    ? 'var(--mo-tone-danger-icon)'
     : hasActive
-      ? '#f59e0b'
+      ? 'var(--mo-tone-warning-icon)'
       : onlineCount > 0 || summary.gatewayRunning
-        ? '#10b981'
+        ? 'var(--mo-tone-success-icon)'
         : 'var(--mo-fg-muted)';
 
   const pillTooltip = hasActive
@@ -74,11 +74,11 @@ export function SidebarUserFooter({
         : t('statusDevices.pillTooltipNone');
 
   const countBadgeStyle = !summary.loading && !summary.runtimeOnline
-    ? { backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#d97706' }
+    ? { backgroundColor: 'var(--mo-tone-warning-bg)', color: 'var(--mo-tone-warning-fg)' }
     : hasActive
-      ? { backgroundColor: 'rgba(245, 158, 11, 0.18)', color: '#d97706' }
+      ? { backgroundColor: 'var(--mo-tone-warning-bg)', color: 'var(--mo-tone-warning-fg)' }
       : onlineCount > 0
-        ? { backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#10b981' }
+        ? { backgroundColor: 'var(--mo-tone-success-bg)', color: 'var(--mo-tone-success-fg)' }
         : { backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' };
 
   const deviceCountHint = Math.max(profileDeviceCount, summary.totalPeersCount);

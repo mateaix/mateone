@@ -1,18 +1,35 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  Box,
   CheckCircle2,
   Columns2,
+  FileText,
+  FolderTree,
+  History,
+  Layers,
+  Menu,
+  MessageSquarePlus,
+  PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  RefreshCw,
+  Send,
+  Server,
   ShieldAlert,
+  Sparkles,
   Square,
   Terminal,
   X,
   XCircle,
 } from 'lucide-react';
-import { UiModal, UiPageHeader, UiSegmentedControl, UiSelect, UiTextarea } from '../../components/ui';
+import { DesktopWindowControls } from '../../components/DesktopWindowControls';
+import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import { UiModal, UiSelect, UiTextarea } from '../../components/ui';
 import { useI18n } from '../../i18n';
+import { getMainHeaderLeftPaddingClass, useDesktopChrome } from '../../lib/desktopChrome';
+import { buildSshHostDiagnosePrompt } from './sshChatPrompts';
 import { AdversarialReviewPanel } from './AdversarialReviewPanel';
 import { SshAuditReplayPanel } from './SshAuditReplayPanel';
 import { SshBatchOpsPanel } from './SshBatchOpsPanel';
@@ -74,11 +91,18 @@ function readSshRouteParams(): { tab: SshTab | null; reviewId: string | null } {
 }
 
 export function SshOpsWorkbenchView({
+  onOpenMobileMenu,
+  desktopSidebarCollapsed,
+  onToggleDesktopSidebar,
   onAttachToChat,
 }: {
+  onOpenMobileMenu?: () => void;
+  desktopSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
   onAttachToChat?: (prompt: string) => void;
 } = {}) {
   const { t } = useI18n();
+  const chrome = useDesktopChrome();
   const [tab, setTab] = useState<SshTab>(() => readSshRouteParams().tab ?? 'hosts');
   const [highlightedReviewId, setHighlightedReviewId] = useState<string | null>(
     () => readSshRouteParams().reviewId,
@@ -110,6 +134,8 @@ export function SshOpsWorkbenchView({
   const [quickReviewId, setQuickReviewId] = useState<string | null>(null);
   const [dismissedReviewIds, setDismissedReviewIds] = useState<Set<string>>(() => new Set());
   const [disconnectSignals, setDisconnectSignals] = useState<Record<string, number>>({});
+  const [aiOpsBarOpen, setAiOpsBarOpen] = useState(false);
+  const [aiOpsDraft, setAiOpsDraft] = useState('');
 
   const shortcuts = useMemo(() => detectClientShortcuts(), []);
 
@@ -301,6 +327,12 @@ export function SshOpsWorkbenchView({
   }, [reviews, quickReviewId, dismissedReviewIds]);
 
   const activeTab = termTabs.find((item) => item.id === activeTermTabId) ?? null;
+  const focusedHost =
+    hosts.find((h) => h.id === activeTab?.hostId) ??
+    hosts.find((h) => h.id === sftpHostId) ??
+    hosts.find((h) => h.status === 'connected') ??
+    hosts[0] ??
+    null;
   const secondaryTab = splitMode
     ? termTabs.find((item) => item.id === secondaryTermTabId && item.id !== activeTermTabId) ??
       termTabs.find((item) => item.id !== activeTermTabId) ??
@@ -310,71 +342,329 @@ export function SshOpsWorkbenchView({
     .filter((item) => item.id !== activeTab?.id)
     .map((item) => ({ value: item.id, label: item.label }));
 
+  const navTabs: Array<{
+    id: SshTab;
+    label: string;
+    icon: typeof Server;
+    count?: number;
+    testId: string;
+  }> = [
+    { id: 'hosts', label: t('ssh.tabHosts'), icon: Server, count: hosts.length, testId: 'ssh-tab-hosts' },
+    { id: 'terminal', label: t('ssh.tabTerminal'), icon: Terminal, testId: 'ssh-tab-terminal' },
+    { id: 'files', label: t('ssh.tabFiles'), icon: FolderTree, testId: 'ssh-tab-files' },
+    { id: 'monitor', label: t('ssh.tabMonitor'), icon: Activity, testId: 'ssh-tab-monitor' },
+    { id: 'containers', label: '容器与 K8s', icon: Box, testId: 'ssh-tab-containers' },
+    { id: 'logs', label: '统一日志', icon: FileText, testId: 'ssh-tab-logs' },
+    { id: 'review', label: t('ssh.tabReview'), icon: ShieldAlert, count: pendingReviewCount, testId: 'ssh-tab-review' },
+    { id: 'audit', label: t('ssh.tabAudit'), icon: History, testId: 'ssh-tab-audit' },
+    { id: 'batch', label: t('ssh.tabBatch'), icon: Layers, testId: 'ssh-tab-batch' },
+  ];
+
+  const handleSubmitAiOps = (customText?: string) => {
+    if (!onAttachToChat) return;
+    const q = (customText ?? aiOpsDraft).trim();
+    onAttachToChat(buildSshHostDiagnosePrompt(focusedHost, q || undefined));
+    if (!customText) setAiOpsDraft('');
+  };
+
   return (
-    <div className="mx-auto flex h-full max-w-[1600px] flex-col gap-3 overflow-hidden p-4 sm:p-5">
-      <UiPageHeader
-        icon={<Terminal className="h-5 w-5 shrink-0" style={{ color: 'var(--mo-fg-primary)' }} />}
-        title={t('ssh.pageTitle')}
-        subtitle={t('ssh.pageSubtitle', {
-          copy: shortcuts.copy,
-          paste: shortcuts.paste,
-          search: shortcuts.search,
-        })}
-        actions={
+    <div
+      data-testid="ssh-ops-workbench-view"
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden"
+      style={{ backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-primary)' }}
+    >
+      {/* Unified Top Header (aligned with GitStudioView & DatabaseWorkbenchView) */}
+      <header
+        data-tauri-drag-region={chrome.dragRegion}
+        data-testid="ssh-workbench-header"
+        className={`flex h-12 shrink-0 items-center justify-between gap-2 border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, Boolean(desktopSidebarCollapsed))}`}
+        style={{
+          backgroundColor: 'var(--mo-bg-canvas)',
+          borderColor: 'var(--mo-border-default)',
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          {onOpenMobileMenu && (
+            <button
+              type="button"
+              onClick={onOpenMobileMenu}
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:hidden"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+              aria-label={t('headerBar.openNav')}
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
+          {desktopSidebarCollapsed && onToggleDesktopSidebar && (
+            <button
+              type="button"
+              onClick={onToggleDesktopSidebar}
+              className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:inline-flex"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+              title={t('sidebar.expand')}
+            >
+              <PanelLeft className="h-4 w-4" />
+            </button>
+          )}
+          <Terminal className="h-4 w-4 shrink-0" style={{ color: 'var(--mo-fg-primary)' }} />
+          <span className="truncate text-sm font-semibold">{t('ssh.pageTitle')}</span>
+
           <span
-            className="rounded-full border px-2.5 py-1 text-[11px] font-medium"
+            className="mx-1 hidden h-4 w-px shrink-0 sm:inline-block"
+            style={{ backgroundColor: 'var(--mo-border-default)' }}
+          />
+
+          <div data-tauri-drag-region="false" className="flex min-w-0 items-center gap-1.5">
+            {focusedHost && (
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  focusedHost.status === 'connected'
+                    ? 'bg-emerald-500'
+                    : focusedHost.status === 'connecting' || focusedHost.status === 'reconnecting'
+                      ? 'animate-pulse bg-amber-400'
+                      : focusedHost.status === 'error'
+                        ? 'bg-red-500'
+                        : 'bg-zinc-400/70'
+                }`}
+              />
+            )}
+            <select
+              aria-label="选择目标主机"
+              value={focusedHost?.id ?? ''}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSftpHostId(nextId);
+                const existingTerm = termTabs.find((item) => item.hostId === nextId);
+                if (existingTerm) setActiveTermTabId(existingTerm.id);
+              }}
+              className="h-7 max-w-[220px] cursor-pointer rounded-md border px-2 text-xs font-medium outline-none"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                backgroundColor: 'var(--mo-bg-surface)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              {hosts.length === 0 ? (
+                <option value="">{t('ssh.hosts.empty')}</option>
+              ) : (
+                hosts.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} ({h.username}@{h.hostname})
+                  </option>
+                ))
+              )}
+            </select>
+            {focusedHost && tab !== 'terminal' && (
+              <button
+                type="button"
+                onClick={() => void handleSelectConnect(focusedHost, false)}
+                className="mo-hover hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium md:inline-flex"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+                title={t('ssh.remote.openTerminal')}
+              >
+                <Terminal className="h-3 w-3" />
+                <span>终端</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1.5">
+          <span
+            className="hidden shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-medium xl:inline-flex"
             style={{
-              backgroundColor: 'var(--mo-composer-bg)',
+              backgroundColor: 'var(--mo-bg-surface)',
               borderColor: 'var(--mo-border-default)',
-              color: 'var(--mo-fg-secondary)',
+              color: 'var(--mo-fg-muted)',
             }}
+            title={t('ssh.pageSubtitle', {
+              copy: shortcuts.copy,
+              paste: shortcuts.paste,
+              search: shortcuts.search,
+            })}
           >
             {sshTransport.isDesktopTauri() ? t('ssh.transportTauri') : t('ssh.transportRuntime')}
           </span>
-        }
-      />
+          {onAttachToChat && (
+            <>
+              <button
+                type="button"
+                data-testid="ssh-header-ai-diagnose"
+                onClick={() => onAttachToChat(buildSshHostDiagnosePrompt(focusedHost))}
+                className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-accent-primary)',
+                }}
+                title="一键发起当前主机只读健康诊断"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">AI 诊断</span>
+              </button>
+              <button
+                type="button"
+                data-testid="ssh-header-ai-ask"
+                onClick={() => setAiOpsBarOpen((v) => !v)}
+                className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium"
+                style={{
+                  borderColor: aiOpsBarOpen ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
+                  backgroundColor: aiOpsBarOpen ? 'rgba(59,130,246,0.12)' : 'transparent',
+                  color: aiOpsBarOpen ? 'var(--mo-fg-primary)' : 'var(--mo-fg-secondary)',
+                }}
+                title="展开/收起 AI 问运维快捷栏"
+              >
+                <MessageSquarePlus className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">AI 问运维</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
+            style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+            title="刷新主机与审查状态"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingConfig ? 'animate-spin' : ''}`} />
+          </button>
+          <ThemeLanguageControls variant="icon" />
+          <DesktopWindowControls chrome={chrome} />
+        </div>
+      </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <UiSegmentedControl
-          value={tab}
-          onChange={setTab}
-          options={[
-            { id: 'hosts', label: t('ssh.tabHosts'), count: hosts.length, testId: 'ssh-tab-hosts' },
-            { id: 'terminal', label: t('ssh.tabTerminal'), testId: 'ssh-tab-terminal' },
-            { id: 'files', label: t('ssh.tabFiles'), testId: 'ssh-tab-files' },
-            { id: 'monitor', label: t('ssh.tabMonitor'), testId: 'ssh-tab-monitor' },
-            { id: 'containers', label: '容器与 K8s', testId: 'ssh-tab-containers' },
-            { id: 'logs', label: '统一日志', testId: 'ssh-tab-logs' },
-            { id: 'review', label: t('ssh.tabReview'), count: pendingReviewCount, testId: 'ssh-tab-review' },
-            { id: 'audit', label: t('ssh.tabAudit'), testId: 'ssh-tab-audit' },
-            { id: 'batch', label: t('ssh.tabBatch'), testId: 'ssh-tab-batch' },
-          ]}
-        />
+      {/* Compact Sub-navigation Tabs */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-3"
+        style={{
+          borderColor: 'var(--mo-border-default)',
+          backgroundColor: 'var(--mo-bg-surface)',
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+          {navTabs.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={item.testId}
+                onClick={() => setTab(item.id)}
+                className="relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-medium transition-colors"
+                style={{
+                  borderColor: active ? 'var(--mo-fg-primary)' : 'transparent',
+                  color: active ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                }}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{item.label}</span>
+                {item.count !== undefined && item.count > 0 && (
+                  <span
+                    className="rounded-full px-1.5 py-0 text-[10px] font-semibold"
+                    style={
+                      item.id === 'review'
+                        ? { backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#d97706' }
+                        : { backgroundColor: 'var(--mo-bg-canvas)', color: 'var(--mo-fg-muted)' }
+                    }
+                  >
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
         {notice && (
           <div
             data-testid="ssh-workbench-notice"
-            className={`flex max-w-full items-start gap-2 rounded-xl border px-3 py-1.5 text-[11px] ${
+            className={`flex max-w-[340px] shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${
               noticeIsError
-                ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300'
-                : 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                ? 'bg-red-500/12 text-red-600 dark:text-red-300'
+                : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
             }`}
           >
-            <span className="min-w-0 flex-1 break-words">{notice}</span>
-            <button type="button" onClick={() => showNotice(null, false)} className="mt-0.5 shrink-0 cursor-pointer">
+            <span className="truncate" title={notice}>{notice}</span>
+            <button type="button" onClick={() => showNotice(null, false)} className="shrink-0 cursor-pointer opacity-70 hover:opacity-100">
               <X className="h-3 w-3" />
             </button>
           </div>
         )}
       </div>
 
-      <div
-        className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border"
-        style={{
-          backgroundColor: 'var(--mo-composer-bg)',
-          borderColor: 'var(--mo-border-default)',
-          boxShadow: 'var(--mo-composer-shadow)',
-        }}
-      >
+      {/* Collapsible Inline AI Ops Bar */}
+      {aiOpsBarOpen && onAttachToChat && (
+        <form
+          data-testid="ssh-nl-ask-bar"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSubmitAiOps();
+          }}
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 text-xs"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-canvas)',
+          }}
+        >
+          <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--mo-accent-primary)' }} />
+          <span
+            className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px]"
+            style={{ backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-secondary)' }}
+          >
+            {focusedHost ? focusedHost.name : '全部主机'}
+          </span>
+          <input
+            autoFocus
+            value={aiOpsDraft}
+            onChange={(e) => setAiOpsDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setAiOpsBarOpen(false);
+              }
+            }}
+            placeholder="向当前主机提问或发起只读运维巡检（Enter 发送至会话）..."
+            className="min-w-[180px] flex-1 bg-transparent text-[11.5px] outline-none"
+            style={{ color: 'var(--mo-fg-primary)' }}
+          />
+          <div className="hidden items-center gap-1 xl:flex">
+            {['排查高 CPU/内存', '检查磁盘与大文件', '查看最近错误日志'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => handleSubmitAiOps(preset)}
+                className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+          <button
+            type="submit"
+            className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold"
+            style={{ backgroundColor: 'var(--mo-send-bg)', color: 'var(--mo-send-fg)' }}
+          >
+            <Send className="h-3 w-3" />
+            <span>发送至会话</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAiOpsBarOpen(false)}
+            className="cursor-pointer rounded p-0.5 opacity-60 hover:opacity-100"
+            aria-label="收起 AI 问运维栏"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </form>
+      )}
+
+      {/* Full-Height Edge-to-Edge Body */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         {tab === 'hosts' && (
           <div className="min-h-0 flex-1">
             <SshRemoteHostsPanel
@@ -435,6 +725,11 @@ export function SshOpsWorkbenchView({
                 setTab('files');
               }}
               onOpenMonitor={() => setTab('monitor')}
+              onAskAiHost={
+                onAttachToChat
+                  ? (h) => onAttachToChat(buildSshHostDiagnosePrompt(h))
+                  : undefined
+              }
             />
           </div>
         )}
@@ -668,6 +963,7 @@ export function SshOpsWorkbenchView({
                             onProposeReview={(cmd) =>
                               void handleProposeReview([item.hostId], cmd.slice(0, 48), cmd)
                             }
+                            onAttachToChat={onAttachToChat}
                           />
                         </div>
                       );
@@ -711,6 +1007,7 @@ export function SshOpsWorkbenchView({
                             }
                             return created;
                           }}
+                          onAttachToChat={onAttachToChat}
                         />
                       </div>
                     </div>
@@ -769,6 +1066,7 @@ export function SshOpsWorkbenchView({
                   onProposeReview={(title, script) =>
                     handleProposeReview(targetHost ? [targetHost.id] : ['local-preview'], title, script)
                   }
+                  onAttachToChat={onAttachToChat}
                 />
               </div>
             </div>
@@ -785,7 +1083,7 @@ export function SshOpsWorkbenchView({
         )}
         {tab === 'containers' && (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <OpsContainersPanel />
+            <OpsContainersPanel onAttachToChat={onAttachToChat} />
           </div>
         )}
         {tab === 'logs' && (

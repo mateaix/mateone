@@ -31,6 +31,7 @@ import { useI18n } from '../../i18n';
 import { installDesktopDragDropListener } from '../../lib/desktopDragDrop';
 import { LARGE_SFTP_FILE_BYTES } from './sshPerfUtils';
 import { SftpLocalPane } from './SftpLocalPane';
+import { buildSshRemoteFilePrompt } from './sshChatPrompts';
 import { sshTransport } from './sshTransport';
 import type {
   LineEnding,
@@ -63,6 +64,7 @@ export interface SshSftpWorkspaceProps {
   hostConnected?: boolean;
   onConnectHost?: () => Promise<void>;
   onProposeReview: (title: string, script: string) => Promise<ReviewProposal | void> | void;
+  onAttachToChat?: (prompt: string) => void;
 }
 
 function buildDraftScript(prompt: string): string {
@@ -129,6 +131,7 @@ export function SshSftpWorkspace({
   hostConnected,
   onConnectHost,
   onProposeReview,
+  onAttachToChat,
 }: SshSftpWorkspaceProps) {
   const { t } = useI18n();
   const isFull = mode === 'full';
@@ -152,6 +155,11 @@ export function SshSftpWorkspace({
   const [isBinary, setIsBinary] = useState(false);
   const [largeFileBytes, setLargeFileBytes] = useState<number | null>(null);
   const [aiPrompt, setAiPrompt] = useState('');
+  const [editorSelection, setEditorSelection] = useState('');
+
+  useEffect(() => {
+    setEditorSelection('');
+  }, [activeFile]);
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusIsError, setStatusIsError] = useState(false);
@@ -1458,6 +1466,18 @@ export function SshSftpWorkspace({
               value={content}
               readOnly={truncated}
               onChange={(e) => setContent(e.target.value)}
+              onSelect={(e) => {
+                const el = e.currentTarget;
+                setEditorSelection(el.value.slice(el.selectionStart, el.selectionEnd));
+              }}
+              onMouseUp={(e) => {
+                const el = e.currentTarget;
+                setEditorSelection(el.value.slice(el.selectionStart, el.selectionEnd));
+              }}
+              onKeyUp={(e) => {
+                const el = e.currentTarget;
+                setEditorSelection(el.value.slice(el.selectionStart, el.selectionEnd));
+              }}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                   e.preventDefault();
@@ -1484,10 +1504,37 @@ export function SshSftpWorkspace({
               <Save className="h-3 w-3 shrink-0" />
               <span>{t('ssh.sftp.save')}</span>
             </button>
-            <button
-              type="button"
-              disabled={isBinary || truncated}
-              onClick={() => {
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onAttachToChat && !isBinary && (
+                <button
+                  type="button"
+                  data-testid="sftp-editor-ask-ai"
+                  onClick={() => {
+                    const sel = editorSelection.trim();
+                    onAttachToChat(
+                      buildSshRemoteFilePrompt({
+                        hostLabel: hostLabel ?? hostId,
+                        hostId,
+                        remotePath: activeFile,
+                        snippet: sel || content,
+                        isSelection: Boolean(sel),
+                      }),
+                    );
+                  }}
+                  className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-accent-primary)',
+                  }}
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" />
+                  <span>{editorSelection.trim() ? 'AI 分析选中' : 'AI 审查文件'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isBinary || truncated}
+                onClick={() => {
                 void Promise.resolve(onProposeReview(`Script: ${activeFile}`, content))
                   .then((created) => {
                     if (created) {
@@ -1510,6 +1557,7 @@ export function SshSftpWorkspace({
               <ShieldAlert className="h-3 w-3 shrink-0" />
               <span>{t('ssh.sftp.sendReview')}</span>
             </button>
+            </div>
           </div>
         </div>
       )}

@@ -232,3 +232,176 @@ export function computeCodeContentMinWidthPx(
   const raw = Math.ceil(maxCols * options.charWidthPx + options.gutterWidthPx + paddingPx);
   return Math.max(minBase, Math.min(maxWidthPx, raw));
 }
+
+export type CodeSelectionAiAction = 'explain' | 'review' | 'optimize' | 'tests' | 'custom';
+
+/**
+ * Returns a Markdown backtick fence longer than any consecutive backtick run in
+ * the snippet so nested code blocks never break the generated prompt.
+ */
+export function computeSafeCodeFence(snippet: string): string {
+  let maxRun = 0;
+  let current = 0;
+  for (let i = 0; i < snippet.length; i += 1) {
+    if (snippet[i] === '`') {
+      current += 1;
+      if (current > maxRun) maxRun = current;
+    } else {
+      current = 0;
+    }
+  }
+  return '`'.repeat(Math.max(3, maxRun + 1));
+}
+
+/**
+ * Extracts a clean single-line text query suitable for global code search.
+ */
+export function extractSingleLineSearchQuery(selectedText: string): string | null {
+  if (!selectedText || /[\r\n]/.test(selectedText)) return null;
+  const trimmed = selectedText.trim();
+  if (!trimmed || trimmed.length > 80) return null;
+  return trimmed;
+}
+
+export interface SelectionPopoverGeometryParams {
+  selTop: number;
+  selBottom: number;
+  selCenterX: number;
+  paneWidth: number;
+  paneHeight: number;
+  popoverWidth: number;
+  popoverHeight: number;
+  headerSafeTop?: number;
+}
+
+/**
+ * Positions a floating selection popover above the highlighted code range,
+ * flipping below if near the pane header and clamping inside pane bounds.
+ */
+export function clampSelectionPopoverPosition(
+  params: SelectionPopoverGeometryParams,
+): { left: number; top: number; placement: 'above' | 'below' } {
+  const {
+    selTop,
+    selBottom,
+    selCenterX,
+    paneWidth,
+    paneHeight,
+    popoverWidth,
+    popoverHeight,
+    headerSafeTop = 52,
+  } = params;
+  const gap = 10;
+  const margin = 12;
+  const maxLeft = Math.max(margin, paneWidth - popoverWidth - margin);
+  const left = Math.max(margin, Math.min(maxLeft, Math.round(selCenterX - popoverWidth / 2)));
+
+  const maxTop = Math.max(margin, paneHeight - popoverHeight - margin);
+  const aboveTop = selTop - popoverHeight - gap;
+  if (aboveTop >= headerSafeTop) {
+    return {
+      left,
+      top: Math.max(margin, Math.min(maxTop, Math.round(aboveTop))),
+      placement: 'above',
+    };
+  }
+  const belowTop = selBottom + gap;
+  return {
+    left,
+    top: Math.max(margin, Math.min(maxTop, Math.round(belowTop))),
+    placement: 'below',
+  };
+}
+
+export interface CodeSelectionPromptParams {
+  relPath: string;
+  absPath?: string;
+  startLine?: number | null;
+  endLine?: number | null;
+  snippet: string;
+  language?: string;
+  action?: CodeSelectionAiAction;
+  customQuestion?: string;
+  locale?: 'zh' | 'en';
+  maxChars?: number;
+}
+
+/**
+ * Builds a structured chat prompt with relative path, optional absolute path,
+ * line range, and safely fenced code snippet for AI analysis.
+ */
+export function buildCodeSelectionChatPrompt(params: CodeSelectionPromptParams): string {
+  const {
+    relPath,
+    absPath,
+    startLine,
+    endLine,
+    snippet,
+    language = '',
+    action = 'explain',
+    customQuestion,
+    locale = 'zh',
+    maxChars = 12000,
+  } = params;
+
+  const isZh = locale === 'zh';
+  const loc = formatPathWithLine(relPath, startLine, endLine);
+  const hasDistinctAbs = Boolean(absPath && absPath.trim() && absPath.trim() !== relPath.trim());
+  const absSuffix = hasDistinctAbs
+    ? isZh
+      ? `\n完整路径：\`${absPath!.trim()}\``
+      : `\nFull path: \`${absPath!.trim()}\``
+    : '';
+
+  let body = snippet;
+  if (body.length > maxChars) {
+    body = `${body.slice(0, maxChars)}\n// ... (truncated)`;
+  }
+  const fence = computeSafeCodeFence(body);
+  const langTag = language.trim();
+
+  const question = customQuestion?.trim() ?? '';
+  const effectiveAction: CodeSelectionAiAction =
+    action === 'custom' && !question ? 'explain' : action;
+
+  let header: string;
+  if (isZh) {
+    switch (effectiveAction) {
+      case 'review':
+        header = `请帮我审查 \`${loc}\` 的这段代码，重点排查潜在 Bug、边界条件与安全风险：`;
+        break;
+      case 'optimize':
+        header = `请帮我优化 \`${loc}\` 的这段代码，给出可读性、性能或结构改进建议：`;
+        break;
+      case 'tests':
+        header = `请为 \`${loc}\` 的这段代码编写有针对性的单元测试用例：`;
+        break;
+      case 'custom':
+        header = `${question}\n\n参考代码：\`${loc}\``;
+        break;
+      default:
+        header = `请帮我分析 \`${loc}\` 的这段代码（职责、关键逻辑与上下文影响）：`;
+        break;
+    }
+  } else {
+    switch (effectiveAction) {
+      case 'review':
+        header = `Please review this code from \`${loc}\` for potential bugs, edge cases, and security risks:`;
+        break;
+      case 'optimize':
+        header = `Please suggest readability, performance, or structural improvements for this code from \`${loc}\`:`;
+        break;
+      case 'tests':
+        header = `Please write focused unit tests for this code from \`${loc}\`:`;
+        break;
+      case 'custom':
+        header = `${question}\n\nReference code: \`${loc}\``;
+        break;
+      default:
+        header = `Please explain this code from \`${loc}\` (purpose, key logic, and context impact):`;
+        break;
+    }
+  }
+
+  return `${header}${absSuffix}\n\n${fence}${langTag}\n${body}\n${fence}`;
+}

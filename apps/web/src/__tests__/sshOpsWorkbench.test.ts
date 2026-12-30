@@ -11,8 +11,18 @@ import { base64ToBytes, base64ToUtf8, sshTransport, utf8ToBase64 } from '../feat
 import { detectClientShortcuts } from '../features/ssh/sshTypes';
 import sshHostModalSrc from '../features/ssh/SshHostModal.tsx?raw';
 import sshWorkbenchSrc from '../features/ssh/SshOpsWorkbenchView.tsx?raw';
+import sshRemoteHostsSrc from '../features/ssh/SshRemoteHostsPanel.tsx?raw';
+import sshTerminalSrc from '../features/ssh/SshTerminalPane.tsx?raw';
 import sftpLocalPaneSrc from '../features/ssh/SftpLocalPane.tsx?raw';
 import sftpWorkspaceSrc from '../features/ssh/SshSftpWorkspace.tsx?raw';
+import opsContainersSrc from '../features/workbench/OpsContainersPanel.tsx?raw';
+import appTsxSrc from '../App.tsx?raw';
+import {
+  buildSshContainerLogPrompt,
+  buildSshHostDiagnosePrompt,
+  buildSshRemoteFilePrompt,
+  buildSshTerminalSelectionPrompt,
+} from '../features/ssh/sshChatPrompts';
 
 describe('SSH Ops Workbench utilities & transport', () => {
   afterEach(() => {
@@ -271,5 +281,84 @@ describe('SSH Ops Workbench utilities & transport', () => {
     const dl = await sshTransport.sftpDownloadLocal('h1', '/var/log/b.log', '/tmp');
     expect(dl.localPath).toBe('/tmp/b.log');
     expect(dl.bytes).toBe(100);
+  });
+
+  it('aligns SSH workbench header/full-bleed layout and builds safe AI chat prompts across terminal, SFTP, hosts, and containers', () => {
+    const sampleHost = {
+      id: 'h_prod_1',
+      name: 'prod-web-01',
+      group: 'prod',
+      tags: [],
+      hostname: '10.0.1.10',
+      port: 22,
+      username: 'deploy',
+      authMethod: 'private-key' as const,
+      hasPasswordSecret: false,
+      hasPrivateKeySecret: true,
+      hasPassphraseSecret: false,
+      portForwards: [],
+      keepaliveSecs: 30,
+      connectTimeoutSecs: 15,
+      strictHostKey: true,
+      envVars: {},
+      status: 'connected' as const,
+      source: 'manual',
+      notes: '',
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    };
+
+    const diag = buildSshHostDiagnosePrompt(sampleHost);
+    expect(diag).toContain('prod-web-01');
+    expect(diag).toContain('deploy@10.0.1.10:22');
+    expect(diag).toContain('h_prod_1');
+
+    const customDiag = buildSshHostDiagnosePrompt(sampleHost, '检查 nginx 502');
+    expect(customDiag).toContain('检查 nginx 502');
+    expect(customDiag).toContain('ssh_review');
+
+    const termPrompt = buildSshTerminalSelectionPrompt({
+      hostLabel: 'prod-web-01',
+      hostId: 'h_prod_1',
+      snippet: 'echo ```boom```',
+      action: 'custom',
+      customQuestion: 'Why did this exit 1?',
+    });
+    expect(termPrompt).toContain('Why did this exit 1?');
+    expect(termPrompt).toContain('````text');
+    expect(termPrompt).toContain('prod-web-01');
+
+    const filePrompt = buildSshRemoteFilePrompt({
+      hostLabel: 'prod-web-01',
+      hostId: 'h_prod_1',
+      remotePath: '/etc/nginx/nginx.conf',
+      snippet: 'worker_processes auto;',
+      isSelection: true,
+    });
+    expect(filePrompt).toContain('/etc/nginx/nginx.conf');
+    expect(filePrompt).toContain('选中片段');
+
+    const logPrompt = buildSshContainerLogPrompt({
+      title: 'Docker · api',
+      output: 'OOMKilled',
+    });
+    expect(logPrompt).toContain('Docker · api');
+    expect(logPrompt).toContain('OOMKilled');
+
+    expect(appTsxSrc).toContain("section === 'ssh'");
+    expect(sshWorkbenchSrc).toContain('ssh-workbench-header');
+    expect(sshWorkbenchSrc).toContain('getMainHeaderLeftPaddingClass');
+    expect(sshWorkbenchSrc).toContain('ThemeLanguageControls');
+    expect(sshWorkbenchSrc).toContain('DesktopWindowControls');
+    expect(sshWorkbenchSrc).toContain('ssh-header-ai-diagnose');
+    expect(sshWorkbenchSrc).toContain('ssh-nl-ask-bar');
+    expect(sshWorkbenchSrc).not.toContain('--mo-bg-app');
+
+    expect(sshTerminalSrc).toContain('ssh-term-ai-selection-bar');
+    expect(sshTerminalSrc).toContain('ssh-term-send-recent-ai');
+    expect(sshTerminalSrc).toContain('ssh-term-selection-troubleshoot');
+    expect(sftpWorkspaceSrc).toContain('sftp-editor-ask-ai');
+    expect(sshRemoteHostsSrc).toContain('ssh-host-ask-ai');
+    expect(opsContainersSrc).toContain('ops-containers-ask-ai');
   });
 });

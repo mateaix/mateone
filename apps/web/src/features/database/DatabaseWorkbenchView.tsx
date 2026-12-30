@@ -4,11 +4,17 @@ import { OPEN_DB_DRAWER_EVENT } from './dbApi';
 
 export interface DatabaseWorkbenchViewProps {
   workspaceRoot?: string;
+  onOpenMobileMenu?: () => void;
+  desktopSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
   onAttachToChat?: (prompt: string) => void;
 }
 
 export function DatabaseWorkbenchView({
   workspaceRoot,
+  onOpenMobileMenu,
+  desktopSidebarCollapsed,
+  onToggleDesktopSidebar,
   onAttachToChat,
 }: DatabaseWorkbenchViewProps) {
   const [target, setTarget] = useState<{
@@ -41,6 +47,9 @@ export function DatabaseWorkbenchView({
       initialSql={target.initialSql}
       onClose={() => {}}
       workspaceRoot={workspaceRoot}
+      onOpenMobileMenu={onOpenMobileMenu}
+      desktopSidebarCollapsed={desktopSidebarCollapsed}
+      onToggleDesktopSidebar={onToggleDesktopSidebar}
       onAttachToChat={onAttachToChat}
     />
   );

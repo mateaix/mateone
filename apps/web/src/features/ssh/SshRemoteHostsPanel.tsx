@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   Server,
+  Sparkles,
   Terminal,
   Trash2,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ export interface SshRemoteHostsPanelProps {
   onOpenTerminal: (host: SshHostAsset) => void;
   onOpenSftp: (host: SshHostAsset) => void;
   onOpenMonitor: (host: SshHostAsset) => void;
+  onAskAiHost?: (host: SshHostAsset) => void;
 }
 
 function statusMeta(status: HostConnectionStatus): { dotClass: string; labelKey: string } {
@@ -63,6 +65,7 @@ export function SshRemoteHostsPanel({
   onOpenTerminal,
   onOpenSftp,
   onOpenMonitor,
+  onAskAiHost,
 }: SshRemoteHostsPanelProps) {
   const { t } = useI18n();
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -394,6 +397,22 @@ export function SshRemoteHostsPanel({
                         <Activity className="h-3 w-3" />
                         <span>{t('ssh.remote.openMonitor')}</span>
                       </button>
+                      {onAskAiHost && (
+                        <button
+                          type="button"
+                          data-testid="ssh-host-ask-ai"
+                          onClick={() => onAskAiHost(host)}
+                          className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium"
+                          style={{
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-accent-primary)',
+                            backgroundColor: 'var(--mo-bg-surface)',
+                          }}
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          <span>AI 诊断</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

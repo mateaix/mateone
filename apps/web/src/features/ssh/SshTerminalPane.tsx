@@ -4,8 +4,20 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { ChevronDown, ChevronUp, FolderTree, RefreshCw, Search, ShieldAlert, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  FolderTree,
+  MessageSquarePlus,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { buildSshTerminalSelectionPrompt } from './sshChatPrompts';
 import {
   computeReconnectDelayMs,
   MAX_BYTES_PER_FRAME,
@@ -25,6 +37,7 @@ export interface SshTerminalPaneProps {
   disconnectSignal?: number;
   onToggleSftp?: () => void;
   onProposeReview: (command: string) => void;
+  onAttachToChat?: (prompt: string) => void;
 }
 
 function readTerminalTheme() {
@@ -51,6 +64,7 @@ export function SshTerminalPane({
   disconnectSignal = 0,
   onToggleSftp,
   onProposeReview,
+  onAttachToChat,
 }: SshTerminalPaneProps) {
   const { t } = useI18n();
   const mountRef = useRef<HTMLDivElement>(null);
@@ -71,6 +85,9 @@ export function SshTerminalPane({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickCmd, setQuickCmd] = useState('');
+  const [selectedOutput, setSelectedOutput] = useState('');
+  const [aiAskOpen, setAiAskOpen] = useState(false);
+  const [aiDraft, setAiDraft] = useState('');
   const [rendererMode, setRendererMode] = useState<'webgl' | 'canvas'>('canvas');
   const [droppedCount, setDroppedCount] = useState(0);
   const [connState, setConnState] = useState<'connecting' | 'connected' | 'reconnecting' | 'disconnected'>('connecting');
@@ -291,8 +308,11 @@ export function SshTerminalPane({
     });
 
     const selSub = term.onSelectionChange(() => {
-      if (!autoCopyRef.current) return;
       const sel = term.getSelection();
+      const cleaned = sel.trim();
+      setSelectedOutput(cleaned);
+      if (!cleaned) setAiAskOpen(false);
+      if (!autoCopyRef.current) return;
       if (sel && navigator.clipboard?.writeText) {
         void navigator.clipboard.writeText(sel).catch(() => undefined);
       }
@@ -400,6 +420,40 @@ export function SshTerminalPane({
     };
   }, [hostId, loopback, shortcuts.isMac, reconnectNonce]);
 
+  const readRecentTerminalLines = (maxLines = 40): string => {
+    const buf = termRef.current?.buffer.active;
+    if (!buf) return '';
+    const collected: string[] = [];
+    for (let i = buf.length - 1; i >= 0 && collected.length < maxLines; i -= 1) {
+      const text = buf.getLine(i)?.translateToString(true) ?? '';
+      if (text.trim() || collected.length > 0) {
+        collected.push(text);
+      }
+    }
+    return collected.reverse().join('\n').trim();
+  };
+
+  const sendOutputToAi = (
+    snippet: string,
+    action: 'troubleshoot' | 'explain' | 'custom',
+    customQuestion?: string,
+  ) => {
+    if (!onAttachToChat || !snippet.trim()) return;
+    onAttachToChat(
+      buildSshTerminalSelectionPrompt({
+        hostLabel,
+        hostId,
+        snippet,
+        action,
+        customQuestion,
+      }),
+    );
+    setAiAskOpen(false);
+    setAiDraft('');
+    setSelectedOutput('');
+    termRef.current?.clearSelection();
+  };
+
   const handleSubmitQuick = () => {
     const cmd = quickCmd.trim();
     if (!cmd) return;
@@ -480,6 +534,31 @@ export function SshTerminalPane({
           >
             <Search className="h-3.5 w-3.5" />
           </button>
+          {onAttachToChat && (
+            <button
+              type="button"
+              data-testid="ssh-term-send-recent-ai"
+              onClick={() => {
+                const snippet = selectedOutput || readRecentTerminalLines(40);
+                if (snippet) sendOutputToAi(snippet, 'troubleshoot');
+                else {
+                  onAttachToChat(
+                    buildSshTerminalSelectionPrompt({
+                      hostLabel,
+                      hostId,
+                      snippet: '(当前终端暂无输出内容)',
+                      action: 'troubleshoot',
+                    }),
+                  );
+                }
+              }}
+              className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded border border-emerald-500/35 bg-emerald-500/15 px-2 text-emerald-300 hover:bg-emerald-500/25"
+              title="将选中文本或最近 40 行终端输出发送给 AI 排查"
+            >
+              <Sparkles className="h-3 w-3 shrink-0" />
+              <span>发给 AI</span>
+            </button>
+          )}
           {onToggleSftp && (
             <button
               type="button"
@@ -542,8 +621,101 @@ export function SshTerminalPane({
         </div>
       )}
 
-      {/* xterm.js Canvas */}
-      <div ref={mountRef} className="min-h-0 flex-1 p-1.5" />
+      {/* xterm.js Canvas + Floating Selection AI Bar */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={mountRef} className="min-h-0 flex-1 p-1.5" />
+        {onAttachToChat && selectedOutput.length > 0 && (
+          <div
+            data-testid="ssh-term-ai-selection-bar"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute bottom-2.5 right-3 z-20 rounded-xl border border-white/15 bg-zinc-900/95 text-[11px] text-zinc-100 shadow-2xl"
+          >
+            {aiAskOpen ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendOutputToAi(selectedOutput, aiDraft.trim() ? 'custom' : 'troubleshoot', aiDraft);
+                }}
+                className="flex items-center gap-1.5 p-2"
+              >
+                <input
+                  autoFocus
+                  value={aiDraft}
+                  onChange={(e) => setAiDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setAiAskOpen(false);
+                    }
+                  }}
+                  placeholder="针对这段终端输出提问... (Enter 发送)"
+                  className="w-60 rounded-md border border-white/15 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-100 outline-none placeholder:text-zinc-500"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md bg-emerald-600 px-2 text-[10.5px] font-medium text-white hover:bg-emerald-500"
+                >
+                  <Send className="h-3 w-3" />
+                  <span>发送</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAiAskOpen(false)}
+                  className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+                  aria-label="取消"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex h-8 items-center gap-0.5 px-1.5">
+                <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                  {selectedOutput.split('\n').length}L · {selectedOutput.length}ch
+                </span>
+                <button
+                  type="button"
+                  data-testid="ssh-term-selection-troubleshoot"
+                  onClick={() => sendOutputToAi(selectedOutput, 'troubleshoot')}
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md bg-emerald-600 px-2 text-[10.5px] font-medium text-white hover:bg-emerald-500"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>AI 排查</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="ssh-term-selection-explain"
+                  onClick={() => sendOutputToAi(selectedOutput, 'explain')}
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[10.5px] text-zinc-200 hover:bg-white/10"
+                >
+                  解释输出
+                </button>
+                <button
+                  type="button"
+                  data-testid="ssh-term-selection-ask"
+                  onClick={() => setAiAskOpen(true)}
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[10.5px] text-emerald-300 hover:bg-white/10"
+                >
+                  <MessageSquarePlus className="h-3 w-3" />
+                  <span>提问</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOutput('');
+                    setAiAskOpen(false);
+                    termRef.current?.clearSelection();
+                  }}
+                  className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+                  aria-label="关闭"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Guarded Command Submission Bar */}
       <div className="flex items-center gap-2 border-t border-white/10 bg-zinc-900/90 px-3 py-2 text-xs">

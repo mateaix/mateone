@@ -39,11 +39,13 @@ import { isTauriDesktop } from '../../lib/connection';
 import { openPathInEditor, revealPathInFileManager } from '../../lib/localRuntime';
 import {
   applyTabCloseAction,
+  buildCodeSelectionChatPrompt,
   computeCodeContentMinWidthPx,
   evictInactiveTabPayloads,
   extractPathBasename,
   formatPathWithLine,
   joinWorkspacePath,
+  type CodeSelectionAiAction,
   type TabCloseMode,
 } from './gitStudioContextHelpers';
 import {
@@ -72,6 +74,10 @@ import {
   splitMatchSpan,
   type GlobalSearchMode,
 } from './CodeGlobalSearchModal';
+import {
+  CodeSelectionPopover,
+  type ActiveCodeTextSelection,
+} from './CodeSelectionPopover';
 import { SplitResizer, readStoredSplitSize } from './SplitResizer';
 import { highlightCodeLine, inferLanguageFromPath } from './syntaxHighlight';
 import { gpuTransformStyle, useVirtualRows } from './useVirtualRows';
@@ -135,6 +141,20 @@ function escapeHtml(raw: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function findCodeLineFromNode(node: Node | null): number | null {
+  if (!node) return null;
+  const el =
+    node.nodeType === Node.ELEMENT_NODE
+      ? (node as Element)
+      : node.parentElement;
+  const row = el?.closest?.('[data-code-line]');
+  if (!row) return null;
+  const raw = row.getAttribute('data-code-line');
+  if (!raw) return null;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
 function renderLineWithFindMatches(
@@ -310,6 +330,9 @@ export function GitCodeReaderPanel({
   const [highlightLine, setHighlightLine] = useState<number | null>(null);
   const [selStart, setSelStart] = useState<number | null>(null);
   const [selEnd, setSelEnd] = useState<number | null>(null);
+  const [textSelection, setTextSelection] = useState<ActiveCodeTextSelection | null>(null);
+  const [selectionAskOpen, setSelectionAskOpen] = useState(false);
+  const readerPaneRef = useRef<HTMLDivElement | null>(null);
   const [selectedBlame, setSelectedBlame] = useState<{ line: BlameLine; top: number } | null>(null);
 
   const loadDirectory = useCallback(
@@ -742,6 +765,11 @@ export function GitCodeReaderPanel({
           setGlobalSearchOpen(false);
           return;
         }
+        if (textSelection) {
+          setSelectionAskOpen(false);
+          setTextSelection(null);
+          return;
+        }
         if (outlineOpen) {
           setOutlineOpen(false);
           return;
@@ -758,6 +786,11 @@ export function GitCodeReaderPanel({
       }
       if (!(e.metaKey || e.ctrlKey)) return;
       const key = e.key.toLowerCase();
+      if (key === 'l' && !e.shiftKey && !e.altKey && textSelection && onSendToChat) {
+        e.preventDefault();
+        setSelectionAskOpen(true);
+        return;
+      }
       if (key === 'p' && !e.shiftKey) {
         e.preventDefault();
         openGlobalSearch('files', '');
@@ -782,7 +815,7 @@ export function GitCodeReaderPanel({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editing, activeTab, handleSave, selectedBlame, findOpen, outlineOpen, globalSearchOpen, openGlobalSearch]);
+  }, [editing, activeTab, handleSave, selectedBlame, findOpen, outlineOpen, globalSearchOpen, openGlobalSearch, textSelection, onSendToChat]);
 
   const handleTabCloseMode = useCallback(
     (targetPath: string, mode: TabCloseMode) => {
@@ -1307,6 +1340,8 @@ export function GitCodeReaderPanel({
   );
 
   const handleLineClick = (lineNo: number, shiftKey: boolean) => {
+    setTextSelection(null);
+    setSelectionAskOpen(false);
     if (shiftKey && selStart !== null) {
       setSelEnd(lineNo);
     } else {
@@ -1314,6 +1349,91 @@ export function GitCodeReaderPanel({
       setSelEnd(lineNo);
     }
   };
+
+  useEffect(() => {
+    setTextSelection(null);
+    setSelectionAskOpen(false);
+  }, [activePath, editing, markdownPreview]);
+
+  const handleCodeTextSelection = useCallback(() => {
+    if (!activeTab?.data || activeTab.data.binary || editing) {
+      setTextSelection(null);
+      setSelectionAskOpen(false);
+      return;
+    }
+    const containerEl = codeVirtual.containerRef.current;
+    const paneEl = readerPaneRef.current;
+    const sel = window.getSelection();
+    if (!containerEl || !paneEl || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      setTextSelection(null);
+      setSelectionAskOpen(false);
+      return;
+    }
+    const text = sel.toString();
+    if (!text.trim()) {
+      setTextSelection(null);
+      setSelectionAskOpen(false);
+      return;
+    }
+    const anchorOk = sel.anchorNode ? containerEl.contains(sel.anchorNode) : false;
+    const focusOk = sel.focusNode ? containerEl.contains(sel.focusNode) : false;
+    if (!anchorOk || !focusOk) return;
+
+    const range = sel.getRangeAt(0);
+    const selRect = range.getBoundingClientRect();
+    if (selRect.width === 0 && selRect.height === 0) return;
+
+    let startLine = findCodeLineFromNode(range.startContainer);
+    let endLine = findCodeLineFromNode(range.endContainer);
+    if (startLine !== null && endLine !== null && endLine < startLine) {
+      const tmp = startLine;
+      startLine = endLine;
+      endLine = tmp;
+    }
+    if (
+      startLine !== null &&
+      endLine !== null &&
+      endLine > startLine &&
+      range.endOffset === 0
+    ) {
+      endLine = Math.max(startLine, endLine - 1);
+    }
+
+    const paneRect = paneEl.getBoundingClientRect();
+    setTextSelection({
+      text,
+      startLine,
+      endLine: startLine !== null ? (endLine ?? startLine) : null,
+      selTop: selRect.top - paneRect.top,
+      selBottom: selRect.bottom - paneRect.top,
+      selCenterX: selRect.left + selRect.width / 2 - paneRect.left,
+    });
+  }, [activeTab, editing, codeVirtual.containerRef]);
+
+  const handleSendTextSelectionToChat = useCallback(
+    (action: CodeSelectionAiAction, customQuestion?: string) => {
+      if (!onSendToChat || !activeTab?.data || !textSelection) return;
+      const absPath = activeTab.isVirtual
+        ? undefined
+        : joinWorkspacePath(rootPath, activeTab.path);
+      const prompt = buildCodeSelectionChatPrompt({
+        relPath: activeTab.path,
+        absPath,
+        startLine: textSelection.startLine,
+        endLine: textSelection.endLine,
+        snippet: textSelection.text,
+        language: codeLang ?? '',
+        action,
+        customQuestion,
+        locale: isZh ? 'zh' : 'en',
+      });
+      onSendToChat(prompt);
+      setSelectionAskOpen(false);
+      setTextSelection(null);
+      window.getSelection()?.removeAllRanges();
+    },
+    [onSendToChat, activeTab, textSelection, rootPath, codeLang, isZh],
+  );
 
   const normalizedRange = useMemo(() => {
     if (selStart === null) return null;
@@ -1326,10 +1446,19 @@ export function GitCodeReaderPanel({
     const start = normalizedRange ? normalizedRange.start : 1;
     const end = normalizedRange ? normalizedRange.end : Math.min(rawLines.length, 60);
     const snippet = rawLines.slice(start - 1, end).join('\n');
-    const langTag = codeLang ?? '';
-    const prompt = isZh
-      ? `请帮我分析文件 \`${activeTab.path}\`（第 ${start}-${end} 行）：\n\n\`\`\`${langTag}\n${snippet}\n\`\`\``
-      : `Please review \`${activeTab.path}\` (lines ${start}-${end}):\n\n\`\`\`${langTag}\n${snippet}\n\`\`\``;
+    const absPath = activeTab.isVirtual
+      ? undefined
+      : joinWorkspacePath(rootPath, activeTab.path);
+    const prompt = buildCodeSelectionChatPrompt({
+      relPath: activeTab.path,
+      absPath,
+      startLine: start,
+      endLine: end,
+      snippet,
+      language: codeLang ?? '',
+      action: 'explain',
+      locale: isZh ? 'zh' : 'en',
+    });
     onSendToChat(prompt);
   };
 
@@ -1958,6 +2087,7 @@ export function GitCodeReaderPanel({
 
       {/* Right: Multi-tab GPU-Virtualized Code Reader with On-Demand Blame */}
       <div
+        ref={readerPaneRef}
         data-testid="code-reader-pane"
         className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
       >
@@ -2402,6 +2532,13 @@ export function GitCodeReaderPanel({
           onScroll={() => {
             codeVirtual.onScroll();
             if (selectedBlame) setSelectedBlame(null);
+            if (!selectionAskOpen && textSelection) setTextSelection(null);
+          }}
+          onMouseUp={handleCodeTextSelection}
+          onKeyUp={(e) => {
+            if (e.shiftKey || e.key.startsWith('Arrow')) {
+              handleCodeTextSelection();
+            }
           }}
           className="mo-code-hscroll min-h-0 flex-1 overflow-auto font-mono text-[12px]"
         >
@@ -2600,6 +2737,7 @@ export function GitCodeReaderPanel({
                     return (
                       <div
                         key={ln}
+                        data-code-line={ln}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -2762,8 +2900,45 @@ export function GitCodeReaderPanel({
           </div>
         )}
 
+        {/* Floating Text-Selection Analysis & Search Popover */}
+        {textSelection && activeTab?.data && !activeTab.data.binary && !editing && (
+          <CodeSelectionPopover
+            selection={textSelection}
+            filePath={activeTab.path}
+            paneWidth={readerPaneRef.current?.clientWidth || 720}
+            paneHeight={readerPaneRef.current?.clientHeight || 540}
+            isZh={isZh}
+            canAskAi={Boolean(onSendToChat)}
+            canSearch={Boolean(rootPath)}
+            customInputOpen={selectionAskOpen}
+            onOpenCustomInput={setSelectionAskOpen}
+            onTriggerAi={handleSendTextSelectionToChat}
+            onTriggerSearch={(q) => {
+              setGlobalSearchMode('text');
+              setGlobalSearchSeed(q);
+              setGlobalSearchOpen(true);
+              setSelectionAskOpen(false);
+              setTextSelection(null);
+            }}
+            onCopyRef={() => {
+              const loc = formatPathWithLine(
+                activeTab.path,
+                textSelection.startLine,
+                textSelection.endLine,
+              );
+              const payload = `\`${loc}\`\n\n\`\`\`${codeLang ?? ''}\n${textSelection.text}\n\`\`\``;
+              void copyTextToClipboard(payload);
+              onNotify(t('gitStudio.reader.copiedCode'));
+            }}
+            onClose={() => {
+              setSelectionAskOpen(false);
+              setTextSelection(null);
+            }}
+          />
+        )}
+
         {/* Floating Selection Action Bar */}
-        {normalizedRange && activeTab?.data && !activeTab.data.binary && !editing && (
+        {normalizedRange && !textSelection && activeTab?.data && !activeTab.data.binary && !editing && (
           <div
             data-testid="reader-selection-bar"
             className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs shadow-xl"

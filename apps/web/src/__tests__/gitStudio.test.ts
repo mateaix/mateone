@@ -21,11 +21,15 @@ import { buildGitProjectPickerSections } from '../features/git-studio/GitProject
 import {
   appendGitignoreEntry,
   applyTabCloseAction,
+  buildCodeSelectionChatPrompt,
+  clampSelectionPopoverPosition,
   computeCodeContentMinWidthPx,
   computeGitStatusSignature,
+  computeSafeCodeFence,
   computeVisualLineColumns,
   evictInactiveTabPayloads,
   extractPathBasename,
+  extractSingleLineSearchQuery,
   formatPathWithLine,
   joinWorkspacePath,
 } from '../features/git-studio/gitStudioContextHelpers';
@@ -35,6 +39,7 @@ import gitDiffViewerRaw from '../features/git-studio/GitDiffViewer.tsx?raw';
 import gitLogPanelRaw from '../features/git-studio/GitLogPanel.tsx?raw';
 import gitStudioViewRaw from '../features/git-studio/GitStudioView.tsx?raw';
 import globalSearchModalRaw from '../features/git-studio/CodeGlobalSearchModal.tsx?raw';
+import selectionPopoverRaw from '../features/git-studio/CodeSelectionPopover.tsx?raw';
 import {
   boostFilesByFrecency,
   groupMatchesByFile,
@@ -618,5 +623,81 @@ describe('Git Studio navigation and helpers', () => {
     expect(gitCodeReaderRaw).toContain('codeContentMinWidthPx');
     expect(gitCodeReaderRaw).toContain('mo-code-hscroll');
     expect(gitCodeReaderRaw).toContain('wrap="off"');
+  });
+
+  it('builds safe code-selection AI prompts, search queries, and popover geometry', () => {
+    expect(computeSafeCodeFence('const x = 1;')).toBe('```');
+    expect(computeSafeCodeFence('example ```nested``` block')).toBe('````');
+
+    expect(extractSingleLineSearchQuery('  handleRunSql  ')).toBe('handleRunSql');
+    expect(extractSingleLineSearchQuery('line1\nline2')).toBeNull();
+    expect(extractSingleLineSearchQuery('a'.repeat(81))).toBeNull();
+    expect(extractSingleLineSearchQuery('   ')).toBeNull();
+
+    const above = clampSelectionPopoverPosition({
+      selTop: 220,
+      selBottom: 244,
+      selCenterX: 300,
+      paneWidth: 800,
+      paneHeight: 600,
+      popoverWidth: 360,
+      popoverHeight: 36,
+    });
+    expect(above.placement).toBe('above');
+    expect(above.top).toBe(174);
+    expect(above.left).toBe(120);
+
+    const below = clampSelectionPopoverPosition({
+      selTop: 60,
+      selBottom: 84,
+      selCenterX: 790,
+      paneWidth: 800,
+      paneHeight: 600,
+      popoverWidth: 360,
+      popoverHeight: 36,
+    });
+    expect(below.placement).toBe('below');
+    expect(below.top).toBe(94);
+    expect(below.left).toBe(428);
+
+    const zhPrompt = buildCodeSelectionChatPrompt({
+      relPath: 'apps/web/src/App.tsx',
+      absPath: '/repo/apps/web/src/App.tsx',
+      startLine: 12,
+      endLine: 20,
+      snippet: 'const md = "```ts\\nx\\n```";',
+      language: 'tsx',
+      action: 'review',
+      locale: 'zh',
+    });
+    expect(zhPrompt).toContain('apps/web/src/App.tsx:12-20');
+    expect(zhPrompt).toContain('/repo/apps/web/src/App.tsx');
+    expect(zhPrompt).toContain('````tsx');
+    expect(zhPrompt).toContain('Bug');
+
+    const customEnPrompt = buildCodeSelectionChatPrompt({
+      relPath: 'src/lib.rs',
+      startLine: 5,
+      endLine: 5,
+      snippet: 'fn f() {}',
+      language: 'rust',
+      action: 'custom',
+      customQuestion: 'Is this lock-free?',
+      locale: 'en',
+    });
+    expect(customEnPrompt).toContain('Is this lock-free?');
+    expect(customEnPrompt).toContain('src/lib.rs:5');
+
+    expect(gitCodeReaderRaw).toContain('CodeSelectionPopover');
+    expect(gitCodeReaderRaw).toContain('data-code-line={ln}');
+    expect(gitCodeReaderRaw).toContain('handleCodeTextSelection');
+    expect(selectionPopoverRaw).toContain('code-selection-popover');
+    expect(selectionPopoverRaw).toContain('selection-action-explain');
+    expect(selectionPopoverRaw).toContain('selection-action-review');
+    expect(selectionPopoverRaw).toContain('selection-action-optimize');
+    expect(selectionPopoverRaw).toContain('selection-action-custom');
+    expect(selectionPopoverRaw).toContain('selection-action-search');
+    expect(selectionPopoverRaw).toContain('code-selection-ask-form');
+    expect(selectionPopoverRaw).not.toContain('--mo-bg-app');
   });
 });

@@ -553,6 +553,9 @@ function WorkspaceRoot() {
       />
     ) : section === 'database' ? (
       <DatabaseWorkbenchView
+        onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        desktopSidebarCollapsed={desktopSidebarCollapsed}
+        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
         onAttachToChat={(prompt) => {
           setPrefillDraft({ text: prompt, nonce: Date.now() });
           setNewChatNonce((n) => n + 1);
@@ -589,6 +592,9 @@ function WorkspaceRoot() {
       <SchedulerView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'ssh' ? (
       <SshOpsWorkbenchView
+        onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        desktopSidebarCollapsed={desktopSidebarCollapsed}
+        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
         onAttachToChat={(prompt) => {
           setPrefillDraft({ text: prompt, nonce: Date.now() });
           setNewChatNonce((n) => n + 1);
@@ -682,8 +688,20 @@ function WorkspaceRoot() {
       onExitSettings={() =>
         navigateSection(lastMainSection, lastMainSection === 'chat' ? activeSessionId : null)
       }
-      hideTopHeader={section === 'chat' || section === 'git' || section === 'prs'}
-      fullBleed={section === 'chat' || section === 'git' || section === 'prs'}
+      hideTopHeader={
+        section === 'chat' ||
+        section === 'git' ||
+        section === 'prs' ||
+        section === 'database' ||
+        section === 'ssh'
+      }
+      fullBleed={
+        section === 'chat' ||
+        section === 'git' ||
+        section === 'prs' ||
+        section === 'database' ||
+        section === 'ssh'
+      }
       onSignOut={() => {
         setActiveDeviceId(null);
         void logoutSession();

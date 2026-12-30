@@ -106,3 +106,287 @@ export function buildBrowseTableQuery(
   const offsetSql = offset > 0 ? ` OFFSET ${offset}` : '';
   return `SELECT *\nFROM ${qTable}${whereSql}${orderSql}\nLIMIT ${limit}${offsetSql};`;
 }
+
+export function escapeSqlLiteral(value: string): string {
+  return value.replace(/'/g, "''");
+}
+
+function isMysqlFamilyEngine(engine: DbEngineId): boolean {
+  return (
+    engine === 'mysql' ||
+    engine === 'mariadb' ||
+    engine === 'tidb' ||
+    engine === 'oceanbase' ||
+    engine === 'polardb' ||
+    engine === 'starrocks' ||
+    engine === 'doris'
+  );
+}
+
+function getEngineQuote(engine: DbEngineId): '"' | '`' | '[' {
+  if (engine === 'mssql') return '[';
+  if (isMysqlFamilyEngine(engine) || engine === 'clickhouse') return '`';
+  return '"';
+}
+
+function formatQualifiedTable(engine: DbEngineId, schema: string, table: string): string {
+  const quote = getEngineQuote(engine);
+  return schema && engine !== 'sqlite'
+    ? `${quoteIdent(schema, quote)}.${quoteIdent(table, quote)}`
+    : quoteIdent(table, quote);
+}
+
+export function buildStructureTableQuery(
+  engine: DbEngineId,
+  schema: string,
+  table: string,
+): string {
+  const escapedSchema = escapeSqlLiteral(schema);
+  const escapedTable = escapeSqlLiteral(table);
+
+  if (
+    engine === 'postgresql' ||
+    engine === 'cockroachdb' ||
+    engine === 'kingbase' ||
+    engine === 'opengauss' ||
+    engine === 'timescaledb'
+  ) {
+    const pgSchema = escapedSchema || 'public';
+    return [
+      'SELECT',
+      '  ordinal_position AS "#",',
+      '  column_name AS "字段名",',
+      '  data_type AS "类型",',
+      '  is_nullable AS "可空",',
+      '  column_default AS "默认值"',
+      'FROM information_schema.columns',
+      `WHERE table_schema = '${pgSchema}'`,
+      `  AND table_name = '${escapedTable}'`,
+      'ORDER BY ordinal_position;',
+    ].join('\n');
+  }
+
+  if (isMysqlFamilyEngine(engine)) {
+    const schemaExpr = schema ? `'${escapedSchema}'` : 'DATABASE()';
+    return [
+      'SELECT',
+      '  ORDINAL_POSITION AS `#`,',
+      '  COLUMN_NAME AS `字段名`,',
+      '  COLUMN_TYPE AS `类型`,',
+      '  IS_NULLABLE AS `可空`,',
+      '  COLUMN_KEY AS `键`,',
+      '  COLUMN_DEFAULT AS `默认值`,',
+      '  COLUMN_COMMENT AS `备注`',
+      'FROM information_schema.COLUMNS',
+      `WHERE TABLE_SCHEMA = ${schemaExpr}`,
+      `  AND TABLE_NAME = '${escapedTable}'`,
+      'ORDER BY ORDINAL_POSITION;',
+    ].join('\n');
+  }
+
+  if (engine === 'sqlite') {
+    return `PRAGMA table_info("${table.replace(/"/g, '""')}");`;
+  }
+
+  if (engine === 'duckdb') {
+    return [
+      'SELECT column_name, data_type, is_nullable, column_default',
+      'FROM information_schema.columns',
+      `WHERE table_name = '${escapedTable}'`,
+      'ORDER BY ordinal_position;',
+    ].join('\n');
+  }
+
+  if (engine === 'clickhouse') {
+    const dbCond = schema ? `database = '${escapedSchema}' AND ` : '';
+    return [
+      'SELECT name, type, default_kind, default_expression, comment',
+      'FROM system.columns',
+      `WHERE ${dbCond}table = '${escapedTable}'`,
+      'ORDER BY position;',
+    ].join('\n');
+  }
+
+  if (engine === 'mssql') {
+    const schemaCond = schema ? `TABLE_SCHEMA = '${escapedSchema}' AND ` : '';
+    return [
+      'SELECT ORDINAL_POSITION, COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT',
+      'FROM INFORMATION_SCHEMA.COLUMNS',
+      `WHERE ${schemaCond}TABLE_NAME = '${escapedTable}'`,
+      'ORDER BY ORDINAL_POSITION;',
+    ].join('\n');
+  }
+
+  if (engine === 'oracle' || engine === 'dm8') {
+    return [
+      'SELECT COLUMN_ID, COLUMN_NAME, DATA_TYPE, NULLABLE, DATA_DEFAULT',
+      'FROM USER_TAB_COLUMNS',
+      `WHERE TABLE_NAME = '${escapedTable.toUpperCase()}'`,
+      'ORDER BY COLUMN_ID;',
+    ].join('\n');
+  }
+
+  if (engine === 'mongodb') {
+    return JSON.stringify({ collection: table, filter: {}, limit: 5 }, null, 2);
+  }
+
+  if (engine === 'elasticsearch') {
+    return JSON.stringify(
+      { index: table, query: { match_all: {} }, size: 5, from: 0 },
+      null,
+      2,
+    );
+  }
+
+  if (engine === 'redis' || engine === 'valkey') {
+    return table.endsWith('*') ? `SCAN 0 MATCH ${table} COUNT 20` : `TYPE ${table}`;
+  }
+
+  return [
+    'SELECT ordinal_position, column_name, data_type, is_nullable, column_default',
+    'FROM information_schema.columns',
+    `WHERE table_name = '${escapedTable}'`,
+    'ORDER BY ordinal_position;',
+  ].join('\n');
+}
+
+export function buildCountTableQuery(
+  engine: DbEngineId,
+  schema: string,
+  table: string,
+): string {
+  if (engine === 'mongodb') {
+    return JSON.stringify({ collection: table, filter: {}, limit: 100 }, null, 2);
+  }
+  if (engine === 'elasticsearch') {
+    return JSON.stringify(
+      { index: table, query: { match_all: {} }, size: 0, from: 0 },
+      null,
+      2,
+    );
+  }
+  if (engine === 'redis' || engine === 'valkey') {
+    return 'DBSIZE';
+  }
+  const qTable = formatQualifiedTable(engine, schema, table);
+  return `SELECT COUNT(*) AS total_rows\nFROM ${qTable};`;
+}
+
+export type SqlRefineAction = 'expand-columns' | 'add-where' | 'add-order-by' | 'set-limit-200';
+
+export interface SqlRefineContext {
+  engine: DbEngineId;
+  schema?: string;
+  table?: string;
+  columns?: Array<{ name: string; isPrimaryKey?: boolean }>;
+}
+
+function insertClauseBefore(
+  sql: string,
+  clause: string,
+  anchorRegex: RegExp,
+): string {
+  const m = anchorRegex.exec(sql);
+  if (m && m.index !== undefined) {
+    const before = sql.slice(0, m.index).trimEnd();
+    const after = sql.slice(m.index);
+    return `${before}${clause}\n${after}`;
+  }
+  return `${sql.trimEnd()}${clause}`;
+}
+
+export function refineSqlDraft(
+  sql: string,
+  action: SqlRefineAction,
+  ctx: SqlRefineContext,
+): string {
+  const { engine, columns = [] } = ctx;
+  const isDocOrKv =
+    engine === 'mongodb' ||
+    engine === 'elasticsearch' ||
+    engine === 'redis' ||
+    engine === 'valkey';
+
+  if (isDocOrKv) {
+    if (action === 'set-limit-200' && (engine === 'mongodb' || engine === 'elasticsearch')) {
+      try {
+        const parsed = JSON.parse(sql) as Record<string, unknown>;
+        if (engine === 'mongodb') parsed.limit = 200;
+        else parsed.size = 200;
+        return JSON.stringify(parsed, null, 2);
+      } catch {
+        return sql;
+      }
+    }
+    return sql;
+  }
+
+  const quote = getEngineQuote(engine);
+  const trimmed = sql.trim();
+  const hasSemi = trimmed.endsWith(';');
+  const body = hasSemi ? trimmed.slice(0, -1).trimEnd() : trimmed;
+  const suffix = hasSemi ? ';' : '';
+
+  if (action === 'expand-columns') {
+    if (columns.length === 0 || !/\bSELECT\s+\*/i.test(body)) {
+      return sql;
+    }
+    const colList = columns.map((c) => `  ${quoteIdent(c.name, quote)}`).join(',\n');
+    return `${body.replace(/\bSELECT\s+\*/i, `SELECT\n${colList}`)}${suffix}`;
+  }
+
+  if (action === 'add-where') {
+    const pickCol = columns.find((c) => !c.isPrimaryKey)?.name ?? columns[0]?.name ?? 'id';
+    const quotedCol = quoteIdent(pickCol, quote);
+    if (/\bWHERE\b/i.test(body)) {
+      const next = insertClauseBefore(
+        body,
+        `\n  AND ${quotedCol} = ''`,
+        /\b(?:GROUP\s+BY|ORDER\s+BY|LIMIT|OFFSET)\b/i,
+      );
+      return `${next}${suffix}`;
+    }
+    const next = insertClauseBefore(
+      body,
+      `\nWHERE ${quotedCol} = ''`,
+      /\b(?:GROUP\s+BY|ORDER\s+BY|LIMIT|OFFSET)\b/i,
+    );
+    return `${next}${suffix}`;
+  }
+
+  if (action === 'add-order-by') {
+    if (/\bORDER\s+BY\b/i.test(body)) {
+      if (/\bORDER\s+BY\b[^\n;]*\bDESC\b/i.test(body)) {
+        return `${body.replace(/(\bORDER\s+BY\b[^\n;]*?)\bDESC\b/i, '$1ASC')}${suffix}`;
+      }
+      if (/\bORDER\s+BY\b[^\n;]*\bASC\b/i.test(body)) {
+        return `${body.replace(/(\bORDER\s+BY\b[^\n;]*?)\bASC\b/i, '$1DESC')}${suffix}`;
+      }
+      return `${body.replace(/(\bORDER\s+BY\b[^\n;]*)/i, '$1 DESC')}${suffix}`;
+    }
+    const pickCol = columns.find((c) => c.isPrimaryKey)?.name ?? columns[0]?.name ?? 'id';
+    const quotedCol = quoteIdent(pickCol, quote);
+    const next = insertClauseBefore(
+      body,
+      `\nORDER BY ${quotedCol} DESC`,
+      /\b(?:LIMIT|OFFSET)\b/i,
+    );
+    return `${next}${suffix}`;
+  }
+
+  // set-limit-200
+  if (engine === 'mssql') {
+    if (/\bTOP\s+\d+/i.test(body)) {
+      return `${body.replace(/\bTOP\s+\d+/i, 'TOP 200')}${suffix}`;
+    }
+    if (/\bFETCH\s+NEXT\s+\d+\s+ROWS\b/i.test(body)) {
+      return `${body.replace(/\bFETCH\s+NEXT\s+\d+\s+ROWS\b/i, 'FETCH NEXT 200 ROWS')}${suffix}`;
+    }
+    return `${body.replace(/\bSELECT\s+/i, 'SELECT TOP 200 ')}${suffix}`;
+  }
+
+  if (/\bLIMIT\s+\d+/i.test(body)) {
+    return `${body.replace(/\bLIMIT\s+\d+/i, 'LIMIT 200')}${suffix}`;
+  }
+  return `${body}\nLIMIT 200;`;
+}

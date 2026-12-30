@@ -6,8 +6,10 @@ import {
   Play,
   RefreshCw,
   RotateCw,
+  Sparkles,
   Square,
 } from 'lucide-react';
+import { buildSshContainerLogPrompt } from '../ssh/sshChatPrompts';
 import {
   getDockerOverview,
   getK8sOverview,
@@ -17,7 +19,11 @@ import {
   type K8sOverviewResponse,
 } from './workbenchApi';
 
-export function OpsContainersPanel() {
+export function OpsContainersPanel({
+  onAttachToChat,
+}: {
+  onAttachToChat?: (prompt: string) => void;
+} = {}) {
   const [subTab, setSubTab] = useState<'docker' | 'k8s'>('docker');
   const [docker, setDocker] = useState<DockerOverviewResponse | null>(null);
   const [k8s, setK8s] = useState<K8sOverviewResponse | null>(null);
@@ -362,17 +368,38 @@ export function OpsContainersPanel() {
           className="space-y-1.5 rounded-xl border p-3"
           style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="font-mono font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
               {logTitle}
             </span>
-            <button
-              type="button"
-              onClick={() => setLogTitle(null)}
-              className="cursor-pointer opacity-60 hover:opacity-100"
-            >
-              关闭
-            </button>
+            <div className="flex items-center gap-2">
+              {onAttachToChat && logOutput && (
+                <button
+                  type="button"
+                  data-testid="ops-containers-ask-ai"
+                  onClick={() =>
+                    onAttachToChat(
+                      buildSshContainerLogPrompt({ title: logTitle, output: logOutput }),
+                    )
+                  }
+                  className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-accent-primary)',
+                  }}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>交给 AI 归因</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setLogTitle(null)}
+                className="cursor-pointer opacity-60 hover:opacity-100"
+              >
+                关闭
+              </button>
+            </div>
           </div>
           <pre
             className="max-h-72 overflow-auto rounded-lg border p-2.5 font-mono text-[11px]"

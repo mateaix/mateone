@@ -10,10 +10,14 @@ import sqlEditorSrc from '../features/database/DbSqlCodeEditor.tsx?raw';
 import inlineCardsSrc from '../features/database/DbInlineChatCards.tsx?raw';
 import structurePanelSrc from '../features/database/DbTableStructurePanel.tsx?raw';
 import dataBrowserSrc from '../features/database/DbTableDataBrowser.tsx?raw';
+import appTsxSrc from '../App.tsx?raw';
 import {
   buildBrowseTableQuery,
+  buildCountTableQuery,
+  buildStructureTableQuery,
   formatBytes,
   formatRowCount,
+  refineSqlDraft,
 } from '../features/database/dbFormatters';
 import mcpToolLoopSrc from '../features/workspace/mcpToolLoop.ts?raw';
 import persistedToolsSrc from '../features/workspace/PersistedToolCallsFold.tsx?raw';
@@ -376,6 +380,102 @@ describe('database connector integration', () => {
     expect(drawerSrc).toContain('timeoutSecs');
     expect(structurePanelSrc).not.toContain('--mo-bg-app');
     expect(dataBrowserSrc).not.toContain('--mo-bg-app');
+    expect(drawerSrc).not.toContain('--mo-bg-app');
+  });
+
+  it('builds dialect structure/count SQL, refines drafts, and wires table quick actions into SQL console', () => {
+    const pgStruct = buildStructureTableQuery('postgresql', 'public', "user's_tbl");
+    expect(pgStruct).toContain('FROM information_schema.columns');
+    expect(pgStruct).toContain("table_schema = 'public'");
+    expect(pgStruct).toContain("table_name = 'user''s_tbl'");
+
+    const mysqlStruct = buildStructureTableQuery('mysql', '', 'orders');
+    expect(mysqlStruct).toContain('TABLE_SCHEMA = DATABASE()');
+    expect(mysqlStruct).toContain("TABLE_NAME = 'orders'");
+
+    expect(buildStructureTableQuery('sqlite', 'main', 'items')).toBe('PRAGMA table_info("items");');
+    expect(buildStructureTableQuery('clickhouse', 'analytics', 'events')).toContain('FROM system.columns');
+    expect(buildStructureTableQuery('mssql', 'dbo', 'logs')).toContain('FROM INFORMATION_SCHEMA.COLUMNS');
+    expect(buildStructureTableQuery('oracle', 'HR', 'employees')).toContain("TABLE_NAME = 'EMPLOYEES'");
+    expect(JSON.parse(buildStructureTableQuery('mongodb', 'app', 'users'))).toEqual({
+      collection: 'users',
+      filter: {},
+      limit: 5,
+    });
+    expect(JSON.parse(buildStructureTableQuery('elasticsearch', '_all', 'logs'))).toEqual({
+      index: 'logs',
+      query: { match_all: {} },
+      size: 5,
+      from: 0,
+    });
+    expect(buildStructureTableQuery('redis', 'db0', 'sess:*')).toBe('SCAN 0 MATCH sess:* COUNT 20');
+    expect(buildStructureTableQuery('redis', 'db0', 'sess:1')).toBe('TYPE sess:1');
+
+    expect(buildCountTableQuery('postgresql', 'public', 'orders')).toBe(
+      'SELECT COUNT(*) AS total_rows\nFROM "public"."orders";',
+    );
+    expect(buildCountTableQuery('mysql', 'shop', 'orders')).toBe(
+      'SELECT COUNT(*) AS total_rows\nFROM `shop`.`orders`;',
+    );
+    expect(buildCountTableQuery('mssql', 'dbo', 'orders')).toBe(
+      'SELECT COUNT(*) AS total_rows\nFROM [dbo].[orders];',
+    );
+    expect(buildCountTableQuery('redis', 'db0', 'k')).toBe('DBSIZE');
+    expect(JSON.parse(buildCountTableQuery('elasticsearch', '_all', 'logs')).size).toBe(0);
+
+    const cols = [
+      { name: 'id', isPrimaryKey: true },
+      { name: 'status', isPrimaryKey: false },
+    ];
+    const basePg = 'SELECT *\nFROM "public"."orders"\nLIMIT 50;';
+    expect(refineSqlDraft(basePg, 'expand-columns', { engine: 'postgresql', columns: cols })).toBe(
+      'SELECT\n  "id",\n  "status"\nFROM "public"."orders"\nLIMIT 50;',
+    );
+
+    const withWhere = refineSqlDraft(basePg, 'add-where', { engine: 'postgresql', columns: cols });
+    expect(withWhere).toBe('SELECT *\nFROM "public"."orders"\nWHERE "status" = \'\'\nLIMIT 50;');
+
+    const withAnd = refineSqlDraft(withWhere, 'add-where', { engine: 'postgresql', columns: cols });
+    expect(withAnd).toBe(
+      'SELECT *\nFROM "public"."orders"\nWHERE "status" = \'\'\n  AND "status" = \'\'\nLIMIT 50;',
+    );
+
+    const withOrder = refineSqlDraft(withWhere, 'add-order-by', { engine: 'postgresql', columns: cols });
+    expect(withOrder).toBe(
+      'SELECT *\nFROM "public"."orders"\nWHERE "status" = \'\'\nORDER BY "id" DESC\nLIMIT 50;',
+    );
+    expect(refineSqlDraft(withOrder, 'add-order-by', { engine: 'postgresql', columns: cols })).toBe(
+      'SELECT *\nFROM "public"."orders"\nWHERE "status" = \'\'\nORDER BY "id" ASC\nLIMIT 50;',
+    );
+
+    expect(refineSqlDraft(basePg, 'set-limit-200', { engine: 'postgresql' })).toBe(
+      'SELECT *\nFROM "public"."orders"\nLIMIT 200;',
+    );
+    expect(
+      refineSqlDraft('SELECT *\nFROM "public"."orders";', 'set-limit-200', { engine: 'postgresql' }),
+    ).toBe('SELECT *\nFROM "public"."orders"\nLIMIT 200;');
+    expect(
+      refineSqlDraft('SELECT TOP 50 * FROM [dbo].[orders];', 'set-limit-200', { engine: 'mssql' }),
+    ).toBe('SELECT TOP 200 * FROM [dbo].[orders];');
+
+    expect(drawerSrc).toContain('runTableSqlInConsole');
+    expect(drawerSrc).toContain('table-action-data');
+    expect(drawerSrc).toContain('table-action-structure');
+    expect(drawerSrc).toContain('table-action-count');
+    expect(drawerSrc).toContain('sql-active-table-bar');
+    expect(drawerSrc).not.toContain('--mo-bg-app');
+  });
+
+  it('aligns DatabaseWorkbenchView page header and full-bleed layout with GitStudioView', () => {
+    expect(appTsxSrc).toContain("section === 'database'");
+    expect(appTsxSrc).toContain('desktopSidebarCollapsed={desktopSidebarCollapsed}');
+    expect(appTsxSrc).toContain('onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}');
+    expect(drawerSrc).toContain('database-workbench-header');
+    expect(drawerSrc).toContain('getMainHeaderLeftPaddingClass');
+    expect(drawerSrc).toContain('ThemeLanguageControls');
+    expect(drawerSrc).toContain('DesktopWindowControls');
+    expect(drawerSrc).toContain('flex min-h-0 flex-1 overflow-hidden');
+    expect(drawerSrc).toContain('w-[268px]');
     expect(drawerSrc).not.toContain('--mo-bg-app');
   });
 });

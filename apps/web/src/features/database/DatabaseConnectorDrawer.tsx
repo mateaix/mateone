@@ -10,6 +10,8 @@ import {
   History,
   Loader2,
   Lock,
+  Menu,
+  PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -25,6 +27,9 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { DesktopWindowControls } from '../../components/DesktopWindowControls';
+import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
+import { getMainHeaderLeftPaddingClass, useDesktopChrome } from '../../lib/desktopChrome';
 import { sshTransport } from '../ssh/sshTransport';
 import type { SshHostAsset } from '../ssh/sshTypes';
 import {
@@ -60,7 +65,15 @@ import {
 } from './dbApi';
 import { DbApprovalCard } from './DbApprovalCard';
 import { DbErDiagramPanel } from './DbErDiagramPanel';
-import { formatBytes, formatRowCount } from './dbFormatters';
+import {
+  buildBrowseTableQuery,
+  buildCountTableQuery,
+  buildStructureTableQuery,
+  formatBytes,
+  formatRowCount,
+  refineSqlDraft,
+  type SqlRefineAction,
+} from './dbFormatters';
 import { DbInspectionReportPanel } from './DbInspectionReportPanel';
 import { DbQueryResultCard } from './DbQueryResultCard';
 import { DbSqlCodeEditor } from './DbSqlCodeEditor';
@@ -144,6 +157,9 @@ export function DatabaseConnectorDrawer({
   initialConnectionId,
   initialSql,
   workspaceRoot,
+  onOpenMobileMenu,
+  desktopSidebarCollapsed,
+  onToggleDesktopSidebar,
   onClose,
   onAttachToChat,
 }: {
@@ -153,10 +169,14 @@ export function DatabaseConnectorDrawer({
   initialConnectionId?: string;
   initialSql?: string;
   workspaceRoot?: string;
+  onOpenMobileMenu?: () => void;
+  desktopSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
   onClose: () => void;
   onAttachToChat?: (prompt: string) => void;
 }) {
   const isPage = mode === 'page';
+  const chrome = useDesktopChrome();
   const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [connections, setConnections] = useState<DbConnectionAsset[]>([]);
   const [sshHosts, setSshHosts] = useState<SshHostAsset[]>([]);
@@ -296,6 +316,10 @@ export function DatabaseConnectorDrawer({
     () => readInspectHistory(),
   );
   const [nlQuestion, setNlQuestion] = useState('');
+  const [sqlContextBadge, setSqlContextBadge] = useState<{
+    tableName: string;
+    kind: 'data' | 'structure' | 'count' | 'custom';
+  } | null>(null);
   const [inspectBusy, setInspectBusy] = useState(false);
   const [auditEntries, setAuditEntries] = useState<DbAuditEntry[]>([]);
   const [auditBusy, setAuditBusy] = useState(false);
@@ -624,6 +648,7 @@ export function DatabaseConnectorDrawer({
     setTableDetail(null);
     setTableDetailsMap({});
     setExpandedTables(new Set());
+    setSqlContextBadge(null);
     void listDbSchemas(activeId)
       .then((res) => {
         if (cancelled) return;
@@ -727,10 +752,50 @@ export function DatabaseConnectorDrawer({
     await ensureTableDetail(tb);
   };
 
-  const handleInspectTable = async (tb: TableSummary) => {
-    const query = `SELECT *\nFROM ${tb.name}\nLIMIT 50;`;
-    setSqlText(query);
-    await ensureTableDetail(tb);
+  const runTableSqlInConsole = useCallback(
+    (tb: TableSummary, kind: 'data' | 'structure' | 'count', engine: DbEngineId) => {
+      const sql =
+        kind === 'data'
+          ? buildBrowseTableQuery(engine, tb.schema, tb.name, { limit: 50, offset: 0 })
+          : kind === 'structure'
+            ? buildStructureTableQuery(engine, tb.schema, tb.name)
+            : buildCountTableQuery(engine, tb.schema, tb.name);
+      const tableName = tb.schema && engine !== 'sqlite' ? `${tb.schema}.${tb.name}` : tb.name;
+      setConsoleView('sql');
+      setSqlText(sql);
+      setSqlContextBadge({ tableName, kind });
+      void ensureTableDetail(tb);
+      void handleRunSql(sql);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ensureTableDetail, setSqlText, activeId, recordSqlHistory],
+  );
+
+  const handleApplySqlRefine = (
+    action: SqlRefineAction,
+    engine: DbEngineId,
+    autoRun = false,
+  ) => {
+    const nextSql = refineSqlDraft(sqlText, action, {
+      engine,
+      schema: selectedTable?.schema,
+      table: selectedTable?.name,
+      columns: tableDetail?.columns,
+    });
+    setSqlText(nextSql);
+    if (selectedTable) {
+      const tableName =
+        selectedTable.schema && engine !== 'sqlite'
+          ? `${selectedTable.schema}.${selectedTable.name}`
+          : selectedTable.name;
+      setSqlContextBadge((prev) => ({
+        tableName,
+        kind: prev?.tableName === tableName ? prev.kind : 'custom',
+      }));
+    }
+    if (autoRun) {
+      void handleRunSql(nextSql);
+    }
   };
 
   const handleLoadAudit = useCallback(async () => {
@@ -826,12 +891,15 @@ export function DatabaseConnectorDrawer({
 
   if (!open) return null;
 
+  const activeConn = connections.find((c) => c.id === activeId);
+  const activeEngine: DbEngineId = activeConn?.engine ?? 'postgresql';
+
   const panel = (
     <div
       data-testid={isPage ? 'database-workbench-view' : 'db-connector-drawer'}
       className={
         isPage
-          ? 'flex h-full w-full flex-col'
+          ? 'flex h-full min-h-0 w-full flex-col overflow-hidden'
           : 'flex h-full w-full max-w-2xl flex-col border-l shadow-2xl'
       }
       style={{
@@ -841,25 +909,166 @@ export function DatabaseConnectorDrawer({
       }}
     >
         {/* Header */}
-        <div
-          className="flex items-center justify-between border-b px-4 py-3"
-          style={{
-            borderColor: 'var(--mo-border-default)',
-            backgroundColor: 'var(--mo-bg-surface)',
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <Database className="h-4.5 w-4.5" style={{ color: 'var(--mo-accent-primary)' }} />
-            <div>
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                {isPage ? '数据库工作台' : '数据库连接器'}
-              </h2>
-              <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                自动识别多数据库 · SSH 隧道 · AST 安全查询 · 真实巡检
-              </p>
+        {isPage ? (
+          <header
+            data-tauri-drag-region={chrome.dragRegion}
+            data-testid="database-workbench-header"
+            className={`flex h-12 shrink-0 items-center justify-between gap-2 border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, Boolean(desktopSidebarCollapsed))}`}
+            style={{
+              backgroundColor: 'var(--mo-bg-canvas)',
+              borderColor: 'var(--mo-border-default)',
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {onOpenMobileMenu && (
+                <button
+                  type="button"
+                  onClick={onOpenMobileMenu}
+                  className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:hidden"
+                  style={{ borderColor: 'var(--mo-border-default)' }}
+                  aria-label="打开导航"
+                >
+                  <Menu className="h-4 w-4" />
+                </button>
+              )}
+              {desktopSidebarCollapsed && onToggleDesktopSidebar && (
+                <button
+                  type="button"
+                  onClick={onToggleDesktopSidebar}
+                  className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:inline-flex"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  title="展开侧边栏"
+                >
+                  <PanelLeft className="h-4 w-4" />
+                </button>
+              )}
+              <Database className="h-4 w-4 shrink-0" style={{ color: 'var(--mo-fg-primary)' }} />
+              <span className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                数据库
+              </span>
+              <span
+                className="mx-1 hidden h-4 w-px shrink-0 sm:inline-block"
+                style={{ backgroundColor: 'var(--mo-border-default)' }}
+              />
+              <div data-tauri-drag-region="false" className="flex min-w-0 items-center gap-1.5">
+                {activeConn && <DbEngineIcon engine={activeConn.engine} size={16} />}
+                <select
+                  value={activeId}
+                  onChange={(e) => setActiveId(e.target.value)}
+                  className="h-7 max-w-[240px] cursor-pointer rounded-md border px-2 text-xs font-medium outline-none"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                >
+                  <option value="">选择数据源...</option>
+                  {connections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({DB_ENGINE_META[c.engine]?.label ?? c.engine})
+                    </option>
+                  ))}
+                </select>
+                {activeConn && (
+                  <span
+                    className={`hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase sm:inline-flex ${
+                      activeConn.environment === 'prod'
+                        ? 'bg-red-500/12 text-red-600 dark:text-red-300'
+                        : activeConn.environment === 'staging'
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {activeConn.environment}
+                  </span>
+                )}
+                {activeConn?.readOnlyLock && (
+                  <span
+                    className="hidden shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium md:inline-flex"
+                    style={{ backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-muted)' }}
+                    title="只读保护已开启"
+                  >
+                    <Lock className="h-2.5 w-2.5" />
+                    只读
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-          {!isPage && (
+
+            <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1.5">
+              {tab === 'console' && (
+                <button
+                  type="button"
+                  onClick={() => void handleLoadTables()}
+                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  title="刷新表列表"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">刷新表</span>
+                </button>
+              )}
+              {tab === 'connections' && (
+                <button
+                  type="button"
+                  onClick={() => void reload()}
+                  className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  title="刷新连接列表"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+              {tab === 'inspect' && (
+                <button
+                  type="button"
+                  onClick={inspectBusy ? () => inspectAbortRef.current?.abort() : handleInspect}
+                  disabled={!activeId}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white disabled:opacity-50"
+                  style={{ backgroundColor: inspectBusy ? '#dc2626' : 'var(--mo-accent-primary)' }}
+                >
+                  {inspectBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Activity className="h-3.5 w-3.5" />
+                  )}
+                  <span className="hidden sm:inline">{inspectBusy ? '取消巡检' : '运行巡检'}</span>
+                </button>
+              )}
+              {tab === 'audit' && (
+                <button
+                  type="button"
+                  onClick={() => void handleLoadAudit()}
+                  className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
+                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                  title="刷新审计账本"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${auditBusy ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+              <ThemeLanguageControls variant="icon" />
+              <DesktopWindowControls chrome={chrome} />
+            </div>
+          </header>
+        ) : (
+          <div
+            className="flex items-center justify-between border-b px-4 py-3"
+            style={{
+              borderColor: 'var(--mo-border-default)',
+              backgroundColor: 'var(--mo-bg-surface)',
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <Database className="h-4.5 w-4.5" style={{ color: 'var(--mo-accent-primary)' }} />
+              <div>
+                <h2 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                  数据库连接器
+                </h2>
+                <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                  自动识别多数据库 · SSH 隧道 · AST 安全查询 · 真实巡检
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={onClose}
@@ -869,48 +1078,142 @@ export function DatabaseConnectorDrawer({
             >
               <X className="h-4 w-4" />
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
-        {/* Tabs */}
+        {/* Sub-navigation Tabs */}
         <div
-          className="flex items-center gap-1 border-b px-4 pt-2"
+          className={`flex shrink-0 items-center justify-between gap-2 border-b ${
+            isPage ? 'px-3' : 'px-4 pt-2'
+          }`}
           style={{
             borderColor: 'var(--mo-border-default)',
             backgroundColor: 'var(--mo-bg-surface)',
           }}
         >
-          {(
-            [
-              ['connections', '连接与自动发现'],
-              ['console', '表结构与查询'],
-              ['inspect', '数据源巡检'],
-              ['audit', '安全与审计'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className="inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors"
-              style={{
-                borderColor: tab === id ? 'var(--mo-accent-primary)' : 'transparent',
-                color: tab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-              }}
-            >
-              <span>{label}</span>
-              {id === 'audit' && pendingProposals.length > 0 && (
-                <span className="rounded-full bg-red-500 px-1.5 py-0.2 text-[10px] font-semibold text-white">
-                  {pendingProposals.length}
-                </span>
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+            {(
+              [
+                ['connections', '连接与自动发现', Database],
+                ['console', '表结构与查询', Table2],
+                ['inspect', '数据源巡检', Activity],
+                ['audit', '安全与审计', ShieldCheck],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors ${
+                  isPage ? 'py-2' : 'pb-2'
+                }`}
+                style={{
+                  borderColor:
+                    tab === id
+                      ? isPage
+                        ? 'var(--mo-fg-primary)'
+                        : 'var(--mo-accent-primary)'
+                      : 'transparent',
+                  color: tab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                }}
+              >
+                {isPage && <Icon className="h-3.5 w-3.5" />}
+                <span>{label}</span>
+                {id === 'connections' && isPage && connections.length > 0 && (
+                  <span
+                    className="rounded-full px-1.5 py-0 text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                      color: 'var(--mo-fg-muted)',
+                    }}
+                  >
+                    {connections.length}
+                  </span>
+                )}
+                {id === 'audit' && pendingProposals.length > 0 && (
+                  <span className="rounded-full bg-red-500 px-1.5 py-0.2 text-[10px] font-semibold text-white">
+                    {pendingProposals.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {isPage && (
+            <div className="flex shrink-0 items-center gap-2 py-1">
+              {notice && !error && (
+                <div className="hidden max-w-[260px] items-center gap-1 rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 xl:inline-flex dark:text-emerald-300">
+                  <span className="truncate">{notice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setNotice(null)}
+                    aria-label="关闭提示"
+                    className="shrink-0 cursor-pointer opacity-70 hover:opacity-100"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
               )}
-            </button>
-          ))}
+              {tab === 'console' && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setExplorerOpen((v) => !v)}
+                    title={explorerOpen ? '收起对象浏览器' : '展开对象浏览器'}
+                    className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border"
+                    style={{
+                      borderColor: 'var(--mo-border-default)',
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                      color: 'var(--mo-fg-secondary)',
+                    }}
+                  >
+                    {explorerOpen ? (
+                      <PanelLeftClose className="h-3.5 w-3.5" />
+                    ) : (
+                      <PanelLeftOpen className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <div
+                    className="inline-flex rounded-lg border p-0.5 text-[11px]"
+                    style={{
+                      borderColor: 'var(--mo-border-default)',
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                    }}
+                  >
+                    {(
+                      [
+                        { id: 'browse', label: '数据浏览' },
+                        { id: 'structure', label: '表结构' },
+                        { id: 'sql', label: 'SQL 控制台' },
+                        { id: 'er', label: 'ER 关系图' },
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        data-testid={`db-console-mode-${mode.id}`}
+                        onClick={() => setConsoleView(mode.id)}
+                        className="cursor-pointer rounded-md px-2 py-0.5 font-medium"
+                        style={{
+                          backgroundColor:
+                            consoleView === mode.id ? 'var(--mo-bg-elevated)' : 'transparent',
+                          color:
+                            consoleView === mode.id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                        }}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Notices */}
-        {(error || notice) && (
-          <div className="space-y-1 px-4 pt-2.5">
+        {(error || (!isPage && notice)) && (
+          <div className={isPage ? 'shrink-0 border-b px-3 py-1.5' : 'space-y-1 px-4 pt-2.5'} style={isPage ? { borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' } : undefined}>
             {error && (
               <div className="flex items-start justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-600 dark:text-red-300">
                 <span className="min-w-0 flex-1 break-words">{error}</span>
@@ -924,7 +1227,7 @@ export function DatabaseConnectorDrawer({
                 </button>
               </div>
             )}
-            {notice && !error && (
+            {!isPage && notice && !error && (
               <div className="flex items-start justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
                 <span className="min-w-0 flex-1 break-words">{notice}</span>
                 <button
@@ -941,8 +1244,22 @@ export function DatabaseConnectorDrawer({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className={isPage ? 'mx-auto w-full max-w-6xl space-y-4' : 'space-y-4'}>
+        <div
+          className={
+            isPage && tab === 'console'
+              ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+              : 'min-h-0 flex-1 overflow-y-auto p-4'
+          }
+        >
+          <div
+            className={
+              isPage && tab === 'console'
+                ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+                : isPage
+                  ? 'mx-auto w-full max-w-6xl space-y-4'
+                  : 'space-y-4'
+            }
+          >
           {tab === 'connections' && (
             <div className="space-y-4">
               {/* Smart DSN bar */}
@@ -1740,95 +2057,109 @@ export function DatabaseConnectorDrawer({
             </div>
           )}
 
-          {tab === 'console' && (() => {
-            const activeConn = connections.find((c) => c.id === activeId);
-            const activeEngine: DbEngineId = activeConn?.engine ?? 'postgresql';
-            return (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setExplorerOpen((v) => !v)}
-                    title={explorerOpen ? '收起对象浏览器' : '展开对象浏览器'}
-                    className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border"
-                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-secondary)' }}
-                  >
-                    {explorerOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
-                  </button>
-                  <select
-                    value={activeId}
-                    onChange={(e) => setActiveId(e.target.value)}
-                    className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-primary)' }}
-                  >
-                    <option value="">选择数据源...</option>
-                    {connections.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({DB_ENGINE_META[c.engine]?.label ?? c.engine})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => void handleLoadTables()}
-                    className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs"
-                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-primary)' }}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    刷新表
-                  </button>
-                </div>
-                <div
-                  className="inline-flex rounded-lg border p-0.5 text-[11px]"
-                  style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-                >
-                  {(
-                    [
-                      { id: 'browse', label: '数据浏览' },
-                      { id: 'structure', label: '表结构' },
-                      { id: 'sql', label: 'SQL 控制台' },
-                      { id: 'er', label: 'ER 关系图' },
-                    ] as const
-                  ).map((mode) => (
+          {tab === 'console' && (
+            <div
+              className={
+                isPage
+                  ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+                  : 'space-y-3'
+              }
+            >
+              {!isPage && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
-                      key={mode.id}
                       type="button"
-                      data-testid={`db-console-mode-${mode.id}`}
-                      onClick={() => setConsoleView(mode.id)}
-                      className="cursor-pointer rounded-md px-2.5 py-1 font-medium"
-                      style={{
-                        backgroundColor: consoleView === mode.id ? 'var(--mo-bg-elevated)' : 'transparent',
-                        color: consoleView === mode.id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-                      }}
+                      onClick={() => setExplorerOpen((v) => !v)}
+                      title={explorerOpen ? '收起对象浏览器' : '展开对象浏览器'}
+                      className="mo-hover inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-secondary)' }}
                     >
-                      {mode.label}
+                      {explorerOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
                     </button>
-                  ))}
+                    <select
+                      value={activeId}
+                      onChange={(e) => setActiveId(e.target.value)}
+                      className="rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-primary)' }}
+                    >
+                      <option value="">选择数据源...</option>
+                      {connections.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({DB_ENGINE_META[c.engine]?.label ?? c.engine})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadTables()}
+                      className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs"
+                      style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-primary)' }}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      刷新表
+                    </button>
+                  </div>
+                  <div
+                    className="inline-flex rounded-lg border p-0.5 text-[11px]"
+                    style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
+                  >
+                    {(
+                      [
+                        { id: 'browse', label: '数据浏览' },
+                        { id: 'structure', label: '表结构' },
+                        { id: 'sql', label: 'SQL 控制台' },
+                        { id: 'er', label: 'ER 关系图' },
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        data-testid={`db-console-mode-${mode.id}`}
+                        onClick={() => setConsoleView(mode.id)}
+                        className="cursor-pointer rounded-md px-2.5 py-1 font-medium"
+                        style={{
+                          backgroundColor: consoleView === mode.id ? 'var(--mo-bg-elevated)' : 'transparent',
+                          color: consoleView === mode.id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                        }}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {consoleView === 'er' ? (
-                <DbErDiagramPanel
-                  connectionId={activeId}
-                  tables={tables}
-                  loadTableDetail={(tb) => describeDbTable(activeId, tb.name, tb.schema)}
-                  onSelectTableQuery={(tb) => {
-                    setSqlText(`SELECT *\nFROM ${tb.name}\nLIMIT 50;`);
-                    setConsoleView('sql');
-                  }}
-                />
+                <div className={isPage ? 'min-h-0 flex-1 overflow-auto p-3' : undefined}>
+                  <DbErDiagramPanel
+                    connectionId={activeId}
+                    tables={tables}
+                    loadTableDetail={(tb) => describeDbTable(activeId, tb.name, tb.schema)}
+                    onSelectTableQuery={(tb) => {
+                      runTableSqlInConsole(tb, 'data', activeEngine);
+                    }}
+                  />
+                </div>
               ) : (
                 <div
-                  className={`grid gap-3 ${
-                    explorerOpen ? 'grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)]' : 'grid-cols-1'
-                  }`}
+                  className={
+                    isPage
+                      ? 'flex min-h-0 flex-1 overflow-hidden'
+                      : `grid gap-3 ${
+                          explorerOpen ? 'grid-cols-1 lg:grid-cols-[272px_minmax(0,1fr)]' : 'grid-cols-1'
+                        }`
+                  }
                 >
                   {/* Left Schema & Table Explorer */}
                   {explorerOpen && (
                     <aside
                       data-testid="sql-schema-explorer"
-                      className="flex max-h-[540px] flex-col overflow-hidden rounded-xl border text-[11px]"
+                      className={
+                        isPage
+                          ? 'flex h-full min-h-0 w-[268px] shrink-0 flex-col overflow-hidden border-r text-[11px]'
+                          : 'flex max-h-[540px] flex-col overflow-hidden rounded-xl border text-[11px]'
+                      }
                       style={{
                         borderColor: 'var(--mo-border-default)',
                         backgroundColor: 'var(--mo-bg-surface)',
@@ -1891,10 +2222,20 @@ export function DatabaseConnectorDrawer({
                             {visibleTables.map((tb) => {
                               const key = `${tb.schema}.${tb.name}`;
                               const isExp = expandedTables.has(key);
+                              const isSelected =
+                                selectedTable?.schema === tb.schema &&
+                                selectedTable?.name === tb.name;
                               const detail = tableDetailsMap[key];
                               return (
                                 <li key={key} className="rounded-lg">
-                                  <div className="mo-hover group flex items-center justify-between gap-1 rounded-md px-1.5 py-1">
+                                  <div
+                                    className="mo-hover group flex items-center justify-between gap-1 rounded-md px-1.5 py-1"
+                                    style={{
+                                      backgroundColor: isSelected
+                                        ? 'rgba(59,130,246,0.10)'
+                                        : undefined,
+                                    }}
+                                  >
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -1942,11 +2283,9 @@ export function DatabaseConnectorDrawer({
                                     <div className="flex shrink-0 items-center gap-0.5 opacity-60 group-hover:opacity-100">
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          void ensureTableDetail(tb);
-                                          setConsoleView('browse');
-                                        }}
-                                        title="浏览数据"
+                                        data-testid="table-action-data"
+                                        onClick={() => runTableSqlInConsole(tb, 'data', activeEngine)}
+                                        title="在 SQL 控制台查询数据（LIMIT 50）并立即执行"
                                         className="cursor-pointer rounded px-1 py-px text-[10px] hover:bg-black/10 dark:hover:bg-white/10"
                                         style={{ color: 'var(--mo-fg-secondary)' }}
                                       >
@@ -1954,11 +2293,11 @@ export function DatabaseConnectorDrawer({
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          void ensureTableDetail(tb);
-                                          setConsoleView('structure');
-                                        }}
-                                        title="查看表结构 / 索引 / DDL"
+                                        data-testid="table-action-structure"
+                                        onClick={() =>
+                                          runTableSqlInConsole(tb, 'structure', activeEngine)
+                                        }
+                                        title="在 SQL 控制台查询表结构 SQL 并立即执行"
                                         className="cursor-pointer rounded px-1 py-px text-[10px] hover:bg-black/10 dark:hover:bg-white/10"
                                         style={{ color: 'var(--mo-fg-secondary)' }}
                                       >
@@ -1966,17 +2305,26 @@ export function DatabaseConnectorDrawer({
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => void handleInspectTable(tb)}
-                                        title="生成 SELECT LIMIT 50"
+                                        data-testid="table-action-count"
+                                        onClick={() => runTableSqlInConsole(tb, 'count', activeEngine)}
+                                        title="在 SQL 控制台统计表行数（COUNT）并立即执行"
                                         className="cursor-pointer rounded px-1 py-px text-[10px] hover:bg-black/10 dark:hover:bg-white/10"
                                         style={{ color: 'var(--mo-fg-secondary)' }}
                                       >
-                                        50
+                                        计
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => appendSqlToken(tb.name)}
-                                        title="插入表名到 SQL"
+                                        data-testid="table-action-insert"
+                                        onClick={() => {
+                                          setConsoleView('sql');
+                                          appendSqlToken(
+                                            tb.schema && activeEngine !== 'sqlite'
+                                              ? `${tb.schema}.${tb.name}`
+                                              : tb.name,
+                                          );
+                                        }}
+                                        title="插入表名到 SQL 控制台"
                                         className="cursor-pointer rounded px-1 py-px font-mono text-[10px] hover:bg-black/10 dark:hover:bg-white/10"
                                         style={{ color: 'var(--mo-fg-secondary)' }}
                                       >
@@ -2032,7 +2380,13 @@ export function DatabaseConnectorDrawer({
                   )}
 
                   {/* Right Pane: Data Browser / Structure / SQL Editor */}
-                  <div className="min-w-0 space-y-2.5">
+                  <div
+                    className={
+                      isPage
+                        ? 'min-h-0 min-w-0 flex-1 space-y-2.5 overflow-y-auto p-3'
+                        : 'min-w-0 space-y-2.5'
+                    }
+                  >
                     {consoleView === 'browse' ? (
                       <DbTableDataBrowser
                         connectionId={activeId}
@@ -2043,6 +2397,16 @@ export function DatabaseConnectorDrawer({
                         onOpenInSqlConsole={(sql) => {
                           setSqlText(sql);
                           setConsoleView('sql');
+                          if (selectedTable) {
+                            setSqlContextBadge({
+                              tableName:
+                                selectedTable.schema && activeEngine !== 'sqlite'
+                                  ? `${selectedTable.schema}.${selectedTable.name}`
+                                  : selectedTable.name,
+                              kind: 'data',
+                            });
+                          }
+                          void handleRunSql(sql);
                         }}
                         onAskAi={
                           onAttachToChat
@@ -2081,41 +2445,6 @@ export function DatabaseConnectorDrawer({
                       />
                     ) : (
                     <>
-                    {tableDetail && !explorerOpen && (
-                      <div
-                        className="space-y-1.5 rounded-xl border p-2.5 text-[11px]"
-                        style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                            {tableDetail.schema}.{tableDetail.name} · {tableDetail.columns.length} 列 · {tableDetail.indexes.length} 索引
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setTableDetail(null)}
-                            className="cursor-pointer opacity-60 hover:opacity-100"
-                          >
-                            收起
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {tableDetail.columns.map((col) => (
-                            <button
-                              key={col.name}
-                              type="button"
-                              onClick={() => appendSqlToken(col.name)}
-                              className="cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[10px] hover:border-blue-500/50"
-                              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                              title="点击插入字段名"
-                            >
-                              {col.isPrimaryKey ? 'PK ' : ''}
-                              {col.name}: <span className="opacity-70">{col.dataType}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
                     {/* Multi-tab SQL strip + History toggle */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1">
@@ -2279,6 +2608,192 @@ export function DatabaseConnectorDrawer({
                       </form>
                     )}
 
+                    {selectedTable && (
+                      <div
+                        data-testid="sql-active-table-bar"
+                        className="space-y-1.5 rounded-xl border px-3 py-2 text-[11px]"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          backgroundColor: 'var(--mo-bg-surface)',
+                        }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <Table2 className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                            <span
+                              className="truncate font-mono font-semibold"
+                              style={{ color: 'var(--mo-fg-primary)' }}
+                            >
+                              {selectedTable.schema && activeEngine !== 'sqlite'
+                                ? `${selectedTable.schema}.${selectedTable.name}`
+                                : selectedTable.name}
+                            </span>
+                            {sqlContextBadge && (
+                              <span
+                                className="rounded-full px-1.5 py-px text-[10px] font-medium"
+                                style={{
+                                  backgroundColor: 'rgba(59,130,246,0.12)',
+                                  color: 'var(--mo-accent-primary)',
+                                }}
+                              >
+                                {sqlContextBadge.kind === 'data'
+                                  ? '数据查询'
+                                  : sqlContextBadge.kind === 'structure'
+                                    ? '表结构 SQL'
+                                    : sqlContextBadge.kind === 'count'
+                                      ? '行数统计'
+                                      : 'SQL 编辑'}
+                              </span>
+                            )}
+                            {tableDetail &&
+                              tableDetail.name === selectedTable.name &&
+                              tableDetail.schema === selectedTable.schema && (
+                                <span
+                                  className="font-mono text-[10px]"
+                                  style={{ color: 'var(--mo-fg-muted)' }}
+                                >
+                                  {tableDetail.columns.length} 列
+                                </span>
+                              )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                runTableSqlInConsole(selectedTable, 'data', activeEngine)
+                              }
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                            >
+                              查数据
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                runTableSqlInConsole(selectedTable, 'structure', activeEngine)
+                              }
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                            >
+                              查结构
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                runTableSqlInConsole(selectedTable, 'count', activeEngine)
+                              }
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                            >
+                              统计行数
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!tableDetail?.columns?.length}
+                              onClick={() =>
+                                handleApplySqlRefine('expand-columns', activeEngine)
+                              }
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px] disabled:opacity-40"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                              title="将 SELECT * 展开为当前表全部列名"
+                            >
+                              展开列
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleApplySqlRefine('add-where', activeEngine)}
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                              title="在 SQL 中追加 WHERE / AND 条件"
+                            >
+                              + WHERE
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleApplySqlRefine('add-order-by', activeEngine)}
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                              title="添加 ORDER BY 或切换 ASC / DESC"
+                            >
+                              + ORDER BY
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleApplySqlRefine('set-limit-200', activeEngine, true)
+                              }
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                              title="将行数限制调整为 200 并立即执行"
+                            >
+                              LIMIT 200
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConsoleView('structure')}
+                              className="mo-hover cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-accent-primary)',
+                              }}
+                              title="切换至可视化表结构（字段 / 索引 / 外键 / DDL）"
+                            >
+                              可视化结构
+                            </button>
+                          </div>
+                        </div>
+                        {tableDetail &&
+                          tableDetail.name === selectedTable.name &&
+                          tableDetail.schema === selectedTable.schema &&
+                          tableDetail.columns.length > 0 && (
+                            <div className="flex max-h-14 flex-wrap gap-1 overflow-y-auto pt-0.5">
+                              {tableDetail.columns.map((col) => (
+                                <button
+                                  key={col.name}
+                                  type="button"
+                                  onClick={() => appendSqlToken(col.name)}
+                                  className="mo-hover cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[10px]"
+                                  style={{
+                                    borderColor: 'var(--mo-border-default)',
+                                    backgroundColor: 'var(--mo-bg-canvas)',
+                                    color: 'var(--mo-fg-secondary)',
+                                  }}
+                                  title={`${col.name}: ${col.dataType}（点击插入到 SQL）`}
+                                >
+                                  {col.isPrimaryKey ? (
+                                    <span className="mr-1 font-sans text-[9px] font-semibold text-amber-600 dark:text-amber-300">
+                                      PK
+                                    </span>
+                                  ) : null}
+                                  {col.name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                      </div>
+                    )}
+
                     <DbSqlCodeEditor
                       value={sqlText}
                       onChange={setSqlText}
@@ -2332,8 +2847,7 @@ export function DatabaseConnectorDrawer({
                 </div>
               )}
             </div>
-            );
-          })()}
+          )}
 
           {tab === 'inspect' && (
             <div className="space-y-3">

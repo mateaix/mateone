@@ -16,6 +16,8 @@ import sshTerminalSrc from '../features/ssh/SshTerminalPane.tsx?raw';
 import sftpLocalPaneSrc from '../features/ssh/SftpLocalPane.tsx?raw';
 import sftpWorkspaceSrc from '../features/ssh/SshSftpWorkspace.tsx?raw';
 import opsContainersSrc from '../features/workbench/OpsContainersPanel.tsx?raw';
+import apiRunnerSrc from '../features/workbench/ApiRequestRunnerPanel.tsx?raw';
+import jsonHighlighterSrc from '../features/workbench/JsonSyntaxHighlighter.tsx?raw';
 import appTsxSrc from '../App.tsx?raw';
 import {
   buildSshContainerLogPrompt,
@@ -353,8 +355,13 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(sshWorkbenchSrc).toContain('inHostContext');
     expect(sshWorkbenchSrc).toContain('ssh-back-to-hosts');
     expect(sshWorkbenchSrc).toContain('terminalInFullSftp');
+    expect(sshWorkbenchSrc).toContain('filesTerminalOpen');
+    expect(sshWorkbenchSrc).toContain('ssh-terminal-resize-handle');
     expect(sshWorkbenchSrc).toContain('ssh-hide-docked-terminal');
     expect(sshWorkbenchSrc).not.toContain('--mo-bg-app');
+    expect(apiRunnerSrc).toContain('api-format-request-json');
+    expect(jsonHighlighterSrc).toContain('json-fold-all');
+    expect(jsonHighlighterSrc).toContain('json-search-input');
 
     expect(sshTerminalSrc).toContain('ssh-term-ai-selection-bar');
     expect(sshTerminalSrc).toContain('ssh-term-send-recent-ai');

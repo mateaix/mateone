@@ -584,28 +584,60 @@ export function ApiRequestRunnerPanel({
           </div>
 
           {/* Request tabs */}
-          <div className="flex gap-3 border-b pt-1 text-[11px]" style={{ borderColor: 'var(--mo-border-default)' }}>
-            {(
-              [
-                ['params', 'Params'],
-                ['headers', 'Headers'],
-                ['body', 'Body'],
-                ['assertions', `断言 (${assertions.length})`],
-              ] as const
-            ).map(([id, label]) => (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pt-1 text-[11px]" style={{ borderColor: 'var(--mo-border-default)' }}>
+            <div className="flex gap-3">
+              {(
+                [
+                  ['params', 'Params'],
+                  ['headers', 'Headers'],
+                  ['body', 'Body'],
+                  ['assertions', `断言 (${assertions.length})`],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setReqTab(id)}
+                  className="cursor-pointer border-b-2 pb-1.5 font-medium"
+                  style={{
+                    borderColor: reqTab === id ? 'var(--mo-accent-primary)' : 'transparent',
+                    color: reqTab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {(reqTab === 'params' || reqTab === 'headers' || reqTab === 'body') && (
               <button
-                key={id}
                 type="button"
-                onClick={() => setReqTab(id)}
-                className="cursor-pointer border-b-2 pb-1.5 font-medium"
-                style={{
-                  borderColor: reqTab === id ? 'var(--mo-accent-primary)' : 'transparent',
-                  color: reqTab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                data-testid="api-format-request-json"
+                onClick={() => {
+                  const raw =
+                    reqTab === 'params'
+                      ? paramsText
+                      : reqTab === 'headers'
+                        ? headersText
+                        : bodyText;
+                  if (!raw.trim()) return;
+                  try {
+                    const formatted = JSON.stringify(JSON.parse(raw), null, 2);
+                    if (reqTab === 'params') setParamsText(formatted);
+                    else if (reqTab === 'headers') setHeadersText(formatted);
+                    else setBodyText(formatted);
+                    setError(null);
+                  } catch {
+                    setError(`当前 ${reqTab.toUpperCase()} 不是合法 JSON，无法格式化`);
+                  }
                 }}
+                className="mb-1 inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] hover:bg-[var(--mo-bg-hover)]"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                title="一键美化当前 JSON"
               >
-                {label}
+                <Code2 className="h-3 w-3" />
+                <span>格式化 JSON</span>
               </button>
-            ))}
+            )}
           </div>
 
           {reqTab === 'params' && (

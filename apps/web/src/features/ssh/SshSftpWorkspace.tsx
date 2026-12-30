@@ -768,6 +768,7 @@ export function SshSftpWorkspace({
               type="button"
               data-testid="sftp-toggle-terminal"
               onClick={onToggleTerminal}
+              title={terminalVisible ? '隐藏底部终端 (Ctrl+`)' : '打开底部终端 (Ctrl+`)'}
               className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
                 terminalVisible
                   ? 'border-[var(--mo-accent-primary)]/50 bg-[var(--mo-accent-primary)]/10 text-[var(--mo-accent-primary)]'

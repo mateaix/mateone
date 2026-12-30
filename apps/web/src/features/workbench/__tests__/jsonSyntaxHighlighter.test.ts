@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tokenizeJsonLine } from '../JsonSyntaxHighlighter';
+import { computeJsonFoldRanges, tokenizeJsonLine } from '../JsonSyntaxHighlighter';
 
 describe('JsonSyntaxHighlighter tokenizer', () => {
   it('classifies keys, escaped strings containing colons, numbers, booleans, null, and punctuation', () => {
@@ -38,5 +38,25 @@ describe('JsonSyntaxHighlighter tokenizer', () => {
       { kind: 'string', text: '"time:12:30"' },
       { kind: 'punctuation', text: ',' },
     ]);
+  });
+
+  it('computes accurate fold ranges for nested objects and arrays while skipping empty brackets', () => {
+    const sample = [
+      '{',
+      '  "items": [',
+      '    {',
+      '      "id": 1,',
+      '      "empty": {}',
+      '    }',
+      '  ],',
+      '  "tags": []',
+      '}',
+    ];
+    const ranges = computeJsonFoldRanges(sample);
+    expect(ranges.get(0)).toBe(8);
+    expect(ranges.get(1)).toBe(6);
+    expect(ranges.get(2)).toBe(5);
+    expect(ranges.has(4)).toBe(false);
+    expect(ranges.has(7)).toBe(false);
   });
 });

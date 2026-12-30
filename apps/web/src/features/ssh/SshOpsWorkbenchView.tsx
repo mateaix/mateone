@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -113,7 +113,10 @@ export function SshOpsWorkbenchView({
   const [sftpOpen, setSftpOpen] = useState(false);
   const [sftpExpanded, setSftpExpanded] = useState(false);
   const [terminalInFullSftp, setTerminalInFullSftp] = useState(false);
+  const [filesTerminalOpen, setFilesTerminalOpen] = useState(false);
+  const [terminalDockHeight, setTerminalDockHeight] = useState(38);
   const [hostsSidebarOpen, setHostsSidebarOpen] = useState(false);
+  const dockContainerRef = useRef<HTMLDivElement>(null);
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
   const [editingHost, setEditingHost] = useState<SshHostAsset | null>(null);
@@ -208,7 +211,12 @@ export function SshOpsWorkbenchView({
     [reviews],
   );
 
-  const openTermTab = (hostId: string, baseLabel: string, loopback: boolean) => {
+  const openTermTab = (
+    hostId: string,
+    baseLabel: string,
+    loopback: boolean,
+    switchTab = true,
+  ) => {
     const id = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setTermTabs((prev) => {
       const sameCount = prev.filter((item) => item.baseLabel === baseLabel).length;
@@ -227,7 +235,7 @@ export function SshOpsWorkbenchView({
     setActiveTermTabId(id);
     setSelectedHostId(hostId);
     setSftpHostId(hostId);
-    setTab('terminal');
+    if (switchTab) setTab('terminal');
   };
 
   const enterHostWorkspace = (
@@ -248,7 +256,27 @@ export function SshOpsWorkbenchView({
     setSftpOpen(false);
     setSftpExpanded(false);
     setTerminalInFullSftp(false);
+    setFilesTerminalOpen(false);
     setTab('hosts');
+  };
+
+  const handleDeleteHost = (id: string) => {
+    void sshTransport.deleteHost(id).then(() => {
+      setTermTabs((prev) => {
+        const next = prev.filter((item) => item.hostId !== id);
+        if (activeTermTabId && !next.some((item) => item.id === activeTermTabId)) {
+          setActiveTermTabId(next[next.length - 1]?.id ?? null);
+        }
+        if (secondaryTermTabId && !next.some((item) => item.id === secondaryTermTabId)) {
+          setSecondaryTermTabId(null);
+        }
+        return next;
+      });
+      if (selectedHostId === id) {
+        exitHostWorkspace();
+      }
+      return refreshAll();
+    });
   };
 
   const toggleSftpExpanded = () => {
@@ -275,7 +303,7 @@ export function SshOpsWorkbenchView({
     });
   };
 
-  const handleSelectConnect = async (host: SshHostAsset, loopback = false) => {
+  const handleSelectConnect = async (host: SshHostAsset, loopback = false, switchTab = true) => {
     if (!loopback) {
       try {
         await sshTransport.connectHost(host.id);
@@ -288,7 +316,7 @@ export function SshOpsWorkbenchView({
         return;
       }
     }
-    openTermTab(host.id, host.name, loopback);
+    openTermTab(host.id, host.name, loopback, switchTab);
   };
 
   const handleSaveHost = async (req: UpsertHostRequest) => {
@@ -360,7 +388,79 @@ export function SshOpsWorkbenchView({
 
   const activeTab = termTabs.find((item) => item.id === activeTermTabId) ?? null;
   const isFullDualSftp = sftpOpen && sftpExpanded && Boolean(activeTab);
-  const terminalAreaVisible = !isFullDualSftp || terminalInFullSftp;
+  const isFilesDockedTerminal = tab === 'files' && filesTerminalOpen;
+  const isBottomDockedTerminal = (tab === 'terminal' && isFullDualSftp && terminalInFullSftp) || isFilesDockedTerminal;
+  const terminalAreaVisible = (tab === 'terminal' && (!isFullDualSftp || terminalInFullSftp)) || isFilesDockedTerminal;
+  const showTerminalContainer = tab === 'terminal' || isFilesDockedTerminal;
+
+  // Deep-link fallback: if URL opened a host-scoped tab directly, auto-bind a host
+  useEffect(() => {
+    if (selectedHostId !== null || hosts.length === 0) return;
+    if (tab === 'terminal' || tab === 'files' || tab === 'monitor') {
+      const fallback = hosts.find((h) => h.status === 'connected') ?? hosts[0];
+      if (fallback) {
+        setSelectedHostId(fallback.id);
+        setSftpHostId(fallback.id);
+      }
+    }
+  }, [tab, hosts, selectedHostId]);
+
+  const toggleFilesTerminal = useCallback(() => {
+    const target =
+      (selectedHostId ? hosts.find((h) => h.id === selectedHostId) : null) ??
+      hosts.find((h) => h.id === sftpHostId) ??
+      hosts.find((h) => h.status === 'connected') ??
+      hosts[0] ??
+      null;
+    setFilesTerminalOpen((prev) => {
+      const next = !prev;
+      if (next && target) {
+        const existing = termTabs.find((item) => item.hostId === target.id);
+        if (existing) {
+          setActiveTermTabId(existing.id);
+        } else {
+          void handleSelectConnect(target, false, false);
+        }
+      }
+      return next;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedHostId, sftpHostId, hosts, termTabs]);
+
+  // Ctrl+` toggles bottom-docked terminal inside full dual-pane SFTP or SFTP Files tab
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === '`') {
+        if (tab === 'terminal' && isFullDualSftp) {
+          e.preventDefault();
+          setTerminalInFullSftp((v) => !v);
+        } else if (tab === 'files' && selectedHostId !== null) {
+          e.preventDefault();
+          toggleFilesTerminal();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tab, isFullDualSftp, selectedHostId, toggleFilesTerminal]);
+
+  const handleStartDockResize = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const onMove = (ev: MouseEvent) => {
+      const container = dockContainerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const pct = ((rect.bottom - ev.clientY) / rect.height) * 100;
+      setTerminalDockHeight(Math.max(20, Math.min(70, pct)));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
   const connectedHosts = useMemo(
     () => hosts.filter((h) => h.status === 'connected'),
     [hosts],
@@ -383,7 +483,7 @@ export function SshOpsWorkbenchView({
 
   const navTabs: UiWorkbenchTabItem<SshTab>[] = inHostContext
     ? [
-        { id: 'terminal', label: t('ssh.tabTerminal'), icon: <Terminal className="h-3.5 w-3.5" />, testId: 'ssh-tab-terminal' },
+        { id: 'terminal', label: '终端', icon: <Terminal className="h-3.5 w-3.5" />, testId: 'ssh-tab-terminal' },
         { id: 'files', label: t('ssh.tabFiles'), icon: <FolderTree className="h-3.5 w-3.5" />, testId: 'ssh-tab-files' },
         { id: 'monitor', label: t('ssh.tabMonitor'), icon: <Activity className="h-3.5 w-3.5" />, testId: 'ssh-tab-monitor' },
         {
@@ -456,10 +556,20 @@ export function SshOpsWorkbenchView({
                 onChange={(e) => {
                   const nextId = e.target.value;
                   if (!nextId) return;
-                  setSelectedHostId(nextId);
-                  setSftpHostId(nextId);
                   const existingTerm = termTabs.find((item) => item.hostId === nextId);
-                  if (existingTerm) setActiveTermTabId(existingTerm.id);
+                  if (existingTerm) {
+                    setSelectedHostId(nextId);
+                    setSftpHostId(nextId);
+                    setActiveTermTabId(existingTerm.id);
+                  } else if (tab === 'terminal' || filesTerminalOpen || terminalInFullSftp) {
+                    const nextHost = hosts.find((h) => h.id === nextId);
+                    if (nextHost) {
+                      void handleSelectConnect(nextHost, false, tab === 'terminal');
+                    }
+                  } else {
+                    setSelectedHostId(nextId);
+                    setSftpHostId(nextId);
+                  }
                 }}
                 className="h-7 max-w-[220px] cursor-pointer rounded-md border px-2 text-xs font-medium outline-none"
                 style={{
@@ -599,7 +709,10 @@ export function SshOpsWorkbenchView({
         }
         bodyMode="bleed"
       >
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div
+          ref={dockContainerRef}
+          className={`flex min-h-0 flex-1 overflow-hidden ${isFilesDockedTerminal ? 'flex-col' : ''}`}
+        >
         {tab === 'hosts' && (
           <div className="min-h-0 flex-1">
             <SshRemoteHostsPanel
@@ -616,9 +729,7 @@ export function SshOpsWorkbenchView({
                 setEditingHost(h);
                 setHostModalOpen(true);
               }}
-              onDeleteHost={(id) => {
-                void sshTransport.deleteHost(id).then(() => refreshAll());
-              }}
+              onDeleteHost={handleDeleteHost}
               onConnect={async (h) => {
                 await handleSelectConnect(h, false);
               }}
@@ -660,12 +771,19 @@ export function SshOpsWorkbenchView({
         )}
         <div
           className={
-            tab === 'terminal'
-              ? 'flex min-h-0 w-full flex-1 flex-col md:flex-row'
-              : 'hidden'
+            isFilesDockedTerminal
+              ? 'order-2 flex min-h-0 w-full shrink-0 flex-col px-3 pb-3'
+              : showTerminalContainer
+                ? 'flex min-h-0 w-full flex-1 flex-col md:flex-row'
+                : 'hidden'
+          }
+          style={
+            isFilesDockedTerminal
+              ? { height: `${terminalDockHeight}%`, minHeight: 180 }
+              : undefined
           }
         >
-          {hostsSidebarOpen && (
+          {hostsSidebarOpen && !isFilesDockedTerminal && (
             <SshHostSidebar
               hosts={hosts}
               activeHostId={activeTab?.hostId ?? null}
@@ -682,15 +800,32 @@ export function SshOpsWorkbenchView({
                 setEditingHost(h);
                 setHostModalOpen(true);
               }}
-              onDeleteHost={(id) => {
-                void sshTransport.deleteHost(id).then(() => refreshAll());
-              }}
+              onDeleteHost={handleDeleteHost}
               onOpenImport={() => setImportOpen(true)}
               onOpenLocalPreview={() => openTermTab('local-preview', t('ssh.tabs.newLocal'), true)}
             />
           )}
 
-          <div className="flex min-h-[280px] min-w-0 flex-1 flex-col gap-2 p-2.5">
+          <div
+            className={
+              isFilesDockedTerminal
+                ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-1'
+                : 'flex min-h-[280px] min-w-0 flex-1 flex-col gap-2 p-2.5'
+            }
+          >
+            {isFilesDockedTerminal && (
+              <div
+                data-testid="ssh-terminal-resize-handle"
+                onMouseDown={handleStartDockResize}
+                title="拖拽调整终端高度"
+                className="flex h-1.5 w-full shrink-0 cursor-row-resize items-center justify-center rounded-full hover:bg-[var(--mo-accent-primary)]/20"
+              >
+                <span
+                  className="h-0.5 w-12 rounded-full opacity-45"
+                  style={{ backgroundColor: 'var(--mo-fg-muted)' }}
+                />
+              </div>
+            )}
             {/* Non-intrusive Pending Review Alert Banner (never rips user out of active terminal) */}
             {activeQuickReview && (
               <div
@@ -754,8 +889,8 @@ export function SshOpsWorkbenchView({
               </div>
             )}
 
-            {/* Multi-tab bar + split toggle (hidden during full-width dual-pane SFTP to reclaim vertical space) */}
-            {!isFullDualSftp && (
+            {/* Multi-tab bar + split toggle (hidden during full-width dual-pane SFTP or Files dock to reclaim vertical space) */}
+            {!isFullDualSftp && !isFilesDockedTerminal && (
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 <button
@@ -855,29 +990,47 @@ export function SshOpsWorkbenchView({
                 )}
                 <div
                   className={
-                    isFullDualSftp
-                      ? 'flex min-h-0 flex-1 flex-col gap-2'
-                      : 'relative flex min-h-0 flex-1 gap-2'
+                    isFullDualSftp && !isFilesDockedTerminal
+                      ? 'flex min-h-0 flex-1 flex-col gap-1'
+                      : isFilesDockedTerminal
+                        ? 'flex min-h-0 flex-1 flex-col'
+                        : 'relative flex min-h-0 flex-1 gap-2'
                   }
                 >
+                  {isBottomDockedTerminal && !isFilesDockedTerminal && (
+                    <div
+                      data-testid="ssh-terminal-resize-handle"
+                      onMouseDown={handleStartDockResize}
+                      title="拖拽调整终端高度"
+                      className="order-2 flex h-1.5 w-full shrink-0 cursor-row-resize items-center justify-center rounded-full hover:bg-[var(--mo-accent-primary)]/20"
+                    >
+                      <span
+                        className="h-0.5 w-12 rounded-full opacity-45"
+                        style={{ backgroundColor: 'var(--mo-fg-muted)' }}
+                      />
+                    </div>
+                  )}
                   <div
                     className={
                       !terminalAreaVisible
                         ? 'hidden'
-                        : isFullDualSftp
-                          ? 'order-2 flex h-[38%] min-h-[200px] shrink-0 flex-col overflow-hidden rounded-xl border'
-                          : `grid min-h-0 flex-1 gap-2 ${secondaryTab ? 'md:grid-cols-2' : ''}`
+                        : isFilesDockedTerminal
+                          ? 'order-2 flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-xl border'
+                          : isFullDualSftp
+                            ? 'order-2 flex min-h-[180px] shrink-0 flex-col overflow-hidden rounded-xl border'
+                            : `grid min-h-0 flex-1 gap-2 ${secondaryTab ? 'md:grid-cols-2' : ''}`
                     }
                     style={
-                      isFullDualSftp && terminalAreaVisible
+                      isBottomDockedTerminal && terminalAreaVisible
                         ? {
+                            height: isFilesDockedTerminal ? undefined : `${terminalDockHeight}%`,
                             borderColor: 'var(--mo-border-default)',
                             backgroundColor: 'var(--mo-bg-surface)',
                           }
                         : undefined
                     }
                   >
-                    {isFullDualSftp && terminalAreaVisible && activeTab && (
+                    {isBottomDockedTerminal && terminalAreaVisible && activeTab && (
                       <div
                         className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1 text-[11px]"
                         style={{
@@ -890,20 +1043,26 @@ export function SshOpsWorkbenchView({
                           <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
                             当前终端 · {activeTab.label}
                           </span>
+                          <span className="hidden text-[10px] opacity-55 sm:inline">Ctrl+` 显隐</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={toggleSftpExpanded}
-                            className="mo-hover inline-flex h-5 cursor-pointer items-center rounded px-1.5 text-[10.5px]"
-                            style={{ color: 'var(--mo-fg-secondary)' }}
-                          >
-                            恢复左右分屏
-                          </button>
+                          {!isFilesDockedTerminal && (
+                            <button
+                              type="button"
+                              onClick={toggleSftpExpanded}
+                              className="mo-hover inline-flex h-5 cursor-pointer items-center rounded px-1.5 text-[10.5px]"
+                              style={{ color: 'var(--mo-fg-secondary)' }}
+                            >
+                              恢复左右分屏
+                            </button>
+                          )}
                           <button
                             type="button"
                             data-testid="ssh-hide-docked-terminal"
-                            onClick={() => setTerminalInFullSftp(false)}
+                            onClick={() => {
+                              if (isFilesDockedTerminal) setFilesTerminalOpen(false);
+                              else setTerminalInFullSftp(false);
+                            }}
                             className="mo-hover inline-flex h-5 cursor-pointer items-center gap-0.5 rounded px-1.5 text-[10.5px]"
                             style={{ color: 'var(--mo-fg-secondary)' }}
                           >
@@ -915,7 +1074,7 @@ export function SshOpsWorkbenchView({
                     )}
                     <div
                       className={
-                        isFullDualSftp && terminalAreaVisible
+                        isBottomDockedTerminal && terminalAreaVisible
                           ? `grid min-h-0 flex-1 gap-2 p-1.5 ${secondaryTab ? 'md:grid-cols-2' : ''}`
                           : 'contents'
                       }
@@ -947,10 +1106,12 @@ export function SshOpsWorkbenchView({
                             hostId={item.hostId}
                             hostLabel={item.label}
                             loopback={item.loopback}
-                            visible={tab === 'terminal' && terminalAreaVisible && isShown}
+                            visible={terminalAreaVisible && isShown}
                             disconnectSignal={disconnectSignals[item.hostId] ?? 0}
                             onToggleSftp={
-                              isPrimary ? () => setSftpOpen((v) => !v) : undefined
+                              isPrimary && !isFilesDockedTerminal
+                                ? () => setSftpOpen((v) => !v)
+                                : undefined
                             }
                             onProposeReview={(cmd) =>
                               void handleProposeReview([item.hostId], cmd.slice(0, 48), cmd)
@@ -962,7 +1123,7 @@ export function SshOpsWorkbenchView({
                     })}
                     </div>
                   </div>
-                  {sftpOpen && activeTab && (
+                  {sftpOpen && activeTab && !isFilesDockedTerminal && (
                     <div
                       className={
                         isFullDualSftp
@@ -1026,7 +1187,7 @@ export function SshOpsWorkbenchView({
             hosts[0] ??
             null;
           return (
-            <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
+            <div className={`order-1 flex min-h-0 flex-1 flex-col gap-2.5 p-3 ${isFilesDockedTerminal ? 'pb-1.5' : ''}`}>
               {!inHostContext && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
@@ -1053,6 +1214,8 @@ export function SshOpsWorkbenchView({
                   hostLabel={targetHost?.name ?? 'local-preview'}
                   mode="full"
                   defaultDualPane
+                  terminalVisible={filesTerminalOpen}
+                  onToggleTerminal={toggleFilesTerminal}
                   hostConnected={targetHost ? targetHost.status === 'connected' : false}
                   onConnectHost={
                     targetHost

@@ -12,6 +12,7 @@ import opsLogsSrc from '../features/workbench/OpsLogsCenterPanel.tsx?raw';
 import qaPanelSrc from '../features/workbench/QaAcceptancePanel.tsx?raw';
 import dbErSrc from '../features/database/DbErDiagramPanel.tsx?raw';
 import dbDrawerSrc from '../features/database/DatabaseConnectorDrawer.tsx?raw';
+import appTsxSrc from '../App.tsx?raw';
 import {
   decodeJwtToken,
   describeCronAndNextRuns,
@@ -129,5 +130,18 @@ describe('dev/ops/qa workbench suite', () => {
     ]) {
       expect(src).not.toContain('--mo-bg-app');
     }
+  });
+
+  it('aligns ApiTestWorkbenchView header and full-bleed runner layout with Git/DB/SSH workbenches', () => {
+    expect(appTsxSrc).toContain("section === 'api-studio'");
+    expect(apiViewSrc).toContain('api-workbench-header');
+    expect(apiViewSrc).toContain('getMainHeaderLeftPaddingClass');
+    expect(apiViewSrc).toContain('ThemeLanguageControls');
+    expect(apiViewSrc).toContain('DesktopWindowControls');
+    expect(apiViewSrc).toContain('api-nl-ask-bar');
+    expect(apiViewSrc).toContain('api-toggle-sidebar-btn');
+    expect(apiRunnerSrc).toContain('fullHeight');
+    expect(apiRunnerSrc).toContain('sidebarOpen');
+    expect(apiRunnerSrc).toContain('api-response-selection-ai');
   });
 });

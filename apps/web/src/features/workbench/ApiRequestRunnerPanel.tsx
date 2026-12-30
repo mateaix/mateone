@@ -11,6 +11,7 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
+import { computeSafeCodeFence } from '../git-studio/gitStudioContextHelpers';
 import {
   getApiStudioState,
   parseCurlCommand,
@@ -36,9 +37,16 @@ function statusColor(status: number): string {
 export interface ApiRequestRunnerPanelProps {
   prefill?: { method: string; url: string; headers?: Record<string, string>; body?: string; nonce: number } | null;
   onAttachToChat?: (prompt: string) => void;
+  fullHeight?: boolean;
+  sidebarOpen?: boolean;
 }
 
-export function ApiRequestRunnerPanel({ prefill, onAttachToChat }: ApiRequestRunnerPanelProps) {
+export function ApiRequestRunnerPanel({
+  prefill,
+  onAttachToChat,
+  fullHeight = false,
+  sidebarOpen = true,
+}: ApiRequestRunnerPanelProps) {
   const [collections, setCollections] = useState<SavedApiRequest[]>([]);
   const [environments, setEnvironments] = useState<ApiEnvironment[]>([
     { id: 'dev', name: 'Dev', vars: { BASE_URL: 'http://127.0.0.1:8082' } },
@@ -64,11 +72,16 @@ export function ApiRequestRunnerPanel({ prefill, onAttachToChat }: ApiRequestRun
   const [sending, setSending] = useState(false);
   const [response, setResponse] = useState<ApiSendResponse | null>(null);
   const [resTab, setResTab] = useState<'pretty' | 'raw' | 'headers' | 'assertions'>('pretty');
+  const [selectedResText, setSelectedResText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [importMode, setImportMode] = useState<'curl' | 'openapi' | null>(null);
   const [importInput, setImportInput] = useState('');
+
+  useEffect(() => {
+    setSelectedResText('');
+  }, [response, resTab]);
 
   useEffect(() => {
     getApiStudioState()
@@ -199,10 +212,21 @@ export function ApiRequestRunnerPanel({ prefill, onAttachToChat }: ApiRequestRun
   }, [response]);
 
   return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+    <div
+      className={
+        fullHeight
+          ? 'flex h-full min-h-0 w-full flex-1 overflow-hidden'
+          : 'grid grid-cols-1 gap-3 lg:grid-cols-12'
+      }
+    >
       {/* Left rail: Collections / Environments / History */}
+      {(!fullHeight || sidebarOpen) && (
       <div
-        className="flex flex-col rounded-xl border lg:col-span-3"
+        className={
+          fullHeight
+            ? 'flex h-full min-h-0 w-[268px] shrink-0 flex-col border-r'
+            : 'flex flex-col rounded-xl border lg:col-span-3'
+        }
         style={{ borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-surface)' }}
       >
         <div
@@ -231,7 +255,13 @@ export function ApiRequestRunnerPanel({ prefill, onAttachToChat }: ApiRequestRun
           ))}
         </div>
 
-        <div className="max-h-[540px] flex-1 space-y-1.5 overflow-y-auto p-2 text-[11px]">
+        <div
+          className={
+            fullHeight
+              ? 'min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2 text-[11px]'
+              : 'max-h-[540px] flex-1 space-y-1.5 overflow-y-auto p-2 text-[11px]'
+          }
+        >
           {leftTab === 'collections' &&
             (collections.length === 0 ? (
               <div className="py-6 text-center opacity-60">暂无保存用例，点击「保存用例」或导入 OpenAPI。</div>
@@ -349,9 +379,16 @@ export function ApiRequestRunnerPanel({ prefill, onAttachToChat }: ApiRequestRun
             ))}
         </div>
       </div>
+      )}
 
       {/* Main composer + response */}
-      <div className="space-y-3 lg:col-span-9">
+      <div
+        className={
+          fullHeight
+            ? 'min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto p-3'
+            : 'space-y-3 lg:col-span-9'
+        }
+      >
         {(error || notice) && (
           <div
             className={`rounded-lg border px-3 py-1.5 text-xs ${
@@ -639,7 +676,23 @@ export function ApiRequestRunnerPanel({ prefill, onAttachToChat }: ApiRequestRun
                 )}
               </div>
               {onAttachToChat && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedResText.trim() && (
+                    <button
+                      type="button"
+                      data-testid="api-response-selection-ai"
+                      onClick={() => {
+                        const snippet = selectedResText.trim().slice(0, 6000);
+                        const fence = computeSafeCodeFence(snippet);
+                        onAttachToChat(
+                          `请分析以下接口响应中的选中片段：\n${method} ${url} -> HTTP ${response.status} (${response.elapsedMs}ms)\n\n${fence}json\n${snippet}\n${fence}`,
+                        );
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                    >
+                      <Sparkles className="h-3 w-3" /> AI 分析选中响应
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -694,7 +747,15 @@ export function ApiRequestRunnerPanel({ prefill, onAttachToChat }: ApiRequestRun
 
             {(resTab === 'pretty' || resTab === 'raw') && (
               <pre
-                className="max-h-80 overflow-auto rounded-lg border p-3 font-mono text-[11px]"
+                onMouseUp={() => {
+                  const sel = window.getSelection()?.toString() ?? '';
+                  setSelectedResText(sel);
+                }}
+                onKeyUp={() => {
+                  const sel = window.getSelection()?.toString() ?? '';
+                  setSelectedResText(sel);
+                }}
+                className="max-h-96 overflow-auto rounded-lg border p-3 font-mono text-[11px]"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: 'var(--mo-bg-canvas)',

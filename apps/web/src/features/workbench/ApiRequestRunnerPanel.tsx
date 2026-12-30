@@ -76,6 +76,8 @@ export function ApiRequestRunnerPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [envVarsText, setEnvVarsText] = useState('{\n  "BASE_URL": "http://127.0.0.1:8082"\n}');
+  const [envVarsError, setEnvVarsError] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<'curl' | 'openapi' | null>(null);
   const [importInput, setImportInput] = useState('');
 
@@ -87,7 +89,15 @@ export function ApiRequestRunnerPanel({
     getApiStudioState()
       .then((s) => {
         if (Array.isArray(s.collections)) setCollections(s.collections);
-        if (Array.isArray(s.environments) && s.environments.length > 0) setEnvironments(s.environments);
+        if (Array.isArray(s.environments) && s.environments.length > 0) {
+          setEnvironments(s.environments);
+          const first = s.environments[0];
+          if (first) {
+            setActiveEnvId(first.id);
+            setEnvVarsText(JSON.stringify(first.vars ?? {}, null, 2));
+            setEnvVarsError(null);
+          }
+        }
         if (Array.isArray(s.history)) setHistory(s.history);
       })
       .catch(() => undefined);
@@ -154,10 +164,17 @@ export function ApiRequestRunnerPanel({
 
   const handleSaveCollection = async () => {
     let headers: Record<string, string> = {};
+    let queryParams: Record<string, string> = {};
     try {
       if (headersText.trim()) headers = JSON.parse(headersText) as Record<string, string>;
     } catch {
       setError('Headers 不是合法 JSON 对象');
+      return;
+    }
+    try {
+      if (paramsText.trim()) queryParams = JSON.parse(paramsText) as Record<string, string>;
+    } catch {
+      setError('Query Params 不是合法 JSON 对象');
       return;
     }
     const item: SavedApiRequest = {
@@ -166,6 +183,7 @@ export function ApiRequestRunnerPanel({
       method,
       url,
       headers,
+      queryParams,
       body: bodyText,
       assertions,
     };
@@ -279,6 +297,7 @@ export function ApiRequestRunnerPanel({
                       setMethod(c.method);
                       setUrl(c.url);
                       setHeadersText(JSON.stringify(c.headers ?? {}, null, 2));
+                      setParamsText(JSON.stringify(c.queryParams ?? {}, null, 2));
                       setBodyText(c.body ?? '');
                       setAssertions(c.assertions ?? []);
                     }}
@@ -310,7 +329,13 @@ export function ApiRequestRunnerPanel({
             <div className="space-y-2">
               <select
                 value={activeEnvId}
-                onChange={(e) => setActiveEnvId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setActiveEnvId(nextId);
+                  const found = environments.find((env) => env.id === nextId);
+                  setEnvVarsText(JSON.stringify(found?.vars ?? {}, null, 2));
+                  setEnvVarsError(null);
+                }}
                 className="w-full rounded-lg border px-2 py-1.5 outline-none"
                 style={{
                   borderColor: 'var(--mo-border-default)',
@@ -325,28 +350,42 @@ export function ApiRequestRunnerPanel({
                 ))}
               </select>
               {activeEnv && (
-                <textarea
-                  rows={8}
-                  value={JSON.stringify(activeEnv.vars, null, 2)}
-                  onChange={(e) => {
-                    try {
-                      const parsed = JSON.parse(e.target.value) as Record<string, string>;
-                      const next = environments.map((env) =>
-                        env.id === activeEnv.id ? { ...env, vars: parsed } : env,
-                      );
-                      setEnvironments(next);
-                      void persistState(collections, next, history);
-                    } catch {
-                      // allow intermediate invalid JSON while typing
-                    }
-                  }}
-                  className="w-full rounded-lg border p-2 font-mono text-[11px] outline-none"
-                  style={{
-                    borderColor: 'var(--mo-border-default)',
-                    backgroundColor: 'var(--mo-bg-canvas)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                />
+                <>
+                  <textarea
+                    rows={8}
+                    value={envVarsText}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setEnvVarsText(raw);
+                      try {
+                        const parsed = JSON.parse(raw);
+                        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                          setEnvVarsError('环境变量必须是 JSON 对象');
+                          return;
+                        }
+                        setEnvVarsError(null);
+                        const next = environments.map((env) =>
+                          env.id === activeEnv.id
+                            ? { ...env, vars: parsed as Record<string, string> }
+                            : env,
+                        );
+                        setEnvironments(next);
+                        void persistState(collections, next, history);
+                      } catch {
+                        setEnvVarsError('JSON 格式暂未闭合（合法后自动保存）');
+                      }
+                    }}
+                    className="w-full rounded-lg border p-2 font-mono text-[11px] outline-none"
+                    style={{
+                      borderColor: envVarsError ? 'rgb(239 68 68 / 0.6)' : 'var(--mo-border-default)',
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                      color: 'var(--mo-fg-primary)',
+                    }}
+                  />
+                  {envVarsError && (
+                    <div className="text-[10px] text-red-500">{envVarsError}</div>
+                  )}
+                </>
               )}
               <div className="text-[10px] opacity-70">在 URL / Header / Body 中使用 {'{{KEY}}'} 自动替换。</div>
             </div>

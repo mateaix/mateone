@@ -93,6 +93,7 @@ impl WorkbenchRuntime {
             .and_then(|raw| serde_json::from_str::<ApiStudioState>(&raw).ok())
             .unwrap_or_default();
         let http = reqwest::Client::builder()
+            .user_agent("MateOne-ApiStudio/0.3.3")
             .redirect(reqwest::redirect::Policy::limited(5))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
@@ -320,6 +321,33 @@ fn evaluate_assertions(
     results
 }
 
+fn build_outgoing_headers(
+    headers: &HashMap<String, String>,
+    env_vars: &HashMap<String, String>,
+) -> HeaderMap {
+    let mut header_map = HeaderMap::new();
+    for (k, v) in headers {
+        let kk = k.trim();
+        if kk.is_empty() {
+            continue;
+        }
+        // Let reqwest negotiate gzip/deflate automatically so pasted browser
+        // headers like `Accept-Encoding: gzip, deflate, br` never return raw
+        // compressed bytes that the client cannot decompress.
+        if kk.eq_ignore_ascii_case("accept-encoding") {
+            continue;
+        }
+        let vv = interpolate_vars(v, env_vars);
+        if let (Ok(hn), Ok(hv)) = (
+            HeaderName::from_bytes(kk.as_bytes()),
+            HeaderValue::from_str(&vv),
+        ) {
+            header_map.insert(hn, hv);
+        }
+    }
+    header_map
+}
+
 async fn api_send(
     State(state): State<RuntimeAppState>,
     Json(req): Json<ApiSendReq>,
@@ -337,20 +365,7 @@ async fn api_send(
         return json_err(StatusCode::BAD_REQUEST, format!("Invalid HTTP method: {method_str}"));
     };
 
-    let mut header_map = HeaderMap::new();
-    for (k, v) in &req.headers {
-        let kk = k.trim();
-        if kk.is_empty() {
-            continue;
-        }
-        let vv = interpolate_vars(v, &req.env_vars);
-        if let (Ok(hn), Ok(hv)) = (
-            HeaderName::from_bytes(kk.as_bytes()),
-            HeaderValue::from_str(&vv),
-        ) {
-            header_map.insert(hn, hv);
-        }
-    }
+    let header_map = build_outgoing_headers(&req.headers, &req.env_vars);
 
     let timeout_ms = req.timeout_ms.unwrap_or(15_000).clamp(1_000, 30_000);
     let mut builder = state
@@ -530,6 +545,20 @@ pub fn parse_curl_command(raw: &str) -> Result<Value, String> {
                     i += 1;
                 }
             }
+            "-b" | "--cookie" => {
+                if let Some(v) = tokens.get(i + 1) {
+                    headers.insert("Cookie".to_string(), v.clone());
+                    i += 1;
+                }
+            }
+            "-A" | "--user-agent" => {
+                if let Some(v) = tokens.get(i + 1) {
+                    headers.insert("User-Agent".to_string(), v.clone());
+                    i += 1;
+                }
+            }
+            "--compressed" | "-s" | "--silent" | "-S" | "--show-error" | "-L" | "--location"
+            | "-k" | "--insecure" => {}
             "-d" | "--data" | "--data-raw" | "--data-binary" | "--data-urlencode" => {
                 if let Some(d) = tokens.get(i + 1) {
                     data_parts.push(d.clone());
@@ -1238,4 +1267,36 @@ async fn query_logs(
             "entries": entries,
         })),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_chrome_devtools_curl_with_cookie_ua_and_compressed() {
+        let curl = "curl 'https://postman-echo.com/post' \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept-Encoding: gzip, deflate, br' \\\n  -b 'session=mateone_qa' \\\n  -A 'CustomAgent/1.0' \\\n  --compressed -s -L -k \\\n  --data-raw '{\"tool\":\"mateone\",\"ok\":true}'";
+        let parsed = parse_curl_command(curl).expect("curl should parse");
+        assert_eq!(parsed["method"], "POST");
+        assert_eq!(parsed["url"], "https://postman-echo.com/post");
+        assert_eq!(parsed["headers"]["Cookie"], "session=mateone_qa");
+        assert_eq!(parsed["headers"]["User-Agent"], "CustomAgent/1.0");
+        assert_eq!(parsed["headers"]["Content-Type"], "application/json");
+        assert_eq!(parsed["body"], "{\"tool\":\"mateone\",\"ok\":true}");
+    }
+
+    #[test]
+    fn strips_accept_encoding_header_so_reqwest_decompresses_cleanly() {
+        let mut headers = HashMap::new();
+        headers.insert("Accept-Encoding".to_string(), "gzip, deflate, br".to_string());
+        headers.insert("User-Agent".to_string(), "CustomAgent/1.0".to_string());
+        headers.insert("Authorization".to_string(), "Bearer {{TOK}}".to_string());
+        let mut env = HashMap::new();
+        env.insert("TOK".to_string(), "abc123".to_string());
+
+        let out = build_outgoing_headers(&headers, &env);
+        assert!(out.get("accept-encoding").is_none());
+        assert_eq!(out.get("user-agent").unwrap(), "CustomAgent/1.0");
+        assert_eq!(out.get("authorization").unwrap(), "Bearer abc123");
+    }
 }

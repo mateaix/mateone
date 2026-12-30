@@ -2,6 +2,16 @@
 
 MateOne の正式リリース内容とアップグレード案内をまとめています。詳細な変更記録やインストーラーは [GitHub Releases](https://github.com/mateaix/mateone/releases)、[Gitee Releases](https://gitee.com/mateos/mateone/releases)、またはリポジトリの [CHANGELOG.md](https://github.com/mateaix/mateone/blob/main/CHANGELOG.md) をご覧ください。
 
+## v0.3.3 — 2026-12-30
+
+詳細：[docs/releases/en/0.3.3.md](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.3.md) · [中文](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.3.md)
+
+- **Obsidian 互換ローカル Knowledge Vault**：`~/.mateone/vault/` 双方向 Markdown + `[[wikilink]]` グラフ同期、DLP 事前脱敏、ハイブリッド検索（BM25 + Semantic + PPR + ACT-R + MMR）、低リスク自動進化と競合受信箱、グラフビュー、SSH/DB 自動結晶化、3 個の新 MCP ツール（`:8084/mcp` 合計 **`89` 個**）を追加。
+- **macOS ネイティブ CG/AX FFI と構造化 MCP 概要**：`computer_list_windows` を `20,000 ms` から **`21.3 ms`**（フィルタ **`4.6 ms`**）、`computer_get_window_state` を **`15.5 ms`**、`computer_status` を **`4.9 ms`** に高速化し、43 個の自動化 MCP ツールに構造化 JSON 概要を付与。
+- **SSH 運用再設計とホスト監視 7 項目強化**：ホスト中心の段階的表示、100% 幅デュアル SFTP＋折りたたみ式共有ボトム端末（`Ctrl+\``）、単一ペイン既定のマルチ端末タブ、監視バー重複整理・仮想マウント除外・コンテナログ/AI 診断・OS 別ログプリセット・サービス `Start`・プローブループ修正・ワンクリック接続を実装。
+- **コード/Git・マルチ DB・API Studio 深化**：IDEA 級グローバル曖昧検索、リーダー右クリックと選択範囲 AI 解説、Worktree 折りたたみと 180 行 Diff ウィンドウ化、Rust `spawn_blocking` + `porcelain=v2`（`317 ms` → `194 ms`）、`status` 先読み重複排除、SQL コンソール/AI 問数強化、API Studio の `User-Agent`/`gzip`/Chrome cURL/`queryParams` 修正（実 API 12/12 通過）およびカラー JSON 折りたたみ検索を追加。
+- **`UiWorkbenchShell` と Quiet Mineral & Ink 配色**：共通フルブリードヘッダーと 5 テーマのセマンティックトークンを統一し、`#38bdf8` やライトモード低コントラスト色を撤去。5 言語 Diátaxis ドキュメント（236 ページ）に刷新。
+
 ## v0.3.2 — 2026-12-29
 
 詳細：[docs/releases/en/0.3.2.md](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.2.md) · [中文](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.2.md)
@@ -68,6 +78,7 @@ MateOne の正式リリース内容とアップグレード案内をまとめて
 
 ## アップグレードとダウンロード
 
+- **`v0.3.2` から `v0.3.3` への更新**：`~/.mateone/` ローカルデータと完全互換。初回同期で `~/.mateone/vault/` が自動初期化され既存 SQLite メモリも保持されます（`:8084/mcp` は **`89` 個**に拡張）。
 - **`v0.3.0` から `v0.3.1` への更新**：アプリ ID と `~/.mateone/` データは互換のまま維持されます。macOS は同一証明書署名版への更新でアクセシビリティ・画面収録権限（TCC）を保持でき、`chrome-extension/` もアプリ内に同梱されます。
 - **`v0.2.x` から `v0.3.0` への更新**：DB スキーマの破壊的変更はありません（Flyway V1–V7 継続）。macOS・Windows 版は「設定 → デスクトップ更新」から Ed25519 署名検証付きのワンクリック自動更新を利用できます（GitHub 主系 + Gitee ミラー）。
 - **`v0.1.0` から `v0.2.x` への更新**：`v0.1.0` には自動更新機能が内蔵されていないため、一度だけ最新インストーラーを上書き実行してください。アプリ識別子と `~/.mateone/` データはそのまま保持されます。

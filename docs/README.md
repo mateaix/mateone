@@ -44,7 +44,7 @@ npm --prefix docs run dev -- --host 127.0.0.1 --port 5174
 ## 参考资料
 
 - [工作台入口与实测场景](USER_GUIDE.md) · [本机 CLI 与本地桥接](CLI_AND_BRIDGE.md) · [更新日志](../CHANGELOG.md)
-- [v0.3.2 发布说明（中文）](releases/zh-CN/0.3.2.md) · [v0.3.2 Release Notes (EN)](releases/en/0.3.2.md) · [v0.3.1](releases/zh-CN/0.3.1.md) · [v0.3.0](releases/zh-CN/0.3.0.md) · [v0.2.1](releases/zh-CN/0.2.1.md) · [v0.2.0](releases/zh-CN/0.2.0.md) · [v0.1.0](releases/zh-CN/0.1.0.md)
+- [v0.3.3 发布说明（中文）](releases/zh-CN/0.3.3.md) · [v0.3.3 Release Notes (EN)](releases/en/0.3.3.md) · [v0.3.2](releases/zh-CN/0.3.2.md) · [v0.3.1](releases/zh-CN/0.3.1.md) · [v0.3.0](releases/zh-CN/0.3.0.md) · [v0.2.1](releases/zh-CN/0.2.1.md) · [v0.2.0](releases/zh-CN/0.2.0.md) · [v0.1.0](releases/zh-CN/0.1.0.md)
 - [部署与本地开发指南](DEPLOYMENT.md) · [接口参考](API.md) · [系统架构](../ARCHITECTURE.md) · [SSH 与运维工作台架构](architecture/ssh-ops-workbench.md) · [界面规范](UI_DESIGN_SPEC.md) · [远程连接压测报告](performance/REMOTE_ACCESS_STRESS_TEST.md) · [Git 工作台与前端性能优化报告](performance/GIT_STUDIO_AND_WEB_PERF.md)
 
 ## 维护与构建

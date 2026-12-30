@@ -134,6 +134,14 @@
 - **CJK 感知智能表格与全屏查看**：对话和代码阅读器中的 Markdown 表格基于中英文宽字符及行内芯片动态计算列宽，避免右侧长文挤扁左侧标题列；宽表提供左右滚动渐隐提示、全屏弹窗阅读与自动复位 TSV 复制。
 - **完整 HTML 导出、原生打印与二进制交付物**：导出 HTML 完整支持 GFM Markdown（`h1`–`h6`、相对路径文件链接芯片、行内代码保护、删除线、嵌套/任务列表、对齐表格与长路径自动折行防溢出）；桌面端打印 / PDF 改用顶层 `#mo-print-sheet` 打印视图 + Tauri 原生 `desktop_print_webview`；检查器支持直接预览/下载 Office/PPTX 等二进制交付物并自动解码百分号编码的中文文件路径。
 
+## v0.3.3 核心升级速览
+
+- **Obsidian 兼容本地 Knowledge Vault（`~/.mateone/vault/`）**：双向 Markdown + `[[wikilink]]` 知识图谱（覆盖 `ssh_host`、`database`、`repo_module`、`runbook`、`incident`），写入前 DLP 脱敏，混合检索（BM25 + Semantic + PPR + ACT-R + MMR），低风险字段自动演化、冲突入 `inbox/`；新增 `memory_evolve`、`memory_feedback`、`memory_vault_sync` 三个 MCP 工具（`:8084/mcp` 总计 **`89` 个**）。
+- **原生 macOS Computer Use 千倍提速与结构化 MCP 摘要**：桌面窗口与 AX 检查全面切换至 CoreGraphics / ApplicationServices 原生 FFI（`computer_list_windows` `20,000 ms` → `21.3 ms`，`computer_get_window_state` → `15.5 ms`），43 个自动化 MCP 工具统一返回结构化 JSON 摘要。
+- **SSH 运维重构、全屏双栏 SFTP 与 7 项主机监控升级**：改为「选主机后再展子菜单」两层渐进披露；SFTP 100% 全宽双栏配可折叠共享底栏终端（`Ctrl+\`` 不中断 PTY）；多终端默认单栏标签切换（≥2 标签开放分屏）；主机监控补齐顶部去重、虚拟挂载过滤、容器交互式日志/AI 排查、OS 智能日志预设、服务 `Start`、探针循环修复与一键连接。
+- **代码与 Git、多数据库与 API Studio 打磨**：代码阅读新增类 IDEA 全局模糊搜索（`Shift+Shift`）、右键复制路径/行号与划词 AI 浮条；大仓 Worktree 默认折叠（>4 个）配 180 行 Diff 窗口化与 `status` 预热去重（直达 `preferredFilePath`）；接口与测试补齐默认 `User-Agent`、`gzip`/`deflate` 自动解压、Chrome cURL、彩色 JSON 折叠搜索与响应划词分析。
+- **`UiWorkbenchShell` 与 Quiet Mineral & Ink 五套主题**：统一全宽工作台顶栏组件；五套主题（浅色、深色、护眼绿、Midnight OLED、高对比暗色）全面落地低饱和矿物色与语义芯片令牌，清除浅色模式低对比度 `#38bdf8` 并同步更新五语 Diátaxis 文档站（236 页）。
+
 ## v0.3.2 新增核心工作台速览
 
 - **多数据库工作台与三层安全审计（`/database`）**：零 OpenSSL 支持 PostgreSQL、MySQL、SQLite、ClickHouse、Redis、MSSQL 与 MongoDB；支持连接串自动识别、多 Tab SQL 编辑器、虚拟化结果网格、交互式 SVG ER 图、数据源巡检以及 AST 守卫 / 防绕过脱敏 / TOCTOU 审批 / SHA-256 哈希链审计。图文教程见 [多数据库工作台](content/zh-CN/workspace/workbench-tools.md)。

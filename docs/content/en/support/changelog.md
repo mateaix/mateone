@@ -2,6 +2,16 @@
 
 Track formal MateOne releases, highlights, and upgrade notes. For complete commit-level history and downloadable installers, visit [GitHub Releases](https://github.com/mateaix/mateone/releases), [Gitee Releases](https://gitee.com/mateos/mateone/releases), or the repository [CHANGELOG.md](https://github.com/mateaix/mateone/blob/main/CHANGELOG.md).
 
+## v0.3.3 — 2026-12-30
+
+Full notes: [docs/releases/en/0.3.3.md](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.3.md) · [中文](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.3.md)
+
+- **Obsidian-Compatible Local Knowledge Vault**: Added `~/.mateone/vault/` bidirectional Markdown + `[[wikilink]]` graph sync, pre-write DLP scrubbing, hybrid retrieval (BM25 + Semantic + PPR + ACT-R + MMR), low-risk auto-evolution with conflict inbox, interactive graph view, SSH/DB auto-crystallization, and 3 new MCP tools (**`89`** total on `:8084/mcp`).
+- **Native macOS CG/AX FFI & Structured MCP Summaries**: Reduced `computer_list_windows` from `20,000 ms` to **`21.3 ms`** (**`4.6 ms`** filtered), `computer_get_window_state` to **`15.5 ms`**, and `computer_status` to **`4.9 ms`**; added structured JSON summaries across 43 automation MCP tools.
+- **SSH Ops Redesign & 7 Host Monitor Upgrades**: Host-centric progressive disclosure, 100%-width dual-pane SFTP with collapsible shared bottom terminal (`Ctrl+\``), single-pane default multi-terminal tabs, plus deduplicated monitor header, virtual mount filter, container logs/AI diagnosis, OS-smart log presets, service `Start`, probe loop fix, and 1-click connect.
+- **Code & Git, Multi-DB & API Studio Deepening**: Added IDEA-grade global fuzzy search, code reader context menus & inline AI selection popover, collapsible worktrees & 180-line Diff windowing, Rust `spawn_blocking` + `porcelain=v2` (`git/context` `317 ms` → `194 ms`), status prefetch/dedup & `preferredFilePath`; enriched SQL console & AI ask-data; fixed API Studio `User-Agent`/`gzip`/Chrome cURL/`queryParams` (12/12 live APIs passed) and added colored foldable JSON viewer.
+- **`UiWorkbenchShell` & Quiet Mineral & Ink Palette**: Unified full-bleed workbench headers and semantic tokens across all 5 themes, removing `#38bdf8` and unguarded light-mode `*-400`; rebuilt 5-language Diátaxis docs (236 pages).
+
 ## v0.3.2 — 2026-12-29
 
 Full notes: [docs/releases/en/0.3.2.md](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.2.md) · [中文](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.2.md)
@@ -68,6 +78,7 @@ Full notes: [docs/releases/en/0.1.0.md](https://github.com/mateaix/mateone/blob/
 
 ## Upgrade & Downloads
 
+- **Upgrading from `v0.3.2` to `v0.3.3`**: Fully compatible with `~/.mateone/` local data; `~/.mateone/vault/` initializes automatically alongside existing SQLite memory, and `:8084/mcp` expands to **`89`** built-in tools.
 - **Upgrading from `v0.3.0` to `v0.3.1`**: Bundle identifier and `~/.mateone/` local data remain compatible; on macOS, upgrading with the same Developer ID signing identity preserves Accessibility and Screen Recording permissions (TCC), and `chrome-extension/` is bundled inside app resources.
 - **Upgrading from `v0.2.x` to `v0.3.0`**: Zero database breaking changes (Flyway stays on V1–V7); macOS and Windows desktop builds can upgrade in one click from **Settings → Desktop Updates** with Ed25519 signature verification (GitHub primary, Gitee mirror fallback).
 - **Upgrading from `v0.1.0` to `v0.2.x`**: Because `v0.1.0` shipped without an embedded updater, run the latest installer directly over your existing installation once. Your app identifier and `~/.mateone/` data stay intact.

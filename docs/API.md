@@ -126,5 +126,16 @@ All enterprise endpoints enforce workspace membership and RBAC via `EnterpriseTe
   - Docker & Kubernetes read-only overview/safe actions (strict regex validation on ID/Namespace/Pod, zero `sh -c`, graceful degradation when unavailable).
   - Unified Logs Center: Docker, K8s, database security audit ledger, and safe local `.log`/`.jsonl` files (blocks sensitive paths; level/keyword/TraceID filtering & JSON parsing).
   - Local listening port scan and guarded two-step release (protects PID ≤ 1, self, and core MateOne ports).
+- **Knowledge Vault & Memory APIs (`v0.3.3`, `/v1/memory/**`)**
+  - `POST /v1/memory/vault/sync`: Bidirectionally syncs `~/.mateone/vault/` Markdown notes, YAML Frontmatter, SSH/DB entity archives, and `[[wikilink]]` graph edges with pre-write DLP scrubbing.
+  - `GET /v1/memory/vault/graph?seed=<entity>`: Returns the local knowledge graph nodes and edges (`ssh_host`, `database`, `repo_module`, `runbook`, `incident`) for `MemoryGraphCanvas`.
+  - Hybrid retrieval combines **BM25 + Semantic + PPR + ACT-R decay + MMR** returning tiered L0/L1 context; low-risk fields auto-evolve in place while high-risk contradictions queue in `inbox/`.
+  - Exposes **3 new MCP tools** on `:8084/mcp` (alongside existing `memory_search` & `memory_save`): `memory_evolve`, `memory_feedback`, `memory_vault_sync`.
+- **Native macOS Computer Use CG/AX FFI & Structured MCP Summaries (`v0.3.3`)**
+  - macOS `computer_platform_macos.rs` uses native CoreGraphics and ApplicationServices FFI instead of `osascript` subprocesses (`computer_list_windows`: `20,000 ms` → `21.3 ms` / `4.6 ms` filtered; `computer_get_window_state`: `1,686 ms` → `15.5 ms`; `computer_status`: `119.7 ms` → `4.9 ms`).
+  - All **43** automation MCP tools (`computer_*` 18, `browser_*` 18, `android_*` 7) return structured JSON summaries via `McpToolCallResult::with_json_summary`.
+- **Non-Blocking Git Endpoints (`v0.3.3`)**
+  - `/v1/git/context`, `/v1/git/diff`, `/v1/git/snapshot`, `/v1/git/worktrees`, `/v1/git/worktrees/create`, and `/v1/git/worktrees/remove` execute inside `tokio::task::spawn_blocking` with adaptive polling (`1ms`/`4ms`/`15ms`).
+  - `inspect_git_context` uses 2 spawns (`rev-parse --show-toplevel` + `status --porcelain=v2 --branch`) instead of 4 serial spawns; `git_diff_text` caps total output at `512 KiB`.
 - **MCP Gateway Tool Count (`:8084/mcp`)**
-  - Total built-in MCP tools in `v0.3.2`: **`86`** (including `browser_*`, `computer_*`, `android_*`, `ssh_*`, `artifact_*`, `db_*`, `memory_*`, `project_*`, `doc_*`, `team_*`, and `plugin_*`).
+  - Total built-in MCP tools in `v0.3.3`: **`89`** (expanded from `86` in `v0.3.2`; includes `browser_*`, `computer_*`, `android_*`, `ssh_*`, `artifact_*`, `db_*`, `memory_*`, `project_*`, `doc_*`, `team_*`, and `plugin_*`).

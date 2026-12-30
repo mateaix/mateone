@@ -2,6 +2,16 @@
 
 MateOne 정식 릴리스의 주요 변경 사항과 업그레이드 안내입니다. 전체 이력과 설치 파일은 [GitHub Releases](https://github.com/mateaix/mateone/releases), [Gitee Releases](https://gitee.com/mateos/mateone/releases) 또는 저장소의 [CHANGELOG.md](https://github.com/mateaix/mateone/blob/main/CHANGELOG.md)에서 확인할 수 있습니다.
 
+## v0.3.3 — 2026-12-30
+
+상세 기록: [docs/releases/en/0.3.3.md](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.3.md) · [中文](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.3.md)
+
+- **Obsidian 호환 로컬 Knowledge Vault**: `~/.mateone/vault/` 양방향 Markdown + `[[wikilink]]` 그래프 동기화, 저장 전 DLP 마스킹, 하이브리드 검색(BM25 + Semantic + PPR + ACT-R + MMR), 저위험 자동 진화 및 충돌 수신함, 그래프 뷰, SSH/DB 자동 결정화, 신규 MCP 도구 3종(`:8084/mcp` 총 **`89`개**)을 추가했습니다.
+- **네이티브 macOS CG/AX FFI 및 구조화 MCP 요약**: `computer_list_windows`를 `20,000 ms`에서 **`21.3 ms`**(필터 **`4.6 ms`**), `computer_get_window_state`를 **`15.5 ms`**, `computer_status`를 **`4.9 ms`**로 단축하고 43개 자동화 MCP 도구에 구조화 JSON 요약을 제공합니다.
+- **SSH 운영 개편 및 호스트 모니터 7종 업그레이드**: 호스트 중심 단계적 탐색, 접이식 공유 하단 터미널(`Ctrl+\``)을 갖춘 100% 너비 듀얼 SFTP, 기본 단일 창 멀티 터미널 탭 전환, 중복 제거 상단 바, 가상 마운트 필터, 컨테이너 로그/AI 진단, OS별 로그 프리셋, 서비스 `Start`, 프로브 루프 수정 및 원클릭 연결을 반영했습니다.
+- **코드·Git, 멀티 DB, API Studio 고도화**: IDEA급 전역 퍼지 검색, 리더 우클릭 메뉴 및 선택 영역 AI 팝오버, Worktree 접기 및 180줄 Diff 윈도잉, Rust `spawn_blocking` + `porcelain=v2`(`317 ms` → `194 ms`), `status` 프리페치/중복 제거 및 `preferredFilePath`; SQL 편집기/AI 질의 강화; API Studio `User-Agent`/`gzip`/Chrome cURL/`queryParams` 수정(실 API 12/12 통과)과 컬러 JSON 접기·검색을 추가했습니다.
+- **`UiWorkbenchShell` 및 Quiet Mineral & Ink 팔레트**: 5개 테마 전반에 통일된 시맨틱 토큰을 적용해 `#38bdf8` 및 저대비 색상을 제거하고, 5개 언어 Diátaxis 문서 체계(236페이지)로 재구성했습니다.
+
 ## v0.3.2 — 2026-12-29
 
 상세 기록: [docs/releases/en/0.3.2.md](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.2.md) · [中文](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.2.md)
@@ -68,6 +78,7 @@ MateOne 정식 릴리스의 주요 변경 사항과 업그레이드 안내입니
 
 ## 업그레이드 및 다운로드
 
+- **`v0.3.2`에서 `v0.3.3`으로 업그레이드**: `~/.mateone/` 로컬 데이터와 완벽 호환되며, 첫 동기화 시 `~/.mateone/vault/`가 자동 초기화되고 기존 SQLite 메모리가 보존됩니다(`:8084/mcp` 도구 **`89`개**).
 - **`v0.3.0`에서 `v0.3.1`로 업그레이드**: 앱 식별자와 `~/.mateone/` 로컬 데이터는 그대로 호환되며, macOS에서 동일 서명 인증서로 업데이트하면 손쉬운 사용 및 화면 기록 권한(TCC)이 유지되고 `chrome-extension/` 리소스가 내장됩니다.
 - **`v0.2.x`에서 `v0.3.0`으로 업그레이드**: DB 호환성 깨짐이 없습니다(Flyway V1–V7 유지). macOS·Windows 데스크톱은 **설정 → 데스크톱 업데이트**에서 Ed25519 서명 검증을 거친 원클릭 자동 업데이트를 이용할 수 있습니다(GitHub 기본 + Gitee 미러).
 - **`v0.1.0`에서 `v0.2.x`로 업그레이드**: `v0.1.0`에는 자동 업데이터가 내장되어 있지 않으므로 최신 설치 파일을 한 번 직접 덮어 설치해 주세요. 앱 식별자와 `~/.mateone/` 데이터는 그대로 유지됩니다.

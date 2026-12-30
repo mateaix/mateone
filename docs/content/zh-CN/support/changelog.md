@@ -2,6 +2,16 @@
 
 这里汇总 MateOne 正式版本的重点更新与升级说明。如需查看完整变更记录或下载安装包，请访问 [GitHub Releases](https://github.com/mateaix/mateone/releases)、[Gitee Releases](https://gitee.com/mateos/mateone/releases) 或仓库根目录的 [CHANGELOG.md](https://github.com/mateaix/mateone/blob/main/CHANGELOG.md)。
 
+## v0.3.3 — 2026-12-30
+
+完整记录：[docs/releases/zh-CN/0.3.3.md](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.3.md) · [English](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.3.md)
+
+- **Obsidian 兼容本地 Knowledge Vault 知识库**：新增 `~/.mateone/vault/` 双向 Markdown + `[[wikilink]]` 图谱同步、写入前 DLP 脱敏、混合检索（BM25 + Semantic + PPR + ACT-R + MMR）、低风险自动演化与冲突队列、关系图谱视图、SSH/DB 自动结晶及 3 个新 MCP 工具（`:8084/mcp` 总计 **`89` 个**）。
+- **原生 macOS CG/AX FFI 与结构化 MCP 摘要**：`computer_list_windows` 由 `20,000 ms` 降至 **`21.3 ms`**（过滤 **`4.6 ms`**），`computer_get_window_state` 降至 **`15.5 ms`**，`computer_status` 降至 **`4.9 ms`**；为 43 个自动化 MCP 工具统一附加结构化 JSON 摘要。
+- **SSH 运维重构与 7 项主机监控升级**：主从渐进披露（选主机后再展子菜单）、100% 宽度双栏 SFTP + 可折叠共享底栏终端（`Ctrl+\``）、默认单栏多终端标签切换，以及监控栏去重、虚拟挂载过滤、容器日志/AI 排查、OS 智能日志预设、服务 `Start`、探针修复与一键连接。
+- **代码与 Git、多数据库与 API Studio 深度打磨**：新增类 IDEA 全局模糊搜索、代码阅读右键菜单与划词 AI 浮条、大仓 Worktree 折叠与 180 行 Diff 窗口化、Rust `spawn_blocking` + `porcelain=v2`（`git/context` `317 ms` → `194 ms`）、`status` 预热去重与直达目标文件；完善多数据库 SQL 控制台与 AI 问数；修复 API Studio `User-Agent` / `gzip` / Chrome cURL / `queryParams`（12/12 在线接口通过）并新增彩色 JSON 折叠搜索。
+- **`UiWorkbenchShell` 与 Quiet Mineral & Ink 统一配色**：全宽顶栏组件化复用，5 套主题全面落地低饱和矿物色与语义芯片令牌，清除 `#38bdf8` 与浅色裸写 `*-400`；同步完成五语 Diátaxis 文档架构（236 页）。
+
 ## v0.3.2 — 2026-12-29
 
 完整记录：[docs/releases/zh-CN/0.3.2.md](https://github.com/mateaix/mateone/blob/main/docs/releases/zh-CN/0.3.2.md) · [English](https://github.com/mateaix/mateone/blob/main/docs/releases/en/0.3.2.md)
@@ -68,6 +78,7 @@
 
 ## 升级与下载
 
+- **从 `v0.3.2` 升级至 `v0.3.3`**：完全兼容 `~/.mateone/` 本地数据；首次同步自动初始化 `~/.mateone/vault/` 知识库并保留既有 SQLite 记忆，`:8084/mcp` 工具总量扩展至 **`89` 个**。
 - **从 `v0.3.0` 升级至 `v0.3.1`**：桌面端 Bundle ID 与 `~/.mateone/` 本地数据保持兼容；macOS 建议通过同证书签名包升级以保留辅助功能与录屏权限（TCC），并内置 `chrome-extension/` 扩展资源。
 - **从 `v0.2.x` 升级至 `v0.3.0`**：无数据库破坏性变更（沿用 Flyway V1–V7）；macOS 与 Windows 桌面端可在「设置 → 桌面更新」一键完成 Ed25519 签名校验的应用内自动更新（GitHub 主源 + Gitee 镜像回退）。
 - **从 `v0.1.0` 升级至 `v0.2.x`**：由于 `v0.1.0` 未内置自动更新器，请直接下载并覆盖安装一次最新安装包，应用标识与 `~/.mateone/` 本地数据会完整保留。

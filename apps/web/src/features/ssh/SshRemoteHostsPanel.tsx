@@ -33,6 +33,7 @@ export interface SshRemoteHostsPanelProps {
   onOpenTerminal: (host: SshHostAsset) => void;
   onOpenSftp: (host: SshHostAsset) => void;
   onOpenMonitor: (host: SshHostAsset) => void;
+  onEnterHost?: (host: SshHostAsset) => void;
   onAskAiHost?: (host: SshHostAsset) => void;
 }
 
@@ -65,6 +66,7 @@ export function SshRemoteHostsPanel({
   onOpenTerminal,
   onOpenSftp,
   onOpenMonitor,
+  onEnterHost,
   onAskAiHost,
 }: SshRemoteHostsPanelProps) {
   const { t } = useI18n();
@@ -92,13 +94,18 @@ export function SshRemoteHostsPanel({
     <div data-testid="ssh-remote-hosts-panel" className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 sm:p-5">
       {/* Remote Hosts Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-[15px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            {t('ssh.remote.title')}
-          </h2>
-          <span className="rounded-full px-2 py-0.5 font-mono text-[11px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}>
-            {hosts.length}
-          </span>
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[15px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+              {t('ssh.remote.title')}
+            </h2>
+            <span className="rounded-full px-2 py-0.5 font-mono text-[11px]" style={{ backgroundColor: 'var(--mo-pill-bg)', color: 'var(--mo-fg-muted)' }}>
+              {hosts.length}
+            </span>
+          </div>
+          <p className="text-[11.5px]" style={{ color: 'var(--mo-fg-muted)' }}>
+            选择或连接任意主机后，自动展开该主机的终端、SFTP 文件与监控菜单
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -217,44 +224,69 @@ export function SshRemoteHostsPanel({
                   </button>
 
                   <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
-                    style={{
-                      backgroundColor: 'var(--mo-bg-canvas)',
-                      borderColor: 'var(--mo-border-default)',
-                      color: 'var(--mo-fg-secondary)',
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (isConnected) {
+                        (onEnterHost ?? onOpenTerminal)(host);
+                      } else {
+                        setBusyId(host.id);
+                        void onConnect(host).finally(() => setBusyId(null));
+                      }
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (isConnected) {
+                          (onEnterHost ?? onOpenTerminal)(host);
+                        } else {
+                          setBusyId(host.id);
+                          void onConnect(host).finally(() => setBusyId(null));
+                        }
+                      }
+                    }}
+                    className="flex min-w-0 flex-1 basis-56 cursor-pointer items-center gap-3 rounded-lg transition-colors"
                   >
-                    <Server className="h-4 w-4" />
-                  </div>
-
-                  <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-[13.5px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                        {host.name}
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${st.dotClass}`} />
-                        <span>{t(st.labelKey)}</span>
-                      </span>
-                    </div>
-                    <span
-                      className={`text-xs ${host.status === 'error' ? 'text-red-500 break-words' : 'truncate font-mono'}`}
-                      style={host.status === 'error' ? undefined : { color: 'var(--mo-fg-secondary)' }}
+                    <div
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+                      style={{
+                        backgroundColor: 'var(--mo-bg-canvas)',
+                        borderColor: 'var(--mo-border-default)',
+                        color: 'var(--mo-fg-secondary)',
+                      }}
                     >
-                      {host.status === 'error' && host.lastError
-                        ? host.lastError
-                        : `${host.username}@${host.hostname}:${host.port}${jumpHostName ? ` · via ${jumpHostName}` : ''}`}
-                    </span>
-                    {isFromConfig && (
-                      <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {t('ssh.remote.fromSshConfig')}
+                      <Server className="h-4 w-4" />
+                    </div>
+
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-[13.5px] font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                          {host.name}
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${st.dotClass}`} />
+                          <span>{t(st.labelKey)}</span>
+                        </span>
+                      </div>
+                      <span
+                        className={`text-xs ${host.status === 'error' ? 'text-red-500 break-words' : 'truncate font-mono'}`}
+                        style={host.status === 'error' ? undefined : { color: 'var(--mo-fg-secondary)' }}
+                      >
+                        {host.status === 'error' && host.lastError
+                          ? host.lastError
+                          : `${host.username}@${host.hostname}:${host.port}${jumpHostName ? ` · via ${jumpHostName}` : ''}`}
                       </span>
-                    )}
-                    {host.authMethod === 'agent' && (
-                      <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                        {t('ssh.remote.agentHint')}
-                      </span>
-                    )}
+                      {isFromConfig && (
+                        <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {t('ssh.remote.fromSshConfig')}
+                        </span>
+                      )}
+                      {host.authMethod === 'agent' && (
+                        <span className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                          {t('ssh.remote.agentHint')}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Right Action Cluster */}
@@ -287,22 +319,33 @@ export function SshRemoteHostsPanel({
                     </button>
 
                     {isConnected ? (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => {
-                          setBusyId(host.id);
-                          void onDisconnect(host.id).finally(() => setBusyId(null));
-                        }}
-                        className="mo-hover inline-flex h-8 cursor-pointer items-center rounded-full border px-3.5 text-xs font-medium disabled:opacity-50"
-                        style={{
-                          backgroundColor: 'var(--mo-bg-canvas)',
-                          borderColor: 'var(--mo-border-default)',
-                          color: 'var(--mo-fg-primary)',
-                        }}
-                      >
-                        {t('ssh.hosts.disconnect')}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          data-testid="ssh-remote-enter-btn"
+                          onClick={() => (onEnterHost ?? onOpenTerminal)(host)}
+                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                          style={{ backgroundColor: 'var(--mo-accent-primary)' }}
+                        >
+                          <span>进入主机</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setBusyId(host.id);
+                            void onDisconnect(host.id).finally(() => setBusyId(null));
+                          }}
+                          className="mo-hover inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs font-medium disabled:opacity-50"
+                          style={{
+                            backgroundColor: 'var(--mo-bg-canvas)',
+                            borderColor: 'var(--mo-border-default)',
+                            color: 'var(--mo-fg-secondary)',
+                          }}
+                        >
+                          {t('ssh.hosts.disconnect')}
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"
@@ -320,7 +363,7 @@ export function SshRemoteHostsPanel({
                         }}
                       >
                         {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                        <span>{isBusy ? '连接中...' : t('ssh.hosts.connect')}</span>
+                        <span>{isBusy ? '连接中...' : '连接并进入'}</span>
                       </button>
                     )}
 

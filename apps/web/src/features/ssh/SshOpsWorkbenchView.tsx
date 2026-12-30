@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  ArrowLeft,
   Box,
   CheckCircle2,
   Columns2,
@@ -121,6 +122,7 @@ export function SshOpsWorkbenchView({
   const [configWarnings, setConfigWarnings] = useState<string[]>([]);
   const [syncingConfig, setSyncingConfig] = useState(false);
   const [sftpHostId, setSftpHostId] = useState<string>('');
+  const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeIsError, setNoticeIsError] = useState(false);
   const showNotice = useCallback((msg: string | null, isError = false) => {
@@ -222,7 +224,27 @@ export function SshOpsWorkbenchView({
       setSecondaryTermTabId(id);
     }
     setActiveTermTabId(id);
+    setSelectedHostId(hostId);
+    setSftpHostId(hostId);
     setTab('terminal');
+  };
+
+  const enterHostWorkspace = (
+    host: SshHostAsset,
+    targetTab: 'terminal' | 'files' | 'monitor' = 'terminal',
+  ) => {
+    if (targetTab === 'terminal') {
+      void handleSelectConnect(host, false);
+      return;
+    }
+    setSelectedHostId(host.id);
+    setSftpHostId(host.id);
+    setTab(targetTab);
+  };
+
+  const exitHostWorkspace = () => {
+    setSelectedHostId(null);
+    setTab('hosts');
   };
 
   const closeTermTab = (id: string) => {
@@ -322,12 +344,17 @@ export function SshOpsWorkbenchView({
   }, [reviews, quickReviewId, dismissedReviewIds]);
 
   const activeTab = termTabs.find((item) => item.id === activeTermTabId) ?? null;
+  const connectedHosts = useMemo(
+    () => hosts.filter((h) => h.status === 'connected'),
+    [hosts],
+  );
+  const selectedHost = useMemo(
+    () => (selectedHostId ? hosts.find((h) => h.id === selectedHostId) ?? null : null),
+    [hosts, selectedHostId],
+  );
+  const inHostContext = selectedHostId !== null;
   const focusedHost =
-    hosts.find((h) => h.id === activeTab?.hostId) ??
-    hosts.find((h) => h.id === sftpHostId) ??
-    hosts.find((h) => h.status === 'connected') ??
-    hosts[0] ??
-    null;
+    selectedHost ?? hosts.find((h) => h.id === activeTab?.hostId) ?? null;
   const secondaryTab = splitMode
     ? termTabs.find((item) => item.id === secondaryTermTabId && item.id !== activeTermTabId) ??
       termTabs.find((item) => item.id !== activeTermTabId) ??
@@ -337,24 +364,36 @@ export function SshOpsWorkbenchView({
     .filter((item) => item.id !== activeTab?.id)
     .map((item) => ({ value: item.id, label: item.label }));
 
-  const navTabs: UiWorkbenchTabItem<SshTab>[] = [
-    { id: 'hosts', label: t('ssh.tabHosts'), icon: <Server className="h-3.5 w-3.5" />, count: hosts.length, testId: 'ssh-tab-hosts' },
-    { id: 'terminal', label: t('ssh.tabTerminal'), icon: <Terminal className="h-3.5 w-3.5" />, testId: 'ssh-tab-terminal' },
-    { id: 'files', label: t('ssh.tabFiles'), icon: <FolderTree className="h-3.5 w-3.5" />, testId: 'ssh-tab-files' },
-    { id: 'monitor', label: t('ssh.tabMonitor'), icon: <Activity className="h-3.5 w-3.5" />, testId: 'ssh-tab-monitor' },
-    { id: 'containers', label: '容器与 K8s', icon: <Box className="h-3.5 w-3.5" />, testId: 'ssh-tab-containers' },
-    { id: 'logs', label: '统一日志', icon: <FileText className="h-3.5 w-3.5" />, testId: 'ssh-tab-logs' },
-    {
-      id: 'review',
-      label: t('ssh.tabReview'),
-      icon: <ShieldAlert className="h-3.5 w-3.5" />,
-      count: pendingReviewCount,
-      countTone: 'amber',
-      testId: 'ssh-tab-review',
-    },
-    { id: 'audit', label: t('ssh.tabAudit'), icon: <History className="h-3.5 w-3.5" />, testId: 'ssh-tab-audit' },
-    { id: 'batch', label: t('ssh.tabBatch'), icon: <Layers className="h-3.5 w-3.5" />, testId: 'ssh-tab-batch' },
-  ];
+  const navTabs: UiWorkbenchTabItem<SshTab>[] = inHostContext
+    ? [
+        { id: 'terminal', label: t('ssh.tabTerminal'), icon: <Terminal className="h-3.5 w-3.5" />, testId: 'ssh-tab-terminal' },
+        { id: 'files', label: t('ssh.tabFiles'), icon: <FolderTree className="h-3.5 w-3.5" />, testId: 'ssh-tab-files' },
+        { id: 'monitor', label: t('ssh.tabMonitor'), icon: <Activity className="h-3.5 w-3.5" />, testId: 'ssh-tab-monitor' },
+        {
+          id: 'review',
+          label: t('ssh.tabReview'),
+          icon: <ShieldAlert className="h-3.5 w-3.5" />,
+          count: pendingReviewCount,
+          countTone: 'amber',
+          testId: 'ssh-tab-review',
+        },
+        { id: 'audit', label: t('ssh.tabAudit'), icon: <History className="h-3.5 w-3.5" />, testId: 'ssh-tab-audit' },
+      ]
+    : [
+        { id: 'hosts', label: t('ssh.tabHosts'), icon: <Server className="h-3.5 w-3.5" />, count: hosts.length, testId: 'ssh-tab-hosts' },
+        { id: 'containers', label: '容器与 K8s', icon: <Box className="h-3.5 w-3.5" />, testId: 'ssh-tab-containers' },
+        { id: 'logs', label: '统一日志', icon: <FileText className="h-3.5 w-3.5" />, testId: 'ssh-tab-logs' },
+        { id: 'batch', label: t('ssh.tabBatch'), icon: <Layers className="h-3.5 w-3.5" />, testId: 'ssh-tab-batch' },
+        {
+          id: 'review',
+          label: t('ssh.tabReview'),
+          icon: <ShieldAlert className="h-3.5 w-3.5" />,
+          count: pendingReviewCount,
+          countTone: 'amber',
+          testId: 'ssh-tab-review',
+        },
+        { id: 'audit', label: t('ssh.tabAudit'), icon: <History className="h-3.5 w-3.5" />, testId: 'ssh-tab-audit' },
+      ];
 
   return (
     <>
@@ -365,62 +404,104 @@ export function SshOpsWorkbenchView({
         icon={<Terminal className="h-3.5 w-3.5" />}
         title={t('ssh.pageTitle')}
         headerLeft={
-          <>
-            {focusedHost && (
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${
-                  focusedHost.status === 'connected'
-                    ? 'bg-emerald-500'
-                    : focusedHost.status === 'connecting' || focusedHost.status === 'reconnecting'
-                      ? 'animate-pulse bg-amber-400'
-                      : focusedHost.status === 'error'
-                        ? 'bg-red-500'
-                        : 'bg-zinc-400/70'
-                }`}
-              />
-            )}
-            <select
-              aria-label="选择目标主机"
-              value={focusedHost?.id ?? ''}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setSftpHostId(nextId);
-                const existingTerm = termTabs.find((item) => item.hostId === nextId);
-                if (existingTerm) setActiveTermTabId(existingTerm.id);
-              }}
-              className="h-7 max-w-[220px] cursor-pointer rounded-md border px-2 text-xs font-medium outline-none"
-              style={{
-                borderColor: 'var(--mo-border-default)',
-                backgroundColor: 'var(--mo-bg-surface)',
-                color: 'var(--mo-fg-primary)',
-              }}
-            >
-              {hosts.length === 0 ? (
-                <option value="">{t('ssh.hosts.empty')}</option>
-              ) : (
-                hosts.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name} ({h.username}@{h.hostname})
-                  </option>
-                ))
-              )}
-            </select>
-            {focusedHost && tab !== 'terminal' && (
+          inHostContext ? (
+            <>
               <button
                 type="button"
-                onClick={() => void handleSelectConnect(focusedHost, false)}
-                className="mo-hover hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium md:inline-flex"
+                data-testid="ssh-back-to-hosts"
+                onClick={exitHostWorkspace}
+                className="mo-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium"
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   color: 'var(--mo-fg-secondary)',
                 }}
-                title={t('ssh.remote.openTerminal')}
               >
-                <Terminal className="h-3 w-3" />
-                <span>终端</span>
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>返回主机</span>
               </button>
-            )}
-          </>
+              <span className="text-xs opacity-35" style={{ color: 'var(--mo-fg-muted)' }}>/</span>
+              {selectedHost && (
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    selectedHost.status === 'connected'
+                      ? 'bg-emerald-500'
+                      : selectedHost.status === 'connecting' || selectedHost.status === 'reconnecting'
+                        ? 'animate-pulse bg-amber-400'
+                        : selectedHost.status === 'error'
+                          ? 'bg-red-500'
+                          : 'bg-zinc-400/70'
+                  }`}
+                />
+              )}
+              <select
+                aria-label="切换目标主机"
+                value={selectedHost?.id ?? selectedHostId ?? ''}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (!nextId) return;
+                  setSelectedHostId(nextId);
+                  setSftpHostId(nextId);
+                  const existingTerm = termTabs.find((item) => item.hostId === nextId);
+                  if (existingTerm) setActiveTermTabId(existingTerm.id);
+                }}
+                className="h-7 max-w-[220px] cursor-pointer rounded-md border px-2 text-xs font-medium outline-none"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  color: 'var(--mo-fg-primary)',
+                }}
+              >
+                {hosts.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} ({h.username}@{h.hostname})
+                  </option>
+                ))}
+              </select>
+              {selectedHost && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedHost.status === 'connected') {
+                      setDisconnectSignals((prev) => ({
+                        ...prev,
+                        [selectedHost.id]: (prev[selectedHost.id] ?? 0) + 1,
+                      }));
+                      void sshTransport.disconnectHost(selectedHost.id).then(() => refreshAll());
+                    } else {
+                      void handleSelectConnect(selectedHost, false);
+                    }
+                  }}
+                  className="mo-hover hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium md:inline-flex"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    color: selectedHost.status === 'connected' ? 'var(--mo-fg-secondary)' : 'var(--mo-accent-primary)',
+                  }}
+                >
+                  <span>{selectedHost.status === 'connected' ? t('ssh.hosts.disconnect') : t('ssh.hosts.connect')}</span>
+                </button>
+              )}
+            </>
+          ) : connectedHosts.length > 0 ? (
+            <div className="hidden items-center gap-1.5 md:flex">
+              {connectedHosts.slice(0, 3).map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => enterHostWorkspace(ch, 'terminal')}
+                  className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium"
+                  style={{
+                    borderColor: 'var(--mo-border-default)',
+                    backgroundColor: 'var(--mo-bg-surface)',
+                    color: 'var(--mo-fg-primary)',
+                  }}
+                  title={`回到已连接主机 ${ch.name}`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span className="max-w-[120px] truncate">{ch.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : undefined
         }
         headerRight={
           <>
@@ -522,16 +603,9 @@ export function SshOpsWorkbenchView({
                 void sshTransport.deleteHost(id).then(() => refreshAll());
               }}
               onConnect={async (h) => {
-                try {
-                  await sshTransport.connectHost(h.id);
-                  showNotice(null, false);
-                  await refreshAll();
-                } catch (e) {
-                  const msg = e instanceof Error ? e.message : String(e);
-                  showNotice(`连接 ${h.name} 失败：${msg}`, true);
-                  await refreshAll();
-                }
+                await handleSelectConnect(h, false);
               }}
+              onEnterHost={(h) => enterHostWorkspace(h, 'terminal')}
               onDisconnect={async (id) => {
                 setDisconnectSignals((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
                 await sshTransport.disconnectHost(id);
@@ -556,12 +630,9 @@ export function SshOpsWorkbenchView({
                 });
                 await refreshAll();
               }}
-              onOpenTerminal={(h) => void handleSelectConnect(h, false)}
-              onOpenSftp={(h) => {
-                setSftpHostId(h.id);
-                setTab('files');
-              }}
-              onOpenMonitor={() => setTab('monitor')}
+              onOpenTerminal={(h) => enterHostWorkspace(h, 'terminal')}
+              onOpenSftp={(h) => enterHostWorkspace(h, 'files')}
+              onOpenMonitor={(h) => enterHostWorkspace(h, 'monitor')}
               onAskAiHost={
                 onAttachToChat
                   ? (h) => onAttachToChat(buildSshHostDiagnosePrompt(h))
@@ -861,6 +932,7 @@ export function SshOpsWorkbenchView({
         </div>
         {tab === 'files' && (() => {
           const targetHost =
+            selectedHost ??
             hosts.find((h) => h.id === sftpHostId) ??
             hosts.find((h) => h.status === 'connected') ??
             hosts[0] ??
@@ -912,8 +984,9 @@ export function SshOpsWorkbenchView({
         {tab === 'monitor' && (
           <div className="min-h-0 flex-1">
             <SshHostMonitorPanel
+              key={selectedHost?.id ?? 'none'}
               hosts={hosts}
-              initialHostId={activeTab?.hostId ?? null}
+              initialHostId={selectedHost?.id ?? activeTab?.hostId ?? null}
               onProposeReview={handleProposeReview}
             />
           </div>

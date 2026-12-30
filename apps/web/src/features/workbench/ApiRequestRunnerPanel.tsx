@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Code2,
+  Copy,
   Loader2,
   Play,
   Plus,
@@ -9,9 +11,11 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  WrapText,
   XCircle,
 } from 'lucide-react';
 import { computeSafeCodeFence } from '../git-studio/gitStudioContextHelpers';
+import { JsonSyntaxHighlighter } from './JsonSyntaxHighlighter';
 import {
   getApiStudioState,
   parseCurlCommand,
@@ -73,6 +77,8 @@ export function ApiRequestRunnerPanel({
   const [response, setResponse] = useState<ApiSendResponse | null>(null);
   const [resTab, setResTab] = useState<'pretty' | 'raw' | 'headers' | 'assertions'>('pretty');
   const [selectedResText, setSelectedResText] = useState('');
+  const [wrapResLines, setWrapResLines] = useState(false);
+  const [copiedRes, setCopiedRes] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -760,31 +766,78 @@ export function ApiRequestRunnerPanel({
               )}
             </div>
 
-            <div className="flex gap-3 border-b text-[11px]" style={{ borderColor: 'var(--mo-border-default)' }}>
-              {(
-                [
-                  ['pretty', '格式化'],
-                  ['raw', 'Raw'],
-                  ['headers', `Headers (${Object.keys(response.headers).length})`],
-                  ['assertions', `断言结果 (${response.assertions.length})`],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setResTab(id)}
-                  className="cursor-pointer border-b-2 pb-1.5 font-medium"
-                  style={{
-                    borderColor: resTab === id ? 'var(--mo-accent-primary)' : 'transparent',
-                    color: resTab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b text-[11px]" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <div className="flex gap-3">
+                {(
+                  [
+                    ['pretty', '格式化'],
+                    ['raw', 'Raw'],
+                    ['headers', `Headers (${Object.keys(response.headers).length})`],
+                    ['assertions', `断言结果 (${response.assertions.length})`],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setResTab(id)}
+                    className="cursor-pointer border-b-2 pb-1.5 font-medium"
+                    style={{
+                      borderColor: resTab === id ? 'var(--mo-accent-primary)' : 'transparent',
+                      color: resTab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {(resTab === 'pretty' || resTab === 'raw') && (
+                <div className="mb-1 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setWrapResLines((v) => !v)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] transition-colors ${
+                      wrapResLines ? 'border-[var(--mo-accent-primary)]/50 bg-[var(--mo-accent-primary)]/10 text-[var(--mo-accent-primary)]' : 'hover:bg-[var(--mo-bg-hover)]'
+                    }`}
+                    style={
+                      wrapResLines
+                        ? undefined
+                        : { borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }
+                    }
+                    title="切换自动换行"
+                  >
+                    <WrapText className="h-3 w-3" />
+                    <span>换行</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = resTab === 'pretty' ? prettyBody : response.body;
+                      void navigator.clipboard?.writeText(text).then(() => {
+                        setCopiedRes(true);
+                        window.setTimeout(() => setCopiedRes(false), 1500);
+                      });
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] hover:bg-[var(--mo-bg-hover)]"
+                    style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
+                    title="复制响应内容"
+                  >
+                    {copiedRes ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedRes ? '已复制' : '复制'}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            {(resTab === 'pretty' || resTab === 'raw') && (
+            {resTab === 'pretty' && response.isJson && (
+              <JsonSyntaxHighlighter
+                code={prettyBody}
+                wrapLines={wrapResLines}
+                onSelectionChange={setSelectedResText}
+                className="max-h-[460px]"
+              />
+            )}
+
+            {((resTab === 'pretty' && !response.isJson) || resTab === 'raw') && (
               <pre
                 onMouseUp={() => {
                   const sel = window.getSelection()?.toString() ?? '';
@@ -794,7 +847,9 @@ export function ApiRequestRunnerPanel({
                   const sel = window.getSelection()?.toString() ?? '';
                   setSelectedResText(sel);
                 }}
-                className="max-h-96 overflow-auto rounded-lg border p-3 font-mono text-[11px]"
+                className={`max-h-[460px] overflow-auto rounded-lg border p-3 font-mono text-[11px] leading-[1.65] ${
+                  wrapResLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'
+                }`}
                 style={{
                   borderColor: 'var(--mo-border-default)',
                   backgroundColor: 'var(--mo-bg-canvas)',

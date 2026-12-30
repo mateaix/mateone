@@ -350,6 +350,8 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(sshWorkbenchSrc).toContain('ssh-workbench-header');
     expect(sshWorkbenchSrc).toContain('ssh-header-ai-diagnose');
     expect(sshWorkbenchSrc).toContain('ssh-nl-ask-bar');
+    expect(sshWorkbenchSrc).toContain('inHostContext');
+    expect(sshWorkbenchSrc).toContain('ssh-back-to-hosts');
     expect(sshWorkbenchSrc).not.toContain('--mo-bg-app');
 
     expect(sshTerminalSrc).toContain('ssh-term-ai-selection-bar');
@@ -357,6 +359,8 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(sshTerminalSrc).toContain('ssh-term-selection-troubleshoot');
     expect(sftpWorkspaceSrc).toContain('sftp-editor-ask-ai');
     expect(sshRemoteHostsSrc).toContain('ssh-host-ask-ai');
+    expect(sshRemoteHostsSrc).toContain('ssh-remote-enter-btn');
+    expect(sshRemoteHostsSrc).not.toContain('--mo-bg-app');
     expect(opsContainersSrc).toContain('ops-containers-ask-ai');
   });
 });

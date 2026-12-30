@@ -12,7 +12,7 @@ Conecta **30 CLI locales** (Claude Code, Codex, Gemini, Kimi, Aider y más) a tu
 
 [Primera consulta](docs/content/es/start/quickstart.md) · [Conectar una CLI](docs/content/es/models/supported-clis.md) · [Revisar cambios](docs/content/es/workspace/diff-review.md) · [Configurar aprobaciones](docs/content/es/workspace/automation-and-goals.md)
 
-![Demo real de MateOne v0.3.0 — Apps, Proyectos y Git, MCP Hub, Vista previa/Diff y Blender 3D Yuanmingyuan](docs/public/readme/mateone-demo.gif)
+![Demo real de MateOne v0.3.3 — 30 CLI de IA y Diff, Código y Git, Multi-DB en Rust con enmascarado, revisión SSH, API en color, Bóveda de conocimiento y Artifacts interactivos](docs/public/readme/mateone-demo.gif)
 
 ## Cómo trabaja un equipo de IA dentro de MateOne
 

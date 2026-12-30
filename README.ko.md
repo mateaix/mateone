@@ -12,7 +12,7 @@
 
 [첫 질문](docs/content/ko/start/quickstart.md) · [CLI 연결](docs/content/ko/models/supported-clis.md) · [변경 검토](docs/content/ko/workspace/diff-review.md) · [승인 설정](docs/content/ko/workspace/automation-and-goals.md)
 
-![MateOne v0.3.0 실제 데모 — 시나리오 앱, 프로젝트/Git, MCP 허브, 미리보기/Diff, Blender 3D 원명원](docs/public/readme/mateone-demo.gif)
+![MateOne v0.3.3 실제 데모 — 30종 AI CLI와 Diff, 코드/Git, Rust 멀티 DB 자동 마스킹, SSH 적대적 리뷰, 컬러 API 테스트, 지식 볼트, 인터랙티브 Artifacts](docs/public/readme/mateone-demo.gif)
 
 ## MateOne에서 AI 팀이 협업하는 방식
 

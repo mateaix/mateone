@@ -12,7 +12,7 @@
 
 [试发第一条消息](docs/content/zh-CN/start/quickstart.md) · [接入本机 CLI](docs/content/zh-CN/models/supported-clis.md) · [审查补丁](docs/content/zh-CN/workspace/diff-review.md) · [配置审批](docs/content/zh-CN/workspace/automation-and-goals.md)
 
-![MateOne v0.3.0 实机演示 — 场景应用、项目与无感 Git、MCP 接入、实时预览与圆明园 3D](docs/public/readme/mateone-demo.gif)
+![MateOne v0.3.3 实机演示 — 30 款 AI CLI 与实时 Diff、代码与 Git、Rust 多数据库自动脱敏、SSH 对抗性审查、彩色 API 测试、知识库与交互式 Artifacts](docs/public/readme/mateone-demo.gif)
 
 ## 一支智能体团队如何协同工作
 

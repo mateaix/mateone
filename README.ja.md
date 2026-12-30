@@ -12,7 +12,7 @@
 
 [最初の質問](docs/content/ja/start/quickstart.md) · [CLI を接続](docs/content/ja/models/supported-clis.md) · [差分を確認](docs/content/ja/workspace/diff-review.md) · [承認を設定](docs/content/ja/workspace/automation-and-goals.md)
 
-![MateOne v0.3.0 ライブデモ — アプリ・プロジェクト/Git・MCP・プレビュー/Diff・Blender 3D 円明園](docs/public/readme/mateone-demo.gif)
+![MateOne v0.3.3 実機デモ — 30 種の AI CLI と Diff、コード/Git、Rust 製マルチ DB 自動マスク、SSH 対抗レビュー、API テスト、知識ベース、Artifacts](docs/public/readme/mateone-demo.gif)
 
 ## MateOne で AI チームが協調する仕組み
 

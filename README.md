@@ -12,7 +12,7 @@ Drive **30 local coding CLIs** (Claude Code, Codex, Gemini, Kimi, Aider, and mor
 
 [Try one prompt](docs/content/en/start/quickstart.md) · [Connect a CLI](docs/content/en/models/supported-clis.md) · [Review a patch](docs/content/en/workspace/diff-review.md) · [Set up approvals](docs/content/en/workspace/automation-and-goals.md)
 
-![MateOne v0.3.0 live product demo — Scenario Apps, Projects & Git, MCP Hub, Live Preview/Diff, and Blender 3D Yuanmingyuan](docs/public/readme/mateone-demo.gif)
+![MateOne v0.3.3 live product demo — 30 AI CLIs & Diff, Code & Git Studio, Rust Multi-DB with Auto-Masking, SSH Adversarial Review, Colorized API Studio, Knowledge Vault, and Interactive Artifacts](docs/public/readme/mateone-demo.gif)
 
 ## How an AI team works inside MateOne
 

@@ -1,19 +1,19 @@
 {
-  "version": "0.3.2",
-  "notes": "MateOne v0.3.2 正式版。详见 https://gitee.com/mateos/mateone/releases/tag/v0.3.2",
-  "pub_date": "2026-12-29T10:51:15Z",
+  "version": "0.3.3",
+  "notes": "MateOne v0.3.3 正式版。详见 https://gitee.com/mateos/mateone/releases/tag/v0.3.3",
+  "pub_date": "2026-12-30T13:38:52Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSdjh6REtLMkdpYkRDd1NpWjVkSFNiWWFmL0crK3Rnd0FydTFRNGRBZThKMyt3T0NnL3pId2lMT0dhazBsb3F1RHNPcEFuWG9wN2E3ZTF4MVZ0TzdpaFZ5aW1GNnFlQVFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTM5OTUxCWZpbGU6TWF0ZU9uZV8wLjMuMl9hYXJjaDY0LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMgpZOWJxQmE5TUFBNE4vWkhjMGhtS0RHSmhXc3JBUDBSYWZSU2t5SXN4dHh2Ryt2V3RiNHBMWGEvUWk2T1FZaXVBVE5ES2VYL1pGUGVUT1FHRFFhNEVDUT09Cg==",
-      "url": "https://gitee.com/mateos/mateone/releases/download/v0.3.2/MateOne_0.3.2_aarch64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSdjh6REtLMkdpYkd5WXNwZkd3a3lSOGJ6YnhUTU93QnM2NW9UdWRWbHY1TXdCOUl1WStDQ3dDWW45RzRIaGhPMEhWZVJyVEdLdE9WOUFhT0pyOHZ2VjRtSjB5cUE3UXdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM2MjEyCWZpbGU6TWF0ZU9uZV8wLjMuM19hYXJjaDY0LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMwovQnlkV2gyYVdoaGZ6aEVKWm41RjQ1dmhxd09TUC9zZnl5b28ra2p1dkdJcnBkeE5CMnBFQ2tteEhjM1JDK0tEeVBub3JJejVqbUFwSktKWmo3Qk1Edz09Cg==",
+      "url": "https://gitee.com/mateos/mateone/releases/download/v0.3.3/MateOne_0.3.3_aarch64.app.tar.gz"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSdjh6REtLMkdpYkR2YXRXYWRWTkVsOFFYSk51UFRacmd3SFM0Q3ord0o2OWdTcy83aDU5czluc1pZNXV2c2tWakNid2pKRnJWaVNNb3I4Z0psNlluOFlmaTBJc09oRXdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTQwMzEyCWZpbGU6TWF0ZU9uZV8wLjMuMl94NjQuYXBwLnRhci5negl2ZXJzaW9uOjAuMy4yCkg0M1hONVZlM2I1ZTVnOVJRdXN3VnpXQzF1dXRzcXlvU1RuT2RRbllyemF3RTJlWkNsRHVCcE9EY2NJcE1laktkYXZHRks4NUx5dllXZk9FRm9IRUNRPT0K",
-      "url": "https://gitee.com/mateos/mateone/releases/download/v0.3.2/MateOne_0.3.2_x64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSdjh6REtLMkdpYkt4Rm9qWGNDcEZ4N2lzRXFNQ3lQVStxdmdvMHI0WEtaMUw4ZENKaFhPWmc3eGJTSW1BVXBGZlZ6R3cwU0Vhb1NSLzRrZjNRV1pkSzNWSkRwOVFURkE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM2NTczCWZpbGU6TWF0ZU9uZV8wLjMuM194NjQuYXBwLnRhci5negl2ZXJzaW9uOjAuMy4zCmZQcVYzS2tLaHRTUHFwd2JEVjJjZm9Gc1o3OVJ3eGhnaVhOTkY0STdGVE1ObzQ2d1o3cTZ0MllvdmhWbGdsSWl3aWdtd3RjN2hpSUN0YWp3OGJVZEN3PT0K",
+      "url": "https://gitee.com/mateos/mateone/releases/download/v0.3.3/MateOne_0.3.3_x64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSdjh6REtLMkdpYkRINVllYXV1SmlDMVpwbFNjRllWVituU09vandKSHBwL1hmZnN6anJwVXRYYzYxMWVrdy8rMkh4SE13WFo4bmZrU1F0NVlSVHZYT1Y2Vk1iOU83MlFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTQwNjc4CWZpbGU6TWF0ZU9uZV8wLjMuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjIKSm1NQncyODlDOFZydEx3YVFyT1lVc0Ziblk1OTJ1SnQyd2paZkNmOTdSS0k3VUtGTWlTQ3NaZDBqM3hIcmI4cXd1WTFTWXlqeFpRM2JHdzZ3YTVEQWc9PQo=",
-      "url": "https://gitee.com/mateos/mateone/releases/download/v0.3.2/MateOne_0.3.2_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSdjh6REtLMkdpYlA2WWs1Y1NaS21EMWFQalI1QU5yQWhqbDBEM0lMVlJHZnViWm1LUXNVMzB0R20vUUxpVXlkeldYK0tQcWVmbndraCtDZXdpaURQTDRmbGdNci8rVFFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM3MDA2CWZpbGU6TWF0ZU9uZV8wLjMuM194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjMKTGtwVnh0bHBZcWJsVDFIdnR4cisyMmY2TUQ2M0EwaTEwOUpVTndlbTdRenI2QTNGcHQ0SjJJUk0xWTlhQkVpc0pKM3E4ZWsrSEsrUTFpMXBUekVoQ3c9PQo=",
+      "url": "https://gitee.com/mateos/mateone/releases/download/v0.3.3/MateOne_0.3.3_x64-setup.exe"
     }
   }
 }

@@ -48,6 +48,8 @@ pub use imp::{
     list_os_apps, list_os_windows, perform_os_hotkey, perform_os_key_press, perform_os_pointer,
     perform_os_scroll, perform_os_type_text, set_os_window_frame,
 };
+#[cfg(target_os = "macos")]
+pub use imp::check_macos_permissions_fast;
 
 pub fn normalize_key_name(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {

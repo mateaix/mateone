@@ -29,6 +29,8 @@ use crate::computer_platform::{
     list_os_apps, list_os_windows, normalize_key_name, perform_os_hotkey, perform_os_key_press,
     perform_os_pointer, perform_os_scroll, perform_os_type_text, set_os_window_frame,
 };
+#[cfg(target_os = "macos")]
+use crate::computer_platform::check_macos_permissions_fast;
 #[cfg(target_os = "windows")]
 use crate::computer_platform::apply_hidden_window;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -272,30 +274,14 @@ fn write_private_json(path: &Path, data: &[u8]) -> std::io::Result<()> {
 pub fn check_os_permissions() -> ComputerPermissionsView {
     #[cfg(target_os = "macos")]
     {
-        let accessibility = match Command::new("osascript")
-            .args(["-l", "JavaScript", "-e", "ObjC.import('ApplicationServices'); $.AXIsProcessTrusted() ? 'granted' : 'missing';"])
-            .output()
-        {
-            Ok(out) if out.status.success() => if String::from_utf8_lossy(&out.stdout).trim() == "granted" { "granted" } else { "missing" },
-            _ => "unknown",
-        };
-        let probe_file = std::env::temp_dir().join(format!("mateone-sc-probe-{}.png", Uuid::new_v4().simple()));
-        let screen_recording = match Command::new("screencapture").args(["-x", "-t", "png", "-R", "0,0,1,1"]).arg(&probe_file).output() {
-            Ok(out) if out.status.success() && probe_file.is_file() => {
-                let len = std::fs::metadata(&probe_file).map(|m| m.len()).unwrap_or(0);
-                let _ = std::fs::remove_file(&probe_file);
-                if len > 0 { "granted" } else { "missing" }
-            }
-            _ => {
-                let _ = std::fs::remove_file(&probe_file);
-                "missing"
-            }
-        };
+        let (ax_trusted, sc_granted) = check_macos_permissions_fast();
+        let accessibility = if ax_trusted { "granted" } else { "missing" };
+        let screen_recording = if sc_granted { "granted" } else { "missing" };
         ComputerPermissionsView {
             platform: "macos",
             accessibility,
             screen_recording,
-            driver_ready: accessibility == "granted" && screen_recording == "granted",
+            driver_ready: ax_trusted && sc_granted,
             notes: "macOS requires Accessibility and Screen Recording permissions for Computer Use.".to_string(),
             accessibility_settings_url: Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
             screen_recording_settings_url: Some("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"),

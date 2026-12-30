@@ -1,5 +1,6 @@
-//! macOS Computer Use driver (JXA + CoreGraphics + screencapture).
+//! macOS Computer Use driver (native CoreGraphics + ApplicationServices FFI + AppKit/screencapture).
 
+use std::ffi::{c_char, c_void, CStr};
 use std::process::Command;
 
 use base64::engine::general_purpose::STANDARD as B64;
@@ -11,6 +12,291 @@ use super::{
     normalize_key_name, prune_old_screenshots, resolve_localized_app_alias, validate_app_arg,
     AxElementBounds, RawAxElement, INLINE_SCREENSHOT_MAX_BYTES, SCREENSHOT_KEEP_COUNT,
 };
+
+mod macos_ffi {
+    use super::*;
+
+    pub const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+    pub const K_CF_NUMBER_SINT64_TYPE: isize = 4;
+    pub const K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY: u32 = 1 << 0;
+    pub const K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS: u32 = 1 << 4;
+    pub const K_CG_EVENT_LEFT_MOUSE_DOWN: u32 = 1;
+    pub const K_CG_EVENT_LEFT_MOUSE_UP: u32 = 2;
+    pub const K_CG_EVENT_RIGHT_MOUSE_DOWN: u32 = 3;
+    pub const K_CG_EVENT_RIGHT_MOUSE_UP: u32 = 4;
+    pub const K_CG_EVENT_LEFT_MOUSE_DRAGGED: u32 = 6;
+    pub const K_CG_MOUSE_BUTTON_LEFT: u32 = 0;
+    pub const K_CG_MOUSE_BUTTON_RIGHT: u32 = 1;
+    pub const K_CG_MOUSE_EVENT_CLICK_STATE: u32 = 1;
+    pub const K_CG_SCROLL_EVENT_UNIT_PIXEL: u32 = 0;
+    pub const K_CG_HID_EVENT_TAP: u32 = 0;
+    pub const K_AX_ERROR_SUCCESS: i32 = 0;
+    pub const K_AX_VALUE_TYPE_CG_POINT: u32 = 1;
+    pub const K_AX_VALUE_TYPE_CG_SIZE: u32 = 2;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    pub struct CGPoint {
+        pub x: f64,
+        pub y: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    pub struct CGSize {
+        pub width: f64,
+        pub height: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    pub struct CGRect {
+        pub origin: CGPoint,
+        pub size: CGSize,
+    }
+
+    pub struct CfGuard(pub *const c_void);
+
+    impl CfGuard {
+        pub fn as_ptr(&self) -> *const c_void {
+            self.0
+        }
+        pub fn is_null(&self) -> bool {
+            self.0.is_null()
+        }
+    }
+
+    impl Drop for CfGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    CFRelease(self.0);
+                }
+            }
+        }
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        pub fn CFRelease(cf: *const c_void);
+        pub fn CFGetTypeID(cf: *const c_void) -> usize;
+        pub fn CFArrayGetTypeID() -> usize;
+        pub fn CFArrayGetCount(the_array: *const c_void) -> isize;
+        pub fn CFArrayGetValueAtIndex(the_array: *const c_void, idx: isize) -> *const c_void;
+        pub fn CFDictionaryGetTypeID() -> usize;
+        pub fn CFDictionaryGetValue(the_dict: *const c_void, key: *const c_void) -> *const c_void;
+        pub fn CFStringGetTypeID() -> usize;
+        pub fn CFStringCreateWithBytes(
+            alloc: *const c_void,
+            bytes: *const u8,
+            num_bytes: isize,
+            encoding: u32,
+            is_external_representation: u8,
+        ) -> *const c_void;
+        pub fn CFStringGetLength(the_string: *const c_void) -> isize;
+        pub fn CFStringGetMaximumSizeForEncoding(length: isize, encoding: u32) -> isize;
+        pub fn CFStringGetCString(
+            the_string: *const c_void,
+            buffer: *mut c_char,
+            buffer_size: isize,
+            encoding: u32,
+        ) -> u8;
+        pub fn CFNumberGetTypeID() -> usize;
+        pub fn CFNumberGetValue(
+            number: *const c_void,
+            the_type: isize,
+            value_ptr: *mut c_void,
+        ) -> u8;
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        pub fn CGPreflightScreenCaptureAccess() -> bool;
+        pub fn CGWindowListCopyWindowInfo(option: u32, relative_to_window: u32) -> *const c_void;
+        pub fn CGRectMakeWithDictionaryRepresentation(
+            dict: *const c_void,
+            rect: *mut CGRect,
+        ) -> bool;
+        pub fn CGEventCreateMouseEvent(
+            source: *const c_void,
+            mouse_type: u32,
+            mouse_cursor_position: CGPoint,
+            mouse_button: u32,
+        ) -> *const c_void;
+        pub fn CGEventCreateScrollWheelEvent(
+            source: *const c_void,
+            units: u32,
+            wheel_count: u32,
+            wheel1: i32,
+        ) -> *const c_void;
+        pub fn CGEventSetIntegerValueField(event: *const c_void, field: u32, value: i64);
+        pub fn CGEventPost(tap: u32, event: *const c_void);
+    }
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        pub fn AXIsProcessTrusted() -> bool;
+        pub fn AXUIElementCreateApplication(pid: i32) -> *const c_void;
+        pub fn AXUIElementCopyAttributeValue(
+            element: *const c_void,
+            attribute: *const c_void,
+            value: *mut *const c_void,
+        ) -> i32;
+        pub fn AXValueGetTypeID() -> usize;
+        pub fn AXValueGetValue(value: *const c_void, the_type: u32, value_ptr: *mut c_void)
+            -> bool;
+    }
+
+    pub fn cf_str(s: &str) -> CfGuard {
+        let ptr = unsafe {
+            CFStringCreateWithBytes(
+                std::ptr::null(),
+                s.as_ptr(),
+                s.len() as isize,
+                K_CF_STRING_ENCODING_UTF8,
+                0,
+            )
+        };
+        CfGuard(ptr)
+    }
+
+    pub fn cf_to_string(ptr: *const c_void) -> Option<String> {
+        if ptr.is_null() {
+            return None;
+        }
+        unsafe {
+            if CFGetTypeID(ptr) != CFStringGetTypeID() {
+                return None;
+            }
+            let len = CFStringGetLength(ptr);
+            let max_size = CFStringGetMaximumSizeForEncoding(len, K_CF_STRING_ENCODING_UTF8) + 1;
+            if max_size <= 1 {
+                return Some(String::new());
+            }
+            let mut buf = vec![0u8; max_size as usize];
+            let ok = CFStringGetCString(
+                ptr,
+                buf.as_mut_ptr() as *mut c_char,
+                max_size,
+                K_CF_STRING_ENCODING_UTF8,
+            );
+            if ok == 0 {
+                return None;
+            }
+            let cstr = CStr::from_ptr(buf.as_ptr() as *const c_char);
+            Some(cstr.to_string_lossy().into_owned())
+        }
+    }
+
+    pub fn cf_to_i64(ptr: *const c_void) -> Option<i64> {
+        if ptr.is_null() {
+            return None;
+        }
+        unsafe {
+            if CFGetTypeID(ptr) != CFNumberGetTypeID() {
+                return None;
+            }
+            let mut val: i64 = 0;
+            let ok = CFNumberGetValue(ptr, K_CF_NUMBER_SINT64_TYPE, &mut val as *mut i64 as *mut c_void);
+            if ok == 0 {
+                None
+            } else {
+                Some(val)
+            }
+        }
+    }
+
+    pub fn dict_get(dict: *const c_void, key: &CfGuard) -> *const c_void {
+        if dict.is_null() || key.is_null() {
+            return std::ptr::null();
+        }
+        unsafe { CFDictionaryGetValue(dict, key.as_ptr()) }
+    }
+
+    pub fn ax_copy_attr(el: *const c_void, attr: &CfGuard) -> Option<CfGuard> {
+        if el.is_null() || attr.is_null() {
+            return None;
+        }
+        let mut out: *const c_void = std::ptr::null();
+        let err = unsafe { AXUIElementCopyAttributeValue(el, attr.as_ptr(), &mut out) };
+        if err != K_AX_ERROR_SUCCESS || out.is_null() {
+            return None;
+        }
+        Some(CfGuard(out))
+    }
+
+    pub fn ax_read_string(el: *const c_void, attr: &CfGuard) -> Option<String> {
+        let val = ax_copy_attr(el, attr)?;
+        cf_to_string(val.as_ptr())
+    }
+
+    pub fn ax_read_point(el: *const c_void, attr: &CfGuard) -> Option<CGPoint> {
+        let val = ax_copy_attr(el, attr)?;
+        unsafe {
+            if CFGetTypeID(val.as_ptr()) != AXValueGetTypeID() {
+                return None;
+            }
+            let mut pt = CGPoint::default();
+            if AXValueGetValue(
+                val.as_ptr(),
+                K_AX_VALUE_TYPE_CG_POINT,
+                &mut pt as *mut CGPoint as *mut c_void,
+            ) {
+                Some(pt)
+            } else {
+                None
+            }
+        }
+    }
+
+    pub fn ax_read_size(el: *const c_void, attr: &CfGuard) -> Option<CGSize> {
+        let val = ax_copy_attr(el, attr)?;
+        unsafe {
+            if CFGetTypeID(val.as_ptr()) != AXValueGetTypeID() {
+                return None;
+            }
+            let mut sz = CGSize::default();
+            if AXValueGetValue(
+                val.as_ptr(),
+                K_AX_VALUE_TYPE_CG_SIZE,
+                &mut sz as *mut CGSize as *mut c_void,
+            ) {
+                Some(sz)
+            } else {
+                None
+            }
+        }
+    }
+
+    pub fn post_mouse_event(event_type: u32, point: CGPoint, button: u32, click_state: Option<i64>) {
+        let ev = unsafe {
+            CfGuard(CGEventCreateMouseEvent(
+                std::ptr::null(),
+                event_type,
+                point,
+                button,
+            ))
+        };
+        if ev.is_null() {
+            return;
+        }
+        unsafe {
+            if let Some(clicks) = click_state {
+                CGEventSetIntegerValueField(ev.as_ptr(), K_CG_MOUSE_EVENT_CLICK_STATE, clicks);
+            }
+            CGEventPost(K_CG_HID_EVENT_TAP, ev.as_ptr());
+        }
+    }
+}
+
+pub fn check_macos_permissions_fast() -> (bool, bool) {
+    unsafe {
+        (
+            macos_ffi::AXIsProcessTrusted(),
+            macos_ffi::CGPreflightScreenCaptureAccess(),
+        )
+    }
+}
 
 fn run_jxa(script: &str, envs: &[(&str, String)]) -> Result<String, String> {
     let mut cmd = Command::new("osascript");
@@ -28,20 +314,27 @@ fn run_jxa(script: &str, envs: &[(&str, String)]) -> Result<String, String> {
 }
 
 pub fn frontmost_os_pid() -> Option<u32> {
-    let s = "const p = Application('System Events').processes.whose({ frontmost: true }); p.length > 0 ? String(p[0].unixId()) : '';";
+    let s = "ObjC.import('AppKit'); const f = $.NSWorkspace.sharedWorkspace.frontmostApplication; f ? String(Number(f.processIdentifier)) : '';";
     run_jxa(s, &[]).ok()?.trim().parse::<u32>().ok().filter(|&p| p > 0)
 }
 
 pub fn list_os_apps() -> Result<Vec<Value>, String> {
     let script = r#"
-const se = Application('System Events');
-const procs = se.processes.whose({ backgroundOnly: false });
+ObjC.import('AppKit');
+const ws = $.NSWorkspace.sharedWorkspace;
+const apps = ws.runningApplications;
+const n = apps.count;
 const out = [];
-for (let i = 0; i < procs.length; i++) {
-  try {
-    const p = procs[i];
-    out.push({ pid: p.unixId(), name: p.name(), bundleId: p.bundleIdentifier() || '', frontmost: Boolean(p.frontmost()) });
-  } catch (e) {}
+for (let i = 0; i < n; i++) {
+  const a = apps.objectAtIndex(i);
+  if (Number(a.activationPolicy) === 0) {
+    out.push({
+      pid: Number(a.processIdentifier),
+      name: ObjC.unwrap(a.localizedName) || '',
+      bundleId: ObjC.unwrap(a.bundleIdentifier) || '',
+      frontmost: Boolean(a.isActive),
+    });
+  }
 }
 JSON.stringify(out);
 "#;
@@ -50,52 +343,83 @@ JSON.stringify(out);
 }
 
 pub fn list_os_windows(pid_filter: Option<u32>, query: Option<&str>) -> Result<Vec<Value>, String> {
-    let script = r#"
-const se = Application('System Events');
-const procs = se.processes.whose({ backgroundOnly: false });
-const out = [];
-for (let i = 0; i < procs.length; i++) {
-  try {
-    const p = procs[i];
-    const pid = p.unixId();
-    const appName = p.name();
-    const wins = p.windows();
-    for (let j = 0; j < wins.length; j++) {
-      try {
-        const w = wins[j];
-        const pos = w.position();
-        const sz = w.size();
-        out.push({ pid, windowId: j, appName, title: w.name() || '', bounds: { x: pos[0], y: pos[1], width: sz[0], height: sz[1] }, onScreen: true });
-      } catch (e) {}
+    use macos_ffi::*;
+
+    let raw_list = unsafe {
+        CfGuard(CGWindowListCopyWindowInfo(
+            K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY | K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS,
+            0,
+        ))
+    };
+    if raw_list.is_null() {
+        return Ok(Vec::new());
     }
-  } catch (e) {}
-}
-JSON.stringify(out);
-"#;
-    let txt = run_jxa(script, &[])?;
-    let all: Vec<Value> = serde_json::from_str(&txt).unwrap_or_default();
-    Ok(all
-        .into_iter()
-        .filter(|w| {
-            if let Some(pf) = pid_filter {
-                if w.get("pid").and_then(|v| v.as_u64()) != Some(pf as u64) {
-                    return false;
-                }
+    let is_array = unsafe { CFGetTypeID(raw_list.as_ptr()) == CFArrayGetTypeID() };
+    if !is_array {
+        return Ok(Vec::new());
+    }
+
+    let k_layer = cf_str("kCGWindowLayer");
+    let k_bounds = cf_str("kCGWindowBounds");
+    let k_pid = cf_str("kCGWindowOwnerPID");
+    let k_wid = cf_str("kCGWindowNumber");
+    let k_owner = cf_str("kCGWindowOwnerName");
+    let k_name = cf_str("kCGWindowName");
+
+    let count = unsafe { CFArrayGetCount(raw_list.as_ptr()) };
+    let mut windows = Vec::new();
+    let q_lower = query
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+
+    for idx in 0..count {
+        let dict = unsafe { CFArrayGetValueAtIndex(raw_list.as_ptr(), idx) };
+        if dict.is_null() || unsafe { CFGetTypeID(dict) != CFDictionaryGetTypeID() } {
+            continue;
+        }
+        let layer = cf_to_i64(dict_get(dict, &k_layer)).unwrap_or(-1);
+        if layer != 0 {
+            continue;
+        }
+        let bounds_dict = dict_get(dict, &k_bounds);
+        if bounds_dict.is_null() {
+            continue;
+        }
+        let mut rect = CGRect::default();
+        let rect_ok = unsafe { CGRectMakeWithDictionaryRepresentation(bounds_dict, &mut rect) };
+        if !rect_ok || rect.size.width < 50.0 || rect.size.height < 50.0 {
+            continue;
+        }
+        let pid = cf_to_i64(dict_get(dict, &k_pid)).unwrap_or(0).max(0) as u32;
+        if let Some(pf) = pid_filter {
+            if pid != pf {
+                continue;
             }
-            if let Some(q) = query.filter(|s| !s.is_empty()) {
-                let hay = format!(
-                    "{} {}",
-                    w.get("appName").and_then(|v| v.as_str()).unwrap_or(""),
-                    w.get("title").and_then(|v| v.as_str()).unwrap_or("")
-                )
-                .to_ascii_lowercase();
-                if !hay.contains(q) {
-                    return false;
-                }
+        }
+        let window_id = cf_to_i64(dict_get(dict, &k_wid)).unwrap_or(0).max(0) as u64;
+        let app_name = cf_to_string(dict_get(dict, &k_owner)).unwrap_or_default();
+        let title = cf_to_string(dict_get(dict, &k_name)).unwrap_or_default();
+        if let Some(q) = q_lower.as_deref() {
+            let hay = format!("{app_name} {title}").to_ascii_lowercase();
+            if !hay.contains(q) {
+                continue;
             }
-            true
-        })
-        .collect())
+        }
+        windows.push(json!({
+            "pid": pid,
+            "windowId": window_id,
+            "appName": app_name,
+            "title": title,
+            "bounds": {
+                "x": rect.origin.x,
+                "y": rect.origin.y,
+                "width": rect.size.width,
+                "height": rect.size.height,
+            },
+            "onScreen": true,
+        }));
+    }
+    Ok(windows)
 }
 
 pub fn capture_desktop_png() -> Result<Value, String> {
@@ -128,58 +452,104 @@ pub fn capture_desktop_png() -> Result<Value, String> {
 }
 
 pub fn inspect_window_ax(pid: u32, max_elements: usize) -> Result<Vec<RawAxElement>, String> {
-    let script = r#"
-ObjC.import('stdlib');
-const pid = Number($.getenv('MATEONE_TARGET_PID'));
-const cap = Number($.getenv('MATEONE_MAX_ELS')) || 80;
-const se = Application('System Events');
-const match = se.processes.whose({ unixId: pid });
-if (match.length === 0) { '[]'; } else {
-  const proc = match[0];
-  const out = [];
-  const walk = (el, depth) => {
-    if (out.length >= cap || depth > 5) return;
-    let role = '', label = '', subrole = '', bounds = null;
-    try { role = String(el.role() || ''); } catch (e) {}
-    try { subrole = String(el.subrole() || ''); } catch (e) {}
-    try { label = String(el.title() || el.description() || el.name() || ''); } catch (e) {}
-    try {
-      const p = el.position();
-      const s = el.size();
-      if (p && s && Number(s[0]) > 0 && Number(s[1]) > 0) {
-        bounds = { x: Number(p[0]), y: Number(p[1]), width: Number(s[0]), height: Number(s[1]) };
-      }
-    } catch (e) {}
-    if (role) out.push({ role, label: label.slice(0, 120), isPassword: subrole === 'AXSecureTextField' || role === 'AXSecureTextField', bounds });
-    try {
-      const kids = el.uiElements();
-      for (let i = 0; i < kids.length && out.length < cap; i++) walk(kids[i], depth + 1);
-    } catch (e) {}
-  };
-  const wins = proc.windows();
-  if (wins.length > 0) walk(wins[0], 0);
-  JSON.stringify(out);
-}
-"#;
-    let txt = run_jxa(
-        script,
-        &[
-            ("MATEONE_TARGET_PID", pid.to_string()),
-            ("MATEONE_MAX_ELS", max_elements.to_string()),
-        ],
-    )?;
-    let parsed: Vec<Value> = serde_json::from_str(&txt).unwrap_or_default();
-    Ok(parsed
-        .into_iter()
-        .map(|v| RawAxElement {
-            role: v.get("role").and_then(|s| s.as_str()).unwrap_or("").to_string(),
-            label: v.get("label").and_then(|s| s.as_str()).unwrap_or("").to_string(),
-            is_password: v.get("isPassword").and_then(|b| b.as_bool()).unwrap_or(false),
-            bounds: v
-                .get("bounds")
-                .and_then(|b| serde_json::from_value::<AxElementBounds>(b.clone()).ok()),
-        })
-        .collect())
+    use macos_ffi::*;
+
+    struct AxKeys {
+        windows: CfGuard,
+        role: CfGuard,
+        subrole: CfGuard,
+        title: CfGuard,
+        desc: CfGuard,
+        value: CfGuard,
+        position: CfGuard,
+        size: CfGuard,
+        children: CfGuard,
+    }
+
+    fn walk(
+        el: *const c_void,
+        depth: usize,
+        cap: usize,
+        keys: &AxKeys,
+        out: &mut Vec<RawAxElement>,
+    ) {
+        if el.is_null() || out.len() >= cap || depth > 5 {
+            return;
+        }
+        let role = ax_read_string(el, &keys.role).unwrap_or_default();
+        let subrole = ax_read_string(el, &keys.subrole).unwrap_or_default();
+        let is_password = subrole == "AXSecureTextField" || role == "AXSecureTextField";
+        let raw_label = ax_read_string(el, &keys.title)
+            .filter(|s| !s.is_empty())
+            .or_else(|| ax_read_string(el, &keys.desc).filter(|s| !s.is_empty()))
+            .or_else(|| {
+                if is_password {
+                    None
+                } else {
+                    ax_read_string(el, &keys.value).filter(|s| !s.is_empty())
+                }
+            })
+            .unwrap_or_default();
+        let bounds = match (ax_read_point(el, &keys.position), ax_read_size(el, &keys.size)) {
+            (Some(p), Some(s)) if s.width > 0.0 && s.height > 0.0 => Some(AxElementBounds {
+                x: p.x,
+                y: p.y,
+                width: s.width,
+                height: s.height,
+            }),
+            _ => None,
+        };
+        if !role.is_empty() {
+            let label: String = raw_label.chars().take(120).collect();
+            out.push(RawAxElement {
+                role,
+                label,
+                is_password,
+                bounds,
+            });
+        }
+        if out.len() >= cap {
+            return;
+        }
+        if let Some(kids) = ax_copy_attr(el, &keys.children) {
+            if unsafe { CFGetTypeID(kids.as_ptr()) == CFArrayGetTypeID() } {
+                let count = unsafe { CFArrayGetCount(kids.as_ptr()) };
+                for i in 0..count {
+                    if out.len() >= cap {
+                        break;
+                    }
+                    let child = unsafe { CFArrayGetValueAtIndex(kids.as_ptr(), i) };
+                    walk(child, depth + 1, cap, keys, out);
+                }
+            }
+        }
+    }
+
+    let app = unsafe { CfGuard(AXUIElementCreateApplication(pid as i32)) };
+    if app.is_null() {
+        return Ok(Vec::new());
+    }
+    let keys = AxKeys {
+        windows: cf_str("AXWindows"),
+        role: cf_str("AXRole"),
+        subrole: cf_str("AXSubrole"),
+        title: cf_str("AXTitle"),
+        desc: cf_str("AXDescription"),
+        value: cf_str("AXValue"),
+        position: cf_str("AXPosition"),
+        size: cf_str("AXSize"),
+        children: cf_str("AXChildren"),
+    };
+    let mut out = Vec::new();
+    if let Some(wins) = ax_copy_attr(app.as_ptr(), &keys.windows) {
+        if unsafe { CFGetTypeID(wins.as_ptr()) == CFArrayGetTypeID() }
+            && unsafe { CFArrayGetCount(wins.as_ptr()) } > 0
+        {
+            let win0 = unsafe { CFArrayGetValueAtIndex(wins.as_ptr(), 0) };
+            walk(win0, 0, max_elements.max(1), &keys, &mut out);
+        }
+    }
+    Ok(out)
 }
 
 pub fn launch_os_app(name: Option<&str>, bundle_id: Option<&str>) -> Result<Value, String> {
@@ -220,41 +590,34 @@ pub fn launch_os_app(name: Option<&str>, bundle_id: Option<&str>) -> Result<Valu
 }
 
 pub fn perform_os_pointer(action: &str, x: f64, y: f64, to_x: f64, to_y: f64) -> Result<Value, String> {
+    use macos_ffi::*;
+
     let (x, y) = (x.clamp(0.0, 16_384.0), y.clamp(0.0, 16_384.0));
     let (to_x, to_y) = (to_x.clamp(0.0, 16_384.0), to_y.clamp(0.0, 16_384.0));
-    let script = r#"
-ObjC.import('stdlib'); ObjC.import('CoreGraphics');
-const act = $.getenv('MATEONE_PTR_ACT');
-const x = Number($.getenv('MATEONE_PTR_X')), y = Number($.getenv('MATEONE_PTR_Y'));
-const tx = Number($.getenv('MATEONE_PTR_TX')), ty = Number($.getenv('MATEONE_PTR_TY'));
-const post = (ev) => { $.CGEventPost($.kCGHIDEventTap, ev); };
-const clickBtn = (downT, upT, btn, clicks) => {
-  for (let i = 1; i <= clicks; i++) {
-    const d = $.CGEventCreateMouseEvent(null, downT, { x, y }, btn);
-    $.CGEventSetIntegerValueField(d, $.kCGMouseEventClickState, i); post(d);
-    const u = $.CGEventCreateMouseEvent(null, upT, { x, y }, btn);
-    $.CGEventSetIntegerValueField(u, $.kCGMouseEventClickState, i); post(u);
-  }
-};
-if (act === 'right_click') clickBtn($.kCGEventRightMouseDown, $.kCGEventRightMouseUp, $.kCGMouseButtonRight, 1);
-else if (act === 'double_click') clickBtn($.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp, $.kCGMouseButtonLeft, 2);
-else if (act === 'drag') {
-  post($.CGEventCreateMouseEvent(null, $.kCGEventLeftMouseDown, { x, y }, $.kCGMouseButtonLeft));
-  post($.CGEventCreateMouseEvent(null, $.kCGEventLeftMouseDragged, { x: tx, y: ty }, $.kCGMouseButtonLeft));
-  post($.CGEventCreateMouseEvent(null, $.kCGEventLeftMouseUp, { x: tx, y: ty }, $.kCGMouseButtonLeft));
-} else clickBtn($.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp, $.kCGMouseButtonLeft, 1);
-'ok';
-"#;
-    let _ = run_jxa(
-        script,
-        &[
-            ("MATEONE_PTR_ACT", action.to_string()),
-            ("MATEONE_PTR_X", format!("{x:.2}")),
-            ("MATEONE_PTR_Y", format!("{y:.2}")),
-            ("MATEONE_PTR_TX", format!("{to_x:.2}")),
-            ("MATEONE_PTR_TY", format!("{to_y:.2}")),
-        ],
-    )?;
+    let pt = CGPoint { x, y };
+    let to_pt = CGPoint { x: to_x, y: to_y };
+
+    match action {
+        "right_click" => {
+            post_mouse_event(K_CG_EVENT_RIGHT_MOUSE_DOWN, pt, K_CG_MOUSE_BUTTON_RIGHT, Some(1));
+            post_mouse_event(K_CG_EVENT_RIGHT_MOUSE_UP, pt, K_CG_MOUSE_BUTTON_RIGHT, Some(1));
+        }
+        "double_click" => {
+            for clicks in 1..=2 {
+                post_mouse_event(K_CG_EVENT_LEFT_MOUSE_DOWN, pt, K_CG_MOUSE_BUTTON_LEFT, Some(clicks));
+                post_mouse_event(K_CG_EVENT_LEFT_MOUSE_UP, pt, K_CG_MOUSE_BUTTON_LEFT, Some(clicks));
+            }
+        }
+        "drag" => {
+            post_mouse_event(K_CG_EVENT_LEFT_MOUSE_DOWN, pt, K_CG_MOUSE_BUTTON_LEFT, None);
+            post_mouse_event(K_CG_EVENT_LEFT_MOUSE_DRAGGED, to_pt, K_CG_MOUSE_BUTTON_LEFT, None);
+            post_mouse_event(K_CG_EVENT_LEFT_MOUSE_UP, to_pt, K_CG_MOUSE_BUTTON_LEFT, None);
+        }
+        _ => {
+            post_mouse_event(K_CG_EVENT_LEFT_MOUSE_DOWN, pt, K_CG_MOUSE_BUTTON_LEFT, Some(1));
+            post_mouse_event(K_CG_EVENT_LEFT_MOUSE_UP, pt, K_CG_MOUSE_BUTTON_LEFT, Some(1));
+        }
+    }
     Ok(json!({ "ok": true, "action": action, "x": x, "y": y }))
 }
 
@@ -312,9 +675,22 @@ pub fn perform_os_hotkey(keys: &[String]) -> Result<(), String> {
 }
 
 pub fn perform_os_scroll(delta_y: i32) -> Result<(), String> {
+    use macos_ffi::*;
+
     let clamped = delta_y.clamp(-5000, 5000);
-    let script = "ObjC.import('stdlib'); ObjC.import('CoreGraphics'); $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateScrollWheelEvent(null, $.kCGScrollEventUnitPixel, 1, Number($.getenv('MATEONE_SCROLL_DY')))); 'ok';";
-    let _ = run_jxa(script, &[("MATEONE_SCROLL_DY", clamped.to_string())])?;
+    let ev = unsafe {
+        CfGuard(CGEventCreateScrollWheelEvent(
+            std::ptr::null(),
+            K_CG_SCROLL_EVENT_UNIT_PIXEL,
+            1,
+            clamped,
+        ))
+    };
+    if !ev.is_null() {
+        unsafe {
+            CGEventPost(K_CG_HID_EVENT_TAP, ev.as_ptr());
+        }
+    }
     Ok(())
 }
 
@@ -346,4 +722,39 @@ if (m.length > 0 && m[0].windows().length > 0) {
         ],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn fast_macos_permissions_check_is_sub_50ms() {
+        let t_cold = Instant::now();
+        let (ax, sc) = check_macos_permissions_fast();
+        let cold_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
+        let t_warm = Instant::now();
+        let _ = check_macos_permissions_fast();
+        let warm_ms = t_warm.elapsed().as_secs_f64() * 1000.0;
+        println!("[PERF] check_macos_permissions_fast: cold={cold_ms:.2}ms warm={warm_ms:.2}ms (ax={ax}, sc={sc})");
+        assert!(cold_ms < 250.0, "expected cold <250ms, got {cold_ms:.2}ms");
+        assert!(warm_ms < 50.0, "expected warm <50ms, got {warm_ms:.2}ms");
+    }
+
+    #[test]
+    fn fast_macos_list_windows_is_sub_200ms_with_valid_schema() {
+        let t0 = Instant::now();
+        let wins = list_os_windows(None, None).expect("list_os_windows should succeed");
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        println!("[PERF] list_os_windows: {elapsed_ms:.2}ms (count={})", wins.len());
+        assert!(elapsed_ms < 200.0, "expected <200ms, got {elapsed_ms:.2}ms");
+        for w in &wins {
+            assert!(w.get("pid").and_then(|v| v.as_u64()).is_some());
+            assert!(w.get("appName").and_then(|v| v.as_str()).is_some());
+            let b = w.get("bounds").expect("bounds present");
+            assert!(b.get("width").and_then(|v| v.as_f64()).unwrap_or(0.0) >= 50.0);
+            assert!(b.get("height").and_then(|v| v.as_f64()).unwrap_or(0.0) >= 50.0);
+        }
+    }
 }

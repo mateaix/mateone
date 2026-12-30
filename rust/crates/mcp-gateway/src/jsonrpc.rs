@@ -114,6 +114,15 @@ impl McpToolCallResult {
         }
     }
 
+    pub fn with_json_summary(tool_name: &str, structured: Value) -> Self {
+        let sanitized = sanitize_summary_value(&structured);
+        let summary = match serde_json::to_string(&sanitized) {
+            Ok(raw) => truncate_utf8(&raw, 12_000, "...(truncated)"),
+            Err(_) => format!("Executed {tool_name}"),
+        };
+        Self::text(summary, Some(structured))
+    }
+
     pub fn error(message: impl Into<String>) -> Self {
         Self {
             content: vec![McpContentBlock {
@@ -123,5 +132,80 @@ impl McpToolCallResult {
             is_error: true,
             structured_content: None,
         }
+    }
+}
+
+const OMITTED_BASE64_KEYS: &[&str] = &[
+    "dataBase64",
+    "screenshotBase64",
+    "imageBase64",
+    "pngBase64",
+    "base64",
+];
+
+fn truncate_utf8(s: &str, max_bytes: usize, suffix: &str) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut out = String::with_capacity(end + suffix.len());
+    out.push_str(&s[..end]);
+    out.push_str(suffix);
+    out
+}
+
+fn sanitize_summary_value(val: &Value) -> Value {
+    match val {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                if OMITTED_BASE64_KEYS.contains(&k.as_str()) {
+                    if let Value::String(s) = v {
+                        out.insert(k.clone(), Value::String(format!("[omitted {} bytes]", s.len())));
+                        continue;
+                    }
+                }
+                out.insert(k.clone(), sanitize_summary_value(v));
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sanitize_summary_value).collect()),
+        Value::String(s) => Value::String(truncate_utf8(s, 4_000, "...[truncated]")),
+        other => other.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn json_summary_preserves_fields_and_omits_base64() {
+        let payload = json!({
+            "enabled": true,
+            "permissions": { "accessibility": "granted" },
+            "dataBase64": "AAAA".repeat(20),
+        });
+        let res = McpToolCallResult::with_json_summary("computer_status", payload.clone());
+        assert!(!res.is_error);
+        let text = &res.content[0].text;
+        assert!(text.contains("\"enabled\":true"));
+        assert!(text.contains("\"accessibility\":\"granted\""));
+        assert!(text.contains("[omitted 80 bytes]"));
+        assert!(!text.contains("AAAAAAAA"));
+        assert_eq!(res.structured_content, Some(payload));
+    }
+
+    #[test]
+    fn json_summary_truncates_utf8_safely() {
+        let long_zh = "中文测试".repeat(1200);
+        let res = McpToolCallResult::with_json_summary("browser_read", json!({ "text": long_zh }));
+        let text = &res.content[0].text;
+        assert!(text.contains("...[truncated]"));
+        assert!(text.len() <= 12_100);
     }
 }

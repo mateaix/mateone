@@ -406,10 +406,7 @@ impl BrowserMcpBridge {
         };
 
         Some(match res {
-            Ok(data) => {
-                let summary = format!("Executed {name}");
-                McpToolCallResult::text(summary, Some(data))
-            }
+            Ok(data) => McpToolCallResult::with_json_summary(name, data),
             Err(err) => McpToolCallResult::error(err),
         })
     }

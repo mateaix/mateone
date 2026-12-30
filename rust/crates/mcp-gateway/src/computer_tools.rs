@@ -140,7 +140,7 @@ impl ComputerMcpBridge {
                     .await
                     .unwrap_or_else(|_| json!({ "ok": false, "error": format!("HTTP {status}") }));
                 if status.is_success() {
-                    McpToolCallResult::text(format!("Executed {name}"), Some(val))
+                    McpToolCallResult::with_json_summary(name, val)
                 } else {
                     let msg = val
                         .get("error")

@@ -987,7 +987,7 @@ mod tests {
 
     #[test]
     fn desktop_package_version_matches_release() {
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.3");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.4-SNAPSHOT");
     }
 
     #[test]

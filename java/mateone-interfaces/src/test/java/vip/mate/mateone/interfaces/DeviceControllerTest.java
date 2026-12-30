@@ -230,7 +230,7 @@ class DeviceControllerTest {
         mockMvc.perform(patch("/api/v1/devices/" + devId)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"deviceName\":\"FleetNode-Renamed\",\"appVersion\":\"0.3.3\",\"remoteDesktopEnabled\":true}"))
+                        .content("{\"deviceName\":\"FleetNode-Renamed\",\"appVersion\":\"0.3.4-SNAPSHOT\",\"remoteDesktopEnabled\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.deviceName").value("FleetNode-Renamed"))
                 .andExpect(jsonPath("$.data.remoteControlEnabled").value(true))

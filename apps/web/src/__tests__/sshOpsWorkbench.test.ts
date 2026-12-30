@@ -346,10 +346,8 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(logPrompt).toContain('OOMKilled');
 
     expect(appTsxSrc).toContain("section === 'ssh'");
+    expect(sshWorkbenchSrc).toContain('UiWorkbenchShell');
     expect(sshWorkbenchSrc).toContain('ssh-workbench-header');
-    expect(sshWorkbenchSrc).toContain('getMainHeaderLeftPaddingClass');
-    expect(sshWorkbenchSrc).toContain('ThemeLanguageControls');
-    expect(sshWorkbenchSrc).toContain('DesktopWindowControls');
     expect(sshWorkbenchSrc).toContain('ssh-header-ai-diagnose');
     expect(sshWorkbenchSrc).toContain('ssh-nl-ask-bar');
     expect(sshWorkbenchSrc).not.toContain('--mo-bg-app');

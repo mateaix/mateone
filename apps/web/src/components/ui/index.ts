@@ -8,6 +8,14 @@ export {
   type UiContextMenuProps,
 } from './ContextMenu';
 export { UiPageHeader, type UiPageHeaderProps } from './PageHeader';
+export {
+  UiWorkbenchShell,
+  type UiWorkbenchAiBarConfig,
+  type UiWorkbenchNotice,
+  type UiWorkbenchShellProps,
+  type UiWorkbenchTabItem,
+  type WorkbenchChromeProps,
+} from './WorkbenchShell';
 export { UiEmptyState, type UiEmptyStateProps } from './EmptyState';
 export { UiSegmentedControl, type UiSegmentOption } from './SegmentedControl';
 export {

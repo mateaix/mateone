@@ -195,7 +195,14 @@ export function ArtifactSourceDiffPanel({
             ))}
           </div>
           {saveErr && (
-            <div className="border-b border-red-500/30 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-400">
+            <div
+              className="border-b px-3 py-1.5 text-[11px]"
+              style={{
+                backgroundColor: 'var(--mo-diff-error-bg)',
+                borderColor: 'var(--mo-diff-error-border)',
+                color: 'var(--mo-diff-error-fg)',
+              }}
+            >
               {saveErr}
             </div>
           )}
@@ -257,8 +264,8 @@ export function ArtifactSourceDiffPanel({
             </select>
             {diff && (
               <span className="ml-auto font-mono">
-                <span className="text-emerald-400">+{diff.totalAdded}</span>{' '}
-                <span className="text-rose-400">-{diff.totalRemoved}</span>
+                <span style={{ color: 'var(--mo-diff-add-fg)' }}>+{diff.totalAdded}</span>{' '}
+                <span style={{ color: 'var(--mo-diff-del-fg)' }}>-{diff.totalRemoved}</span>
               </span>
             )}
           </div>
@@ -299,15 +306,15 @@ export function ArtifactSourceDiffPanel({
                             style={{
                               backgroundColor:
                                 line.kind === 'add'
-                                  ? 'rgba(16,185,129,0.12)'
+                                  ? 'var(--mo-diff-add-bg)'
                                   : line.kind === 'del'
-                                    ? 'rgba(244,63,94,0.12)'
+                                    ? 'var(--mo-diff-del-bg)'
                                     : 'transparent',
                               color:
                                 line.kind === 'add'
-                                  ? '#34d399'
+                                  ? 'var(--mo-diff-add-fg)'
                                   : line.kind === 'del'
-                                    ? '#fb7185'
+                                    ? 'var(--mo-diff-del-fg)'
                                     : 'var(--mo-fg-muted)',
                             }}
                           >

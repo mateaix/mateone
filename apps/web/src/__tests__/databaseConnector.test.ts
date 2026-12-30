@@ -467,13 +467,9 @@ describe('database connector integration', () => {
   });
 
   it('aligns DatabaseWorkbenchView page header and full-bleed layout with GitStudioView', () => {
-    expect(appTsxSrc).toContain("section === 'database'");
-    expect(appTsxSrc).toContain('desktopSidebarCollapsed={desktopSidebarCollapsed}');
-    expect(appTsxSrc).toContain('onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}');
+    expect(appTsxSrc).toContain("'database'");
+    expect(drawerSrc).toContain('UiWorkbenchShell');
     expect(drawerSrc).toContain('database-workbench-header');
-    expect(drawerSrc).toContain('getMainHeaderLeftPaddingClass');
-    expect(drawerSrc).toContain('ThemeLanguageControls');
-    expect(drawerSrc).toContain('DesktopWindowControls');
     expect(drawerSrc).toContain('flex min-h-0 flex-1 overflow-hidden');
     expect(drawerSrc).toContain('w-[268px]');
     expect(drawerSrc).not.toContain('--mo-bg-app');

@@ -100,7 +100,9 @@ export function ArtifactCommentsPanel({
         className="space-y-2 rounded-xl border p-2.5 text-xs"
         style={{
           backgroundColor: 'var(--mo-bg-canvas)',
-          borderColor: th.resolved ? 'rgba(16,185,129,0.28)' : 'var(--mo-border-default)',
+          borderColor: th.resolved
+            ? 'color-mix(in srgb, var(--mo-diff-badge-add-fg) 30%, transparent)'
+            : 'var(--mo-border-default)',
           opacity: th.resolved ? 0.78 : 1,
         }}
       >
@@ -116,7 +118,11 @@ export function ArtifactCommentsPanel({
               <button
                 type="button"
                 onClick={() => onFocus3dAnchor?.(anchor3d)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-400"
+                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--mo-accent-primary) 12%, transparent)',
+                  color: 'var(--mo-accent-primary)',
+                }}
               >
                 <Crosshair className="h-2.5 w-2.5" />
                 <span>{anchor3d.meshName || '3D Pin'}</span>
@@ -126,7 +132,8 @@ export function ArtifactCommentsPanel({
               <button
                 type="button"
                 onClick={() => onSelectVersion(th.homeVersion)}
-                className="cursor-pointer text-[10px] text-amber-400 hover:underline"
+                className="cursor-pointer text-[10px] hover:underline"
+                style={{ color: 'var(--mo-warning-icon)' }}
               >
                 {t('artifacts.studio.openVersion', { v: th.homeVersion })}
               </button>
@@ -139,7 +146,7 @@ export function ArtifactCommentsPanel({
                 void setArtifactCommentResolved(artifactId, th.id, !th.resolved).then(onReload)
               }
               className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md"
-              style={{ color: th.resolved ? '#10b981' : 'var(--mo-fg-muted)' }}
+              style={{ color: th.resolved ? 'var(--mo-diff-badge-add-fg)' : 'var(--mo-fg-muted)' }}
               title={th.resolved ? t('artifacts.studio.reopen') : t('artifacts.studio.resolve')}
             >
               {th.resolved ? <RotateCcw className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
@@ -147,7 +154,8 @@ export function ArtifactCommentsPanel({
             <button
               type="button"
               onClick={() => void deleteArtifactComment(artifactId, th.id).then(onReload)}
-              className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-rose-400"
+              className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md transition-colors hover:text-red-600 dark:hover:text-red-400"
+              style={{ color: 'var(--mo-fg-muted)' }}
               title={t('common.delete')}
             >
               <Trash2 className="h-3 w-3" />
@@ -158,7 +166,10 @@ export function ArtifactCommentsPanel({
         <div className="space-y-1.5">
           {th.comments.map((m) => (
             <div key={m.id} className="leading-relaxed">
-              <span className="mr-1.5 font-semibold" style={{ color: m.authorKind === 'agent' ? '#60a5fa' : 'var(--mo-fg-primary)' }}>
+              <span
+                className="mr-1.5 font-semibold"
+                style={{ color: m.authorKind === 'agent' ? 'var(--mo-accent-primary)' : 'var(--mo-fg-primary)' }}
+              >
                 {m.author}
               </span>
               <span style={{ color: 'var(--mo-fg-primary)' }}>{m.body}</span>
@@ -224,7 +235,11 @@ export function ArtifactCommentsPanel({
           <button
             type="button"
             onClick={() => onSendToAgent(threads.filter((th) => !th.resolved))}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-sky-500/15 px-2 py-1 text-[10.5px] font-medium text-sky-400"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--mo-accent-primary) 12%, transparent)',
+              color: 'var(--mo-accent-primary)',
+            }}
           >
             <Sparkles className="h-3 w-3" />
             <span>{t('artifacts.studio.sendCommentsToAgent')}</span>

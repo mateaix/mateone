@@ -167,14 +167,21 @@ export function TemplatePickerModal({
         </div>
 
         {err && (
-          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+          <div
+            className="rounded-xl border px-3 py-2 text-xs"
+            style={{
+              backgroundColor: 'var(--mo-diff-error-bg)',
+              borderColor: 'var(--mo-diff-error-border)',
+              color: 'var(--mo-diff-error-fg)',
+            }}
+          >
             {err}
           </div>
         )}
 
         <div>
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--mo-fg-muted)' }}>
-            <Boxes className="h-3.5 w-3.5 text-sky-400" />
+            <Boxes className="h-3.5 w-3.5" style={{ color: 'var(--mo-accent-primary)' }} />
             <span>{t('artifacts.modal.category3d')}</span>
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -184,18 +191,24 @@ export function TemplatePickerModal({
                 type="button"
                 disabled={creatingId !== null}
                 onClick={() => void handlePick(tpl)}
-                className="mo-hover group flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border p-3.5 text-left transition disabled:opacity-60"
+                className="mo-hover group flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border p-3.5 text-left transition hover:border-[var(--mo-border-focus)] disabled:opacity-60"
                 style={{
                   backgroundColor: 'var(--mo-bg-canvas)',
-                  borderColor: 'rgba(56,189,248,0.35)',
+                  borderColor: 'var(--mo-border-default)',
                 }}
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                    {tpl.supportsBlender ? <Boxes className="h-4 w-4 text-sky-400" /> : <Box className="h-4 w-4 text-indigo-400" />}
+                    {tpl.supportsBlender ? (
+                      <Boxes className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+                    ) : (
+                      <Box className="h-4 w-4" style={{ color: 'var(--mo-accent-primary)' }} />
+                    )}
                     <span>{tpl.name}</span>
                   </span>
-                  {creatingId === tpl.id && <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />}
+                  {creatingId === tpl.id && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: 'var(--mo-accent-primary)' }} />
+                  )}
                 </div>
                 <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--mo-fg-muted)' }}>
                   {tpl.description}
@@ -310,9 +323,11 @@ export function BlenderSceneWizardModal({
         <div
           className="flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs"
           style={{
-            backgroundColor: blender?.available ? 'rgba(16,185,129,0.08)' : 'rgba(245,158,11,0.08)',
-            borderColor: blender?.available ? 'rgba(16,185,129,0.35)' : 'rgba(245,158,11,0.35)',
-            color: blender?.available ? '#10b981' : '#f59e0b',
+            backgroundColor: blender?.available ? 'var(--mo-diff-badge-add-bg)' : 'var(--mo-warning-bg)',
+            borderColor: blender?.available
+              ? 'color-mix(in srgb, var(--mo-diff-badge-add-fg) 25%, transparent)'
+              : 'var(--mo-warning-border)',
+            color: blender?.available ? 'var(--mo-diff-badge-add-fg)' : 'var(--mo-warning-fg)',
           }}
         >
           <span className="font-medium">
@@ -356,7 +371,9 @@ export function BlenderSceneWizardModal({
                   }}
                   className="cursor-pointer rounded-xl border p-3 text-left transition"
                   style={{
-                    backgroundColor: selected ? 'rgba(59,130,246,0.12)' : 'var(--mo-bg-canvas)',
+                    backgroundColor: selected
+                      ? 'color-mix(in srgb, var(--mo-accent-primary) 10%, var(--mo-bg-canvas))'
+                      : 'var(--mo-bg-canvas)',
                     borderColor: selected ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
                   }}
                 >
@@ -403,7 +420,14 @@ export function BlenderSceneWizardModal({
         </div>
 
         {err && (
-          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+          <div
+            className="rounded-xl border px-3 py-2 text-xs"
+            style={{
+              backgroundColor: 'var(--mo-diff-error-bg)',
+              borderColor: 'var(--mo-diff-error-border)',
+              color: 'var(--mo-diff-error-fg)',
+            }}
+          >
             {err}
           </div>
         )}
@@ -527,7 +551,7 @@ export function ShareArtifactModal({
           }}
         >
           <div className="mb-1 flex items-center gap-1.5 font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <ShieldCheck className="h-4 w-4" style={{ color: 'var(--mo-diff-badge-add-fg)' }} />
             <span>{t('artifacts.modal.shareSafetyTitle')}</span>
           </div>
           {t('artifacts.modal.shareSafetyDesc')}
@@ -560,7 +584,11 @@ export function ShareArtifactModal({
                   color: 'var(--mo-fg-primary)',
                 }}
               >
-                {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" style={{ color: 'var(--mo-diff-badge-add-fg)' }} />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
                 <span>{copied ? t('artifacts.copied') : t('artifacts.copy')}</span>
               </button>
               <a
@@ -594,7 +622,8 @@ export function ShareArtifactModal({
                     <button
                       type="button"
                       onClick={() => void copyTextToClipboard(bundleUrl)}
-                      className="mo-hover inline-flex cursor-pointer items-center gap-1 text-[11px] text-sky-400 underline-offset-2 hover:underline"
+                      className="mo-hover inline-flex cursor-pointer items-center gap-1 text-[11px] underline-offset-2 hover:underline"
+                      style={{ color: 'var(--mo-accent-primary)' }}
                     >
                       <Link2 className="h-3 w-3" />
                       <span>{t('artifacts.modal.copyBundleUrl')}</span>
@@ -627,7 +656,12 @@ export function ShareArtifactModal({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleStop()}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-400 disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-medium disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--mo-diff-error-bg)',
+                  borderColor: 'var(--mo-diff-error-border)',
+                  color: 'var(--mo-diff-error-fg)',
+                }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>{t('artifacts.modal.stopShare')}</span>
@@ -668,7 +702,14 @@ export function ShareArtifactModal({
         )}
 
         {err && (
-          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+          <div
+            className="rounded-xl border px-3 py-2 text-xs"
+            style={{
+              backgroundColor: 'var(--mo-diff-error-bg)',
+              borderColor: 'var(--mo-diff-error-border)',
+              color: 'var(--mo-diff-error-fg)',
+            }}
+          >
             {err}
           </div>
         )}
@@ -731,9 +772,9 @@ export function ImportShareModal({
         <div
           className="flex items-start gap-2 rounded-xl border p-3 text-xs"
           style={{
-            backgroundColor: 'rgba(16,185,129,0.08)',
-            borderColor: 'rgba(16,185,129,0.35)',
-            color: '#10b981',
+            backgroundColor: 'var(--mo-diff-badge-add-bg)',
+            borderColor: 'color-mix(in srgb, var(--mo-diff-badge-add-fg) 25%, transparent)',
+            color: 'var(--mo-diff-badge-add-fg)',
           }}
         >
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
@@ -752,7 +793,14 @@ export function ImportShareModal({
           }}
         />
         {err && (
-          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+          <div
+            className="rounded-xl border px-3 py-2 text-xs"
+            style={{
+              backgroundColor: 'var(--mo-diff-error-bg)',
+              borderColor: 'var(--mo-diff-error-border)',
+              color: 'var(--mo-diff-error-fg)',
+            }}
+          >
             {err}
           </div>
         )}

@@ -8,6 +8,9 @@ import {
   resolveExportUrl,
 } from '../artifactsApi';
 import studioSource from '../ArtifactStudioView.tsx?raw';
+import hubSource from '../ArtifactsView.tsx?raw';
+import diffPanelSource from '../ArtifactSourceDiffPanel.tsx?raw';
+import appTsxSrc from '../../../App.tsx?raw';
 
 describe('artifactsApi helpers', () => {
   it('formats artifact bytes compactly', () => {
@@ -47,5 +50,26 @@ describe('ArtifactStudioView sandbox security invariant', () => {
     expect(sandboxMatch).not.toBeNull();
     expect(sandboxMatch?.[1]).toContain('allow-scripts');
     expect(sandboxMatch?.[1]).not.toContain('allow-same-origin');
+  });
+
+  it('aligns Artifacts hub and studio top chrome with full-bleed Git/DB/SSH workbenches', () => {
+    expect(appTsxSrc).toContain("'artifacts'");
+    expect(hubSource).toContain('UiWorkbenchShell');
+    expect(hubSource).toContain('artifacts-workbench-header');
+    expect(hubSource).toContain('artifacts-nl-ask-bar');
+    expect(hubSource).not.toContain('--mo-bg-app');
+
+    expect(studioSource).toContain('artifact-studio-header');
+    expect(studioSource).toContain('getMainHeaderLeftPaddingClass');
+    expect(studioSource).toContain('ThemeLanguageControls');
+    expect(studioSource).toContain('DesktopWindowControls');
+    expect(studioSource).not.toContain('--mo-bg-app');
+  });
+
+  it('uses theme tokens instead of hardcoded dark slate gradients or neon cyan accents', () => {
+    expect(hubSource).not.toContain('rgba(15,23,42');
+    expect(hubSource).not.toContain('#38bdf8');
+    expect(diffPanelSource).toContain('--mo-diff-add-bg');
+    expect(diffPanelSource).toContain('--mo-diff-del-bg');
   });
 });

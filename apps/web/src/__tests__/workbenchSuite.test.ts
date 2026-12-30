@@ -133,11 +133,9 @@ describe('dev/ops/qa workbench suite', () => {
   });
 
   it('aligns ApiTestWorkbenchView header and full-bleed runner layout with Git/DB/SSH workbenches', () => {
-    expect(appTsxSrc).toContain("section === 'api-studio'");
+    expect(appTsxSrc).toContain("'api-studio'");
+    expect(apiViewSrc).toContain('UiWorkbenchShell');
     expect(apiViewSrc).toContain('api-workbench-header');
-    expect(apiViewSrc).toContain('getMainHeaderLeftPaddingClass');
-    expect(apiViewSrc).toContain('ThemeLanguageControls');
-    expect(apiViewSrc).toContain('DesktopWindowControls');
     expect(apiViewSrc).toContain('api-nl-ask-bar');
     expect(apiViewSrc).toContain('api-toggle-sidebar-btn');
     expect(apiRunnerSrc).toContain('fullHeight');

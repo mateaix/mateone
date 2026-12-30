@@ -29,6 +29,7 @@ import { OPEN_GIT_STUDIO_EVENT, type OpenGitStudioDetail } from './features/git-
 import { AuthView, buildLocalOfflineProfile } from './components/AuthView';
 import { getConnectionConfig, saveConnectionConfig } from './lib/connection';
 import { AppShell } from './components/AppShell';
+import type { WorkbenchChromeProps } from './components/ui';
 import type { SidebarBotSummary } from './components/UnifiedSidebar';
 import { WorkspaceIdeView } from './features/workspace/WorkspaceIdeView';
 import { InlineProjectCreateHost } from './features/workspace/InlineProjectCreateHost';
@@ -99,6 +100,16 @@ const SshOpsWorkbenchView = lazy(() =>
 const SettingsView = lazy(() =>
   import('./features/settings/SettingsView').then((m) => ({ default: m.SettingsView })),
 );
+
+const FULL_BLEED_SECTIONS = new Set<NavSection>([
+  'chat',
+  'git',
+  'prs',
+  'database',
+  'ssh',
+  'api-studio',
+  'artifacts',
+]);
 
 interface ErrorBoundaryProps {
   section: NavSection;
@@ -455,6 +466,12 @@ function WorkspaceRoot() {
     );
   }
 
+  const workbenchChrome: WorkbenchChromeProps = {
+    onOpenMobileMenu: () => setMobileMenuOpen(true),
+    desktopSidebarCollapsed,
+    onToggleDesktopSidebar: () => setDesktopSidebarCollapsed((v) => !v),
+  };
+
   const activeView =
     section === 'apps' ? (
       <AppsView
@@ -538,9 +555,7 @@ function WorkspaceRoot() {
             ? { ...(gitStudioTarget ?? { rootPath: '' }), tab: 'pr' }
             : gitStudioTarget
         }
-        onOpenMobileMenu={() => setMobileMenuOpen(true)}
-        desktopSidebarCollapsed={desktopSidebarCollapsed}
-        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
+        {...workbenchChrome}
         onBackToChat={(sid) => {
           navigateSection('chat', sid ?? null);
         }}
@@ -553,9 +568,7 @@ function WorkspaceRoot() {
       />
     ) : section === 'database' ? (
       <DatabaseWorkbenchView
-        onOpenMobileMenu={() => setMobileMenuOpen(true)}
-        desktopSidebarCollapsed={desktopSidebarCollapsed}
-        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
+        {...workbenchChrome}
         onAttachToChat={(prompt) => {
           setPrefillDraft({ text: prompt, nonce: Date.now() });
           setNewChatNonce((n) => n + 1);
@@ -564,9 +577,7 @@ function WorkspaceRoot() {
       />
     ) : section === 'api-studio' ? (
       <ApiTestWorkbenchView
-        onOpenMobileMenu={() => setMobileMenuOpen(true)}
-        desktopSidebarCollapsed={desktopSidebarCollapsed}
-        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
+        {...workbenchChrome}
         onAttachToChat={(prompt) => {
           setPrefillDraft({ text: prompt, nonce: Date.now() });
           setNewChatNonce((n) => n + 1);
@@ -576,6 +587,7 @@ function WorkspaceRoot() {
     ) : section === 'artifacts' ? (
       <ArtifactsView
         initialArtifactId={activeArtifactId}
+        {...workbenchChrome}
         onLaunchInChat={(prompt) => {
           setPrefillDraft({ text: prompt, nonce: Date.now() });
           setNewChatNonce((n) => n + 1);
@@ -595,9 +607,7 @@ function WorkspaceRoot() {
       <SchedulerView onOpenSession={(sid) => navigateSection('chat', sid)} />
     ) : section === 'ssh' ? (
       <SshOpsWorkbenchView
-        onOpenMobileMenu={() => setMobileMenuOpen(true)}
-        desktopSidebarCollapsed={desktopSidebarCollapsed}
-        onToggleDesktopSidebar={() => setDesktopSidebarCollapsed((v) => !v)}
+        {...workbenchChrome}
         onAttachToChat={(prompt) => {
           setPrefillDraft({ text: prompt, nonce: Date.now() });
           setNewChatNonce((n) => n + 1);
@@ -691,22 +701,8 @@ function WorkspaceRoot() {
       onExitSettings={() =>
         navigateSection(lastMainSection, lastMainSection === 'chat' ? activeSessionId : null)
       }
-      hideTopHeader={
-        section === 'chat' ||
-        section === 'git' ||
-        section === 'prs' ||
-        section === 'database' ||
-        section === 'ssh' ||
-        section === 'api-studio'
-      }
-      fullBleed={
-        section === 'chat' ||
-        section === 'git' ||
-        section === 'prs' ||
-        section === 'database' ||
-        section === 'ssh' ||
-        section === 'api-studio'
-      }
+      hideTopHeader={FULL_BLEED_SECTIONS.has(section)}
+      fullBleed={FULL_BLEED_SECTIONS.has(section)}
       onSignOut={() => {
         setActiveDeviceId(null);
         void logoutSession();

@@ -10,8 +10,10 @@ import {
   ExternalLink,
   History,
   Loader2,
+  Menu,
   MessageSquare,
   Monitor,
+  PanelLeft,
   Pin,
   PinOff,
   RefreshCw,
@@ -25,7 +27,10 @@ import {
   Trash2,
   Code2,
 } from 'lucide-react';
+import { DesktopWindowControls } from '../../components/DesktopWindowControls';
+import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
 import { useI18n } from '../../i18n';
+import { getMainHeaderLeftPaddingClass, useDesktopChrome } from '../../lib/desktopChrome';
 import { Artifact3dStudioViewer } from './Artifact3dStudioViewer';
 import { ArtifactCommentsPanel } from './ArtifactCommentsPanel';
 import { ArtifactSourceDiffPanel } from './ArtifactSourceDiffPanel';
@@ -61,17 +66,24 @@ interface RuntimeLogEntry {
 export function ArtifactStudioView({
   artifactId,
   blenderAvailable,
+  onOpenMobileMenu,
+  desktopSidebarCollapsed,
+  onToggleDesktopSidebar,
   onBack,
   onShare,
   onLaunchInChat,
 }: {
   artifactId: string;
   blenderAvailable: boolean;
+  onOpenMobileMenu?: () => void;
+  desktopSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
   onBack: () => void;
   onShare: (summary: ArtifactSummary) => void;
   onLaunchInChat: (prompt: string) => void;
 }) {
   const { t } = useI18n();
+  const chrome = useDesktopChrome();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const [detail, setDetail] = useState<ArtifactDetailResponse | null>(null);
@@ -271,21 +283,48 @@ export function ArtifactStudioView({
     <div className="flex h-full min-h-0 flex-col overflow-hidden" style={{ backgroundColor: 'var(--mo-bg-canvas)' }}>
       {/* Studio Top Bar */}
       <header
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2"
+        data-tauri-drag-region={chrome.dragRegion}
+        data-testid="artifact-studio-header"
+        className={`flex h-12 shrink-0 items-center justify-between gap-2 border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, Boolean(desktopSidebarCollapsed))}`}
         style={{
-          backgroundColor: 'var(--mo-bg-surface)',
+          backgroundColor: 'var(--mo-bg-canvas)',
           borderColor: 'var(--mo-border-default)',
         }}
       >
         <div className="flex min-w-0 items-center gap-2">
+          {onOpenMobileMenu && (
+            <button
+              type="button"
+              data-tauri-drag-region="false"
+              onClick={onOpenMobileMenu}
+              className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:hidden"
+              style={{ borderColor: 'var(--mo-border-default)' }}
+              aria-label={t('headerBar.openNav')}
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
+          {desktopSidebarCollapsed && onToggleDesktopSidebar && (
+            <button
+              type="button"
+              data-tauri-drag-region="false"
+              onClick={onToggleDesktopSidebar}
+              className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:inline-flex"
+              style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+              title={t('sidebar.expand')}
+            >
+              <PanelLeft className="h-4 w-4" />
+            </button>
+          )}
+          <div data-tauri-drag-region="false" className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="mo-hover inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
+            className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-primary)' }}
             title={t('artifacts.studio.backToHub')}
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-3.5 w-3.5" />
           </button>
 
           {editingTitle ? (
@@ -322,9 +361,9 @@ export function ArtifactStudioView({
           <span
             className="hidden shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase sm:inline-flex items-center gap-1"
             style={{
-              borderColor: is3d ? 'rgba(56,189,248,0.4)' : 'var(--mo-border-default)',
-              color: is3d ? '#38bdf8' : 'var(--mo-fg-muted)',
-              backgroundColor: is3d ? 'rgba(56,189,248,0.1)' : 'transparent',
+              borderColor: 'var(--mo-border-default)',
+              color: is3d ? 'var(--mo-accent-primary)' : 'var(--mo-fg-secondary)',
+              backgroundColor: 'var(--mo-bg-canvas)',
             }}
           >
             {is3d && (meta.kind === 'blender' ? <Boxes className="h-3 w-3" /> : <Box className="h-3 w-3" />)}
@@ -353,15 +392,21 @@ export function ArtifactStudioView({
             <button
               type="button"
               onClick={() => void handleRollback(viewedVersion)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-400"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
+              style={{
+                backgroundColor: 'var(--mo-warning-bg)',
+                borderColor: 'var(--mo-warning-border)',
+                color: 'var(--mo-warning-fg)',
+              }}
             >
               <RotateCcw className="h-3 w-3" />
               <span>{t('artifacts.studio.rollback')}</span>
             </button>
           )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1.5">
           {is3d && (
             <div className="flex items-center rounded-lg border p-0.5" style={{ borderColor: 'var(--mo-border-default)' }}>
               <button
@@ -439,9 +484,11 @@ export function ArtifactStudioView({
             onClick={() => void handleRunAudit()}
             className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
             style={{
-              borderColor: auditReport?.hasErrors ? 'rgba(244,63,94,0.4)' : 'rgba(16,185,129,0.35)',
-              color: auditReport?.hasErrors ? '#fb7185' : '#10b981',
-              backgroundColor: auditReport?.hasErrors ? 'rgba(244,63,94,0.08)' : 'rgba(16,185,129,0.08)',
+              borderColor: auditReport?.hasErrors
+                ? 'var(--mo-diff-error-border)'
+                : 'color-mix(in srgb, var(--mo-diff-badge-add-fg) 25%, transparent)',
+              color: auditReport?.hasErrors ? 'var(--mo-diff-error-fg)' : 'var(--mo-diff-badge-add-fg)',
+              backgroundColor: auditReport?.hasErrors ? 'var(--mo-diff-error-bg)' : 'var(--mo-diff-badge-add-bg)',
             }}
           >
             <ShieldCheck className="h-3.5 w-3.5" />
@@ -451,7 +498,12 @@ export function ArtifactStudioView({
           <button
             type="button"
             onClick={() => handleSendToAgent()}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-400"
+            className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--mo-accent-primary) 10%, var(--mo-bg-surface))',
+              borderColor: 'color-mix(in srgb, var(--mo-accent-primary) 30%, var(--mo-border-default))',
+              color: 'var(--mo-accent-primary)',
+            }}
           >
             <Sparkles className="h-3 w-3" />
             <span className="hidden lg:inline">{t('artifacts.studio.iterateWithAgent')}</span>
@@ -514,6 +566,8 @@ export function ArtifactStudioView({
             <Code2 className="h-3.5 w-3.5" />
             <span className="hidden xl:inline">{t('artifacts.studio.inspector')}</span>
           </button>
+          <ThemeLanguageControls variant="icon" />
+          <DesktopWindowControls chrome={chrome} />
         </div>
       </header>
 
@@ -521,7 +575,10 @@ export function ArtifactStudioView({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left/Center Preview Stage */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0b0e14]">
+          <div
+            className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto"
+            style={{ backgroundColor: is3d && mainMode === '3d' ? '#0b0e14' : 'var(--mo-bg-canvas)' }}
+          >
             {is3d && mainMode === '3d' ? (
               <Artifact3dStudioViewer
                 meta={meta}
@@ -540,7 +597,10 @@ export function ArtifactStudioView({
                 }}
               />
             ) : (
-              <div className={`h-full transition-all duration-200 ${frameWidth} ${viewport !== 'full' ? 'my-3 h-[calc(100%-24px)] overflow-hidden rounded-xl border border-white/15 shadow-2xl' : ''}`}>
+              <div
+                className={`h-full transition-all duration-200 ${frameWidth} ${viewport !== 'full' ? 'my-3 h-[calc(100%-24px)] overflow-hidden rounded-xl border shadow-lg' : ''}`}
+                style={viewport !== 'full' ? { borderColor: 'var(--mo-border-default)' } : undefined}
+              >
                 <iframe
                   key={`${previewUrl}-${reloadNonce}`}
                   ref={iframeRef}
@@ -561,7 +621,7 @@ export function ArtifactStudioView({
               style={{ backgroundColor: 'var(--mo-bg-surface)', borderColor: 'var(--mo-border-default)' }}
             >
               <div className="flex items-center justify-between border-b px-3 py-1 text-[11px]" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <span className="inline-flex items-center gap-1.5 font-medium text-rose-400">
+                <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--mo-diff-error-fg)' }}>
                   <Terminal className="h-3 w-3" />
                   Runtime Console ({runtimeLogs.length})
                 </span>
@@ -574,9 +634,9 @@ export function ArtifactStudioView({
                   </button>
                 </div>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-2 font-mono text-[11px] text-rose-300">
+              <div className="min-h-0 flex-1 overflow-y-auto p-2 font-mono text-[11px]" style={{ color: 'var(--mo-diff-error-fg)' }}>
                 {runtimeLogs.map((log, i) => (
-                  <div key={i} className="border-b border-white/5 py-0.5">
+                  <div key={i} className="border-b py-0.5" style={{ borderColor: 'var(--mo-border-default)' }}>
                     {log.message}
                   </div>
                 ))}
@@ -643,7 +703,9 @@ export function ArtifactStudioView({
                         key={v.version}
                         className="space-y-1.5 rounded-xl border p-3 text-xs"
                         style={{
-                          backgroundColor: isCurrent ? 'rgba(59,130,246,0.08)' : 'var(--mo-bg-canvas)',
+                          backgroundColor: isCurrent
+                            ? 'color-mix(in srgb, var(--mo-accent-primary) 8%, var(--mo-bg-canvas))'
+                            : 'var(--mo-bg-canvas)',
                           borderColor: isCurrent ? 'var(--mo-accent-primary)' : 'var(--mo-border-default)',
                         }}
                       >
@@ -651,7 +713,13 @@ export function ArtifactStudioView({
                           <span className="font-mono font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
                             v{v.version}
                             {v.version === latestVersion && (
-                              <span className="ml-1.5 rounded bg-emerald-500/15 px-1.5 py-0.5 font-sans text-[10px] text-emerald-400">
+                              <span
+                                className="ml-1.5 rounded px-1.5 py-0.5 font-sans text-[10px]"
+                                style={{
+                                  backgroundColor: 'var(--mo-diff-badge-add-bg)',
+                                  color: 'var(--mo-diff-badge-add-fg)',
+                                }}
+                              >
                                 {t('artifacts.latest')}
                               </span>
                             )}
@@ -683,7 +751,12 @@ export function ArtifactStudioView({
                             <button
                               type="button"
                               onClick={() => void handleRollback(v.version)}
-                              className="cursor-pointer rounded-md border border-amber-500/40 px-2 py-0.5 text-[10.5px] text-amber-400"
+                              className="cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px]"
+                              style={{
+                                backgroundColor: 'var(--mo-warning-bg)',
+                                borderColor: 'var(--mo-warning-border)',
+                                color: 'var(--mo-warning-fg)',
+                              }}
                             >
                               {t('artifacts.studio.rollback')}
                             </button>
@@ -729,7 +802,8 @@ export function ArtifactStudioView({
                         <button
                           type="button"
                           onClick={() => void clearArtifactStorage(meta.id, 'assets').then(() => load())}
-                          className="cursor-pointer text-[11px] text-rose-400 hover:underline"
+                          className="cursor-pointer text-[11px] hover:underline"
+                          style={{ color: 'var(--mo-diff-error-fg)' }}
                         >
                           Clear
                         </button>
@@ -768,7 +842,8 @@ export function ArtifactStudioView({
                             <button
                               type="button"
                               onClick={() => void deleteArtifactAsset(meta.id, a.id).then(() => load())}
-                              className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-rose-400"
+                              className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded transition-colors hover:text-red-600 dark:hover:text-red-400"
+                              style={{ color: 'var(--mo-fg-muted)' }}
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -792,7 +867,8 @@ export function ArtifactStudioView({
                               void load();
                             })
                           }
-                          className="cursor-pointer text-[11px] text-rose-400 hover:underline"
+                          className="cursor-pointer text-[11px] hover:underline"
+                          style={{ color: 'var(--mo-diff-error-fg)' }}
                         >
                           Clear
                         </button>
@@ -840,9 +916,9 @@ export function ArtifactStudioView({
               {auditReport.checks.map((c) => (
                 <div key={c.id} className="flex items-center gap-2">
                   {c.passed ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    <CheckCircle2 className="h-3.5 w-3.5" style={{ color: 'var(--mo-diff-badge-add-fg)' }} />
                   ) : (
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                    <AlertTriangle className="h-3.5 w-3.5" style={{ color: 'var(--mo-warning-icon)' }} />
                   )}
                   <span style={{ color: 'var(--mo-fg-primary)' }}>{c.label}</span>
                 </div>
@@ -855,8 +931,9 @@ export function ArtifactStudioView({
                     key={i}
                     className="rounded-lg border px-2.5 py-1.5 text-[11px]"
                     style={{
-                      borderColor: iss.severity === 'error' ? 'rgba(244,63,94,0.4)' : 'rgba(245,158,11,0.35)',
-                      color: iss.severity === 'error' ? '#fb7185' : '#fbbf24',
+                      backgroundColor: iss.severity === 'error' ? 'var(--mo-diff-error-bg)' : 'var(--mo-warning-bg)',
+                      borderColor: iss.severity === 'error' ? 'var(--mo-diff-error-border)' : 'var(--mo-warning-border)',
+                      color: iss.severity === 'error' ? 'var(--mo-diff-error-fg)' : 'var(--mo-warning-fg)',
                     }}
                   >
                     {iss.message}

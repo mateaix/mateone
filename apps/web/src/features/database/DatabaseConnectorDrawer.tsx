@@ -10,8 +10,6 @@ import {
   History,
   Loader2,
   Lock,
-  Menu,
-  PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -27,9 +25,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { DesktopWindowControls } from '../../components/DesktopWindowControls';
-import { ThemeLanguageControls } from '../../components/ThemeLanguageControls';
-import { getMainHeaderLeftPaddingClass, useDesktopChrome } from '../../lib/desktopChrome';
+import { UiWorkbenchShell, type WorkbenchChromeProps } from '../../components/ui';
 import { sshTransport } from '../ssh/sshTransport';
 import type { SshHostAsset } from '../ssh/sshTypes';
 import {
@@ -162,21 +158,17 @@ export function DatabaseConnectorDrawer({
   onToggleDesktopSidebar,
   onClose,
   onAttachToChat,
-}: {
+}: WorkbenchChromeProps & {
   open: boolean;
   mode?: 'drawer' | 'page';
   initialTab?: DrawerTab;
   initialConnectionId?: string;
   initialSql?: string;
   workspaceRoot?: string;
-  onOpenMobileMenu?: () => void;
-  desktopSidebarCollapsed?: boolean;
-  onToggleDesktopSidebar?: () => void;
   onClose: () => void;
   onAttachToChat?: (prompt: string) => void;
 }) {
   const isPage = mode === 'page';
-  const chrome = useDesktopChrome();
   const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [connections, setConnections] = useState<DbConnectionAsset[]>([]);
   const [sshHosts, setSshHosts] = useState<SshHostAsset[]>([]);
@@ -894,372 +886,16 @@ export function DatabaseConnectorDrawer({
   const activeConn = connections.find((c) => c.id === activeId);
   const activeEngine: DbEngineId = activeConn?.engine ?? 'postgresql';
 
-  const panel = (
+  const bodyContent = (
     <div
-      data-testid={isPage ? 'database-workbench-view' : 'db-connector-drawer'}
       className={
-        isPage
-          ? 'flex h-full min-h-0 w-full flex-col overflow-hidden'
-          : 'flex h-full w-full max-w-2xl flex-col border-l shadow-2xl'
+        isPage && tab === 'console'
+          ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+          : isPage
+            ? 'mx-auto w-full max-w-6xl space-y-4'
+            : 'space-y-4'
       }
-      style={{
-        backgroundColor: 'var(--mo-bg-canvas)',
-        borderColor: 'var(--mo-border-default)',
-        boxShadow: isPage ? undefined : 'var(--mo-popover-shadow)',
-      }}
     >
-        {/* Header */}
-        {isPage ? (
-          <header
-            data-tauri-drag-region={chrome.dragRegion}
-            data-testid="database-workbench-header"
-            className={`flex h-12 shrink-0 items-center justify-between gap-2 border-b pr-4 ${getMainHeaderLeftPaddingClass(chrome.isMacOverlay, Boolean(desktopSidebarCollapsed))}`}
-            style={{
-              backgroundColor: 'var(--mo-bg-canvas)',
-              borderColor: 'var(--mo-border-default)',
-            }}
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              {onOpenMobileMenu && (
-                <button
-                  type="button"
-                  onClick={onOpenMobileMenu}
-                  className="mo-hover inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:hidden"
-                  style={{ borderColor: 'var(--mo-border-default)' }}
-                  aria-label="打开导航"
-                >
-                  <Menu className="h-4 w-4" />
-                </button>
-              )}
-              {desktopSidebarCollapsed && onToggleDesktopSidebar && (
-                <button
-                  type="button"
-                  onClick={onToggleDesktopSidebar}
-                  className="mo-hover hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border lg:inline-flex"
-                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                  title="展开侧边栏"
-                >
-                  <PanelLeft className="h-4 w-4" />
-                </button>
-              )}
-              <Database className="h-4 w-4 shrink-0" style={{ color: 'var(--mo-fg-primary)' }} />
-              <span className="truncate text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                数据库
-              </span>
-              <span
-                className="mx-1 hidden h-4 w-px shrink-0 sm:inline-block"
-                style={{ backgroundColor: 'var(--mo-border-default)' }}
-              />
-              <div data-tauri-drag-region="false" className="flex min-w-0 items-center gap-1.5">
-                {activeConn && <DbEngineIcon engine={activeConn.engine} size={16} />}
-                <select
-                  value={activeId}
-                  onChange={(e) => setActiveId(e.target.value)}
-                  className="h-7 max-w-[240px] cursor-pointer rounded-md border px-2 text-xs font-medium outline-none"
-                  style={{
-                    borderColor: 'var(--mo-border-default)',
-                    backgroundColor: 'var(--mo-bg-surface)',
-                    color: 'var(--mo-fg-primary)',
-                  }}
-                >
-                  <option value="">选择数据源...</option>
-                  {connections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({DB_ENGINE_META[c.engine]?.label ?? c.engine})
-                    </option>
-                  ))}
-                </select>
-                {activeConn && (
-                  <span
-                    className={`hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase sm:inline-flex ${
-                      activeConn.environment === 'prod'
-                        ? 'bg-red-500/12 text-red-600 dark:text-red-300'
-                        : activeConn.environment === 'staging'
-                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                    }`}
-                  >
-                    {activeConn.environment}
-                  </span>
-                )}
-                {activeConn?.readOnlyLock && (
-                  <span
-                    className="hidden shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium md:inline-flex"
-                    style={{ backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-muted)' }}
-                    title="只读保护已开启"
-                  >
-                    <Lock className="h-2.5 w-2.5" />
-                    只读
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1.5">
-              {tab === 'console' && (
-                <button
-                  type="button"
-                  onClick={() => void handleLoadTables()}
-                  className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium"
-                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                  title="刷新表列表"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">刷新表</span>
-                </button>
-              )}
-              {tab === 'connections' && (
-                <button
-                  type="button"
-                  onClick={() => void reload()}
-                  className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
-                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                  title="刷新连接列表"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                </button>
-              )}
-              {tab === 'inspect' && (
-                <button
-                  type="button"
-                  onClick={inspectBusy ? () => inspectAbortRef.current?.abort() : handleInspect}
-                  disabled={!activeId}
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white disabled:opacity-50"
-                  style={{ backgroundColor: inspectBusy ? '#dc2626' : 'var(--mo-accent-primary)' }}
-                >
-                  {inspectBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Activity className="h-3.5 w-3.5" />
-                  )}
-                  <span className="hidden sm:inline">{inspectBusy ? '取消巡检' : '运行巡检'}</span>
-                </button>
-              )}
-              {tab === 'audit' && (
-                <button
-                  type="button"
-                  onClick={() => void handleLoadAudit()}
-                  className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
-                  style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                  title="刷新审计账本"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${auditBusy ? 'animate-spin' : ''}`} />
-                </button>
-              )}
-              <ThemeLanguageControls variant="icon" />
-              <DesktopWindowControls chrome={chrome} />
-            </div>
-          </header>
-        ) : (
-          <div
-            className="flex items-center justify-between border-b px-4 py-3"
-            style={{
-              borderColor: 'var(--mo-border-default)',
-              backgroundColor: 'var(--mo-bg-surface)',
-            }}
-          >
-            <div className="flex items-center gap-2">
-              <Database className="h-4.5 w-4.5" style={{ color: 'var(--mo-accent-primary)' }} />
-              <div>
-                <h2 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
-                  数据库连接器
-                </h2>
-                <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
-                  自动识别多数据库 · SSH 隧道 · AST 安全查询 · 真实巡检
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="关闭数据库连接器"
-              className="cursor-pointer rounded-lg p-1.5 transition-colors hover:bg-[var(--mo-bg-hover)]"
-              style={{ color: 'var(--mo-fg-muted)' }}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Sub-navigation Tabs */}
-        <div
-          className={`flex shrink-0 items-center justify-between gap-2 border-b ${
-            isPage ? 'px-3' : 'px-4 pt-2'
-          }`}
-          style={{
-            borderColor: 'var(--mo-border-default)',
-            backgroundColor: 'var(--mo-bg-surface)',
-          }}
-        >
-          <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
-            {(
-              [
-                ['connections', '连接与自动发现', Database],
-                ['console', '表结构与查询', Table2],
-                ['inspect', '数据源巡检', Activity],
-                ['audit', '安全与审计', ShieldCheck],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors ${
-                  isPage ? 'py-2' : 'pb-2'
-                }`}
-                style={{
-                  borderColor:
-                    tab === id
-                      ? isPage
-                        ? 'var(--mo-fg-primary)'
-                        : 'var(--mo-accent-primary)'
-                      : 'transparent',
-                  color: tab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-                }}
-              >
-                {isPage && <Icon className="h-3.5 w-3.5" />}
-                <span>{label}</span>
-                {id === 'connections' && isPage && connections.length > 0 && (
-                  <span
-                    className="rounded-full px-1.5 py-0 text-[10px] font-semibold"
-                    style={{
-                      backgroundColor: 'var(--mo-bg-canvas)',
-                      color: 'var(--mo-fg-muted)',
-                    }}
-                  >
-                    {connections.length}
-                  </span>
-                )}
-                {id === 'audit' && pendingProposals.length > 0 && (
-                  <span className="rounded-full bg-red-500 px-1.5 py-0.2 text-[10px] font-semibold text-white">
-                    {pendingProposals.length}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {isPage && (
-            <div className="flex shrink-0 items-center gap-2 py-1">
-              {notice && !error && (
-                <div className="hidden max-w-[260px] items-center gap-1 rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 xl:inline-flex dark:text-emerald-300">
-                  <span className="truncate">{notice}</span>
-                  <button
-                    type="button"
-                    onClick={() => setNotice(null)}
-                    aria-label="关闭提示"
-                    className="shrink-0 cursor-pointer opacity-70 hover:opacity-100"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              )}
-              {tab === 'console' && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setExplorerOpen((v) => !v)}
-                    title={explorerOpen ? '收起对象浏览器' : '展开对象浏览器'}
-                    className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border"
-                    style={{
-                      borderColor: 'var(--mo-border-default)',
-                      backgroundColor: 'var(--mo-bg-canvas)',
-                      color: 'var(--mo-fg-secondary)',
-                    }}
-                  >
-                    {explorerOpen ? (
-                      <PanelLeftClose className="h-3.5 w-3.5" />
-                    ) : (
-                      <PanelLeftOpen className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                  <div
-                    className="inline-flex rounded-lg border p-0.5 text-[11px]"
-                    style={{
-                      borderColor: 'var(--mo-border-default)',
-                      backgroundColor: 'var(--mo-bg-canvas)',
-                    }}
-                  >
-                    {(
-                      [
-                        { id: 'browse', label: '数据浏览' },
-                        { id: 'structure', label: '表结构' },
-                        { id: 'sql', label: 'SQL 控制台' },
-                        { id: 'er', label: 'ER 关系图' },
-                      ] as const
-                    ).map((mode) => (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        data-testid={`db-console-mode-${mode.id}`}
-                        onClick={() => setConsoleView(mode.id)}
-                        className="cursor-pointer rounded-md px-2 py-0.5 font-medium"
-                        style={{
-                          backgroundColor:
-                            consoleView === mode.id ? 'var(--mo-bg-elevated)' : 'transparent',
-                          color:
-                            consoleView === mode.id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
-                        }}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Notices */}
-        {(error || (!isPage && notice)) && (
-          <div className={isPage ? 'shrink-0 border-b px-3 py-1.5' : 'space-y-1 px-4 pt-2.5'} style={isPage ? { borderColor: 'var(--mo-border-default)', backgroundColor: 'var(--mo-bg-canvas)' } : undefined}>
-            {error && (
-              <div className="flex items-start justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-600 dark:text-red-300">
-                <span className="min-w-0 flex-1 break-words">{error}</span>
-                <button
-                  type="button"
-                  onClick={() => setError(null)}
-                  aria-label="关闭错误提示"
-                  className="shrink-0 cursor-pointer rounded p-0.5 opacity-75 hover:opacity-100"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-            {!isPage && notice && !error && (
-              <div className="flex items-start justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
-                <span className="min-w-0 flex-1 break-words">{notice}</span>
-                <button
-                  type="button"
-                  onClick={() => setNotice(null)}
-                  aria-label="关闭提示"
-                  className="shrink-0 cursor-pointer rounded p-0.5 opacity-75 hover:opacity-100"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Body */}
-        <div
-          className={
-            isPage && tab === 'console'
-              ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
-              : 'min-h-0 flex-1 overflow-y-auto p-4'
-          }
-        >
-          <div
-            className={
-              isPage && tab === 'console'
-                ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
-                : isPage
-                  ? 'mx-auto w-full max-w-6xl space-y-4'
-                  : 'space-y-4'
-            }
-          >
           {tab === 'connections' && (
             <div className="space-y-4">
               {/* Smart DSN bar */}
@@ -3133,12 +2769,192 @@ export function DatabaseConnectorDrawer({
               )}
             </div>
           )}
-          </div>
-        </div>
     </div>
   );
 
-  if (isPage) return panel;
+  if (isPage) {
+    return (
+      <UiWorkbenchShell<DrawerTab>
+        testId="database-workbench-view"
+        headerTestId="database-workbench-header"
+        chrome={{ onOpenMobileMenu, desktopSidebarCollapsed, onToggleDesktopSidebar }}
+        icon={<Database className="h-3.5 w-3.5" />}
+        title="数据库"
+        headerLeft={
+          <>
+            {activeConn && <DbEngineIcon engine={activeConn.engine} size={16} />}
+            <select
+              value={activeId}
+              onChange={(e) => setActiveId(e.target.value)}
+              className="h-7 max-w-[240px] cursor-pointer rounded-md border px-2 text-xs font-medium outline-none"
+              style={{
+                borderColor: 'var(--mo-border-default)',
+                backgroundColor: 'var(--mo-bg-surface)',
+                color: 'var(--mo-fg-primary)',
+              }}
+            >
+              <option value="">选择数据源...</option>
+              {connections.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({DB_ENGINE_META[c.engine]?.label ?? c.engine})
+                </option>
+              ))}
+            </select>
+            {activeConn && (
+              <span
+                className={`hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase sm:inline-flex ${
+                  activeConn.environment === 'prod'
+                    ? 'bg-red-500/12 text-red-600 dark:text-red-300'
+                    : activeConn.environment === 'staging'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {activeConn.environment}
+              </span>
+            )}
+            {activeConn?.readOnlyLock && (
+              <span
+                className="hidden shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium md:inline-flex"
+                style={{ backgroundColor: 'var(--mo-bg-surface)', color: 'var(--mo-fg-muted)' }}
+                title="只读保护已开启"
+              >
+                <Lock className="h-2.5 w-2.5" />
+                只读
+              </span>
+            )}
+          </>
+        }
+        headerRight={
+          <>
+            {tab === 'console' && (
+              <button
+                type="button"
+                onClick={() => void handleLoadTables()}
+                className="mo-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                title="刷新表列表"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">刷新表</span>
+              </button>
+            )}
+            {tab === 'connections' && (
+              <button
+                type="button"
+                onClick={() => void reload()}
+                className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                title="刷新连接列表"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+            {tab === 'inspect' && (
+              <button
+                type="button"
+                onClick={inspectBusy ? () => inspectAbortRef.current?.abort() : handleInspect}
+                disabled={!activeId}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white disabled:opacity-50"
+                style={{ backgroundColor: inspectBusy ? '#dc2626' : 'var(--mo-accent-primary)' }}
+              >
+                {inspectBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Activity className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">{inspectBusy ? '取消巡检' : '运行巡检'}</span>
+              </button>
+            )}
+            {tab === 'audit' && (
+              <button
+                type="button"
+                onClick={() => void handleLoadAudit()}
+                className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
+                style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
+                title="刷新审计账本"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${auditBusy ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+          </>
+        }
+        tabs={[
+          { id: 'connections', label: '连接与自动发现', icon: <Database className="h-3.5 w-3.5" />, count: connections.length },
+          { id: 'console', label: '表结构与查询', icon: <Table2 className="h-3.5 w-3.5" /> },
+          { id: 'inspect', label: '数据源巡检', icon: <Activity className="h-3.5 w-3.5" /> },
+          { id: 'audit', label: '安全与审计', icon: <ShieldCheck className="h-3.5 w-3.5" />, count: pendingProposals.length, countTone: 'danger' },
+        ]}
+        activeTab={tab}
+        onTabChange={setTab}
+        subNavRight={
+          tab === 'console' ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setExplorerOpen((v) => !v)}
+                title={explorerOpen ? '收起对象浏览器' : '展开对象浏览器'}
+                className="mo-hover inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-canvas)',
+                  color: 'var(--mo-fg-secondary)',
+                }}
+              >
+                {explorerOpen ? (
+                  <PanelLeftClose className="h-3.5 w-3.5" />
+                ) : (
+                  <PanelLeftOpen className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <div
+                className="inline-flex rounded-lg border p-0.5 text-[11px]"
+                style={{
+                  borderColor: 'var(--mo-border-default)',
+                  backgroundColor: 'var(--mo-bg-canvas)',
+                }}
+              >
+                {(
+                  [
+                    { id: 'browse', label: '数据浏览' },
+                    { id: 'structure', label: '表结构' },
+                    { id: 'sql', label: 'SQL 控制台' },
+                    { id: 'er', label: 'ER 关系图' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    data-testid={`db-console-mode-${mode.id}`}
+                    onClick={() => setConsoleView(mode.id)}
+                    className="cursor-pointer rounded-md px-2 py-0.5 font-medium"
+                    style={{
+                      backgroundColor:
+                        consoleView === mode.id ? 'var(--mo-bg-elevated)' : 'transparent',
+                      color:
+                        consoleView === mode.id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+                    }}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : undefined
+        }
+        notice={
+          notice && !error
+            ? { text: notice, tone: 'success', onDismiss: () => setNotice(null) }
+            : null
+        }
+        error={error}
+        onDismissError={() => setError(null)}
+        bodyMode={tab === 'console' ? 'bleed' : 'scroll'}
+      >
+        {bodyContent}
+      </UiWorkbenchShell>
+    );
+  }
 
   return (
     <div
@@ -3147,7 +2963,112 @@ export function DatabaseConnectorDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {panel}
+      <div
+        data-testid="db-connector-drawer"
+        className="flex h-full w-full max-w-2xl flex-col border-l shadow-2xl"
+        style={{
+          backgroundColor: 'var(--mo-bg-canvas)',
+          borderColor: 'var(--mo-border-default)',
+          boxShadow: 'var(--mo-popover-shadow)',
+        }}
+      >
+        <div
+          className="flex items-center justify-between border-b px-4 py-3"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-surface)',
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <Database className="h-4.5 w-4.5" style={{ color: 'var(--mo-accent-primary)' }} />
+            <div>
+              <h2 className="text-sm font-semibold" style={{ color: 'var(--mo-fg-primary)' }}>
+                数据库连接器
+              </h2>
+              <p className="text-[11px]" style={{ color: 'var(--mo-fg-muted)' }}>
+                自动识别多数据库 · SSH 隧道 · AST 安全查询 · 真实巡检
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭数据库连接器"
+            className="cursor-pointer rounded-lg p-1.5 transition-colors hover:bg-[var(--mo-bg-hover)]"
+            style={{ color: 'var(--mo-fg-muted)' }}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div
+          className="flex items-center gap-1 border-b px-4 pt-2"
+          style={{
+            borderColor: 'var(--mo-border-default)',
+            backgroundColor: 'var(--mo-bg-surface)',
+          }}
+        >
+          {(
+            [
+              ['connections', '连接与自动发现'],
+              ['console', '表结构与查询'],
+              ['inspect', '数据源巡检'],
+              ['audit', '安全与审计'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className="inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 pb-2 text-xs font-medium transition-colors"
+              style={{
+                borderColor: tab === id ? 'var(--mo-accent-primary)' : 'transparent',
+                color: tab === id ? 'var(--mo-fg-primary)' : 'var(--mo-fg-muted)',
+              }}
+            >
+              <span>{label}</span>
+              {id === 'audit' && pendingProposals.length > 0 && (
+                <span className="rounded-full bg-red-500 px-1.5 py-0.2 text-[10px] font-semibold text-white">
+                  {pendingProposals.length}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {(error || notice) && (
+          <div className="space-y-1 px-4 pt-2.5">
+            {error && (
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-600 dark:text-red-300">
+                <span className="min-w-0 flex-1 break-words">{error}</span>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="关闭错误提示"
+                  className="shrink-0 cursor-pointer rounded p-0.5 opacity-75 hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            {notice && !error && (
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
+                <span className="min-w-0 flex-1 break-words">{notice}</span>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  aria-label="关闭提示"
+                  className="shrink-0 cursor-pointer rounded p-0.5 opacity-75 hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{bodyContent}</div>
+      </div>
     </div>
   );
 }

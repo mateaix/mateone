@@ -86,29 +86,29 @@ main.home-layout {
   transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
 }
 .btn-primary {
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--active-bg);
+  color: var(--active-fg);
 }
 .btn-primary:hover {
-  opacity: 0.92;
+  opacity: 0.90;
   transform: translateY(-1px);
 }
 .btn-demo {
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border: 1px solid var(--tint-border);
   background: var(--tint);
   color: var(--accent);
 }
 .btn-demo:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-solid);
   background: color-mix(in srgb, var(--wash) 16%, var(--panel));
 }
 .btn-ghost {
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--panel);
   color: var(--text);
 }
 .btn-ghost:hover {
-  border-color: var(--accent);
+  border-color: var(--line-strong);
   background: var(--hover);
 }
 .hero-actions svg,
@@ -164,8 +164,8 @@ main.home-layout {
   width: 44px;
   height: 44px;
   border-radius: 14px;
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--active-bg);
+  color: var(--active-fg);
   font: 700 32px/1 Georgia, serif;
   transform: rotate(-6deg);
   margin-bottom: 22px;
@@ -234,8 +234,8 @@ main.home-layout {
   background: var(--hover);
 }
 .mode-tabs button[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--active-bg);
+  color: var(--active-fg);
 }
 
 /* Diagram & Interactive 3D / Film Stage */
@@ -293,10 +293,10 @@ main.home-layout {
   font-size: 14px;
 }
 .diagram .pin:is(:hover, [aria-pressed='true']) {
-  color: #0a2322;
-  background: #a6f4df;
-  border-color: #dcfff6;
-  box-shadow: 0 0 24px #70f5dc42;
+  color: #1e3a8a;
+  background: #dbeafe;
+  border-color: #93c5fd;
+  box-shadow: 0 0 22px rgba(96, 165, 250, 0.32);
 }
 .stage .motion {
   position: absolute;
@@ -350,13 +350,14 @@ main.home-layout {
   bottom: 4%;
   left: 3%;
   border-radius: 99px;
-  background: #baffeb;
-  color: #082922;
+  background: #dbeafe;
+  color: #1e3a8a;
+  border: 1px solid #93c5fd;
   font-weight: 650;
   gap: 8px;
   padding: 9px 17px;
   white-space: nowrap;
-  box-shadow: 0 4px 18px #011926a8;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.45);
 }
 .film-start svg {
   width: 15px;
@@ -446,13 +447,13 @@ main.home-layout {
   margin-top: 16px;
   padding: 18px 20px;
   border-radius: 14px;
-  background: #141819;
-  color: #f4f6f5;
-  border: 1px solid #30393b;
+  background: var(--elevated);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
 }
 .arena-time {
   font: 600 15px ui-monospace, monospace;
-  color: #98efd7;
+  color: var(--tone-success-fg);
   white-space: nowrap;
 }
 .arena-status p {
@@ -575,23 +576,45 @@ main.home-layout {
   gap: 10px;
   background: var(--panel);
 }
-.craft-card.tone-0 {
-  background: color-mix(in srgb, #66e2c5 8%, var(--panel));
-}
-.craft-card.tone-1 {
-  background: color-mix(in srgb, #7caeff 9%, var(--panel));
-}
-.craft-card.tone-2 {
-  background: color-mix(in srgb, #d8b4fe 8%, var(--panel));
-}
+.craft-card.tone-0,
+.craft-card.tone-1,
+.craft-card.tone-2,
 .craft-card.tone-3 {
-  background: color-mix(in srgb, #f5c97a 8%, var(--panel));
+  background: var(--panel);
+  border-color: var(--line);
 }
 .craft-tag {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--tint-border);
+  background: var(--tint);
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+}
+.craft-card.tone-0 .craft-tag {
+  background: var(--tone-info-bg);
+  border-color: var(--tone-info-border);
+  color: var(--tone-info-fg);
+}
+.craft-card.tone-1 .craft-tag {
+  background: var(--tone-accent-bg);
+  border-color: var(--tone-accent-border);
+  color: var(--tone-accent-fg);
+}
+.craft-card.tone-2 .craft-tag {
+  background: var(--tone-violet-bg);
+  border-color: var(--tone-violet-border);
+  color: var(--tone-violet-fg);
+}
+.craft-card.tone-3 .craft-tag {
+  background: var(--tone-warning-bg);
+  border-color: var(--tone-warning-border);
+  color: var(--tone-warning-fg);
 }
 .craft-card h3 {
   margin: 0;
@@ -650,11 +673,11 @@ main.home-layout {
   width: 36%;
 }
 .compare-card thead th.hl {
-  background: color-mix(in srgb, var(--wash) 16%, var(--side));
+  background: var(--tint);
   color: var(--accent);
 }
 .compare-card tbody td.hl {
-  background: color-mix(in srgb, var(--wash) 8%, var(--panel));
+  background: color-mix(in srgb, var(--tint) 55%, var(--panel));
   color: var(--text);
   font-weight: 500;
 }
@@ -829,7 +852,7 @@ main.home-layout {
   padding: 4px 12px;
   margin-bottom: 14px;
   border-radius: 99px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--tint-border);
   background: var(--tint);
   color: var(--accent);
   font-size: 12.5px;
@@ -978,7 +1001,7 @@ main.home-layout {
   outline-offset: 3px;
 }
 .stage :focus-visible {
-  outline-color: #98efd7;
+  outline-color: #93c5fd;
 }
 
 /* Responsive adjustments */

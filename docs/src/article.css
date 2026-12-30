@@ -61,7 +61,8 @@ article:not(.landing) li::marker {
 article blockquote {
   margin: 22px 0;
   padding: 1px 18px;
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--tint-border);
+  border-left: 3px solid var(--accent-solid);
   background: var(--tint);
   border-radius: 0 10px 10px 0;
 }
@@ -70,9 +71,11 @@ code {
     0.89em/1.65 ui-monospace,
     Menlo,
     monospace;
-  background: var(--hover);
-  padding: 3px 5px;
-  border-radius: 5px;
+  background: var(--code);
+  border: 1px solid var(--line);
+  color: var(--text);
+  padding: 2px 6px;
+  border-radius: 6px;
 }
 .code {
   border: 1px solid var(--line);
@@ -111,6 +114,7 @@ pre {
   outline-offset: -3px;
 }
 pre code {
+  border: none;
   padding: 0;
   background: none;
 }
@@ -140,7 +144,7 @@ pre code {
 .toc a[aria-current] {
   color: var(--accent);
   background: var(--tint);
-  border-color: currentColor;
+  border-color: var(--accent-solid);
   border-left-width: 3px;
   padding-left: 13px;
 }
@@ -167,7 +171,8 @@ footer a {
   line-height: 1.5;
 }
 footer a:hover {
-  border-color: var(--accent);
+  border-color: var(--line-strong);
+  background: var(--elevated);
 }
 footer span {
   display: flex;
@@ -203,8 +208,9 @@ footer a:last-child span {
   padding: 13px 16px;
 }
 .table-wrap th {
-  background: var(--tint);
-  color: var(--accent);
+  background: var(--elevated);
+  color: var(--text);
+  font-weight: 600;
 }
 .table-wrap td {
   border-top: 1px solid var(--line);

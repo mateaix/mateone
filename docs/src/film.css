@@ -1,5 +1,5 @@
 .film-desk {
-  --mint: #88f2d2;
+  --mint: #93c5fd;
   position: absolute;
   left: 4%;
   top: 8%;
@@ -66,8 +66,8 @@
 .desk-body .own,
 .desk-body .send {
   align-self: flex-end;
-  background: #95efd8;
-  color: #082522;
+  background: #dbeafe;
+  color: #1e3a8a;
   border-radius: 0.85em 0.85em 0.1em 0.85em;
 }
 .desk-body .file-row {
@@ -105,12 +105,12 @@
   border-radius: 0.25em;
 }
 .desk-body .del {
-  background: #512c39;
-  color: #ffb0b0;
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
 }
 .desk-body .add {
-  background: #143e39;
-  color: #90f6ca;
+  background: rgba(34, 197, 94, 0.20);
+  color: #86efac;
   justify-content: space-between;
 }
 .desk-body .marked {
@@ -127,13 +127,13 @@
 .desk-body .change {
   width: 80%;
   padding: 0.35em 0.7em;
-  color: #ffd499;
-  background: #ffffff09;
+  color: #fde68a;
+  background: rgba(234, 179, 8, 0.12);
   border-radius: 0.25em;
 }
 .desk-body .change.staged {
-  color: var(--mint);
-  background: #143e39;
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.20);
 }
 .timer {
   display: grid;
@@ -211,7 +211,7 @@
   min-width: 0;
   flex: 1;
   height: 36px;
-  accent-color: #9ef5df;
+  accent-color: #60a5fa;
   cursor: pointer;
 }
 .film-bar button {

@@ -29,8 +29,9 @@
   font-size: 15px;
 }
 .product .lead a:first-child {
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--active-bg);
+  color: var(--active-fg);
+  border-color: var(--active-bg);
 }
 .product .lead a:first-child::after {
   content: ' →';
@@ -86,15 +87,15 @@
   display: flex;
   align-items: baseline;
   gap: 16px;
-  background: #181819;
-  color: #f6f6f4;
-  border: 1px solid #383839;
+  background: var(--elevated);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
   border-radius: 14px;
   padding: 18px;
   font-size: 15px;
 }
 .comparison [role='status'] span {
-  color: #a2efc6;
+  color: var(--tone-success-fg);
   font: 600 16px monospace;
 }
 .comparison p {

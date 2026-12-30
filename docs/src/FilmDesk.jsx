@@ -30,11 +30,11 @@ function Graph({ p, commit = false }) {
       <text x="149" y="22">
         main
       </text>
-      <g stroke="#7debd0" fill="none" strokeDasharray="1">
+      <g stroke="#86efac" fill="none" strokeDasharray="1">
         <path pathLength="1" strokeDashoffset={1 - head} d="M132 17 C132 50 166 60 221 60" />
       </g>
-      <g opacity={fork} fill="#85f1d4">
-        <circle cx="132" cy="17" r="10" fill="none" stroke="#85f1d4" opacity={1 - head} />
+      <g opacity={fork} fill="#93c5fd">
+        <circle cx="132" cy="17" r="10" fill="none" stroke="#93c5fd" opacity={1 - head} />
         <circle cx="221" cy="60" r={7 * head} />
         <text x={148 + head * 89} y={43 + head * 22}>
           fix/undo

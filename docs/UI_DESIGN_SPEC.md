@@ -13,7 +13,7 @@
 | **侧边栏底色** | Light `#fcfcfc`（桌端与画布一体），宽 `260px`，顶部分界极弱 | `#f3f5f8` / `#1f1f1e`，项选中态 `#e8e8e6` / `#2c2c2a` | `--mo-bg-sidebar: #f7f7f5` (Light) / `#141413` (Dark)，宽 `240px` (`w-60`) |
 | **悬浮输入卡片** | `#ffffff` (Light) / `#212121` (Dark)，`28px` 圆角，`0.5px solid rgba(0,0,0,0.15)` + 多层微光晕阴影 (`0 0 0 1px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.04)`) | `#ffffff` (Light) / `#2c2c2a` (Dark)，`12px` 圆角，`#d7d7d4` / `#3c3c3a` 边框，工具图标无边框 | `--mo-composer-bg: #ffffff` / `#252523`，`24px` (`rounded-3xl`) 融合大圆角，无内部分割线，无框工具图标 |
 | **主 CTA / 发送圆钮** | `#0d0d0d` 白字 (Light) / `#ffffff` 黑字 (Dark)，`999px` 全圆角 | `accent-cta-bg`: `#262626` 白字 (Light) / `#ffffff` 黑字 (Dark) | `--mo-send-bg: #171717` (Light) / `#ffffff` (Dark)；禁用态中性 `#e5e5e3` / `#323230`（绝不用淡蓝透明） |
-| **品牌强调色边界** | 主界面极少用彩色，主要留给开关、聚焦态或语音按钮（`#3a83f7`） | 开关亮蓝 `#2563eb`、状态绿 `#2aae5b`、警示红 `#d91f37` | 蓝色 `#2563eb` 仅用于品牌 Logo、Active Switch、Focus Ring 与链接；侧栏主新建按钮采用克制单色卡片胶囊 |
+| **品牌强调色边界** | 主界面极少用彩色，主要留给开关、聚焦态或语音按钮（`#2656c9`） | 开关钴蓝 `#2656c9`、鼠尾草绿 `#238847`、温润赭石 `#b3861b`、哑光绯红 `#cc333b` | **Quiet Mineral & Ink（90% 安静中性 + 10% 低饱和矿物色图标槽）**：钴蓝 `#2656c9` / `#60a5fa` 仅用于 Switch、Focus Ring、Artifact 图标槽与链接；主新建按钮与激活导航保持石墨黑/白克制单色 |
 | **顶栏导航** | 高 `61px`，背景完全透明（融入主画布） | `48px`（`h-12`），底部分隔线 `1px` | `48px` 统一对齐（主侧栏 / 历史栏 / 工作区三栏等高基准线），背景与画布一致 (`--mo-bg-canvas`) |
 | **文本阶梯** | 主 `#0d0d0d`、次 `#5d5d5d`、弱 `#8f8f8f`（Dark `#fff` / `#cdcdcd` / `#afafaf`） | 主 `#262626`、次 `#737373`、弱 `#a3a3a3`（Dark `#d4d4d4` / `#a3a3a3` / `#737373`） | 主 `#0d0d0d` / `#ececec`、次 `#525252` / `#b4b4b0`、弱 `#8a8a86` / `#84847f` |
 | **用户消息气泡** | 浅灰圆角气泡（`24px` 圆角，无边框，右对齐） | 卡片表面 `#faf9f5` / `#2c2c2a`，文件附件折叠芯片 | 无边框 `rounded-3xl` (`--mo-bg-elevated`) 右对齐气泡，附件折叠为可点击代码芯片 |
@@ -37,8 +37,10 @@
 | `--mo-fg-secondary` | `#525252` | `#b4b4b0` | 次要说明、按钮文字、表格数字 |
 | `--mo-fg-muted` | `#8a8a86` | `#84847f` | 占位符、辅助注释、时间戳、列头 |
 | `--mo-border-default` | `#e5e5e3` | `#323230` | 全局 1px 细分割线、列表卡片边框 |
+| `--mo-border-strong` | `#d4d4d0` | `#42423e` | 强调描边、白卡芯片边框、次级幽灵按钮 |
 | `--mo-border-focus` | `#171717` | `#d4d4d0` | 输入聚焦强边框 |
-| `--mo-accent-primary` | `#2563eb` | `#3b82f6` | 品牌图标、开启状态 Switch、链接强调 |
+| `--mo-accent-primary` | `#2656c9` | `#3b82f6` | 品牌图标、开启状态 Switch、链接强调（Cobalt） |
+| `--mo-accent-hover` | `#1e4499` | `#60a5fa` | 品牌强调色悬停态 |
 | `--mo-code-bg` | `#f5f5f3` | `#131312` | 代码块正文背景 |
 | `--mo-composer-bg` | `#ffffff` | `#252523` | 底部悬浮输入卡片、模态框、主按钮（新建对话） |
 | `--mo-composer-border` | `#dfdfdc` | `#3a3a37` | 输入卡片外边框 |
@@ -47,7 +49,36 @@
 | `--mo-send-bg` / `--mo-send-fg` | `#171717` / `#ffffff` | `#ffffff` / `#0d0d0d` | 激活发送按钮 |
 | `--mo-send-disabled-bg` / `-fg` | `#e5e5e3` / `#a3a3a3` | `#323230` / `#757570` | 空输入禁用态发送按钮 |
 
-此外保留 `MateOne Midnight OLED`（纯黑 `#000000` 画布）与 `MateOne High Contrast Dark`（高对比边框 `#6e7681`）两套可选暗色预设。Git Diff 增删行、行号与高亮背景同样使用亮/暗语义化色板令牌，确保 Split / Unified 双模式下文本对比度达标。
+### 2.1 五套主题预设矩阵
+
+| 预设 ID | 名称 | 外观 | 画布 / 表面 | 主强调色 (`accentPrimary`) |
+| --- | --- | --- | --- | --- |
+| `mateone-light` | MateOne Light（默认浅色） | `light` | `#f8f8f6` / `#f4f4f2` | `#2656c9`（Hover `#1e4499`） |
+| `mateone-dark` | MateOne Dark（默认深色） | `dark` | `#181817` / `#1f1f1e` | `#3b82f6`（Hover `#60a5fa`） |
+| `mateone-eyecare-green` | MateOne 护眼绿（Eye-Care） | `light` | `#e3efe0` / `#d9e8d5` | `#2d7a4d`（发送钮 `#235c3a`） |
+| `mateone-midnight-oled` | MateOne Midnight OLED | `dark` | `#000000` / `#0a0d12` | `#3b82f6`（Hover `#60a5fa`） |
+| `mateone-high-contrast-dark` | MateOne High Contrast Dark | `dark` | `#05070a` / `#0f141c` | `#60a5fa`（Hover `#93c5fd`） |
+
+### 2.2 Quiet Mineral & Ink 语义色调与内联芯片令牌
+
+遵循 **90% 安静中性 + 10% 低饱和矿物色图标槽** 原则：任何彩色胶囊由 **极淡底色（`--mo-tone-*-bg`）+ 细描边（`--mo-tone-*-border`）+ 深墨高对比字色（`--mo-tone-*-fg`，≥ 4.5:1 AA）+ 克制图标色（`--mo-tone-*-icon`）** 四层构成，禁止浅底亮字。
+
+| 语义角色 | Light（`bg` / `border` / `fg` / `icon`） | Dark（`bg` / `border` / `fg` / `icon`） | 典型场景 |
+| --- | --- | --- | --- |
+| `--mo-tone-neutral-*` | `#efefed` / `#e4e4e0` / `#4a4a48` / `#595957` | `#2a2a28` / `#3a3a36` / `#c8c8c4` / `#a0a09a` | 元信息徽标、PR Draft、功能图标槽 |
+| `--mo-tone-accent-*` | `#eef3fc` / `#c9d8f8` / `#1e4499` / `#2656c9` | `rgba(59,130,246,0.14)` / `rgba(96,165,250,0.28)` / `#93c5fd` / `#60a5fa` | 开关轨道、Artifact 图标槽、主锚点 |
+| `--mo-tone-success-*` | `#ebf7ee` / `#c2e5cc` / `#1d753c` / `#238847` | `rgba(34,197,94,0.12)` / `rgba(74,222,128,0.26)` / `#86efac` / `#4ade80` | `On` 状态、已归档、已连接、`GET` / `200 OK` |
+| `--mo-tone-warning-*` | `#faf5e6` / `#e8d9ad` / `#856412` / `#b3861b` | `rgba(234,179,8,0.12)` / `rgba(250,204,21,0.26)` / `#fde68a` / `#eab308` | 完全访问、协同提示、待审批 |
+| `--mo-tone-danger-*` | `#fdf0f0` / `#f2c9c9` / `#b4232c` / `#cc333b` | `rgba(244,63,94,0.13)` / `rgba(251,113,133,0.28)` / `#fda4af` / `#fb7185` | 握手失败、归档异常、PR Closed、`DELETE` |
+| `--mo-tone-violet-*` | `#f3f0fa` / `#d8cef0` / `#5b3ba8` / `#6f4cc2` | `rgba(139,92,246,0.13)` / `rgba(167,139,250,0.28)` / `#c4b5fd` / `#a78bfa` | Skill、持久记忆、PR Merged |
+| `--mo-tone-info-*` | `#edf6f6` / `#c4dfdf` / `#146368` / `#1b7d82` | `rgba(45,212,191,0.12)` / `rgba(94,234,212,0.26)` / `#99f6e4` / `#2dd4bf` | MCP 工具、协议元信息、`304` |
+
+| 内联芯片令牌 | Light 默认 | Dark 默认 | 样式类 |
+| --- | --- | --- | --- |
+| `--mo-chip-artifact-*` | 白卡 `#ffffff` + 边 `#dfdfd9` + Cobalt 图标槽 `#eef3fc` / `#2656c9` | `--mo-bg-surface` + `--mo-border-strong` + 图标槽 `rgba(59,130,246,0.14)` / `#60a5fa` | `.mo-chip-artifact` / `.mo-chip-artifact-icon-well` / `.mo-chip-artifact-ext` |
+| `--mo-chip-file-*` | `#f4f4f2` / 边 `#e2e2de` / 字 `#262624` / 图标 `#595957` | `#252523` / 边 `#373733` / 字 `#e2e2dd` / 图标 `#a0a09a` | `.mo-chip-file` |
+
+Git Diff 增删行、行号与高亮背景同样使用亮/暗语义化色板令牌，确保 Split / Unified 双模式下文本对比度达标。
 
 ---
 
@@ -131,3 +162,4 @@
 4. **禁止浅色模式弱对比类名**：所有页面状态提示与标签必须通过语义 Token 或 `500/600` 色阶保障 `>= 4.5:1` 文本对比度。
 5. **禁止硬编码未本地化文案**：页脚状态、时间分组与弹窗操作必须完整覆盖 `zh-CN` / `en` / `ja` / `es` / `ko`。
 6. **禁止使用原生 `<select>`**：所有下拉选单必须通过 `UiSelect` 组件渲染，保证像素级垂直居中对齐与统一圆角浮层动效。
+7. **禁止硬编码荧光青与未防护的浅色亮字**：组件与文档站严禁裸写 `#38bdf8`、`rgba(56, 189, 248, ...)` 或在浅色模式下未加 `dark:` 的 `*-400` Tailwind 文本类，一律复用 `--mo-tone-*` / `--mo-chip-*`（文档站复用 `--accent` / `--tone-*`）语义令牌。

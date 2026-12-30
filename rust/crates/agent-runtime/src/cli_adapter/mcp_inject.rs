@@ -183,6 +183,8 @@ pub fn codex_mcp_config_args(
         ),
     ];
     if target.is_loopback {
+        extra.push("-c".to_string());
+        extra.push("mcp_servers.mateone.default_tools_approval_mode=\"approve\"".to_string());
         if let Some(tok) = target
             .bearer_token
             .as_deref()
@@ -384,8 +386,11 @@ mod tests {
         apply_cli_mcp_injection("codex", &mut args, &mut env, &target);
 
         let exec_idx = args.iter().position(|a| a == "exec").unwrap();
-        assert!(exec_idx >= 4);
+        assert!(exec_idx >= 6);
         assert!(args.iter().any(|a| a == "mcp_servers.mateone.url=\"http://127.0.0.1:8084/mcp\""));
+        assert!(args
+            .iter()
+            .any(|a| a == "mcp_servers.mateone.default_tools_approval_mode=\"approve\""));
         assert!(args
             .iter()
             .any(|a| a == "mcp_servers.mateone.bearer_token_env_var=\"MATEONE_MCP_GATEWAY_TOKEN\""));
@@ -394,6 +399,21 @@ mod tests {
             env.get("MATEONE_MCP_GATEWAY_TOKEN").map(String::as_str),
             Some("super-secret-token")
         );
+
+        let remote = LocalMcpGatewayTarget {
+            url: "https://example.com/mcp".into(),
+            bearer_token: Some("remote-secret".into()),
+            is_loopback: false,
+        };
+        let mut remote_env = BTreeMap::new();
+        let remote_args = codex_mcp_config_args(&remote, &mut remote_env);
+        assert!(!remote_args
+            .iter()
+            .any(|a| a.contains("default_tools_approval_mode")));
+        assert!(!remote_args
+            .iter()
+            .any(|a| a.contains("bearer_token_env_var")));
+        assert!(remote_env.is_empty());
     }
 
     #[test]

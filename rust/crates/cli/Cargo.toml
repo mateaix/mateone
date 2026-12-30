@@ -32,5 +32,8 @@ mateone-linux = { path = "../linux" }
 [target.'cfg(target_os = "windows")'.dependencies]
 mateone-windows = { path = "../windows" }
 
+[dev-dependencies]
+reqwest.workspace = true
+
 [lints]
 workspace = true

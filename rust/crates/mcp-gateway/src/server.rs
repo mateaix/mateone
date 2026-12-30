@@ -44,6 +44,7 @@ pub struct McpGatewayState {
     pub ssh_tools: Arc<crate::ssh_tools::SshMcpBridge>,
     pub db_tools: Arc<crate::db_tools::DbMcpBridge>,
     pub artifact_tools: Arc<crate::artifact_tools::ArtifactMcpBridge>,
+    pub memory_tools: Arc<crate::memory_tools::MemoryMcpBridge>,
 }
 
 impl Default for McpGatewayState {
@@ -54,6 +55,19 @@ impl Default for McpGatewayState {
 
 impl McpGatewayState {
     pub fn new() -> Self {
+        Self::with_memory_tools(Arc::new(crate::memory_tools::MemoryMcpBridge::new()))
+    }
+
+    pub fn with_runtime_base_url(base_url: impl Into<String>) -> Self {
+        let base = base_url.into();
+        let mut s = Self::with_memory_tools(Arc::new(crate::memory_tools::MemoryMcpBridge::with_base_url(base.clone())));
+        s.ssh_tools = Arc::new(crate::ssh_tools::SshMcpBridge::with_base_url(base.clone()));
+        s.db_tools = Arc::new(crate::db_tools::DbMcpBridge::with_base_url(base.clone()));
+        s.artifact_tools = Arc::new(crate::artifact_tools::ArtifactMcpBridge::with_base_url(base));
+        s
+    }
+
+    fn with_memory_tools(memory_tools: Arc<crate::memory_tools::MemoryMcpBridge>) -> Self {
         let host = Arc::new(McpGatewayHost::new());
         let ghost = Arc::new(GhostPluginRegistry::new());
         ghost.register_builtin_plugins();
@@ -65,11 +79,17 @@ impl McpGatewayState {
         let computer_tools = Arc::new(crate::computer_tools::ComputerMcpBridge::new());
         let android_tools = Arc::new(crate::android_tools::AndroidMcpBridge::new());
         install_doc_tools(&host);
-        crate::memory_tools::install_memory_tools(&host);
         crate::project_tools::install_project_tools(&host);
         let ssh_tools = Arc::new(crate::ssh_tools::SshMcpBridge::new());
         let db_tools = Arc::new(crate::db_tools::DbMcpBridge::new());
         let artifact_tools = Arc::new(crate::artifact_tools::ArtifactMcpBridge::new());
+        host.register_server(RegisteredMcpServer {
+            id: "mateone-memory".to_string(),
+            name: "MateOne Knowledge Vault & Memory".to_string(),
+            transport: crate::host::McpTransportKind::Internal,
+            endpoint_or_command: "internal://memory-vault".to_string(),
+            enabled: true,
+        });
         host.register_server(RegisteredMcpServer {
             id: "mateone-ssh".to_string(),
             name: "MateOne SSH & Ops".to_string(),
@@ -104,6 +124,7 @@ impl McpGatewayState {
             ssh_tools,
             db_tools,
             artifact_tools,
+            memory_tools,
         }
     }
 }
@@ -253,7 +274,8 @@ async fn health(State(state): State<McpGatewayState>) -> impl IntoResponse {
         + state.android_tools.list_tools().len()
         + state.ssh_tools.list_tools().len()
         + state.db_tools.list_tools().len()
-        + state.artifact_tools.list_tools().len();
+        + state.artifact_tools.list_tools().len()
+        + state.memory_tools.list_tools().len();
     let external_tools = state.external.list_aggregated_tools().len();
     Json(serde_json::json!({
         "status": "ok",
@@ -281,7 +303,8 @@ async fn prometheus_metrics(State(state): State<McpGatewayState>) -> impl IntoRe
             + state.android_tools.list_tools().len()
             + state.ssh_tools.list_tools().len()
             + state.db_tools.list_tools().len()
-            + state.artifact_tools.list_tools().len(),
+            + state.artifact_tools.list_tools().len()
+            + state.memory_tools.list_tools().len(),
         state.host.list_servers().len(),
         state.ghost.list_plugins(false).len(),
         state.browser.list_sessions().len(),
@@ -320,6 +343,7 @@ async fn handle_mcp_rpc(
             tools.extend(state.ssh_tools.list_tools());
             tools.extend(state.db_tools.list_tools());
             tools.extend(state.artifact_tools.list_tools());
+            tools.extend(state.memory_tools.list_tools());
             tools.extend(state.external.list_aggregated_tools());
             tools.sort_by(|a, b| a.name.cmp(&b.name));
             JsonRpcResponse::ok(id, serde_json::json!({ "tools": tools }))
@@ -351,6 +375,8 @@ async fn handle_mcp_rpc(
                 JsonRpcResponse::ok(id, serde_json::to_value(db_res).unwrap_or_default())
             } else if let Some(art_res) = state.artifact_tools.call_tool(tool_name, args.clone()).await {
                 JsonRpcResponse::ok(id, serde_json::to_value(art_res).unwrap_or_default())
+            } else if let Some(mem_res) = state.memory_tools.call_tool(tool_name, args.clone()).await {
+                JsonRpcResponse::ok(id, serde_json::to_value(mem_res).unwrap_or_default())
             } else if let Some(ext_res) = state.external.call_aggregated_tool(tool_name, args).await {
                 match ext_res {
                     Ok(res) => JsonRpcResponse::ok(id, serde_json::to_value(res).unwrap()),
@@ -376,6 +402,7 @@ async fn list_tools(State(state): State<McpGatewayState>) -> impl IntoResponse {
     tools.extend(state.ssh_tools.list_tools());
     tools.extend(state.db_tools.list_tools());
     tools.extend(state.artifact_tools.list_tools());
+    tools.extend(state.memory_tools.list_tools());
     tools.extend(state.external.list_aggregated_tools());
     tools.sort_by(|a, b| a.name.cmp(&b.name));
     Json(tools)
@@ -405,6 +432,9 @@ async fn call_tool_direct(
     }
     if let Some(art_res) = state.artifact_tools.call_tool(&req.name, req.arguments.clone()).await {
         return (StatusCode::OK, Json(serde_json::to_value(art_res).unwrap_or_default()));
+    }
+    if let Some(mem_res) = state.memory_tools.call_tool(&req.name, req.arguments.clone()).await {
+        return (StatusCode::OK, Json(serde_json::to_value(mem_res).unwrap_or_default()));
     }
     if let Some(ext_res) = state.external.call_aggregated_tool(&req.name, req.arguments).await {
         return match ext_res {
@@ -559,7 +589,24 @@ mod tests {
     #[tokio::test]
     async fn mcp_notification_returns_202_and_memory_search_is_registered() {
         let state = McpGatewayState::new();
-        assert!(state.host.list_tools().iter().any(|t| t.name == "memory_search"));
+        let mem_tools: Vec<String> = state
+            .memory_tools
+            .list_tools()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        for required in [
+            "memory_search",
+            "memory_save",
+            "memory_evolve",
+            "memory_feedback",
+            "memory_vault_sync",
+        ] {
+            assert!(
+                mem_tools.iter().any(|n| n == required),
+                "missing memory MCP tool: {required}"
+            );
+        }
 
         let resp = handle_mcp_rpc(
             State(state),

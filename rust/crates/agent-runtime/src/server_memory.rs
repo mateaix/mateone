@@ -407,43 +407,9 @@ async fn vault_sync(
     let mut dlp_redactions = 0usize;
 
     if include_entities {
-        // Sync non-secret SSH host metadata as entity archives (zero passwords/keys!)
         if let Ok(hosts) = state.ssh_ops.assets.list() {
             for h in hosts {
-                let mut tags = h.tags.clone();
-                for t in ["ssh", "entity"] {
-                    if !tags.iter().any(|x| x.eq_ignore_ascii_case(t)) {
-                        tags.push(t.to_string());
-                    }
-                }
-                let mut linked = Vec::new();
-                if let Some(ref jump_id) = h.jump_host_id {
-                    linked.push(format!("ssh:{jump_id}"));
-                }
-                let mut updates = std::collections::BTreeMap::new();
-                updates.insert("host".to_string(), h.hostname.clone());
-                updates.insert("port".to_string(), h.port.to_string());
-                updates.insert("group".to_string(), h.group.clone());
-                let content = format!(
-                    "## 基础连接档案（凭据仅存系统 Keychain）\n- 主机地址：`{}`\n- 端口：`{}`\n- 用户名：`{}`\n- 分组：`{}`\n- 认证方式：`{:?}`\n- StrictHostKey：`{}`",
-                    h.hostname, h.port, h.username, h.group, h.auth_method, h.strict_host_key
-                );
-                if let Ok(res) = state.memory_store.evolve_entity_memory(EvolveEntityInput {
-                    entity_type: "ssh_host".to_string(),
-                    entity_ref: format!("ssh:{}", h.id),
-                    title: format!("{}（SSH 主机）", h.name),
-                    summary: Some(format!(
-                        "{}@{}:{} · 分组 {}（仅元数据，无明文凭据）",
-                        h.username, h.hostname, h.port, h.group
-                    )),
-                    content,
-                    tags,
-                    scope: Some("project".to_string()),
-                    risk_level: Some("low".to_string()),
-                    low_risk_updates: updates,
-                    linked_entities: linked,
-                    ..Default::default()
-                }) {
+                if let Ok(res) = evolve_ssh_host_memory(&state.memory_store, &h) {
                     ssh_synced += 1;
                     dlp_redactions += res.dlp_redactions;
                     if res.action == "auto_evolved" {
@@ -452,59 +418,8 @@ async fn vault_sync(
                 }
             }
         }
-
-        // Sync non-secret Database connection metadata as entity archives (zero passwords!)
         for c in state.db_ops.store.list() {
-            let mut tags = c.tags.clone();
-            for t in ["database", "entity", &format!("{:?}", c.engine).to_lowercase()] {
-                if !tags.iter().any(|x| x.eq_ignore_ascii_case(t)) {
-                    tags.push(t.to_string());
-                }
-            }
-            let mut linked = Vec::new();
-            if let Some(ref ssh_id) = c.ssh_host_id {
-                linked.push(format!("ssh:{ssh_id}"));
-            }
-            let mut updates = std::collections::BTreeMap::new();
-            updates.insert("engine".to_string(), format!("{:?}", c.engine));
-            updates.insert("environment".to_string(), format!("{:?}", c.environment));
-            updates.insert("read_only_lock".to_string(), c.read_only_lock.to_string());
-            if let Some(ref ver) = c.detected_version {
-                updates.insert("version".to_string(), ver.clone());
-            }
-            let endpoint = c
-                .file_path
-                .clone()
-                .unwrap_or_else(|| format!("{}:{}/{}", c.host, c.port, c.database));
-            let content = format!(
-                "## 数据源档案（凭据仅存加密 Vault）\n- 引擎：`{:?}`{}\n- 环境：`{:?}`\n- 地址/库：`{}`\n- 只读锁：`{}`\n- 敏感列脱敏：`{}`\n- 单次最大行数：`{}`",
-                c.engine,
-                c.detected_version
-                    .as_deref()
-                    .map(|v| format!(" ({v})"))
-                    .unwrap_or_default(),
-                c.environment,
-                endpoint,
-                c.read_only_lock,
-                c.mask_sensitive_columns,
-                c.max_rows
-            );
-            if let Ok(res) = state.memory_store.evolve_entity_memory(EvolveEntityInput {
-                entity_type: "database".to_string(),
-                entity_ref: format!("db:{}", c.id),
-                title: format!("{}（数据库）", c.name),
-                summary: Some(format!(
-                    "{:?} · {:?} · {} · 只读锁={}",
-                    c.engine, c.environment, endpoint, c.read_only_lock
-                )),
-                content,
-                tags,
-                scope: Some("project".to_string()),
-                risk_level: Some("low".to_string()),
-                low_risk_updates: updates,
-                linked_entities: linked,
-                ..Default::default()
-            }) {
+            if let Ok(res) = evolve_db_connection_memory(&state.memory_store, &c) {
                 db_synced += 1;
                 dlp_redactions += res.dlp_redactions;
                 if res.action == "auto_evolved" {
@@ -572,6 +487,102 @@ async fn evolve_entity(
         Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
         Err(e) => map_mem_err(e),
     }
+}
+
+pub(crate) fn evolve_ssh_host_memory(
+    store: &crate::memory_sqlite::SqliteMemoryStore,
+    h: &mateone_ssh_core::model::SshHostAsset,
+) -> Result<crate::memory_sqlite::EvolveEntityResult, MemoryOpError> {
+    let mut tags = h.tags.clone();
+    for t in ["ssh", "entity"] {
+        if !tags.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+            tags.push(t.to_string());
+        }
+    }
+    let mut linked = Vec::new();
+    if let Some(ref jump_id) = h.jump_host_id {
+        linked.push(format!("ssh:{jump_id}"));
+    }
+    let mut updates = std::collections::BTreeMap::new();
+    updates.insert("host".to_string(), h.hostname.clone());
+    updates.insert("port".to_string(), h.port.to_string());
+    updates.insert("group".to_string(), h.group.clone());
+    let content = format!(
+        "## 基础连接档案（凭据仅存系统 Keychain）\n- 主机地址：`{}`\n- 端口：`{}`\n- 用户名：`{}`\n- 分组：`{}`\n- 认证方式：`{:?}`\n- StrictHostKey：`{}`",
+        h.hostname, h.port, h.username, h.group, h.auth_method, h.strict_host_key
+    );
+    store.evolve_entity_memory(EvolveEntityInput {
+        entity_type: "ssh_host".to_string(),
+        entity_ref: format!("ssh:{}", h.id),
+        title: format!("{}（SSH 主机）", h.name),
+        summary: Some(format!(
+            "{}@{}:{} · 分组 {}（仅元数据，无明文凭据）",
+            h.username, h.hostname, h.port, h.group
+        )),
+        content,
+        tags,
+        scope: Some("project".to_string()),
+        risk_level: Some("low".to_string()),
+        low_risk_updates: updates,
+        linked_entities: linked,
+        ..Default::default()
+    })
+}
+
+pub(crate) fn evolve_db_connection_memory(
+    store: &crate::memory_sqlite::SqliteMemoryStore,
+    c: &mateone_db_core::model::DbConnectionAsset,
+) -> Result<crate::memory_sqlite::EvolveEntityResult, MemoryOpError> {
+    let mut tags = c.tags.clone();
+    for t in ["database", "entity", &format!("{:?}", c.engine).to_lowercase()] {
+        if !tags.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+            tags.push(t.to_string());
+        }
+    }
+    let mut linked = Vec::new();
+    if let Some(ref ssh_id) = c.ssh_host_id {
+        linked.push(format!("ssh:{ssh_id}"));
+    }
+    let mut updates = std::collections::BTreeMap::new();
+    updates.insert("engine".to_string(), format!("{:?}", c.engine));
+    updates.insert("environment".to_string(), format!("{:?}", c.environment));
+    updates.insert("read_only_lock".to_string(), c.read_only_lock.to_string());
+    if let Some(ref ver) = c.detected_version {
+        updates.insert("version".to_string(), ver.clone());
+    }
+    let endpoint = c
+        .file_path
+        .clone()
+        .unwrap_or_else(|| format!("{}:{}/{}", c.host, c.port, c.database));
+    let content = format!(
+        "## 数据源档案（凭据仅存加密 Vault）\n- 引擎：`{:?}`{}\n- 环境：`{:?}`\n- 地址/库：`{}`\n- 只读锁：`{}`\n- 敏感列脱敏：`{}`\n- 单次最大行数：`{}`",
+        c.engine,
+        c.detected_version
+            .as_deref()
+            .map(|v| format!(" ({v})"))
+            .unwrap_or_default(),
+        c.environment,
+        endpoint,
+        c.read_only_lock,
+        c.mask_sensitive_columns,
+        c.max_rows
+    );
+    store.evolve_entity_memory(EvolveEntityInput {
+        entity_type: "database".to_string(),
+        entity_ref: format!("db:{}", c.id),
+        title: format!("{}（数据库）", c.name),
+        summary: Some(format!(
+            "{:?} · {:?} · {} · 只读锁={}",
+            c.engine, c.environment, endpoint, c.read_only_lock
+        )),
+        content,
+        tags,
+        scope: Some("project".to_string()),
+        risk_level: Some("low".to_string()),
+        low_risk_updates: updates,
+        linked_entities: linked,
+        ..Default::default()
+    })
 }
 
 async fn resolve_evolution(

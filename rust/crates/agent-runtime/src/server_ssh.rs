@@ -242,7 +242,14 @@ async fn upsert_host(
     Json(req): Json<UpsertHostRequest>,
 ) -> impl IntoResponse {
     match state.ssh_ops.assets.upsert(req) {
-        Ok(host) => (StatusCode::OK, Json(host)).into_response(),
+        Ok(host) => {
+            let mem_store = state.memory_store.clone();
+            let host_clone = host.clone();
+            tokio::task::spawn_blocking(move || {
+                let _ = crate::server_memory::evolve_ssh_host_memory(&mem_store, &host_clone);
+            });
+            (StatusCode::OK, Json(host)).into_response()
+        }
         Err(e) => json_err(StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
 }

@@ -480,8 +480,296 @@ pub fn install_memory_tools(host: &McpGatewayHost) {
     );
 }
 
+pub const MEMORY_SERVER_ID: &str = "mateone-memory";
+pub const MEMORY_MCP_TOOL_NAMES: &[&str] = &[
+    "memory_search",
+    "memory_save",
+    "memory_evolve",
+    "memory_feedback",
+    "memory_vault_sync",
+];
+
+fn default_runtime_base_url() -> String {
+    if let Ok(explicit) = std::env::var("MATEONE_RUNTIME_URL") {
+        let trimmed = explicit.trim().trim_end_matches('/');
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    let port = std::env::var("MATEONE_RUNTIME_PORT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "8082".to_string());
+    format!("http://127.0.0.1:{port}")
+}
+
+/// Async MCP bridge connecting Codex CLI / Claude Code / MCP clients directly to
+/// MateOne's Obsidian-compatible Knowledge Vault HTTP API (with offline SQLite fallback
+/// for `memory_search` and `memory_save`).
+pub struct MemoryMcpBridge {
+    runtime_base_url: String,
+    http: reqwest::Client,
+}
+
+impl Default for MemoryMcpBridge {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MemoryMcpBridge {
+    pub fn new() -> Self {
+        Self::with_base_url(default_runtime_base_url())
+    }
+
+    pub fn with_base_url(base_url: impl Into<String>) -> Self {
+        let runtime_base_url = base_url.into().trim().trim_end_matches('/').to_string();
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            runtime_base_url,
+            http,
+        }
+    }
+
+    pub fn handles_tool(name: &str) -> bool {
+        MEMORY_MCP_TOOL_NAMES.contains(&name)
+    }
+
+    pub fn list_tools(&self) -> Vec<McpToolDefinition> {
+        let sid = Some(MEMORY_SERVER_ID.to_string());
+        vec![
+            McpToolDefinition {
+                name: "memory_search".to_string(),
+                description: "Hybrid retrieve (BM25 + Semantic + PPR graph + ACT-R + MMR) from MateOne's Obsidian-compatible Knowledge Vault (~/.mateone/vault/), returning L1/L0 context within budget.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Search query, error code, host, table, or intent" },
+                        "seedIds": { "type": "array", "items": { "type": "string" }, "description": "Optional PPR seed memory IDs" },
+                        "entityRefs": { "type": "array", "items": { "type": "string" }, "description": "Optional entity aliases (e.g. ssh:prod-api-01, db:mateone-prod)" },
+                        "scope": { "type": "string", "description": "Optional scope filter (organization, project, user, global)" },
+                        "budgetBytes": { "type": "integer", "minimum": 1024, "maximum": 32768, "default": 8192 },
+                        "mmrLambda": { "type": "number", "minimum": 0.2, "maximum": 1.0, "default": 0.7 },
+                        "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 8 }
+                    },
+                    "required": ["query"]
+                }),
+                server_id: sid.clone(),
+            },
+            McpToolDefinition {
+                name: "memory_save".to_string(),
+                description: "Save a durable note, runbook, incident postmortem, or decision into MateOne's Knowledge Vault (~/.mateone/vault/) with DLP secret redaction and [[wikilink]] graph sync.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "title": { "type": "string" },
+                        "content": { "type": "string", "description": "Markdown content; supports [[entity_ref]] wikilinks" },
+                        "scope": { "type": "string", "enum": ["organization", "project", "user", "global"], "default": "project" },
+                        "scopeId": { "type": "string" },
+                        "category": { "type": "string" },
+                        "entityType": { "type": "string", "enum": ["note", "ssh_host", "database", "repo_module", "api_service", "runbook", "incident", "episode"], "default": "note" },
+                        "entityRef": { "type": "string", "description": "Optional logical alias such as ssh:prod-api-01 or db:prod-pg" },
+                        "tags": { "type": "array", "items": { "type": "string" } },
+                        "importance": { "type": "integer", "minimum": 1, "maximum": 10, "default": 6 },
+                        "pinned": { "type": "boolean", "default": false }
+                    },
+                    "required": ["title", "content"]
+                }),
+                server_id: sid.clone(),
+            },
+            McpToolDefinition {
+                name: "memory_evolve".to_string(),
+                description: "Create or evolve an entity archive (SSH host, DB connection, repo module, runbook, incident). Low-risk metadata auto-evolves in place (preserving manual notes); high-risk contradictions queue in inbox/ pending_review. Always DLP-scrubbed.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "entityType": { "type": "string", "enum": ["ssh_host", "database", "repo_module", "api_service", "runbook", "incident", "note"] },
+                        "entityRef": { "type": "string", "description": "Stable logical alias, e.g. ssh:prod-api-01 or db:prod-pg" },
+                        "title": { "type": "string" },
+                        "summary": { "type": "string" },
+                        "content": { "type": "string" },
+                        "tags": { "type": "array", "items": { "type": "string" } },
+                        "scope": { "type": "string", "default": "project" },
+                        "scopeId": { "type": "string" },
+                        "riskLevel": { "type": "string", "enum": ["low", "high"], "default": "low" },
+                        "lowRiskUpdates": { "type": "object", "additionalProperties": { "type": "string" } },
+                        "linkedEntities": { "type": "array", "items": { "type": "string" } }
+                    },
+                    "required": ["entityType", "entityRef", "title", "content"]
+                }),
+                server_id: sid.clone(),
+            },
+            McpToolDefinition {
+                name: "memory_feedback".to_string(),
+                description: "Record recall utility feedback (verified/helped/injected/dismissed) on a Vault memory ID so ACT-R decay and Beta utility sharpen future recall.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "id": { "type": "string", "description": "Target memory ID" },
+                        "outcome": { "type": "string", "enum": ["verified", "helped", "injected", "dismissed"] }
+                    },
+                    "required": ["id", "outcome"]
+                }),
+                server_id: sid.clone(),
+            },
+            McpToolDefinition {
+                name: "memory_vault_sync".to_string(),
+                description: "Bidirectionally sync ~/.mateone/vault/ Markdown files, rebuild [[wikilink]] edges, and optionally pull non-secret SSH/DB entity metadata.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "includeEntities": { "type": "boolean", "default": true }
+                    }
+                }),
+                server_id: sid,
+            },
+        ]
+    }
+
+    async fn post_json(&self, path: &str, payload: &serde_json::Value) -> Result<serde_json::Value, String> {
+        let url = format!("{}{}", self.runtime_base_url, path);
+        let mut req = self.http.post(&url).json(payload);
+        if let Some(tok) = mateone_core::http_security::configured_local_token() {
+            req = req.bearer_auth(tok);
+        }
+        let resp = req.send().await.map_err(|e| format!("runtime request failed ({path}): {e}"))?;
+        let status = resp.status();
+        let text = resp.text().await.map_err(|e| format!("read response ({path}): {e}"))?;
+        let json_val: serde_json::Value = serde_json::from_str(&text)
+            .unwrap_or_else(|_| json!({ "raw": text }));
+        if !status.is_success() {
+            return Err(format!("runtime HTTP {status} on {path}: {json_val}"));
+        }
+        Ok(json_val)
+    }
+
+    pub async fn call_tool(&self, name: &str, args: serde_json::Value) -> Option<McpToolCallResult> {
+        if !Self::handles_tool(name) {
+            return None;
+        }
+        let res = match name {
+            "memory_search" => {
+                let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let payload = json!({
+                    "query": query,
+                    "seedIds": args.get("seedIds").cloned().unwrap_or_else(|| json!([])),
+                    "entityRefs": args.get("entityRefs").cloned().unwrap_or_else(|| json!([])),
+                    "scope": args.get("scope").cloned().unwrap_or(serde_json::Value::Null),
+                    "budgetBytes": args.get("budgetBytes").and_then(|v| v.as_u64()).unwrap_or(8192),
+                    "mmrLambda": args.get("mmrLambda").and_then(|v| v.as_f64()).unwrap_or(0.70),
+                    "limit": args.get("limit").and_then(|v| v.as_u64()).unwrap_or(8),
+                });
+                match self.post_json("/v1/memory/retrieve", &payload).await {
+                    Ok(val) => {
+                        let md = val.get("contextMarkdown").and_then(|v| v.as_str()).unwrap_or("");
+                        let text = if md.trim().is_empty() {
+                            "No matching Vault knowledge found.".to_string()
+                        } else {
+                            md.to_string()
+                        };
+                        McpToolCallResult::text(text, Some(val))
+                    }
+                    Err(_) => {
+                        let scope = args.get("scope").and_then(|v| v.as_str());
+                        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
+                        match search_memories_readonly(&resolve_memory_db_path(), &query, scope, limit) {
+                            Ok(entries) => McpToolCallResult::text(
+                                format!("(offline fallback) found {} matching memories", entries.len()),
+                                Some(json!({ "count": entries.len(), "entries": entries, "offlineFallback": true })),
+                            ),
+                            Err(e) => McpToolCallResult::error(e),
+                        }
+                    }
+                }
+            }
+            "memory_save" => {
+                match self.post_json("/v1/memory", &args).await {
+                    Ok(val) => {
+                        let id = val.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                        let title = val.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                        let vp = val.get("vaultPath").and_then(|v| v.as_str()).unwrap_or("");
+                        McpToolCallResult::text(
+                            format!("Saved Vault note '{title}' ({id}) -> {vp}"),
+                            Some(val),
+                        )
+                    }
+                    Err(_) => {
+                        let input = SaveMemoryInput {
+                            title: args.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            content: args.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            scope: args.get("scope").and_then(|v| v.as_str()).map(String::from),
+                            scope_id: args.get("scopeId").and_then(|v| v.as_str()).map(String::from),
+                            category: args.get("category").and_then(|v| v.as_str()).map(String::from),
+                            tags: args
+                                .get("tags")
+                                .and_then(|v| v.as_array())
+                                .map(|arr| arr.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                                .unwrap_or_default(),
+                            importance: args.get("importance").and_then(|v| v.as_i64()),
+                        };
+                        match save_memory_entry(&resolve_memory_db_path(), input) {
+                            Ok(saved) => McpToolCallResult::text(
+                                format!("(offline fallback) saved [{}] {} ({})", saved.scope, saved.title, saved.id),
+                                Some(serde_json::to_value(saved).unwrap_or_else(|_| json!({}))),
+                            ),
+                            Err(e) => McpToolCallResult::error(e),
+                        }
+                    }
+                }
+            }
+            "memory_evolve" => match self.post_json("/v1/memory/evolve", &args).await {
+                Ok(val) => {
+                    let action = val.get("action").and_then(|v| v.as_str()).unwrap_or("unknown");
+                    let id = val.pointer("/entry/id").and_then(|v| v.as_str()).unwrap_or("");
+                    let vp = val.pointer("/entry/vaultPath").and_then(|v| v.as_str()).unwrap_or("");
+                    let dlp = val.get("dlpRedactions").and_then(|v| v.as_u64()).unwrap_or(0);
+                    McpToolCallResult::text(
+                        format!("Vault evolution '{action}' -> {id} ({vp}), dlpRedactions={dlp}"),
+                        Some(val),
+                    )
+                }
+                Err(e) => McpToolCallResult::error(e),
+            },
+            "memory_feedback" => {
+                let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let outcome = args.get("outcome").and_then(|v| v.as_str()).unwrap_or("verified");
+                if id.is_empty() {
+                    return Some(McpToolCallResult::error("missing required field: id"));
+                }
+                let path = format!("/v1/memory/{id}/feedback");
+                match self.post_json(&path, &json!({ "outcome": outcome })).await {
+                    Ok(val) => {
+                        let vc = val.get("verifiedCount").and_then(|v| v.as_i64()).unwrap_or(0);
+                        McpToolCallResult::text(
+                            format!("Recorded feedback '{outcome}' on {id} (verifiedCount={vc})"),
+                            Some(val),
+                        )
+                    }
+                    Err(e) => McpToolCallResult::error(e),
+                }
+            }
+            "memory_vault_sync" => {
+                let include = args.get("includeEntities").and_then(|v| v.as_bool()).unwrap_or(true);
+                match self.post_json("/v1/memory/vault/sync", &json!({ "includeEntities": include })).await {
+                    Ok(val) => McpToolCallResult::text(
+                        format!("Vault synced: {val}"),
+                        Some(val),
+                    ),
+                    Err(e) => McpToolCallResult::error(e),
+                }
+            }
+            _ => unreachable!(),
+        };
+        Some(res)
+    }
+}
+
 #[cfg(test)]
-mod tests {
+mod inline_tests {
     use super::*;
 
     fn seed_temp_db(path: &std::path::Path) {

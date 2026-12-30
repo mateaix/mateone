@@ -320,6 +320,12 @@ struct HealthResponse {
 
 pub fn build_router(state: RuntimeAppState) -> Router {
     warm_local_cli_harness_cache();
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        let mem_store = state.memory_store.clone();
+        handle.spawn_blocking(move || {
+            let _ = mem_store.sync_vault();
+        });
+    }
     Router::new()
         .route("/health", get(health))
         .route("/metrics", get(prometheus_metrics))

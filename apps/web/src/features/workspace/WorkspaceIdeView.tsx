@@ -1077,7 +1077,25 @@ export function WorkspaceIdeView({
         ? stripCompanionXmlTags(composedPrompt) || displayPrompt
         : composedPrompt;
       const skillMcpPrompt = buildSkillAndMcpSystemPrompt(activeChips, skillMcp.liveMcpBaseUrl, skills);
-      const baseSysPrompt = singleCompanionExec ? singleCompanionExec.systemPrompt : priorMessages.length === 0 ? buildScopedMemoryContextBlock(memories, effectiveCwd) ?? undefined : undefined;
+      let dynamicMemoryBlock: string | undefined;
+      if (!singleCompanionExec && priorMessages.length === 0) {
+        try {
+          const retrieved = await Promise.race([
+            memoryApi.retrieve({ query: displayPrompt, budgetBytes: 4096, limit: 8 }),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 350)),
+          ]);
+          if (retrieved?.contextMarkdown?.trim()) {
+            dynamicMemoryBlock = `<mateone_memory_index>\n${retrieved.contextMarkdown.trim()}\n</mateone_memory_index>`;
+          }
+        } catch {
+          // fallback cleanly to local scoped memory index below
+        }
+      }
+      const baseSysPrompt = singleCompanionExec
+        ? singleCompanionExec.systemPrompt
+        : priorMessages.length === 0
+          ? dynamicMemoryBlock ?? buildScopedMemoryContextBlock(memories, effectiveCwd) ?? undefined
+          : undefined;
       const latestPriorAssistant = [...priorMessages].reverse().find((m) => m.role === 'assistant')?.contentText ?? '';
       const goalSysNote =
         options?.goalDirectiveSystemPrompt ??

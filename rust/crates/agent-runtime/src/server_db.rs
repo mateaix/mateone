@@ -307,6 +307,11 @@ async fn upsert_connection(
                 0,
                 None,
             );
+            let mem_store = state.memory_store.clone();
+            let conn_clone = saved.clone();
+            tokio::task::spawn_blocking(move || {
+                let _ = crate::server_memory::evolve_db_connection_memory(&mem_store, &conn_clone);
+            });
             ok_json(StatusCode::CREATED, saved)
         }
         Err(e) => json_err(StatusCode::BAD_REQUEST, e.to_string()),

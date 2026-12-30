@@ -352,12 +352,16 @@ describe('SSH Ops Workbench utilities & transport', () => {
     expect(sshWorkbenchSrc).toContain('ssh-nl-ask-bar');
     expect(sshWorkbenchSrc).toContain('inHostContext');
     expect(sshWorkbenchSrc).toContain('ssh-back-to-hosts');
+    expect(sshWorkbenchSrc).toContain('terminalInFullSftp');
+    expect(sshWorkbenchSrc).toContain('ssh-hide-docked-terminal');
     expect(sshWorkbenchSrc).not.toContain('--mo-bg-app');
 
     expect(sshTerminalSrc).toContain('ssh-term-ai-selection-bar');
     expect(sshTerminalSrc).toContain('ssh-term-send-recent-ai');
     expect(sshTerminalSrc).toContain('ssh-term-selection-troubleshoot');
     expect(sftpWorkspaceSrc).toContain('sftp-editor-ask-ai');
+    expect(sftpWorkspaceSrc).toContain('sftp-toggle-terminal');
+    expect(sftpWorkspaceSrc).toContain('sftp-close-btn');
     expect(sshRemoteHostsSrc).toContain('ssh-host-ask-ai');
     expect(sshRemoteHostsSrc).toContain('ssh-remote-enter-btn');
     expect(sshRemoteHostsSrc).not.toContain('--mo-bg-app');

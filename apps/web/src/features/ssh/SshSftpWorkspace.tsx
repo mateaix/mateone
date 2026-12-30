@@ -21,6 +21,7 @@ import {
   Server,
   ShieldAlert,
   Sparkles,
+  Terminal,
   Trash2,
   Upload,
   X,
@@ -61,6 +62,9 @@ export interface SshSftpWorkspaceProps {
   defaultDualPane?: boolean;
   expanded?: boolean;
   onToggleExpand?: () => void;
+  terminalVisible?: boolean;
+  onToggleTerminal?: () => void;
+  onClose?: () => void;
   hostConnected?: boolean;
   onConnectHost?: () => Promise<void>;
   onProposeReview: (title: string, script: string) => Promise<ReviewProposal | void> | void;
@@ -128,6 +132,9 @@ export function SshSftpWorkspace({
   defaultDualPane,
   expanded = false,
   onToggleExpand,
+  terminalVisible,
+  onToggleTerminal,
+  onClose,
   hostConnected,
   onConnectHost,
   onProposeReview,
@@ -160,6 +167,13 @@ export function SshSftpWorkspace({
   useEffect(() => {
     setEditorSelection('');
   }, [activeFile]);
+
+  useEffect(() => {
+    if (expanded) {
+      setDualPane(true);
+      setEditorOpen(false);
+    }
+  }, [expanded]);
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusIsError, setStatusIsError] = useState(false);
@@ -749,6 +763,30 @@ export function SshSftpWorkspace({
               </button>
             )}
           </div>
+          {onToggleTerminal && (
+            <button
+              type="button"
+              data-testid="sftp-toggle-terminal"
+              onClick={onToggleTerminal}
+              className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                terminalVisible
+                  ? 'border-[var(--mo-accent-primary)]/50 bg-[var(--mo-accent-primary)]/10 text-[var(--mo-accent-primary)]'
+                  : 'mo-hover'
+              }`}
+              style={
+                terminalVisible
+                  ? undefined
+                  : {
+                      backgroundColor: 'var(--mo-bg-canvas)',
+                      borderColor: 'var(--mo-border-default)',
+                      color: 'var(--mo-fg-secondary)',
+                    }
+              }
+            >
+              <Terminal className="h-3 w-3" />
+              <span>{terminalVisible ? '隐藏终端' : '打开终端'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -780,6 +818,27 @@ export function SshSftpWorkspace({
           </button>
           <button
             type="button"
+            onClick={() => setEditorOpen((v) => !v)}
+            className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium ${
+              editorOpen
+                ? 'border-[var(--mo-accent-primary)]/40 bg-[var(--mo-accent-primary)]/10 text-[var(--mo-accent-primary)]'
+                : 'mo-hover'
+            }`}
+            style={
+              editorOpen
+                ? undefined
+                : {
+                    backgroundColor: 'var(--mo-bg-canvas)',
+                    borderColor: 'var(--mo-border-default)',
+                    color: 'var(--mo-fg-secondary)',
+                  }
+            }
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>脚本编辑</span>
+          </button>
+          <button
+            type="button"
             data-testid="ssh-sftp-upload-btn"
             disabled={transferring}
             onClick={() => uploadInputRef.current?.click()}
@@ -791,6 +850,23 @@ export function SshSftpWorkspace({
             <Upload className="h-3 w-3" />
             <span>{t('ssh.sftp.upload')}</span>
           </button>
+          {onClose && (
+            <button
+              type="button"
+              data-testid="sftp-close-btn"
+              onClick={onClose}
+              aria-label={t('ssh.sftp.closeDrawer')}
+              title={t('ssh.sftp.closeDrawer')}
+              className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border"
+              style={{
+                backgroundColor: 'var(--mo-bg-canvas)',
+                borderColor: 'var(--mo-border-default)',
+                color: 'var(--mo-fg-secondary)',
+              }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

@@ -112,7 +112,8 @@ export function SshOpsWorkbenchView({
   const [splitMode, setSplitMode] = useState(false);
   const [sftpOpen, setSftpOpen] = useState(false);
   const [sftpExpanded, setSftpExpanded] = useState(false);
-  const [hostsSidebarOpen, setHostsSidebarOpen] = useState(true);
+  const [terminalInFullSftp, setTerminalInFullSftp] = useState(false);
+  const [hostsSidebarOpen, setHostsSidebarOpen] = useState(false);
 
   const [hostModalOpen, setHostModalOpen] = useState(false);
   const [editingHost, setEditingHost] = useState<SshHostAsset | null>(null);
@@ -244,7 +245,21 @@ export function SshOpsWorkbenchView({
 
   const exitHostWorkspace = () => {
     setSelectedHostId(null);
+    setSftpOpen(false);
+    setSftpExpanded(false);
+    setTerminalInFullSftp(false);
     setTab('hosts');
+  };
+
+  const toggleSftpExpanded = () => {
+    setSftpExpanded((prev) => {
+      const next = !prev;
+      if (next) {
+        setHostsSidebarOpen(false);
+        setTerminalInFullSftp(false);
+      }
+      return next;
+    });
   };
 
   const closeTermTab = (id: string) => {
@@ -344,6 +359,8 @@ export function SshOpsWorkbenchView({
   }, [reviews, quickReviewId, dismissedReviewIds]);
 
   const activeTab = termTabs.find((item) => item.id === activeTermTabId) ?? null;
+  const isFullDualSftp = sftpOpen && sftpExpanded && Boolean(activeTab);
+  const terminalAreaVisible = !isFullDualSftp || terminalInFullSftp;
   const connectedHosts = useMemo(
     () => hosts.filter((h) => h.status === 'connected'),
     [hosts],
@@ -737,7 +754,8 @@ export function SshOpsWorkbenchView({
               </div>
             )}
 
-            {/* Multi-tab bar + split toggle */}
+            {/* Multi-tab bar + split toggle (hidden during full-width dual-pane SFTP to reclaim vertical space) */}
+            {!isFullDualSftp && (
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 <button
@@ -804,6 +822,7 @@ export function SshOpsWorkbenchView({
                 <span>{splitMode ? t('ssh.tabs.splitOff') : t('ssh.tabs.splitOn')}</span>
               </button>
             </div>
+            )}
 
             {termTabs.length > 0 ? (
               <div className="relative flex min-h-0 flex-1 flex-col gap-2">
@@ -834,8 +853,73 @@ export function SshOpsWorkbenchView({
                     </div>
                   </div>
                 )}
-                <div className="relative flex min-h-0 flex-1 gap-2">
-                  <div className={`grid min-h-0 flex-1 gap-2 ${secondaryTab ? 'md:grid-cols-2' : ''}`}>
+                <div
+                  className={
+                    isFullDualSftp
+                      ? 'flex min-h-0 flex-1 flex-col gap-2'
+                      : 'relative flex min-h-0 flex-1 gap-2'
+                  }
+                >
+                  <div
+                    className={
+                      !terminalAreaVisible
+                        ? 'hidden'
+                        : isFullDualSftp
+                          ? 'order-2 flex h-[38%] min-h-[200px] shrink-0 flex-col overflow-hidden rounded-xl border'
+                          : `grid min-h-0 flex-1 gap-2 ${secondaryTab ? 'md:grid-cols-2' : ''}`
+                    }
+                    style={
+                      isFullDualSftp && terminalAreaVisible
+                        ? {
+                            borderColor: 'var(--mo-border-default)',
+                            backgroundColor: 'var(--mo-bg-surface)',
+                          }
+                        : undefined
+                    }
+                  >
+                    {isFullDualSftp && terminalAreaVisible && activeTab && (
+                      <div
+                        className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1 text-[11px]"
+                        style={{
+                          borderColor: 'var(--mo-border-default)',
+                          color: 'var(--mo-fg-secondary)',
+                        }}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <Terminal className="h-3 w-3" />
+                          <span className="font-medium" style={{ color: 'var(--mo-fg-primary)' }}>
+                            当前终端 · {activeTab.label}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={toggleSftpExpanded}
+                            className="mo-hover inline-flex h-5 cursor-pointer items-center rounded px-1.5 text-[10.5px]"
+                            style={{ color: 'var(--mo-fg-secondary)' }}
+                          >
+                            恢复左右分屏
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="ssh-hide-docked-terminal"
+                            onClick={() => setTerminalInFullSftp(false)}
+                            className="mo-hover inline-flex h-5 cursor-pointer items-center gap-0.5 rounded px-1.5 text-[10.5px]"
+                            style={{ color: 'var(--mo-fg-secondary)' }}
+                          >
+                            <X className="h-3 w-3" />
+                            <span>隐藏</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    <div
+                      className={
+                        isFullDualSftp && terminalAreaVisible
+                          ? `grid min-h-0 flex-1 gap-2 p-1.5 ${secondaryTab ? 'md:grid-cols-2' : ''}`
+                          : 'contents'
+                      }
+                    >
                     {termTabs.map((item) => {
                       const isPrimary = item.id === activeTab?.id;
                       const isSecondary = item.id === secondaryTab?.id;
@@ -863,7 +947,7 @@ export function SshOpsWorkbenchView({
                             hostId={item.hostId}
                             hostLabel={item.label}
                             loopback={item.loopback}
-                            visible={tab === 'terminal' && isShown}
+                            visible={tab === 'terminal' && terminalAreaVisible && isShown}
                             disconnectSignal={disconnectSignals[item.hostId] ?? 0}
                             onToggleSftp={
                               isPrimary ? () => setSftpOpen((v) => !v) : undefined
@@ -876,38 +960,42 @@ export function SshOpsWorkbenchView({
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                   {sftpOpen && activeTab && (
                     <div
-                      className={`absolute inset-y-0 right-0 z-20 flex max-w-full shrink-0 flex-col overflow-hidden rounded-xl border shadow-xl xl:static xl:z-auto xl:border-0 xl:shadow-none ${
-                        sftpExpanded ? 'w-[760px] xl:w-[58%]' : 'w-[340px]'
-                      }`}
-                      style={{
-                        backgroundColor: 'var(--mo-composer-bg)',
-                        borderColor: 'var(--mo-border-default)',
-                      }}
+                      className={
+                        isFullDualSftp
+                          ? 'order-1 flex min-h-0 w-full flex-1 flex-col overflow-hidden'
+                          : 'absolute inset-y-0 right-0 z-20 flex w-[380px] max-w-full shrink-0 flex-col overflow-hidden rounded-xl border shadow-xl xl:static xl:z-auto xl:w-[40%] xl:max-w-[520px] xl:border-0 xl:shadow-none'
+                      }
+                      style={
+                        isFullDualSftp
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--mo-composer-bg)',
+                              borderColor: 'var(--mo-border-default)',
+                            }
+                      }
                     >
-                      <div
-                        className="flex items-center justify-end border-b px-2 py-1 xl:hidden"
-                        style={{ borderColor: 'var(--mo-border-default)' }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setSftpOpen(false)}
-                          aria-label={t('ssh.sftp.closeDrawer')}
-                          className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] opacity-80 hover:opacity-100"
-                          style={{ color: 'var(--mo-fg-secondary)' }}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
                       <div className="min-h-0 flex-1">
                         <SshSftpWorkspace
                           hostId={activeTab.hostId}
                           hostLabel={activeTab.label}
                           loopback={activeTab.loopback}
                           expanded={sftpExpanded}
-                          onToggleExpand={() => setSftpExpanded((v) => !v)}
+                          onToggleExpand={toggleSftpExpanded}
+                          terminalVisible={terminalInFullSftp}
+                          onToggleTerminal={
+                            isFullDualSftp
+                              ? () => setTerminalInFullSftp((v) => !v)
+                              : undefined
+                          }
+                          onClose={() => {
+                            setSftpOpen(false);
+                            setSftpExpanded(false);
+                            setTerminalInFullSftp(false);
+                          }}
                           onProposeReview={async (title, script) => {
                             const created = await handleProposeReview([activeTab.hostId], title, script);
                             if (typeof window !== 'undefined' && window.innerWidth < 1280) {
@@ -939,6 +1027,7 @@ export function SshOpsWorkbenchView({
             null;
           return (
             <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
+              {!inHostContext && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-medium" style={{ color: 'var(--mo-fg-secondary)' }}>
                   {t('ssh.sftp.targetHost')}:
@@ -957,6 +1046,7 @@ export function SshOpsWorkbenchView({
                   />
                 </div>
               </div>
+              )}
               <div className="min-h-0 flex-1">
                 <SshSftpWorkspace
                   hostId={targetHost?.id ?? 'local-preview'}

@@ -4832,5 +4832,16 @@
   "whatsNew.cat.improvements": "개선",
   "whatsNew.cat.performance": "성능 개선",
   "whatsNew.cat.fixes": "버그 수정",
-  "whatsNew.cat.security": "보안"
+  "whatsNew.cat.security": "보안",
+  "gitStudio.reader.previewMode": "미리보기",
+  "gitStudio.reader.sourceMode": "소스",
+  "gitStudio.reader.previewJsonError": "JSON 구문 오류: {error}",
+  "gitStudio.reader.previewCsvSummary": "{rows}행 · {cols}열",
+  "gitStudio.reader.previewTruncated": "상위 {shown}행만 표시",
+  "gitStudio.reader.openNative": "시스템 앱으로 열기",
+  "dropOpen.title": "놓아서 코드 리더 미리보기로 열기",
+  "dropOpen.subtitle": "Markdown, HTML, SVG, JSON, CSV, PDF, 이미지 및 소스 코드 지원",
+  "dropOpen.unsupportedToast": "지원하지 않는 바이너리 파일을 건너뛰었습니다: {files}",
+  "dropOpen.chatPreviewZone": "여기에 놓기 · 코드 리더 미리보기 열기",
+  "dropOpen.chatAttachZone": "입력창에 놓기 · 대화 첨부 파일"
 }

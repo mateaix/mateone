@@ -4832,5 +4832,16 @@
   "whatsNew.cat.improvements": "改善",
   "whatsNew.cat.performance": "パフォーマンス",
   "whatsNew.cat.fixes": "不具合修正",
-  "whatsNew.cat.security": "セキュリティ"
+  "whatsNew.cat.security": "セキュリティ",
+  "gitStudio.reader.previewMode": "プレビュー",
+  "gitStudio.reader.sourceMode": "ソース",
+  "gitStudio.reader.previewJsonError": "JSON 解析エラー：{error}",
+  "gitStudio.reader.previewCsvSummary": "{rows} 行 · {cols} 列",
+  "gitStudio.reader.previewTruncated": "先頭 {shown} 行を表示中",
+  "gitStudio.reader.openNative": "システムアプリで開く",
+  "dropOpen.title": "ドロップしてコードリーダーのプレビューで開く",
+  "dropOpen.subtitle": "Markdown・HTML・SVG・JSON・CSV・PDF・画像・ソースコードに対応",
+  "dropOpen.unsupportedToast": "未対応のバイナリファイルをスキップしました：{files}",
+  "dropOpen.chatPreviewZone": "ここにドロップ · コードリーダーでプレビュー",
+  "dropOpen.chatAttachZone": "入力欄にドロップ · チャットに添付"
 }

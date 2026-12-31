@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::DragDropEvent;
 
@@ -14,12 +15,22 @@ const MAX_READ_PATHS_PER_CALL: usize = 12;
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_TEXT_PREVIEW_BYTES: usize = 64 * 1024;
 const BINARY_SNIFF_BYTES: usize = 8 * 1024;
+const OVER_THROTTLE_DURATION: Duration = Duration::from_millis(45);
+const OVER_MIN_DELTA_PX: f64 = 10.0;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DragDropPosition {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopDragDropEvent {
     pub kind: String,
     pub paths: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<DragDropPosition>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +51,8 @@ struct DragDropInner {
     channel: Option<Channel<DesktopDragDropEvent>>,
     allowed_set: HashSet<PathBuf>,
     allowed_order: VecDeque<PathBuf>,
+    last_over_at: Option<Instant>,
+    last_over_pos: Option<DragDropPosition>,
 }
 
 pub struct DragDropState(Mutex<DragDropInner>);
@@ -50,6 +63,8 @@ impl Default for DragDropState {
             channel: None,
             allowed_set: HashSet::new(),
             allowed_order: VecDeque::new(),
+            last_over_at: None,
+            last_over_pos: None,
         }))
     }
 }
@@ -90,22 +105,85 @@ impl DragDropState {
 
     pub fn handle_window_event(&self, event: &DragDropEvent) {
         let payload = match event {
-            DragDropEvent::Enter { paths, .. } => DesktopDragDropEvent {
-                kind: "enter".to_string(),
-                paths: paths.iter().map(|p| path_to_clean_string(p)).collect(),
-            },
-            DragDropEvent::Leave => DesktopDragDropEvent {
-                kind: "leave".to_string(),
-                paths: Vec::new(),
-            },
-            DragDropEvent::Drop { paths, .. } => {
+            DragDropEvent::Enter { paths, position } => {
+                if let Ok(mut inner) = self.0.lock() {
+                    inner.last_over_at = None;
+                    inner.last_over_pos = None;
+                }
+                DesktopDragDropEvent {
+                    kind: "enter".to_string(),
+                    paths: paths.iter().map(|p| path_to_clean_string(p)).collect(),
+                    position: Some(DragDropPosition {
+                        x: position.x,
+                        y: position.y,
+                    }),
+                }
+            }
+            DragDropEvent::Over { position } => {
+                let next_pos = DragDropPosition {
+                    x: position.x,
+                    y: position.y,
+                };
+                let now = Instant::now();
+                let should_emit = if let Ok(mut inner) = self.0.lock() {
+                    let time_ok = inner
+                        .last_over_at
+                        .map(|t| now.duration_since(t) >= OVER_THROTTLE_DURATION)
+                        .unwrap_or(true);
+                    let delta_ok = inner
+                        .last_over_pos
+                        .as_ref()
+                        .map(|prev| {
+                            (next_pos.x - prev.x).abs() >= OVER_MIN_DELTA_PX
+                                || (next_pos.y - prev.y).abs() >= OVER_MIN_DELTA_PX
+                        })
+                        .unwrap_or(true);
+                    if time_ok && delta_ok {
+                        inner.last_over_at = Some(now);
+                        inner.last_over_pos = Some(next_pos.clone());
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if !should_emit {
+                    return;
+                }
+                DesktopDragDropEvent {
+                    kind: "over".to_string(),
+                    paths: Vec::new(),
+                    position: Some(next_pos),
+                }
+            }
+            DragDropEvent::Leave => {
+                if let Ok(mut inner) = self.0.lock() {
+                    inner.last_over_at = None;
+                    inner.last_over_pos = None;
+                }
+                DesktopDragDropEvent {
+                    kind: "leave".to_string(),
+                    paths: Vec::new(),
+                    position: None,
+                }
+            }
+            DragDropEvent::Drop { paths, position } => {
                 self.allow_paths(paths);
+                if let Ok(mut inner) = self.0.lock() {
+                    inner.last_over_at = None;
+                    inner.last_over_pos = None;
+                }
                 DesktopDragDropEvent {
                     kind: "drop".to_string(),
                     paths: paths.iter().map(|p| path_to_clean_string(p)).collect(),
+                    position: Some(DragDropPosition {
+                        x: position.x,
+                        y: position.y,
+                    }),
                 }
             }
-            DragDropEvent::Over { .. } | _ => return,
+            _ => return,
         };
 
         let channel_opt = self.0.lock().ok().and_then(|inner| inner.channel.clone());
@@ -444,5 +522,33 @@ mod tests {
         assert_eq!(r_nul.kind, "binary");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn serializes_position_and_handles_over_event() {
+        let ev = DesktopDragDropEvent {
+            kind: "over".to_string(),
+            paths: Vec::new(),
+            position: Some(DragDropPosition { x: 120.5, y: 480.0 }),
+        };
+        let json = serde_json::to_string(&ev).unwrap();
+        assert!(json.contains("\"kind\":\"over\""));
+        assert!(json.contains("\"position\":{\"x\":120.5,\"y\":480.0}"));
+
+        let no_pos = DesktopDragDropEvent {
+            kind: "leave".to_string(),
+            paths: Vec::new(),
+            position: None,
+        };
+        let no_pos_json = serde_json::to_string(&no_pos).unwrap();
+        assert!(!no_pos_json.contains("position"));
+
+        let state = DragDropState::default();
+        state.handle_window_event(&DragDropEvent::Over {
+            position: tauri::PhysicalPosition::new(100.0, 200.0),
+        });
+        assert!(state.0.lock().unwrap().last_over_pos.is_some());
+        state.handle_window_event(&DragDropEvent::Leave);
+        assert!(state.0.lock().unwrap().last_over_pos.is_none());
     }
 }

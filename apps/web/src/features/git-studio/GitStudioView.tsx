@@ -94,8 +94,8 @@ export function GitStudioView({
   const [readerSnippet, setReaderSnippet] = useState<CodeSnippetPayload | null>(
     () => initialTarget?.snippet ?? null,
   );
-  const [readerPreviewMarkdown, setReaderPreviewMarkdown] = useState<boolean>(
-    () => Boolean(initialTarget?.previewMarkdown),
+  const [readerPreviewMode, setReaderPreviewMode] = useState<boolean>(
+    () => Boolean(initialTarget?.previewMode || initialTarget?.previewMarkdown),
   );
   const [prNumber, setPrNumber] = useState<number | null>(() => initialTarget?.prNumber ?? null);
   const [prUrl, setPrUrl] = useState<string | null>(() => initialTarget?.prUrl ?? null);
@@ -224,7 +224,7 @@ export function GitStudioView({
     if (initialTarget.openNonce !== undefined) setReaderOpenNonce(initialTarget.openNonce);
     if (initialTarget.line !== undefined) setReaderLine(initialTarget.line ?? null);
     if (initialTarget.snippet !== undefined) setReaderSnippet(initialTarget.snippet ?? null);
-    setReaderPreviewMarkdown(Boolean(initialTarget.previewMarkdown));
+    setReaderPreviewMode(Boolean(initialTarget.previewMode || initialTarget.previewMarkdown));
     if (initialTarget.prNumber !== undefined) setPrNumber(initialTarget.prNumber ?? null);
     if (initialTarget.prUrl !== undefined) setPrUrl(initialTarget.prUrl ?? null);
   }, [initialTarget, switchTab]);
@@ -598,7 +598,8 @@ export function GitStudioView({
                   initialOpenNonce={readerOpenNonce}
                   initialLine={readerLine}
                   initialSnippet={readerSnippet}
-                  initialPreviewMarkdown={readerPreviewMarkdown}
+                  initialPreviewMode={readerPreviewMode}
+                  initialPreviewMarkdown={readerPreviewMode}
                   onOpenFileHistory={(path) => {
                     setLogPathFilter(path);
                     setFocusCommitOid(null);

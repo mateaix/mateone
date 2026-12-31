@@ -4832,5 +4832,16 @@
   "whatsNew.cat.improvements": "Mejoras",
   "whatsNew.cat.performance": "Rendimiento",
   "whatsNew.cat.fixes": "Correcciones",
-  "whatsNew.cat.security": "Seguridad"
+  "whatsNew.cat.security": "Seguridad",
+  "gitStudio.reader.previewMode": "Vista previa",
+  "gitStudio.reader.sourceMode": "Código fuente",
+  "gitStudio.reader.previewJsonError": "Error al analizar JSON: {error}",
+  "gitStudio.reader.previewCsvSummary": "{rows} filas · {cols} columnas",
+  "gitStudio.reader.previewTruncated": "Mostrando las primeras {shown} filas",
+  "gitStudio.reader.openNative": "Abrir con la app del sistema",
+  "dropOpen.title": "Suelta para abrir en vista previa de lector de código",
+  "dropOpen.subtitle": "Compatible con Markdown, HTML, SVG, JSON, CSV, PDF, imágenes y código",
+  "dropOpen.unsupportedToast": "Se omitieron archivos binarios no compatibles: {files}",
+  "dropOpen.chatPreviewZone": "Soltar aquí · Abrir en vista previa",
+  "dropOpen.chatAttachZone": "Soltar en el cuadro · Adjuntar al chat"
 }

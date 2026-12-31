@@ -9,6 +9,8 @@ export interface CodeSnippetPayload {
   language?: string;
   suggestedPath?: string;
   title?: string;
+  dataUrl?: string;
+  sizeBytes?: number;
 }
 
 export interface OpenGitStudioDetail {
@@ -23,6 +25,7 @@ export interface OpenGitStudioDetail {
   prNumber?: number;
   prUrl?: string;
   snippet?: CodeSnippetPayload;
+  previewMode?: boolean;
   previewMarkdown?: boolean;
   returnSessionId?: string | null;
 }

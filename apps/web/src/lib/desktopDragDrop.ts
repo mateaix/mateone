@@ -1,8 +1,14 @@
 import { extractChannelPayload } from './desktopOpenFiles';
 
+export interface DragDropPosition {
+  x: number;
+  y: number;
+}
+
 export interface DesktopDragDropEvent {
-  kind: 'enter' | 'leave' | 'drop';
+  kind: 'enter' | 'over' | 'leave' | 'drop';
   paths: string[];
+  position?: DragDropPosition;
 }
 
 export interface DroppedLocalFilePayload {
@@ -105,27 +111,82 @@ export async function readDroppedLocalFiles(paths: string[]): Promise<DroppedLoc
   }
 }
 
-export function installDesktopDragDropListener(handlers: {
-  onEnter?: (paths: string[]) => void;
+export interface DesktopDragDropHandlers {
+  priority?: 'scoped' | 'global';
+  onEnter?: (paths: string[], position?: DragDropPosition) => void;
+  onOver?: (paths: string[], position?: DragDropPosition) => void;
   onLeave?: () => void;
-  onDrop: (paths: string[]) => void;
-}): () => void {
-  const tauri = getTauriInternals();
-  if (!tauri) return () => {};
+  onDrop: (paths: string[], position?: DragDropPosition) => boolean | void;
+}
 
-  let disposed = false;
+interface HubSubscriber {
+  id: number;
+  priority: 'scoped' | 'global';
+  handlers: DesktopDragDropHandlers;
+}
+
+let nextSubId = 1;
+let hubSubscribers: HubSubscriber[] = [];
+let hubBoundTauri: TauriDragDropInternals | null = null;
+let lastActivePaths: string[] = [];
+
+function dispatchHubEvent(payload: DesktopDragDropEvent): void {
+  const scoped = hubSubscribers.filter((s) => s.priority === 'scoped');
+  const globals = hubSubscribers.filter((s) => s.priority === 'global');
+
+  if (payload.kind === 'enter') {
+    const paths = Array.isArray(payload.paths) ? payload.paths : [];
+    lastActivePaths = paths;
+    if (scoped.length > 0) {
+      scoped[scoped.length - 1].handlers.onEnter?.(paths, payload.position);
+    } else {
+      for (const g of globals) g.handlers.onEnter?.(paths, payload.position);
+    }
+    return;
+  }
+
+  if (payload.kind === 'over') {
+    const paths = Array.isArray(payload.paths) && payload.paths.length > 0 ? payload.paths : lastActivePaths;
+    if (scoped.length > 0) {
+      scoped[scoped.length - 1].handlers.onOver?.(paths, payload.position);
+    } else {
+      for (const g of globals) g.handlers.onOver?.(paths, payload.position);
+    }
+    return;
+  }
+
+  if (payload.kind === 'leave') {
+    lastActivePaths = [];
+    for (const s of scoped) s.handlers.onLeave?.();
+    for (const g of globals) g.handlers.onLeave?.();
+    return;
+  }
+
+  if (payload.kind === 'drop' && Array.isArray(payload.paths) && payload.paths.length > 0) {
+    lastActivePaths = [];
+    if (scoped.length > 0) {
+      const top = scoped[scoped.length - 1];
+      const result = top.handlers.onDrop(payload.paths, payload.position);
+      if (result !== false) {
+        for (const g of globals) g.handlers.onLeave?.();
+        return;
+      }
+    }
+    for (const g of globals) {
+      g.handlers.onDrop(payload.paths, payload.position);
+    }
+  }
+}
+
+function ensureHubChannel(tauri: TauriDragDropInternals): void {
+  if (hubBoundTauri === tauri) return;
+  hubBoundTauri = tauri;
 
   const cbId = tauri.transformCallback((msg) => {
-    if (disposed) return;
+    if (hubBoundTauri !== tauri || hubSubscribers.length === 0) return;
     const payload = extractChannelPayload<DesktopDragDropEvent>(msg);
     if (!payload || typeof payload !== 'object' || !('kind' in payload)) return;
-    if (payload.kind === 'enter') {
-      handlers.onEnter?.(Array.isArray(payload.paths) ? payload.paths : []);
-    } else if (payload.kind === 'leave') {
-      handlers.onLeave?.();
-    } else if (payload.kind === 'drop' && Array.isArray(payload.paths) && payload.paths.length > 0) {
-      handlers.onDrop(payload.paths);
-    }
+    dispatchHubEvent(payload);
   });
 
   void tauri
@@ -135,8 +196,25 @@ export function installDesktopDragDropListener(handlers: {
     .catch(() => {
       // Running against an older desktop shell without this command is safe to ignore.
     });
+}
+
+export function installDesktopDragDropListener(handlers: DesktopDragDropHandlers): () => void {
+  const tauri = getTauriInternals();
+  if (!tauri) return () => {};
+
+  ensureHubChannel(tauri);
+  const sub: HubSubscriber = {
+    id: nextSubId++,
+    priority: handlers.priority ?? 'scoped',
+    handlers,
+  };
+  hubSubscribers.push(sub);
 
   return () => {
-    disposed = true;
+    hubSubscribers = hubSubscribers.filter((item) => item.id !== sub.id);
+    if (hubSubscribers.length === 0) {
+      hubBoundTauri = null;
+      lastActivePaths = [];
+    }
   };
 }

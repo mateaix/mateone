@@ -84,4 +84,79 @@ describe('desktopDragDrop', () => {
 
     dispose();
   });
+
+  it('routes events through the multi-subscriber hub with scoped priority and over positions', () => {
+    let cb: ((msg: unknown) => void) | null = null;
+    const invoke = vi.fn(async () => undefined);
+    vi.stubGlobal('window', {
+      __TAURI_INTERNALS__: {
+        transformCallback: (fn: (msg: unknown) => void) => {
+          cb = fn;
+          return 12;
+        },
+        invoke,
+      },
+    });
+
+    const log: string[] = [];
+    const disposeGlobal = installDesktopDragDropListener({
+      priority: 'global',
+      onEnter: () => {
+        log.push('global:enter');
+      },
+      onOver: (_paths, pos) => {
+        log.push(`global:over:${pos?.y ?? 'none'}`);
+      },
+      onLeave: () => {
+        log.push('global:leave');
+      },
+      onDrop: (paths) => {
+        log.push(`global:drop:${paths.join(',')}`);
+      },
+    });
+
+    const disposeScoped = installDesktopDragDropListener({
+      priority: 'scoped',
+      onEnter: () => {
+        log.push('scoped:enter');
+      },
+      onOver: (_paths, pos) => {
+        log.push(`scoped:over:${pos?.y ?? 'none'}`);
+      },
+      onLeave: () => {
+        log.push('scoped:leave');
+      },
+      onDrop: (paths) => {
+        if (paths[0].endsWith('.zip')) return false;
+        log.push(`scoped:drop:${paths.join(',')}`);
+      },
+    });
+
+    // Only one native channel subscription created for both listeners.
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    cb!({ message: { kind: 'enter', paths: ['/tmp/a.md'], position: { x: 10, y: 20 } }, index: 0 });
+    cb!({ message: { kind: 'over', paths: [], position: { x: 10, y: 420 } }, index: 1 });
+    cb!({ message: { kind: 'drop', paths: ['/tmp/a.md'], position: { x: 10, y: 420 } }, index: 2 });
+    expect(log).toEqual([
+      'scoped:enter',
+      'scoped:over:420',
+      'scoped:drop:/tmp/a.md',
+      'global:leave',
+    ]);
+
+    // Declined drop falls through to global listener.
+    log.length = 0;
+    cb!({ message: { kind: 'drop', paths: ['/tmp/x.zip'], position: { x: 0, y: 0 } }, index: 3 });
+    expect(log).toEqual(['global:drop:/tmp/x.zip']);
+
+    // Once scoped unmounts, global handles enter/over/drop directly.
+    log.length = 0;
+    disposeScoped();
+    cb!({ message: { kind: 'enter', paths: ['/tmp/b.csv'] }, index: 4 });
+    cb!({ message: { kind: 'drop', paths: ['/tmp/b.csv'] }, index: 5 });
+    expect(log).toEqual(['global:enter', 'global:drop:/tmp/b.csv']);
+
+    disposeGlobal();
+  });
 });

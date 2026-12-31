@@ -825,6 +825,7 @@ pub fn run() {
             desktop_window_start_dragging,
             desktop_print_webview,
             open_files::subscribe_open_code_files,
+            open_files::resolve_open_code_targets_cmd,
             drag_drop::subscribe_desktop_drag_drop,
             drag_drop::read_dropped_local_files,
             ssh_bridge::ssh_platform_profile,

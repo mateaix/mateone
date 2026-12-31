@@ -116,6 +116,11 @@ pub fn subscribe_open_code_files(
     state.register_channel(on_event)
 }
 
+#[tauri::command]
+pub fn resolve_open_code_targets_cmd(paths: Vec<String>) -> Vec<OpenCodeTarget> {
+    resolve_open_code_targets(&paths)
+}
+
 pub fn focus_main_window(app_handle: &tauri::AppHandle) {
     if let Some(window) = app_handle.get_webview_window("main") {
         let _ = window.unminimize();

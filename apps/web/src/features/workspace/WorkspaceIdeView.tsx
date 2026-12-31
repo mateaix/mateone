@@ -5,6 +5,7 @@ import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { CONNECTION_CHANGED_EVENT, getConnectionConfig } from '../../lib/connection';
 import { installDesktopDragDropListener } from '../../lib/desktopDragDrop';
+import { openDroppedPathsInCodeReader, openHtml5FilesInCodeReader } from '../../lib/desktopOpenFiles';
 import { cancelLocalCliTurn, discoverLocalModelsDualPlane, fetchWorkspaceTree, prewarmCodexAppServer, probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { markSessionUnread, shouldMarkSessionUnreadOnFinish } from '../../components/sidebarUnread';
 import { memoryApi, buildScopedMemoryContextBlock } from '../../lib/localMemoryStore';
@@ -172,6 +173,7 @@ export function WorkspaceIdeView({
   // Layout panels
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
+  const [dropZone, setDropZone] = useState<'preview' | 'attach'>('preview');
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [suggestionBatch, setSuggestionBatch] = useState(0);
 
@@ -1481,16 +1483,43 @@ export function WorkspaceIdeView({
     }
   }, [draggingFiles]);
 
+  const resolveDropZoneFromClientY = useCallback((clientY?: number): 'preview' | 'attach' => {
+    if (typeof clientY !== 'number' || !Number.isFinite(clientY)) return 'preview';
+    const composerRect = textareaRef.current?.getBoundingClientRect();
+    if (!composerRect) return 'preview';
+    return clientY >= composerRect.top - 72 ? 'attach' : 'preview';
+  }, []);
+
   useEffect(() => {
     return installDesktopDragDropListener({
-      onEnter: () => setDraggingFiles(true),
-      onLeave: () => setDraggingFiles(false),
-      onDrop: (paths) => {
+      priority: 'scoped',
+      onEnter: (_paths, pos) => {
+        setDraggingFiles(true);
+        const dpr = window.devicePixelRatio || 1;
+        setDropZone(pos ? resolveDropZoneFromClientY(pos.y / dpr) : 'preview');
+      },
+      onOver: (_paths, pos) => {
+        if (!pos) return;
+        const dpr = window.devicePixelRatio || 1;
+        setDropZone(resolveDropZoneFromClientY(pos.y / dpr));
+      },
+      onLeave: () => {
         setDraggingFiles(false);
-        void handleAttachDroppedPaths(paths);
+        setDropZone('preview');
+      },
+      onDrop: (paths, pos) => {
+        const dpr = window.devicePixelRatio || 1;
+        const zone = pos ? resolveDropZoneFromClientY(pos.y / dpr) : dropZone;
+        setDraggingFiles(false);
+        setDropZone('preview');
+        if (zone === 'attach') {
+          void handleAttachDroppedPaths(paths);
+        } else {
+          void openDroppedPathsInCodeReader(paths);
+        }
       },
     });
-  }, [handleAttachDroppedPaths]);
+  }, [handleAttachDroppedPaths, resolveDropZoneFromClientY, dropZone]);
   const collabPanels = useWorkspaceCollabPanels();
   const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind, handleCommitInlineEdit } =
     useSessionBranching({ selectedId, detail, streaming, locale, setDetail, selectSession, onRestoreDraft: handleEditMessage, onResendAfterRewind: (nextText, priorMessages) => handleSendStream(nextText, [], { priorMessagesOverride: priorMessages }), onSessionsMutated });
@@ -1693,46 +1722,114 @@ export function WorkspaceIdeView({
             e.preventDefault();
             windowDragDepthRef.current += 1;
             setDraggingFiles(true);
+            setDropZone(resolveDropZoneFromClientY(e.clientY));
           }
         }}
         onDragOver={(e) => {
           if (e.dataTransfer?.types?.includes('Files')) {
             e.preventDefault();
             setDraggingFiles(true);
+            setDropZone(resolveDropZoneFromClientY(e.clientY));
           }
         }}
         onDragLeave={() => {
           windowDragDepthRef.current = Math.max(0, windowDragDepthRef.current - 1);
           if (windowDragDepthRef.current === 0) {
             setDraggingFiles(false);
+            setDropZone('preview');
           }
         }}
         onDrop={(e) => {
-          if (e.dataTransfer?.files?.length) {
-            e.preventDefault();
+          if (e.defaultPrevented) {
             windowDragDepthRef.current = 0;
             setDraggingFiles(false);
-            void handleAttachLocalFiles(e.dataTransfer.files);
+            setDropZone('preview');
+            return;
+          }
+          if (e.dataTransfer?.files?.length) {
+            e.preventDefault();
+            const zone = resolveDropZoneFromClientY(e.clientY);
+            windowDragDepthRef.current = 0;
+            setDraggingFiles(false);
+            setDropZone('preview');
+            if (zone === 'attach') {
+              void handleAttachLocalFiles(e.dataTransfer.files);
+            } else {
+              void openHtml5FilesInCodeReader(e.dataTransfer.files);
+            }
           } else {
             windowDragDepthRef.current = 0;
             setDraggingFiles(false);
+            setDropZone('preview');
           }
         }}
       >
         {draggingFiles && (
           <div
             data-testid="workspace-window-drop-overlay"
-            className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-emerald-500/70 bg-emerald-500/10 backdrop-blur-[1px]"
+            className="pointer-events-none absolute inset-3 z-40 flex flex-col gap-3"
           >
             <div
-              className="rounded-full border px-4 py-2 text-xs font-semibold shadow-sm"
+              data-testid="chat-drop-zone-preview"
+              className="flex flex-1 items-center justify-center rounded-2xl border-2 border-dashed backdrop-blur-[2px] transition-colors"
               style={{
-                backgroundColor: 'var(--mo-bg-surface)',
-                borderColor: 'rgba(16, 185, 129, 0.5)',
-                color: 'var(--mo-fg-primary)',
+                borderColor:
+                  dropZone === 'preview'
+                    ? 'var(--mo-tone-accent-icon)'
+                    : 'var(--mo-tone-accent-border)',
+                backgroundColor:
+                  dropZone === 'preview'
+                    ? 'color-mix(in srgb, var(--mo-tone-accent-bg) 82%, transparent)'
+                    : 'color-mix(in srgb, var(--mo-bg-surface) 55%, transparent)',
               }}
             >
-              {isZh ? '松开以添加文件或图片到当前任务' : 'Drop files or images to attach to this task'}
+              <div
+                className="rounded-full border px-4 py-2 text-xs font-semibold shadow-sm"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor:
+                    dropZone === 'preview'
+                      ? 'var(--mo-tone-accent-border)'
+                      : 'var(--mo-border-default)',
+                  color:
+                    dropZone === 'preview'
+                      ? 'var(--mo-tone-accent-fg)'
+                      : 'var(--mo-fg-primary)',
+                }}
+              >
+                {t('dropOpen.chatPreviewZone')}
+              </div>
+            </div>
+            <div
+              data-testid="chat-drop-zone-attach"
+              className="flex h-28 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed backdrop-blur-[2px] transition-colors"
+              style={{
+                borderColor:
+                  dropZone === 'attach'
+                    ? 'var(--mo-tone-success-icon)'
+                    : 'var(--mo-tone-success-border)',
+                backgroundColor:
+                  dropZone === 'attach'
+                    ? 'color-mix(in srgb, var(--mo-tone-success-bg) 82%, transparent)'
+                    : 'color-mix(in srgb, var(--mo-bg-surface) 55%, transparent)',
+              }}
+            >
+              <div
+                className="rounded-full border px-4 py-2 text-xs font-semibold shadow-sm"
+                style={{
+                  backgroundColor: 'var(--mo-bg-surface)',
+                  borderColor:
+                    dropZone === 'attach'
+                      ? 'var(--mo-tone-success-border)'
+                      : 'var(--mo-border-default)',
+                  color:
+                    dropZone === 'attach'
+                      ? 'var(--mo-tone-success-fg)'
+                      : 'var(--mo-fg-primary)',
+                }}
+              >
+                {t('dropOpen.chatAttachZone')}
+              </div>
             </div>
           </div>
         )}

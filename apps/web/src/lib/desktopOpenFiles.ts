@@ -1,5 +1,10 @@
 import { getConnectionConfig } from './connection';
 import { addRecentWorkspaceRoot } from '../features/workspace/ProjectFolderDialog';
+import {
+  getReaderPreviewKind,
+  isBinaryReaderPreviewKind,
+  isParseableForCodeReader,
+} from '../features/git-studio/codeReaderPreview';
 import { openGitStudio, type OpenGitStudioDetail } from '../features/git-studio/gitStudioApi';
 
 export interface DesktopOpenCodeTarget {
@@ -84,6 +89,9 @@ export function buildOpenGitStudioDetails(
       }
       existing.paths = nextPaths;
       if (!existing.path) existing.path = filePath;
+      if (getReaderPreviewKind(existing.path) !== null) {
+        existing.previewMode = true;
+      }
       if (isMarkdownFilePath(existing.path)) {
         existing.previewMarkdown = true;
       }
@@ -98,6 +106,9 @@ export function buildOpenGitStudioDetails(
       paths: [filePath],
       openNonce: nonce++,
     };
+    if (getReaderPreviewKind(filePath) !== null) {
+      detail.previewMode = true;
+    }
     if (isMarkdownFilePath(filePath)) {
       detail.previewMarkdown = true;
     }
@@ -105,6 +116,32 @@ export function buildOpenGitStudioDetails(
   }
 
   return details;
+}
+
+/**
+ * Pure-JS fallback path splitter used when the native Tauri
+ * `resolve_open_code_targets_cmd` command is unavailable.
+ */
+export function resolveDroppedPathsFallback(paths: string[]): DesktopOpenCodeTarget[] {
+  const targets: DesktopOpenCodeTarget[] = [];
+  for (const raw of paths) {
+    const clean = raw?.trim();
+    if (!clean) continue;
+    const normalized = clean.replace(/\\/g, '/').replace(/\/+$/, '');
+    const slashIdx = normalized.lastIndexOf('/');
+    if (slashIdx < 0) {
+      targets.push({ rootPath: '.', filePath: normalized, tab: 'reader' });
+      continue;
+    }
+    const parent = slashIdx === 0 ? '/' : normalized.slice(0, slashIdx);
+    const name = normalized.slice(slashIdx + 1);
+    targets.push({
+      rootPath: parent,
+      filePath: name || null,
+      tab: 'reader',
+    });
+  }
+  return targets;
 }
 
 /**
@@ -138,6 +175,153 @@ export async function waitForLocalRuntimeReady(timeoutMs = 5000): Promise<boolea
 
 let openFilesNonceCounter = 1;
 
+function nextOpenNonce(step = 1): number {
+  const nonce = Date.now() * 100 + openFilesNonceCounter;
+  openFilesNonceCounter += step;
+  return nonce;
+}
+
+/**
+ * Resolves native dropped filesystem paths, filters out unparseable binaries,
+ * and opens all supported files/folders in Code & Git Studio preview mode.
+ */
+export async function openDroppedPathsInCodeReader(
+  paths: string[],
+): Promise<{ opened: number; skipped: string[] }> {
+  const cleanPaths = (paths ?? []).map((p) => p?.trim()).filter((p): p is string => Boolean(p));
+  if (cleanPaths.length === 0) return { opened: 0, skipped: [] };
+
+  let targets: DesktopOpenCodeTarget[] = [];
+  const tauri = getTauriInternals();
+  if (tauri) {
+    try {
+      const res = await tauri.invoke<DesktopOpenCodeTarget[]>('resolve_open_code_targets_cmd', {
+        paths: cleanPaths,
+      });
+      if (Array.isArray(res) && res.length > 0) {
+        targets = res;
+      }
+    } catch {
+      // Fall back to pure-JS path splitting on older desktop shells.
+    }
+  }
+  if (targets.length === 0) {
+    targets = resolveDroppedPathsFallback(cleanPaths);
+  }
+
+  const allowed: DesktopOpenCodeTarget[] = [];
+  const skipped: string[] = [];
+  for (const target of targets) {
+    if (!target.filePath) {
+      allowed.push(target);
+      continue;
+    }
+    if (isParseableForCodeReader(target.filePath)) {
+      allowed.push(target);
+    } else {
+      const base = target.filePath.replace(/\\/g, '/').split('/').pop() ?? target.filePath;
+      skipped.push(base);
+    }
+  }
+
+  if (allowed.length === 0) {
+    return { opened: 0, skipped };
+  }
+
+  const details = buildOpenGitStudioDetails(allowed, nextOpenNonce(allowed.length));
+  await waitForLocalRuntimeReady(3000);
+  for (const detail of details) {
+    addRecentWorkspaceRoot(detail.rootPath);
+    openGitStudio(detail);
+  }
+  return { opened: allowed.length, skipped };
+}
+
+const MAX_BROWSER_TEXT_BYTES = 2 * 1024 * 1024;
+const MAX_BROWSER_DATAURL_BYTES = 10 * 1024 * 1024;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Opens browser HTML5-dropped files (without native paths) as virtual tabs
+ * inside Code & Git Studio reader/preview mode.
+ */
+export async function openHtml5FilesInCodeReader(
+  files: FileList | File[],
+): Promise<{ opened: number; skipped: string[] }> {
+  const arr = Array.from(files ?? []);
+  if (arr.length === 0) return { opened: 0, skipped: [] };
+
+  let opened = 0;
+  const skipped: string[] = [];
+
+  for (const file of arr) {
+    if (!isParseableForCodeReader(file.name)) {
+      skipped.push(file.name);
+      continue;
+    }
+    const kind = getReaderPreviewKind(file.name);
+    const isBinary = isBinaryReaderPreviewKind(kind);
+
+    try {
+      if (isBinary) {
+        if (file.size > MAX_BROWSER_DATAURL_BYTES) {
+          skipped.push(file.name);
+          continue;
+        }
+        const dataUrl = await readFileAsDataUrl(file);
+        openGitStudio({
+          rootPath: '.',
+          tab: 'reader',
+          path: file.name,
+          previewMode: true,
+          openNonce: nextOpenNonce(),
+          snippet: {
+            code: '',
+            suggestedPath: file.name,
+            title: file.name,
+            dataUrl,
+            sizeBytes: file.size,
+          },
+        });
+        opened += 1;
+      } else {
+        if (file.size > MAX_BROWSER_TEXT_BYTES) {
+          skipped.push(file.name);
+          continue;
+        }
+        const text = await file.text();
+        openGitStudio({
+          rootPath: '.',
+          tab: 'reader',
+          path: file.name,
+          previewMode: kind !== null,
+          previewMarkdown: isMarkdownFilePath(file.name),
+          openNonce: nextOpenNonce(),
+          snippet: {
+            code: text,
+            suggestedPath: file.name,
+            title: file.name,
+            sizeBytes: file.size,
+          },
+        });
+        opened += 1;
+      }
+    } catch {
+      skipped.push(file.name);
+    }
+  }
+
+  return { opened, skipped };
+}
+
 /**
  * Subscribes to OS-level file/folder open requests (Finder/Explorer "Open With",
  * Dock drops, CLI args, and single-instance forwarding) and routes them directly
@@ -151,9 +335,7 @@ export function installDesktopOpenFilesListener(): () => void {
 
   const dispatchTargets = async (targets: DesktopOpenCodeTarget[]) => {
     if (disposed || !Array.isArray(targets) || targets.length === 0) return;
-    const baseNonce = Date.now() * 100 + openFilesNonceCounter;
-    openFilesNonceCounter += targets.length;
-    const details = buildOpenGitStudioDetails(targets, baseNonce);
+    const details = buildOpenGitStudioDetails(targets, nextOpenNonce(targets.length));
     if (details.length === 0) return;
 
     await waitForLocalRuntimeReady(5000);

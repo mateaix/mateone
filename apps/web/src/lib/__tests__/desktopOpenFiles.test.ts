@@ -4,6 +4,8 @@ import {
   extractChannelPayload,
   installDesktopOpenFilesListener,
   isMarkdownFilePath,
+  openDroppedPathsInCodeReader,
+  resolveDroppedPathsFallback,
   type DesktopOpenCodeTarget,
 } from '../desktopOpenFiles';
 import { OPEN_GIT_STUDIO_EVENT, type OpenGitStudioDetail } from '../../features/git-studio/gitStudioApi';
@@ -70,10 +72,65 @@ describe('desktopOpenFiles', () => {
         tab: 'reader',
         path: 'draft.md',
         paths: ['draft.md'],
+        previewMode: true,
         previewMarkdown: true,
         openNonce: 51,
       },
     ]);
+  });
+
+  it('sets previewMode across multi-format files and filters unsupported binaries on drop', async () => {
+    const details = buildOpenGitStudioDetails(
+      [
+        { rootPath: '/dir', filePath: 'page.html', tab: 'reader' },
+        { rootPath: '/dir', filePath: 'chart.svg', tab: 'reader' },
+        { rootPath: '/dir', filePath: 'data.json', tab: 'reader' },
+        { rootPath: '/dir', filePath: 'table.csv', tab: 'reader' },
+        { rootPath: '/dir', filePath: 'doc.pdf', tab: 'reader' },
+        { rootPath: '/dir', filePath: 'pic.png', tab: 'reader' },
+      ],
+      200,
+    );
+    expect(details).toHaveLength(1);
+    expect(details[0].previewMode).toBe(true);
+    expect(details[0].paths).toEqual(['page.html', 'chart.svg', 'data.json', 'table.csv', 'doc.pdf', 'pic.png']);
+
+    expect(resolveDroppedPathsFallback(['/Users/dev/docs/report.csv'])).toEqual([
+      { rootPath: '/Users/dev/docs', filePath: 'report.csv', tab: 'reader' },
+    ]);
+
+    const dispatched: OpenGitStudioDetail[] = [];
+    const fakeStorage = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => fakeStorage.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          fakeStorage.set(k, v);
+        },
+        removeItem: (k: string) => {
+          fakeStorage.delete(k);
+        },
+      },
+      dispatchEvent: (ev: Event) => {
+        if (ev.type === OPEN_GIT_STUDIO_EVENT) {
+          dispatched.push((ev as CustomEvent<OpenGitStudioDetail>).detail);
+        }
+        return true;
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true } as Response)),
+    );
+
+    const res = await openDroppedPathsInCodeReader([
+      '/Users/dev/docs/notes.md',
+      '/Users/dev/docs/archive.zip',
+    ]);
+    expect(res).toEqual({ opened: 1, skipped: ['archive.zip'] });
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0].previewMode).toBe(true);
+    expect(dispatched[0].path).toBe('notes.md');
   });
 
   it('handles both cold-start invoke return and warm-start channel callback', async () => {

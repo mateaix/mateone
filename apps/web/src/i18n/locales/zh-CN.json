@@ -4832,5 +4832,16 @@
   "whatsNew.cat.improvements": "改进",
   "whatsNew.cat.performance": "性能改进",
   "whatsNew.cat.fixes": "错误修复",
-  "whatsNew.cat.security": "安全"
+  "whatsNew.cat.security": "安全",
+  "gitStudio.reader.previewMode": "预览",
+  "gitStudio.reader.sourceMode": "源码",
+  "gitStudio.reader.previewJsonError": "JSON 解析异常：{error}",
+  "gitStudio.reader.previewCsvSummary": "共 {rows} 行 · {cols} 列",
+  "gitStudio.reader.previewTruncated": "仅显示前 {shown} 行",
+  "gitStudio.reader.openNative": "用系统应用打开",
+  "dropOpen.title": "松开以在代码阅读预览模式中打开",
+  "dropOpen.subtitle": "支持文档、网页、数据表格、图片、PDF 与各类源码",
+  "dropOpen.unsupportedToast": "已跳过暂不支持预览的二进制文件：{files}",
+  "dropOpen.chatPreviewZone": "拖到此处 · 代码阅读预览打开",
+  "dropOpen.chatAttachZone": "拖到输入框 · 作为对话附件"
 }

@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import {
   ArrowLeftToLine,
   ArrowRight,
@@ -30,10 +28,11 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { UiContextMenu, UiProcessLoader, type UiContextMenuItem } from '../../components/ui';
+import { CodeReaderFilePreview } from './CodeReaderFilePreview';
 import {
-  computeMarkdownTableColumnLayout,
-  extractTableGridFromChildren,
-} from '../../components/markdownTableLayout';
+  getReaderPreviewKind,
+  isBinaryReaderPreviewKind,
+} from './codeReaderPreview';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { isTauriDesktop } from '../../lib/connection';
 import { openPathInEditor, revealPathInFileManager } from '../../lib/localRuntime';
@@ -94,6 +93,7 @@ interface OpenTab {
   blameError: string | null;
   isVirtual?: boolean;
   suggestedPath?: string;
+  virtualDataUrl?: string;
   lastAccessedAt?: number;
 }
 
@@ -107,6 +107,7 @@ export interface GitCodeReaderPanelProps {
   initialOpenNonce?: number;
   initialLine?: number | null;
   initialSnippet?: CodeSnippetPayload | null;
+  initialPreviewMode?: boolean;
   initialPreviewMarkdown?: boolean;
   onOpenFileHistory: (path: string) => void;
   onJumpToCommit: (oid: string, filePath?: string) => void;
@@ -233,6 +234,7 @@ export function GitCodeReaderPanel({
   initialOpenNonce,
   initialLine,
   initialSnippet,
+  initialPreviewMode,
   initialPreviewMarkdown,
   onOpenFileHistory,
   onJumpToCommit,
@@ -323,8 +325,9 @@ export function GitCodeReaderPanel({
   // Default OFF for instant clean code opening (zero unexplained username column).
   const [showBlame, setShowBlame] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [markdownPreview, setMarkdownPreview] = useState(() =>
-    Boolean(initialPreviewMarkdown && isMarkdownPath(initialFilePath)),
+  const wantInitialPreview = Boolean(initialPreviewMode || initialPreviewMarkdown);
+  const [previewMode, setPreviewMode] = useState(() =>
+    Boolean(wantInitialPreview && getReaderPreviewKind(initialFilePath ?? initialSnippet?.suggestedPath) !== null),
   );
   const [saving, setSaving] = useState(false);
   const [highlightLine, setHighlightLine] = useState<number | null>(null);
@@ -455,18 +458,20 @@ export function GitCodeReaderPanel({
 
   const openVirtualSnippet = useCallback(
     (snippet: CodeSnippetPayload, targetLine?: number | null) => {
+      const displayPath = snippet.suggestedPath || snippet.title || `${snippet.language || 'code'}.txt`;
       const virtualKey = snippet.suggestedPath
         ? `snippet:${snippet.suggestedPath}`
-        : `snippet:${snippet.language || 'code'}-${snippet.code.length}`;
+        : `snippet:${snippet.language || 'code'}-${snippet.code.length}-${snippet.dataUrl?.length ?? 0}`;
       const lineCount = snippet.code ? snippet.code.replace(/\r\n/g, '\n').split('\n').length : 0;
+      const isBinaryVirtual = Boolean(snippet.dataUrl);
       const virtualData: CodeFileResponse = {
         rootPath: rootPath || '.',
-        path: snippet.suggestedPath || snippet.title || `${snippet.language || 'code'}.txt`,
-        sizeBytes: new TextEncoder().encode(snippet.code).length,
+        path: displayPath,
+        sizeBytes: snippet.sizeBytes ?? new TextEncoder().encode(snippet.code).length,
         lineCount,
-        binary: false,
+        binary: isBinaryVirtual,
         truncated: false,
-        readonly: false,
+        readonly: isBinaryVirtual,
         content: snippet.code,
         language: snippet.language || inferLanguageFromPath(snippet.suggestedPath),
         blame: [],
@@ -483,7 +488,14 @@ export function GitCodeReaderPanel({
         if (exists) {
           return prev.map((tb) =>
             tb.path === virtualKey
-              ? { ...tb, data: virtualData, draft: snippet.code, loading: false, error: null }
+              ? {
+                  ...tb,
+                  data: virtualData,
+                  draft: snippet.code,
+                  loading: false,
+                  error: null,
+                  virtualDataUrl: snippet.dataUrl,
+                }
               : tb,
           );
         }
@@ -501,6 +513,7 @@ export function GitCodeReaderPanel({
             blameError: null,
             isVirtual: true,
             suggestedPath: snippet.suggestedPath,
+            virtualDataUrl: snippet.dataUrl,
           },
         ];
       });
@@ -628,9 +641,11 @@ export function GitCodeReaderPanel({
         }
       }
       expandAncestorsForFile(primary);
-      if (initialPreviewMarkdown && isMarkdownPath(primary)) {
+      if (wantInitialPreview && getReaderPreviewKind(primary) !== null) {
         setEditing(false);
-        setMarkdownPreview(true);
+        setPreviewMode(true);
+      } else if (!wantInitialPreview && isMarkdownPath(primary)) {
+        setPreviewMode(false);
       }
       if (rootPath && rootPath !== '.') {
         void openFile(primary, initialLine ?? undefined, initialSnippet);
@@ -640,6 +655,10 @@ export function GitCodeReaderPanel({
         void openFile(primary, initialLine ?? undefined);
       }
     } else if (initialSnippet) {
+      if (wantInitialPreview && getReaderPreviewKind(initialSnippet.suggestedPath) !== null) {
+        setEditing(false);
+        setPreviewMode(true);
+      }
       openVirtualSnippet(initialSnippet, initialLine);
     }
   }, [
@@ -648,7 +667,7 @@ export function GitCodeReaderPanel({
     initialOpenNonce,
     initialLine,
     initialSnippet,
-    initialPreviewMarkdown,
+    wantInitialPreview,
     rootPath,
     openFile,
     openVirtualSnippet,
@@ -660,11 +679,24 @@ export function GitCodeReaderPanel({
     [tabs, activePath],
   );
 
-  useEffect(() => {
-    if (activeTab && (!isMarkdownPath(activeTab.path) || editing)) {
-      setMarkdownPreview(false);
+  const activeDisplayPath = useMemo(() => {
+    if (!activeTab) return '';
+    if (activeTab.isVirtual) {
+      return activeTab.suggestedPath || activeTab.data?.path || activeTab.path;
     }
-  }, [activeTab, editing]);
+    return activeTab.path;
+  }, [activeTab]);
+
+  const activePreviewKind = useMemo(
+    () => getReaderPreviewKind(activeDisplayPath),
+    [activeDisplayPath],
+  );
+
+  useEffect(() => {
+    if (activeTab && (!activePreviewKind || editing)) {
+      setPreviewMode(false);
+    }
+  }, [activeTab, activePreviewKind, editing]);
 
   const toggleBlame = useCallback(() => {
     const next = !showBlame;
@@ -1353,7 +1385,7 @@ export function GitCodeReaderPanel({
   useEffect(() => {
     setTextSelection(null);
     setSelectionAskOpen(false);
-  }, [activePath, editing, markdownPreview]);
+  }, [activePath, editing, previewMode]);
 
   const handleCodeTextSelection = useCallback(() => {
     if (!activeTab?.data || activeTab.data.binary || editing) {
@@ -2338,23 +2370,24 @@ export function GitCodeReaderPanel({
                   <span>{t('gitStudio.reader.sendToChat')}</span>
                 </button>
               )}
-              {activeTab.data && !activeTab.data.binary && isMarkdownPath(activeTab.path) && !editing && (
+              {activeTab.data && !activeTab.data.binary && activePreviewKind !== null && !editing && (
                 <button
                   type="button"
                   data-testid="reader-markdown-preview-toggle"
-                  onClick={() => setMarkdownPreview((v) => !v)}
+                  data-preview-kind={activePreviewKind}
+                  onClick={() => setPreviewMode((v) => !v)}
                   className="mo-hover inline-flex h-6 cursor-pointer items-center gap-1 rounded border px-2 font-medium"
                   style={{
-                    borderColor: markdownPreview ? 'rgba(16, 185, 129, 0.45)' : 'var(--mo-border-default)',
-                    backgroundColor: markdownPreview ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
-                    color: markdownPreview ? '#059669' : 'var(--mo-fg-secondary)',
+                    borderColor: previewMode ? 'var(--mo-tone-accent-border)' : 'var(--mo-border-default)',
+                    backgroundColor: previewMode ? 'var(--mo-tone-accent-bg)' : 'transparent',
+                    color: previewMode ? 'var(--mo-tone-accent-fg)' : 'var(--mo-fg-secondary)',
                   }}
                 >
                   <Eye className="h-3 w-3" />
                   <span>
-                    {markdownPreview
-                      ? t('gitStudio.reader.markdownSource')
-                      : t('gitStudio.reader.markdownPreview')}
+                    {previewMode
+                      ? t('gitStudio.reader.sourceMode')
+                      : t('gitStudio.reader.previewMode')}
                   </span>
                 </button>
               )}
@@ -2563,6 +2596,21 @@ export function GitCodeReaderPanel({
             <div className="flex h-full items-center justify-center text-xs text-red-500">
               {activeTab.error}
             </div>
+          ) : activeTab.data?.binary && activePreviewKind && isBinaryReaderPreviewKind(activePreviewKind) ? (
+            <CodeReaderFilePreview
+              rootPath={activeTab.data.rootPath || rootPath}
+              filePath={activeDisplayPath}
+              content={activeTab.data.content}
+              sizeBytes={activeTab.data.sizeBytes}
+              binary
+              previewKind={activePreviewKind}
+              virtualDataUrl={activeTab.virtualDataUrl}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openCodeContextMenu(e.clientX, e.clientY, 0, '');
+              }}
+            />
           ) : activeTab.data?.binary ? (
             <div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--mo-fg-muted)' }}>
               {t('gitStudio.reader.binaryFile')}
@@ -2585,126 +2633,21 @@ export function GitCodeReaderPanel({
               style={{ color: 'var(--mo-fg-primary)' }}
               spellCheck={false}
             />
-          ) : markdownPreview && !editing && activeTab.data && !activeTab.data.binary && isMarkdownPath(activeTab.path) ? (
-            <div
-              data-testid="reader-markdown-preview"
+          ) : previewMode && !editing && activeTab.data && !activeTab.data.binary && activePreviewKind ? (
+            <CodeReaderFilePreview
+              rootPath={activeTab.data.rootPath || rootPath}
+              filePath={activeDisplayPath}
+              content={activeTab.dirty ? activeTab.draft : activeTab.data.content}
+              sizeBytes={activeTab.data.sizeBytes}
+              binary={false}
+              previewKind={activePreviewKind}
+              virtualDataUrl={activeTab.virtualDataUrl}
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 openCodeContextMenu(e.clientX, e.clientY, 0, window.getSelection()?.toString() ?? '');
               }}
-              className="mx-auto max-w-4xl px-6 py-5 font-sans text-[13.5px] leading-[1.7]"
-              style={{ color: 'var(--mo-fg-primary)' }}
-            >
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  h1: ({ children }) => (
-                    <h1
-                      className="mb-3 border-b pb-1.5 text-xl font-bold"
-                      style={{ borderColor: 'var(--mo-border-default)' }}
-                    >
-                      {children}
-                    </h1>
-                  ),
-                  h2: ({ children }) => (
-                    <h2
-                      className="mb-2 mt-5 border-b pb-1 text-lg font-semibold"
-                      style={{ borderColor: 'var(--mo-border-default)' }}
-                    >
-                      {children}
-                    </h2>
-                  ),
-                  h3: ({ children }) => <h3 className="mb-1.5 mt-4 text-base font-semibold">{children}</h3>,
-                  p: ({ children }) => <p className="my-2">{children}</p>,
-                  ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-6">{children}</ul>,
-                  ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-6">{children}</ol>,
-                  blockquote: ({ children }) => (
-                    <blockquote
-                      className="my-3 border-l-2 pl-3 italic"
-                      style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
-                    >
-                      {children}
-                    </blockquote>
-                  ),
-                  pre: ({ children }) => (
-                    <pre
-                      className="my-3 overflow-x-auto rounded-lg border p-3 font-mono text-[12px] leading-[1.55]"
-                      style={{
-                        borderColor: 'var(--mo-border-default)',
-                        backgroundColor: 'var(--mo-bg-surface)',
-                      }}
-                    >
-                      {children}
-                    </pre>
-                  ),
-                  code: ({ className, children }) =>
-                    className ? (
-                      <code className={className}>{children}</code>
-                    ) : (
-                      <code
-                        className="rounded px-1 py-0.5 font-mono text-[12px]"
-                        style={{ backgroundColor: 'var(--mo-bg-surface)' }}
-                      >
-                        {children}
-                      </code>
-                    ),
-                  table: ({ children }) => {
-                    const grid = extractTableGridFromChildren(children);
-                    const layout = computeMarkdownTableColumnLayout(grid, 760);
-                    return (
-                      <div className="my-3 overflow-x-auto">
-                        <table
-                          className="mo-md-table w-full border-collapse text-xs"
-                          style={{
-                            borderColor: 'var(--mo-border-default)',
-                            ...(layout.columnCount > 0
-                              ? {
-                                  tableLayout: 'fixed' as const,
-                                  minWidth:
-                                    layout.minTableWidthPx > 0
-                                      ? `${layout.minTableWidthPx}px`
-                                      : undefined,
-                                }
-                              : {}),
-                          }}
-                        >
-                          {layout.columnCount > 0 && (
-                            <colgroup>
-                              {layout.widthsPct.map((pct, idx) => (
-                                <col key={idx} style={{ width: `${pct.toFixed(3)}%` }} />
-                              ))}
-                            </colgroup>
-                          )}
-                          {children}
-                        </table>
-                      </div>
-                    );
-                  },
-                  th: ({ children }) => (
-                    <th
-                      className="border px-2.5 py-1.5 text-left align-top font-semibold break-words [overflow-wrap:anywhere]"
-                      style={{
-                        borderColor: 'var(--mo-border-default)',
-                        backgroundColor: 'var(--mo-bg-surface)',
-                      }}
-                    >
-                      {children}
-                    </th>
-                  ),
-                  td: ({ children }) => (
-                    <td
-                      className="border px-2.5 py-1.5 align-top break-words [overflow-wrap:anywhere]"
-                      style={{ borderColor: 'var(--mo-border-default)' }}
-                    >
-                      {children}
-                    </td>
-                  ),
-                }}
-              >
-                {activeTab.dirty ? activeTab.draft : activeTab.data.content}
-              </ReactMarkdown>
-            </div>
+            />
           ) : (
             <div className="min-w-full">
               {activeTab.data?.truncated && (

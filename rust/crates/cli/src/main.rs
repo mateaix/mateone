@@ -32,23 +32,71 @@ async fn shutdown_signal() {
     }
 }
 
+const GRACEFUL_SHUTDOWN_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1200);
+
+async fn serve_listener_with_drain_timeout(
+    listener: TcpListener,
+    router: axum::Router,
+    label: &'static str,
+    shutdown_rx: tokio::sync::watch::Receiver<bool>,
+    drain_timeout: std::time::Duration,
+) -> std::io::Result<()> {
+    let addr = listener.local_addr()?;
+    tracing::info!("{label} listening on http://{addr}");
+    let mut graceful_rx = shutdown_rx.clone();
+    let mut deadline_rx = shutdown_rx;
+    let serve_fut = axum::serve(listener, router).with_graceful_shutdown(async move {
+        while !*graceful_rx.borrow() {
+            if graceful_rx.changed().await.is_err() {
+                break;
+            }
+        }
+    });
+    let drain_deadline = async move {
+        while !*deadline_rx.borrow() {
+            if deadline_rx.changed().await.is_err() {
+                return;
+            }
+        }
+        tokio::time::sleep(drain_timeout).await;
+    };
+    tokio::select! {
+        res = serve_fut => res,
+        _ = drain_deadline => {
+            tracing::warn!(
+                "{label} graceful drain timed out after {}ms; forcing shutdown",
+                drain_timeout.as_millis()
+            );
+            Ok(())
+        }
+    }
+}
+
+async fn serve_router_with_drain_timeout(
+    addr: SocketAddr,
+    router: axum::Router,
+    label: &'static str,
+    shutdown_rx: tokio::sync::watch::Receiver<bool>,
+    drain_timeout: std::time::Duration,
+) -> std::io::Result<()> {
+    let listener = TcpListener::bind(addr).await?;
+    serve_listener_with_drain_timeout(listener, router, label, shutdown_rx, drain_timeout).await
+}
+
 async fn serve_router(
     addr: SocketAddr,
     router: axum::Router,
     label: &'static str,
-    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+    shutdown_rx: tokio::sync::watch::Receiver<bool>,
 ) -> std::io::Result<()> {
-    let listener = TcpListener::bind(addr).await?;
-    tracing::info!("{label} listening on http://{addr}");
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async move {
-            while !*shutdown_rx.borrow() {
-                if shutdown_rx.changed().await.is_err() {
-                    break;
-                }
-            }
-        })
-        .await
+    serve_router_with_drain_timeout(
+        addr,
+        router,
+        label,
+        shutdown_rx,
+        GRACEFUL_SHUTDOWN_DRAIN_TIMEOUT,
+    )
+    .await
 }
 
 fn bind_addr(host: &str, port: u16) -> SocketAddr {
@@ -354,4 +402,46 @@ fn init_tracing() {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .init();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::routing::get;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn serve_router_bounds_shutdown_drain_with_open_keepalive_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("local_addr");
+        let router = axum::Router::new().route("/", get(|| async { "ok" }));
+        let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+
+        let server = tokio::spawn(serve_listener_with_drain_timeout(
+            listener,
+            router,
+            "test-server",
+            shutdown_rx,
+            std::time::Duration::from_millis(150),
+        ));
+
+        let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        client
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
+            .await
+            .expect("write");
+        let mut buf = [0u8; 256];
+        let n = client.read(&mut buf).await.expect("read");
+        assert!(n > 0);
+
+        let start = std::time::Instant::now();
+        shutdown_tx.send(true).expect("send shutdown");
+        let res = tokio::time::timeout(std::time::Duration::from_secs(1), server)
+            .await
+            .expect("server must exit within 1s even with open keep-alive socket")
+            .expect("join server");
+        assert!(res.is_ok());
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
+        drop(client);
+    }
 }

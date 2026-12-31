@@ -1005,6 +1005,7 @@ export function MemoryView({
                             color: activeNote.pinned ? 'var(--mo-accent-primary)' : 'var(--mo-fg-muted)',
                           }}
                           title={t('memory.togglePin')}
+                          aria-label={t('memory.togglePin')}
                         >
                           <Pin className="h-3.5 w-3.5" />
                         </button>
@@ -1014,6 +1015,7 @@ export function MemoryView({
                           className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
                           style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                           title={t('memory.edit')}
+                          aria-label={t('memory.edit')}
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -1024,6 +1026,7 @@ export function MemoryView({
                             className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border"
                             style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-secondary)' }}
                             title={t('memory.promoteToOrg')}
+                            aria-label={t('memory.promoteToOrg')}
                           >
                             <Share2 className="h-3.5 w-3.5" />
                           </button>
@@ -1034,6 +1037,7 @@ export function MemoryView({
                           className="mo-hover inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border hover:text-red-600 dark:hover:text-red-400"
                           style={{ borderColor: 'var(--mo-border-default)', color: 'var(--mo-fg-muted)' }}
                           title={t('memory.delete')}
+                          aria-label={t('memory.delete')}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

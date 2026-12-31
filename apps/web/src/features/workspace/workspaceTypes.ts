@@ -17,7 +17,9 @@ export interface AgentSession {
   providerId: string | null;
   workingDir: string | null;
   status: string;
+  createdAt?: number;
   updatedAt: number;
+  source?: string;
 }
 
 export interface SessionView {

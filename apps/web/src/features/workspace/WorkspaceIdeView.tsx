@@ -36,6 +36,7 @@ const RewindConfirmModal = lazy(() =>
 import { WorkspaceComposer } from './WorkspaceComposer';
 import { WorkspaceErrorBanner } from './WorkspaceErrorBanner';
 import { WorkspaceHeaderBar, WorkspaceWelcomeHero } from './WorkspaceHeaderBar';
+import { EmptySessionDetailView, resolveWorkspacePaneMode } from './EmptySessionDetailView';
 const WorkspaceInspectorDrawer = lazy(() =>
   import('./WorkspaceInspectorDrawer').then((m) => ({ default: m.WorkspaceInspectorDrawer })),
 );
@@ -180,6 +181,9 @@ export function WorkspaceIdeView({
   // Session & model state
   const [selectedId, setSelectedId] = useState<string | null>(initialSessionId);
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(false);
+  const [sessionLoadError, setSessionLoadError] = useState<string | null>(null);
+  const [deletingEmptySession, setDeletingEmptySession] = useState(false);
   const [providers, setProviders] = useState<CustomProviderOption[]>([]);
   const [localModels, setLocalModels] = useState<DiscoveredLocalModel[]>([]);
   const [cloudModels, setCloudModels] = useState<ManagedCloudModelView[]>([]);
@@ -578,8 +582,19 @@ export function WorkspaceIdeView({
 
   const loadDetail = useCallback(
     async (id: string, opts?: { syncWorkspace?: boolean }) => {
-      const d = await fetchSessionDetail(id);
-      applySessionDetail(d, opts);
+      setSessionLoading(true);
+      setSessionLoadError(null);
+      try {
+        const d = await fetchSessionDetail(id);
+        if (selectedIdRef.current !== id) return;
+        applySessionDetail(d, opts);
+        setSessionLoading(false);
+      } catch (err) {
+        if (selectedIdRef.current !== id) return;
+        setSessionLoading(false);
+        setSessionLoadError(err instanceof Error ? err.message : String(err));
+        throw err;
+      }
     },
     [fetchSessionDetail, applySessionDetail],
   );
@@ -663,14 +678,24 @@ export function WorkspaceIdeView({
   }, [sessionsRefreshKey, selectedId, streaming, loadDetail]);
 
   useEffect(() => {
-    if (!selectedId) { lastWsSyncedSidRef.current = null; setDetail(null); return; }
-    if (skipNextDetailLoadRef.current) { skipNextDetailLoadRef.current = false; lastWsSyncedSidRef.current = selectedId; return; }
+    if (!selectedId) {
+      lastWsSyncedSidRef.current = null;
+      setDetail(null);
+      setSessionLoading(false);
+      setSessionLoadError(null);
+      return;
+    }
+    if (skipNextDetailLoadRef.current) {
+      skipNextDetailLoadRef.current = false;
+      lastWsSyncedSidRef.current = selectedId;
+      setSessionLoading(false);
+      setSessionLoadError(null);
+      return;
+    }
     const shouldSyncWs = lastWsSyncedSidRef.current !== selectedId;
     lastWsSyncedSidRef.current = selectedId;
     void loadDetail(selectedId, { syncWorkspace: shouldSyncWs }).catch(() => {
-      setDetail(null); setSelectedId(null);
-      setSessionErrorRef.current(selectedId, null);
-      onSessionChangeRef.current?.(null);
+      setDetail(null);
     });
   }, [selectedId, loadDetail]);
 
@@ -1555,7 +1580,46 @@ export function WorkspaceIdeView({
       ),
     [persistedMessages, streaming, eng.liveUsage, streamElapsedSec, modelSelection],
   );
-  const showWelcome = persistedMessages.length === 0 && !optimisticUserText && !streaming && !arenaState && !inlineSquad.run && inlineSetupCards.length === 0;
+  const hasActiveTurnOrCard = Boolean(
+    optimisticUserText || streaming || arenaState || inlineSquad.run || inlineSetupCards.length > 0,
+  );
+  const loadedSessionId = detail?.session.session.id ?? null;
+  const paneMode = resolveWorkspacePaneMode({
+    selectedId,
+    loadedSessionId,
+    persistedMessageCount: persistedMessages.length,
+    hasActiveTurnOrCard,
+    loading: sessionLoading,
+    loadError: sessionLoadError,
+  });
+
+  const handleDeleteEmptySession = useCallback(async () => {
+    if (!selectedId || deletingEmptySession) return;
+    setDeletingEmptySession(true);
+    try {
+      await apiRequest(`/api/v1/sessions/${selectedId}`, { method: 'DELETE' });
+      const deletedId = selectedId;
+      setDetail(null);
+      setSelectedId(null);
+      setSessionLoadError(null);
+      setSessionLoading(false);
+      setSessionError(deletedId, null);
+      onSessionChange?.(null);
+      onSessionsMutated?.();
+    } catch (err) {
+      setSessionLoadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeletingEmptySession(false);
+    }
+  }, [selectedId, deletingEmptySession, onSessionChange, onSessionsMutated, setSessionError]);
+
+  const handleStartNewChatFromEmpty = useCallback(() => {
+    setDetail(null);
+    setSelectedId(null);
+    setSessionLoadError(null);
+    setSessionLoading(false);
+    onSessionChange?.(null);
+  }, [onSessionChange]);
   const companionRouteLabels = useMemo(
     () => buildCompanionRouteLabelsMap({ attachedChips, bots, modelSelection, cliHarnesses, cliPrefsMap, resolveRoute: resolveRouteForSelection, describeSelectionLabel }),
     [attachedChips, bots, modelSelection, cliHarnesses, cliPrefsMap, resolveRouteForSelection, describeSelectionLabel],
@@ -1834,7 +1898,7 @@ export function WorkspaceIdeView({
           </div>
         )}
 
-        {showWelcome ? (
+        {paneMode === 'welcome' ? (
           <WorkspaceWelcomeHero
             t={t}
             isZh={isZh}
@@ -1864,6 +1928,25 @@ export function WorkspaceIdeView({
               focusComposerAtEnd('/connect ');
             }}
             onShuffleSuggestions={() => setSuggestionBatch((n) => n + 1)}
+          />
+        ) : paneMode !== 'stream' ? (
+          <EmptySessionDetailView
+            mode={paneMode}
+            session={detail && detail.session.session.id === selectedId ? detail.session.session : null}
+            error={sessionLoadError}
+            deleting={deletingEmptySession}
+            composerNode={renderComposerCard('above')}
+            errorBannerNode={chatError ? renderChatErrorBanner(chatError) : null}
+            onRetry={() => {
+              if (!selectedId) return;
+              void loadDetail(selectedId, { syncWorkspace: true }).catch(() => {});
+            }}
+            onPrefillTitle={(title) => {
+              setDraft(title);
+              focusComposerAtEnd(title);
+            }}
+            onDeleteSession={() => void handleDeleteEmptySession()}
+            onNewChat={handleStartNewChatFromEmpty}
           />
         ) : (
           <WorkspaceMessageStream

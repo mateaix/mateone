@@ -280,7 +280,7 @@ export async function openHtml5FilesInCodeReader(
         openGitStudio({
           rootPath: '.',
           tab: 'reader',
-          path: file.name,
+          path: null,
           previewMode: true,
           openNonce: nextOpenNonce(),
           snippet: {
@@ -301,7 +301,7 @@ export async function openHtml5FilesInCodeReader(
         openGitStudio({
           rootPath: '.',
           tab: 'reader',
-          path: file.name,
+          path: null,
           previewMode: kind !== null,
           previewMarkdown: isMarkdownFilePath(file.name),
           openNonce: nextOpenNonce(),
@@ -320,6 +320,100 @@ export async function openHtml5FilesInCodeReader(
   }
 
   return { opened, skipped };
+}
+
+export interface OpenAttachedFileInput {
+  name: string;
+  path?: string | null;
+  content?: string | null;
+}
+
+function isAbsoluteLocalPath(p: string): boolean {
+  return p.startsWith('/') || p.startsWith('~/') || /^[a-zA-Z]:[\\/]/.test(p);
+}
+
+function isPlaceholderAttachmentContent(content: string): boolean {
+  return content.startsWith('[Binary attachment:') || content.startsWith('[Local folder:');
+}
+
+/**
+ * Opens a chat-attached file (from the composer tray or a sent/optimistic message bubble)
+ * in Code & Git Studio reader/preview mode, preferring the real disk path with fallback
+ * to embedded attachment content when the file is virtual or no longer on disk.
+ */
+export async function openAttachedFileInCodeReader(
+  input: OpenAttachedFileInput,
+): Promise<boolean> {
+  const name = input.name?.trim() || '';
+  const rawPath = input.path?.trim() || '';
+  const content = input.content ?? '';
+  const trimmedContent = content.trim();
+
+  if (rawPath && isAbsoluteLocalPath(rawPath)) {
+    let targets: DesktopOpenCodeTarget[] = [];
+    const tauri = getTauriInternals();
+    if (tauri) {
+      try {
+        const res = await tauri.invoke<DesktopOpenCodeTarget[]>('resolve_open_code_targets_cmd', {
+          paths: [rawPath],
+        });
+        if (Array.isArray(res) && res.length > 0) {
+          targets = res;
+        }
+      } catch {
+        // Fall back to pure-JS path splitting on older desktop shells.
+      }
+    }
+    if (targets.length === 0) {
+      targets = resolveDroppedPathsFallback([rawPath]);
+    }
+
+    const target = targets[0];
+    if (target && (!target.filePath || isParseableForCodeReader(target.filePath))) {
+      const details = buildOpenGitStudioDetails([target], nextOpenNonce());
+      if (details.length > 0) {
+        if (
+          trimmedContent &&
+          !isPlaceholderAttachmentContent(trimmedContent) &&
+          target.filePath
+        ) {
+          const suggested = name || target.filePath;
+          details[0].snippet = {
+            code: content,
+            suggestedPath: suggested,
+            title: suggested,
+            sizeBytes: content.length,
+          };
+        }
+        await waitForLocalRuntimeReady(3000);
+        addRecentWorkspaceRoot(details[0].rootPath);
+        openGitStudio(details[0]);
+        return true;
+      }
+    }
+  }
+
+  if (trimmedContent && !trimmedContent.startsWith('[Local folder:')) {
+    const displayName = name || rawPath.replace(/\\/g, '/').split('/').pop() || 'attachment.txt';
+    const kind = getReaderPreviewKind(displayName);
+    openGitStudio({
+      rootPath: '.',
+      tab: 'reader',
+      path: null,
+      previewMode: kind !== null,
+      previewMarkdown: isMarkdownFilePath(displayName),
+      openNonce: nextOpenNonce(),
+      snippet: {
+        code: content,
+        suggestedPath: displayName,
+        title: displayName,
+        sizeBytes: content.length,
+      },
+    });
+    return true;
+  }
+
+  return false;
 }
 
 /**

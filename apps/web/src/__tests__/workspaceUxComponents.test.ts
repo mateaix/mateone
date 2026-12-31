@@ -77,6 +77,27 @@ describe('parseUserDisplayParts with pasted-text', () => {
     expect(parsed.attachments[0].label).toBe('Stack "1"');
     expect(parsed.attachments[0].content).toBe('err1\nerr2');
   });
+
+  it('extracts attached-file name, path, content and handles attachment-only messages', () => {
+    const raw = `<attached-file name="对抗性-Review-结论.md" path="/Users/mate/Desktop/对抗性-Review-结论.md">\n# 结论\n</attached-file>\n\n这个是啥`;
+    const parsed = parseUserDisplayParts(raw);
+    expect(parsed.bodyText).toBe('这个是啥');
+    expect(parsed.attachments).toHaveLength(1);
+    expect(parsed.attachments[0]).toEqual({
+      kind: 'attached-file',
+      label: '对抗性-Review-结论.md',
+      path: '/Users/mate/Desktop/对抗性-Review-结论.md',
+      content: '# 结论',
+      lineCount: undefined,
+    });
+
+    const onlyAtt = parseUserDisplayParts(
+      `<attached-file name="对抗性-Review-结论.md">\n# 结论\n</attached-file>`,
+    );
+    expect(onlyAtt.bodyText).toBe('');
+    expect(onlyAtt.attachments[0].kind).toBe('attached-file');
+    expect(onlyAtt.attachments[0].path).toBeUndefined();
+  });
 });
 
 describe('CollapsibleUserMessage helpers', () => {

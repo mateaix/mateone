@@ -4,6 +4,7 @@ import {
   extractChannelPayload,
   installDesktopOpenFilesListener,
   isMarkdownFilePath,
+  openAttachedFileInCodeReader,
   openDroppedPathsInCodeReader,
   resolveDroppedPathsFallback,
   type DesktopOpenCodeTarget,
@@ -244,5 +245,86 @@ describe('desktopOpenFiles', () => {
     for (const uti of ['public.folder', 'public.source-code', 'net.daringfireball.markdown']) {
       expect(allContentTypes.has(uti)).toBe(true);
     }
+  });
+
+  it('opens chat-attached files from disk path, virtual content, and binary disk path', async () => {
+    const dispatched: OpenGitStudioDetail[] = [];
+    const fakeStorage = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => fakeStorage.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          fakeStorage.set(k, v);
+        },
+        removeItem: (k: string) => {
+          fakeStorage.delete(k);
+        },
+      },
+      dispatchEvent: (ev: Event) => {
+        if (ev.type === OPEN_GIT_STUDIO_EVENT) {
+          dispatched.push((ev as CustomEvent<OpenGitStudioDetail>).detail);
+        }
+        return true;
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true } as Response)),
+    );
+
+    // 1. Absolute disk path (.md) with embedded fallback content
+    const okDisk = await openAttachedFileInCodeReader({
+      name: '对抗性-Review-结论.md',
+      path: '/Users/mate/Desktop/对抗性-Review-结论.md',
+      content: '# 结论\n\n细节内容',
+    });
+    expect(okDisk).toBe(true);
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]).toMatchObject({
+      rootPath: '/Users/mate/Desktop',
+      tab: 'reader',
+      path: '对抗性-Review-结论.md',
+      previewMode: true,
+      previewMarkdown: true,
+      snippet: {
+        code: '# 结论\n\n细节内容',
+        suggestedPath: '对抗性-Review-结论.md',
+      },
+    });
+
+    // 2. Virtual-only content (no path)
+    const okVirtual = await openAttachedFileInCodeReader({
+      name: 'notes.md',
+      content: '# Hello virtual',
+    });
+    expect(okVirtual).toBe(true);
+    expect(dispatched).toHaveLength(2);
+    expect(dispatched[1]).toMatchObject({
+      rootPath: '.',
+      tab: 'reader',
+      path: null,
+      previewMode: true,
+      previewMarkdown: true,
+      snippet: {
+        code: '# Hello virtual',
+        suggestedPath: 'notes.md',
+      },
+    });
+
+    // 3. Binary disk path (.pdf) does NOT attach placeholder content as fallback snippet
+    const okPdf = await openAttachedFileInCodeReader({
+      name: 'report.pdf',
+      path: '/Users/mate/Docs/report.pdf',
+      content: '[Binary attachment: report.pdf (120 KB)]',
+    });
+    expect(okPdf).toBe(true);
+    expect(dispatched).toHaveLength(3);
+    expect(dispatched[2]).toMatchObject({
+      rootPath: '/Users/mate/Docs',
+      tab: 'reader',
+      path: 'report.pdf',
+      previewMode: true,
+    });
+    expect(dispatched[2].snippet).toBeUndefined();
   });
 });

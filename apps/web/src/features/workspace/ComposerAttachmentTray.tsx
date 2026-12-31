@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   Database,
+  FileCode2,
   FileText,
   Image as ImageIcon,
   Lock,
@@ -10,6 +11,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { openAttachedFileInCodeReader } from '../../lib/desktopOpenFiles';
 import { openDbDrawer } from '../database/dbApi';
 import {
   AppIconBadge,
@@ -317,6 +319,7 @@ export function ComposerAttachmentTray({
             const isSkill = chip.type === 'skill';
             const isMcp = chip.type === 'mcp';
             const isDb = chip.type === 'db';
+            const isLocalFile = chip.type === 'local-file';
 
             const appIds = isAppChip ? chip.key.slice(4).split('+').filter(Boolean) : [];
             const resolvedApps = isAppChip ? resolveScenarioApps(appIds) : [];
@@ -339,14 +342,16 @@ export function ComposerAttachmentTray({
                 ? getAppDisplayName(singleApp, isZh)
                 : isComboApp && comboMeta?.matchedName
                   ? comboMeta.matchedName
-                  : isSkill || isMcp
+                  : isSkill || isMcp || isLocalFile
                     ? chip.label
                     : isDb
                       ? `@db:${chip.label}`
                       : `@${chip.label}`;
             const chipTitle = isAppCreatorChip
               ? t('hero.appCreatorTitle')
-              : isAppChip
+              : isLocalFile
+                ? chip.path || chip.label
+                : isAppChip
                 ? isComboApp && comboMeta?.matchedName
                   ? `${chip.label}${chip.path ? ` · ${chip.path}` : ''}`
                   : chip.path || chip.label
@@ -409,6 +414,8 @@ export function ComposerAttachmentTray({
                   <Wrench className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-info-icon)' }} />
                 ) : isDb ? (
                   <Database className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-success-icon)' }} />
+                ) : isLocalFile ? (
+                  <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-accent-icon)' }} />
                 ) : null}
                 {isDb ? (
                   <button
@@ -436,6 +443,21 @@ export function ComposerAttachmentTray({
                       </span>
                     )}
                     {chip.readOnly && <Lock className="h-2.5 w-2.5 text-emerald-500" />}
+                  </button>
+                ) : isLocalFile ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void openAttachedFileInCodeReader({
+                        name: chip.label,
+                        path: chip.path,
+                        content: chip.content,
+                      })
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1 font-mono hover:underline"
+                    title={chip.path || chip.label}
+                  >
+                    <span>{chipText}</span>
                   </button>
                 ) : (
                   <span className={has3dBadge ? 'font-medium' : 'font-mono'}>{chipText}</span>

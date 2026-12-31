@@ -223,7 +223,7 @@ export function GitStudioView({
     setReaderExtraPaths(initialTarget.paths ?? []);
     if (initialTarget.openNonce !== undefined) setReaderOpenNonce(initialTarget.openNonce);
     if (initialTarget.line !== undefined) setReaderLine(initialTarget.line ?? null);
-    if (initialTarget.snippet !== undefined) setReaderSnippet(initialTarget.snippet ?? null);
+    setReaderSnippet(initialTarget.snippet ?? null);
     setReaderPreviewMode(Boolean(initialTarget.previewMode || initialTarget.previewMarkdown));
     if (initialTarget.prNumber !== undefined) setPrNumber(initialTarget.prNumber ?? null);
     if (initialTarget.prUrl !== undefined) setPrUrl(initialTarget.prUrl ?? null);

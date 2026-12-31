@@ -672,8 +672,9 @@ export async function resolveAttachedContextPure(
         }
       }
       if (chip.type === 'local-file') {
-        const pathAttr = chip.path ? ` path="${chip.path}"` : '';
-        return `<attached-file name="${chip.label}"${pathAttr}>\n${chip.content ?? ''}\n</attached-file>`;
+        const escapedLabel = chip.label.replace(/"/g, '&quot;');
+        const pathAttr = chip.path ? ` path="${chip.path.replace(/"/g, '&quot;')}"` : '';
+        return `<attached-file name="${escapedLabel}"${pathAttr}>\n${chip.content ?? ''}\n</attached-file>`;
       }
       if (chip.type === 'pasted-text') {
         return serializePastedTextTag(chip);

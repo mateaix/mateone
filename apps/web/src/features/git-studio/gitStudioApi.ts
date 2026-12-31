@@ -16,7 +16,7 @@ export interface CodeSnippetPayload {
 export interface OpenGitStudioDetail {
   rootPath: string;
   tab?: GitStudioTab;
-  path?: string;
+  path?: string | null;
   paths?: string[];
   openNonce?: number;
   line?: number;

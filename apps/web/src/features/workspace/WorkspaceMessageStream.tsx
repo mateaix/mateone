@@ -123,7 +123,11 @@ export interface WorkspaceMessageStreamProps<TTool extends { status: string; nam
   onSetModelSelection: (val: string) => void;
   onRetryUnanswered?: (prompt: string, nextSelection?: string) => void;
   onClearError: () => void;
-  onInspectAttachment: (kind: string, label: string) => void;
+  onInspectAttachment: (
+    kind: string,
+    label: string,
+    meta?: { path?: string; content?: string },
+  ) => void;
   onQuote: (text: string) => void;
   onEditMessage: (text: string) => void;
   onCommitInlineEdit?: (msg: SessionMessage, nextText: string) => Promise<void>;
@@ -862,7 +866,10 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                                 </button>
                               );
                             }
-                            const canInspect = att.kind === 'file' || att.kind === 'git-diff';
+                            const canInspect =
+                              att.kind === 'file' ||
+                              att.kind === 'git-diff' ||
+                              att.kind === 'attached-file';
                             if (!canInspect) {
                               return (
                                 <span
@@ -886,8 +893,15 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                               <button
                                 key={`${att.kind}-${att.label}-${aIdx}`}
                                 type="button"
-                                onClick={() => onInspectAttachment(att.kind, att.label)}
-                                className="mo-hover inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                                data-testid={`user-attachment-${att.kind}`}
+                                title={att.path || att.label}
+                                onClick={() =>
+                                  onInspectAttachment(att.kind, att.label, {
+                                    path: att.path,
+                                    content: att.content,
+                                  })
+                                }
+                                className="mo-hover inline-flex cursor-pointer select-none items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
                                 style={{
                                   backgroundColor: 'var(--mo-bg-surface)',
                                   borderColor: 'var(--mo-border-default)',
@@ -896,7 +910,12 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                               >
                                 <FileCode2
                                   className="h-3 w-3 shrink-0"
-                                  style={{ color: 'var(--mo-fg-secondary)' }}
+                                  style={{
+                                    color:
+                                      att.kind === 'attached-file'
+                                        ? 'var(--mo-tone-accent-icon)'
+                                        : 'var(--mo-fg-secondary)',
+                                  }}
                                 />
                                 <span>{att.label}</span>
                               </button>
@@ -1198,6 +1217,94 @@ export function WorkspaceMessageStream<TTool extends { status: string; name: str
                       color: 'var(--mo-fg-primary)',
                     }}
                   >
+                    {parsedOpt.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {parsedOpt.attachments.map((att, aIdx) => {
+                          const canInspect =
+                            att.kind === 'file' ||
+                            att.kind === 'git-diff' ||
+                            att.kind === 'attached-file';
+                          if (att.kind === 'pasted-text' && att.content) {
+                            return (
+                              <button
+                                key={`${att.kind}-${att.label}-${aIdx}`}
+                                type="button"
+                                onClick={() =>
+                                  setPreviewPastedText({
+                                    title: att.label,
+                                    content: att.content!,
+                                    lineCount: att.lineCount,
+                                  })
+                                }
+                                className="mo-hover inline-flex cursor-pointer select-none items-center gap-1 rounded-md border px-2 py-0.5 text-[11px]"
+                                style={{
+                                  backgroundColor: 'var(--mo-bg-surface)',
+                                  borderColor: 'var(--mo-border-default)',
+                                  color: 'var(--mo-fg-secondary)',
+                                }}
+                                title={t('composer.pastedTextPreviewTitle')}
+                              >
+                                <FileText
+                                  className="h-3 w-3 shrink-0"
+                                  style={{ color: 'var(--mo-accent-primary)' }}
+                                />
+                                <span className="font-medium">{att.label}</span>
+                              </button>
+                            );
+                          }
+                          if (!canInspect) {
+                            return (
+                              <span
+                                key={`${att.kind}-${att.label}-${aIdx}`}
+                                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                                style={{
+                                  backgroundColor: 'var(--mo-bg-surface)',
+                                  borderColor: 'var(--mo-border-default)',
+                                  color: 'var(--mo-fg-secondary)',
+                                }}
+                              >
+                                <FileCode2
+                                  className="h-3 w-3 shrink-0"
+                                  style={{ color: 'var(--mo-fg-secondary)' }}
+                                />
+                                <span>{att.label}</span>
+                              </span>
+                            );
+                          }
+                          return (
+                            <button
+                              key={`${att.kind}-${att.label}-${aIdx}`}
+                              type="button"
+                              data-testid={`user-attachment-${att.kind}`}
+                              title={att.path || att.label}
+                              onClick={() =>
+                                onInspectAttachment(att.kind, att.label, {
+                                  path: att.path,
+                                  content: att.content,
+                                })
+                              }
+                              className="mo-hover inline-flex cursor-pointer select-none items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                              style={{
+                                backgroundColor: 'var(--mo-bg-surface)',
+                                borderColor: 'var(--mo-border-default)',
+                                color: 'var(--mo-fg-secondary)',
+                              }}
+                            >
+                              <FileCode2
+                                className="h-3 w-3 shrink-0"
+                                style={{
+                                  color:
+                                    att.kind === 'attached-file'
+                                      ? 'var(--mo-tone-accent-icon)'
+                                      : 'var(--mo-fg-secondary)',
+                                }}
+                              />
+                              <span>{att.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     {parsedOpt.images.length > 0 && (
                       <UserMessageImageStrip
                         images={parsedOpt.images}

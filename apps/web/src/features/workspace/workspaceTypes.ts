@@ -724,7 +724,7 @@ export function deriveSessionTitle(prompt: string): string {
 
 export function parseUserDisplayParts(raw: string): {
   quoteText: string | null;
-  attachments: Array<{ kind: string; label: string; content?: string; lineCount?: number }>;
+  attachments: Array<{ kind: string; label: string; path?: string; content?: string; lineCount?: number }>;
   images: ParsedImageAttachment[];
   bodyText: string;
 } {
@@ -737,25 +737,28 @@ export function parseUserDisplayParts(raw: string): {
     return '';
   });
   const { images, cleanedText: withoutImages } = parseAttachedImagesFromPrompt(withoutQuote);
-  const attachments: Array<{ kind: string; label: string; content?: string; lineCount?: number }> = [];
+  const attachments: Array<{ kind: string; label: string; path?: string; content?: string; lineCount?: number }> = [];
   const tagPattern =
     /<(file|git-diff|attached-file|companion|memory|pasted-text|extra-dir)\b([^>]*)>([\s\S]*?)<\/\1>\s*/g;
   const body = withoutImages
     .replace(tagPattern, (_full, tag: string, attrs: string, inner: string) => {
       const attrMatch = /(?:path|name|title|label)="([^"]*)"/.exec(attrs);
       const label = (attrMatch?.[1] || tag).replace(/&quot;/g, '"');
+      const pathMatch = /\bpath="([^"]*)"/.exec(attrs);
+      const path = pathMatch?.[1]?.replace(/&quot;/g, '"') || undefined;
       const linesMatch = /\blines="(\d+)"/.exec(attrs);
       const lineCount = linesMatch ? Number(linesMatch[1]) : undefined;
       if (tag === 'pasted-text' || tag === 'attached-file') {
-        attachments.push({ kind: tag, label, content: inner.trim(), lineCount });
+        attachments.push({ kind: tag, label, path, content: inner.trim(), lineCount });
       } else {
-        attachments.push({ kind: tag, label });
+        attachments.push({ kind: tag, label, path });
       }
       return '';
     })
     .trim();
   const hasRichAttachment =
-    images.length > 0 || attachments.some((a) => a.kind === 'pasted-text');
+    images.length > 0 ||
+    attachments.some((a) => a.kind === 'pasted-text' || a.kind === 'attached-file');
   const fallbackBody = hasRichAttachment ? '' : (withoutImages.trim() || raw);
   return { quoteText, attachments, images, bodyText: body || fallbackBody };
 }

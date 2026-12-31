@@ -5,7 +5,7 @@ import { apiRequest } from '../../lib/api';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { CONNECTION_CHANGED_EVENT, getConnectionConfig } from '../../lib/connection';
 import { installDesktopDragDropListener } from '../../lib/desktopDragDrop';
-import { openDroppedPathsInCodeReader, openHtml5FilesInCodeReader } from '../../lib/desktopOpenFiles';
+import { openAttachedFileInCodeReader, openDroppedPathsInCodeReader, openHtml5FilesInCodeReader } from '../../lib/desktopOpenFiles';
 import { cancelLocalCliTurn, discoverLocalModelsDualPlane, fetchWorkspaceTree, prewarmCodexAppServer, probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { markSessionUnread, shouldMarkSessionUnreadOnFinish } from '../../components/sidebarUnread';
 import { memoryApi, buildScopedMemoryContextBlock } from '../../lib/localMemoryStore';
@@ -1920,7 +1920,15 @@ export function WorkspaceIdeView({
             onSetModelSelection={handleModelSelectionChange}
             onRetryUnanswered={handleRetryUnanswered}
             onClearError={() => setSessionError(selectedId, null)}
-            onInspectAttachment={(kind, label) => {
+            onInspectAttachment={(kind, label, meta) => {
+              if (kind === 'attached-file') {
+                void openAttachedFileInCodeReader({
+                  name: label,
+                  path: meta?.path,
+                  content: meta?.content,
+                });
+                return;
+              }
               setInspectorOpen(true);
               if (kind === 'git-diff') {
                 setInspectorTab('diff');

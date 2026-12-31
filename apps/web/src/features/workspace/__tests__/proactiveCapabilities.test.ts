@@ -7,7 +7,7 @@ import {
   readAlwaysOnSkillSlugs,
   toggleAlwaysOnSkill,
 } from '../proactiveCapabilities';
-import { buildSkillAndMcpSystemPrompt } from '../skillMcpContext';
+import { buildSkillAndMcpSystemPrompt, consumeLaunchContextFromUrl } from '../skillMcpContext';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -132,5 +132,18 @@ describe('proactiveCapabilities', () => {
     const prompt = buildSkillAndMcpSystemPrompt([], 'http://127.0.0.1:18084', []);
     expect(prompt).toContain('[ATTACHED SKILLS]');
     expect(prompt).toContain('/code-review');
+  });
+
+  it('hydrates built-in skill slugs from /chat?skill=<builtin> URL params', () => {
+    const fakeHistory = { replaceState: vi.fn() };
+    vi.stubGlobal('window', {
+      location: { pathname: '/chat', search: '?skill=product-prd' },
+      history: fakeHistory,
+    });
+    const chips = consumeLaunchContextFromUrl([], [], [], 'http://127.0.0.1:8084');
+    expect(chips).toHaveLength(1);
+    expect(chips[0].type).toBe('skill');
+    expect(chips[0].label).toBe('/product-prd');
+    expect(fakeHistory.replaceState).toHaveBeenCalledTimes(1);
   });
 });

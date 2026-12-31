@@ -266,7 +266,8 @@ export function consumeLaunchContextFromUrl(
   }
 
   if (skillSlug) {
-    const found = skills.find(
+    const mergedSkills = mergeCatalogWithBuiltinSkills(skills, detectStoredIsZh());
+    const found = mergedSkills.find(
       (s) => s.slug.toLowerCase() === skillSlug.toLowerCase() || s.id === skillSlug,
     );
     if (found) {

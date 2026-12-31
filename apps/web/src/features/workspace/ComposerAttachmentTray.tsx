@@ -11,7 +11,10 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { openAttachedFileInCodeReader } from '../../lib/desktopOpenFiles';
+import { openAttachedFileInCodeReader, isMarkdownFilePath } from '../../lib/desktopOpenFiles';
+import { getReaderPreviewKind } from '../git-studio/codeReaderPreview';
+import { openGitStudio } from '../git-studio/gitStudioApi';
+import { getStoredWorkspaceRoot } from './workspaceTypes';
 import { openDbDrawer } from '../database/dbApi';
 import {
   AppIconBadge,
@@ -320,6 +323,7 @@ export function ComposerAttachmentTray({
             const isMcp = chip.type === 'mcp';
             const isDb = chip.type === 'db';
             const isLocalFile = chip.type === 'local-file';
+            const isWorkspaceFile = chip.type === 'file' && Boolean(chip.path);
 
             const appIds = isAppChip ? chip.key.slice(4).split('+').filter(Boolean) : [];
             const resolvedApps = isAppChip ? resolveScenarioApps(appIds) : [];
@@ -414,7 +418,7 @@ export function ComposerAttachmentTray({
                   <Wrench className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-info-icon)' }} />
                 ) : isDb ? (
                   <Database className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-success-icon)' }} />
-                ) : isLocalFile ? (
+                ) : isLocalFile || isWorkspaceFile ? (
                   <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--mo-tone-accent-icon)' }} />
                 ) : null}
                 {isDb ? (
@@ -456,6 +460,24 @@ export function ComposerAttachmentTray({
                     }
                     className="inline-flex cursor-pointer items-center gap-1 font-mono hover:underline"
                     title={chip.path || chip.label}
+                  >
+                    <span>{chipText}</span>
+                  </button>
+                ) : isWorkspaceFile && chip.path ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openGitStudio({
+                        rootPath: getStoredWorkspaceRoot() || '.',
+                        tab: 'reader',
+                        path: chip.path,
+                        previewMode: getReaderPreviewKind(chip.path) !== null,
+                        previewMarkdown: isMarkdownFilePath(chip.path),
+                        openNonce: Date.now(),
+                      })
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1 font-mono hover:underline"
+                    title={chip.path}
                   >
                     <span>{chipText}</span>
                   </button>

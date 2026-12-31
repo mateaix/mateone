@@ -548,7 +548,10 @@ export function WorkflowRunnerModal({
                     ))}
                   </div>
 
-                  {activeRun && (activeRun.status === 'failed' || activeRun.status === 'handoff') && (
+                  {activeRun &&
+                    (activeRun.status === 'failed' ||
+                      activeRun.status === 'handoff' ||
+                      activeRun.status === 'completed') && (
                     <div className="flex justify-end pt-1">
                       <UiButton
                         data-testid="workflow-runner-handoff-btn"

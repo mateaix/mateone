@@ -242,6 +242,10 @@ describe('database connector integration', () => {
       'Mateone-db',
       'prod_pg',
     ]);
+    expect(extractInlineDbMentions('@db:"Prod Billing DB" 巡检报告 @db:\'Core Analytics\'')).toEqual([
+      'Prod Billing DB',
+      'Core Analytics',
+    ]);
     expect(extractInlineDbMentions('/db prod-pg count active users')).toEqual(['prod-pg']);
     expect(extractInlineDbMentions('普通文本无数据库引用')).toEqual([]);
 

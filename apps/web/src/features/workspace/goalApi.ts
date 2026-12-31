@@ -168,7 +168,7 @@ export async function createSessionGoal(
       sessionId: input.sessionId ?? null,
       title,
       objective,
-      acceptanceCriteria: input.acceptanceCriteria ?? undefined,
+      acceptanceCriteria: input.acceptanceCriteria?.trim() || objective,
       maxTurns: limits.maxTurns,
       budgetTokens: limits.budgetTokens,
       noProgressLimit: limits.noProgressLimit,

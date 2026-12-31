@@ -192,11 +192,9 @@ public class SchedulerApplicationService {
         if (!"active".equalsIgnoreCase(schedule.status())) {
             throw new DomainException(ErrorCode.CONFLICT, "error.scheduler.paused", Map.of("scheduleId", schedule.id()), "Schedule is paused: " + schedule.id());
         }
-        String src = defaultStr(sourceHint, "webhook");
-        String summary = (payloadSummary == null || payloadSummary.isBlank())
-                ? "Triggered by inbound webhook (" + src + ")"
-                : "[" + src + "] " + payloadSummary.trim();
-        return executeRunInternal(schedule, new TriggerRunCommand("webhook", Boolean.TRUE, Boolean.FALSE, summary));
+        // Pass null outputSummary so executeRunInternal actually runs the configured script/agent
+        // instead of short-circuiting with a placeholder summary.
+        return executeRunInternal(schedule, new TriggerRunCommand("webhook", Boolean.TRUE, Boolean.FALSE, null));
     }
 
     protected ScheduleRun executeRunInternal(Schedule schedule, TriggerRunCommand cmd) {

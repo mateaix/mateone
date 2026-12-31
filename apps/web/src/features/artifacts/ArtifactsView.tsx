@@ -62,12 +62,14 @@ const STARTER_PROMPTS = [
 
 export function ArtifactsView({
   initialArtifactId,
+  initialVersion,
   onOpenMobileMenu,
   desktopSidebarCollapsed,
   onToggleDesktopSidebar,
   onLaunchInChat,
 }: WorkbenchChromeProps & {
   initialArtifactId?: string | null;
+  initialVersion?: number | null;
   onLaunchInChat: (prompt: string) => void;
 }) {
   const { t } = useI18n();
@@ -170,6 +172,7 @@ export function ArtifactsView({
       <>
         <ArtifactStudioView
           artifactId={selectedId}
+          initialVersion={initialVersion}
           blenderAvailable={Boolean(blender?.available)}
           onOpenMobileMenu={onOpenMobileMenu}
           desktopSidebarCollapsed={desktopSidebarCollapsed}

@@ -158,7 +158,8 @@ class SchedulerControllerTest {
                                 {
                                   "name": "Webhook Triggered Job",
                                   "cronExpr": "*/10 * * * *",
-                                  "promptOrCommand": "Sync GitHub events"
+                                  "executionMode": "script",
+                                  "promptOrCommand": "echo webhook-executed-ok"
                                 }
                                 """))
                 .andExpect(status().isOk())
@@ -172,7 +173,7 @@ class SchedulerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fireSource").value("webhook"))
                 .andExpect(jsonPath("$.data.status").value("completed"))
-                .andExpect(jsonPath("$.data.outputSummary").value("[github] pull_request synchronize"));
+                .andExpect(jsonPath("$.data.outputSummary").value(org.hamcrest.Matchers.containsString("webhook-executed-ok")));
 
         mockMvc.perform(post("/api/v1/webhooks/whk_does_not_exist")
                         .contentType(MediaType.APPLICATION_JSON)

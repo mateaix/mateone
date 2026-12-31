@@ -19,6 +19,7 @@ import {
 } from '../lib/localPathLinks';
 import { openPathInEditor, revealPathInFileManager } from '../lib/localRuntime';
 import { openGitStudio } from '../features/git-studio/gitStudioApi';
+import { openAttachedFileInCodeReader } from '../lib/desktopOpenFiles';
 import { getStoredWorkspaceRoot } from '../features/workspace/workspaceTypes';
 
 interface ContextMenuState {
@@ -80,9 +81,20 @@ export function LocalFileLinkChip({
 
   const handleOpenInCodeReader = () => {
     const liveRoot = getStoredWorkspaceRoot();
-    const { relPath } = resolveLivePaths();
+    const { relPath, absPath } = resolveLivePaths();
+    const hasRoot = Boolean(liveRoot && liveRoot !== '.');
+    const isAbs =
+      absPath.startsWith('/') || absPath.startsWith('~/') || /^[a-zA-Z]:[\\/]/.test(absPath);
+    if (!hasRoot && isAbs) {
+      void openAttachedFileInCodeReader({
+        name: absPath.split(/[\\/]/).pop() || absPath,
+        path: absPath,
+      });
+      setMenu(null);
+      return;
+    }
     openGitStudio({
-      rootPath: liveRoot && liveRoot !== '.' ? liveRoot : '',
+      rootPath: hasRoot ? liveRoot : '',
       tab: 'reader',
       path: relPath,
       line: fileRef.line,

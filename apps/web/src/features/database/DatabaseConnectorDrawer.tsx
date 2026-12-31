@@ -2537,7 +2537,17 @@ export function DatabaseConnectorDrawer({
                   onAskAiToFix={
                     onAttachToChat
                       ? (prompt) => {
-                          onAttachToChat(prompt);
+                          const connName = activeConn?.name?.trim();
+                          const dbTag = connName
+                            ? /\s/.test(connName)
+                              ? `@db:"${connName}"`
+                              : `@db:${connName}`
+                            : '';
+                          const fullPrompt =
+                            dbTag && !prompt.trimStart().startsWith('@db:')
+                              ? `${dbTag} ${prompt}`
+                              : prompt;
+                          onAttachToChat(fullPrompt);
                           if (!isPage) onClose();
                         }
                       : undefined

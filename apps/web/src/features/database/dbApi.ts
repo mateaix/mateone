@@ -547,10 +547,11 @@ export function extractInlineDbMentions(text: string): string[] {
     seen.add(key);
     out.push(clean);
   };
-  const re = /(?:^|[\s(（])@db:([A-Za-z0-9._\-\u4e00-\u9fa5]+)/g;
+  const re = /(?:^|[\s(（])@db:(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9._\-\u4e00-\u9fa5]+))/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
-    if (m[1]) add(m[1]);
+    const token = m[1] || m[2] || m[3];
+    if (token) add(token);
   }
   const slash = parseDbSlashCommand(text);
   if (slash?.action === 'query' && slash.target) {

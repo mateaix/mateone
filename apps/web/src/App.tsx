@@ -40,7 +40,7 @@ import { clearActiveWorkspaceToPureChat, hydrateDiscoveredProjects } from './fea
 import { hydrateAppsStateFromRuntime } from './features/apps/appsStore';
 import { LAUNCH_APPS_IN_CHAT_EVENT } from './features/apps/AppDraftChatCard';
 import { LAUNCH_WORKFLOW_CHAT_EVENT } from './features/workflow/workflowApi';
-import { writeDraftStorage } from './features/workspace/workspaceTypes';
+import { getStoredWorkspaceRoot, writeDraftStorage } from './features/workspace/workspaceTypes';
 import {
   getLatestResumableTurn,
   scheduleIdleTask,
@@ -177,6 +177,11 @@ function WorkspaceRoot() {
     const raw = new URLSearchParams(window.location.search).get('id');
     return raw && raw.trim() ? raw.trim() : null;
   });
+  const [activeArtifactVersion, setActiveArtifactVersion] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = Number(new URLSearchParams(window.location.search).get('v'));
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : null;
+  });
   const [gitStudioTarget, setGitStudioTarget] = useState<OpenGitStudioDetail | null>(null);
 
   const bumpSessions = useCallback(() => {
@@ -199,14 +204,25 @@ function WorkspaceRoot() {
     const onOpenArtifact = (ev: Event) => {
       const detail = (ev as CustomEvent<ParsedArtifactLink>).detail;
       if (!detail?.id) return;
+      const nextVersion =
+        detail.version && Number.isFinite(detail.version) && detail.version > 0
+          ? Math.floor(detail.version)
+          : null;
       setActiveArtifactId(detail.id);
+      setActiveArtifactVersion(nextVersion);
       setSection('artifacts');
       setLastMainSection('artifacts');
       setActiveSessionId(null);
       setSelectedCompanion(null);
-      const nextUrl = `/artifacts?id=${encodeURIComponent(detail.id)}`;
+      const nextUrl = nextVersion
+        ? `/artifacts?id=${encodeURIComponent(detail.id)}&v=${nextVersion}`
+        : `/artifacts?id=${encodeURIComponent(detail.id)}`;
       if (window.location.pathname + window.location.search !== nextUrl) {
-        window.history.pushState({ section: 'artifacts', artifactId: detail.id }, '', nextUrl);
+        window.history.pushState(
+          { section: 'artifacts', artifactId: detail.id, artifactVersion: nextVersion },
+          '',
+          nextUrl,
+        );
       }
     };
     window.addEventListener(OPEN_ARTIFACT_EVENT, onOpenArtifact);
@@ -261,10 +277,14 @@ function WorkspaceRoot() {
       }
       setActiveSessionId(parseSessionIdFromSearch(window.location.search));
       if (nextSec === 'artifacts') {
-        const nextId = new URLSearchParams(window.location.search).get('id');
+        const qs = new URLSearchParams(window.location.search);
+        const nextId = qs.get('id');
+        const nextV = Number(qs.get('v'));
         setActiveArtifactId(nextId && nextId.trim() ? nextId.trim() : null);
+        setActiveArtifactVersion(Number.isFinite(nextV) && nextV > 0 ? Math.floor(nextV) : null);
       } else {
         setActiveArtifactId(null);
+        setActiveArtifactVersion(null);
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -587,6 +607,7 @@ function WorkspaceRoot() {
       />
     ) : section === 'database' ? (
       <DatabaseWorkbenchView
+        workspaceRoot={getStoredWorkspaceRoot()}
         {...workbenchChrome}
         onAttachToChat={(prompt) => {
           sendWorkbenchPromptToChat(prompt);
@@ -602,6 +623,7 @@ function WorkspaceRoot() {
     ) : section === 'artifacts' ? (
       <ArtifactsView
         initialArtifactId={activeArtifactId}
+        initialVersion={activeArtifactVersion}
         {...workbenchChrome}
         onLaunchInChat={(prompt) => {
           sendWorkbenchPromptToChat(prompt);

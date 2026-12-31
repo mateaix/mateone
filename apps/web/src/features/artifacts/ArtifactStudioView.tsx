@@ -65,6 +65,7 @@ interface RuntimeLogEntry {
 
 export function ArtifactStudioView({
   artifactId,
+  initialVersion,
   blenderAvailable,
   onOpenMobileMenu,
   desktopSidebarCollapsed,
@@ -74,6 +75,7 @@ export function ArtifactStudioView({
   onLaunchInChat,
 }: {
   artifactId: string;
+  initialVersion?: number | null;
   blenderAvailable: boolean;
   onOpenMobileMenu?: () => void;
   desktopSidebarCollapsed?: boolean;
@@ -134,10 +136,10 @@ export function ArtifactStudioView({
 
   useEffect(() => {
     setLoading(true);
-    setViewedVersion(0);
+    setViewedVersion(initialVersion && initialVersion > 0 ? initialVersion : 0);
     setRuntimeLogs([]);
-    void load();
-  }, [load]);
+    void load(initialVersion && initialVersion > 0 ? initialVersion : undefined);
+  }, [load, initialVersion]);
 
   // Listen to live sandbox runtime telemetry messages (errors / open-comment requests)
   useEffect(() => {

@@ -42,10 +42,12 @@ public class GoalApplicationService {
 
     public SessionGoal createGoal(String accountId, CreateGoalCommand cmd) {
         if (cmd == null || cmd.title() == null || cmd.title().isBlank()
-                || cmd.objective() == null || cmd.objective().isBlank()
-                || cmd.acceptanceCriteria() == null || cmd.acceptanceCriteria().isBlank()) {
-            throw new DomainException(ErrorCode.BAD_REQUEST, "error.goal.fields_required", "title, objective, and acceptanceCriteria are required");
+                || cmd.objective() == null || cmd.objective().isBlank()) {
+            throw new DomainException(ErrorCode.BAD_REQUEST, "error.goal.fields_required", "title and objective are required");
         }
+        String acceptance = (cmd.acceptanceCriteria() == null || cmd.acceptanceCriteria().isBlank())
+                ? cmd.objective().trim()
+                : cmd.acceptanceCriteria().trim();
         String sessionId = (cmd.sessionId() == null || cmd.sessionId().isBlank())
                 ? "sess_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
                 : cmd.sessionId().trim();
@@ -59,7 +61,7 @@ public class GoalApplicationService {
                 accountId,
                 cmd.title().trim(),
                 cmd.objective().trim(),
-                cmd.acceptanceCriteria().trim(),
+                acceptance,
                 "active",
                 0,
                 null,

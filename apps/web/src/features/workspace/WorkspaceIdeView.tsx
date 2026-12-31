@@ -1033,6 +1033,12 @@ export function WorkspaceIdeView({
       const goalCmd = parseGoalSlashCommand(rawUserText);
       if (goalCmd) {
         if (goalCmd.action === 'open-dialog') { sessionGoal.openCreateDialog(); return; }
+        if (goalCmd.action === 'list') {
+          if (!(await tryStartConversationalSetup(rawInput, activeQuote))) {
+            sessionGoal.openCreateDialog();
+          }
+          return;
+        }
         if (goalCmd.action === 'set') { void sessionGoal.startGoal(goalCmd.objective); return; }
         if (goalCmd.action === 'clear') { void sessionGoal.clearGoal(); return; }
         if (goalCmd.action === 'pause') { void sessionGoal.pauseGoal(); return; }

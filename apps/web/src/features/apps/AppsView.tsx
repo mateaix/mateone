@@ -126,7 +126,7 @@ function ComboBadgeWithPicker({
                 aria-pressed={active}
                 className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110"
                 style={{
-                  backgroundColor: swatchTheme.mid,
+                  background: `linear-gradient(135deg, ${swatchTheme.light}, ${swatchTheme.mid})`,
                   boxShadow: active
                     ? '0 0 0 2px var(--mo-bg-surface), 0 0 0 3.5px var(--mo-border-focus)'
                     : 'inset 0 0 0 1px rgba(0, 0, 0, 0.08)',

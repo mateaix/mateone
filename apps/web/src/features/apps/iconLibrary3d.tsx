@@ -43,9 +43,12 @@ export const JEWEL_COLOR_ORDER: readonly JewelColorId[] = [
 
 function makeMineralTheme(
   tone: MineralToneId,
+  highlight: string,
   light: string,
   mid: string,
   deep: string,
+  dark: string,
+  glow: string,
 ): AppIconTheme {
   return {
     tone,
@@ -53,29 +56,29 @@ function makeMineralTheme(
     wellBorder: `var(--mo-tone-${tone}-border)`,
     wellFg: `var(--mo-tone-${tone}-fg)`,
     wellIcon: `var(--mo-tone-${tone}-icon)`,
-    highlight: `var(--mo-tone-${tone}-bg)`,
+    highlight,
     light,
     mid,
     deep,
-    dark: `var(--mo-tone-${tone}-fg)`,
-    glow: `var(--mo-tone-${tone}-bg)`,
+    dark,
+    glow,
     accent: `var(--mo-tone-${tone}-fg)`,
   };
 }
 
-// Quiet Mineral & Ink palette: 11 distinct desaturated mineral swatches mapped to 6 semantic tones
+// Restrained matte-mineral ceramic 3D palette mapped to 6 canonical Quiet Mineral tones
 export const JEWEL_COLOR_THEMES: Record<JewelColorId, AppIconTheme> = {
-  cobalt: makeMineralTheme('accent', '#4e77d6', '#2656c9', '#1e4499'),
-  indigo: makeMineralTheme('accent', '#5e75c9', '#3b59b5', '#2a3f85'),
-  sky: makeMineralTheme('info', '#3e92a3', '#1f7a8c', '#155966'),
-  teal: makeMineralTheme('info', '#37969b', '#1b7d82', '#146368'),
-  green: makeMineralTheme('success', '#3d9f5e', '#238847', '#1d753c'),
-  emerald: makeMineralTheme('success', '#38936d', '#1f7a53', '#175e40'),
-  amber: makeMineralTheme('warning', '#c99f38', '#b3861b', '#856412'),
-  orange: makeMineralTheme('warning', '#c98646', '#b26a27', '#8a501b'),
-  crimson: makeMineralTheme('danger', '#d1555c', '#b4232c', '#8c1b22'),
-  violet: makeMineralTheme('violet', '#8c6ed4', '#6f4cc2', '#5b3ba8'),
-  magenta: makeMineralTheme('violet', '#ab66a3', '#8e4585', '#6e3267'),
+  cobalt: makeMineralTheme('accent', '#eef2f8', '#6f8ec2', '#4b6b9e', '#36507a', '#22334f', 'rgba(54, 80, 122, 0.16)'),
+  indigo: makeMineralTheme('accent', '#eff1f7', '#7682b3', '#545f8f', '#3e476e', '#272d47', 'rgba(62, 71, 110, 0.16)'),
+  sky: makeMineralTheme('info', '#eef4f6', '#6999ab', '#477688', '#335866', '#203842', 'rgba(51, 88, 102, 0.16)'),
+  teal: makeMineralTheme('info', '#edf4f4', '#5e999a', '#3f7678', '#2d5859', '#1c3839', 'rgba(45, 88, 89, 0.16)'),
+  green: makeMineralTheme('success', '#eef4ef', '#6b9d79', '#4a7a58', '#355c40', '#203a28', 'rgba(53, 92, 64, 0.16)'),
+  emerald: makeMineralTheme('success', '#edf4f0', '#5c967e', '#3e735d', '#2d5645', '#1c382c', 'rgba(45, 86, 69, 0.16)'),
+  amber: makeMineralTheme('warning', '#f7f3e8', '#bf9d58', '#9c7a36', '#755924', '#4a3715', 'rgba(117, 89, 36, 0.16)'),
+  orange: makeMineralTheme('warning', '#f7f0ea', '#bd855b', '#99623b', '#734729', '#4a2d19', 'rgba(115, 71, 41, 0.16)'),
+  crimson: makeMineralTheme('danger', '#f7ecec', '#b87678', '#965154', '#6f383a', '#452224', 'rgba(111, 56, 58, 0.16)'),
+  violet: makeMineralTheme('violet', '#f2eff7', '#8d7cb5', '#6b5a94', '#504270', '#33294a', 'rgba(80, 66, 112, 0.16)'),
+  magenta: makeMineralTheme('violet', '#f6eff5', '#a4779c', '#82567a', '#613d5b', '#3e263a', 'rgba(97, 61, 91, 0.16)'),
 };
 
 const COLOR_ALIASES: Record<string, JewelColorId> = {

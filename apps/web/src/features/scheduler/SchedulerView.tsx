@@ -94,7 +94,11 @@ type ViewTab = 'tasks' | 'history' | 'pipelines';
 
 export function SchedulerView({
   onOpenSession,
-}: { onOpenSession?: (sessionId: string) => void } = {}) {
+  onSessionsMutated,
+}: {
+  onOpenSession?: (sessionId: string) => void;
+  onSessionsMutated?: () => void;
+} = {}) {
   const { t, locale } = useI18n();
 
   const [viewTab, setViewTab] = useState<ViewTab>('tasks');
@@ -388,6 +392,8 @@ export function SchedulerView({
       });
       setNotice(t('scheduler.noticeRun', { status: run.status, phase: run.phase }));
       await refresh(true);
+      onSessionsMutated?.();
+      window.dispatchEvent(new Event('mateone:sessions-updated'));
     } finally {
       window.clearTimeout(earlyRefresh);
       setRunningNow(false);
@@ -418,6 +424,8 @@ export function SchedulerView({
       }
       setNotice(t('scheduler.webhook.testTriggered'));
       await refresh(true);
+      onSessionsMutated?.();
+      window.dispatchEvent(new Event('mateone:sessions-updated'));
     } finally {
       window.clearTimeout(earlyRefresh);
       setRunningNow(false);

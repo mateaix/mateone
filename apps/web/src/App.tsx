@@ -188,6 +188,12 @@ function WorkspaceRoot() {
 
   const activeSessionIdRef = useRef<string | null>(activeSessionId);
   activeSessionIdRef.current = activeSessionId;
+  const lastChatSessionIdRef = useRef<string | null>(activeSessionId);
+  useEffect(() => {
+    if (section === 'chat') {
+      lastChatSessionIdRef.current = activeSessionId;
+    }
+  }, [section, activeSessionId]);
 
   useEffect(() => {
     const onOpenArtifact = (ev: Event) => {
@@ -284,6 +290,9 @@ function WorkspaceRoot() {
     if (!isSettingsSection(next)) {
       setLastMainSection(next);
     }
+    if (next === 'git') {
+      setGitStudioTarget(null);
+    }
     if (sessionId !== undefined) {
       setActiveSessionId(sessionId);
     }
@@ -303,6 +312,19 @@ function WorkspaceRoot() {
       }
     }
   }, [activeSessionId]);
+
+  const sendWorkbenchPromptToChat = useCallback(
+    (prompt: string, explicitSessionId?: string | null) => {
+      const targetSid =
+        explicitSessionId !== undefined ? explicitSessionId : lastChatSessionIdRef.current;
+      setPrefillDraft({ text: prompt, nonce: Date.now() });
+      if (!targetSid) {
+        setNewChatNonce((n) => n + 1);
+      }
+      navigateSection('chat', targetSid);
+    },
+    [navigateSection],
+  );
 
   const handleStartCompanionChat = useCallback(
     (bot: SidebarBotSummary, initialPrompt?: string, opts?: { forceNew?: boolean }) => {
@@ -423,16 +445,14 @@ function WorkspaceRoot() {
       const detail = (ev as CustomEvent<{ prompt?: string }>).detail;
       const text = detail?.prompt?.trim();
       if (!text) return;
-      setPrefillDraft({ text, nonce: Date.now() });
-      setSection('chat');
-      setLastMainSection('chat');
+      sendWorkbenchPromptToChat(text);
     };
     window.addEventListener(LAUNCH_WORKFLOW_CHAT_EVENT, onWfChat);
     return () => {
       window.removeEventListener(LAUNCH_APPS_IN_CHAT_EVENT, onLaunch);
       window.removeEventListener(LAUNCH_WORKFLOW_CHAT_EVENT, onWfChat);
     };
-  }, [launchAppsInFreshChat]);
+  }, [launchAppsInFreshChat, sendWorkbenchPromptToChat]);
 
   useEffect(() => {
     if (!profile || shouldUseLocalWorkspaceStore() || !getStoredToken()) {
@@ -562,28 +582,21 @@ function WorkspaceRoot() {
           navigateSection('chat', sid ?? null);
         }}
         onSendToChat={(prompt) => {
-          const targetSid = gitStudioTarget?.returnSessionId ?? null;
-          setPrefillDraft({ text: prompt, nonce: Date.now() });
-          if (!targetSid) setNewChatNonce((n) => n + 1);
-          navigateSection('chat', targetSid);
+          sendWorkbenchPromptToChat(prompt, gitStudioTarget?.returnSessionId ?? undefined);
         }}
       />
     ) : section === 'database' ? (
       <DatabaseWorkbenchView
         {...workbenchChrome}
         onAttachToChat={(prompt) => {
-          setPrefillDraft({ text: prompt, nonce: Date.now() });
-          setNewChatNonce((n) => n + 1);
-          navigateSection('chat', null);
+          sendWorkbenchPromptToChat(prompt);
         }}
       />
     ) : section === 'api-studio' ? (
       <ApiTestWorkbenchView
         {...workbenchChrome}
         onAttachToChat={(prompt) => {
-          setPrefillDraft({ text: prompt, nonce: Date.now() });
-          setNewChatNonce((n) => n + 1);
-          navigateSection('chat', null);
+          sendWorkbenchPromptToChat(prompt);
         }}
       />
     ) : section === 'artifacts' ? (
@@ -591,9 +604,7 @@ function WorkspaceRoot() {
         initialArtifactId={activeArtifactId}
         {...workbenchChrome}
         onLaunchInChat={(prompt) => {
-          setPrefillDraft({ text: prompt, nonce: Date.now() });
-          setNewChatNonce((n) => n + 1);
-          navigateSection('chat', null);
+          sendWorkbenchPromptToChat(prompt);
         }}
       />
     ) : section === 'models' ? (
@@ -606,23 +617,22 @@ function WorkspaceRoot() {
     ) : section === 'devices' ? (
       <DevicesView onNavigateSsh={() => navigateSection('ssh')} />
     ) : section === 'scheduler' ? (
-      <SchedulerView onOpenSession={(sid) => navigateSection('chat', sid)} />
+      <SchedulerView
+        onOpenSession={(sid) => navigateSection('chat', sid)}
+        onSessionsMutated={bumpSessions}
+      />
     ) : section === 'ssh' ? (
       <SshOpsWorkbenchView
         {...workbenchChrome}
         onAttachToChat={(prompt) => {
-          setPrefillDraft({ text: prompt, nonce: Date.now() });
-          setNewChatNonce((n) => n + 1);
-          navigateSection('chat', null);
+          sendWorkbenchPromptToChat(prompt);
         }}
       />
     ) : section === 'memory' ? (
       <MemoryView
         {...workbenchChrome}
         onAttachToChat={(prompt) => {
-          setPrefillDraft({ text: prompt, nonce: Date.now() });
-          setNewChatNonce((n) => n + 1);
-          navigateSection('chat', null);
+          sendWorkbenchPromptToChat(prompt);
         }}
       />
     ) : section === 'im' ? (
@@ -631,13 +641,17 @@ function WorkspaceRoot() {
       <SkillHubView
         onLaunchAppInChat={(app) => launchAppsInFreshChat({ appIds: [app.id] })}
         onLaunchInChat={(params) => {
-          const qs = new URLSearchParams(window.location.search);
+          const qs = new URLSearchParams();
           if (params.skillSlug) qs.set('skill', params.skillSlug);
           if (params.mcpTool) qs.set('mcp', params.mcpTool);
           if (params.mcpServerId) qs.set('mcp', params.mcpServerId);
           setSection('chat');
+          setLastMainSection('chat');
+          setSelectedCompanion(null);
           setActiveSessionId(null);
-          window.history.pushState(null, '', `/chat?${qs.toString()}`);
+          setNewChatNonce((n) => n + 1);
+          const nextUrl = qs.toString() ? `/chat?${qs.toString()}` : '/chat';
+          window.history.pushState({ section: 'chat', sessionId: null }, '', nextUrl);
           setTimeout(() => {
             window.dispatchEvent(new CustomEvent('mateone:attach-context', { detail: params }));
           }, 60);
@@ -652,6 +666,7 @@ function WorkspaceRoot() {
         initialSessionId={activeSessionId}
         newChatNonce={newChatNonce}
         prefillDraft={prefillDraft}
+        onPrefillDraftConsumed={() => setPrefillDraft(null)}
         sessionsRefreshKey={sessionsRefreshKey}
         onSessionsMutated={bumpSessions}
         desktopSidebarCollapsed={desktopSidebarCollapsed}

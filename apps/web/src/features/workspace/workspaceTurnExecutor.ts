@@ -439,7 +439,30 @@ export async function adoptArenaWinnerPure<TTool>(params: {
     onSessionsMutated,
   } = params;
   const winner = side === 'left' ? arenaState.left : arenaState.right;
-  if (!winner.buffer.trim()) return;
+  const serializedTools: PersistedToolCallItem[] = Array.isArray(winner.tools)
+    ? winner.tools
+        .map((tool) => {
+          const item = tool as Record<string, unknown>;
+          const toolName = String(item.toolName ?? item.name ?? '').trim();
+          const toolCallId = String(item.toolCallId ?? item.id ?? '').trim();
+          if (!toolName || !toolCallId) return null;
+          const out: PersistedToolCallItem = {
+            toolCallId,
+            toolName,
+            inputPreview: String(item.inputPreview ?? item.preview ?? ''),
+            outputPreview:
+              typeof item.outputPreview === 'string'
+                ? item.outputPreview
+                : typeof item.liveOutput === 'string'
+                  ? item.liveOutput
+                  : undefined,
+            status: item.status === 'error' ? 'error' : 'done',
+          };
+          return out;
+        })
+        .filter((x): x is PersistedToolCallItem => x !== null)
+    : [];
+  if (!winner.buffer.trim() && serializedTools.length === 0) return;
   if (!arenaState.userMessagePersisted) {
     await apiRequest(`/api/v1/sessions/${arenaState.sessionId}/messages`, {
       method: 'POST',
@@ -458,6 +481,7 @@ export async function adoptArenaWinnerPure<TTool>(params: {
       harnessKind: winner.routeOverride?.cliHarnessKind ?? activeHarness,
       senderName: winner.companionName ?? winner.label,
       contentText: mergeThinkingIntoContent(winner.thinking, winner.buffer),
+      toolCallsJson: serializedTools.length > 0 ? JSON.stringify(serializedTools) : undefined,
       usageJson: JSON.stringify({
         inputTokens: winner.inputTokens,
         outputTokens: winner.outputTokens,
@@ -1332,6 +1356,36 @@ export async function persistUserTurnUpfront(params: {
   }
 }
 
+function createToolCallCapture(
+  onToolCall?: (ev: CliToolCallEvent) => void,
+  onToolResult?: (ev: CliToolResultEvent) => void,
+) {
+  const map = new Map<string, PersistedToolCallItem>();
+  return {
+    handleToolCall: (ev: CliToolCallEvent) => {
+      map.set(ev.toolCallId, {
+        toolCallId: ev.toolCallId,
+        toolName: ev.toolName,
+        inputPreview: ev.inputPreview ?? '',
+        status: 'done',
+      });
+      onToolCall?.(ev);
+    },
+    handleToolResult: (ev: CliToolResultEvent) => {
+      const prev = map.get(ev.toolCallId);
+      map.set(ev.toolCallId, {
+        toolCallId: ev.toolCallId,
+        toolName: prev?.toolName ?? ev.toolName,
+        inputPreview: prev?.inputPreview ?? '',
+        outputPreview: ev.outputPreview ?? prev?.outputPreview,
+        status: ev.isError ? 'error' : 'done',
+      });
+      onToolResult?.(ev);
+    },
+    snapshot: (): PersistedToolCallItem[] => Array.from(map.values()),
+  };
+}
+
 export async function executeLocalModelTurnAndPersist(params: {
   targetSessionId: string;
   activeHarness: string;
@@ -1370,6 +1424,7 @@ export async function executeLocalModelTurnAndPersist(params: {
   onSessionsMutated?: () => void;
 }): Promise<boolean> {
   let streamedLocalText = '';
+  const toolCapture = createToolCallCapture(params.onToolCall, params.onToolResult);
   try {
     const history = params.priorMessages
       .filter((m) => m.contentText?.trim())
@@ -1424,8 +1479,8 @@ export async function executeLocalModelTurnAndPersist(params: {
           engine: 'rust-llm-bridge/local',
           signal: params.signal,
           onThinking: params.onThinking,
-          onToolCall: params.onToolCall,
-          onToolResult: params.onToolResult,
+          onToolCall: toolCapture.handleToolCall,
+          onToolResult: toolCapture.handleToolResult,
           onDelta: (delta) => {
             streamedLocalText += delta;
             params.onDelta(delta);
@@ -1507,7 +1562,8 @@ export async function executeLocalModelTurnAndPersist(params: {
         params.cliThinkingRef.current,
         streamedLocalText,
       );
-      if (partialAssistant.trim()) {
+      const capturedTools = toolCapture.snapshot();
+      if (partialAssistant.trim() || capturedTools.length > 0) {
         const parsedMagpie = params.localModelMeta
           ? parseMagpieModelDisplay(params.localModelMeta)
           : null;
@@ -1518,6 +1574,7 @@ export async function executeLocalModelTurnAndPersist(params: {
           composedPrompt: params.composedPrompt,
           skipUserPersistence: params.skipUserPersistence,
           assistantContent: partialAssistant,
+          toolCallsJson: capturedTools.length > 0 ? JSON.stringify(capturedTools) : undefined,
           usageJson: JSON.stringify({
             engine:
               params.localModelMeta?.runtime === 'magpie' ? 'magpie-router' : 'local-model',
@@ -1595,6 +1652,7 @@ export async function executeCustomBridgeTurnAndPersist(params: {
   onSessionsMutated?: () => void;
 }): Promise<boolean> {
   let streamedCustomText = '';
+  const toolCapture = createToolCallCapture(params.onToolCall, params.onToolResult);
   try {
     const customRes = await runCustomProviderViaLocalBridgePure({
       providerId: params.providerId,
@@ -1611,8 +1669,8 @@ export async function executeCustomBridgeTurnAndPersist(params: {
       signal: params.signal,
       callbacks: {
         onThinking: params.onThinking,
-        onToolCall: params.onToolCall,
-        onToolResult: params.onToolResult,
+        onToolCall: toolCapture.handleToolCall,
+        onToolResult: toolCapture.handleToolResult,
         onDelta: (delta) => {
           streamedCustomText += delta;
           params.onDelta(delta);
@@ -1659,7 +1717,8 @@ export async function executeCustomBridgeTurnAndPersist(params: {
         params.cliThinkingRef.current,
         streamedCustomText,
       );
-      if (partialAssistant.trim()) {
+      const capturedTools = toolCapture.snapshot();
+      if (partialAssistant.trim() || capturedTools.length > 0) {
         const providerLabel =
           params.providers.find((p) => p.id === params.providerId)?.name ?? params.providerId;
         await persistUserAndAssistantTurn({
@@ -1669,6 +1728,7 @@ export async function executeCustomBridgeTurnAndPersist(params: {
           composedPrompt: params.composedPrompt,
           skipUserPersistence: params.skipUserPersistence,
           assistantContent: partialAssistant,
+          toolCallsJson: capturedTools.length > 0 ? JSON.stringify(capturedTools) : undefined,
           usageJson: JSON.stringify({
             engine: `custom/${params.providerId}`,
             model: params.explicitModelId,

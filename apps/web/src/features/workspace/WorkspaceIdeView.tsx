@@ -146,6 +146,7 @@ export function WorkspaceIdeView({
   initialSessionId = null,
   newChatNonce = 0,
   prefillDraft = null,
+  onPrefillDraftConsumed,
   sessionsRefreshKey = 0,
   onSessionsMutated,
   desktopSidebarCollapsed = false,
@@ -162,6 +163,7 @@ export function WorkspaceIdeView({
   initialSessionId?: string | null;
   newChatNonce?: number;
   prefillDraft?: { text: string; nonce: number } | null;
+  onPrefillDraftConsumed?: () => void;
   sessionsRefreshKey?: number;
   onSessionsMutated?: () => void;
   desktopSidebarCollapsed?: boolean;
@@ -322,6 +324,8 @@ export function WorkspaceIdeView({
   const focusComposerNow = useCallback(() => { setTimeout(() => textareaRef.current?.focus(), 0); }, []);
   const skillMcp = useSkillMcpPalette({ skills, setAttachedChips, focusComposer: focusComposerNow });
   const inlineSquad = useInlineSquad({ cliHarnesses, cliPrefsMap, localModels, workspaceRoot, isZh, locale });
+  const dismissInlineSquadRef = useRef<() => void>(() => {});
+  dismissInlineSquadRef.current = inlineSquad.dismiss;
   const [copiedLoginCmd, setCopiedLoginCmd] = useState(false);
 
   const {
@@ -417,6 +421,7 @@ export function WorkspaceIdeView({
     setQuotedText(null);
     setAttachedChips([]);
     resetArenaRef.current();
+    dismissInlineSquadRef.current();
     setInlineSetupCards([]);
     setShowCliOptions(false);
     setShowCwdEditor(false);
@@ -438,6 +443,7 @@ export function WorkspaceIdeView({
     setQuotedText(null);
     setAttachedChips([]);
     clearArenaOnlyRef.current();
+    dismissInlineSquadRef.current();
     setInlineSetupCards([]);
     setShowCliOptions(false);
   }, [initialSessionId, resetToFreshChat]);
@@ -454,10 +460,11 @@ export function WorkspaceIdeView({
     if (!prefillDraft || !prefillDraft.text) return;
     setDraft(prefillDraft.text);
     setCaretPos(prefillDraft.text.length);
+    onPrefillDraftConsumed?.();
     setTimeout(() => {
       textareaRef.current?.focus();
     }, 30);
-  }, [prefillDraft]);
+  }, [prefillDraft, onPrefillDraftConsumed]);
 
   useEffect(() => {
     if (!selectedCompanion) return;
@@ -724,6 +731,7 @@ export function WorkspaceIdeView({
       setQuotedText(null);
       setAttachedChips([]);
       clearArenaOnlyRef.current();
+      dismissInlineSquadRef.current();
       setInlineSetupCards([]);
       if (!sid) {
         clearPendingNewSessionView();
@@ -1531,6 +1539,9 @@ export function WorkspaceIdeView({
     return clientY >= composerRect.top - 72 ? 'attach' : 'preview';
   }, []);
 
+  const dropZoneRef = useRef<'preview' | 'attach'>('preview');
+  dropZoneRef.current = dropZone;
+
   useEffect(() => {
     return installDesktopDragDropListener({
       priority: 'scoped',
@@ -1550,7 +1561,7 @@ export function WorkspaceIdeView({
       },
       onDrop: (paths, pos) => {
         const dpr = window.devicePixelRatio || 1;
-        const zone = pos ? resolveDropZoneFromClientY(pos.y / dpr) : dropZone;
+        const zone = pos ? resolveDropZoneFromClientY(pos.y / dpr) : dropZoneRef.current;
         setDraggingFiles(false);
         setDropZone('preview');
         if (zone === 'attach') {
@@ -1560,7 +1571,7 @@ export function WorkspaceIdeView({
         }
       },
     });
-  }, [handleAttachDroppedPaths, resolveDropZoneFromClientY, dropZone]);
+  }, [handleAttachDroppedPaths, resolveDropZoneFromClientY]);
   const collabPanels = useWorkspaceCollabPanels();
   const { rewindTarget, setRewindTarget, handleForkFromMessage, handleConfirmRewind, handleCommitInlineEdit } =
     useSessionBranching({ selectedId, detail, streaming, locale, setDetail, selectSession, onRestoreDraft: handleEditMessage, onResendAfterRewind: (nextText, priorMessages) => handleSendStream(nextText, [], { priorMessagesOverride: priorMessages }), onSessionsMutated });
@@ -1683,6 +1694,17 @@ export function WorkspaceIdeView({
       }}
       onCaretChange={setCaretPos}
       onSend={() => void handleSendStream()}
+      onSteerWhileStreaming={() => {
+        turnQueue.enqueueAndSteerTurn({
+          text: draft,
+          chips: attachedChips,
+          quotedText,
+        });
+        setDraft('');
+        setCaretPos(0);
+        setQuotedText(null);
+        setAttachedChips([]);
+      }}
       fileInputRef={fileInputRef}
       onInsertComposerChar={insertComposerChar}
       modelSelection={modelSelection}
@@ -2061,23 +2083,22 @@ export function WorkspaceIdeView({
             onStartThreadFromMessage={(msg) => void collabPanels.openThread(selectedId, msg)}
           />
         )}
-      </section>
-
-      {autoResumeNotice && (
-        <div
-          data-testid="auto-resume-notice"
-          className="mx-auto mt-2 flex w-full max-w-3xl items-center justify-between gap-2 rounded-xl border border-blue-500/35 bg-blue-500/10 px-3.5 py-2 text-xs text-blue-600 dark:text-blue-300"
-        >
-          <span>{autoResumeNotice}</span>
-          <button
-            type="button"
-            onClick={() => setAutoResumeNotice(null)}
-            className="cursor-pointer opacity-75 hover:opacity-100"
+        {autoResumeNotice && (
+          <div
+            data-testid="auto-resume-notice"
+            className="mx-auto mb-2 mt-1 flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 rounded-xl border border-blue-500/35 bg-blue-500/10 px-3.5 py-2 text-xs text-blue-600 dark:text-blue-300"
           >
-            关闭
-          </button>
-        </div>
-      )}
+            <span>{autoResumeNotice}</span>
+            <button
+              type="button"
+              onClick={() => setAutoResumeNotice(null)}
+              className="cursor-pointer opacity-75 hover:opacity-100"
+            >
+              关闭
+            </button>
+          </div>
+        )}
+      </section>
 
       {rewindTarget && (
         <Suspense fallback={null}>

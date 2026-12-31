@@ -34,7 +34,7 @@ export async function forkSessionAtMessagePure(params: {
   });
   const targetId = created.session.id;
   const toCopy = detail.messages
-    .filter((m) => m.seq <= upToSeq && m.contentText?.trim())
+    .filter((m) => m.seq <= upToSeq && (Boolean(m.contentText?.trim()) || Boolean(m.toolCallsJson?.trim())))
     .sort((a, b) => a.seq - b.seq);
 
   for (const m of toCopy) {
@@ -44,7 +44,8 @@ export async function forkSessionAtMessagePure(params: {
         role: m.role,
         harnessKind: m.harnessKind || srcSession.harnessKind,
         senderName: m.senderName || (m.role === 'user' ? 'User' : srcSession.harnessKind),
-        contentText: m.contentText,
+        contentText: m.contentText ?? '',
+        toolCallsJson: m.toolCallsJson || undefined,
         usageJson: m.usageJson || undefined,
       }),
     });

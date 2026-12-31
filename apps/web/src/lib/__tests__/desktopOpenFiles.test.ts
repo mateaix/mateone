@@ -327,4 +327,67 @@ describe('desktopOpenFiles', () => {
     });
     expect(dispatched[2].snippet).toBeUndefined();
   });
+
+  it('retains cold-launch targets across StrictMode unmount/remount while health check is pending', async () => {
+    const dispatched: OpenGitStudioDetail[] = [];
+    let resolveHealth!: (res: Response) => void;
+    let subscribeCalls = 0;
+
+    const fakeStorage = new Map<string, string>();
+    vi.stubGlobal('window', {
+      location: { search: '' },
+      localStorage: {
+        getItem: (k: string) => fakeStorage.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          fakeStorage.set(k, v);
+        },
+        removeItem: (k: string) => {
+          fakeStorage.delete(k);
+        },
+      },
+      dispatchEvent: (ev: Event) => {
+        if (ev.type === OPEN_GIT_STUDIO_EVENT) {
+          dispatched.push((ev as CustomEvent<OpenGitStudioDetail>).detail);
+        }
+        return true;
+      },
+      __TAURI_INTERNALS__: {
+        transformCallback: () => 99,
+        invoke: vi.fn(async () => {
+          subscribeCalls += 1;
+          if (subscribeCalls === 1) {
+            return [{ rootPath: '/repo/cold', filePath: 'README.md', tab: 'reader' }];
+          }
+          return [];
+        }),
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveHealth = resolve;
+          }),
+      ),
+    );
+
+    const dispose1 = installDesktopOpenFilesListener();
+    await new Promise((r) => setTimeout(r, 10));
+    dispose1();
+    resolveHealth({ ok: true } as Response);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(dispatched).toHaveLength(0);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true } as Response)),
+    );
+    const dispose2 = installDesktopOpenFilesListener();
+    await new Promise((r) => setTimeout(r, 25));
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0].rootPath).toBe('/repo/cold');
+    expect(dispatched[0].path).toBe('README.md');
+    dispose2();
+  });
 });

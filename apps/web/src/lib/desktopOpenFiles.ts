@@ -416,6 +416,8 @@ export async function openAttachedFileInCodeReader(
   return false;
 }
 
+let retainedColdLaunchTargets: DesktopOpenCodeTarget[] = [];
+
 /**
  * Subscribes to OS-level file/folder open requests (Finder/Explorer "Open With",
  * Dock drops, CLI args, and single-instance forwarding) and routes them directly
@@ -428,18 +430,30 @@ export function installDesktopOpenFilesListener(): () => void {
   let disposed = false;
 
   const dispatchTargets = async (targets: DesktopOpenCodeTarget[]) => {
-    if (disposed || !Array.isArray(targets) || targets.length === 0) return;
+    if (!Array.isArray(targets) || targets.length === 0) return;
+    if (disposed) {
+      retainedColdLaunchTargets.push(...targets);
+      return;
+    }
     const details = buildOpenGitStudioDetails(targets, nextOpenNonce(targets.length));
     if (details.length === 0) return;
 
     await waitForLocalRuntimeReady(5000);
-    if (disposed) return;
+    if (disposed) {
+      retainedColdLaunchTargets.push(...targets);
+      return;
+    }
 
     for (const detail of details) {
       addRecentWorkspaceRoot(detail.rootPath);
       openGitStudio(detail);
     }
   };
+
+  if (retainedColdLaunchTargets.length > 0) {
+    const retained = retainedColdLaunchTargets.splice(0, retainedColdLaunchTargets.length);
+    void dispatchTargets(retained);
+  }
 
   const cbId = tauri.transformCallback((msg) => {
     const payload = extractChannelPayload<DesktopOpenCodeTarget[]>(msg);
@@ -454,7 +468,11 @@ export function installDesktopOpenFilesListener(): () => void {
     })
     .then((initial) => {
       if (Array.isArray(initial) && initial.length > 0) {
-        void dispatchTargets(initial);
+        if (disposed) {
+          retainedColdLaunchTargets.push(...initial);
+        } else {
+          void dispatchTargets(initial);
+        }
       }
     })
     .catch(() => {

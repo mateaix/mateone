@@ -76,17 +76,22 @@ impl GhostPluginRegistry {
         self.plugins.read().get(plugin_id).cloned()
     }
 
-    pub fn call_plugin_tool(
+    pub fn resolve_plugin_tool_call(
         &self,
         plugin_id: &str,
         tool_name: &str,
-        arguments: Value,
-    ) -> McpToolCallResult {
+    ) -> Result<Option<ToolHandler>, McpToolCallResult> {
         let Some(entry) = self.get_plugin(plugin_id) else {
-            return McpToolCallResult::error(format!("Ghost plugin '{}' not found", plugin_id));
+            return Err(McpToolCallResult::error(format!(
+                "Ghost plugin '{}' not found",
+                plugin_id
+            )));
         };
         if !entry.enabled {
-            return McpToolCallResult::error(format!("Ghost plugin '{}' is disabled", plugin_id));
+            return Err(McpToolCallResult::error(format!(
+                "Ghost plugin '{}' is disabled",
+                plugin_id
+            )));
         }
         let tool_declared = entry
             .manifest
@@ -94,17 +99,29 @@ impl GhostPluginRegistry {
             .as_ref()
             .is_some_and(|tools| tools.iter().any(|t| t.name == tool_name));
         if !tool_declared {
-            return McpToolCallResult::error(format!(
+            return Err(McpToolCallResult::error(format!(
                 "Tool '{}' is not declared by ghost plugin '{}'",
                 tool_name, plugin_id
-            ));
+            )));
         }
-        if let Some(handler) = self
+        Ok(self
             .handlers
             .read()
             .get(&(plugin_id.to_string(), tool_name.to_string()))
-            .cloned()
-        {
+            .cloned())
+    }
+
+    pub fn call_plugin_tool(
+        &self,
+        plugin_id: &str,
+        tool_name: &str,
+        arguments: Value,
+    ) -> McpToolCallResult {
+        let handler = match self.resolve_plugin_tool_call(plugin_id, tool_name) {
+            Ok(h) => h,
+            Err(err) => return err,
+        };
+        if let Some(handler) = handler {
             return handler(arguments);
         }
         let payload = serde_json::json!({
@@ -230,7 +247,6 @@ impl GhostPluginRegistry {
                         tool("browser_read", "Read clean text and login-wall status from 1-4 allowlisted URLs"),
                         tool("browser_batch", "Execute 1-12 sequential browser steps in one call"),
                         tool("browser_pdf", "Export the active isolated browser page to PDF"),
-                        tool("browser_open_tab", "Open a browser tab in an allowlisted http/https managed session"),
                     ]),
                     agent_settings: None,
                     host_tools: None,
@@ -325,6 +341,68 @@ impl GhostPluginRegistry {
                     host_tools: None,
                 },
                 "# MateOne Database Connector\n\nConnect PostgreSQL, MySQL/MariaDB/TiDB/OceanBase/PolarDB/StarRocks/Doris, SQLite, SQL Server, ClickHouse, Redis/Valkey, and MongoDB with automatic engine detection, OS Keyring credential storage, SSH tunnel forwarding, AST-level SQL Guard, and real health inspection.",
+            ),
+            (
+                GhostManifest {
+                    id: "mateone-ssh".to_string(),
+                    schema_version: GHOST_MANIFEST_SCHEMA_VERSION,
+                    name: "MateOne SSH & Ops".to_string(),
+                    version: "1.0.0".to_string(),
+                    summary: Some("Managed SSH hosts, SFTP, live metrics, logs, Docker/K8s probing, adversarial review, and batch ops.".to_string()),
+                    launch_mode: Some(GhostLaunchMode::Resident),
+                    locales: Some(GhostManifestLocales { en: "MateOne SSH & Ops".into(), zh_cn: Some("SSH 远程运维".into()), ja: Some("SSH 運用".into()), es: Some("SSH y operaciones".into()), ko: Some("SSH 운영".into()) }),
+                    panel: None,
+                    main_view: None,
+                    task_view: None,
+                    tools: Some(vec![
+                        tool("ssh_hosts_list", "List managed SSH host assets with status and metadata"),
+                        tool("ssh_host_connect", "Connect a managed SSH host asset"),
+                        tool("ssh_sftp_list", "List files in a remote directory via SFTP"),
+                        tool("ssh_sftp_read", "Read a remote text file via SFTP"),
+                        tool("ssh_sftp_write", "Write a remote text file via SFTP"),
+                        tool("ssh_metrics_collect", "Collect CPU, memory, disk, and load metrics"),
+                        tool("ssh_logs_tail", "Tail logs on a managed SSH host"),
+                        tool("ssh_service_manage", "Inspect or manage systemd services"),
+                        tool("ssh_containers_probe", "Probe Docker containers and K8s pods"),
+                        tool("ssh_review_propose", "Propose an adversarial command review"),
+                        tool("ssh_review_status", "Check adversarial review approval status"),
+                        tool("ssh_script_exec", "Execute an approved ops script"),
+                        tool("ssh_batch_exec", "Execute an approved command across multiple hosts"),
+                    ]),
+                    agent_settings: None,
+                    host_tools: None,
+                },
+                "# MateOne SSH & Ops\n\nOperate managed SSH hosts, SFTP files, live metrics, logs, Docker/K8s containers, and adversarial-reviewed commands.",
+            ),
+            (
+                GhostManifest {
+                    id: "mateone-artifacts".to_string(),
+                    schema_version: GHOST_MANIFEST_SCHEMA_VERSION,
+                    name: "MateOne Artifacts & 3D Studio".to_string(),
+                    version: "1.0.0".to_string(),
+                    summary: Some("Publish, inspect, diff, comment on, share, and compile versioned HTML/React/Docs/Slides/3D/Blender artifacts.".to_string()),
+                    launch_mode: Some(GhostLaunchMode::Resident),
+                    locales: Some(GhostManifestLocales { en: "MateOne Artifacts & 3D Studio".into(), zh_cn: Some("Artifacts 与 3D 工坊".into()), ja: Some("Artifacts・3D スタジオ".into()), es: Some("Artifacts y estudio 3D".into()), ko: Some("Artifacts 및 3D 스튜디오".into()) }),
+                    panel: None,
+                    main_view: None,
+                    task_view: None,
+                    tools: Some(vec![
+                        tool("artifact_publish", "Publish or update a versioned Artifact"),
+                        tool("artifact_read", "Read a versioned Artifact's files and metadata"),
+                        tool("artifact_list", "List published Artifacts"),
+                        tool("artifact_diff", "Diff two versions of an Artifact"),
+                        tool("artifact_delete", "Delete an Artifact"),
+                        tool("artifact_data", "Read or write structured Artifact data store"),
+                        tool("artifact_comments", "Read or post spatial/text comments on an Artifact"),
+                        tool("artifact_check", "Validate an Artifact's HTML/JS/3D structure"),
+                        tool("artifact_share", "Create or revoke a share link for an Artifact"),
+                        tool("artifact_templates", "List starter Artifact templates"),
+                        tool("artifact_blender_compile", "Compile a Blender script artifact"),
+                    ]),
+                    agent_settings: None,
+                    host_tools: None,
+                },
+                "# MateOne Artifacts & 3D Studio\n\nPublish rich interactive web apps, reports, slides, charts, and 3D scenes as versioned Artifacts.",
             ),
         ];
 
@@ -557,11 +635,13 @@ mod tests {
         let registry = GhostPluginRegistry::new();
         registry.register_builtin_plugins();
         let enabled = registry.list_plugins(true);
-        assert_eq!(enabled.len(), 7);
+        assert_eq!(enabled.len(), 9);
         assert!(registry.get_plugin("mateone-teams").is_none());
         assert!(registry.get_plugin("mateone-db").is_some());
         assert!(registry.get_plugin("mateone-computer").is_some());
         assert!(registry.get_plugin("mateone-android").is_some());
+        assert!(registry.get_plugin("mateone-ssh").is_some());
+        assert!(registry.get_plugin("mateone-artifacts").is_some());
         let proj = registry
             .get_plugin("mateone-projects")
             .expect("mateone-projects registered");

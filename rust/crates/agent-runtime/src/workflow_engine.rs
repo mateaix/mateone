@@ -95,6 +95,29 @@ impl WorkflowStepAction {
     }
 }
 
+fn extract_mcp_tool_error(body: &str) -> Option<String> {
+    let val: Value = serde_json::from_str(body).ok()?;
+    let is_err = val
+        .get("isError")
+        .or_else(|| val.get("is_error"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if !is_err {
+        return None;
+    }
+    let text = val
+        .get("content")
+        .and_then(Value::as_array)
+        .and_then(|arr| {
+            arr.iter()
+                .filter_map(|item| item.get("text").and_then(Value::as_str))
+                .next()
+        })
+        .or_else(|| val.get("error").and_then(Value::as_str))
+        .unwrap_or("MCP tool returned isError=true");
+    Some(text.to_string())
+}
+
 fn default_on_error() -> String {
     "abort".to_string()
 }
@@ -1204,24 +1227,45 @@ impl WorkflowEngineStore {
                 WorkflowStepAction::Mcp { tool, args } => {
                     let rendered_args = interpolate_json_value(args, &run.variables);
                     let url = format!("{}/v1/tools/call", mcp_base_url());
-                    let resp = http
+                    let mut req_builder = http
                         .post(&url)
                         .timeout(Duration::from_secs(15))
-                        .json(&json!({ "name": tool, "arguments": rendered_args }))
-                        .send()
-                        .await;
+                        .json(&json!({ "name": tool, "arguments": rendered_args }));
+                    if let Some(token) = mateone_core::http_security::configured_local_token() {
+                        req_builder = req_builder
+                            .header("Authorization", format!("Bearer {token}"))
+                            .header("X-MateOne-Local-Token", token);
+                    }
+                    let resp = req_builder.send().await;
                     let duration_ms = started.elapsed().as_millis() as u64;
                     match resp {
                         Ok(r) if r.status().is_success() => {
                             let body = r.text().await.unwrap_or_default();
                             let safe_out = truncate_str(&redact_secrets(&body, secrets), MAX_OUTPUT_CHARS);
-                            if let Some(cap) = step.capture.as_deref().filter(|s| !s.trim().is_empty()) {
-                                run.variables.insert(cap.trim().to_string(), safe_out.clone());
-                            }
-                            if let Some(t) = run.steps.get_mut(idx) {
-                                t.duration_ms = duration_ms;
-                                t.status = "completed".to_string();
-                                t.output = Some(safe_out);
+                            if let Some(mcp_err) = extract_mcp_tool_error(&body) {
+                                if let Some(t) = run.steps.get_mut(idx) {
+                                    t.duration_ms = duration_ms;
+                                    t.status = "failed".to_string();
+                                    t.output = Some(safe_out);
+                                    t.error = Some(redact_secrets(
+                                        &format!("MCP {tool} error: {}", truncate_str(&mcp_err, 300)),
+                                        secrets,
+                                    ));
+                                }
+                                if step.on_error != "continue" {
+                                    run.status = "failed".to_string();
+                                    run.finished_at = Some(Utc::now().timestamp_millis());
+                                    return;
+                                }
+                            } else {
+                                if let Some(cap) = step.capture.as_deref().filter(|s| !s.trim().is_empty()) {
+                                    run.variables.insert(cap.trim().to_string(), safe_out.clone());
+                                }
+                                if let Some(t) = run.steps.get_mut(idx) {
+                                    t.duration_ms = duration_ms;
+                                    t.status = "completed".to_string();
+                                    t.output = Some(safe_out);
+                                }
                             }
                         }
                         Ok(r) => {
@@ -1482,5 +1526,17 @@ mod tests {
         assert_eq!(done.steps[2].status, "completed");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detects_mcp_is_error_payload_on_http_200() {
+        let ok_body = r#"{"isError":false,"content":[{"type":"text","text":"ok"}]}"#;
+        assert!(extract_mcp_tool_error(ok_body).is_none());
+
+        let err_camel = r#"{"isError":true,"content":[{"type":"text","text":"host unreachable"}]}"#;
+        assert_eq!(extract_mcp_tool_error(err_camel).as_deref(), Some("host unreachable"));
+
+        let err_snake = r#"{"is_error":true,"content":[{"type":"text","text":"bad SQL"}]}"#;
+        assert_eq!(extract_mcp_tool_error(err_snake).as_deref(), Some("bad SQL"));
     }
 }

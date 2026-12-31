@@ -160,9 +160,14 @@ async fn main() {
                 shutdown_signal().await;
                 let _ = shutdown_tx.send(true);
             });
+            let mcp_state = McpGatewayState::new();
+            let ext_for_hydrate = mcp_state.external.clone();
+            tokio::spawn(async move {
+                ext_for_hydrate.hydrate_from_local_workspace_file().await;
+            });
             serve_router(
                 bind_addr(&host, port),
-                build_mcp_router(McpGatewayState::new()),
+                build_mcp_router(mcp_state),
                 "mateone-mcp-gateway",
                 shutdown_rx,
             )
@@ -212,9 +217,15 @@ async fn main() {
                 "mateone-relay",
                 shutdown_rx.clone(),
             );
+            let mcp_state =
+                McpGatewayState::with_runtime_base_url(format!("http://127.0.0.1:{runtime_port}"));
+            let ext_for_hydrate = mcp_state.external.clone();
+            tokio::spawn(async move {
+                ext_for_hydrate.hydrate_from_local_workspace_file().await;
+            });
             let mcp = serve_router(
                 bind_addr(&host, mcp_port),
-                build_mcp_router(McpGatewayState::new()),
+                build_mcp_router(mcp_state),
                 "mateone-mcp-gateway",
                 shutdown_rx,
             );
@@ -294,9 +305,15 @@ async fn main() {
                 "mateone-relay",
                 shutdown_rx.clone(),
             );
+            let mcp_state =
+                McpGatewayState::with_runtime_base_url(format!("http://127.0.0.1:{runtime_port}"));
+            let ext_for_hydrate = mcp_state.external.clone();
+            tokio::spawn(async move {
+                ext_for_hydrate.hydrate_from_local_workspace_file().await;
+            });
             let mcp = serve_router(
                 bind_addr(&host, mcp_port),
-                build_mcp_router(McpGatewayState::new()),
+                build_mcp_router(mcp_state),
                 "mateone-mcp-gateway",
                 shutdown_rx.clone(),
             );

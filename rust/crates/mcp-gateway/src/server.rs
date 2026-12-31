@@ -60,10 +60,23 @@ impl McpGatewayState {
 
     pub fn with_runtime_base_url(base_url: impl Into<String>) -> Self {
         let base = base_url.into();
-        let mut s = Self::with_memory_tools(Arc::new(crate::memory_tools::MemoryMcpBridge::with_base_url(base.clone())));
+        let mut s = Self::with_memory_tools(Arc::new(
+            crate::memory_tools::MemoryMcpBridge::with_base_url(base.clone()),
+        ));
+        s.browser_tools = Arc::new(crate::browser_tools::BrowserMcpBridge::with_base_url(
+            base.clone(),
+        ));
+        s.computer_tools = Arc::new(crate::computer_tools::ComputerMcpBridge::with_base_url(
+            base.clone(),
+        ));
+        s.android_tools = Arc::new(crate::android_tools::AndroidMcpBridge::with_base_url(
+            base.clone(),
+        ));
         s.ssh_tools = Arc::new(crate::ssh_tools::SshMcpBridge::with_base_url(base.clone()));
         s.db_tools = Arc::new(crate::db_tools::DbMcpBridge::with_base_url(base.clone()));
-        s.artifact_tools = Arc::new(crate::artifact_tools::ArtifactMcpBridge::with_base_url(base));
+        s.artifact_tools = Arc::new(crate::artifact_tools::ArtifactMcpBridge::with_base_url(
+            base,
+        ));
         s
     }
 
@@ -74,7 +87,8 @@ impl McpGatewayState {
         ghost.install_switchboard_tools(&host);
         let apps = Arc::new(McpAppViewStateStore::new());
         let browser = Arc::new(BrowserSessionManager::new());
-        browser.install_browser_tools(&host);
+        // Legacy in-memory mock `browser_open_tab` is intentionally NOT exposed in tools/list;
+        // real browser automation tools are served by `browser_tools` (`BrowserMcpBridge`).
         let browser_tools = Arc::new(crate::browser_tools::BrowserMcpBridge::new());
         let computer_tools = Arc::new(crate::computer_tools::ComputerMcpBridge::new());
         let android_tools = Arc::new(crate::android_tools::AndroidMcpBridge::new());
@@ -319,6 +333,85 @@ async fn prometheus_metrics(State(state): State<McpGatewayState>) -> impl IntoRe
     )
 }
 
+impl McpGatewayState {
+    async fn dispatch_non_plugin_tool(
+        &self,
+        tool_name: &str,
+        args: Value,
+    ) -> Result<Option<crate::jsonrpc::McpToolCallResult>, String> {
+        if let Ok(res) = self.host.call_tool(tool_name, args.clone()) {
+            return Ok(Some(res));
+        }
+        if let Some(b_res) = self.browser_tools.call_tool(tool_name, args.clone()).await {
+            return Ok(Some(b_res));
+        }
+        if let Some(c_res) = self.computer_tools.call_tool(tool_name, args.clone()).await {
+            return Ok(Some(c_res));
+        }
+        if let Some(a_res) = self.android_tools.call_tool(tool_name, args.clone()).await {
+            return Ok(Some(a_res));
+        }
+        if let Some(ssh_res) = self.ssh_tools.call_tool(tool_name, args.clone()).await {
+            return Ok(Some(ssh_res));
+        }
+        if let Some(db_res) = self.db_tools.call_tool(tool_name, args.clone()).await {
+            return Ok(Some(db_res));
+        }
+        if let Some(art_res) = self.artifact_tools.call_tool(tool_name, args.clone()).await {
+            return Ok(Some(art_res));
+        }
+        if let Some(mem_res) = self.memory_tools.call_tool(tool_name, args.clone()).await {
+            return Ok(Some(mem_res));
+        }
+        if let Some(ext_res) = self.external.call_aggregated_tool(tool_name, args).await {
+            return ext_res.map(Some);
+        }
+        Ok(None)
+    }
+
+    pub async fn dispatch_tool_call(
+        &self,
+        tool_name: &str,
+        args: Value,
+    ) -> Result<Option<crate::jsonrpc::McpToolCallResult>, String> {
+        if tool_name == "plugin_call" {
+            let Some(plugin_id) = args.get("pluginId").and_then(|v| v.as_str()) else {
+                return Ok(Some(crate::jsonrpc::McpToolCallResult::error(
+                    "pluginId is required",
+                )));
+            };
+            let Some(target_tool) = args.get("toolName").and_then(|v| v.as_str()) else {
+                return Ok(Some(crate::jsonrpc::McpToolCallResult::error(
+                    "toolName is required",
+                )));
+            };
+            let tool_args = args
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+
+            return match self.ghost.resolve_plugin_tool_call(plugin_id, target_tool) {
+                Err(err_res) => Ok(Some(err_res)),
+                Ok(Some(handler)) => Ok(Some(handler(tool_args))),
+                Ok(None) => {
+                    if target_tool != "plugin_call" {
+                        if let Some(real_res) = self
+                            .dispatch_non_plugin_tool(target_tool, tool_args.clone())
+                            .await?
+                        {
+                            return Ok(Some(real_res));
+                        }
+                    }
+                    Ok(Some(
+                        self.ghost.call_plugin_tool(plugin_id, target_tool, tool_args),
+                    ))
+                }
+            };
+        }
+        self.dispatch_non_plugin_tool(tool_name, args).await
+    }
+}
+
 async fn handle_mcp_rpc(
     State(state): State<McpGatewayState>,
     Json(req): Json<JsonRpcRequest>,
@@ -361,32 +454,20 @@ async fn handle_mcp_rpc(
                 .get("arguments")
                 .cloned()
                 .unwrap_or_else(|| serde_json::json!({}));
-            if let Ok(res) = state.host.call_tool(tool_name, args.clone()) {
-                JsonRpcResponse::ok(id, serde_json::to_value(res).unwrap_or_default())
-            } else if let Some(b_res) = state.browser_tools.call_tool(tool_name, args.clone()).await {
-                JsonRpcResponse::ok(id, serde_json::to_value(b_res).unwrap_or_default())
-            } else if let Some(c_res) = state.computer_tools.call_tool(tool_name, args.clone()).await {
-                JsonRpcResponse::ok(id, serde_json::to_value(c_res).unwrap_or_default())
-            } else if let Some(a_res) = state.android_tools.call_tool(tool_name, args.clone()).await {
-                JsonRpcResponse::ok(id, serde_json::to_value(a_res).unwrap_or_default())
-            } else if let Some(ssh_res) = state.ssh_tools.call_tool(tool_name, args.clone()).await {
-                JsonRpcResponse::ok(id, serde_json::to_value(ssh_res).unwrap_or_default())
-            } else if let Some(db_res) = state.db_tools.call_tool(tool_name, args.clone()).await {
-                JsonRpcResponse::ok(id, serde_json::to_value(db_res).unwrap_or_default())
-            } else if let Some(art_res) = state.artifact_tools.call_tool(tool_name, args.clone()).await {
-                JsonRpcResponse::ok(id, serde_json::to_value(art_res).unwrap_or_default())
-            } else if let Some(mem_res) = state.memory_tools.call_tool(tool_name, args.clone()).await {
-                JsonRpcResponse::ok(id, serde_json::to_value(mem_res).unwrap_or_default())
-            } else if let Some(ext_res) = state.external.call_aggregated_tool(tool_name, args).await {
-                match ext_res {
-                    Ok(res) => JsonRpcResponse::ok(id, serde_json::to_value(res).unwrap()),
-                    Err(err) => JsonRpcResponse::ok(
-                        id,
-                        serde_json::to_value(crate::jsonrpc::McpToolCallResult::error(err)).unwrap(),
-                    ),
+            match state.dispatch_tool_call(tool_name, args).await {
+                Ok(Some(res)) => {
+                    JsonRpcResponse::ok(id, serde_json::to_value(res).unwrap_or_default())
                 }
-            } else {
-                JsonRpcResponse::err(id, METHOD_NOT_FOUND, format!("unknown MCP tool: {tool_name}"))
+                Ok(None) => JsonRpcResponse::err(
+                    id,
+                    METHOD_NOT_FOUND,
+                    format!("unknown MCP tool: {tool_name}"),
+                ),
+                Err(err) => JsonRpcResponse::ok(
+                    id,
+                    serde_json::to_value(crate::jsonrpc::McpToolCallResult::error(err))
+                        .unwrap_or_default(),
+                ),
             }
         }
         _ => state.host.handle_rpc(req),
@@ -412,43 +493,20 @@ async fn call_tool_direct(
     State(state): State<McpGatewayState>,
     Json(req): Json<DirectToolCallRequest>,
 ) -> impl IntoResponse {
-    if let Ok(res) = state.host.call_tool(&req.name, req.arguments.clone()) {
-        return (StatusCode::OK, Json(serde_json::to_value(res).unwrap_or_default()));
+    match state.dispatch_tool_call(&req.name, req.arguments).await {
+        Ok(Some(res)) => (
+            StatusCode::OK,
+            Json(serde_json::to_value(res).unwrap_or_default()),
+        ),
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": format!("unknown MCP tool: {}", req.name) })),
+        ),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({ "error": err })),
+        ),
     }
-    if let Some(b_res) = state.browser_tools.call_tool(&req.name, req.arguments.clone()).await {
-        return (StatusCode::OK, Json(serde_json::to_value(b_res).unwrap_or_default()));
-    }
-    if let Some(c_res) = state.computer_tools.call_tool(&req.name, req.arguments.clone()).await {
-        return (StatusCode::OK, Json(serde_json::to_value(c_res).unwrap_or_default()));
-    }
-    if let Some(a_res) = state.android_tools.call_tool(&req.name, req.arguments.clone()).await {
-        return (StatusCode::OK, Json(serde_json::to_value(a_res).unwrap_or_default()));
-    }
-    if let Some(ssh_res) = state.ssh_tools.call_tool(&req.name, req.arguments.clone()).await {
-        return (StatusCode::OK, Json(serde_json::to_value(ssh_res).unwrap_or_default()));
-    }
-    if let Some(db_res) = state.db_tools.call_tool(&req.name, req.arguments.clone()).await {
-        return (StatusCode::OK, Json(serde_json::to_value(db_res).unwrap_or_default()));
-    }
-    if let Some(art_res) = state.artifact_tools.call_tool(&req.name, req.arguments.clone()).await {
-        return (StatusCode::OK, Json(serde_json::to_value(art_res).unwrap_or_default()));
-    }
-    if let Some(mem_res) = state.memory_tools.call_tool(&req.name, req.arguments.clone()).await {
-        return (StatusCode::OK, Json(serde_json::to_value(mem_res).unwrap_or_default()));
-    }
-    if let Some(ext_res) = state.external.call_aggregated_tool(&req.name, req.arguments).await {
-        return match ext_res {
-            Ok(res) => (StatusCode::OK, Json(serde_json::to_value(res).unwrap())),
-            Err(err) => (
-                StatusCode::BAD_GATEWAY,
-                Json(serde_json::json!({ "error": err })),
-            ),
-        };
-    }
-    (
-        StatusCode::NOT_FOUND,
-        Json(serde_json::json!({ "error": format!("unknown MCP tool: {}", req.name) })),
-    )
 }
 
 async fn probe_external_mcp(
@@ -619,5 +677,46 @@ mod tests {
         )
         .await;
         assert_eq!(resp.status(), StatusCode::ACCEPTED);
+    }
+
+    #[tokio::test]
+    async fn plugin_call_dispatches_real_builtin_tools_and_mock_browser_tool_is_removed() {
+        let state = McpGatewayState::with_runtime_base_url("http://127.0.0.1:9999");
+
+        // Legacy in-memory mock browser_open_tab must not be exposed alongside real browser_* tools.
+        assert!(
+            state
+                .host
+                .list_tools()
+                .iter()
+                .all(|t| t.name != "browser_open_tab"),
+            "legacy mock browser_open_tab should not be exposed in tools/list"
+        );
+
+        // plugin_call on built-in mateone-docs must execute real doc_outline instead of returning a stub.
+        let res = state
+            .dispatch_tool_call(
+                "plugin_call",
+                serde_json::json!({
+                    "pluginId": "mateone-docs",
+                    "toolName": "doc_outline",
+                    "arguments": { "markdown": "# Alpha\n## Beta\n" }
+                }),
+            )
+            .await
+            .expect("dispatch ok")
+            .expect("result present");
+        assert!(!res.is_error);
+        let text = &res.content[0].text;
+        assert!(
+            !text.contains("Dispatched mateone-docs.doc_outline"),
+            "plugin_call should not return stub text, got: {text}"
+        );
+        assert!(
+            text.contains("Extracted 2 headings"),
+            "expected real doc_outline output, got: {text}"
+        );
+        let structured = res.structured_content.expect("structured outline");
+        assert_eq!(structured.as_array().map(|a| a.len()), Some(2));
     }
 }

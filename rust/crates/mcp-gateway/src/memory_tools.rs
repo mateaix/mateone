@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use chrono::Utc;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -7,7 +6,6 @@ use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::host::McpGatewayHost;
 use crate::jsonrpc::{McpToolCallResult, McpToolDefinition};
 
 #[derive(Debug, Clone)]
@@ -369,115 +367,6 @@ pub fn search_memories_readonly(
         out.push(item.map_err(|e| format!("failed to read memory row: {e}"))?);
     }
     Ok(out)
-}
-
-pub fn install_memory_tools(host: &McpGatewayHost) {
-    host.register_tool(
-        McpToolDefinition {
-            name: "memory_search".to_string(),
-            description: "Search MateOne persistent local memories (read-only) by keyword and optional scope"
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "query": { "type": "string", "description": "Keyword to match in title, summary, content, or tags" },
-                    "scope": { "type": "string", "description": "Optional memory scope filter (e.g. global, project, user)" },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 }
-                },
-                "required": ["query"]
-            }),
-            server_id: Some("mateone-memory".to_string()),
-        },
-        Arc::new(|args| {
-            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
-            let scope = args.get("scope").and_then(|v| v.as_str());
-            let limit = args
-                .get("limit")
-                .and_then(|v| v.as_u64())
-                .map(|v| v as usize)
-                .unwrap_or(5);
-            let db_path = resolve_memory_db_path();
-            match search_memories_readonly(&db_path, query, scope, limit) {
-                Ok(entries) => {
-                    let count = entries.len();
-                    let text = if entries.is_empty() {
-                        "No matching memories found.".to_string()
-                    } else {
-                        entries
-                            .iter()
-                            .map(|e| {
-                                let preview = if !e.summary.trim().is_empty() {
-                                    e.summary.trim()
-                                } else {
-                                    e.content.trim()
-                                };
-                                format!("- [{}] {}: {}", e.scope, e.title, truncate_chars(preview, 400))
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    };
-                    McpToolCallResult::text(
-                        text,
-                        Some(json!({ "count": count, "entries": entries })),
-                    )
-                }
-                Err(err) => McpToolCallResult::error(err),
-            }
-        }),
-    );
-
-    host.register_tool(
-        McpToolDefinition {
-            name: "memory_save".to_string(),
-            description: "Save a durable note, preference, or decision into MateOne local memory (deduplicated)"
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "title": { "type": "string", "description": "Concise title for the memory" },
-                    "content": { "type": "string", "description": "Memory content to remember" },
-                    "scope": { "type": "string", "enum": ["global", "project", "user"], "default": "global" },
-                    "scopeId": { "type": "string", "description": "Optional project scope id" },
-                    "category": { "type": "string", "description": "Optional category (e.g. convention, decision, preference)" },
-                    "tags": { "type": "array", "items": { "type": "string" } },
-                    "importance": { "type": "integer", "minimum": 1, "maximum": 10, "default": 6 }
-                },
-                "required": ["title", "content"]
-            }),
-            server_id: Some("mateone-memory".to_string()),
-        },
-        Arc::new(|args| {
-            let input = SaveMemoryInput {
-                title: args.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                content: args.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                scope: args.get("scope").and_then(|v| v.as_str()).map(String::from),
-                scope_id: args.get("scopeId").and_then(|v| v.as_str()).map(String::from),
-                category: args.get("category").and_then(|v| v.as_str()).map(String::from),
-                tags: args
-                    .get("tags")
-                    .and_then(|v| v.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|x| x.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                importance: args.get("importance").and_then(|v| v.as_i64()),
-            };
-            let db_path = resolve_memory_db_path();
-            match save_memory_entry(&db_path, input) {
-                Ok(res) => {
-                    let msg = if res.deduped {
-                        format!("Memory already exists (refreshed): [{}] {} ({})", res.scope, res.title, res.id)
-                    } else {
-                        format!("Saved memory: [{}] {} ({})", res.scope, res.title, res.id)
-                    };
-                    McpToolCallResult::text(msg, Some(serde_json::to_value(&res).unwrap_or(json!({}))))
-                }
-                Err(err) => McpToolCallResult::error(err),
-            }
-        }),
-    );
 }
 
 pub const MEMORY_SERVER_ID: &str = "mateone-memory";

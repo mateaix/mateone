@@ -274,6 +274,21 @@ pub(crate) fn is_claude_auto_mode_unsupported(stderr: &str) -> bool {
     perm_flag_err || auto_mode_err
 }
 
+pub(crate) fn resolve_cli_binary_candidates<'a>(
+    canonical: &str,
+    default_bin: &'a str,
+) -> Vec<&'a str> {
+    match canonical {
+        "qoder" => vec!["qodercli", "qoderclicn", "qoder"],
+        "deepseek-harness" => vec!["dsh", "deepseek-harness"],
+        "codebuddy" => vec!["codebuddy", "codebuddy-code", "cbc"],
+        "workbuddy" => vec!["workbuddy", "workbuddy-cli", "workbuddy-acp"],
+        "taiyi" => vec!["taiyi"],
+        "github-copilot" => vec!["copilot", "github-copilot-cli"],
+        _ => vec![default_bin],
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_cli_turn_inner(
     req: &CliTurnStreamRequest,
@@ -344,16 +359,8 @@ async fn run_cli_turn_inner(
         .filter(|s| !s.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| {
-            let candidates: &[&str] = match canonical {
-                "qoder" => &["qodercli", "qoderclicn", "qoder"],
-                "deepseek-harness" => &["dsh", "deepseek-harness"],
-                "codebuddy" => &["codebuddy", "codebuddy-code", "cbc"],
-                "workbuddy" => &["workbuddy", "workbuddy-cli", "workbuddy-acp"],
-                "taiyi" => &["taiyi"],
-                "github-copilot" => &["copilot", "github-copilot-cli"],
-                _ => &[&spec.binary],
-            };
-            find_binary_candidates(candidates).unwrap_or_else(|| spec.binary.clone())
+            let candidates = resolve_cli_binary_candidates(canonical, &spec.binary);
+            find_binary_candidates(&candidates).unwrap_or_else(|| spec.binary.clone())
         });
     let base_env: BTreeMap<String, String> = std::env::vars().collect();
     let mut child_env = build_cli_env_for_request(

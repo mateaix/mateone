@@ -7,9 +7,9 @@ use tokio::process::Command;
 use tokio::sync::oneshot;
 
 use crate::cli_adapter::{
-    build_cli_command_spec, build_cli_env_for_request, find_binary_candidates,
-    normalize_harness_kind, parse_cli_output_line, resolve_bridge_active_model, CliCredentialMode,
-    CliStreamEvent, CliTurnStreamRequest,
+    build_cli_command_spec, build_cli_env_for_request, find_binary_candidates, mcp_inject,
+    normalize_harness_kind, parse_cli_output_line, resolve_bridge_active_model,
+    resolve_cli_binary_candidates, CliCredentialMode, CliStreamEvent, CliTurnStreamRequest,
 };
 use crate::exec::check_destructive_command;
 use crate::harness::{HarnessKind, TurnEvent, TurnRequest};
@@ -329,7 +329,13 @@ async fn call_local_bridge_completion(
         .build()
         .ok()?;
     let url = format!("{DEFAULT_LOCAL_BRIDGE_URL}/v1/chat/completions");
-    let req_fut = client.post(url).json(&payload).send();
+    let mut builder = client.post(url).json(&payload);
+    if let Some(token) = mateone_core::http_security::configured_local_token() {
+        builder = builder
+            .header("Authorization", format!("Bearer {token}"))
+            .header("X-MateOne-Local-Token", token);
+    }
+    let req_fut = builder.send();
     tokio::pin!(req_fut);
     let resp = tokio::select! {
         r = &mut req_fut => r.ok()?,
@@ -525,6 +531,62 @@ fn finalize_agent_output(
     }
 }
 
+fn normalize_schedule_permission_mode(raw: Option<&str>) -> &'static str {
+    match raw.map(str::trim).unwrap_or("plan") {
+        "acceptEdits" => "acceptEdits",
+        "default" => "default",
+        "auto" => "auto",
+        "bypassPermissions" | "full" | "full-access" => "bypassPermissions",
+        _ => "plan",
+    }
+}
+
+fn collect_cli_schedule_output(canonical: &str, stdout_raw: &str) -> String {
+    let mut collected = String::new();
+    let mut last_result_text: Option<String> = None;
+    let mut saw_partial_delta = false;
+
+    for line in stdout_raw.lines() {
+        let (events, meta) = parse_cli_output_line(canonical, line);
+        if let Some(rt) = meta
+            .result_text
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
+            last_result_text = Some(rt);
+        }
+        for ev in events {
+            match ev {
+                CliStreamEvent::Delta { delta } => {
+                    if !delta.is_empty() {
+                        saw_partial_delta = true;
+                        collected.push_str(&delta);
+                    }
+                }
+                CliStreamEvent::Done { final_text, .. }
+                    if !saw_partial_delta && collected.is_empty() && !final_text.trim().is_empty() =>
+                {
+                    collected = final_text;
+                }
+                CliStreamEvent::Error { message, .. } if collected.is_empty() => {
+                    collected = message;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if !collected.trim().is_empty() {
+        collected.trim().to_string()
+    } else if let Some(rt) = last_result_text {
+        rt
+    } else if !stdout_raw.trim().is_empty() {
+        stdout_raw.trim().to_string()
+    } else {
+        String::new()
+    }
+}
+
 async fn execute_agent_schedule_turn(
     registry: &SessionRegistry,
     local_store: &LocalWorkspaceStore,
@@ -573,16 +635,7 @@ async fn execute_agent_schedule_turn(
         (None, None)
     };
 
-    let permission_mode = match schedule
-        .permission_mode
-        .as_deref()
-        .map(str::trim)
-        .unwrap_or("plan")
-    {
-        "acceptEdits" => "acceptEdits",
-        "default" => "default",
-        _ => "plan",
-    };
+    let permission_mode = normalize_schedule_permission_mode(schedule.permission_mode.as_deref());
 
     let raw_kind = schedule.agent_kind.trim().to_ascii_lowercase();
     let use_cli_probe = !matches!(raw_kind.as_str(), "" | "native" | "local" | "bridge");
@@ -606,9 +659,10 @@ async fn execute_agent_schedule_turn(
             system_prompt: system_prompt.clone(),
             images: Vec::new(),
         };
-        let spec = build_cli_command_spec(&cli_req);
-        if let Some(resolved_bin) = find_binary_candidates(&[spec.binary.as_str()]) {
-            let env_map = build_cli_env_for_request(
+        let mut spec = build_cli_command_spec(&cli_req);
+        let candidates = resolve_cli_binary_candidates(canonical, &spec.binary);
+        if let Some(resolved_bin) = find_binary_candidates(&candidates) {
+            let mut env_map = build_cli_env_for_request(
                 canonical,
                 credential_mode,
                 base_url.as_deref(),
@@ -616,9 +670,20 @@ async fn execute_agent_schedule_turn(
                 effective_model.as_deref(),
                 &std::env::vars().collect(),
             );
+            if matches!(canonical, "claude-code" | "codex") {
+                if let Some(target) = mcp_inject::probe_local_mcp_gateway().await {
+                    mcp_inject::apply_cli_mcp_injection(
+                        canonical,
+                        &mut spec.args,
+                        &mut env_map,
+                        &target,
+                    );
+                }
+            }
             let mut cmd = Command::new(&resolved_bin);
             cmd.args(&spec.args)
                 .current_dir(cwd)
+                .env_clear()
                 .envs(env_map)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
@@ -670,31 +735,7 @@ async fn execute_agent_schedule_turn(
                 Ok(out) => {
                     let stdout_raw = String::from_utf8_lossy(&out.stdout);
                     let stderr_raw = String::from_utf8_lossy(&out.stderr);
-                    let mut collected = String::new();
-                    for line in stdout_raw.lines() {
-                        let (events, _meta) = parse_cli_output_line(canonical, line);
-                        for ev in events {
-                            match ev {
-                                CliStreamEvent::Delta { delta } => collected.push_str(&delta),
-                                CliStreamEvent::Done { final_text, .. }
-                                    if collected.is_empty() && !final_text.is_empty() =>
-                                {
-                                    collected = final_text;
-                                }
-                                CliStreamEvent::Error { message, .. } if collected.is_empty() => {
-                                    collected = message;
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                    let full_output = if !collected.trim().is_empty() {
-                        collected.trim().to_string()
-                    } else if !stdout_raw.trim().is_empty() {
-                        stdout_raw.trim().to_string()
-                    } else {
-                        String::new()
-                    };
+                    let full_output = collect_cli_schedule_output(canonical, &stdout_raw);
 
                     if out.status.success() {
                         let final_text = if full_output.is_empty() {
@@ -742,6 +783,19 @@ async fn execute_agent_schedule_turn(
                     };
                 }
             }
+        } else if credential_mode != CliCredentialMode::Bridge {
+            let elapsed = (Utc::now().timestamp_millis() - started_at).max(1) as u64;
+            return ScheduleExecOutcome {
+                status: "failed".to_string(),
+                output_summary: format!(
+                    "CLI binary '{}' not found on PATH (tried: {})",
+                    spec.binary,
+                    candidates.join(", ")
+                ),
+                duration_ms: elapsed,
+                session_id: None,
+                persist_target_session_id: None,
+            };
         }
     }
 
@@ -773,6 +827,14 @@ async fn execute_agent_schedule_turn(
                 persist_target_session_id: None,
             };
         }
+        let elapsed = (Utc::now().timestamp_millis() - started_at).max(1) as u64;
+        return ScheduleExecOutcome {
+            status: "failed".to_string(),
+            output_summary: "Local LLM bridge completion failed".to_string(),
+            duration_ms: elapsed,
+            session_id: None,
+            persist_target_session_id: None,
+        };
     }
 
     let harness = parse_harness_kind(&schedule.agent_kind);
@@ -802,4 +864,42 @@ async fn execute_agent_schedule_turn(
             )
         });
     finalize_agent_output(local_store, schedule, cwd, &prompt, &final_text, started_at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_autonomous_permission_modes() {
+        assert_eq!(normalize_schedule_permission_mode(Some("auto")), "auto");
+        assert_eq!(
+            normalize_schedule_permission_mode(Some("bypassPermissions")),
+            "bypassPermissions"
+        );
+        assert_eq!(
+            normalize_schedule_permission_mode(Some("full")),
+            "bypassPermissions"
+        );
+        assert_eq!(
+            normalize_schedule_permission_mode(Some("full-access")),
+            "bypassPermissions"
+        );
+        assert_eq!(
+            normalize_schedule_permission_mode(Some("acceptEdits")),
+            "acceptEdits"
+        );
+        assert_eq!(normalize_schedule_permission_mode(Some("default")), "default");
+        assert_eq!(normalize_schedule_permission_mode(Some("unknown")), "plan");
+        assert_eq!(normalize_schedule_permission_mode(None), "plan");
+    }
+
+    #[test]
+    fn extracts_result_text_from_claude_result_event_without_deltas() {
+        let stdout = r#"{"type":"result","subtype":"success","result":"Schedule check passed: 0 errors"}"#;
+        assert_eq!(
+            collect_cli_schedule_output("claude-code", stdout),
+            "Schedule check passed: 0 errors"
+        );
+    }
 }

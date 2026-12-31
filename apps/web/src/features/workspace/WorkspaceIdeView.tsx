@@ -9,6 +9,13 @@ import { openAttachedFileInCodeReader, openDroppedPathsInCodeReader, openHtml5Fi
 import { cancelLocalCliTurn, discoverLocalModelsDualPlane, fetchWorkspaceTree, prewarmCodexAppServer, probeLocalServices, type LocalCliHarnessInfo } from '../../lib/localRuntime';
 import { markSessionUnread, shouldMarkSessionUnreadOnFinish } from '../../components/sidebarUnread';
 import { memoryApi, buildScopedMemoryContextBlock } from '../../lib/localMemoryStore';
+import {
+  buildMemoryRetrieveInput,
+  extractInjectedMemoryIds,
+  formatScopedMemoryMarkdown,
+  recordTurnMemoryFeedback,
+  selectScopedMemoryHits,
+} from '../../lib/memoryTurnLoop';
 import { shouldUseLocalWorkspaceStore } from '../../lib/localWorkspaceStore';
 import { useI18n } from '../../i18n';
 import type { SidebarBotSummary } from '../../components/UnifiedSidebar';
@@ -1058,6 +1065,7 @@ export function WorkspaceIdeView({
       handle.upsertTool(tc);
     };
     const resolvedPriorMessages = options?.priorMessagesOverride ?? detail?.messages ?? [];
+    let injectedMemoryIds: string[] = [];
 
     try {
       const priorMessages = sliceMessagesAfterReset(effectiveSelectedId, options?.priorMessagesOverride ?? detail?.messages ?? []);
@@ -1111,21 +1119,26 @@ export function WorkspaceIdeView({
         : composedPrompt;
       const skillMcpPrompt = buildSkillAndMcpSystemPrompt(activeChips, skillMcp.liveMcpBaseUrl, skills);
       let dynamicMemoryBlock: string | undefined;
-      if (!singleCompanionExec && priorMessages.length === 0) {
+      if (priorMessages.length === 0) {
         try {
           const retrieved = await Promise.race([
-            memoryApi.retrieve({ query: displayPrompt, budgetBytes: 4096, limit: 8 }),
+            memoryApi.retrieve(buildMemoryRetrieveInput(displayPrompt)),
             new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 350)),
           ]);
-          if (retrieved?.contextMarkdown?.trim()) {
-            dynamicMemoryBlock = `<mateone_memory_index>\n${retrieved.contextMarkdown.trim()}\n</mateone_memory_index>`;
+          if (retrieved && Array.isArray(retrieved.hits)) {
+            const scopedHits = selectScopedMemoryHits(retrieved.hits, effectiveCwd);
+            injectedMemoryIds = extractInjectedMemoryIds(scopedHits);
+            const md = formatScopedMemoryMarkdown(scopedHits, retrieved.contextMarkdown);
+            if (md.trim()) {
+              dynamicMemoryBlock = `<mateone_memory_index>\n${md.trim()}\n</mateone_memory_index>`;
+            }
           }
         } catch {
           // fallback cleanly to local scoped memory index below
         }
       }
       const baseSysPrompt = singleCompanionExec
-        ? singleCompanionExec.systemPrompt
+        ? mergeSystemPrompts(singleCompanionExec.systemPrompt, dynamicMemoryBlock)
         : priorMessages.length === 0
           ? dynamicMemoryBlock ?? buildScopedMemoryContextBlock(memories, effectiveCwd) ?? undefined
           : undefined;
@@ -1402,6 +1415,9 @@ export function WorkspaceIdeView({
       }
       if (turnCompleted || turnFailed) {
         notifyTurnOutcome({ sessionId: activeTargetSessionId, title: sessionTitle, outcome: turnCompleted ? 'completed' : 'error', errorMessage: turnFailed ? turnErrorMsg : undefined });
+      }
+      if (turnCompleted && !turnFailed && injectedMemoryIds.length > 0) {
+        void recordTurnMemoryFeedback(injectedMemoryIds, memoryApi.recordFeedback);
       }
       if (activeTargetSessionId) {
         const applied = latestTurnDetail ?? lastAppliedDetailRef.current;

@@ -256,6 +256,7 @@ function WorkspaceRoot() {
     const initialSection = parseSectionFromPath(window.location.pathname);
     const initialSession = parseSessionIdFromSearch(window.location.search);
     const normalizedPath =
+      (initialSection === 'chat' && window.location.pathname === '/chat') ||
       (initialSection === 'bots' && window.location.pathname === '/bots') ||
       (initialSection === 'admin' && window.location.pathname === '/admin') ||
       (initialSection === 'models' && window.location.pathname === '/models') ||

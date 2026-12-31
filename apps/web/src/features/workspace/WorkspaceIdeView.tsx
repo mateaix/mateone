@@ -429,11 +429,18 @@ export function WorkspaceIdeView({
     setActiveHarness(readSavedHarness());
   }, [clearPendingNewSessionView]);
 
-  // Sync external initialSessionId (e.g. from URL ?session= or clicking "⊕ 新建")
+  // Sync external initialSessionId (e.g. from URL ?session= or clicking "⊕ 新建").
+  // Skip resetting on initial mount when already null so URL-hydrated launch chips (?skill=, ?apps=, ?mcp=)
+  // attached by useSkillMcpPalette on mount are NOT wiped out in the same commit.
+  const prevInitialSessionIdRef = useRef<string | null>(initialSessionId ?? null);
   useEffect(() => {
     const nextId = initialSessionId ?? null;
+    const prevId = prevInitialSessionIdRef.current;
+    prevInitialSessionIdRef.current = nextId;
     if (!nextId) {
-      resetToFreshChat();
+      if (prevId !== null) {
+        resetToFreshChat();
+      }
       return;
     }
     if (nextId === selectedIdRef.current) return;

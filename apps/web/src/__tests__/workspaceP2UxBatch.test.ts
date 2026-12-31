@@ -118,7 +118,9 @@ describe('P2-9 extraDirsStore & display parsing', () => {
     const serialized = serializeExtraDirTags(['/work/shared "core"']);
     expect(serialized).toContain('path="/work/shared &quot;core&quot;"');
     const parsed = parseUserDisplayParts(`${serialized}\n\nCompare these repos.`);
-    expect(parsed.attachments).toEqual([{ kind: 'extra-dir', label: '/work/shared "core"' }]);
+    expect(parsed.attachments).toEqual([
+      { kind: 'extra-dir', label: '/work/shared "core"', path: '/work/shared "core"' },
+    ]);
     expect(parsed.bodyText).toBe('Compare these repos.');
   });
 });

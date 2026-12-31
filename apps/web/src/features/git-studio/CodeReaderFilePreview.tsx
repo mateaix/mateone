@@ -1,7 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Download, ExternalLink, FileText, Maximize2, Minimize2 } from 'lucide-react';
+import {
+  computeMarkdownTableColumnLayout,
+  extractTableGridFromChildren,
+} from '../../components/markdownTableLayout';
 import { useI18n } from '../../i18n';
 import { formatAttachmentSize } from '../../lib/desktopDragDrop';
 import { buildRawWorkspaceFileUrl, openWorkspaceFileNative } from '../../lib/localRuntime';
@@ -27,6 +31,62 @@ export interface CodeReaderFilePreviewProps {
   previewKind: ReaderPreviewKind;
   virtualDataUrl?: string;
   onContextMenu?: (e: React.MouseEvent) => void;
+}
+
+function ReaderMarkdownTable({ children }: { children: ReactNode }) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState(760);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = Math.floor(el.clientWidth);
+      if (next > 120) {
+        setContainerWidth((prev) => (Math.abs(prev - next) >= 4 ? next : prev));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const grid = useMemo(() => extractTableGridFromChildren(children), [children]);
+  const layout = useMemo(
+    () => computeMarkdownTableColumnLayout(grid, containerWidth),
+    [grid, containerWidth],
+  );
+
+  return (
+    <div
+      ref={scrollRef}
+      className="my-3 overflow-x-auto rounded-lg border"
+      style={{ borderColor: 'var(--mo-border-default)' }}
+    >
+      <table
+        className="mo-md-table w-full border-collapse text-left text-[12.5px]"
+        style={
+          layout.columnCount > 0
+            ? {
+                tableLayout: 'fixed' as const,
+                minWidth: layout.minTableWidthPx > 0 ? `${layout.minTableWidthPx}px` : undefined,
+              }
+            : undefined
+        }
+      >
+        {layout.columnCount > 0 && (
+          <colgroup>
+            {layout.widthsPct.map((pct, idx) => (
+              <col key={idx} style={{ width: `${pct.toFixed(3)}%` }} />
+            ))}
+          </colgroup>
+        )}
+        {children}
+      </table>
+    </div>
+  );
 }
 
 export function CodeReaderFilePreview({
@@ -128,24 +188,23 @@ export function CodeReaderFilePreview({
                   {children}
                 </code>
               ),
-            table: ({ children }) => (
-              <div className="my-3 overflow-x-auto rounded-lg border" style={{ borderColor: 'var(--mo-border-default)' }}>
-                <table className="w-full border-collapse text-left text-[12.5px]">{children}</table>
-              </div>
-            ),
+            table: ({ children }) => <ReaderMarkdownTable>{children}</ReaderMarkdownTable>,
             thead: ({ children }) => (
               <thead style={{ backgroundColor: 'var(--mo-bg-elevated)' }}>{children}</thead>
             ),
             th: ({ children }) => (
               <th
-                className="border-b px-3 py-1.5 font-semibold"
+                className="border-b px-3 py-1.5 align-top font-semibold break-words [overflow-wrap:anywhere]"
                 style={{ borderColor: 'var(--mo-border-default)' }}
               >
                 {children}
               </th>
             ),
             td: ({ children }) => (
-              <td className="border-b px-3 py-1.5" style={{ borderColor: 'var(--mo-border-default)' }}>
+              <td
+                className="border-b px-3 py-1.5 align-top break-words [overflow-wrap:anywhere]"
+                style={{ borderColor: 'var(--mo-border-default)' }}
+              >
                 {children}
               </td>
             ),
